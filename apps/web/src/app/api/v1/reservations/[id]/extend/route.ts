@@ -5,10 +5,7 @@ import { auth } from '@/lib/auth';
 import { assertPropertyAccess } from '@/lib/property-access';
 import { hasPermission } from '@/lib/rbac';
 import { NotificationEngine } from '@/lib/notification-engine';
-import { calculateFolioTotals } from '@/lib/finance/folio-totals';
-import { applyAvailableFolioCredit } from '@/lib/finance/apply-folio-credit';
 import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
-import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { requireOrganizationContext } from "@/lib/organization-access";
 
 export async function POST(
@@ -121,7 +118,9 @@ export async function POST(
       requestId: idempotencyKey,
     };
 
-    // Atomic transaction: extend dates + post folio charge
+    // Atomic transaction: extend dates only. Room charges, taxes, service
+    // charge, breakfast allocations, and credit application are all owned by
+    // Night Audit.
     await prisma.$transaction(async (tx: any) => {
       // 1. Update Reservation checkout
       await tx.reservation.update({
@@ -142,28 +141,7 @@ export async function POST(
         data: { checkOut: requestedCheckOut }
       });
 
-      // 3. Find folio to apply credit if needed
-      const folio = await tx.folio.findFirst({
-        where: { reservationId: reservation.id }
-      });
-
-      if (folio) {
-        await applyAvailableFolioCredit(tx, {
-          folioId: folio.id,
-          propertyId: reservation.propertyId,
-          guestId: reservation.primaryGuestId,
-          reservationId: reservation.id,
-          amount: additionalNights * Number(currentRate),
-          currency: resRoom.currency,
-          source: 'ROOM_EXTENSION',
-          description: `Applied guest credit to room extension - ${additionalNights} night${additionalNights === 1 ? '' : 's'}`,
-          appliedBy: session.user.id,
-          operationKey: idempotencyKey
-          ,businessDate: reservation.property.businessDate || getPropertyBusinessDate(reservation.property.timezone)
-        });
-      }
-
-      // 4. Write audit logs
+      // 3. Write audit logs
       await tx.auditLog.create({
         data: {
           ...auditBase,

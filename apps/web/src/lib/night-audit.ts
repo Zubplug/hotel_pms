@@ -412,7 +412,22 @@ export async function executeNightAudit(
             // would make the first room suppress every later room.
             const existingCharge = await tx.folioItem.findFirst({
               where: isCorporateCharge
-                ? { operationId: roomChargeKey }
+                ? {
+                    OR: [
+                      { operationId: roomChargeKey },
+                      // Compatibility with the short-lived extension posting
+                      // path: an already-posted late extension covers this
+                      // business date and must not be charged again by audit.
+                      {
+                        reservationId: reservation.id,
+                        source: 'ROOM_CHARGE',
+                        businessDate,
+                        originalBusinessDate: businessDate,
+                        isLatePosting: true,
+                        voidedAt: null,
+                      },
+                    ],
+                  }
                 : {
                     folioId: mainFolio.id,
                     // A day-use charge is the room charge for this stay date.
@@ -423,6 +438,17 @@ export async function executeNightAudit(
                     OR: [
                       { source: 'ROOM_CHARGE', businessDate, nightAuditRunId: auditRun.id, voidedAt: null },
                       { source: 'DAY_USE_ROOM_CHARGE', businessDate, voidedAt: null },
+                      // Compatibility with the short-lived extension posting
+                      // path. Do not duplicate a legacy late extension charge
+                      // when the next Night Audit reaches the same date.
+                      {
+                        reservationId: reservation.id,
+                        source: 'ROOM_CHARGE',
+                        businessDate,
+                        originalBusinessDate: businessDate,
+                        isLatePosting: true,
+                        voidedAt: null,
+                      },
                     ],
                 },
             });

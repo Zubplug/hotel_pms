@@ -122,7 +122,7 @@ export function ExtendStayDialog({ open, onOpenChange, reservation }: ExtendStay
         <DialogHeader>
           <DialogTitle>Extend Stay</DialogTitle>
           <DialogDescription>
-            Select a new check-out date. The guest will be charged for the additional nights at the current room rate.
+            Select a new check-out date. Night Audit will post the additional room nights at the current room rate.
           </DialogDescription>
         </DialogHeader>
 
@@ -164,7 +164,7 @@ export function ExtendStayDialog({ open, onOpenChange, reservation }: ExtendStay
               </div>
               <div className="flex gap-2 p-3 rounded text-sm border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-500">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>This amount will be posted to the guest&apos;s folio immediately. You can extend the physical key card separately.</span>
+                  <span>This is an estimate only. The additional room nights will be posted to the guest&apos;s folio by the next Night Audit. You can extend the physical key card separately.</span>
               </div>
             </div>
           )}

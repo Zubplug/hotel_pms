@@ -298,11 +298,17 @@ jobs:
           release-artifacts/*.appinstaller
         generate_release_notes: true
         body: |
+          ## Highlights
+
+          - Front Desk stay extensions now update reservation dates only.
+          - Room, tax, service-charge, and breakfast postings remain owned by Night Audit.
+          - Prevented duplicate and incorrect late extension charges during offline synchronization.
+
           ## Installation
 
-          **First time install:** Download and open `LodgeCore.appinstaller`.
-          > This registers Windows App Installer auto-updates. You will need to trust the LodgeCore certificate first.
-
-          **Auto-update:** If installed through `LodgeCore.appinstaller`, Windows checks for updates on launch and in the background.
+          - Close LodgeCore Desktop.
+          - Download and open the latest Desktop MSIX from this release.
+          - Click Update and trust the LodgeCore certificate if Windows asks.
+          - Reopen LodgeCore when installation finishes and allow synchronization to complete.
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

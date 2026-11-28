@@ -110,9 +110,8 @@ export async function GET(req: NextRequest) {
       }
     });
 
-    // Payment-required is deliberately based on the extension audit trail,
-    // not only the current folio balance. An extension can change the stay
-    // dates before its incremental room charge is posted by the desk.
+    // Payment-required reflects only charges already posted to the folio.
+    // Extending a stay changes dates; Night Audit posts the added room night.
     const inHouseReservations = await prisma.reservation.findMany({
       where: { propertyId, status: 'CHECKED_IN' },
       include: {
@@ -121,23 +120,6 @@ export async function GET(req: NextRequest) {
         folios: { include: { credits: true } }
       }
     });
-    const extensionAudits = await prisma.auditLog.findMany({
-      where: {
-        propertyId,
-        resource: 'Reservation',
-        action: 'RESERVATION_STAY_EXTENDED',
-        resourceId: { in: inHouseReservations.map(res => res.id) }
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { resourceId: true, newValue: true }
-    });
-    const latestExtensionByReservation = new Map<string, any>();
-    for (const audit of extensionAudits) {
-      if (!latestExtensionByReservation.has(audit.resourceId)) {
-        latestExtensionByReservation.set(audit.resourceId, audit.newValue);
-      }
-    }
-
     const formatGuestList = (resList: any[]) => resList.map(res => {
       const folio = res.folios?.[0];
       const balance = folio ? getFolioBalance(folio).signedBalance : null;
@@ -182,11 +164,10 @@ export async function GET(req: NextRequest) {
     });
 
     const paymentRequired = inHouseReservations.flatMap(res => {
-      const extension = latestExtensionByReservation.get(res.id) as any;
-      const extensionCharge = Number(extension?.additionalCharge || 0);
       const folio = res.folios?.[0];
       const availableCredit = folio?.credits?.reduce((sum: number, credit: any) => sum + Math.max(0, Number(credit.remainingAmount || 0)), 0) || 0;
-      if (extensionCharge <= availableCredit) return [];
+      const balance = folio ? getFolioBalance(folio).signedBalance : 0;
+      if (balance <= 0.01) return [];
       const room = res.reservationRooms?.[0]?.room;
       return [{
         id: res.id,
@@ -197,9 +178,9 @@ export async function GET(req: NextRequest) {
         roomStatus: room?.status || 'UNKNOWN',
         balance: folio ? Number(folio.balance || 0) : null,
         availableCredit,
-        extensionNights: Number(extension?.additionalNights || 0),
-        extensionCharge,
-        amountDue: extensionCharge - availableCredit,
+        extensionNights: 0,
+        extensionCharge: 0,
+        amountDue: balance,
         status: res.status
       }];
     });

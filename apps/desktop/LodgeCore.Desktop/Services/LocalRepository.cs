@@ -1516,23 +1516,6 @@ public class LocalRepository
         if (newCheckOut <= res.CheckOutDate)
             throw new InvalidOperationException("New checkout date must be after the current checkout date.");
 
-        // Resolve room type ID from reservation, ReservationRoom, or the Room entity itself
-        var firstResRoom = res.Rooms.FirstOrDefault();
-        var roomTypeId = res.RoomTypeId
-            ?? firstResRoom?.RoomTypeId
-            ?? firstResRoom?.Room?.RoomTypeId;
-        if (string.IsNullOrWhiteSpace(roomTypeId) && !string.IsNullOrWhiteSpace(firstResRoom?.RoomId))
-        {
-            roomTypeId = (await _dbContext.Rooms.FirstOrDefaultAsync(r => r.Id == firstResRoom.RoomId))?.RoomTypeId;
-        }
-        var roomType = !string.IsNullOrEmpty(roomTypeId)
-            ? await _dbContext.RoomTypes.FirstOrDefaultAsync(rt => rt.Id == roomTypeId)
-            : null;
-        // If room type is unavailable locally, proceed without charging — server will reconcile on sync
-
-        var additionalNights = (int)(newCheckOut.Date - res.CheckOutDate.Date).TotalDays;
-        var additionalCharge = (roomType?.BasePrice ?? 0m) * additionalNights;
-
         // Overlap check: is the room taken by another reservation during the extension window?
         var assignedRoomId = res.Rooms.FirstOrDefault()?.RoomId;
         if (!string.IsNullOrEmpty(assignedRoomId))
@@ -1582,9 +1565,7 @@ public class LocalRepository
                 newCheckOutDate = newCheckOut.ToString("o"),
                 frontdeskSessionId = activeFrontdeskSession?.Id,
                 businessDate = activeFrontdeskSession?.BusinessDate ?? localProperty?.BusinessDate ?? DateTime.UtcNow.Date,
-                roomId = res.RoomId,
-                additionalNights,
-                additionalCharge
+                roomId = res.RoomId
             })
         });
 
@@ -4803,39 +4784,6 @@ public class LocalRepository
             .Where(r => r.CheckOutDate.Date == today && r.Status == "CHECKED_IN")
             .ToList();
 
-        // Keep extension history available after the event has synced. The
-        // reservation only stores the latest checkout date, so the immutable
-        // EXTEND_STAY event is the source of truth for the added nights and
-        // charge that still need to be covered at the desk.
-        var extensionEvents = await _dbContext.OutboxEvents
-            .Where(e => e.PropertyId == propertyId
-                && e.AggregateType == "RESERVATION"
-                && e.EventType == "EXTEND_STAY")
-            .OrderByDescending(e => e.CreatedAt)
-            .ToListAsync();
-        var latestExtensionByReservation = extensionEvents
-            .GroupBy(e => e.AggregateId)
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var extensionDetails = new Dictionary<string, (int nights, decimal charge)>();
-        foreach (var extensionEvent in latestExtensionByReservation.Values)
-        {
-            try
-            {
-                using var document = JsonDocument.Parse(extensionEvent.PayloadJson ?? "{}");
-                var root = document.RootElement;
-                var nights = root.TryGetProperty("additionalNights", out var nightsValue)
-                    && nightsValue.TryGetInt32(out var parsedNights) ? parsedNights : 0;
-                var charge = root.TryGetProperty("additionalCharge", out var chargeValue)
-                    && chargeValue.TryGetDecimal(out var parsedCharge) ? parsedCharge : 0m;
-                if (nights > 0 && charge > 0m)
-                    extensionDetails[extensionEvent.AggregateId] = (nights, charge);
-            }
-            catch (JsonException)
-            {
-                // Older extension events did not include financial metadata.
-            }
-        }
         var inHouseCount = reservations.Count(r => r.Status == "CHECKED_IN");
         var totalRooms = rooms.Count;
         var availableRooms = rooms.Count(r => r.Status == "AVAILABLE" || r.Status == "CLEAN");
@@ -4909,12 +4857,8 @@ public class LocalRepository
 
         var paymentRequired = reservations
             .Where(r => r.Status == "CHECKED_IN"
-                && ((extensionDetails.TryGetValue(r.Id, out var extension)
-                     && extension.charge > (r.Folio?.AvailableCredit ?? 0m))
-                    || (r.Folio?.OutstandingBalance ?? 0m) > 0.01m))
+                && (r.Folio?.OutstandingBalance ?? 0m) > 0.01m)
             .Select(r => {
-                var hasExtensionShortfall = extensionDetails.TryGetValue(r.Id, out var extension)
-                    && extension.charge > (r.Folio?.AvailableCredit ?? 0m);
                 var room = r.RoomId != null && roomDict.ContainsKey(r.RoomId) ? roomDict[r.RoomId] : null;
                 var availableCredit = r.Folio?.AvailableCredit ?? 0m;
                 var balance = r.Folio?.OutstandingBalance ?? 0m;
@@ -4927,9 +4871,9 @@ public class LocalRepository
                     roomStatus = room?.Status ?? "UNKNOWN",
                     balance,
                     availableCredit,
-                    extensionNights = hasExtensionShortfall ? extension.nights : 0,
-                    extensionCharge = hasExtensionShortfall ? extension.charge : 0m,
-                    amountDue = hasExtensionShortfall ? extension.charge - availableCredit : balance,
+                    extensionNights = 0,
+                    extensionCharge = 0m,
+                    amountDue = balance,
                     status = r.Status
                 };
             })
