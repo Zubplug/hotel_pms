@@ -137,10 +137,15 @@ try {
     if (bridgedContents !== contents) fs.writeFileSync(buildFile, bridgedContents);
   }
 
-  // Run the build synchronously
-  execSync('npx cross-env NEXT_PUBLIC_IS_DESKTOP=true next build --webpack', {
+  // Run the workspace-local Next binary. Using pnpm exec is important on the
+  // Windows runner: npx can resolve a workspace package as apps/next instead
+  // of the actual apps/web dependency when pnpm's links are installed.
+  execSync('pnpm exec next build --webpack', {
     stdio: 'inherit',
-    env: process.env
+    env: {
+      ...process.env,
+      NEXT_PUBLIC_IS_DESKTOP: 'true',
+    },
   });
 
 } catch (error) {

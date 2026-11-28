@@ -1775,7 +1775,7 @@ export async function POST(req: NextRequest) {
           } else if (aggregateType === "RESERVATION" && eventType === "SKIPPER_CHECKOUT_REQUESTED") {
             const reservation = await tx.reservation.findUnique({
               where: { id: aggregateId },
-              select: { id: true, propertyId: true, status: true, confirmationNumber: true, primaryGuestId: true, checkIn: true, checkOut: true, primaryGuest: { select: { firstName: true, lastName: true, phone: true } }, reservationRooms: { where: { status: "ACTIVE" }, select: { room: { select: { number: true } } } } },
+              select: { id: true, propertyId: true, status: true, confirmationNumber: true, primaryGuestId: true, checkIn: true, checkOut: true, primaryGuest: { select: { firstName: true, lastName: true, phone: true } }, reservationRooms: { where: { status: "ACTIVE" }, select: { room: { select: { id: true, number: true } } } } },
             });
             if (!reservation) throw new Error(`Reservation ${aggregateId} not found`);
             if (!['CHECKED_IN', 'CHECKED_OUT'].includes(reservation.status)) throw new Error("SKIPPER_REQUEST_INVALID_STATE");

@@ -28,12 +28,12 @@ jobs:
       run: dotnet workload install maui-windows
 
     - name: Install pnpm
-      uses: pnpm/action-setup@v3
+      uses: pnpm/action-setup@v4
       with:
-        version: 8
+        version: 9.15.4
 
     - name: Install Web Dependencies
-      run: pnpm install --no-frozen-lockfile
+      run: pnpm install --frozen-lockfile
 
     - name: Generate Prisma Types
       run: pnpm --filter @hotel-pms/db run db:generate
