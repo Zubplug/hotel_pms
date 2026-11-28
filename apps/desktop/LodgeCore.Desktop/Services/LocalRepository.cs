@@ -3891,6 +3891,47 @@ public class LocalRepository
         await _dbContext.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Removes the optimistic local mirror created for an offline guest-credit
+    /// transfer when the cloud acknowledges that no credit remains. The cloud
+    /// may already have routed the credit, or another terminal may have
+    /// consumed it while this terminal was offline.
+    /// </summary>
+    public async Task ReconcileIgnoredGuestCreditTransferAsync(string idempotencyKey)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey)) return;
+
+        var transferEvent = await _dbContext.OutboxEvents
+            .FirstOrDefaultAsync(e => e.IdempotencyKey == idempotencyKey
+                && e.AggregateType == "FOLIO"
+                && e.EventType == "GUEST_CREDIT_TRANSFER");
+        if (transferEvent == null) return;
+
+        var folio = await _dbContext.Folios.FirstOrDefaultAsync(f => f.Id == transferEvent.AggregateId);
+        if (folio == null) return;
+
+        decimal amount = 0m;
+        try
+        {
+            using var document = JsonDocument.Parse(transferEvent.PayloadJson ?? "{}");
+            if (document.RootElement.TryGetProperty("amount", out var amountValue))
+                amountValue.TryGetDecimal(out amount);
+        }
+        catch (JsonException)
+        {
+            // The next authoritative folio pull can repair totals for legacy
+            // events whose payload cannot be parsed.
+        }
+
+        var removed = RemoveFolioItemFromTransactionsJson(folio, idempotencyKey);
+        if (removed && amount > 0m)
+            folio.TotalPayments = Math.Max(0m, folio.TotalPayments - amount);
+
+        folio.IsDirty = false;
+        folio.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync();
+    }
+
     public async Task<bool> UpdateHousekeepingTaskStatusAsync(string taskId, string status, string userId, string deviceId)
     {
         var task = await _dbContext.HousekeepingTasks.FindAsync(taskId);
@@ -10327,24 +10368,30 @@ public class LocalRepository
         }
     }
 
-    private void RemoveFolioItemFromTransactionsJson(LocalFolio folio, string idempotencyKey)
+    private bool RemoveFolioItemFromTransactionsJson(LocalFolio folio, string idempotencyKey)
     {
-        if (string.IsNullOrWhiteSpace(folio.TransactionsJson)) return;
+        if (string.IsNullOrWhiteSpace(folio.TransactionsJson)) return false;
         try
         {
             var root = JsonNode.Parse(folio.TransactionsJson) as JsonObject;
-            if (root?["items"] is not JsonArray items) return;
+            if (root?["items"] is not JsonArray items) return false;
+            var removed = false;
             for (var i = items.Count - 1; i >= 0; i--)
             {
                 if (items[i] is JsonObject item && item["idempotencyKey"]?.GetValue<string>() == idempotencyKey)
+                {
                     items.RemoveAt(i);
+                    removed = true;
+                }
             }
             folio.TransactionsJson = root.ToJsonString();
+            return removed;
         }
         catch
         {
             // The authoritative totals are corrected separately; malformed
             // legacy transaction JSON must not prevent state reconciliation.
+            return false;
         }
     }
 

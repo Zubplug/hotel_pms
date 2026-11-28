@@ -3966,6 +3966,14 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                                 if (res.Status == "SYNCED" || res.Status == "CLOUD_WON") evt.SyncedAt = DateTime.UtcNow;
                                 evt.NextAttemptAt = null;
                                 ClearIsDirtyIfSafe(dbContext, evt);
+                                if (res.Status == "SYNCED"
+                                    && evt.EventType == "GUEST_CREDIT_TRANSFER"
+                                    && res.Error?.StartsWith("GUEST_CREDIT_TRANSFER_IGNORED:", StringComparison.OrdinalIgnoreCase) == true)
+                                {
+                                    using var reconciliationScope = _serviceProvider.CreateScope();
+                                    var repo = reconciliationScope.ServiceProvider.GetRequiredService<LocalRepository>();
+                                    await repo.ReconcileIgnoredGuestCreditTransferAsync(evt.IdempotencyKey);
+                                }
                                 if (res.Status == "SYNCED" && evt.EventType == "CITY_LEDGER_PAYMENT")
                                 {
                                     using var innerScope = _serviceProvider.CreateScope();

@@ -13,6 +13,7 @@ type QueueEvent = {
   source: 'POS' | 'FRONT_DESK';
   status: string;
   error: string;
+  notice: string;
   type: string;
   aggregate: string;
   attempts: number;
@@ -23,16 +24,22 @@ type RawEvent = Record<string, unknown>;
 
 const value = (event: RawEvent, ...keys: string[]): unknown => keys.map(key => event[key]).find(item => item !== undefined && item !== null && item !== '');
 
-const normalizeEvent = (event: RawEvent, source: QueueEvent['source']): QueueEvent => ({
+const normalizeEvent = (event: RawEvent, source: QueueEvent['source']): QueueEvent => {
+  const status = String(value(event, 'status', 'Status') || 'UNKNOWN').toUpperCase();
+  const rawError = String(value(event, 'lastError', 'LastError', 'errorMessage', 'ErrorMessage') || '');
+  const isCreditTransferNoOp = status === 'SYNCED' && rawError.toUpperCase().startsWith('GUEST_CREDIT_TRANSFER_IGNORED:');
+  return {
   id: String(value(event, 'id', 'Id', 'operationId', 'OperationId') || 'unknown'),
   source,
-  status: String(value(event, 'status', 'Status') || 'UNKNOWN').toUpperCase(),
-  error: String(value(event, 'lastError', 'LastError', 'errorMessage', 'ErrorMessage') || ''),
+  status,
+  error: isCreditTransferNoOp ? '' : rawError,
+  notice: isCreditTransferNoOp ? rawError.replace(/^GUEST_CREDIT_TRANSFER_IGNORED:\s*/i, 'Cloud reconciliation: ') : '',
   type: String(value(event, 'eventType', 'EventType', 'operationType', 'OperationType') || 'UNKNOWN').replaceAll('_', ' '),
   aggregate: `${value(event, 'aggregateType', 'AggregateType', 'entityType', 'EntityType') || 'EVENT'}: ${value(event, 'aggregateId', 'AggregateId', 'entityId', 'EntityId') || 'unknown'}`,
   attempts: Number(value(event, 'attemptCount', 'AttemptCount') || 0),
   createdAt: value(event, 'createdAt', 'CreatedAt', 'occurredAt', 'OccurredAt') ? String(value(event, 'createdAt', 'CreatedAt', 'occurredAt', 'OccurredAt')) : null,
-});
+  };
+};
 
 export function SyncCenterPanel({ onClose, allowPosStaff = false }: { onClose?: () => void; allowPosStaff?: boolean }) {
   const { data: session } = useLodgeCoreSession();
@@ -120,7 +127,7 @@ export function SyncCenterPanel({ onClose, allowPosStaff = false }: { onClose?: 
           ['Pending', pending.length, 'text-amber-600'], ['Conflicts', conflicts.length, 'text-red-600'], ['Dead Letters', deadLetters.length, 'text-rose-700'], ['Synced', synced.length, 'text-emerald-600'], ['Total', events.length, 'text-slate-900'],
         ].map(([label, count, color]) => <div key={String(label)} className="bg-white rounded-2xl border border-slate-200 p-4"><p className="text-xs font-bold uppercase text-slate-400">{label}</p><p className={`text-2xl font-black ${color}`}>{count}</p></div>)}</div>
 
-        {events.length === 0 ? <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center text-slate-500"><CheckCircle2 className="mx-auto mb-3 text-emerald-500" /><p>No local sync events found.</p></div> : <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden"><div className="p-5 border-b border-slate-200 flex items-center justify-between"><h2 className="font-bold text-slate-900">All Local Push Events</h2><span className="text-xs text-slate-500">Auto-refreshes every 5 seconds</span></div><div className="divide-y divide-slate-100">{events.map(event => <div key={`${event.source}-${event.id}`} className="p-5 flex flex-col md:flex-row md:items-center gap-4 justify-between"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2 mb-1"><span className={`text-xs font-black px-2 py-1 rounded-full ${event.source === 'POS' ? 'bg-indigo-100 text-indigo-700' : 'bg-blue-100 text-blue-700'}`}>{event.source}</span><span className="font-bold text-slate-800">{event.type}</span><span className="text-xs text-slate-500">{event.aggregate}</span></div><p className="text-xs font-mono text-slate-400 truncate">ID: {event.id}</p>{event.error && <p className="mt-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg px-3 py-2 break-words">{event.error}</p>}</div><div className="flex items-center gap-4 md:justify-end shrink-0"><div className="text-right text-xs text-slate-500"><p className="font-bold">{event.status}</p><p>Attempts: {event.attempts}</p>{event.createdAt && <p>{new Date(event.createdAt).toLocaleString()}</p>}</div>{event.status === 'SYNCED' ? <CheckCircle2 className="text-emerald-500" /> : event.status === 'CONFLICT' ? <AlertTriangle className="text-red-500" /> : event.status === 'FAILED' || deadLetters.some(item => item.id === event.id) ? <XCircle className="text-rose-500" /> : <Clock className="text-amber-500" />}</div></div>)}</div></div>}
+        {events.length === 0 ? <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center text-slate-500"><CheckCircle2 className="mx-auto mb-3 text-emerald-500" /><p>No local sync events found.</p></div> : <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden"><div className="p-5 border-b border-slate-200 flex items-center justify-between"><h2 className="font-bold text-slate-900">All Local Push Events</h2><span className="text-xs text-slate-500">Auto-refreshes every 5 seconds</span></div><div className="divide-y divide-slate-100">{events.map(event => <div key={`${event.source}-${event.id}`} className="p-5 flex flex-col md:flex-row md:items-center gap-4 justify-between"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2 mb-1"><span className={`text-xs font-black px-2 py-1 rounded-full ${event.source === 'POS' ? 'bg-indigo-100 text-indigo-700' : 'bg-blue-100 text-blue-700'}`}>{event.source}</span><span className="font-bold text-slate-800">{event.type}</span><span className="text-xs text-slate-500">{event.aggregate}</span></div><p className="text-xs font-mono text-slate-400 truncate">ID: {event.id}</p>{event.notice && <p className="mt-2 text-sm font-medium text-sky-700 bg-sky-50 rounded-lg px-3 py-2 break-words">{event.notice}</p>}{event.error && <p className="mt-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg px-3 py-2 break-words">{event.error}</p>}</div><div className="flex items-center gap-4 md:justify-end shrink-0"><div className="text-right text-xs text-slate-500"><p className="font-bold">{event.status}</p><p>Attempts: {event.attempts}</p>{event.createdAt && <p>{new Date(event.createdAt).toLocaleString()}</p>}</div>{event.status === 'SYNCED' ? <CheckCircle2 className="text-emerald-500" /> : event.status === 'CONFLICT' ? <AlertTriangle className="text-red-500" /> : event.status === 'FAILED' || deadLetters.some(item => item.id === event.id) ? <XCircle className="text-rose-500" /> : <Clock className="text-amber-500" />}</div></div>)}</div></div>}
       </div>
     </div>
   );
