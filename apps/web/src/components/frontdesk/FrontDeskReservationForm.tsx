@@ -750,8 +750,8 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                               onBlur={() => setTimeout(() => setGuestDropdownOpen(false), 150)}
                               placeholder="Search by name, phone or email…"
                               autoComplete="off"
+                              aria-busy={loadingGuests}
                               className="h-13 h-[52px] rounded-2xl border-slate-200 bg-slate-50 pl-12 pr-12 text-sm shadow-sm transition-all focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100"
-                              disabled={loadingGuests}
                             />
                             {loadingGuests
                               ? <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-indigo-500" />
