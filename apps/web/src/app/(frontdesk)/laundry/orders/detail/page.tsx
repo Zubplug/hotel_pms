@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/utils';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { goBack } from '@/lib/frontdesk-navigation';
+import { toast } from 'sonner';
 
 export default function ManageLaundryOrderPage() {
   const searchParams = useSearchParams();
@@ -81,7 +82,7 @@ export default function ManageLaundryOrderPage() {
           description: `The laundry order is now ${status.toLowerCase()}.`
         });
       } else {
-        alert(res.error || 'Failed to update status');
+        toast.error(res.error || 'Failed to update status');
       }
     } finally {
       setUpdating(false);
@@ -101,7 +102,7 @@ export default function ManageLaundryOrderPage() {
       requestedAt: order.requestedAt || order.createdAt,
       isReprint: true,
     });
-    if (result?.error) alert(result.error);
+    if (result?.error) toast.error(result.error);
   };
 
   const handleDeliver = async () => {
@@ -118,7 +119,7 @@ export default function ManageLaundryOrderPage() {
           description: 'The laundry order was delivered and the folio was charged successfully.'
         });
       } else {
-        alert(res.error || 'Failed to deliver order');
+        toast.error(res.error || 'Failed to deliver order');
       }
     } finally {
       setUpdating(false);
@@ -129,7 +130,7 @@ export default function ManageLaundryOrderPage() {
     if (!order?.folioItem?.folio) return;
     const folio = order.folioItem.folio;
     
-    if (amountValue(folio.balance) <= 0) return alert('Folio is already fully paid.');
+    if (amountValue(folio.balance) <= 0) { toast.info('Folio is already fully paid.'); return; }
     
     setProcessingPayment(true);
     try {
@@ -149,10 +150,10 @@ export default function ManageLaundryOrderPage() {
           description: 'The payment was recorded successfully and the folio has been updated.'
         });
       } else {
-        alert(data?.error?.message || data?.error || 'Failed to process payment');
+        toast.error(data?.error?.message || data?.error || 'Failed to process payment');
       }
     } catch (e: any) {
-      alert(e?.message || 'Unable to process payment');
+      toast.error(e?.message || 'Unable to process payment');
     } finally {
       setProcessingPayment(false);
     }

@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/utils';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatRoomNumber } from '@/lib/format-room';
 import { goBack } from '@/lib/frontdesk-navigation';
+import { toast } from 'sonner';
 
 export default function NewLaundryOrderPage() {
   const { propertyId } = useProperty();
@@ -127,10 +128,11 @@ export default function NewLaundryOrderPage() {
   const handleSubmit = async (e: any) => {
     e.preventDefault();
     
-    if (customerType === 'IN_HOUSE' && !selectedReservation) return alert('Please select a guest');
+    if (customerType === 'IN_HOUSE' && !selectedReservation) { toast.error('Please select a guest'); return; }
     if (customerType === 'WALK_IN') {
         if (!walkInDetails.firstName || !walkInDetails.phone) {
-            return alert('First Name and Phone are required for walk-ins');
+            toast.error('First Name and Phone are required for walk-ins');
+            return;
         }
     }
 
@@ -138,7 +140,7 @@ export default function NewLaundryOrderPage() {
       .filter(([_, qty]) => qty > 0)
       .map(([itemId, quantity]) => ({ itemId, quantity }));
 
-    if (orderItems.length === 0) return alert('Select at least one item');
+    if (orderItems.length === 0) { toast.error('Select at least one item'); return; }
     setLoading(true);
 
     const payload: any = {
@@ -189,7 +191,7 @@ export default function NewLaundryOrderPage() {
       }
       router.push('/laundry');
     } else {
-      alert(res.error || 'Failed to create order');
+      toast.error(res.error || 'Failed to create order');
       setLoading(false);
     }
   };

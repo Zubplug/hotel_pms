@@ -13,6 +13,7 @@ import {
 import { RefreshCw, MapPin, Loader2, Check, Monitor } from 'lucide-react';
 import { toast } from 'sonner';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
+import { FrontDeskConfirmDialog } from './FrontDeskActionDialog';
 
 interface RoomTypePreview {
   id?: string;
@@ -74,6 +75,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
 
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [upgradeConfirmationOpen, setUpgradeConfirmationOpen] = useState(false);
 
   const { provider, isDesktopMode } = useLodgeCoreProvider();
   // A checked-in guest's room change must use the desktop terminal because
@@ -106,12 +108,6 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
       if (!selectedRoomId) throw new Error('No room selected');
       const selectedRoom = availableRooms?.find((r: RoomPreview) => r.id === selectedRoomId);
       if (!selectedRoom) throw new Error('Invalid room selected');
-      const newRate = Number(selectedRoom.roomType?.baseRate || 0);
-      const upgradeAmount = Math.max(0, newRate - currentRate) * nights;
-      if (upgradeAmount > 0 && !window.confirm(`This room move changes the remaining-night room rate by ${selectedRoom.roomType?.currency || 'NGN'} ${upgradeAmount.toLocaleString()}. No charge will be posted now; Night Audit will calculate and post the approved remaining-night difference. Continue?`)) {
-        throw new Error('Room upgrade cancelled');
-      }
-
       const res = await provider.reservations.reassignRoom(reservation.id, { 
         roomId: selectedRoom.id,
         roomTypeId: selectedRoom.roomTypeId,
@@ -141,6 +137,14 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
       showActionSuccess({ title: 'Room card encoding started', description: 'The new room key is being prepared.' });
     }
     queryClient.invalidateQueries({ queryKey: ['reservation', reservation.id] });
+  };
+
+  const handleReassign = () => {
+    if (upgradeAmount > 0) {
+      setUpgradeConfirmationOpen(true);
+      return;
+    }
+    reassignMutation.mutate();
   };
 
   const handleOpenChange = (val: boolean) => {
@@ -292,7 +296,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
           ) : (
             <>
               <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={reassignMutation.isPending} className="rounded-xl font-medium">Cancel</Button>
-              <Button onClick={() => reassignMutation.mutate()} disabled={reassignMutation.isPending || !selectedRoomId} className="rounded-xl font-bold px-6 shadow-sm shadow-emerald-200 bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button onClick={handleReassign} disabled={reassignMutation.isPending || !selectedRoomId} className="rounded-xl font-bold px-6 shadow-sm shadow-emerald-200 bg-emerald-600 hover:bg-emerald-700 text-white">
                 {reassignMutation.isPending ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Assigning...</>) : ('Reassign Room')}
               </Button>
             </>
@@ -300,6 +304,15 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
         </DialogFooter>
       </DialogContent>
       </Dialog>
+      <FrontDeskConfirmDialog
+        open={upgradeConfirmationOpen}
+        onOpenChange={setUpgradeConfirmationOpen}
+        title="Confirm room rate change"
+        description={`The selected room changes the remaining-night rate by ${selectedRoomPreview?.roomType?.currency || 'NGN'} ${upgradeAmount.toLocaleString()}. No charge will be posted now. Night Audit will calculate and post the approved remaining-night difference.`}
+        confirmLabel="Confirm room move"
+        tone="warning"
+        onConfirm={() => { reassignMutation.mutate(); }}
+      />
     </>
   );
 }

@@ -10,6 +10,7 @@ import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { ManagerOverrideModal } from '../pos/ManagerOverrideModal';
 import { getFolioBalance } from '@/lib/finance/folio-balance';
 import { formatRoomNumber } from '@/lib/format-room';
+import { FrontDeskConfirmDialog, FrontDeskPromptDialog } from './FrontDeskActionDialog';
 
 interface FrontDeskQuickCheckoutDialogProps {
   open: boolean;
@@ -29,15 +30,13 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
   const [reservation, setReservation] = useState<any>(null);
   const [showManagerOverride, setShowManagerOverride] = useState(false);
   const [printStatus, setPrintStatus] = useState<'IDLE' | 'PRINTING' | 'SUCCESS' | 'FAILED'>('IDLE');
+  const [emergencyReasonOpen, setEmergencyReasonOpen] = useState(false);
+  const [cityLedgerReasonOpen, setCityLedgerReasonOpen] = useState(false);
+  const [cityLedgerConfirmOpen, setCityLedgerConfirmOpen] = useState(false);
+  const [cityLedgerReason, setCityLedgerReason] = useState('');
 
-  const requestEmergencyCheckout = async () => {
+  const requestEmergencyCheckout = async (reason: string) => {
     if (!initialReservation?.id) return;
-    const reason = window.prompt('Reason for online emergency checkout (minimum 10 characters):', 'Emergency front-desk operation during desktop outage.')?.trim();
-    if (!reason || reason.length < 10) {
-      setErrorMsg('A clear reason of at least 10 characters is required.');
-      setStep('ERROR');
-      return;
-    }
     try {
       // An online emergency checkout must use the same financial control as
       // the desktop flow when the guest still owes money: release the room
@@ -171,17 +170,9 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
 
   const requestSkipperApproval = async () => {
     if (!reservation) return;
-    const requestReason = window.prompt('Reason for the City Ledger approval request (minimum 10 characters):', 'Guest departed before settling the outstanding folio balance.')?.trim();
-    if (!requestReason || requestReason.length < 10) {
-      setErrorMsg('A clear reason of at least 10 characters is required.');
-      setStep('ERROR');
-      return;
-    }
-    const confirmed = window.confirm(`Confirm with the management on duty before proceeding.\n\nThis will check out ${guestName}, release room ${roomNum || 'the assigned room'}, and leave ${formatCurrency(balance)} as an open unpaid folio until City Ledger approval is completed.\n\nProceed with the operational checkout and approval request?`);
-    if (!confirmed) return;
     try {
       setErrorMsg('');
-      const result = await provider.reservations.requestSkipperCheckoutApproval(reservation.id, requestReason);
+      const result = await provider.reservations.requestSkipperCheckoutApproval(reservation.id, cityLedgerReason);
       if (!result || result.error || result.success === false) throw new Error(result?.error?.message || result?.error || 'Unable to submit approval request');
       setStep('APPROVAL_REQUESTED');
     } catch (err: any) {
@@ -293,7 +284,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
                   For an unpaid guest, emergency checkout releases the room and sends the open folio for City Ledger approval. A settled guest is completed online; physical card processing follows the Night Audit decision.
                 </div>
-                <button onClick={requestEmergencyCheckout} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
+                <button onClick={() => setEmergencyReasonOpen(true)} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
                   Continue Emergency Checkout
                 </button>
                 <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all">
@@ -364,7 +355,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                       <div className="flex-1">
                         <p className="font-bold text-red-300 text-sm">Outstanding Balance — Manager Required</p>
                         <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has an outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. Submit a City Ledger request to release the room now and obtain financial approval separately.</p>
-                        <button onClick={requestSkipperApproval} className="w-full h-9 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all mb-2 flex items-center justify-center gap-2">
+                        <button onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-9 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all mb-2 flex items-center justify-center gap-2">
                           Request City Ledger Approval
                         </button>
                         <button onClick={() => onOpenChange(false)} className="w-full h-9 rounded-xl text-xs font-bold text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/20 transition-all">
@@ -478,6 +469,37 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
           </div>
         </DialogContent>
       </Dialog>
+      <FrontDeskPromptDialog
+        open={emergencyReasonOpen}
+        onOpenChange={setEmergencyReasonOpen}
+        title="Continue emergency checkout"
+        description="Record why this online emergency checkout is required. The action will be retained in the operational audit trail."
+        label="Emergency checkout reason"
+        initialValue="Emergency front-desk operation during desktop outage."
+        minLength={10}
+        confirmLabel="Continue checkout"
+        onConfirm={requestEmergencyCheckout}
+      />
+      <FrontDeskPromptDialog
+        open={cityLedgerReasonOpen}
+        onOpenChange={setCityLedgerReasonOpen}
+        title="Request City Ledger approval"
+        description="Provide the reason for the unpaid checkout request. Management on duty must be informed before proceeding."
+        label="Approval request reason"
+        initialValue="Guest departed before settling the outstanding folio balance."
+        minLength={10}
+        confirmLabel="Review request"
+        onConfirm={async (reason) => { setCityLedgerReason(reason); setCityLedgerConfirmOpen(true); }}
+      />
+      <FrontDeskConfirmDialog
+        open={cityLedgerConfirmOpen}
+        onOpenChange={setCityLedgerConfirmOpen}
+        title="Confirm with management on duty"
+        description={`This will check out ${guestName}, release room ${roomNum || 'the assigned room'}, and leave ${formatCurrency(balance)} as an open unpaid folio until City Ledger approval is completed.\n\nConfirm that management on duty has been informed before proceeding.`}
+        confirmLabel="Confirm & submit request"
+        tone="warning"
+        onConfirm={requestSkipperApproval}
+      />
       <ManagerOverrideModal isOpen={showManagerOverride} actionName="City Ledger Checkout Override" onAuthorized={handleOverrideAuthorized} onCancel={() => setShowManagerOverride(false)} />
     </>
   );

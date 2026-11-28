@@ -12,6 +12,7 @@ import { formatRoomNumber } from '@/lib/format-room';
 import { FrontDeskAddPaymentDialog } from './FrontDeskAddPaymentDialog';
 import { formatCurrency, cn } from '@/lib/utils';
 import { BypassCheckInModal } from './BypassCheckInModal';
+import { FrontDeskPromptDialog } from './FrontDeskActionDialog';
 
 interface FrontDeskCheckInDialogProps {
   open: boolean;
@@ -34,14 +35,9 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const [isCollectDepositOpen, setIsCollectDepositOpen] = useState(false);
   const [printStatus, setPrintStatus] = useState<'IDLE' | 'PRINTING' | 'SUCCESS' | 'FAILED'>('IDLE');
   const [overrideCreds, setOverrideCreds] = useState<{ acknowledgedByStaffId?: string, reason?: string } | null>(null);
+  const [emergencyReasonOpen, setEmergencyReasonOpen] = useState(false);
 
-  const requestEmergencyCheckIn = async () => {
-    const reason = window.prompt('Reason for online emergency check-in (minimum 10 characters):', 'Emergency front-desk operation during desktop outage.')?.trim();
-    if (!reason || reason.length < 10) {
-      setErrorMsg('A clear reason of at least 10 characters is required.');
-      setPhase('FAILED');
-      return;
-    }
+  const requestEmergencyCheckIn = async (reason: string) => {
     try {
       setErrorMsg(null);
       const response = await fetch(`/api/v1/reservations/${reservationId}/check-in`, {
@@ -253,7 +249,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
               <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
                 Emergency check-in records the reservation for operations and Night Audit. Physical card processing follows the Night Audit decision.
               </div>
-              <button onClick={requestEmergencyCheckIn} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
+              <button onClick={() => setEmergencyReasonOpen(true)} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
                 Register Emergency Check-in
               </button>
               <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-blue-600 hover:bg-blue-500 border border-blue-500 shadow-[0_0_20px_-5px_rgba(59,130,246,0.5)] transition-all">
@@ -502,6 +498,17 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
         propertyId={propertyId}
         onAuthorized={handleOverrideAuthorized} 
         onClose={() => setShowManagerOverride(false)} 
+      />
+      <FrontDeskPromptDialog
+        open={emergencyReasonOpen}
+        onOpenChange={setEmergencyReasonOpen}
+        title="Register emergency check-in"
+        description="Record why this online emergency check-in is required. The reason will be retained in the operational audit trail."
+        label="Emergency check-in reason"
+        initialValue="Emergency front-desk operation during desktop outage."
+        minLength={10}
+        confirmLabel="Register check-in"
+        onConfirm={requestEmergencyCheckIn}
       />
     </Dialog>
   );

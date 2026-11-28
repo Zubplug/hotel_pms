@@ -300,9 +300,9 @@ jobs:
         body: |
           ## Highlights
 
-          - Front Desk stay extensions now update reservation dates only.
-          - Room, tax, service-charge, and breakfast postings remain owned by Night Audit.
-          - Prevented duplicate and incorrect late extension charges during offline synchronization.
+          - Replaced browser-native Front Desk prompts, confirmations, and alerts with consistent in-app controls.
+          - Added clear reason capture and management confirmation for emergency checkout and City Ledger requests.
+          - Preserved existing professional checkout, check-in, reassignment, and payment dialogs without adding duplicate confirmations.
 
           ## Installation
 
