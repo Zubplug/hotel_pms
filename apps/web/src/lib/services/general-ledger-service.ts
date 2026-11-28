@@ -3,6 +3,10 @@ import { prisma, AccountType, JournalEntryStatus, Prisma } from '@hotel-pms/db';
 import { TenantContext } from '../organization-access';
 import { AccountingPeriodService } from './accounting-period-service';
 
+const isUuid = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
 export class GeneralLedgerService {
   static async listAccounts(ctx: TenantContext, propertyId: string) {
     if (!ctx.propertyIds.includes(propertyId)) throw new Error('Unauthorized');
@@ -122,9 +126,13 @@ export class GeneralLedgerService {
               description: line.description,
               reference: line.reference,
               sourceType: line.sourceType,
-              sourceId: line.sourceId,
-              departmentId: line.departmentId,
-              outletId: line.outletId,
+              // JournalLine.sourceId is a UUID column. Offline idempotency
+              // keys and composite operation references are intentionally
+              // not UUIDs; keep those in the journal/reference metadata but
+              // do not send them to PostgreSQL as UUID values.
+              sourceId: isUuid(line.sourceId) ? line.sourceId : undefined,
+              departmentId: isUuid(line.departmentId) ? line.departmentId : undefined,
+              outletId: isUuid(line.outletId) ? line.outletId : undefined,
             }))
           }
         },
