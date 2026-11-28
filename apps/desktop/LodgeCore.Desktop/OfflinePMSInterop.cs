@@ -1077,6 +1077,19 @@ public class OfflinePMSInterop
             return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
         }
     }
+    public async Task<string> RequestSkipperCheckoutApprovalAsync(string reservationId, string reason)
+    {
+        try
+        {
+            var ctx = await GetSecureContextAsync();
+            var success = await _repo.RequestSkipperCheckoutApprovalAsync(reservationId, ctx.UserId, ctx.DeviceId, reason);
+            return JsonSerializer.Serialize(new { success }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
     public async Task<string> UpdateHousekeepingTaskStatusAsync(string taskId, string status)
     {
         try

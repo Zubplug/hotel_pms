@@ -236,6 +236,7 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         body: JSON.stringify({ userId, deviceId })
       });
     },
+    requestSkipperCheckoutApproval: async (id: string, reason: string) => apiFetch(`/api/v1/reservations/${id}/skipper/request`, { method: 'POST', body: JSON.stringify({ reason }) }),
     extendStay: async (id, newCheckOutDate) => {
       return apiFetch(`/api/v1/reservations/${id}/extend`, {
         method: 'POST',

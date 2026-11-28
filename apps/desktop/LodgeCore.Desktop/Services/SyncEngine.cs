@@ -4382,7 +4382,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || error.Contains("REFUND_REQUIRED", StringComparison.OrdinalIgnoreCase)
             || error.Contains("CREDIT_LIMIT_EXCEEDED", StringComparison.OrdinalIgnoreCase)
             || error.Contains("FORBIDDEN_SKIPPER_CHECKOUT", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("NO_SKIPPER_ACCOUNT", StringComparison.OrdinalIgnoreCase);
+            || error.Contains("NO_SKIPPER_ACCOUNT", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("NO_OUTSTANDING_BALANCE", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("SKIPPER_REQUEST_INVALID_STATE", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("SKIPPER_CURRENCY_MISMATCH", StringComparison.OrdinalIgnoreCase);
     }
 
     private class SyncPushFrontDeskResponse

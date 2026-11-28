@@ -607,6 +607,21 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     }
   });
 
+  // Unresolved emergency City Ledger transfers are hard blockers. They must
+  // be posted or otherwise resolved before the business date can close.
+  const pendingCityLedgerApprovals = await prisma.approvalRequest.findMany({
+    where: {
+      propertyId,
+      type: 'SKIPPER_CHECKOUT',
+      OR: [
+        { status: 'PENDING' },
+        { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
+      ],
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 200,
+  });
+
   // ApprovalRequest intentionally stores staff IDs and an immutable JSON
   // snapshot rather than hard relations. Resolve those IDs here so the audit
   // screen shows accountable names and the actual reservation context.
@@ -973,7 +988,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     take: 200,
   });
 
-  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
+  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingCityLedgerApprovals, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
 }
 
 export async function getCashReconciliation(ctx: TenantContext, propertyId: string) {

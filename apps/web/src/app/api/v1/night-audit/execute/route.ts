@@ -35,6 +35,20 @@ export async function POST(req: NextRequest) {
       || String((session.user as any).role || '').toUpperCase() === 'GENERAL_CASHIER';
     if (!canRun) return errorResponse('FORBIDDEN', 'Insufficient permissions to run night audit', 403);
 
+    const unresolvedCityLedgerApprovals = await prisma.approvalRequest.count({
+      where: {
+        propertyId,
+        type: 'SKIPPER_CHECKOUT',
+        OR: [
+          { status: 'PENDING' },
+          { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
+        ],
+      },
+    });
+    if (unresolvedCityLedgerApprovals > 0) {
+      return errorResponse('CITY_LEDGER_APPROVAL_REQUIRED', `Resolve ${unresolvedCityLedgerApprovals} pending City Ledger approval before running Night Audit.`, 409);
+    }
+
     // Acknowledgement gate — verify all warnings for the pending run have been acknowledged.
     // Acknowledgements are tied to the specific NightAudit run ID (not just businessDate)
     // so that a failed run's stale acks are ignored on retry.

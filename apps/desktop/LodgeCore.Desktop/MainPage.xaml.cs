@@ -393,6 +393,11 @@ public partial class MainPage : ContentPage
                     var checkOutReason = parameters?["reason"]?.ToString();
                     responseData = await pmsInterop.ProcessCheckOutAsync(outResId, checkOutManagerId, checkOutManagerPin, checkOutReason);
                     break;
+                case "reservations.requestSkipperCheckoutApproval":
+                    var skipperReservationId = parameters?["id"]?.ToString() ?? "";
+                    var skipperReason = parameters?["reason"]?.ToString() ?? "";
+                    responseData = await pmsInterop.RequestSkipperCheckoutApprovalAsync(skipperReservationId, skipperReason);
+                    break;
                 case "dashboard.get":
                     responseData = await pmsInterop.GetDashboardAsync(parameters?["propertyId"]?.ToString() ?? "");
                     break;

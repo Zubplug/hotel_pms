@@ -24,7 +24,7 @@ const formatCurrency = (amount: number) =>
 export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, initialReservation }: FrontDeskQuickCheckoutDialogProps) {
   const queryClient = useQueryClient();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
-  const [step, setStep] = useState<'IDLE' | 'OFFLINE_REQUIRED' | 'EMERGENCY_REQUESTED' | 'LOADING' | 'READING' | 'CONFIRMING' | 'CHECKING_OUT' | 'ERASING' | 'SUCCESS' | 'ERROR'>('IDLE');
+  const [step, setStep] = useState<'IDLE' | 'OFFLINE_REQUIRED' | 'EMERGENCY_REQUESTED' | 'APPROVAL_REQUESTED' | 'LOADING' | 'READING' | 'CONFIRMING' | 'CHECKING_OUT' | 'ERASING' | 'SUCCESS' | 'ERROR'>('IDLE');
   const [errorMsg, setErrorMsg] = useState('');
   const [reservation, setReservation] = useState<any>(null);
   const [showManagerOverride, setShowManagerOverride] = useState(false);
@@ -39,6 +39,24 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
       return;
     }
     try {
+      // An online emergency checkout must use the same financial control as
+      // the desktop flow when the guest still owes money: release the room
+      // operationally, leave the folio open, and send City Ledger approval.
+      // A settled folio falls through to the existing emergency checkout path.
+      const approvalResponse = await fetch(`/api/v1/reservations/${initialReservation.id}/skipper/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason, emergency: true }),
+      });
+      const approvalPayload = await approvalResponse.json().catch(() => ({}));
+      if (approvalResponse.ok) {
+        setStep('APPROVAL_REQUESTED');
+        return;
+      }
+      if (!['NO_BALANCE', 'CORPORATE_CHECKOUT'].includes(approvalPayload?.error?.code)) {
+        throw new Error(approvalPayload?.error?.message || 'Unable to submit City Ledger approval request.');
+      }
+
       const response = await fetch(`/api/v1/reservations/${initialReservation.id}/check-out`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -151,6 +169,27 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
     }
   };
 
+  const requestSkipperApproval = async () => {
+    if (!reservation) return;
+    const requestReason = window.prompt('Reason for the City Ledger approval request (minimum 10 characters):', 'Guest departed before settling the outstanding folio balance.')?.trim();
+    if (!requestReason || requestReason.length < 10) {
+      setErrorMsg('A clear reason of at least 10 characters is required.');
+      setStep('ERROR');
+      return;
+    }
+    const confirmed = window.confirm(`Confirm with the management on duty before proceeding.\n\nThis will check out ${guestName}, release room ${roomNum || 'the assigned room'}, and leave ${formatCurrency(balance)} as an open unpaid folio until City Ledger approval is completed.\n\nProceed with the operational checkout and approval request?`);
+    if (!confirmed) return;
+    try {
+      setErrorMsg('');
+      const result = await provider.reservations.requestSkipperCheckoutApproval(reservation.id, requestReason);
+      if (!result || result.error || result.success === false) throw new Error(result?.error?.message || result?.error || 'Unable to submit approval request');
+      setStep('APPROVAL_REQUESTED');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to submit approval request');
+      setStep('ERROR');
+    }
+  };
+
   const handleOverrideAuthorized = (managerId: string, managerPin: string, reason: string) => { setShowManagerOverride(false); handleCheckout(managerId, managerPin, reason); };
 
   const triggerPrint = async () => {
@@ -252,10 +291,10 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                   </p>
                 </div>
                 <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
-                  Emergency checkout completes the folio, room release, and Night Audit state online. Physical card processing follows the Night Audit decision.
+                  For an unpaid guest, emergency checkout releases the room and sends the open folio for City Ledger approval. A settled guest is completed online; physical card processing follows the Night Audit decision.
                 </div>
                 <button onClick={requestEmergencyCheckout} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
-                  Register Emergency Checkout
+                  Continue Emergency Checkout
                 </button>
                 <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all">
                   Close
@@ -324,10 +363,9 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                       <Wallet className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
                       <div className="flex-1">
                         <p className="font-bold text-red-300 text-sm">Outstanding Balance — Manager Required</p>
-                        <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest must pay <strong className="text-red-300">{formatCurrency(balance)}</strong> before checkout can be processed.</p>
-                        <p className="text-xs text-red-400/60 leading-relaxed mb-3">If the guest has walked out, contact manager to process as a Skipper from the back-office checkout workflow.</p>
-                        <button onClick={() => onOpenChange(false)} className="w-full h-9 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all mb-2 flex items-center justify-center gap-2">
-                          Collect Payment
+                        <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has an outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. Submit a City Ledger request to release the room now and obtain financial approval separately.</p>
+                        <button onClick={requestSkipperApproval} className="w-full h-9 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all mb-2 flex items-center justify-center gap-2">
+                          Request City Ledger Approval
                         </button>
                         <button onClick={() => onOpenChange(false)} className="w-full h-9 rounded-xl text-xs font-bold text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/20 transition-all">
                           Cancel & View Folio
@@ -373,6 +411,15 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                     </button>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* SUCCESS */}
+            {step === 'APPROVAL_REQUESTED' && (
+              <div className="flex flex-col items-center text-center gap-6 animate-in zoom-in-95 duration-300">
+                <CheckCircle2 className="h-16 w-16 text-indigo-300" />
+                <div className="max-w-[320px]"><h3 className="text-xl font-bold text-white mb-2">Guest Checked Out</h3><p className="text-sm text-slate-400 leading-relaxed">The room has been released and sent to housekeeping. The unpaid folio remains open until Management, Accounting, or General Cashier approves the City Ledger transfer.</p></div>
+                <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 transition-all">Done</button>
               </div>
             )}
 

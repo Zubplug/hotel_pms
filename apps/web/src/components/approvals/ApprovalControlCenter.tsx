@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner';
 
 type ApprovalCenterProps = { audience: 'ACCOUNTING' | 'CASHIER' | 'MANAGEMENT' };
-type Item = { kind: 'EVENT_INVOICE' | 'REFUND' | 'POS' | 'STOCK_TRANSFER' | 'PURCHASE_ORDER' | 'CORPORATE_CONTRACT' | 'ACCOUNT_DELETION' | 'PAYMENT_CORRECTION' | 'EXPENSE' | 'EMPLOYEE_REIMBURSEMENT' | 'EMPLOYEE_BENEFIT' | 'EMPLOYEE_PROFILE_CHANGE' | 'EMERGENCY_CHECKOUT'; value: any };
+type Item = { kind: 'EVENT_INVOICE' | 'REFUND' | 'POS' | 'STOCK_TRANSFER' | 'PURCHASE_ORDER' | 'CORPORATE_CONTRACT' | 'ACCOUNT_DELETION' | 'PAYMENT_CORRECTION' | 'EXPENSE' | 'EMPLOYEE_REIMBURSEMENT' | 'EMPLOYEE_BENEFIT' | 'EMPLOYEE_PROFILE_CHANGE' | 'EMERGENCY_CHECKOUT' | 'SKIPPER_CHECKOUT'; value: any };
 
 const money = (value: unknown, currency = 'NGN') => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 const label = (value: string) => value.replaceAll('_', ' ');
@@ -27,7 +27,7 @@ function hasDiscountRequest(invoice: any) {
 }
 
 export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
-  const [data, setData] = useState<any>({ priceApprovals: [], refunds: [], eventInvoices: [], stockTransfers: [], purchaseOrders: [], corporateContracts: [], accountDeletions: [], emergencyCheckouts: [], paymentCorrections: [], expenses: [], employeeReimbursements: [], employeeBenefits: [] });
+  const [data, setData] = useState<any>({ priceApprovals: [], refunds: [], eventInvoices: [], stockTransfers: [], purchaseOrders: [], corporateContracts: [], accountDeletions: [], emergencyCheckouts: [], skipperCheckouts: [], paymentCorrections: [], expenses: [], employeeReimbursements: [], employeeBenefits: [] });
   const [tab, setTab] = useState<'ALL' | Item['kind']>('ALL');
   const [search, setSearch] = useState('');
   const [selected, setSelectedState] = useState<Item | null>(null);
@@ -94,13 +94,14 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
     ...(data.employeeBenefits || []).map((value: any) => ({ kind: 'EMPLOYEE_BENEFIT' as const, value })),
     ...(data.employeeProfileChanges || []).map((value: any) => ({ kind: 'EMPLOYEE_PROFILE_CHANGE' as const, value })),
     ...(data.emergencyCheckouts || []).map((value: any) => ({ kind: 'EMERGENCY_CHECKOUT' as const, value })),
+    ...(data.skipperCheckouts || []).map((value: any) => ({ kind: 'SKIPPER_CHECKOUT' as const, value })),
   ].filter((item) => {
     if (tab !== 'ALL' && item.kind !== tab) return false;
     const query = search.trim().toLowerCase();
     return !query || JSON.stringify(item.value).toLowerCase().includes(query);
   }), [data, search, tab]);
 
-  const pending = items.filter((item) => item.kind === 'PAYMENT_CORRECTION' ? item.value.status === 'REQUESTED' : item.kind === 'CORPORATE_CONTRACT' || item.kind === 'ACCOUNT_DELETION' ? item.value.status === 'PENDING' : item.kind === 'EXPENSE' ? Boolean(item.value.currentApprovalStage) : item.kind === 'EMPLOYEE_REIMBURSEMENT' ? item.value.status === 'GENERAL_MANAGER_REVIEW' : item.kind === 'EMPLOYEE_BENEFIT' ? item.value.status === 'MANAGER_REVIEW' : item.kind === 'EMPLOYEE_PROFILE_CHANGE' ? ['PENDING', 'CLARIFICATION'].includes(item.value.status) : item.value.status === 'PENDING' || ['SUBMITTED', 'IN_REVIEW', 'APPROVED'].includes(item.value.workflowStatus) || ['PENDING_APPROVAL', 'ISSUED'].includes(item.value.status));
+  const pending = items.filter((item) => item.kind === 'SKIPPER_CHECKOUT' ? ['PENDING', 'APPROVED'].includes(item.value.status) : item.kind === 'PAYMENT_CORRECTION' ? item.value.status === 'REQUESTED' : item.kind === 'CORPORATE_CONTRACT' || item.kind === 'ACCOUNT_DELETION' ? item.value.status === 'PENDING' : item.kind === 'EXPENSE' ? Boolean(item.value.currentApprovalStage) : item.kind === 'EMPLOYEE_REIMBURSEMENT' ? item.value.status === 'GENERAL_MANAGER_REVIEW' : item.kind === 'EMPLOYEE_BENEFIT' ? item.value.status === 'MANAGER_REVIEW' : item.kind === 'EMPLOYEE_PROFILE_CHANGE' ? ['PENDING', 'CLARIFICATION'].includes(item.value.status) : item.value.status === 'PENDING' || ['SUBMITTED', 'IN_REVIEW', 'APPROVED'].includes(item.value.workflowStatus) || ['PENDING_APPROVAL', 'ISSUED'].includes(item.value.status));
   const canAct = (item: Item) => {
     if (item.kind === 'EVENT_INVOICE') return audience === 'ACCOUNTING' ? ['SUBMITTED', 'IN_REVIEW'].includes(item.value.workflowStatus) : item.value.workflowStatus === 'APPROVED';
     if (item.kind === 'REFUND') {
@@ -120,6 +121,7 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
       const stage = item.value.approvalStage || item.value.details?.stage;
       return item.value.status === 'PENDING' && ((audience === 'MANAGEMENT' && stage !== 'REOPEN_AUTHORIZATION') || (audience === 'ACCOUNTING' && stage === 'REOPEN_AUTHORIZATION'));
     }
+    if (item.kind === 'SKIPPER_CHECKOUT') return ['PENDING', 'APPROVED'].includes(item.value.status) && ['ACCOUNTING', 'CASHIER', 'MANAGEMENT'].includes(audience);
     const stage = item.value.details?.stage;
     return audience === 'CASHIER' ? stage === 'GENERAL_CASHIER_REVIEW' : stage === 'ACCOUNTANT_REVIEW';
   };
@@ -182,14 +184,34 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
       } else if (selected.kind === 'EMERGENCY_CHECKOUT') {
         url = `/api/manager/approvals/${selected.value.approval.id}/${action === 'approve' ? 'approve' : 'reject'}`;
         body = action === 'reject' ? { comment: reason } : { comment: reason };
+      } else if (selected.kind === 'SKIPPER_CHECKOUT') {
+        // An approved request may be retried without creating a second
+        // approval decision; only the financial execution is retried.
+        if (action === 'approve' && selected.value.status === 'APPROVED') {
+          url = '';
+          } else {
+            url = `/api/manager/approvals/${selected.value.id}/${action === 'approve' ? 'approve' : 'reject'}`;
+            body = { comment: reason };
+          }
       } else {
         url = `/api/manager/approvals/${selected.value.approval.id}/${action === 'approve' ? 'approve' : 'reject'}`;
         body = action === 'reject' ? { comment: reason } : { refundMethod: selected.value.requestedMethod || 'ORIGINAL_PAYMENT' };
       }
-      const response = await fetch(url, { method: selected.kind === 'EMPLOYEE_REIMBURSEMENT' || selected.kind === 'EMPLOYEE_BENEFIT' || selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Approval action failed');
-      toast.success(action === 'issue' ? 'Invoice issued' : action === 'reject' ? 'Request rejected' : 'Approval recorded');
+      if (url) {
+        const response = await fetch(url, { method: selected.kind === 'EMPLOYEE_REIMBURSEMENT' || selected.kind === 'EMPLOYEE_BENEFIT' || selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Approval action failed');
+      }
+      if (selected.kind === 'SKIPPER_CHECKOUT' && action === 'approve') {
+        const reservationId = selected.value.details?.reservationId;
+        const executeResponse = await fetch(`/api/v1/reservations/${reservationId}/skipper`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approvalId: selected.value.id, reason: selected.value.reason }),
+        });
+        const executeResult = await executeResponse.json();
+        if (!executeResponse.ok) throw new Error(executeResult.error || 'Approval recorded, but City Ledger execution failed. Refresh and retry execution.');
+      }
+      toast.success(action === 'issue' ? 'Invoice issued' : action === 'reject' ? 'Request rejected' : selected.kind === 'SKIPPER_CHECKOUT' ? 'City Ledger checkout completed' : 'Approval recorded');
       setSelected(null); setReason(''); await load();
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Approval action failed'); }
     finally { setBusy(false); }
@@ -339,10 +361,24 @@ function ApprovalReviewDialog({ selected, audience, busy, reason, setReason, lin
   const discountTotal = invoice ? Number(invoice.totalDiscount || 0) : 0;
   const taxTotal = invoice ? Number(invoice.totalTax || 0) : 0;
 
-  const dialogTitle = selected.kind === 'EMERGENCY_CHECKOUT' ? 'Emergency checkout control review' : selected.kind === 'PAYMENT_CORRECTION' ? 'Review payment method correction' : selected.kind === 'ACCOUNT_DELETION' ? 'Review account deletion request' : selected.kind === 'CORPORATE_CONTRACT' ? 'Review property default Corporate API contract' : selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'Employee profile update review' : selected.kind === 'EMPLOYEE_BENEFIT' ? `${selected.value.benefitType === 'LOAN' ? 'Loan' : 'Salary advance'} approval review` : selected.kind === 'EVENT_INVOICE' ? 'Review event invoice' : selected.kind === 'REFUND' ? 'Refund control review' : selected.kind === 'STOCK_TRANSFER' ? 'Stock Transfer Review' : selected.kind === 'EXPENSE' ? `Expense invoice ${selected.value.expenseReference}` : selected.kind === 'EMPLOYEE_REIMBURSEMENT' ? `Review reimbursement ${selected.value.claimNumber}` : selected.kind === 'PURCHASE_ORDER' ? `Purchase Order ${selected.value.poNumber}` : 'F&B pricing review';
-  const dialogDescription = selected.kind === 'EMERGENCY_CHECKOUT' ? 'The cloud checkout is financially preserved. Confirming releases the pending physical-card revocation. Rejecting this manager request sends the operation to authorised reopen review; it does not reverse accounting.' : selected.kind === 'PAYMENT_CORRECTION' ? 'The original receipt and journal remain preserved. Approval reverses the original accounting and posts a replacement payment using the corrected method.' : selected.kind === 'ACCOUNT_DELETION' ? 'Confirm or reject the staff member’s request. Approval records manager authorization only; it does not delete the account or any data.' : selected.kind === 'CORPORATE_CONTRACT' ? 'The accountant submitted this default contract. Final approval activates it for Corporate API pricing.' : selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'Compare the current and proposed employee information, then record the General Manager decision.' : selected.kind === 'EMPLOYEE_BENEFIT' ? 'Review the employee, amount, repayment terms, HR review, and reason before recording the final management decision.' : selected.kind === 'EVENT_INVOICE' ? 'Review the complete invoice before recording the controlled decision.' : selected.kind === 'STOCK_TRANSFER' ? 'Review the transfer request before approving or rejecting.' : selected.kind === 'EXPENSE' ? 'Review the expense line items before approving or rejecting.' : selected.kind === 'EMPLOYEE_REIMBURSEMENT' ? 'HR and Accounting have reviewed this claim. Record the final management decision.' : selected.kind === 'PURCHASE_ORDER' ? 'Review the purchase order details before making a decision.' : 'Review the evidence, then record the decision for this control stage.';
+  const dialogTitle = selected.kind === 'SKIPPER_CHECKOUT' ? 'Skipper checkout approval' : selected.kind === 'EMERGENCY_CHECKOUT' ? 'Emergency checkout control review' : selected.kind === 'PAYMENT_CORRECTION' ? 'Review payment method correction' : selected.kind === 'ACCOUNT_DELETION' ? 'Review account deletion request' : selected.kind === 'CORPORATE_CONTRACT' ? 'Review property default Corporate API contract' : selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'Employee profile update review' : selected.kind === 'EMPLOYEE_BENEFIT' ? `${selected.value.benefitType === 'LOAN' ? 'Loan' : 'Salary advance'} approval review` : selected.kind === 'EVENT_INVOICE' ? 'Review event invoice' : selected.kind === 'REFUND' ? 'Refund control review' : selected.kind === 'STOCK_TRANSFER' ? 'Stock Transfer Review' : selected.kind === 'EXPENSE' ? `Expense invoice ${selected.value.expenseReference}` : selected.kind === 'EMPLOYEE_REIMBURSEMENT' ? `Review reimbursement ${selected.value.claimNumber}` : selected.kind === 'PURCHASE_ORDER' ? `Purchase Order ${selected.value.poNumber}` : 'F&B pricing review';
+  const dialogDescription = selected.kind === 'SKIPPER_CHECKOUT' ? 'Review the outstanding folio and reason. One authorized Management, Accountant, or General Cashier approval authorizes the cloud financial transfer.' : selected.kind === 'EMERGENCY_CHECKOUT' ? 'The cloud checkout is financially preserved. Confirming releases the pending physical-card revocation. Rejecting this manager request sends the operation to authorised reopen review; it does not reverse accounting.' : selected.kind === 'PAYMENT_CORRECTION' ? 'The original receipt and journal remain preserved. Approval reverses the original accounting and posts a replacement payment using the corrected method.' : selected.kind === 'ACCOUNT_DELETION' ? 'Confirm or reject the staff member’s request. Approval records manager authorization only; it does not delete the account or any data.' : selected.kind === 'CORPORATE_CONTRACT' ? 'The accountant submitted this default contract. Final approval activates it for Corporate API pricing.' : selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'Compare the current and proposed employee information, then record the General Manager decision.' : selected.kind === 'EMPLOYEE_BENEFIT' ? 'Review the employee, amount, repayment terms, HR review, and reason before recording the final management decision.' : selected.kind === 'EVENT_INVOICE' ? 'Review the complete invoice before recording the controlled decision.' : selected.kind === 'STOCK_TRANSFER' ? 'Review the transfer request before approving or rejecting.' : selected.kind === 'EXPENSE' ? 'Review the expense line items before approving or rejecting.' : selected.kind === 'EMPLOYEE_REIMBURSEMENT' ? 'HR and Accounting have reviewed this claim. Record the final management decision.' : selected.kind === 'PURCHASE_ORDER' ? 'Review the purchase order details before making a decision.' : 'Review the evidence, then record the decision for this control stage.';
   return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="flex max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden border-white/10 bg-[#101a2d] p-0 text-slate-100 sm:max-w-4xl"><DialogHeader className="shrink-0 border-b border-white/10 px-6 py-5 pr-14"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-xl font-semibold text-white">{dialogTitle}</DialogTitle><DialogDescription className="mt-2 text-slate-400">{dialogDescription}</DialogDescription></div>{selected.kind === 'EVENT_INVOICE' && <Badge variant="outline" className="shrink-0 border-cyan-300/30 bg-cyan-300/10 text-cyan-200">{label(invoice.workflowStatus)}</Badge>}</div></DialogHeader>
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+      {selected.kind === 'SKIPPER_CHECKOUT' && <div className="space-y-5">
+        <section className="grid gap-4 rounded-xl border border-indigo-300/20 bg-indigo-300/[.06] p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <Detail label="Guest" value={selected.value.details?.guestName || '—'} />
+          <Detail label="Reservation" value={selected.value.details?.confirmationNumber || selected.value.details?.reservationId || '—'} />
+          <Detail label="Room" value={(selected.value.details?.roomNumbers || []).join(', ') || '—'} />
+          <Detail label="Balance" value={money(selected.value.amount, selected.value.currency || 'NGN')} />
+        </section>
+        <section className="rounded-xl border border-white/10 bg-white/[.03] p-5">
+          <h3 className="font-semibold text-white">Front Desk reason</h3>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-300">{selected.value.reason || 'No reason provided.'}</p>
+          <p className="mt-4 text-xs text-slate-500">Approval does not post until the cloud rechecks the folio balance and executes the transfer atomically.</p>
+        </section>
+        {canAct && <label className="block text-sm text-slate-300">Decision note<textarea value={reason} onChange={(event) => setReason(event.target.value)} className="mt-2 min-h-24 w-full rounded-lg border border-white/10 bg-white/[.05] p-3 text-white" placeholder="Optional approval note or required rejection reason." /></label>}
+      </div>}
       {selected.kind === 'EMERGENCY_CHECKOUT' && <div className="space-y-5">
         <section className="grid gap-4 rounded-xl border border-amber-300/20 bg-amber-300/[.06] p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Detail label="Operation" value={selected.value.details?.operationId || selected.value.details?.emergencyOperationId || '—'} />

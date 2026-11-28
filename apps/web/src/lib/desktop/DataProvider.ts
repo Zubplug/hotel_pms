@@ -86,6 +86,7 @@ export interface LodgeCoreDataProvider {
     reinstate(id: string, reason: string): Promise<any>;
     checkIn(id: string, userId: string, deviceId: string, options?: { overrideDeposit?: boolean, acknowledgedByStaffId?: string, reason?: string }): Promise<any>;
     checkOut(id: string, userId: string, deviceId: string, options?: { managerId?: string, managerPin?: string, reason?: string }): Promise<any>;
+    requestSkipperCheckoutApproval(id: string, reason: string): Promise<any>;
     extendStay(id: string, newCheckOutDate: string): Promise<any>;
     previewExtendStay(id: string, newCheckOutDate: string): Promise<any>;
     reassignRoom(id: string, data: any): Promise<any>;

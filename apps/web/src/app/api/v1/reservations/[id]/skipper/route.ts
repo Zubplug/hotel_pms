@@ -24,7 +24,7 @@ export async function POST(
 
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const { reason } = body;
+    const { reason, approvalId } = body;
 
     if (!reason || typeof reason !== 'string' || reason.trim() === '') {
       return errorResponse('INVALID_REQUEST', 'A reason is required to transfer a balance to the City Ledger', 400);
@@ -44,21 +44,34 @@ export async function POST(
     });
 
     if (!reservation) return errorResponse('NOT_FOUND', 'Reservation not found', 404);
-    if (reservation.status !== 'CHECKED_IN') {
-      return errorResponse('INVALID_STATE', `Cannot process skipper checkout for status ${reservation.status}`, 409);
+    if (!['CHECKED_IN', 'CHECKED_OUT'].includes(reservation.status)) {
+      return errorResponse('INVALID_STATE', `Cannot process skipper settlement for status ${reservation.status}`, 409);
     }
 
     await assertPropertyAccess(session.user.id, reservation.propertyId);
     if (await isNightAuditTransactionLocked(reservation.propertyId)) {
       return errorResponse('NIGHT_AUDIT_IN_PROGRESS', 'Check-out is temporarily paused while Night Audit is posting.', 409);
     }
+    if (!approvalId || typeof approvalId !== 'string') {
+      return errorResponse('APPROVAL_REQUIRED', 'A City Ledger approval is required before skipper checkout.', 409);
+    }
     const userRole = String((session.user as any).role || 'STAFF').toUpperCase();
     const isNightAuditor = userRole === 'NIGHT_AUDITOR' || userRole === 'GENERAL_CASHIER' || userRole === 'MANAGER' || userRole === 'ADMIN' || userRole === 'SUPER_ADMIN';
-    const canCheckOut = await hasPermission(session.user.id, 'reservation', 'update', reservation.propertyId);
     const canPostCityLedger = await hasPermission(session.user.id, 'LEDGER', 'CREATE', reservation.propertyId);
-    if (!canCheckOut && !canPostCityLedger && !isNightAuditor) return errorResponse('FORBIDDEN', 'Insufficient permissions to transfer the balance to City Ledger', 403);
+    const canExecuteApprovedSkipper = canPostCityLedger || isNightAuditor || ['ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'FRONT_DESK_CASHIER', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'DIRECTOR', 'CEO'].includes(userRole);
+    if (!canExecuteApprovedSkipper) return errorResponse('FORBIDDEN', 'Only an authorized finance or management user can execute an approved City Ledger transfer.', 403);
 
     const txResult = await prisma.$transaction(async (tx: any) => {
+      const approval = await tx.approvalRequest.findUnique({ where: { id: approvalId } });
+      if (!approval || approval.type !== 'SKIPPER_CHECKOUT' || approval.propertyId !== reservation.propertyId || approval.status !== 'APPROVED') throw new Error('APPROVAL_NOT_VALID');
+      const approvalDetails = (approval.details || {}) as Record<string, any>;
+      if (approvalDetails.reservationId !== id) throw new Error('APPROVAL_RESERVATION_MISMATCH');
+      if (approval.expiresAt && approval.expiresAt < new Date()) throw new Error('APPROVAL_EXPIRED');
+      if (approval.executionStatus === 'APPLIED') throw new Error('ALREADY_EXECUTED');
+      const lockedReservation = await tx.$queryRaw<any[]>`SELECT id, status FROM "Reservation" WHERE id = ${id}::uuid FOR UPDATE`;
+      if (!lockedReservation[0] || !['CHECKED_IN', 'CHECKED_OUT'].includes(lockedReservation[0].status)) throw new Error('RESERVATION_STATE_CHANGED');
+      const operationalCheckoutAlreadyCompleted = lockedReservation[0].status === 'CHECKED_OUT';
+      await tx.approvalRequest.update({ where: { id: approval.id }, data: { executionStatus: 'APPLYING' } });
       const property = await tx.property.findUnique({ where: { id: reservation.propertyId }, select: { organizationId: true, businessDate: true, timezone: true, supportedCurrencies: true } });
       if (!property) throw new Error('PROPERTY_NOT_FOUND');
       const businessDate = property.businessDate || getPropertyBusinessDate(property.timezone);
@@ -84,17 +97,9 @@ export async function POST(
         where: { propertyId: reservation.propertyId, type: 'SKIPPER', status: 'ACTIVE' }
       });
 
-      if (!skipperAccount) {
-        skipperAccount = await tx.cityLedgerAccount.create({
-          data: {
-            organizationId: property.organizationId,
-            propertyId: reservation.propertyId,
-            name: 'Skippers / Walk-Outs',
-            type: 'SKIPPER',
-            currency: property.supportedCurrencies[0] || 'NGN'
-          }
-        });
-      }
+      if (!skipperAccount) throw new Error('NO_SKIPPER_ACCOUNT');
+      const folioCurrencies = new Set(folios.map((folio: any) => String(folio.currency || 'NGN').toUpperCase()));
+      if (folioCurrencies.size !== 1 || !folioCurrencies.has(String(skipperAccount.currency).toUpperCase())) throw new Error('SKIPPER_CURRENCY_MISMATCH');
 
       // 3. Create City Ledger Invoice and Entry
       const issueDate = businessDate;
@@ -201,16 +206,15 @@ export async function POST(
       );
 
       // 5. Checkout Reservation
-      await tx.reservation.update({
-        where: { id },
-        data: { status: 'CHECKED_OUT' },
-      });
+      if (!operationalCheckoutAlreadyCompleted) {
+        await tx.reservation.update({ where: { id }, data: { status: 'CHECKED_OUT' } });
+      }
 
       // 6. Housekeeping Tasks
       const housekeepingDate = businessDate;
       
       let tasksCreated = 0;
-      for (const rr of reservation.reservationRooms) {
+      for (const rr of operationalCheckoutAlreadyCompleted ? [] : reservation.reservationRooms) {
         if (rr.room) {
           const nextReservation = await tx.reservationRoom.findFirst({
             where: {
@@ -276,6 +280,7 @@ export async function POST(
           }
         });
       }
+      await tx.approvalRequest.update({ where: { id: approval.id }, data: { executionStatus: 'APPLIED', details: { ...approvalDetails, stage: 'EXECUTED', executedBy: session.user.id, executedAt: new Date().toISOString(), transferredAmount: totalBalance } } });
       return property;
     });
 
@@ -309,6 +314,12 @@ export async function POST(
     if (message === 'INVALID_BALANCE') {
       return errorResponse('INVALID_BALANCE', 'A skipper check-out requires a positive outstanding balance.', 400);
     }
+    if (message === 'APPROVAL_NOT_VALID' || message === 'APPROVAL_RESERVATION_MISMATCH') return errorResponse('APPROVAL_REQUIRED', 'The approved City Ledger request is not valid for this reservation.', 409);
+    if (message === 'APPROVAL_EXPIRED') return errorResponse('APPROVAL_EXPIRED', 'The City Ledger approval has expired and must be requested again.', 409);
+    if (message === 'ALREADY_EXECUTED') return successResponse({ message: 'Skipper checkout was already executed.' });
+    if (message === 'RESERVATION_STATE_CHANGED') return errorResponse('INVALID_STATE', 'The reservation changed before City Ledger execution. Refresh and review the approval.', 409);
+    if (message === 'NO_SKIPPER_ACCOUNT') return errorResponse('ACCOUNTING_NOT_READY', 'Configure an active Skipper City Ledger account before executing this approval.', 409);
+    if (message === 'SKIPPER_CURRENCY_MISMATCH') return errorResponse('ACCOUNTING_NOT_READY', 'The Skipper City Ledger account currency does not match the folio.', 409);
 
     return errorResponse('INTERNAL_ERROR', message, 500);
   }

@@ -9,7 +9,6 @@ import { PlusCircle, Wallet, ArrowRightLeft, CornerDownRight, Printer, Receipt, 
 import { AddPaymentDialog } from './AddPaymentDialog';
 import { FrontDeskAddPaymentDialog } from '../frontdesk/FrontDeskAddPaymentDialog';
 import { FrontDeskQuickCheckoutDialog } from '../frontdesk/FrontDeskQuickCheckoutDialog';
-import { CheckOutDialog } from './CheckOutDialog';
 import { usePathname } from 'next/navigation';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { formatRoomNumber } from '@/lib/format-room';
@@ -273,7 +272,7 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
                 )}
               </>
             )}
-            {reservation.status === 'CHECKED_IN' && !isClosed && (
+            {isFrontDesk && reservation.status === 'CHECKED_IN' && !isClosed && (
               <Button
                 size="sm"
                 variant="outline"
@@ -403,19 +402,12 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
         />
       )}
       
-      {pathname.startsWith('/frontdesk') ? (
+      {pathname.startsWith('/frontdesk') && (
         <FrontDeskQuickCheckoutDialog
           open={isCheckOutOpen}
           onOpenChange={setIsCheckOutOpen}
           propertyId={reservation.propertyId}
           initialReservation={reservation}
-        />
-      ) : (
-        <CheckOutDialog
-          open={isCheckOutOpen}
-          onOpenChange={setIsCheckOutOpen}
-          reservation={reservation}
-          folio={folio}
         />
       )}
       </>}

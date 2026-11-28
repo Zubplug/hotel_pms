@@ -27,6 +27,7 @@ export type ResolutionAction =
   | { type: 'CHECKIN_BYPASS'; item: any }
   | { type: 'CASH_HANDOVER'; item: any }
   | { type: 'PAYMENT_CORRECTION'; item: any }
+  | { type: 'CITY_LEDGER_APPROVAL'; item: any }
   | { type: 'EMERGENCY_FRONTDESK_OPERATION'; item: any }
   | null;
 
@@ -97,10 +98,65 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
         {action.type === 'CHECKIN_BYPASS' && <CheckinBypassResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'CASH_HANDOVER' && <CashHandoverResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'PAYMENT_CORRECTION' && <PaymentCorrectionResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'CITY_LEDGER_APPROVAL' && <CityLedgerApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'EMERGENCY_FRONTDESK_OPERATION' && <EmergencyFrontdeskResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
+}
+
+function CityLedgerApprovalResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {
+  const [comment, setComment] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const details = item.details || {};
+  const amount = new Intl.NumberFormat('en-NG', { style: 'currency', currency: item.currency || 'NGN', maximumFractionDigits: 2 }).format(Number(item.amount || details.requestedBalance || 0));
+
+  const approveAndPost = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      let approvalId = item.id;
+      if (item.status === 'PENDING') {
+        const approvalResponse = await fetch(`/api/manager/approvals/${item.id}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ comment: comment.trim() || 'Approved during Night Audit financial review.' }),
+        });
+        const approvalBody = await approvalResponse.json().catch(() => ({}));
+        if (!approvalResponse.ok) throw new Error(approvalBody.error?.message || approvalBody.error || 'Unable to approve City Ledger request');
+        approvalId = approvalBody.data?.approval?.id || item.id;
+      }
+
+      const reservationId = details.reservationId;
+      if (!reservationId) throw new Error('The approval is missing its reservation reference.');
+      const executeResponse = await fetch(`/api/v1/reservations/${reservationId}/skipper`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId, reason: item.reason || 'Approved during Night Audit financial review.' }),
+      });
+      const executeBody = await executeResponse.json().catch(() => ({}));
+      if (!executeResponse.ok) throw new Error(executeBody.error?.message || executeBody.error || 'Unable to post City Ledger transfer');
+      toast.success('City Ledger transfer approved and posted');
+      onSuccess();
+    } catch (cause: any) {
+      setError(cause.message || 'Unable to complete City Ledger approval');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return <div className="space-y-5 p-1">
+    <DialogHeader><DialogTitle className="text-xl text-white">Review City Ledger Checkout</DialogTitle><DialogDescription className="text-slate-400">This unresolved transfer blocks Night Audit close. Approval posts the outstanding folio to the Skipper City Ledger.</DialogDescription></DialogHeader>
+    <div className="space-y-3 rounded-xl border border-rose-400/20 bg-rose-400/[.05] p-4 text-sm">
+      <div className="grid grid-cols-2 gap-3"><div><p className="text-[10px] uppercase tracking-wider text-slate-500">Guest</p><p className="mt-1 font-bold text-white">{details.guestName || 'Guest'}</p></div><div><p className="text-[10px] uppercase tracking-wider text-slate-500">Amount</p><p className="mt-1 font-bold text-rose-200">{amount}</p></div></div>
+      <p className="text-xs text-slate-400">Reservation {details.confirmationNumber || details.reservationId || '—'} · {details.roomNumbers?.length ? `Room ${details.roomNumbers.join(', ')}` : 'Room not recorded'}</p>
+      <p className="text-xs text-slate-300">Reason: {item.reason || 'No reason recorded'}</p>
+    </div>
+    <label className="block text-xs text-slate-300">Review note<textarea value={comment} onChange={(event) => setComment(event.target.value)} className="mt-2 min-h-20 w-full rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-300/50" placeholder="Optional approval note" /></label>
+    {error && <p className="rounded-lg border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-300">{error}</p>}
+    <DialogFooter className="flex-col gap-2 sm:flex-row"><Button variant="ghost" onClick={onClose} disabled={loading} className="text-slate-300 hover:text-white">Leave unresolved</Button><Button onClick={() => void approveAndPost()} disabled={loading} className="bg-emerald-500 text-slate-950 hover:bg-emerald-400">{loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Approve &amp; post City Ledger</Button></DialogFooter>
+  </div>;
 }
 
 function PaymentCorrectionResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {

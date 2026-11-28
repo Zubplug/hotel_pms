@@ -337,6 +337,7 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
         reason: options?.reason 
       });
     },
+    requestSkipperCheckoutApproval: async (id: string, reason: string) => invokeDesktop('reservations.requestSkipperCheckoutApproval', { id, reason }),
     extendStay: async (id: string, newCheckOutDate: string) => {
       return invokeDesktop('reservations.extendStay', { reservationId: id, newCheckOutDate });
     },

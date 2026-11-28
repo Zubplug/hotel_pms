@@ -66,6 +66,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         throw new Error('FORBIDDEN');
       }
 
+      if (approval.type === 'SKIPPER_CHECKOUT') {
+        if (approval.status !== 'PENDING') throw new Error('CONFLICT');
+        const approvalRoles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'FRONT_DESK_CASHIER', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !approvalRoles.includes(String(user.role).toUpperCase())) throw new Error('SKIPPER_APPROVAL_REQUIRED');
+        const details = (approval.details || {}) as Record<string, any>;
+        const now = new Date();
+        const updated = await tx.approvalRequest.update({
+          where: { id: approval.id, status: 'PENDING' },
+          data: { status: 'APPROVED', executionStatus: 'NOT_APPLIED', reviewedBy: user.id, reviewedAt: now, details: { ...details, stage: 'APPROVED', approvedBy: user.id, approvedAt: now.toISOString(), approvalNote: String(body.comment || body.notes || '').trim() || null } },
+        });
+        const property = await tx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true } });
+        await tx.auditLog.create({ data: { organizationId: property?.organizationId || '', propertyId: approval.propertyId, userId: user.id, userRole: user.role, action: 'SKIPPER_CHECKOUT_APPROVED', resource: 'ApprovalRequest', resourceId: approval.id, previousValue: { status: 'PENDING' }, newValue: { status: 'APPROVED', approvalId: approval.id, approvedBy: user.id }, ipAddress: req.headers.get('x-forwarded-for') || '', userAgent: req.headers.get('user-agent') || '', requestId: crypto.randomUUID() } });
+        return { status: 'APPROVED_AUTHORIZATION_REQUIRED', approval: updated, executionRequired: true };
+      }
+
       if (approval.type === 'ACCOUNT_DELETION') {
         if (approval.status !== 'PENDING') throw new Error('CONFLICT');
         const managementRoles = ['GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ADMIN', 'SUPER_ADMIN'];
@@ -754,6 +769,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     
     if (err.message === 'NOT_FOUND') return errorResponse('NOT_FOUND', 'Approval request not found', 404);
     if (err.message === 'FORBIDDEN') return errorResponse('FORBIDDEN', 'Access denied to this property', 403);
+    if (err.message === 'SKIPPER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Management, Accounting, or General Cashier approval is required.', 403);
     if (err.message === 'MANAGER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Property manager approval is required.', 403);
     if (err.message === 'ASSIGNED_APPROVER_REQUIRED') return errorResponse('FORBIDDEN', 'This refund is assigned to another approver.', 403);
     if (err.message === 'ASSIGNED_ROLE_REQUIRED') return errorResponse('FORBIDDEN', 'You do not hold the approval role assigned to this refund.', 403);

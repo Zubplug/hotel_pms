@@ -3331,6 +3331,52 @@ public class LocalRepository
         return true;
     }
 
+    public async Task<bool> RequestSkipperCheckoutApprovalAsync(string reservationId, string userId, string deviceId, string reason)
+    {
+        var res = await _dbContext.Reservations.Include(r => r.Folio).Include(r => r.Rooms).ThenInclude(rr => rr.Room).FirstOrDefaultAsync(r => r.Id == reservationId);
+        if (res == null) throw new InvalidOperationException("Reservation not found.");
+        if (res.Status != "CHECKED_IN") throw new InvalidOperationException("Only checked-in guests can request a skipper checkout.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 10) throw new InvalidOperationException("A clear reason of at least 10 characters is required.");
+        var balance = res.Folio?.CheckoutBalance ?? 0m;
+        if (balance <= 0.01m) throw new InvalidOperationException("The folio has no outstanding balance.");
+        var property = await _dbContext.Properties.FindAsync(res.PropertyId);
+        var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+        var idempotencyKey = $"SKIPPER_CHECKOUT_REQUEST:{res.Id}:{businessDate:yyyy-MM-dd}";
+        var existing = await _dbContext.OutboxEvents.FirstOrDefaultAsync(e => e.IdempotencyKey == idempotencyKey);
+        if (existing != null) return true;
+        var previousCheckOutDate = res.CheckOutDate;
+        res.Status = "CHECKED_OUT";
+        res.CheckOutDate = businessDate;
+        res.UpdatedAt = DateTime.UtcNow;
+        res.Version++;
+        foreach (var assignment in res.Rooms)
+        {
+            assignment.CheckOutDate = businessDate;
+            if (assignment.Room != null)
+            {
+                assignment.Room.Status = "DIRTY";
+                assignment.Room.HousekeepingStatus = "CLEANING";
+                assignment.Room.IsOccupied = false;
+                assignment.Room.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            PropertyId = res.PropertyId,
+            DeviceId = deviceId,
+            OperatorId = userId,
+            AggregateType = "RESERVATION",
+            AggregateId = res.Id,
+            AggregateVersion = res.Version,
+            EventType = "SKIPPER_CHECKOUT_REQUESTED",
+            Sequence = res.LocalSequence,
+            IdempotencyKey = idempotencyKey,
+            PayloadJson = JsonSerializer.Serialize(new { reservationId = res.Id, reason = reason.Trim(), requestedBalance = balance, currency = res.Folio?.Currency ?? "NGN", businessDate, previousCheckOutDate })
+        });
+        await _dbContext.SaveChangesAsync();
+        return true;
+    }
+
     public async Task<bool> ProcessCheckOutAsync(string reservationId, string userId, string deviceId, string? managerId = null, string? managerPin = null, string? reason = null)
     {
         var res = await _dbContext.Reservations

@@ -1772,6 +1772,29 @@ export async function POST(req: NextRequest) {
                 data: { status: "OCCUPIED" },
               });
             }
+          } else if (aggregateType === "RESERVATION" && eventType === "SKIPPER_CHECKOUT_REQUESTED") {
+            const reservation = await tx.reservation.findUnique({
+              where: { id: aggregateId },
+              select: { id: true, propertyId: true, status: true, confirmationNumber: true, primaryGuestId: true, checkIn: true, checkOut: true, primaryGuest: { select: { firstName: true, lastName: true, phone: true } }, reservationRooms: { where: { status: "ACTIVE" }, select: { room: { select: { number: true } } } } },
+            });
+            if (!reservation) throw new Error(`Reservation ${aggregateId} not found`);
+            if (!['CHECKED_IN', 'CHECKED_OUT'].includes(reservation.status)) throw new Error("SKIPPER_REQUEST_INVALID_STATE");
+            const folios = await tx.folio.findMany({ where: { reservationId: aggregateId, propertyId, status: "OPEN" }, select: { id: true, balance: true, currency: true, totalCharges: true, totalPayments: true } });
+            const amount = folios.reduce((sum: number, folio: any) => sum + Number(folio.balance || 0), 0);
+            if (amount <= 0.01) throw new Error("NO_OUTSTANDING_BALANCE");
+            const requestKey = idempotencyKey || `SKIPPER_CHECKOUT_REQUEST:${aggregateId}:${postingBusinessDate.toISOString().slice(0, 10)}`;
+            const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey: requestKey } });
+            if (!existing) {
+              const payload = JSON.parse(payloadJson || "{}");
+              await tx.approvalRequest.create({ data: { propertyId, type: "SKIPPER_CHECKOUT", status: "PENDING", requestedBy: isUuid(operatorId) ? operatorId : device.id, amount, currency: folios[0]?.currency || "NGN", reason: String(payload.reason || "Offline skipper checkout requested").trim(), idempotencyKey: requestKey, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), details: { stage: "ANY_APPROVED", reservationId: aggregateId, confirmationNumber: reservation.confirmationNumber, guestName: reservation.primaryGuest ? `${reservation.primaryGuest.firstName} ${reservation.primaryGuest.lastName}`.trim() : "Unknown guest", guestPhone: reservation.primaryGuest?.phone || null, roomNumbers: reservation.reservationRooms.map((item: any) => item.room?.number).filter(Boolean), folioIds: folios.map((folio: any) => folio.id), requestedBalance: amount, requestedCurrency: folios[0]?.currency || "NGN", source: "OFFLINE_FRONTDESK", deviceId: device.id }, snapshot: { reservationId: aggregateId, status: reservation.status, folios, amount, currency: folios[0]?.currency || "NGN" } } });
+            }
+            if (reservation.status === "CHECKED_IN") {
+              await tx.reservation.update({ where: { id: aggregateId }, data: { status: "CHECKED_OUT", checkOut: postingBusinessDate } });
+              await tx.reservationRoom.updateMany({ where: { reservationId: aggregateId, status: "ACTIVE" }, data: { checkOut: postingBusinessDate } });
+              for (const assignment of reservation.reservationRooms) {
+                if (assignment.room?.id) await tx.room.update({ where: { id: assignment.room.id }, data: { status: "DIRTY", housekeepingStatus: "CLEANING" } });
+              }
+            }
           } else if (aggregateType === "RESERVATION" && eventType === "CHECK_OUT") {
             // Desktop checkouts are queued while offline, so enforce the same
             // financial rule again when the event reaches the cloud. This must

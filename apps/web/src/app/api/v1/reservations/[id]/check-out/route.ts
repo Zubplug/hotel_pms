@@ -43,8 +43,17 @@ export async function POST(
     if (emergency && emergencyReason.length < 10) {
       return errorResponse('INVALID_REQUEST', 'A clear reason of at least 10 characters is required for emergency checkout.', 400);
     }
+    const onlineFrontDeskRoles = ['RECEPTIONIST', 'FRONT_DESK', 'FRONT_DESK_CASHIER'];
+    if (!emergency && onlineFrontDeskRoles.includes(actorRole)) {
+      return errorResponse('DESKTOP_REQUIRED', 'Normal Front Desk checkout must be completed from the LodgeCore Desktop terminal. Use Emergency Checkout only when the terminal is unavailable.', 409);
+    }
     const forceSkipper = body.forceSkipper === true;
     const skipperReason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    // City Ledger skipper checkout must use the approval-request workflow.
+    // Keep this legacy endpoint from becoming an approval bypass.
+    if (forceSkipper) {
+      return errorResponse('APPROVAL_REQUIRED', 'Request and obtain City Ledger approval before skipper checkout.', 409);
+    }
     if (forceSkipper && skipperReason.length < 10) {
       return errorResponse('INVALID_REQUEST', 'A clear reason of at least 10 characters is required for a City Ledger transfer.', 400);
     }

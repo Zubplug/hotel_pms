@@ -4,20 +4,46 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { Button } from '@/components/ui/button';
-import { FrontDeskAddPaymentDialog } from './FrontDeskAddPaymentDialog';
 import {
   Dialog,
   DialogContent,
   DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RefreshCw, MapPin, Loader2, Check, Monitor } from 'lucide-react';
 import { toast } from 'sonner';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
 
+interface RoomTypePreview {
+  id?: string;
+  name?: string;
+  baseRate?: number | string;
+  currency?: string;
+}
+
+interface RoomPreview {
+  id: string;
+  number?: string | number;
+  roomTypeId?: string;
+  roomType?: RoomTypePreview;
+}
+
+interface ReservationRoomPreview {
+  checkIn?: string;
+  checkOut?: string;
+  rateAmount?: number | string;
+  room?: RoomPreview;
+}
+
+interface ReservationPreview {
+  id: string;
+  propertyId: string;
+  status: string;
+  reservationRooms?: ReservationRoomPreview[];
+}
+
 interface FrontDeskReassignRoomDialogProps {
-  reservation: any;
+  reservation: ReservationPreview;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -32,8 +58,6 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
       ? Math.max(new Date(resRoom.checkIn).setHours(0, 0, 0, 0), new Date().setHours(0, 0, 0, 0) + 86400000)
       : new Date(resRoom.checkIn).getTime())) / 86400000))
     : 0;
-  const folio = reservation.folio || reservation.folios?.[0];
-  const availableFolioCredit = Math.max(0, -Number(folio?.balance || 0));
   
   // A checked-in guest is moving for the remaining stay. Using the original
   // check-in date makes an old reservation overlap itself and can hide rooms
@@ -50,7 +74,6 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
 
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [upgradePayment, setUpgradePayment] = useState<{ folio: any; amount: number; roomId: string } | null>(null);
 
   const { provider, isDesktopMode } = useLodgeCoreProvider();
   // A checked-in guest's room change must use the desktop terminal because
@@ -72,7 +95,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
     enabled: open && !!checkIn && !!checkOut && !requiresDesktop,
   });
 
-  const selectedRoomPreview = availableRooms?.find((r: any) => r.id === selectedRoomId);
+  const selectedRoomPreview = availableRooms?.find((r: RoomPreview) => r.id === selectedRoomId);
   const selectedRate = Number(selectedRoomPreview?.roomType?.baseRate || 0);
   const upgradeAmount = Math.max(0, selectedRate - currentRate) * nights;
   const downgradeCredit = Math.max(0, currentRate - selectedRate) * nights;
@@ -81,49 +104,27 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
     mutationFn: async () => {
       if (requiresDesktop) throw new Error('Room changes for checked-in guests must be completed from the offline desktop terminal so the new keycard can be encoded.');
       if (!selectedRoomId) throw new Error('No room selected');
-      const selectedRoom = availableRooms?.find((r: any) => r.id === selectedRoomId);
+      const selectedRoom = availableRooms?.find((r: RoomPreview) => r.id === selectedRoomId);
       if (!selectedRoom) throw new Error('Invalid room selected');
       const newRate = Number(selectedRoom.roomType?.baseRate || 0);
       const upgradeAmount = Math.max(0, newRate - currentRate) * nights;
-      if (upgradeAmount > 0 && !window.confirm(`This room upgrade adds ${selectedRoom.roomType?.currency || 'NGN'} ${upgradeAmount.toLocaleString()} to the folio. Continue?`)) {
+      if (upgradeAmount > 0 && !window.confirm(`This room move changes the remaining-night room rate by ${selectedRoom.roomType?.currency || 'NGN'} ${upgradeAmount.toLocaleString()}. No charge will be posted now; Night Audit will calculate and post the approved remaining-night difference. Continue?`)) {
         throw new Error('Room upgrade cancelled');
-      }
-      if (upgradeAmount > 0 && !(reservation.folio?.id || reservation.folios?.[0]?.id)) {
-        throw new Error('Cannot process a room upgrade without an open folio.');
       }
 
       const res = await provider.reservations.reassignRoom(reservation.id, { 
         roomId: selectedRoom.id,
         roomTypeId: selectedRoom.roomTypeId,
-        upgradeAmount,
-        downgradeCredit,
-        upgradeRate: newRate,
-        nights
       });
       if (!res.success) throw new Error(res.error?.message || res.error || 'Failed to reassign room');
-      const paymentDue = Math.max(0, upgradeAmount - availableFolioCredit);
-      return { data: res.data, upgradeAmount, paymentDue, downgradeCredit, roomId: selectedRoom.id };
+      return { data: res.data, roomId: selectedRoom.id };
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['reservation', reservation.id] });
       queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard'] });
       showActionSuccess({ title: 'Room changed successfully', description: 'The reservation has been assigned to the new room.' });
       onOpenChange(false);
-      if (result.upgradeAmount > 0 && result.paymentDue > 0) {
-        if (!folio?.id) {
-          toast.error('Room changed, but the upgrade cannot be collected because no folio is available.');
-          return;
-        }
-        setUpgradePayment({
-          folio: {
-            ...folio,
-            balance: Number(folio.balance || 0) + result.upgradeAmount,
-            totalCharges: Number(folio.totalCharges || 0) + result.upgradeAmount,
-          },
-          amount: result.paymentDue,
-          roomId: result.roomId,
-        });
-      } else if (reservation.status === 'CHECKED_IN' && isDesktopMode) {
+      if (reservation.status === 'CHECKED_IN' && isDesktopMode) {
         void encodeNewRoomCard(result.roomId);
       }
     },
@@ -212,7 +213,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
                   No rooms available for these dates
                 </div>
               ) : (
-                availableRooms?.map((r: any) => {
+                availableRooms?.map((r: RoomPreview) => {
                   const isSelected = selectedRoomId === r.id;
                   const isCurrent = r.id === currentRoom?.id;
                   return (
@@ -260,9 +261,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
               <p className="mt-1 text-amber-800">
                 {selectedRoomPreview.roomType?.name} · {nights} remaining night{nights === 1 ? '' : 's'}
               </p>
-              {availableFolioCredit > 0 && (
-                <p className="mt-1 text-amber-800">Existing folio credit will be applied before payment.</p>
-              )}
+              <p className="mt-1 text-amber-800">No transaction is posted now. Night Audit will price and post the remaining eligible night(s).</p>
             </div>
           )}
 
@@ -274,7 +273,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
                   {selectedRoomPreview.roomType?.currency || 'NGN'} {downgradeCredit.toLocaleString()}
                 </span>
               </div>
-              <p className="mt-1 text-blue-800">This credit will be applied to the guest folio.</p>
+              <p className="mt-1 text-blue-800">No credit is posted now. Night Audit will calculate and post the remaining eligible night difference.</p>
             </div>
           )}
 
@@ -301,17 +300,6 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
         </DialogFooter>
       </DialogContent>
       </Dialog>
-      {upgradePayment && (
-        <FrontDeskAddPaymentDialog
-          open
-          folio={upgradePayment.folio}
-          initialAmount={upgradePayment.amount}
-          onOpenChange={(open) => { if (!open) setUpgradePayment(null); }}
-          onPaymentSuccess={() => {
-            if (reservation.status === 'CHECKED_IN') void encodeNewRoomCard(upgradePayment.roomId);
-          }}
-        />
-      )}
     </>
   );
 }

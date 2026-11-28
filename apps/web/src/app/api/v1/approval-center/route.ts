@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!user.isSuperAdmin && !ACCESS_ROLES.has(user.role)) return NextResponse.json({ error: 'Approval center access required' }, { status: 403 });
 
   const propertyFilter = { propertyId: { in: user.allowedProperties } };
-  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals] = await Promise.all([
+  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals] = await Promise.all([
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: { in: ['POS_PRICE_CHANGE', 'POS_MENU_CREATE', 'POS_MODIFIER_CREATE', 'POS_MODIFIER_UPDATE'] }, status: { not: 'CANCELLED' } },
       orderBy: { createdAt: 'desc' }, take: 200,
@@ -86,6 +86,20 @@ export async function GET(req: NextRequest) {
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: 'FRONTDESK_EMERGENCY_CHECKOUT', status: 'PENDING' },
       orderBy: { createdAt: 'desc' }, take: 100,
+    }),
+    prisma.approvalRequest.findMany({
+      // Keep approved-but-not-applied requests visible. Approval and financial
+      // execution are separate so a transient failure cannot hide work that
+      // still needs a safe retry.
+      where: {
+        ...propertyFilter,
+        type: 'SKIPPER_CHECKOUT',
+        OR: [
+          { status: 'PENDING' },
+          { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'FAILED'] } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' }, take: 200,
     }),
   ]);
 
@@ -192,6 +206,11 @@ export async function GET(req: NextRequest) {
       corporateContracts,
       accountDeletions,
       emergencyCheckouts,
+      skipperCheckouts: skipperCheckoutApprovals.map((approval) => ({
+        ...approval,
+        amount: approval.amount == null ? null : Number(approval.amount),
+        approvalStage: 'ANY_APPROVED',
+      })),
       paymentCorrections,
       role: user.role,
     },
