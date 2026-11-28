@@ -69,7 +69,10 @@ export async function GET(req: NextRequest) {
           primaryGuest: { select: { firstName: true, lastName: true, email: true, phone: true } },
           property: { select: { name: true, city: true } },
           reservationRooms: {
-            where: { status: 'ACTIVE' },
+            // Preserve the room context for no-show reservations in Front Desk
+            // history. A no-show is no longer operationally active, but it is
+            // still an auditable reservation record and must remain visible.
+            where: { status: { in: ['ACTIVE', 'NO_SHOW'] } },
             include: {
               room: { select: { number: true, status: true, roomType: { select: { name: true } } } },
             },

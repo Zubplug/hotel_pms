@@ -42,6 +42,7 @@ const ACTION_LABELS: Record<string, string> = {
   FOLIO_PREVIEW:               'View Folio',
   DISCOUNT_APPROVAL:           'Approve Discount',
   EMERGENCY_FRONTDESK_OPERATION: 'Review emergency front desk',
+  REINSTATEMENT_APPROVAL:       'Open approval center',
 };
 
 export function AttentionQueue({
@@ -70,6 +71,8 @@ export function AttentionQueue({
     });
     (data.financial.pendingCheckInBypasses || []).forEach((item: any) =>
       items.push({ id: stableId('bypass', item), label: 'Check-In Bypass', description: `Res: ${item.reservation?.confirmationNumber ?? ''}`, type: 'blocker', category: 'financial', actionType: 'CHECKIN_BYPASS', payload: { ...item, propertyId: data.property.id } as any }));
+    (data.financial.pendingReinstatementApprovals || []).forEach((item: any) =>
+      items.push({ id: stableId('reinstatement', item), label: 'Reservation Reinstatement Approval', description: `Res: ${item.details?.confirmationNumber ?? item.details?.reservationId ?? ''} · approval center`, type: 'blocker', category: 'financial', actionType: 'REINSTATEMENT_APPROVAL', payload: { ...item, propertyId: data.property.id } as any }));
     (data.financial.emergencyFrontdeskOperations || []).forEach((item: any) =>
       items.push({ id: stableId('emergency-frontdesk', item), label: 'Emergency Front Desk Operation', description: `${item.operationType === 'CHECK_IN' ? 'Check-in' : 'Checkout'} · physical card review`, type: 'blocker', category: 'financial', actionType: 'EMERGENCY_FRONTDESK_OPERATION', payload: { ...item, propertyId: data.property.id } as any }));
     (data.cash.unverifiedTransactions || []).forEach((item: any) =>

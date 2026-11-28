@@ -22,6 +22,7 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
     (data.financial.highBalances?.length || 0) +
     (data.financial.unverifiedComplimentary?.length || 0) +
     (data.financial.pendingCheckInBypasses?.length || 0) +
+    (data.financial.pendingReinstatementApprovals?.length || 0) +
     (data.financial.pendingDiscounts?.length || 0) +
     (data.financial.rateVariances?.length || 0) +
     (data.financial.guestAmenity?.blockers?.length || 0) +
@@ -39,6 +40,7 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
     {
       key: 'financial', title: 'Financial', icon: FileCheck2, count: financialCount,
       blocker: (data.financial.pendingCheckInBypasses?.length || 0) > 0 ||
+               (data.financial.pendingReinstatementApprovals?.length || 0) > 0 ||
                (data.financial.unverifiedComplimentary?.length || 0) > 0 ||
                (data.accounting?.transactionExceptions || 0) > 0,
     },

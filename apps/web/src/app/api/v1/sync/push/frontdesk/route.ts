@@ -3917,6 +3917,10 @@ export async function POST(req: NextRequest) {
               where: { id: aggregateId, propertyId },
               include: {
                 noShowPolicy: true,
+                reservationRooms: {
+                  where: { status: "ACTIVE" },
+                  select: { roomId: true, checkIn: true, checkOut: true },
+                },
                 folios: {
                   include: {
                     items: true,
@@ -3996,14 +4000,34 @@ export async function POST(req: NextRequest) {
               where: { reservationId: aggregateId, status: "ACTIVE" },
               data: { status: "NO_SHOW" },
             });
+            for (const reservationRoom of res.reservationRooms) {
+              if (!reservationRoom.roomId) continue;
+              const otherActive = await tx.reservationRoom.findFirst({
+                where: {
+                  roomId: reservationRoom.roomId,
+                  reservationId: { not: aggregateId },
+                  status: "ACTIVE",
+                  checkIn: { lt: reservationRoom.checkOut },
+                  checkOut: { gt: reservationRoom.checkIn },
+                },
+              });
+              if (!otherActive) {
+                await tx.room.update({
+                  where: { id: reservationRoom.roomId },
+                  data: { status: "AVAILABLE" },
+                });
+              }
+            }
           } else if (aggregateType === "RESERVATION" && eventType === "REINSTATE") {
             const res = await tx.reservation.findUnique({
               where: { id: aggregateId, propertyId },
-              include: { noShowPolicy: true },
+              include: {
+                noShowPolicy: true,
+                reservationRooms: { where: { status: "NO_SHOW" } },
+              },
             });
             if (!res) throw new Error("Reservation not found or unauthorized");
-            if (res.status !== "NO_SHOW")
-              throw new Error(`Cannot reinstate a ${res.status} reservation`);
+            if (res.status !== "NO_SHOW") throw new Error(`Cannot reinstate a ${res.status} reservation`);
             if (res.noShowPolicy?.allowReinstatement === false)
               throw new Error("Reinstatement is disabled by property policy");
             const activeRefund = await tx.refundRequest.findFirst({
@@ -4021,36 +4045,18 @@ export async function POST(req: NextRequest) {
             });
             if (activeRefund)
               throw new Error("Refund workflow prevents reinstatement");
-            await tx.reservation.update({
-              where: { id: aggregateId },
-              data: {
-                status: "CONFIRMED",
-                reinstatedAt: new Date(),
-                reinstatedBy: isUuid(event.operatorId)
-                  ? event.operatorId
-                  : null,
-                reinstatementReason: payload.reason || "Offline reinstatement",
-              },
+            const requestedCheckIn = parseLocalDateString(payload.newCheckInDate) || parseLocalDateString(authoritativeBusinessDate) || parseLocalDateString(new Date())!;
+            const businessDate = parseLocalDateString(authoritativeBusinessDate) || parseLocalDateString(new Date())!;
+            if (requestedCheckIn < businessDate)
+              throw new Error("The reinstatement arrival date cannot be before the current business date");
+            const stayNights = Math.max(1, Math.ceil((res.checkOut.getTime() - res.checkIn.getTime()) / 86_400_000));
+            const requestedCheckOut = new Date(requestedCheckIn.getTime() + stayNights * 86_400_000);
+            const requestKey = `RESERVATION_REINSTATEMENT:${aggregateId}:${requestedCheckIn.toISOString().slice(0, 10)}`;
+            await tx.approvalRequest.upsert({
+              where: { idempotencyKey: requestKey },
+              create: { propertyId, type: "RESERVATION_REINSTATEMENT", status: "PENDING", executionStatus: "NOT_APPLIED", requestedBy: isUuid(event.operatorId) ? event.operatorId : device.id, reason: String(payload.reason || "Offline reinstatement request").trim(), idempotencyKey: requestKey, details: { stage: "ANY_APPROVED", reservationId: aggregateId, confirmationNumber: res.confirmationNumber, oldCheckIn: res.checkIn.toISOString(), oldCheckOut: res.checkOut.toISOString(), newCheckIn: requestedCheckIn.toISOString().slice(0, 10), newCheckOut: requestedCheckOut.toISOString(), source: "OFFLINE_FRONTDESK", deviceId: device.id }, snapshot: { reservationId: aggregateId, status: res.status, checkIn: res.checkIn.toISOString(), checkOut: res.checkOut.toISOString() } },
+              update: {},
             });
-            const reinstatedRooms = await tx.reservationRoom.findMany({
-              where: { reservationId: aggregateId, status: "NO_SHOW" },
-            });
-            await tx.reservationRoom.updateMany({
-              where: { reservationId: aggregateId, status: "NO_SHOW" },
-              data: { status: "ACTIVE" },
-            });
-            const propertyBusinessDateStr = (authoritativeBusinessDate || new Date()).toISOString().split('T')[0];
-            for (const reservationRoom of reinstatedRooms) {
-              if (reservationRoom.roomId) {
-                const checkInStr = reservationRoom.checkIn.toISOString().split('T')[0];
-                if (checkInStr === propertyBusinessDateStr) {
-                  await tx.room.update({
-                    where: { id: reservationRoom.roomId },
-                    data: { status: "RESERVED" },
-                  });
-                }
-              }
-            }
           } else if (aggregateType === "RESERVATION" && eventType === "CANCEL") {
             // Idempotent — if already cancelled, treat as success
             const res = await tx.reservation.findUnique({

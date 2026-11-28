@@ -223,7 +223,7 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
     },
     markLateArrival: async (id, notes) => apiFetch(`/api/v1/reservations/${id}/late-arrival`, { method: 'POST', body: JSON.stringify({ notes }) }),
     assessNoShow: async (id, options) => apiFetch(`/api/v1/reservations/${id}/no-show`, { method: 'POST', body: JSON.stringify(options ?? {}) }),
-    reinstate: async (id, reason) => apiFetch(`/api/v1/reservations/${id}/reinstate`, { method: 'POST', body: JSON.stringify({ reason }) }),
+    reinstate: async (id, reason, newCheckInDate) => apiFetch(`/api/v1/reservations/${id}/reinstate`, { method: 'POST', body: JSON.stringify({ reason, newCheckInDate }) }),
     checkIn: async (id, userId, deviceId, options) => {
       return apiFetch(`/api/v1/reservations/${id}/check-in`, {
         method: 'POST',

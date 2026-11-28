@@ -38,6 +38,7 @@ export async function GET(
           }
         },
         property: { select: { id: true, name: true, city: true } },
+        noShowPolicy: true,
         corporateAccount: {
           select: {
             id: true,

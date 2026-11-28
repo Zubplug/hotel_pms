@@ -28,6 +28,7 @@ export type ResolutionAction =
   | { type: 'CASH_HANDOVER'; item: any }
   | { type: 'PAYMENT_CORRECTION'; item: any }
   | { type: 'CITY_LEDGER_APPROVAL'; item: any }
+  | { type: 'REINSTATEMENT_APPROVAL'; item: any }
   | { type: 'EMERGENCY_FRONTDESK_OPERATION'; item: any }
   | null;
 
@@ -99,10 +100,47 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
         {action.type === 'CASH_HANDOVER' && <CashHandoverResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'PAYMENT_CORRECTION' && <PaymentCorrectionResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'CITY_LEDGER_APPROVAL' && <CityLedgerApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'REINSTATEMENT_APPROVAL' && <ReinstatementApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'EMERGENCY_FRONTDESK_OPERATION' && <EmergencyFrontdeskResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
+}
+
+function ReinstatementApprovalResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {
+  const [comment, setComment] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const details = item.details || {};
+
+  const decide = async (decision: 'approve' | 'reject') => {
+    if (decision === 'reject' && comment.trim().length < 10) {
+      setError('Enter a rejection reason of at least 10 characters.');
+      return;
+    }
+    setLoading(true); setError(null);
+    try {
+      const response = await fetch(`/api/manager/approvals/${item.id}/${decision}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ comment: comment.trim() }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error?.message || body.error || 'Unable to record reinstatement decision');
+      toast.success(decision === 'approve' ? 'Reservation reinstated and approval applied.' : 'Reinstatement request rejected.');
+      onSuccess();
+    } catch (cause: any) {
+      setError(cause.message || 'Unable to record reinstatement decision');
+    } finally { setLoading(false); }
+  };
+
+  return <div className="space-y-5 p-1">
+    <DialogHeader><DialogTitle className="text-xl text-white">Review reservation reinstatement</DialogTitle><DialogDescription className="text-slate-400">As Night Auditor, approve to apply the new arrival date, or reject to keep the reservation as NO_SHOW. No room charge is posted by this decision.</DialogDescription></DialogHeader>
+    <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/[.06] p-4 text-sm"><p className="font-semibold text-white">{details.guestName || 'Guest'} · {details.confirmationNumber || 'Reservation'}</p><p className="mt-2 text-slate-300">Original arrival: {details.oldCheckIn ? format(new Date(details.oldCheckIn), 'dd MMM yyyy') : '—'}</p><p className="mt-1 text-slate-300">New arrival: {details.newCheckIn || '—'}</p><p className="mt-1 text-slate-300">New departure: {details.newCheckOut ? format(new Date(details.newCheckOut), 'dd MMM yyyy') : '—'}</p><p className="mt-3 border-t border-white/10 pt-3 text-slate-400">Reason: {item.reason || 'No reason provided.'}</p></div>
+    <div><label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Decision note</label><textarea value={comment} onChange={(event) => setComment(event.target.value)} className="mt-2 min-h-24 w-full rounded-xl border border-white/[.1] bg-black/20 p-3 text-sm text-white outline-none focus:border-indigo-400/50" placeholder="Optional approval note; required when rejecting." /></div>
+    {error && <p className="text-sm text-rose-300">{error}</p>}
+    <div className="flex gap-3"><Button variant="outline" className="flex-1 border-rose-400/30 bg-rose-400/10 text-rose-300" onClick={() => void decide('reject')} disabled={loading}>Reject</Button><Button className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => void decide('approve')} disabled={loading}>{loading ? 'Applying…' : 'Approve & reinstate'}</Button></div>
+    <button type="button" onClick={onClose} className="w-full text-center text-xs text-slate-500 hover:text-slate-300">Cancel</button>
+  </div>;
 }
 
 function CityLedgerApprovalResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {

@@ -524,7 +524,9 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.EditReservationAsync(parameters?.ToString() ?? "{}");
                     break;
                 case "reservations.cancel":
-                    responseData = await pmsInterop.CancelReservationAsync(parameters?["id"]?.ToString() ?? "");
+                    responseData = await pmsInterop.CancelReservationAsync(
+                        parameters?["id"]?.ToString() ?? "",
+                        parameters?["reason"]?.ToString() ?? "");
                     break;
                 case "reservations.lateArrival":
                     responseData = await pmsInterop.MarkLateArrivalAsync(parameters?["id"]?.ToString() ?? "", parameters?["notes"]?.ToString() ?? "");
@@ -533,7 +535,7 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.AssessNoShowAsync(parameters?["id"]?.ToString() ?? "", parameters?["overrideLateArrival"]?.GetValue<bool>() ?? false, parameters?["reason"]?.ToString() ?? "");
                     break;
                 case "reservations.reinstate":
-                    responseData = await pmsInterop.ReinstateReservationAsync(parameters?["id"]?.ToString() ?? "", parameters?["reason"]?.ToString() ?? "");
+                    responseData = await pmsInterop.ReinstateReservationAsync(parameters?["id"]?.ToString() ?? "", parameters?["reason"]?.ToString() ?? "", parameters?["newCheckInDate"]?.ToString() ?? "");
                     break;
                 case "reservations.reassignRoom":
                     responseData = await pmsInterop.ReassignRoomAsync(parameters?.ToString() ?? "{}");

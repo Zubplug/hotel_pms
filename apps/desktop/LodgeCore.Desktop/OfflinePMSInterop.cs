@@ -814,12 +814,12 @@ public class OfflinePMSInterop
             return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
         }
     }
-    public async Task<string> CancelReservationAsync(string reservationId)
+    public async Task<string> CancelReservationAsync(string reservationId, string reason = "")
     {
         try
         {
             var ctx = await GetSecureContextAsync("reservation:cancel", "frontdesk:all");
-            var success = await _repo.CancelReservationAsync(reservationId, ctx.UserId, ctx.DeviceId);
+            var success = await _repo.CancelReservationAsync(reservationId, reason, ctx.UserId, ctx.DeviceId);
             return JsonSerializer.Serialize(new { success }, _jsonOptions);
         }
         catch (Exception ex)
@@ -840,9 +840,9 @@ public class OfflinePMSInterop
         catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
     }
 
-    public async Task<string> ReinstateReservationAsync(string reservationId, string reason)
+    public async Task<string> ReinstateReservationAsync(string reservationId, string reason, string newCheckInDate)
     {
-        try { var ctx = await GetSecureContextAsync("refund:approve", "frontdesk:all"); var result = await _repo.ReinstateReservationAsync(reservationId, reason, ctx.UserId, ctx.DeviceId); return JsonSerializer.Serialize(new { success = true, data = result }, _jsonOptions); }
+        try { var ctx = await GetSecureContextAsync("refund:approve", "frontdesk:all"); var result = await _repo.ReinstateReservationAsync(reservationId, reason, newCheckInDate, ctx.UserId, ctx.DeviceId); return JsonSerializer.Serialize(new { success = true, data = result }, _jsonOptions); }
         catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
     }
     public async Task<string> CheckAvailabilityAsync(string roomNumber, DateTime checkIn, DateTime checkOut)
@@ -1142,6 +1142,7 @@ public class OfflinePMSInterop
         {
             var r = await _repo.GetReservationAsync(id);
             if (r == null) return JsonSerializer.Serialize(new { success = false, error = "Not found" }, _jsonOptions);
+            var property = await _repo.GetPropertyAsync(r.PropertyId);
 
             var reservationRoomType = string.IsNullOrWhiteSpace(r.RoomTypeId)
                 ? null
@@ -1221,6 +1222,15 @@ public class OfflinePMSInterop
                 checkOut = r.CheckOutDate,
                 createdAt = r.CreatedAt,
                 updatedAt = r.UpdatedAt,
+                noShowPolicy = property == null ? null : new {
+                    cutoffTime = property.NoShowCutoffTime,
+                    gracePeriodMinutes = property.NoShowGracePeriodMinutes,
+                    chargeType = property.NoShowChargeType,
+                    chargeValue = property.NoShowChargeValue,
+                    refundableUnusedNights = property.NoShowRefundableUnusedNights,
+                    allowReinstatement = property.NoShowAllowReinstatement,
+                    reinstatementRequiresApproval = property.NoShowReinstatementRequiresApproval
+                },
                 ratePlanSnapshot = !string.IsNullOrEmpty(r.RatePlanSnapshotJson)
                     ? JsonSerializer.Deserialize<System.Text.Json.JsonElement>(r.RatePlanSnapshotJson, _jsonOptions)
                     : default(object),

@@ -300,9 +300,10 @@ jobs:
         body: |
           ## Highlights
 
-          - Replaced browser-native Front Desk prompts, confirmations, and alerts with consistent in-app controls.
-          - Added clear reason capture and management confirmation for emergency checkout and City Ledger requests.
-          - Preserved existing professional checkout, check-in, reassignment, and payment dialogs without adding duplicate confirmations.
+          - Added controlled no-show reinstatement with a new arrival date and approval visibility for Management, General Cashier, Accountant, and Night Audit.
+          - Improved offline cancellation reconciliation so existing guest credits route to the refund-payable workflow without duplicate refund requests on retry.
+          - Added payment correction controls for amount and payment method with approval and Night Audit review safeguards.
+          - Improved Front Desk late-arrival visibility and reservation status handling across online and offline terminals.
 
           ## Installation
 

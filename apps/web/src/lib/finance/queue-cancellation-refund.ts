@@ -271,9 +271,34 @@ export async function queueCancellationRefunds(input: QueueCancellationRefundInp
       select: { remainingAmount: true },
     });
     const availableCredit = credits.reduce((sum: number, credit: any) => sum + Number(credit.remainingAmount), 0);
+    const creditRefundReference = `CXL-CR-${input.reservation.id}-${folio.id}`;
+    const existingCreditRefund = await input.tx.cityLedgerEntry.findFirst({
+      where: {
+        propertyId: input.propertyId,
+        reservationId: input.reservation.id,
+        folioId: folio.id,
+        reference: creditRefundReference,
+        type: 'REFUND_OWED',
+      },
+      select: { id: true },
+    });
 
-    if (availableCredit > 0.01) {
-      await transferFolioCreditToRefundPayable(input, folio, availableCredit, folio.currency || input.reservation.currency || 'NGN', businessDate);
+    // Once a cancellation has been routed to REFUND_OWED, that route remains
+    // authoritative even after the source folio credit is exhausted. This is
+    // essential for offline retries: otherwise a retry could fall through to
+    // the direct-payment branch and create a duplicate refund request.
+    if (availableCredit > 0.01 || existingCreditRefund) {
+      if (availableCredit > 0.01) {
+        await transferFolioCreditToRefundPayable(
+          input,
+          folio,
+          availableCredit,
+          folio.currency || input.reservation.currency || 'NGN',
+          businessDate,
+        );
+      } else {
+        await cancelDuplicateDirectRefunds(input.tx, input, folio.id);
+      }
       continue;
     }
 

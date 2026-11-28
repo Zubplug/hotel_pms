@@ -213,7 +213,7 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
             className="h-7 px-2 text-xs text-amber-700 hover:bg-amber-50 hover:text-amber-800"
             onClick={() => onCorrectPayment(linkedPayment)}
           >
-            Correct method
+            Correct payment
           </Button>
         )}
       </div>

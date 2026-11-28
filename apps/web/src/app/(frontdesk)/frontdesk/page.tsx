@@ -347,7 +347,7 @@ export default function ReceptionistDashboardPage() {
   const [openingFloat, setOpeningFloat] = useState('0');
   const [startingShift, setStartingShift] = useState(false);
   const [shiftError, setShiftError] = useState('');
-  const [activeTab, setActiveTab] = useState<'arrivals' | 'departures' | 'paymentRequired'>('arrivals');
+  const [activeTab, setActiveTab] = useState<'arrivals' | 'lateArrivals' | 'departures' | 'paymentRequired'>('arrivals');
   const [searchQuery, setSearchQuery] = useState('');
 
   const { data: res, isLoading } = useQuery({
@@ -439,7 +439,7 @@ export default function ReceptionistDashboardPage() {
     );
   }
 
-  const { kpis, hardware, arrivals, departures, paymentRequired = [], businessDate } = dashboardData;
+  const { kpis, hardware, arrivals, lateArrivals = [], departures, paymentRequired = [], businessDate } = dashboardData;
   const bDate = new Date(businessDate);
   const firstName = session?.user?.name?.split(' ')[0] || session?.user?.email?.split('@')[0] || 'Staff';
   const greeting = new Date().getHours() < 12 ? 'Good Morning' : new Date().getHours() < 17 ? 'Good Afternoon' : 'Good Evening';
@@ -452,6 +452,10 @@ export default function ReceptionistDashboardPage() {
     d.guestName.toLowerCase().includes(searchQuery.toLowerCase()) ||
     formatRoomNumber(d.roomName).toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const filteredLateArrivals = lateArrivals.filter((item: any) =>
+    item.guestName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    formatRoomNumber(item.roomName).toLowerCase().includes(searchQuery.toLowerCase())
+  );
   const filteredPaymentRequired = paymentRequired.filter((item: any) =>
     item.guestName.toLowerCase().includes(searchQuery.toLowerCase()) ||
     formatRoomNumber(item.roomName).toLowerCase().includes(searchQuery.toLowerCase())
@@ -459,7 +463,8 @@ export default function ReceptionistDashboardPage() {
 
   const activeList = activeTab === 'arrivals'
     ? filteredArrivals
-    : activeTab === 'departures' ? filteredDepartures : filteredPaymentRequired;
+    : activeTab === 'lateArrivals' ? filteredLateArrivals
+      : activeTab === 'departures' ? filteredDepartures : filteredPaymentRequired;
   const occupancyRate = kpis.roomsTotal > 0 ? (kpis.inHouse / kpis.roomsTotal) * 100 : 0;
   const readyRate = kpis.roomsTotal > 0 ? (kpis.roomsAvailable / kpis.roomsTotal) * 100 : 0;
   const unsettledArrivals = arrivals.filter((item: any) => item.balance !== null && Number(item.balance) > 0).length;
@@ -596,6 +601,21 @@ export default function ReceptionistDashboardPage() {
                 </span>
               </button>
               <button
+                onClick={() => setActiveTab('lateArrivals')}
+                className={cn(
+                  'flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 sm:gap-2 sm:px-5 sm:text-sm',
+                  activeTab === 'lateArrivals'
+                    ? 'bg-amber-600 text-white shadow-[0_0_20px_-5px_rgba(217,119,6,0.55)]'
+                    : 'text-slate-400 hover:text-slate-300',
+                )}
+              >
+                <Clock className="w-4 h-4" />
+                Late arrivals
+                <span className={cn('text-[10px] font-black px-1.5 py-0.5 rounded-full', activeTab === 'lateArrivals' ? 'bg-white/20' : 'bg-white/10 text-slate-500')}>
+                  {lateArrivals.length}
+                </span>
+              </button>
+              <button
                 onClick={() => setActiveTab('paymentRequired')}
                 className={cn(
                   'flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 sm:gap-2 sm:px-5 sm:text-sm',
@@ -646,7 +666,7 @@ export default function ReceptionistDashboardPage() {
               <div className="flex flex-col items-center justify-center h-64 gap-4 text-slate-600">
                 <Briefcase className="w-12 h-12 opacity-30" />
                 <p className="text-sm font-semibold">
-                  {searchQuery ? 'No results for your search.' : activeTab === 'paymentRequired' ? 'No extended stays require payment.' : `No ${activeTab} today.`}
+                  {searchQuery ? 'No results for your search.' : activeTab === 'paymentRequired' ? 'No extended stays require payment.' : activeTab === 'lateArrivals' ? 'No authorised late arrivals are currently open.' : `No ${activeTab} today.`}
                 </p>
               </div>
             ) : (
@@ -663,9 +683,9 @@ export default function ReceptionistDashboardPage() {
                   extensionCharge={item.extensionCharge}
                   amountDue={item.amountDue}
                   extensionNights={item.extensionNights}
-                  mode={activeTab === 'arrivals' ? 'arrival' : activeTab === 'departures' ? 'departure' : 'payment'}
+                  mode={activeTab === 'arrivals' || activeTab === 'lateArrivals' ? 'arrival' : activeTab === 'departures' ? 'departure' : 'payment'}
                   onAction={() => {
-                    if (activeTab === 'arrivals') {
+                    if (activeTab === 'arrivals' || activeTab === 'lateArrivals') {
                       setCheckInReservationId(item.id);
                     } else if (activeTab === 'departures') {
                       setCheckOutReservation({ id: item.id, folios: [{ balance: item.balance }] });

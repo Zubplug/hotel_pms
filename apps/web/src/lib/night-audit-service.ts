@@ -14,7 +14,10 @@ export async function getOperationalReview(ctx: TenantContext, propertyId: strin
   const businessDate = property.businessDate ?? getPropertyBusinessDate(property.timezone, new Date());
 
   const arrivals = await prisma.reservation.findMany({
-    where: { propertyId, checkIn: businessDate, status: 'CONFIRMED' },
+    // An authorised late arrival is an explicit Front Desk resolution. It
+    // remains CONFIRMED so the room stays reserved, but it must not be treated
+    // as an unprocessed arrival blocker for Night Audit.
+    where: { propertyId, checkIn: businessDate, status: 'CONFIRMED', lateArrivalExpected: false },
     select: { id: true, status: true, checkIn: true, checkOut: true, confirmationNumber: true, primaryGuestId: true, primaryGuest: { select: { firstName: true, lastName: true } }, reservationRooms: { where: { status: 'ACTIVE' }, select: { room: { select: { number: true } } } }, folios: { select: { balance: true } } }
   });
 
@@ -621,6 +624,11 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     orderBy: { createdAt: 'asc' },
     take: 200,
   });
+  const pendingReinstatementApprovals = await prisma.approvalRequest.findMany({
+    where: { propertyId, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' },
+    orderBy: { createdAt: 'asc' },
+    take: 200,
+  });
 
   // ApprovalRequest intentionally stores staff IDs and an immutable JSON
   // snapshot rather than hard relations. Resolve those IDs here so the audit
@@ -988,7 +996,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     take: 200,
   });
 
-  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingCityLedgerApprovals, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
+  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingCityLedgerApprovals, pendingReinstatementApprovals, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
 }
 
 export async function getCashReconciliation(ctx: TenantContext, propertyId: string) {

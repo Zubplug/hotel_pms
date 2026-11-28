@@ -100,6 +100,17 @@ export async function GET(req: NextRequest) {
       }
     });
 
+    // Keep the late-arrival queue independent from today's arrival list so an
+    // authorised late arrival is not lost after its original arrival date.
+    const lateArrivalReservations = await prisma.reservation.findMany({
+      where: { propertyId, status: 'CONFIRMED', lateArrivalExpected: true },
+      include: {
+        primaryGuest: true,
+        reservationRooms: { include: { room: { include: { roomType: true } } } },
+        folios: { include: { credits: true } }
+      }
+    });
+
     // 4. Fetch Detailed Departures List
     const departures = await prisma.reservation.findMany({
       where: { propertyId, checkOut: todayDateRange, status: 'CHECKED_IN' },
@@ -158,6 +169,7 @@ export async function GET(req: NextRequest) {
         balance,
         availableCredit,
         status: res.status,
+        lateArrivalExpected: res.lateArrivalExpected === true,
         arrivalState: { label: arrivalStatus, color: arrivalColor },
         roomStatus
       };
@@ -203,6 +215,7 @@ export async function GET(req: NextRequest) {
         name: agentName
       },
       arrivals: formatGuestList(arrivals),
+      lateArrivals: formatGuestList(lateArrivalReservations),
       departures: formatGuestList(departures),
       paymentRequired
     });

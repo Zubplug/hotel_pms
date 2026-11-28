@@ -66,6 +66,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         throw new Error('FORBIDDEN');
       }
 
+      if (approval.type === 'RESERVATION_REINSTATEMENT') {
+        if (approval.status !== 'PENDING') throw new Error('CONFLICT');
+        const roles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !roles.includes(String(user.role).toUpperCase())) throw new Error('REINSTATEMENT_APPROVAL_REQUIRED');
+        const details = (approval.details || {}) as Record<string, any>;
+        const reservation = await tx.reservation.findFirst({ where: { id: details.reservationId, propertyId: approval.propertyId }, include: { property: true, reservationRooms: { where: { status: 'NO_SHOW' } } } });
+        if (!reservation || reservation.status !== 'NO_SHOW') throw new Error('REINSTATEMENT_NOT_ELIGIBLE');
+        const requestedCheckIn = String(details.newCheckIn || '').slice(0, 10);
+        const newCheckIn = new Date(`${requestedCheckIn}T00:00:00.000Z`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedCheckIn) || Number.isNaN(newCheckIn.getTime())) throw new Error('REINSTATEMENT_DATE_INVALID');
+        const businessDate = new Date(`${(reservation.property.businessDate || new Date()).toISOString().slice(0, 10)}T00:00:00.000Z`);
+        if (newCheckIn < businessDate) throw new Error('REINSTATEMENT_DATE_INVALID');
+        const nights = Math.max(1, Math.ceil((reservation.checkOut.getTime() - reservation.checkIn.getTime()) / 86400000));
+        const newCheckOut = new Date(newCheckIn.getTime() + nights * 86400000);
+        for (const room of reservation.reservationRooms) {
+          if (!room.roomId) continue;
+          const occupied = await tx.reservationRoom.findFirst({ where: { roomId: room.roomId, reservationId: { not: reservation.id }, status: 'ACTIVE', checkIn: { lt: newCheckOut }, checkOut: { gt: newCheckIn } } });
+          if (occupied) throw new Error('REINSTATEMENT_ROOM_UNAVAILABLE');
+        }
+        const now = new Date();
+        const updatedReservation = await tx.reservation.update({ where: { id: reservation.id, status: 'NO_SHOW' }, data: { status: 'CONFIRMED', checkIn: newCheckIn, checkOut: newCheckOut, reinstatedAt: now, reinstatedBy: user.id, reinstatementReason: approval.reason } });
+        await tx.reservationRoom.updateMany({ where: { reservationId: reservation.id, status: 'NO_SHOW' }, data: { status: 'ACTIVE', checkIn: newCheckIn, checkOut: newCheckOut } });
+        if (requestedCheckIn === businessDate.toISOString().slice(0, 10)) for (const room of reservation.reservationRooms) if (room.roomId) await tx.room.update({ where: { id: room.roomId }, data: { status: 'RESERVED' } });
+        const updated = await tx.approvalRequest.update({ where: { id: approval.id, status: 'PENDING' }, data: { status: 'APPROVED', executionStatus: 'APPLIED', reviewedBy: user.id, reviewedAt: now, details: { ...details, stage: 'APPLIED', approvedBy: user.id, approvedAt: now.toISOString(), appliedAt: now.toISOString() } } });
+        await tx.auditLog.create({ data: { organizationId: reservation.property.organizationId, propertyId: approval.propertyId, userId: user.id, userRole: user.role, action: 'RESERVATION_REINSTATEMENT_APPROVED', resource: 'Reservation', resourceId: reservation.id, previousValue: { status: 'NO_SHOW', checkIn: reservation.checkIn, checkOut: reservation.checkOut }, newValue: { status: 'CONFIRMED', checkIn: newCheckIn, checkOut: newCheckOut, approvalId: approval.id }, ipAddress: req.headers.get('x-forwarded-for') || '', userAgent: req.headers.get('user-agent') || '', requestId: crypto.randomUUID() } });
+        return { status: 'APPROVED_AND_APPLIED', approval: updated, reservation: updatedReservation };
+      }
+
       if (approval.type === 'SKIPPER_CHECKOUT') {
         if (approval.status !== 'PENDING') throw new Error('CONFLICT');
         const approvalRoles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'FRONT_DESK_CASHIER', 'ADMIN', 'SUPER_ADMIN'];
@@ -770,6 +798,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (err.message === 'NOT_FOUND') return errorResponse('NOT_FOUND', 'Approval request not found', 404);
     if (err.message === 'FORBIDDEN') return errorResponse('FORBIDDEN', 'Access denied to this property', 403);
     if (err.message === 'SKIPPER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Management, Accounting, or General Cashier approval is required.', 403);
+    if (err.message === 'REINSTATEMENT_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Auditor, Manager, General Cashier, or Accountant approval is required.', 403);
+    if (err.message === 'REINSTATEMENT_NOT_ELIGIBLE') return errorResponse('CONFLICT', 'This reservation is no longer eligible for reinstatement.', 409);
+    if (err.message === 'REINSTATEMENT_ROOM_UNAVAILABLE') return errorResponse('CONFLICT', 'The assigned room is no longer available for the requested arrival date.', 409);
+    if (err.message === 'REINSTATEMENT_DATE_INVALID') return errorResponse('CONFLICT', 'The reinstatement arrival date is invalid or is before the current business date.', 409);
     if (err.message === 'MANAGER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Property manager approval is required.', 403);
     if (err.message === 'ASSIGNED_APPROVER_REQUIRED') return errorResponse('FORBIDDEN', 'This refund is assigned to another approver.', 403);
     if (err.message === 'ASSIGNED_ROLE_REQUIRED') return errorResponse('FORBIDDEN', 'You do not hold the approval role assigned to this refund.', 403);

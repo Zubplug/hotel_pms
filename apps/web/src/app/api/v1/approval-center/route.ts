@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!user.isSuperAdmin && !ACCESS_ROLES.has(user.role)) return NextResponse.json({ error: 'Approval center access required' }, { status: 403 });
 
   const propertyFilter = { propertyId: { in: user.allowedProperties } };
-  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals] = await Promise.all([
+  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals] = await Promise.all([
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: { in: ['POS_PRICE_CHANGE', 'POS_MENU_CREATE', 'POS_MODIFIER_CREATE', 'POS_MODIFIER_UPDATE'] }, status: { not: 'CANCELLED' } },
       orderBy: { createdAt: 'desc' }, take: 200,
@@ -99,6 +99,10 @@ export async function GET(req: NextRequest) {
           { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'FAILED'] } },
         ],
       },
+      orderBy: { createdAt: 'desc' }, take: 200,
+    }),
+    prisma.approvalRequest.findMany({
+      where: { ...propertyFilter, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' },
       orderBy: { createdAt: 'desc' }, take: 200,
     }),
   ]);
@@ -211,6 +215,9 @@ export async function GET(req: NextRequest) {
         amount: approval.amount == null ? null : Number(approval.amount),
         approvalStage: 'ANY_APPROVED',
       })),
+      reinstatementApprovals: (isManagement || isAccountant || user.role === 'GENERAL_CASHIER' || user.isSuperAdmin)
+        ? reinstatementApprovals.map((approval) => ({ ...approval, approval: approval, approvalStage: 'ANY_APPROVED' }))
+        : [],
       paymentCorrections,
       role: user.role,
     },

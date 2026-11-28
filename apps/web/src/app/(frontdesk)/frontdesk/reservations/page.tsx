@@ -55,6 +55,7 @@ export default function FrontDeskReservationsPage() {
     switch (activeFilter) {
       case 'ARRIVALS': return 'CONFIRMED';
       case 'IN_HOUSE': return 'CHECKED_IN';
+      case 'NO_SHOW': return 'NO_SHOW';
       // Departures and Unpaid might require custom API support or frontend filtering. 
       // We'll pass the status we know the API supports.
       default: return '';
@@ -112,6 +113,9 @@ export default function FrontDeskReservationsPage() {
     }
     if (activeFilter === 'UNPAID') {
       return (res.folio?.balance || 0) > 0;
+    }
+    if (activeFilter === 'NO_SHOW') {
+      return res.status === 'NO_SHOW';
     }
     return true;
   });
@@ -190,6 +194,7 @@ export default function FrontDeskReservationsPage() {
             { id: 'ARRIVALS', label: 'Arrivals' },
             { id: 'IN_HOUSE', label: 'In-House' },
             { id: 'DEPARTURES', label: 'Departures' },
+            { id: 'NO_SHOW', label: 'No-shows', icon: AlertCircle },
             { id: 'UNPAID', label: 'Unpaid Balance', icon: CreditCard },
           ].map(filter => (
             <button

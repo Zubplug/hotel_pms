@@ -48,6 +48,10 @@ export async function POST(req: NextRequest) {
     if (unresolvedCityLedgerApprovals > 0) {
       return errorResponse('CITY_LEDGER_APPROVAL_REQUIRED', `Resolve ${unresolvedCityLedgerApprovals} pending City Ledger approval before running Night Audit.`, 409);
     }
+    const unresolvedReinstatements = await prisma.approvalRequest.count({ where: { propertyId, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' } });
+    if (unresolvedReinstatements > 0) {
+      return errorResponse('REINSTATEMENT_APPROVAL_REQUIRED', `Review ${unresolvedReinstatements} pending reservation reinstatement approval before running Night Audit.`, 409);
+    }
 
     // Acknowledgement gate — verify all warnings for the pending run have been acknowledged.
     // Acknowledgements are tied to the specific NightAudit run ID (not just businessDate)

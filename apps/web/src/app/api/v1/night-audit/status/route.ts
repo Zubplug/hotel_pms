@@ -299,6 +299,7 @@ export async function GET(req: NextRequest) {
     if (financial.unverifiedComplimentary?.length > 0) blockers++;
     if (financial.pendingCheckInBypasses?.length > 0) blockers++;
     if (financial.pendingCityLedgerApprovals?.length > 0) blockers++;
+    if (financial.pendingReinstatementApprovals?.length > 0) blockers++;
     if (financial.emergencyFrontdeskOperations?.length > 0) blockers++;
     if (financial.eventHall?.blockers > 0) blockers++;
     if (financial.guestAmenity?.blockers?.length) blockers++;

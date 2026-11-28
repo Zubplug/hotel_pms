@@ -28,6 +28,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!approval || approval.status !== 'PENDING') throw new Error('CONFLICT');
       if (!user.allowedProperties.includes(approval.propertyId)) throw new Error('FORBIDDEN');
       const details = (approval.details || {}) as { refundRequestId?: string; approverId?: string; approverRoleId?: string; stage?: string };
+      if (approval.type === 'RESERVATION_REINSTATEMENT') {
+        const roles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !roles.includes(String(user.role).toUpperCase())) throw new Error('REINSTATEMENT_APPROVAL_REQUIRED');
+        return tx.approvalRequest.update({ where: { id, status: 'PENDING' }, data: { status: 'REJECTED', executionStatus: 'NOT_APPLIED', reviewedBy: user.id, reviewedAt: new Date(), details: { ...details, stage: 'REJECTED', rejectedBy: user.id, rejectionComment: comment } } });
+      }
       if (approval.type === 'ACCOUNT_DELETION') {
         const managementRoles = ['GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ADMIN', 'SUPER_ADMIN'];
         if (!user.isSuperAdmin && !managementRoles.includes(String(user.role).toUpperCase())) throw new Error('MANAGER_APPROVAL_REQUIRED');
@@ -132,6 +137,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (error.message === 'FORBIDDEN') return errorResponse('FORBIDDEN', 'Access denied', 403);
     if (error.message === 'MANAGER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Property manager approval is required.', 403);
     if (error.message === 'SKIPPER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Management, Accounting, or General Cashier approval is required.', 403);
+    if (error.message === 'REINSTATEMENT_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Auditor, Manager, General Cashier, or Accountant approval is required.', 403);
     if (error.message === 'ASSIGNED_APPROVER_REQUIRED') return errorResponse('FORBIDDEN', 'This request is assigned to another approver.', 403);
     if (error.message === 'ASSIGNED_ROLE_REQUIRED') return errorResponse('FORBIDDEN', 'You do not hold the approval role assigned to this refund.', 403);
     if (error.message === 'REFUND_STAGE_ROLE_REQUIRED') return errorResponse('FORBIDDEN', 'This refund is not at your approval stage.', 403);

@@ -96,6 +96,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
     data.financial.unverifiedComplimentary?.length ? `Unverified complimentary records (${data.financial.unverifiedComplimentary.length})` : null,
     data.financial.pendingCheckInBypasses?.length ? `Pending check-in bypasses (${data.financial.pendingCheckInBypasses.length})` : null,
     data.financial.pendingCityLedgerApprovals?.length ? `City Ledger approvals (${data.financial.pendingCityLedgerApprovals.length})` : null,
+    data.financial.pendingReinstatementApprovals?.length ? `Reservation reinstatement approvals (${data.financial.pendingReinstatementApprovals.length})` : null,
     data.financial.emergencyFrontdeskOperations?.length ? `Emergency front-desk operations (${data.financial.emergencyFrontdeskOperations.length})` : null,
     data.financial.paymentCorrections?.length ? `Payment corrections awaiting review (${data.financial.paymentCorrections.length})` : null,
     data.financial.eventHall?.blockers ? `Event/hall revenue postings missing (${data.financial.eventHall.blockers})` : null,

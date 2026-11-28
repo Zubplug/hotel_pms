@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Globalization;
 using LodgeCore.Desktop.Data;
 using LodgeCore.Desktop.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -1091,6 +1092,11 @@ public class LocalRepository
         return reservation;
     }
 
+    public async Task<LocalProperty?> GetPropertyAsync(string id)
+    {
+        return await _dbContext.Properties.AsNoTracking().FirstOrDefaultAsync(property => property.Id == id);
+    }
+
     private async Task<decimal> GetUnusedGuestCreditAsync(string guestId)
     {
         var entries = await _dbContext.CityLedgerEntries
@@ -1193,7 +1199,7 @@ public class LocalRepository
         return true;
     }
 
-    public async Task<bool> CancelReservationAsync(string reservationId, string userId, string deviceId)
+    public async Task<bool> CancelReservationAsync(string reservationId, string reason, string userId, string deviceId)
     {
         var res = await _dbContext.Reservations.FindAsync(reservationId);
         if (res == null) return false;
@@ -1210,8 +1216,13 @@ public class LocalRepository
         if (res.Folio != null && res.Folio.OutstandingBalance > 0)
             throw new InvalidOperationException("Cannot cancel reservation with an outstanding balance. Settle the folio first.");
 
+        var cancellationReason = string.IsNullOrWhiteSpace(reason) ? "No reason provided" : reason.Trim();
+        var cancelledAt = DateTime.UtcNow;
         res.Status = "CANCELLED";
-        res.UpdatedAt = DateTime.UtcNow;
+        res.CancellationReason = cancellationReason;
+        res.CancelledAt = cancelledAt;
+        res.CancelledBy = userId;
+        res.UpdatedAt = cancelledAt;
         res.IsDirty = true;
         res.LocalSequence++;
         int eventVersion = res.Version;
@@ -1242,7 +1253,14 @@ public class LocalRepository
             AggregateVersion = eventVersion,
             EventType = "CANCEL",
             Sequence = res.LocalSequence,
-            PayloadJson = JsonSerializer.Serialize(new { status = "CANCELLED", roomId = res.RoomId })
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                status = "CANCELLED",
+                roomId = res.RoomId,
+                reason = cancellationReason,
+                cancelledAt,
+                cancelledBy = userId
+            })
         });
 
         await _dbContext.SaveChangesAsync();
@@ -1302,6 +1320,29 @@ public class LocalRepository
             : 0m;
 
         reservation.Status = "NO_SHOW"; reservation.LateArrivalExpected = false; reservation.NoShowAt = DateTime.UtcNow; reservation.NoShowBy = userId; reservation.NoShowAssessedAt = DateTime.UtcNow; reservation.NoShowChargeAmount = noShowCharge; reservation.NoShowRefundableAmount = refundableAmount; reservation.IsDirty = true; reservation.LocalSequence++;
+        var activeAssignments = await _dbContext.ReservationRooms
+            .Where(rr => rr.ReservationId == reservationId && rr.Status == "ACTIVE")
+            .ToListAsync();
+        foreach (var assignment in activeAssignments)
+        {
+            assignment.Status = "NO_SHOW";
+            if (string.IsNullOrWhiteSpace(assignment.RoomId)) continue;
+
+            var room = await _dbContext.Rooms.FindAsync(assignment.RoomId);
+            if (room == null) continue;
+
+            var otherActiveReservation = await _dbContext.ReservationRooms.AnyAsync(rr =>
+                rr.RoomId == room.Id
+                && rr.ReservationId != reservationId
+                && rr.Status == "ACTIVE"
+                && rr.CheckInDate < reservation.CheckOutDate
+                && rr.CheckOutDate > reservation.CheckInDate);
+            if (otherActiveReservation) continue;
+
+            room.Status = "AVAILABLE";
+            room.IsOccupied = false;
+            room.UpdatedAt = DateTime.UtcNow;
+        }
         int eventVersion = reservation.Version;
         reservation.Version++;
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent { PropertyId = reservation.PropertyId, DeviceId = deviceId, OperatorId = userId, AggregateType = "RESERVATION", AggregateId = reservation.Id, AggregateVersion = eventVersion, EventType = "NO_SHOW", Sequence = reservation.LocalSequence, PayloadJson = JsonSerializer.Serialize(new { reservationId = reservation.Id, reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), overrideLateArrival }) });
@@ -1309,7 +1350,7 @@ public class LocalRepository
         return new { reservation = reservation, assessment = new { totalNights, bookedValue, noShowCharge, refundableAmount }, refundRequired = refundableAmount > 0 };
     }
 
-    public async Task<object?> ReinstateReservationAsync(string reservationId, string reason, string userId, string deviceId)
+    public async Task<object?> ReinstateReservationAsync(string reservationId, string reason, string newCheckInDate, string userId, string deviceId)
     {
         var res = await _dbContext.Reservations.FindAsync(reservationId);
         if (res == null) throw new InvalidOperationException("Reservation not found");
@@ -1318,22 +1359,41 @@ public class LocalRepository
         if (res.Status != "NO_SHOW") throw new InvalidOperationException("Only no-show reservations can be reinstated.");
         var property = await _dbContext.Properties.FindAsync(res.PropertyId);
         if (property?.NoShowAllowReinstatement == false) throw new InvalidOperationException("Reinstatement is disabled by property policy.");
-        res.Status = "CONFIRMED"; res.ReinstatedAt = DateTime.UtcNow; res.ReinstatedBy = userId; res.ReinstatementReason = reason; res.IsDirty = true; res.LocalSequence++;
-        int eventVersion = res.Version;
-        res.Version++;
-        var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
-        foreach (var reservationRoom in await _dbContext.ReservationRooms.Where(rr => rr.ReservationId == reservationId && rr.Status == "NO_SHOW").ToListAsync())
+        if (!DateTime.TryParseExact(newCheckInDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var requestedCheckIn))
+            throw new InvalidOperationException("A valid new arrival date is required.");
+        var businessDate = (property?.BusinessDate ?? DateTime.UtcNow).Date;
+        requestedCheckIn = requestedCheckIn.Date;
+        if (requestedCheckIn < businessDate)
+            throw new InvalidOperationException("The reinstatement arrival date cannot be before the current business date.");
+        var stayNights = Math.Max(1, (res.CheckOutDate.Date - res.CheckInDate.Date).Days);
+        var requestedCheckOut = requestedCheckIn.AddDays(stayNights);
+        var reinstatementRooms = await _dbContext.ReservationRooms
+            .Where(rr => rr.ReservationId == reservationId && rr.Status == "NO_SHOW")
+            .ToListAsync();
+        foreach (var reservationRoom in reinstatementRooms)
         {
-            reservationRoom.Status = "ACTIVE";
-            if (!string.IsNullOrEmpty(reservationRoom.RoomId) && reservationRoom.CheckInDate.Date == businessDate)
-            {
-                var room = await _dbContext.Rooms.FindAsync(reservationRoom.RoomId);
-                if (room != null) room.Status = "RESERVED";
-            }
+            if (string.IsNullOrWhiteSpace(reservationRoom.RoomId)) continue;
+            var roomConflict = await _dbContext.ReservationRooms.AnyAsync(rr =>
+                rr.RoomId == reservationRoom.RoomId
+                && rr.ReservationId != reservationId
+                && rr.Status == "ACTIVE"
+                && rr.CheckInDate < requestedCheckOut
+                && rr.CheckOutDate > requestedCheckIn);
+            if (roomConflict)
+                throw new InvalidOperationException("The assigned room is no longer available for the new arrival date.");
         }
-        _dbContext.OutboxEvents.Add(new LocalOutboxEvent { PropertyId = res.PropertyId, DeviceId = deviceId, OperatorId = userId, AggregateType = "RESERVATION", AggregateId = res.Id, AggregateVersion = eventVersion, EventType = "REINSTATE", Sequence = res.LocalSequence, PayloadJson = JsonSerializer.Serialize(new { reservationId = res.Id, reason }) });
+
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 10)
+            throw new InvalidOperationException("A reinstatement reason of at least 10 characters is required.");
+        // Reinstatement is an approval workflow. Keep the local reservation in
+        // NO_SHOW until the cloud approval is applied; otherwise an offline
+        // terminal would appear reinstated before management has approved it.
+        int eventVersion = res.Version;
+        res.LocalSequence++;
+        res.IsDirty = true;
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent { PropertyId = res.PropertyId, DeviceId = deviceId, OperatorId = userId, AggregateType = "RESERVATION", AggregateId = res.Id, AggregateVersion = eventVersion, EventType = "REINSTATE", Sequence = res.LocalSequence, PayloadJson = JsonSerializer.Serialize(new { reservationId = res.Id, reason, newCheckInDate = requestedCheckIn.ToString("yyyy-MM-dd"), newCheckOutDate = requestedCheckOut.ToString("yyyy-MM-dd") }) });
         await _dbContext.SaveChangesAsync();
-        return res;
+        return new { reservation = res, status = "PENDING_APPROVAL", message = "Reinstatement request submitted for approval." };
     }
 
     public async Task<bool> ReassignRoomAsync(string reservationId, string roomId, string? roomTypeId, string userId, string deviceId)
@@ -4834,7 +4894,7 @@ public class LocalRepository
         var totalRooms = rooms.Count;
         var availableRooms = rooms.Count(r => r.Status == "AVAILABLE" || r.Status == "CLEAN");
 
-        var arrivals = arrivalsRaw.Select(r => {
+        Func<LocalReservation, object> mapArrival = r => {
             // Use the canonical folio balance so applied credits reduce the
             // amount due in the offline dashboard as they do at checkout.
             var balance = r.Folio?.OutstandingBalance;
@@ -4871,10 +4931,17 @@ public class LocalRepository
                 balance = balance,
                 availableCredit = availableCredit,
                 status = r.Status,
+                lateArrivalExpected = r.LateArrivalExpected,
                 arrivalState = new { label = arrivalStatus, color = arrivalColor },
                 roomStatus = roomStatus
             };
-        }).ToList();
+        };
+
+        var arrivals = arrivalsRaw.Select(mapArrival).ToList();
+        var lateArrivals = reservations
+            .Where(r => r.Status == "CONFIRMED" && r.LateArrivalExpected)
+            .Select(mapArrival)
+            .ToList();
 
         var departures = departuresRaw.Select(r => {
             // Use the canonical folio balance so applied credits reduce the
@@ -4941,6 +5008,7 @@ public class LocalRepository
                 name = "Desktop Agent"
             },
             arrivals = arrivals,
+            lateArrivals = lateArrivals,
             departures = departures,
             paymentRequired
         };

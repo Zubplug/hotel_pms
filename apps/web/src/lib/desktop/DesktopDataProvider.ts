@@ -263,7 +263,7 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     },
     markLateArrival: async (id: string, notes: string) => invokeDesktop('reservations.lateArrival', { id, notes }),
     assessNoShow: async (id: string, options) => invokeDesktop('reservations.noShow', { id, ...options }),
-    reinstate: async (id: string, reason: string) => invokeDesktop('reservations.reinstate', { id, reason }),
+    reinstate: async (id: string, reason: string, newCheckInDate: string) => invokeDesktop('reservations.reinstate', { id, reason, newCheckInDate }),
     checkIn: async (id: string, userId: string, deviceId: string, options?: { bypassKeycard?: boolean, overrideDeposit?: boolean, acknowledgedByStaffId?: string, reason?: string }) => {
       const bypass = options?.bypassKeycard === true;
       let encodedRoomId = '';
