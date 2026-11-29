@@ -1057,7 +1057,7 @@ export async function GET(req: NextRequest) {
       depositApprovalThreshold: Number(financialControls.depositApprovalThreshold ?? 250000),
       creditAdjustmentApprovalThreshold: Number(financialControls.creditAdjustmentApprovalThreshold ?? 1),
       refundApprovalThreshold: Number(financialControls.refundApprovalThreshold ?? 1),
-      offlineHighValueDepositPolicy: String(financialControls.offlineHighValueDepositPolicy ?? 'BLOCK').toUpperCase(),
+      offlineHighValueDepositPolicy: String(financialControls.offlineHighValueDepositPolicy ?? 'ALLOW_WITH_APPROVAL').toUpperCase(),
       noShowCutoffTime: noShowPolicy?.cutoffTime ?? '02:00',
       noShowGracePeriodMinutes: noShowPolicy?.gracePeriodMinutes ?? 0,
       noShowChargeType: noShowPolicy?.chargeType ?? 'FIRST_NIGHT',
