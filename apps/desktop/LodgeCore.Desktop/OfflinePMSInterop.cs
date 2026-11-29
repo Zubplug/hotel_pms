@@ -592,7 +592,7 @@ public class OfflinePMSInterop
         }
     }
 
-    public async Task<object> RequestGuestCreditApplicationAsync(string payloadJson)
+    public async Task<string> RequestGuestCreditApplicationAsync(string payloadJson)
     {
         var ctx = await GetSecureContextAsync("folio:apply_guest_credit", "frontdesk:all");
         using var payload = JsonDocument.Parse(payloadJson);
@@ -606,7 +606,7 @@ public class OfflinePMSInterop
             ctx.UserId,
             ctx.DeviceId,
             root.TryGetProperty("businessDate", out var date) && date.ValueKind == JsonValueKind.String && DateTime.TryParse(date.GetString(), out var parsed) ? parsed : DateTime.UtcNow);
-        return result;
+        return JsonSerializer.Serialize(result, _jsonOptions);
     }
 
     public async Task<string> GetRefundRequestsAsync(string propertyId)
@@ -725,8 +725,8 @@ public class OfflinePMSInterop
                         ? JsonSerializer.Deserialize<System.Text.Json.JsonElement>(r.RatePlanSnapshotJson, _jsonOptions)
                         : default(object),
                     primaryGuest = r.Guest != null 
-                        ? new { id = r.Guest.Id, firstName = r.Guest.FirstName, lastName = r.Guest.LastName, phone = r.Guest.Phone, email = r.Guest.Email }
-                        : new { id = "unknown", firstName = "Unknown", lastName = "Guest", phone = (string?)"" },
+                        ? new { id = r.Guest.Id, firstName = r.Guest.FirstName, lastName = r.Guest.LastName, phone = r.Guest.Phone ?? "", email = r.Guest.Email ?? "" }
+                        : new { id = "unknown", firstName = "Unknown", lastName = "Guest", phone = "", email = "" },
                     reservationRooms = new[] { new { roomId = roomId, room = new { id = roomId, number = roomNumber, status = assignedRoom?.Room?.Status ?? "AVAILABLE" }, roomType = new { name = roomTypeName }, checkIn = r.CheckInDate, checkOut = r.CheckOutDate } },
                     folio = new { id = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.Id, balance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, netBalance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, currency = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.Currency ?? r.Currency ?? "NGN" },
                     isDirty = r.IsDirty
