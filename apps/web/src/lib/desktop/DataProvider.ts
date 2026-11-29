@@ -104,6 +104,7 @@ export interface LodgeCoreDataProvider {
     addPayment(folioId: string, payment: any): Promise<any>;
     addDeposit(folioId: string, deposit: any): Promise<any>;
     requestPaymentCorrection?(paymentId: string, correction: { correctedMethod: string; correctedAmount: number; reason: string; supportingReference?: string; idempotencyKey: string }): Promise<any>;
+    requestGuestFolioTransfer?(data: { sourceFolioId: string; targetFolioId: string; amount: number; reason: string }): Promise<any>;
   };
   eventInvoices: {
     list(propertyId: string, search?: string): Promise<any>;
@@ -122,6 +123,7 @@ export interface LodgeCoreDataProvider {
      * Offline: uses atomic SQLite transaction + outbox event.
      */
     apply(data: { folioId: string; creditEntryId?: string; guestId: string; amount: number; businessDate?: string }): Promise<any>;
+    requestApplication(data: { creditEntryId: string; sourceGuestId: string; targetFolioId: string; amount: number; reason: string; businessDate?: string }): Promise<any>;
   };
   keycards: {
     encode(roomId: string, lockCode: string, reservationId: string): Promise<any>;

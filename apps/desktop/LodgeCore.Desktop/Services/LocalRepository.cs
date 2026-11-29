@@ -128,6 +128,42 @@ public class LocalRepository
         await AssertNightAuditAllowsAsync(session.PropertyId, session.BusinessDate);
     }
 
+    /// Queues a cross-guest property-credit application for cloud approval.
+    /// No local allocation, folio payment, or balance mutation is performed.
+    /// </summary>
+    public async Task<object> QueueGuestCreditApplicationRequestAsync(
+        string creditEntryId,
+        string targetFolioId,
+        string sourceGuestId,
+        decimal amount,
+        string reason,
+        string userId,
+        string deviceId,
+        DateTime businessDate)
+    {
+        if (amount <= 0) throw new InvalidOperationException("Amount must be greater than zero.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 10) throw new InvalidOperationException("A reason of at least 10 characters is required.");
+        var entry = await _dbContext.CityLedgerEntries.FirstOrDefaultAsync(e => e.Id == creditEntryId && e.GuestId == sourceGuestId && e.Type == "REFUND_OWED" && e.Status == "OPEN");
+        if (entry == null) throw new InvalidOperationException("Guest credit is no longer available.");
+        var folio = await _dbContext.Folios.FirstOrDefaultAsync(f => f.Id == targetFolioId && f.PropertyId == entry.PropertyId && f.Status == "OPEN");
+        if (folio == null) throw new InvalidOperationException("Target guest folio is not available.");
+        if (!string.Equals(entry.Currency, folio.Currency ?? "NGN", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Credit currency does not match the target folio.");
+        var allocated = (await _dbContext.CityLedgerAllocations.Where(a => a.CreditEntryId == creditEntryId && a.SyncStatus != "CONFLICTED").Select(a => a.Amount).ToListAsync()).Sum();
+        if (amount > entry.Amount - allocated + 0.01m) throw new InvalidOperationException("Amount exceeds the available guest credit.");
+        var operationId = Guid.NewGuid().ToString();
+        var session = await GetActiveFrontdeskSessionAsync(entry.PropertyId, userId);
+        if (session == null) throw new InvalidOperationException("An open Front Desk shift is required.");
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(), IdempotencyKey = operationId, PropertyId = entry.PropertyId, DeviceId = deviceId, OperatorId = userId,
+            AggregateType = "CITY_LEDGER", AggregateId = creditEntryId, EventType = "GUEST_CREDIT_APPLICATION",
+            AggregateVersion = Math.Max(1, entry.Version), Status = "PENDING", CreatedAt = DateTime.UtcNow,
+            PayloadJson = JsonSerializer.Serialize(new { type = "GUEST_CREDIT_APPLICATION", approvalRequestOnly = true, creditEntryId, sourceGuestId, targetFolioId, amount, currency = folio.Currency ?? "NGN", reason = reason.Trim(), appliedBy = userId, deviceId, businessDate = session.BusinessDate.ToString("yyyy-MM-dd"), source = "OFFLINE_FRONTDESK", timestamp = DateTime.UtcNow.ToString("O") })
+        });
+        await _dbContext.SaveChangesAsync();
+        return new { success = true, pendingSync = true, operationId, status = "PENDING_APPROVAL" };
+    }
+
     /// <summary>
     /// Repairs an order left on a stale local shift after a terminal reinstall.
     /// The repair is deliberately narrow: the replacement shift must be open
@@ -3477,6 +3513,65 @@ public class LocalRepository
         });
         await _dbContext.SaveChangesAsync();
         return true;
+    }
+
+    /// <summary>
+    /// Queues a guest-credit transfer request while offline.  The local
+    /// terminal never posts either folio for this operation: the cloud creates
+    /// the approval and, after approval, applies both folio entries and the
+    /// balanced internal AR journal atomically.
+    /// </summary>
+    public async Task<object> RequestGuestFolioTransferAsync(string sourceFolioId, string targetFolioId, decimal amount, string userId, string deviceId, string reason)
+    {
+        if (amount <= 0.01m) throw new InvalidOperationException("Transfer amount must be greater than zero.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 10) throw new InvalidOperationException("A clear reason of at least 10 characters is required.");
+        if (string.Equals(sourceFolioId, targetFolioId, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Source and target folios must be different.");
+
+        var source = await _dbContext.Folios.Include(f => f.Reservation).FirstOrDefaultAsync(f => f.Id == sourceFolioId);
+        var target = await _dbContext.Folios.Include(f => f.Reservation).FirstOrDefaultAsync(f => f.Id == targetFolioId);
+        if (source == null || target == null) throw new InvalidOperationException("Source or target folio was not found on this terminal.");
+        if (source.PropertyId != target.PropertyId) throw new InvalidOperationException("Folios must belong to the same property.");
+        if (source.ReservationId == null || target.ReservationId == null || source.ReservationId == target.ReservationId) throw new InvalidOperationException("Transfer must be between two different guest reservations.");
+        if (!string.Equals(source.Status, "OPEN", StringComparison.OrdinalIgnoreCase) || !string.Equals(target.Status, "OPEN", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Both folios must be open.");
+        if (!string.Equals(source.Currency ?? "NGN", target.Currency ?? "NGN", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Folios must use the same currency.");
+        if (source.CreditBalance + 0.01m < amount) throw new InvalidOperationException("The source folio does not have enough available credit.");
+
+        var property = await _dbContext.Properties.FindAsync(source.PropertyId);
+        var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+        var idempotencyKey = $"GUEST_FOLIO_TRANSFER_REQUEST:{source.Id}:{target.Id}:{amount:0.00}:{businessDate:yyyy-MM-dd}";
+        var existing = await _dbContext.OutboxEvents.FirstOrDefaultAsync(e => e.IdempotencyKey == idempotencyKey);
+        if (existing != null)
+        {
+            return new { success = true, pendingApproval = true, idempotencyKey, eventId = existing.Id };
+        }
+
+        var eventVersion = Math.Max(source.Version, target.Version);
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            PropertyId = source.PropertyId,
+            DeviceId = deviceId,
+            OperatorId = userId,
+            AggregateType = "FOLIO",
+            AggregateId = source.Id,
+            AggregateVersion = eventVersion,
+            EventType = "GUEST_FOLIO_TRANSFER_REQUEST",
+            Sequence = Math.Max(source.LocalSequence, target.LocalSequence),
+            IdempotencyKey = idempotencyKey,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                sourceFolioId = source.Id,
+                targetFolioId = target.Id,
+                sourceReservationId = source.ReservationId,
+                targetReservationId = target.ReservationId,
+                amount,
+                currency = source.Currency ?? "NGN",
+                reason = reason.Trim(),
+                businessDate,
+                requiresApproval = true
+            })
+        });
+        await _dbContext.SaveChangesAsync();
+        return new { success = true, pendingApproval = true, idempotencyKey };
     }
 
     public async Task<bool> ProcessCheckOutAsync(string reservationId, string userId, string deviceId, string? managerId = null, string? managerPin = null, string? reason = null)

@@ -28,6 +28,8 @@ export type ResolutionAction =
   | { type: 'CASH_HANDOVER'; item: any }
   | { type: 'PAYMENT_CORRECTION'; item: any }
   | { type: 'CITY_LEDGER_APPROVAL'; item: any }
+  | { type: 'GUEST_FOLIO_TRANSFER_APPROVAL'; item: any }
+  | { type: 'GUEST_CREDIT_APPLICATION_APPROVAL'; item: any }
   | { type: 'REINSTATEMENT_APPROVAL'; item: any }
   | { type: 'EMERGENCY_FRONTDESK_OPERATION'; item: any }
   | { type: 'EVENT_INVOICE_REVIEW'; item: any }
@@ -101,12 +103,20 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
         {action.type === 'CASH_HANDOVER' && <CashHandoverResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'PAYMENT_CORRECTION' && <PaymentCorrectionResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'CITY_LEDGER_APPROVAL' && <CityLedgerApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'GUEST_FOLIO_TRANSFER_APPROVAL' && <GuestFolioTransferApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'GUEST_CREDIT_APPLICATION_APPROVAL' && <GuestCreditApplicationApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'REINSTATEMENT_APPROVAL' && <ReinstatementApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'EMERGENCY_FRONTDESK_OPERATION' && <EmergencyFrontdeskResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'EVENT_INVOICE_REVIEW' && <EventInvoiceReview item={action.item} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
+}
+
+function GuestCreditApplicationApprovalResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {
+  const [comment, setComment] = useState(''); const [loading, setLoading] = useState(false); const [error, setError] = useState<string | null>(null); const details = item.details || {};
+  const decide = async (decision: 'approve' | 'reject') => { if (decision === 'reject' && comment.trim().length < 10) return setError('Enter a rejection reason of at least 10 characters.'); setLoading(true); setError(null); try { const response = await fetch(`/api/manager/approvals/${item.id}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ comment: comment.trim() || 'Approved during Night Audit financial review.' }) }); const body = await response.json().catch(() => ({})); if (!response.ok) throw new Error(body.error?.message || body.error || 'Unable to record decision'); toast.success(decision === 'approve' ? 'Guest credit applied to folio' : 'Guest-credit application rejected'); onSuccess(); } catch (cause: any) { setError(cause.message || 'Unable to record decision'); } finally { setLoading(false); } };
+  return <div className="space-y-5 p-1"><DialogHeader><DialogTitle className="text-xl text-white">Review guest-credit application</DialogTitle><DialogDescription className="text-slate-400">Approval allocates the selected Guest Refunds Payable credit to the receiving folio and posts the balanced AR journal atomically.</DialogDescription></DialogHeader><div className="grid gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[.05] p-4 text-sm sm:grid-cols-2"><Detail label="Source guest" value={details.sourceGuestId || 'Guest credit'} /><Detail label="Receiving folio" value={details.targetFolioId || '—'} /><Detail label="Amount" value={new Intl.NumberFormat('en-NG', { style: 'currency', currency: item.currency || 'NGN' }).format(Number(item.amount || 0))} /><Detail label="Reason" value={item.reason || '—'} /></div><div className="rounded-xl border border-white/[.08] bg-white/[.03] p-4 text-xs leading-5 text-slate-400">Rejecting leaves the credit untouched. Approving does not create a cashier payment or refund; it applies the existing property credit to the selected folio.</div><label className="block text-xs text-slate-300">Decision note<textarea value={comment} onChange={event => setComment(event.target.value)} className="mt-2 min-h-20 w-full rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm text-white outline-none" placeholder="Required when rejecting" /></label>{error && <p className="text-sm text-rose-300">{error}</p>}<DialogFooter><Button variant="ghost" onClick={onClose} disabled={loading} className="text-slate-300">Leave unresolved</Button><Button variant="outline" onClick={() => void decide('reject')} disabled={loading || comment.trim().length < 10} className="border-rose-400/30 text-rose-200">Reject</Button><Button onClick={() => void decide('approve')} disabled={loading} className="bg-emerald-500 text-slate-950">{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Approve &amp; apply</Button></DialogFooter></div>;
 }
 
 function EventInvoiceReview({ item, onClose }: { item: any; onClose: () => void }) {
@@ -253,6 +263,34 @@ function CityLedgerApprovalResolution({ item, onSuccess, onClose }: { item: any;
     <label className="block text-xs text-slate-300">Review note<textarea value={comment} onChange={(event) => setComment(event.target.value)} className="mt-2 min-h-20 w-full rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-300/50" placeholder="Optional approval note" /></label>
     {error && <p className="rounded-lg border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-300">{error}</p>}
     <DialogFooter className="flex-col gap-2 sm:flex-row"><Button variant="ghost" onClick={onClose} disabled={loading} className="text-slate-300 hover:text-white">Leave unresolved</Button><Button onClick={() => void approveAndPost()} disabled={loading} className="bg-emerald-500 text-slate-950 hover:bg-emerald-400">{loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Approve &amp; post City Ledger</Button></DialogFooter>
+  </div>;
+}
+
+function GuestFolioTransferApprovalResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {
+  const [comment, setComment] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const details = item.details || {};
+  const amount = new Intl.NumberFormat('en-NG', { style: 'currency', currency: item.currency || 'NGN', maximumFractionDigits: 2 }).format(Number(item.amount || 0));
+  const decide = async (decision: 'approve' | 'reject') => {
+    if (decision === 'reject' && comment.trim().length < 10) { setError('Enter a rejection reason of at least 10 characters.'); return; }
+    setLoading(true); setError(null);
+    try {
+      const response = await fetch(`/api/manager/approvals/${item.id}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ comment: comment.trim() || 'Approved during Night Audit financial review.' }) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error?.message || body.error || 'Unable to record folio transfer decision');
+      toast.success(decision === 'approve' ? 'Folio transfer approved and posted' : 'Folio transfer rejected');
+      onSuccess();
+    } catch (cause: any) { setError(cause.message || 'Unable to record decision'); }
+    finally { setLoading(false); }
+  };
+  return <div className="space-y-5 p-1">
+    <DialogHeader><DialogTitle className="text-xl text-white">Review guest folio transfer</DialogTitle><DialogDescription className="text-slate-400">Approval posts both folio sides atomically and records a balanced internal AR journal. It does not move cash.</DialogDescription></DialogHeader>
+    <div className="grid gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[.05] p-4 text-sm sm:grid-cols-2"><Detail label="Source guest" value={details.sourceGuestName || details.sourceConfirmationNumber || details.sourceFolioId || '—'} /><Detail label="Target guest" value={details.targetGuestName || details.targetConfirmationNumber || details.targetFolioId || '—'} /><Detail label="Amount" value={amount} /><Detail label="Reason" value={item.reason || '—'} /></div>
+    <div className="rounded-xl border border-white/[.08] bg-white/[.03] p-4 text-xs leading-5 text-slate-400">The source credit will reduce by {amount}; the target folio will receive the same amount as an internal folio payment. Cashier totals and external payment balances remain unchanged.</div>
+    <label className="block text-xs text-slate-300">Decision note<textarea value={comment} onChange={(event) => setComment(event.target.value)} className="mt-2 min-h-20 w-full rounded-xl border border-white/10 bg-white/[.04] p-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-300/50" placeholder="Required when rejecting" /></label>
+    {error && <p className="rounded-lg border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-300">{error}</p>}
+    <DialogFooter className="flex-col gap-2 sm:flex-row"><Button variant="ghost" onClick={onClose} disabled={loading} className="text-slate-300 hover:text-white">Leave unresolved</Button><Button variant="outline" onClick={() => void decide('reject')} disabled={loading || comment.trim().length < 10} className="border-rose-400/30 text-rose-200 hover:bg-rose-400/10">Reject</Button><Button onClick={() => void decide('approve')} disabled={loading} className="bg-emerald-500 text-slate-950 hover:bg-emerald-400">{loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}Approve &amp; post</Button></DialogFooter>
   </div>;
 }
 

@@ -17,13 +17,13 @@ const formatMoney = (amount: number, currency: string = 'NGN') => {
 };
 
 export function FinancialReview({ data, onResolve }: FinancialReviewProps) {
-  const { pendingNightAuditPostings = [], unverifiedComplimentary, pendingDiscounts, pendingCheckInBypasses, pendingCityLedgerApprovals = [], pendingReinstatementApprovals = [], paymentCorrections = [], emergencyFrontdeskOperations = [], eventHall, guestAmenity } = data.financial;
+  const { pendingNightAuditPostings = [], unverifiedComplimentary, pendingDiscounts, pendingCheckInBypasses, pendingCityLedgerApprovals = [], pendingGuestFolioTransfers = [], pendingGuestCreditApplications = [], pendingReinstatementApprovals = [], paymentCorrections = [], emergencyFrontdeskOperations = [], eventHall, guestAmenity } = data.financial;
   const [selectedEventInvoice, setSelectedEventInvoice] = useState<any | null>(null);
   const propertyId = data.property.id;
   const currency = data.property.baseCurrency || 'NGN';
   const unverifiedCompl = unverifiedComplimentary?.filter((c: any) => c.status === 'PENDING_NIGHT_AUDIT') || [];
 
-  const hasIssues = (pendingNightAuditPostings?.length || 0) > 0 || unverifiedCompl.length > 0 || pendingCityLedgerApprovals.length > 0 || pendingReinstatementApprovals.length > 0 || paymentCorrections.length > 0 || emergencyFrontdeskOperations.length > 0 || (pendingDiscounts?.length || 0) > 0 || (pendingCheckInBypasses?.length || 0) > 0 || (eventHall?.warnings || 0) > 0 || (eventHall?.blockers || 0) > 0 || (guestAmenity?.blockers?.length || 0) > 0 || (guestAmenity?.zeroCostItems?.length || 0) > 0;
+  const hasIssues = (pendingNightAuditPostings?.length || 0) > 0 || unverifiedCompl.length > 0 || pendingCityLedgerApprovals.length > 0 || pendingGuestFolioTransfers.length > 0 || pendingGuestCreditApplications.length > 0 || pendingReinstatementApprovals.length > 0 || paymentCorrections.length > 0 || emergencyFrontdeskOperations.length > 0 || (pendingDiscounts?.length || 0) > 0 || (pendingCheckInBypasses?.length || 0) > 0 || (eventHall?.warnings || 0) > 0 || (eventHall?.blockers || 0) > 0 || (guestAmenity?.blockers?.length || 0) > 0 || (guestAmenity?.zeroCostItems?.length || 0) > 0;
   const eventInvoiceDialog = <EventInvoiceReviewDialog invoice={selectedEventInvoice} currency={currency} onClose={() => setSelectedEventInvoice(null)} />;
 
   const guestAmenityPanel = guestAmenity ? (
@@ -126,6 +126,18 @@ export function FinancialReview({ data, onResolve }: FinancialReviewProps) {
           </div>
         </div>
       )}
+
+      {pendingGuestFolioTransfers.length > 0 && (
+        <div className="pt-2">
+          <div className="mb-3 flex items-center justify-between">
+            <div><h4 className="text-sm font-bold text-rose-300">Guest Folio Transfer Approval (Blocker)</h4><p className="mt-0.5 text-xs text-rose-400/70">Review the source credit and target folio before the business date can close.</p></div>
+            <span className="rounded-full border border-rose-400/20 bg-rose-400/10 px-3 py-1 text-xs font-bold text-rose-300">{pendingGuestFolioTransfers.length} pending</span>
+          </div>
+          <div className="space-y-2">{pendingGuestFolioTransfers.map((approval: any) => { const details = approval.details || {}; return <div key={approval.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/15 bg-rose-400/[0.03] p-4 text-sm sm:flex-row sm:items-center"><div><p className="font-bold text-rose-200">{details.sourceGuestName || 'Source guest'} → {details.targetGuestName || 'Target guest'}</p><p className="mt-1 text-xs text-slate-400">{formatMoney(Number(approval.amount || 0), approval.currency || currency)} · {details.sourceConfirmationNumber || details.sourceFolioId || 'Source folio'} → {details.targetConfirmationNumber || details.targetFolioId || 'Target folio'}</p><p className="mt-1 text-xs text-slate-500">{approval.reason}</p></div><button type="button" onClick={() => onResolve('GUEST_FOLIO_TRANSFER_APPROVAL', { ...approval, propertyId })} className="rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-xs font-bold text-rose-200">Review &amp; approve</button></div>; })}</div>
+        </div>
+      )}
+
+      {pendingGuestCreditApplications.length > 0 && <div className="pt-2"><div className="mb-3 flex items-center justify-between"><div><h4 className="text-sm font-bold text-rose-300">Guest-Credit Application Approval (Blocker)</h4><p className="mt-0.5 text-xs text-rose-400/70">Review before Night Audit can close; approval applies the existing credit atomically.</p></div><span className="rounded-full border border-rose-400/20 bg-rose-400/10 px-3 py-1 text-xs font-bold text-rose-300">{pendingGuestCreditApplications.length} pending</span></div><div className="space-y-2">{pendingGuestCreditApplications.map((approval: any) => <div key={approval.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/15 bg-rose-400/[0.03] p-4 text-sm sm:flex-row sm:items-center"><div><p className="font-bold text-rose-200">Guest credit → receiving folio</p><p className="mt-1 text-xs text-slate-400">{formatMoney(Number(approval.amount || 0), approval.currency || currency)} · {approval.details?.targetFolioId || 'Folio'}</p><p className="mt-1 text-xs text-slate-500">{approval.reason}</p></div><button type="button" onClick={() => onResolve('GUEST_CREDIT_APPLICATION_APPROVAL', { ...approval, propertyId })} className="rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-xs font-bold text-rose-200">Review &amp; approve</button></div>)}</div></div>}
 
       {pendingReinstatementApprovals.length > 0 && (
         <div className="pt-2">

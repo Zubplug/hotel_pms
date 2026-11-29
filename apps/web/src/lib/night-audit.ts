@@ -49,6 +49,7 @@ export async function getNightAuditPreview(ctx: any, propertyId: string) {
   if (financial.highBalances.length > 0) warnings++;
   if (financial.unverifiedComplimentary?.length > 0) blockers++;
   if (financial.paymentCorrections?.length > 0) blockers++;
+  if (financial.pendingGuestCreditApplications?.length > 0) blockers++;
   if (financial.emergencyFrontdeskOperations?.length > 0) blockers++;
   if (financial.eventHall?.blockers > 0) blockers++;
   if (financial.eventHall?.warnings > 0) warnings++;
@@ -109,7 +110,7 @@ export async function executeNightAudit(
   if (!isRecovery) {
     const { openPosSessions, openFrontdeskSessions, shiftReviews, financialSyncConflicts, openPosOrders } = await getSystemIntegrity(ctx, propertyId);
     const operationalReview = await getOperationalReview(ctx, propertyId);
-    const { unverifiedComplimentary, pendingCheckInBypasses, paymentCorrections: financialPaymentCorrections = [], emergencyFrontdeskOperations = [], pendingReinstatementApprovals = [] } = await getFinancialAudit(ctx, propertyId);
+    const { unverifiedComplimentary, pendingCheckInBypasses, paymentCorrections: financialPaymentCorrections = [], emergencyFrontdeskOperations = [], pendingReinstatementApprovals = [], pendingGuestCreditApplications = [] } = await getFinancialAudit(ctx, propertyId);
     const { unverifiedTransactions } = await getCashReconciliation(ctx, propertyId);
     const { exceptions: { openOrders: additionalFnbOpenOrders, openSessions: additionalFnbOpenSessions } } = await getFnbControl(ctx, propertyId);
     
@@ -118,6 +119,7 @@ export async function executeNightAudit(
     if (financialPaymentCorrections.length > 0) throw new Error('BLOCKER:Cannot execute audit. Payment corrections must be approved or rejected first.');
     if (emergencyFrontdeskOperations.length > 0) throw new Error('BLOCKER:Cannot execute audit. Emergency front-desk operations require Night Audit review.');
     if (pendingReinstatementApprovals.length > 0) throw new Error('BLOCKER:Cannot execute audit. Pending reservation reinstatement approvals must be reviewed first.');
+    if (pendingGuestCreditApplications.length > 0) throw new Error('BLOCKER:Cannot execute audit. Pending guest-credit applications must be reviewed first.');
     if (unverifiedTransactions.length > 0) throw new Error('BLOCKER:Cannot execute audit. Unverified cash/bank transactions exist.');
     
     if (openPosSessions.length > 0 || additionalFnbOpenSessions.length > 0) throw new Error('BLOCKER:Cannot execute audit. There are open POS sessions.');

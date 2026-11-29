@@ -624,6 +624,30 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     orderBy: { createdAt: 'asc' },
     take: 200,
   });
+  const pendingGuestFolioTransfers = await prisma.approvalRequest.findMany({
+    where: {
+      propertyId,
+      type: 'GUEST_FOLIO_TRANSFER',
+      OR: [
+        { status: 'PENDING' },
+        { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
+      ],
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 200,
+  });
+  const pendingGuestCreditApplications = await prisma.approvalRequest.findMany({
+    where: {
+      propertyId,
+      type: 'GUEST_CREDIT_APPLICATION',
+      OR: [
+        { status: 'PENDING' },
+        { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
+      ],
+    },
+    orderBy: { createdAt: 'asc' },
+    take: 200,
+  });
   const pendingReinstatementApprovals = await prisma.approvalRequest.findMany({
     where: { propertyId, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' },
     orderBy: { createdAt: 'asc' },
@@ -996,7 +1020,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     take: 200,
   });
 
-  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingCityLedgerApprovals, pendingReinstatementApprovals, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
+  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingCityLedgerApprovals, pendingGuestFolioTransfers, pendingGuestCreditApplications, pendingReinstatementApprovals, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
 }
 
 export async function getCashReconciliation(ctx: TenantContext, propertyId: string) {

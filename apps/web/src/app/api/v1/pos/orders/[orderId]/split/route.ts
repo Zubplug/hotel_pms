@@ -38,7 +38,7 @@ export async function POST(
     }
 
     const activePayments = await prisma.posPayment.findMany({
-      where: { orderId, amount: { gt: 0 }, status: { notIn: ['REFUNDED', 'CANCELLED', 'VOIDED'] } },
+      where: { orderId, amount: { gt: 0 }, status: { notIn: ['REFUNDED', 'VOIDED'] } },
       select: { status: true },
     });
     if (activePayments.some(payment => ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(payment.status))) {
@@ -123,7 +123,7 @@ export async function DELETE(
 
     const [checks, payments] = await Promise.all([
       prisma.posCheck.findMany({ where: { orderId }, select: { id: true, status: true } }),
-      prisma.posPayment.findMany({ where: { orderId, amount: { gt: 0 }, status: { notIn: ['REFUNDED', 'CANCELLED', 'VOIDED'] } }, select: { status: true } }),
+      prisma.posPayment.findMany({ where: { orderId, amount: { gt: 0 }, status: { notIn: ['REFUNDED', 'VOIDED'] } }, select: { status: true } }),
     ]);
     if (payments.some(payment => ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT', 'PENDING_GATEWAY'].includes(payment.status))) {
       return NextResponse.json({ error: 'A payment is awaiting confirmation. Resolve it before recombining bills.' }, { status: 409 });

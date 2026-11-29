@@ -30,7 +30,11 @@ function calculateExpression(expression: string): number {
       while (operators.at(-1) && operators.at(-1) !== '(') apply();
       if (operators.pop() !== '(') throw new Error('Enter a valid calculation.');
     } else {
-      while (operators.at(-1) && operators.at(-1) !== '(' && precedence[operators.at(-1)] >= precedence[token]) apply();
+      while (true) {
+        const topOperator = operators.at(-1);
+        if (!topOperator || topOperator === '(' || precedence[topOperator] === undefined || precedence[token] === undefined || precedence[topOperator] < precedence[token]) break;
+        apply();
+      }
       operators.push(token);
     }
   }

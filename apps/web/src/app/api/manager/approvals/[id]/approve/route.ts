@@ -9,6 +9,8 @@ import { FlutterwaveProvider } from '@/lib/payment-providers/flutterwave';
 import { decryptPaymentCredential } from '@/lib/payment-providers/credentials';
 import { applyRefundToFolio } from '@/lib/refunds/settle-refund';
 import { CityLedgerAccountingService } from '@/lib/services/city-ledger-accounting-service';
+import { GLMappingService } from '@/lib/services/gl-mapping-service';
+import { GeneralLedgerService } from '@/lib/services/general-ledger-service';
 import { InventoryService } from '@/lib/inventory/InventoryService';
 import { applyAvailableFolioCredit } from '@/lib/finance/apply-folio-credit';
 import { requireStockUnitConversion } from '@/lib/inventory/UnitConversionService';
@@ -107,6 +109,127 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const property = await tx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true } });
         await tx.auditLog.create({ data: { organizationId: property?.organizationId || '', propertyId: approval.propertyId, userId: user.id, userRole: user.role, action: 'SKIPPER_CHECKOUT_APPROVED', resource: 'ApprovalRequest', resourceId: approval.id, previousValue: { status: 'PENDING' }, newValue: { status: 'APPROVED', approvalId: approval.id, approvedBy: user.id }, ipAddress: req.headers.get('x-forwarded-for') || '', userAgent: req.headers.get('user-agent') || '', requestId: crypto.randomUUID() } });
         return { status: 'APPROVED_AUTHORIZATION_REQUIRED', approval: updated, executionRequired: true };
+      }
+
+      if (approval.type === 'GUEST_CREDIT_APPLICATION') {
+        const applicationRoles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !applicationRoles.includes(String(user.role).toUpperCase())) throw new Error('GUEST_CREDIT_APPLICATION_APPROVAL_REQUIRED');
+        const details = (approval.details || {}) as Record<string, any>;
+        const creditEntryId = String(details.creditEntryId || '');
+        const targetFolioId = String(details.targetFolioId || '');
+        const amount = Number(approval.amount || details.requestedAmount || 0);
+        if (!creditEntryId || !targetFolioId || !Number.isFinite(amount) || amount <= 0) throw new Error('INVALID_CREDIT_APPLICATION');
+        const now = new Date();
+        const applied = await (async (applicationTx: any) => {
+          const entry = await applicationTx.cityLedgerEntry.findUnique({ where: { id: creditEntryId }, include: { allocations: { select: { amount: true } } } });
+          const folio = await applicationTx.folio.findUnique({ where: { id: targetFolioId }, include: { reservation: { select: { propertyId: true } } } });
+          if (!entry || entry.propertyId !== approval.propertyId || entry.type !== 'REFUND_OWED' || entry.status === 'SETTLED') throw new Error('GUEST_CREDIT_NOT_AVAILABLE');
+          if (!folio || folio.propertyId !== approval.propertyId || folio.status !== 'OPEN' || !folio.reservationId) throw new Error('FOLIO_NOT_AVAILABLE');
+          if (String(entry.currency || 'NGN').toUpperCase() !== String(folio.currency || 'NGN').toUpperCase()) throw new Error('CURRENCY_MISMATCH');
+          const available = Number(entry.amount) - entry.allocations.reduce((sum: number, allocation: any) => sum + Number(allocation.amount), 0);
+          if (amount > available + 0.01) throw new Error('INSUFFICIENT_CREDIT');
+          const operationId = `GUEST_CREDIT_APPLICATION:${approval.id}`;
+          const existing = await applicationTx.folioItem.findFirst({ where: { folioId: folio.id, operationId }, select: { amount: true } });
+          if (existing) return { appliedAmount: Math.abs(Number(existing.amount)), folioBalance: Number(folio.balance) };
+          const property = await applicationTx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true, businessDate: true, timezone: true } });
+          const businessDate = property?.businessDate || new Date();
+          const allocation = await applicationTx.cityLedgerAllocation.create({ data: { paymentId: entry.id, folioId: folio.id, amount, currency: folio.currency || 'NGN', createdBy: user.id } });
+          const remaining = available - amount;
+          await applicationTx.cityLedgerAccount.update({ where: { id: entry.accountId }, data: { balance: { decrement: amount } } });
+          if (remaining <= 0.01) await applicationTx.cityLedgerEntry.update({ where: { id: entry.id }, data: { status: 'SETTLED' } });
+          await applicationTx.folioItem.create({ data: { folioId: folio.id, businessDate, type: 'PAYMENT', source: 'CITY_LEDGER', description: 'Applied approved guest credit', quantity: 1, unitAmount: -amount, amount: -amount, currency: folio.currency || 'NGN', baseAmount: -amount, postedBy: user.id, operationId, reservationId: folio.reservationId, guestId: folio.guestId } });
+          await applicationTx.folio.update({ where: { id: folio.id }, data: { balance: { decrement: amount }, totalPayments: { increment: amount }, version: { increment: 1 } } });
+          const guestLedgerAccount = await GLMappingService.getGuestLedgerAccount(approval.propertyId);
+          const refundsPayableAccount = await GLMappingService.getGuestRefundsPayableAccount(approval.propertyId);
+          await GeneralLedgerService.postJournal({ userId: user.id, propertyIds: [approval.propertyId], organizationId: property?.organizationId || '', role: 'SYSTEM', permissions: [], outletIds: [] }, { propertyId: approval.propertyId, entryDate: businessDate, reference: operationId, description: 'Apply approved guest credit to folio', sourceModule: 'AR', lines: [{ accountId: refundsPayableAccount, debit: amount, credit: 0, description: 'Release guest refund payable', sourceType: 'GUEST_CREDIT_APPLICATION', sourceId: entry.id }, { accountId: guestLedgerAccount, debit: 0, credit: amount, description: 'Apply guest credit to folio', sourceType: 'GUEST_CREDIT_APPLICATION', sourceId: folio.id }] }, applicationTx);
+          await applicationTx.financialAuditLog.create({ data: { operationId, approvalId: approval.id, propertyId: approval.propertyId, reservationId: folio.reservationId, folioId: folio.id, guestId: folio.guestId, amount, currency: folio.currency || 'NGN', operatorId: approval.requestedBy, approverId: user.id, approvedAt: now, businessDate, operationType: 'GUEST_CREDIT_APPLICATION_APPLIED', reason: approval.reason, approvalStatus: 'APPROVED', idempotencyKey: `audit:${operationId}`, metadata: { creditEntryId: entry.id, allocationId: allocation.id, source: 'APPROVAL_CENTER' } } });
+          return { appliedAmount: amount, folioBalance: Number(folio.balance) - amount };
+        })(tx);
+        const updated = await tx.approvalRequest.update({ where: { id: approval.id, status: 'PENDING' }, data: { status: 'APPROVED', executionStatus: 'APPLIED', reviewedBy: user.id, reviewedAt: now, details: { ...details, stage: 'APPLIED', approvedBy: user.id, appliedAt: now.toISOString(), appliedAmount: applied.appliedAmount } } });
+        return { status: 'APPROVED_AND_APPLIED', approval: updated, amount: applied.appliedAmount };
+      }
+
+      if (approval.type === 'GUEST_FOLIO_TRANSFER') {
+        if (approval.status !== 'PENDING') throw new Error('CONFLICT');
+        const transferRoles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !transferRoles.includes(String(user.role).toUpperCase())) throw new Error('GUEST_FOLIO_TRANSFER_APPROVAL_REQUIRED');
+        const details = (approval.details || {}) as Record<string, any>;
+        const sourceFolioId = String(details.sourceFolioId || '');
+        const targetFolioId = String(details.targetFolioId || '');
+        const amount = Number(approval.amount || details.requestedAmount || 0);
+        if (!sourceFolioId || !targetFolioId || !Number.isFinite(amount) || amount <= 0) throw new Error('INVALID_TRANSFER');
+        const now = new Date();
+        const applied = await (async (transferTx: any) => {
+          const locked = await transferTx.$queryRaw<any[]>`
+            SELECT id, "propertyId", "reservationId", "guestId", status, currency, balance, "totalCharges", "totalPayments", version
+            FROM "Folio"
+            WHERE id IN (${sourceFolioId}::uuid, ${targetFolioId}::uuid)
+            FOR UPDATE
+          `;
+          const sourceFolio = locked.find((item) => item.id === sourceFolioId);
+          const targetFolio = locked.find((item) => item.id === targetFolioId);
+          if (!sourceFolio || !targetFolio) throw new Error('FOLIO_NOT_FOUND');
+          if (sourceFolio.propertyId !== approval.propertyId || targetFolio.propertyId !== approval.propertyId) throw new Error('PROPERTY_MISMATCH');
+          if (sourceFolio.status !== 'OPEN' || targetFolio.status !== 'OPEN') throw new Error('FOLIO_NOT_OPEN');
+          if (!sourceFolio.reservationId || !targetFolio.reservationId || sourceFolio.reservationId === targetFolio.reservationId) throw new Error('INVALID_TARGET');
+          if (String(sourceFolio.currency).toUpperCase() !== String(targetFolio.currency).toUpperCase()) throw new Error('CURRENCY_MISMATCH');
+          const availableCredit = Math.max(0, -Number(sourceFolio.balance));
+          if (availableCredit <= 0.01 || amount > availableCredit + 0.01) throw new Error('INSUFFICIENT_CREDIT');
+
+          const businessDate = details.businessDate ? new Date(`${String(details.businessDate).slice(0, 10)}T00:00:00.000Z`) : new Date();
+          const sourceOperation = `GUEST_FOLIO_TRANSFER:${approval.id}:SOURCE`;
+          const targetOperation = `GUEST_FOLIO_TRANSFER:${approval.id}:TARGET`;
+          const alreadyApplied = await transferTx.folioItem.findFirst({ where: { operationId: sourceOperation }, select: { id: true } });
+          if (alreadyApplied) return { sourceBalance: Number(sourceFolio.balance), targetBalance: Number(targetFolio.balance), amount };
+
+          await transferTx.folioItem.create({ data: {
+            folioId: sourceFolioId, businessDate, type: 'CHARGE', source: 'CITY_LEDGER',
+            description: `Credit transferred to folio ${targetFolioId.slice(0, 8).toUpperCase()}`,
+            quantity: 1, unitAmount: amount, amount, currency: sourceFolio.currency,
+            baseAmount: amount, postedBy: user.id, operationId: sourceOperation,
+            reservationId: sourceFolio.reservationId, guestId: sourceFolio.guestId,
+          } });
+          await transferTx.folioItem.create({ data: {
+            folioId: targetFolioId, businessDate, type: 'PAYMENT', source: 'CITY_LEDGER',
+            description: `Credit received from folio ${sourceFolioId.slice(0, 8).toUpperCase()}`,
+            quantity: 1, unitAmount: -amount, amount: -amount, currency: targetFolio.currency,
+            baseAmount: -amount, postedBy: user.id, operationId: targetOperation,
+            reservationId: targetFolio.reservationId, guestId: targetFolio.guestId,
+          } });
+          await transferTx.folio.update({ where: { id: sourceFolioId, version: sourceFolio.version }, data: { balance: { increment: amount }, totalCharges: { increment: amount }, version: { increment: 1 } } });
+          await transferTx.folio.update({ where: { id: targetFolioId, version: targetFolio.version }, data: { balance: { decrement: amount }, totalPayments: { increment: amount }, version: { increment: 1 } } });
+
+          const property = await transferTx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true } });
+          const guestLedgerAccount = await GLMappingService.getGuestLedgerAccount(approval.propertyId);
+          await GeneralLedgerService.postJournal({ userId: user.id, propertyIds: [approval.propertyId], organizationId: property?.organizationId || '', role: 'SYSTEM', permissions: [], outletIds: [] }, {
+            propertyId: approval.propertyId,
+            entryDate: businessDate,
+            reference: `GUEST-FOLIO-TRANSFER-${approval.id}`,
+            description: 'Internal guest folio credit transfer',
+            sourceModule: 'AR',
+            lines: [
+              { accountId: guestLedgerAccount, debit: amount, credit: 0, description: 'Reduce source folio credit', sourceType: 'GUEST_FOLIO_TRANSFER', sourceId: sourceFolioId },
+              { accountId: guestLedgerAccount, debit: 0, credit: amount, description: 'Apply credit to target folio', sourceType: 'GUEST_FOLIO_TRANSFER', sourceId: targetFolioId },
+            ],
+          }, transferTx);
+          await transferTx.financialAuditLog.create({ data: {
+            operationId: `GUEST_FOLIO_TRANSFER:${approval.id}`,
+            approvalId: approval.id, propertyId: approval.propertyId,
+            reservationId: sourceFolio.reservationId, folioId: sourceFolioId,
+            guestId: sourceFolio.guestId, amount, currency: sourceFolio.currency,
+            operatorId: user.id, operatorRole: user.role, businessDate,
+            operationType: 'GUEST_FOLIO_TRANSFER_APPLIED', reason: approval.reason,
+            balanceBefore: Number(sourceFolio.balance), balanceAfter: Number(sourceFolio.balance) + amount,
+            approvalStatus: 'APPROVED', approverId: user.id, approvedAt: now,
+            idempotencyKey: `audit:GUEST_FOLIO_TRANSFER:${approval.id}`,
+            metadata: { sourceFolioId, targetFolioId, targetReservationId: targetFolio.reservationId, accountingReference: `GUEST-FOLIO-TRANSFER-${approval.id}` },
+          } });
+          return { sourceBalance: Number(sourceFolio.balance) + amount, targetBalance: Number(targetFolio.balance) - amount, amount };
+        })(tx);
+        const updated = await tx.approvalRequest.update({ where: { id: approval.id, status: 'PENDING' }, data: { status: 'APPROVED', executionStatus: 'APPLIED', reviewedBy: user.id, reviewedAt: now, details: { ...details, stage: 'APPLIED', approvedBy: user.id, approvedAt: now.toISOString(), appliedAt: now.toISOString(), appliedAmount: applied.amount, sourceBalanceAfter: applied.sourceBalance, targetBalanceAfter: applied.targetBalance } } });
+        const property = await tx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true } });
+        await tx.auditLog.create({ data: { organizationId: property?.organizationId || '', propertyId: approval.propertyId, userId: user.id, userRole: user.role, action: 'GUEST_FOLIO_TRANSFER_APPROVED', resource: 'ApprovalRequest', resourceId: approval.id, newValue: { status: 'APPROVED', executionStatus: 'APPLIED', sourceFolioId, targetFolioId, amount, approvalId: approval.id }, ipAddress: req.headers.get('x-forwarded-for') || '', userAgent: req.headers.get('user-agent') || '', requestId: crypto.randomUUID() } });
+        return { status: 'APPROVED_AND_APPLIED', approval: updated, amount: applied.amount };
       }
 
       if (approval.type === 'ACCOUNT_DELETION') {
@@ -799,6 +922,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (err.message === 'NOT_FOUND') return errorResponse('NOT_FOUND', 'Approval request not found', 404);
     if (err.message === 'FORBIDDEN') return errorResponse('FORBIDDEN', 'Access denied to this property', 403);
     if (err.message === 'SKIPPER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Management, Accounting, or General Cashier approval is required.', 403);
+    if (err.message === 'GUEST_FOLIO_TRANSFER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Audit, Management, Accounting, or General Cashier approval is required.', 403);
+    if (err.message === 'GUEST_CREDIT_APPLICATION_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Audit, Management, Accounting, or General Cashier approval is required.', 403);
+    if (['FOLIO_NOT_FOUND', 'PROPERTY_MISMATCH', 'FOLIO_NOT_OPEN', 'INVALID_TARGET', 'CURRENCY_MISMATCH', 'INSUFFICIENT_CREDIT', 'INVALID_TRANSFER'].includes(err.message)) return errorResponse('CONFLICT', 'The folio transfer could not be applied because the source or target folio changed.', 409);
     if (err.message === 'REINSTATEMENT_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Auditor, Manager, General Cashier, or Accountant approval is required.', 403);
     if (err.message === 'REINSTATEMENT_NOT_ELIGIBLE') return errorResponse('CONFLICT', 'This reservation is no longer eligible for reinstatement.', 409);
     if (err.message === 'REINSTATEMENT_ROOM_UNAVAILABLE') return errorResponse('CONFLICT', 'The assigned room is no longer available for the requested arrival date.', 409);

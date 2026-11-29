@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!user.isSuperAdmin && !ACCESS_ROLES.has(user.role)) return NextResponse.json({ error: 'Approval center access required' }, { status: 403 });
 
   const propertyFilter = { propertyId: { in: user.allowedProperties } };
-  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals] = await Promise.all([
+  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals, guestFolioTransferApprovals, guestCreditApplicationApprovals] = await Promise.all([
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: { in: ['POS_PRICE_CHANGE', 'POS_MENU_CREATE', 'POS_MODIFIER_CREATE', 'POS_MODIFIER_UPDATE'] }, status: { not: 'CANCELLED' } },
       orderBy: { createdAt: 'desc' }, take: 200,
@@ -98,6 +98,21 @@ export async function GET(req: NextRequest) {
     }),
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' },
+      orderBy: { createdAt: 'desc' }, take: 200,
+    }),
+    prisma.approvalRequest.findMany({
+      where: {
+        ...propertyFilter,
+        type: 'GUEST_FOLIO_TRANSFER',
+        OR: [
+          { status: 'PENDING' },
+          { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' }, take: 200,
+    }),
+    prisma.approvalRequest.findMany({
+      where: { ...propertyFilter, type: 'GUEST_CREDIT_APPLICATION', OR: [{ status: 'PENDING' }, { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } }] },
       orderBy: { createdAt: 'desc' }, take: 200,
     }),
   ]);
@@ -203,6 +218,8 @@ export async function GET(req: NextRequest) {
         approvalStage: 'ANY_APPROVED',
       })),
       reinstatementApprovals: reinstatementApprovals.map((approval) => ({ ...approval, approval: approval, approvalStage: 'ANY_APPROVED' })),
+      guestFolioTransfers: guestFolioTransferApprovals.map((approval) => ({ ...approval, approvalStage: 'ANY_APPROVED' })),
+      guestCreditApplications: guestCreditApplicationApprovals.map((approval) => ({ ...approval, approvalStage: 'ANY_APPROVED' })),
       paymentCorrections,
       role: user.role,
     },

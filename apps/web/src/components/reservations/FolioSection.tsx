@@ -13,6 +13,7 @@ import { usePathname } from 'next/navigation';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { formatRoomNumber } from '@/lib/format-room';
 import { getFolioBalance } from '@/lib/finance/folio-balance';
+import { GuestFolioTransferDialog } from './GuestFolioTransferDialog';
 
 export function FolioSection({ reservation, readOnly = false, darkMode = false, onCorrectPayment }: { reservation: any; readOnly?: boolean; darkMode?: boolean; onCorrectPayment?: (payment: any) => void }) {
   const pathname = usePathname();
@@ -20,6 +21,7 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
   const isDarkReservation = darkMode || pathname.startsWith('/reservations');
   const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
   const [isCheckOutOpen, setIsCheckOutOpen] = useState(false);
+  const [isGuestFolioTransferOpen, setIsGuestFolioTransferOpen] = useState(false);
   
   
 
@@ -282,6 +284,11 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
                 <ArrowRightLeft className="w-4 h-4 mr-2" /> Check Out
               </Button>
             )}
+            {isFrontDesk && !isClosed && folio.type !== 'CITY_LEDGER' && availableCreditAmount > 0.01 && (
+              <Button size="sm" variant="outline" className="whitespace-nowrap shrink-0 border-cyan-200/40 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/20 hover:text-white" onClick={() => setIsGuestFolioTransferOpen(true)}>
+                <ArrowRightLeft className="mr-2 h-4 w-4" /> Transfer credit
+              </Button>
+            )}
           </div>}
         </CardHeader>
         <CardContent className="p-0">
@@ -408,6 +415,16 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
           onOpenChange={setIsCheckOutOpen}
           propertyId={reservation.propertyId}
           initialReservation={reservation}
+        />
+      )}
+      {isFrontDesk && (
+        <GuestFolioTransferDialog
+          open={isGuestFolioTransferOpen}
+          onOpenChange={setIsGuestFolioTransferOpen}
+          sourceFolioId={folio.id}
+          availableCredit={availableCreditAmount}
+          currency={folio.currency || 'NGN'}
+          onSubmitted={() => window.location.reload()}
         />
       )}
       </>}

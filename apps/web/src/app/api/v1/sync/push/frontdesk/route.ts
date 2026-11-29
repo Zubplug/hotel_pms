@@ -1795,6 +1795,30 @@ export async function POST(req: NextRequest) {
                 if (assignment.room?.id) await tx.room.update({ where: { id: assignment.room.id }, data: { status: "DIRTY", housekeepingStatus: "CLEANING" } });
               }
             }
+          } else if (aggregateType === "FOLIO" && eventType === "GUEST_FOLIO_TRANSFER_REQUEST") {
+            const transfer = JSON.parse(payloadJson || "{}");
+            const sourceFolioId = String(transfer.sourceFolioId || aggregateId);
+            const targetFolioId = String(transfer.targetFolioId || "");
+            const amount = Number(transfer.amount || 0);
+            if (!targetFolioId || sourceFolioId === targetFolioId || amount <= 0.01) throw new Error("GUEST_FOLIO_TRANSFER_INVALID_REQUEST");
+            const sourceFolio = await tx.folio.findUnique({ where: { id: sourceFolioId }, include: { reservation: { include: { primaryGuest: true } } } });
+            const targetFolio = await tx.folio.findUnique({ where: { id: targetFolioId }, include: { reservation: { include: { primaryGuest: true } } } });
+            if (!sourceFolio || !targetFolio) throw new Error("GUEST_FOLIO_TRANSFER_FOLIO_NOT_FOUND");
+            if (sourceFolio.propertyId !== propertyId || targetFolio.propertyId !== propertyId) throw new Error("GUEST_FOLIO_TRANSFER_PROPERTY_MISMATCH");
+            if (!sourceFolio.reservationId || !targetFolio.reservationId || sourceFolio.reservationId === targetFolio.reservationId) throw new Error("GUEST_FOLIO_TRANSFER_RESERVATION_INVALID");
+            if (sourceFolio.status !== "OPEN" || targetFolio.status !== "OPEN") throw new Error("GUEST_FOLIO_TRANSFER_FOLIO_NOT_OPEN");
+            if (sourceFolio.currency !== targetFolio.currency) throw new Error("GUEST_FOLIO_TRANSFER_CURRENCY_MISMATCH");
+            if (Number(sourceFolio.balance) > -amount + 0.01) throw new Error("GUEST_FOLIO_TRANSFER_INSUFFICIENT_CREDIT");
+            const requestKey = idempotencyKey || `GUEST_FOLIO_TRANSFER_REQUEST:${sourceFolioId}:${targetFolioId}:${amount.toFixed(2)}:${postingBusinessDate.toISOString().slice(0, 10)}`;
+            const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey: requestKey } });
+            if (!existing) {
+              const sourceGuest = sourceFolio.reservation?.primaryGuest;
+              const targetGuest = targetFolio.reservation?.primaryGuest;
+              const sourceGuestName = sourceGuest ? `${sourceGuest.firstName} ${sourceGuest.lastName}`.trim() : "Unknown guest";
+              const targetGuestName = targetGuest ? `${targetGuest.firstName} ${targetGuest.lastName}`.trim() : "Unknown guest";
+              await tx.approvalRequest.create({ data: { propertyId, type: "GUEST_FOLIO_TRANSFER", status: "PENDING", executionStatus: "NOT_APPLIED", requestedBy: isUuid(operatorId) ? operatorId : device.id, amount, currency: sourceFolio.currency, reason: String(transfer.reason || "Offline guest folio transfer requested").trim(), idempotencyKey: requestKey, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), details: { stage: "ANY_APPROVED", sourceFolioId, targetFolioId, sourceReservationId: sourceFolio.reservationId, targetReservationId: targetFolio.reservationId, sourceGuestName, targetGuestName, sourceConfirmationNumber: sourceFolio.reservation?.confirmationNumber, targetConfirmationNumber: targetFolio.reservation?.confirmationNumber, amount, currency: sourceFolio.currency, businessDate: postingBusinessDate.toISOString().slice(0, 10), source: "OFFLINE_FRONTDESK", deviceId: device.id }, snapshot: { sourceFolioId, targetFolioId, sourceBalance: sourceFolio.balance, targetBalance: targetFolio.balance, amount, currency: sourceFolio.currency } } });
+              await tx.financialAuditLog.create({ data: { propertyId, operationType: "GUEST_FOLIO_TRANSFER_REQUESTED", entityType: "FOLIO", entityId: sourceFolioId, performedBy: isUuid(operatorId) ? operatorId : null, amount, currency: sourceFolio.currency, approvalStatus: "PENDING", metadata: { targetFolioId, source: "OFFLINE_FRONTDESK", idempotencyKey: requestKey } } });
+            }
           } else if (aggregateType === "RESERVATION" && eventType === "CHECK_OUT") {
             // Desktop checkouts are queued while offline, so enforce the same
             // financial rule again when the event reaches the cloud. This must
@@ -2782,6 +2806,24 @@ export async function POST(req: NextRequest) {
             const creditEntryId = payload.creditEntryId || aggregateId;
             const folioId = payload.folioId;
             const allocationId = payload.allocationId;
+
+            // Offline Front Desk requests are approval requests only. They do
+            // not allocate credit or mutate a folio during sync. The approval
+            // decision performs the financial transaction exactly once.
+            if (payload.approvalRequestOnly === true) {
+              const targetFolioId = String(payload.targetFolioId || '');
+              const sourceGuestId = String(payload.sourceGuestId || payload.guestId || '');
+              if (!Number.isFinite(amount) || amount <= 0 || !isUuid(creditEntryId) || !isUuid(targetFolioId) || !isUuid(sourceGuestId)) throw new Error('Invalid offline guest-credit approval request');
+              const target = await tx.folio.findUnique({ where: { id: targetFolioId, propertyId }, include: { reservation: { select: { id: true, primaryGuestId: true } } } });
+              const entry = await tx.cityLedgerEntry.findUnique({ where: { id: creditEntryId }, include: { allocations: { select: { amount: true } } } });
+              if (!target?.reservation || target.status !== 'OPEN') throw new Error('Folio not found or not open');
+              if (!entry || entry.propertyId !== propertyId || entry.guestId !== sourceGuestId || entry.type !== 'REFUND_OWED' || entry.status !== 'OPEN') throw new Error('GUEST_CREDIT_NOT_AVAILABLE');
+              const available = Number(entry.amount) - entry.allocations.reduce((sum: number, allocation: any) => sum + Number(allocation.amount), 0);
+              if (amount > available + 0.01) throw new Error('INSUFFICIENT_CREDIT');
+              const existingApproval = await tx.approvalRequest.findUnique({ where: { idempotencyKey } });
+              if (!existingApproval) await tx.approvalRequest.create({ data: { propertyId, type: 'GUEST_CREDIT_APPLICATION', status: 'PENDING', executionStatus: 'NOT_APPLIED', requestedBy: staffOperatorId, requestedAt: new Date(), amount, currency: payload.currency || target.currency, reason: String(payload.reason || 'Offline guest-credit application').trim(), idempotencyKey, expiresAt: new Date(Date.now() + 7 * 86400000), details: { stage: 'ANY_APPROVED', creditEntryId, sourceGuestId, targetFolioId, targetReservationId: target.reservation.id, targetGuestId: target.reservation.primaryGuestId, requestedAmount: amount, availableCredit: available, source: 'OFFLINE_FRONTDESK', deviceId: device.id }, snapshot: { creditEntryId, targetFolioId, amount, currency: payload.currency || target.currency } } });
+              return;
+            }
 
             if (!Number.isFinite(amount) || amount <= 0) {
               throw new Error("Guest credit application amount must be positive");

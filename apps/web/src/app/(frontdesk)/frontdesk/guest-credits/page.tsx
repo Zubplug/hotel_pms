@@ -9,12 +9,14 @@ import { Button } from '@/components/ui/button';
 import { useProperty } from '@/components/PropertyProvider';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { GuestCreditRefundDialog } from '@/components/accountant/GuestCreditRefundDialog';
+import { GuestCreditApplicationDialog } from '@/components/frontdesk/GuestCreditApplicationDialog';
 import { format } from 'date-fns';
 
 export default function FrontDeskGuestCreditsPage() {
   const { propertyId } = useProperty();
   const router = useRouter();
   const { provider, isOnline } = useLodgeCoreProvider();
+  const [applicationCredit, setApplicationCredit] = React.useState<any>(null);
 
   const { data: creditsData, isLoading: creditsLoading } = useQuery({
     queryKey: ['frontdesk', 'guestCredits', propertyId],
@@ -40,7 +42,7 @@ export default function FrontDeskGuestCreditsPage() {
             <div>
               <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.24em] text-emerald-300"><span className="flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-300/20 bg-emerald-400/15"><Wallet className="h-3.5 w-3.5" /></span> Guest Accounts</div>
               <h1 className="text-3xl font-semibold tracking-[-0.045em] sm:text-4xl">Guest Credits</h1>
-              <p className="mt-2 text-sm text-slate-400">View available credits and process refunds for guests.</p>
+              <p className="mt-2 text-sm text-slate-400">Manage available guest credits, approved applications, and refunds.</p>
             </div>
           </div>
         </div>
@@ -91,6 +93,9 @@ export default function FrontDeskGuestCreditsPage() {
                   <div className="mt-auto pt-4 border-t border-slate-100">
                     {(credit.creditEntryIds?.[0] || credit.creditEntryId) && (
                       <div className="mb-2 flex justify-end">
+                        <Button type="button" onClick={() => setApplicationCredit({ ...credit, availableAmount: Number(credit.creditEntries?.[0]?.availableAmount ?? credit.availableAmount), creditEntryId: credit.creditEntryIds?.[0] || credit.creditEntryId })} variant="outline" className="mr-2 rounded-xl border-blue-200 text-blue-700 hover:bg-blue-50">
+                          <Wallet className="mr-1.5 h-3.5 w-3.5" /> Apply to folio
+                        </Button>
                         <GuestCreditRefundDialog
                           entryId={credit.creditEntryIds?.[0] || credit.creditEntryId}
                           guestId={credit.guestId}
@@ -117,6 +122,7 @@ export default function FrontDeskGuestCreditsPage() {
           );
         })()}
       </div>
+      {applicationCredit && <GuestCreditApplicationDialog open={!!applicationCredit} onOpenChange={(open) => { if (!open) setApplicationCredit(null); }} entry={applicationCredit} isOnline={isOnline} />}
     </div>
   );
 }

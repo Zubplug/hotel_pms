@@ -592,6 +592,23 @@ public class OfflinePMSInterop
         }
     }
 
+    public async Task<object> RequestGuestCreditApplicationAsync(string payloadJson)
+    {
+        var ctx = await GetSecureContextAsync("folio:apply_guest_credit", "frontdesk:all");
+        using var payload = JsonDocument.Parse(payloadJson);
+        var root = payload.RootElement;
+        var result = await _repo.QueueGuestCreditApplicationRequestAsync(
+            root.GetProperty("creditEntryId").GetString() ?? "",
+            root.GetProperty("targetFolioId").GetString() ?? "",
+            root.GetProperty("sourceGuestId").GetString() ?? "",
+            root.GetProperty("amount").GetDecimal(),
+            root.GetProperty("reason").GetString() ?? "",
+            ctx.UserId,
+            ctx.DeviceId,
+            root.TryGetProperty("businessDate", out var date) && date.ValueKind == JsonValueKind.String && DateTime.TryParse(date.GetString(), out var parsed) ? parsed : DateTime.UtcNow);
+        return result;
+    }
+
     public async Task<string> GetRefundRequestsAsync(string propertyId)
     {
         try
@@ -708,10 +725,10 @@ public class OfflinePMSInterop
                         ? JsonSerializer.Deserialize<System.Text.Json.JsonElement>(r.RatePlanSnapshotJson, _jsonOptions)
                         : default(object),
                     primaryGuest = r.Guest != null 
-                        ? new { id = r.Guest.Id, firstName = r.Guest.FirstName, lastName = r.Guest.LastName, phone = r.Guest.Phone } 
+                        ? new { id = r.Guest.Id, firstName = r.Guest.FirstName, lastName = r.Guest.LastName, phone = r.Guest.Phone, email = r.Guest.Email }
                         : new { id = "unknown", firstName = "Unknown", lastName = "Guest", phone = (string?)"" },
                     reservationRooms = new[] { new { roomId = roomId, room = new { id = roomId, number = roomNumber, status = assignedRoom?.Room?.Status ?? "AVAILABLE" }, roomType = new { name = roomTypeName }, checkIn = r.CheckInDate, checkOut = r.CheckOutDate } },
-                    folio = new { balance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, netBalance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, currency = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.Currency ?? r.Currency ?? "NGN" },
+                    folio = new { id = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.Id, balance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, netBalance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, currency = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.Currency ?? r.Currency ?? "NGN" },
                     isDirty = r.IsDirty
                 };
             });
@@ -1084,6 +1101,19 @@ public class OfflinePMSInterop
             var ctx = await GetSecureContextAsync();
             var success = await _repo.RequestSkipperCheckoutApprovalAsync(reservationId, ctx.UserId, ctx.DeviceId, reason);
             return JsonSerializer.Serialize(new { success }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+    public async Task<string> RequestGuestFolioTransferAsync(string sourceFolioId, string targetFolioId, decimal amount, string reason)
+    {
+        try
+        {
+            var ctx = await GetSecureContextAsync();
+            var result = await _repo.RequestGuestFolioTransferAsync(sourceFolioId, targetFolioId, amount, ctx.UserId, ctx.DeviceId, reason);
+            return JsonSerializer.Serialize(result, _jsonOptions);
         }
         catch (Exception ex)
         {

@@ -81,6 +81,10 @@ export function AttentionQueue({
       items.push({ id: stableId('bypass', item), label: 'Check-In Bypass', description: `Res: ${item.reservation?.confirmationNumber ?? ''}`, type: 'blocker', category: 'financial', actionType: 'CHECKIN_BYPASS', payload: { ...item, propertyId: data.property.id } as any }));
     (data.financial.pendingCityLedgerApprovals || []).forEach((item: any) =>
       items.push({ id: stableId('city-ledger', item), label: 'City Ledger Approval Required', description: `${String(item.details?.guestName ?? 'Guest')} · unpaid checkout`, type: 'blocker', category: 'financial', actionType: 'CITY_LEDGER_APPROVAL', payload: { ...item, propertyId: data.property.id } as any }));
+    (data.financial.pendingGuestFolioTransfers || []).forEach((item: any) =>
+      items.push({ id: stableId('guest-folio-transfer', item), label: 'Guest Folio Transfer Approval', description: `${String(item.details?.sourceGuestName ?? 'Source guest')} → ${String(item.details?.targetGuestName ?? 'Target guest')}`, type: 'blocker', category: 'financial', actionType: 'GUEST_FOLIO_TRANSFER_APPROVAL', payload: { ...item, propertyId: data.property.id } as any }));
+    (data.financial.pendingGuestCreditApplications || []).forEach((item: any) =>
+      items.push({ id: stableId('guest-credit-application', item), label: 'Guest-Credit Application Approval', description: `${String(item.amount ?? 0)} ${String(item.currency ?? data.property.baseCurrency ?? 'NGN')} → receiving folio`, type: 'blocker', category: 'financial', actionType: 'GUEST_CREDIT_APPLICATION_APPROVAL', payload: { ...item, propertyId: data.property.id } as any }));
     (data.financial.pendingReinstatementApprovals || []).forEach((item: any) =>
       items.push({ id: stableId('reinstatement', item), label: 'Reservation Reinstatement Approval', description: `Res: ${item.details?.confirmationNumber ?? item.details?.reservationId ?? ''} · approval center`, type: 'blocker', category: 'financial', actionType: 'REINSTATEMENT_APPROVAL', payload: { ...item, propertyId: data.property.id } as any }));
     (data.financial.paymentCorrections || []).forEach((item: any) =>

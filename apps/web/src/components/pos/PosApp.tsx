@@ -1826,7 +1826,7 @@ export default function PosApp() {
               {currentOrderId && cart.length > 0 && (
                 <button
                   type="button"
-                  onClick={handlePrintCustomerReceipt}
+                  onClick={() => void handlePrintCustomerReceipt()}
                   disabled={isProcessing || isPrintingCustomerReceipt}
                   className="flex h-8 items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
                   title="Print customer receipt"

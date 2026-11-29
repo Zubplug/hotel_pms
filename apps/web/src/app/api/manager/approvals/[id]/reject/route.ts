@@ -71,6 +71,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await tx.auditLog.create({ data: { organizationId: property?.organizationId || '', propertyId: approval.propertyId, userId: user.id, userRole: user.role, action: 'SKIPPER_CHECKOUT_REJECTED', resource: 'ApprovalRequest', resourceId: approval.id, newValue: { status: 'REJECTED', rejectedBy: user.id, comment }, ipAddress: req.headers.get('x-forwarded-for') || '', userAgent: req.headers.get('user-agent') || '', requestId: crypto.randomUUID() } });
         return updated;
       }
+      if (approval.type === 'GUEST_FOLIO_TRANSFER') {
+        const transferRoles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !transferRoles.includes(String(user.role).toUpperCase())) throw new Error('GUEST_FOLIO_TRANSFER_APPROVAL_REQUIRED');
+        return tx.approvalRequest.update({ where: { id, status: 'PENDING' }, data: { status: 'REJECTED', executionStatus: 'NOT_APPLIED', reviewedBy: user.id, reviewedAt: new Date(), details: { ...details, stage: 'REJECTED', rejectedBy: user.id, rejectionComment: comment } } });
+      }
+      if (approval.type === 'GUEST_CREDIT_APPLICATION') {
+        const applicationRoles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !applicationRoles.includes(String(user.role).toUpperCase())) throw new Error('GUEST_CREDIT_APPLICATION_APPROVAL_REQUIRED');
+        return tx.approvalRequest.update({ where: { id, status: 'PENDING' }, data: { status: 'REJECTED', executionStatus: 'NOT_APPLIED', reviewedBy: user.id, reviewedAt: new Date(), details: { ...details, stage: 'REJECTED', rejectedBy: user.id, rejectionComment: comment } } });
+      }
       let refundStage: string | undefined;
       if (approval.type === 'REFUND' && details.refundRequestId && !user.isSuperAdmin) {
         const refundRequest = await tx.refundRequest.findUnique({ where: { id: details.refundRequestId }, select: { currentApprovalStep: true } });
@@ -137,6 +147,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (error.message === 'FORBIDDEN') return errorResponse('FORBIDDEN', 'Access denied', 403);
     if (error.message === 'MANAGER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Property manager approval is required.', 403);
     if (error.message === 'SKIPPER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Management, Accounting, or General Cashier approval is required.', 403);
+    if (error.message === 'GUEST_FOLIO_TRANSFER_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Audit, Management, Accounting, or General Cashier approval is required.', 403);
+    if (error.message === 'GUEST_CREDIT_APPLICATION_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Audit, Management, Accounting, or General Cashier approval is required.', 403);
     if (error.message === 'REINSTATEMENT_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Auditor, Manager, General Cashier, or Accountant approval is required.', 403);
     if (error.message === 'ASSIGNED_APPROVER_REQUIRED') return errorResponse('FORBIDDEN', 'This request is assigned to another approver.', 403);
     if (error.message === 'ASSIGNED_ROLE_REQUIRED') return errorResponse('FORBIDDEN', 'You do not hold the approval role assigned to this refund.', 403);

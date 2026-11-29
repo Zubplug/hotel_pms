@@ -385,6 +385,7 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     requestPaymentCorrection: async (paymentId: string, correction: any) => {
       return invokeDesktop('folios.requestPaymentCorrection', { paymentId, correction });
     },
+    requestGuestFolioTransfer: async (data: { sourceFolioId: string; targetFolioId: string; amount: number; reason: string }) => invokeDesktop('folios.requestGuestFolioTransfer', data),
   },
   eventInvoices: {
     list: async (propertyId: string, search = '') => invokeDesktop('eventInvoices.list', { propertyId, search }),
@@ -410,6 +411,9 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     apply: async (data: { folioId: string; creditEntryId?: string; guestId: string; amount: number; businessDate?: string }) => {
       await refreshGuestCreditSnapshot();
       return invokeDesktop('guestCredits.apply', { payload: JSON.stringify(data) });
+    },
+    requestApplication: async (data: { creditEntryId: string; sourceGuestId: string; targetFolioId: string; amount: number; reason: string; businessDate?: string }) => {
+      return invokeDesktop('guestCredits.requestApplication', { payload: JSON.stringify(data) });
     }
   },
   

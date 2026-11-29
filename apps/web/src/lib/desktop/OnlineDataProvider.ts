@@ -303,6 +303,11 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
     requestPaymentCorrection: async (paymentId, correction) => apiFetch(`/api/v1/frontdesk/payments/${paymentId}/correction`, {
       method: 'POST',
       body: JSON.stringify(correction),
+    }),
+    requestGuestFolioTransfer: async (data) => apiFetch(`/api/v1/frontdesk/folios/${data.sourceFolioId}/transfer-credit`, {
+      method: 'POST',
+      headers: { 'x-idempotency-key': `GUEST_FOLIO_TRANSFER_REQUEST:${data.sourceFolioId}:${data.targetFolioId}:${Number(data.amount).toFixed(2)}` },
+      body: JSON.stringify({ targetFolioId: data.targetFolioId, amount: data.amount, reason: data.reason }),
     })
   },
   eventInvoices: {
@@ -331,7 +336,11 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         method: 'POST',
         body: JSON.stringify({ amount: data.amount, creditEntryId: data.creditEntryId })
       });
-    }
+    },
+    requestApplication: async (data: { creditEntryId: string; sourceGuestId: string; targetFolioId: string; amount: number; reason: string; businessDate?: string }) => apiFetch(`/api/v1/frontdesk/guest-credits/${data.creditEntryId}/apply`, {
+      method: 'POST', headers: { 'x-idempotency-key': `GUEST_CREDIT_APPLICATION:${data.creditEntryId}:${data.targetFolioId}:${Number(data.amount).toFixed(2)}` },
+      body: JSON.stringify({ targetFolioId: data.targetFolioId, amount: data.amount, reason: data.reason }),
+    }),
   },
   keycards: {
     encodeMasterCard: async () => {

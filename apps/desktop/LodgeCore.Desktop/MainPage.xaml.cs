@@ -398,6 +398,13 @@ public partial class MainPage : ContentPage
                     var skipperReason = parameters?["reason"]?.ToString() ?? "";
                     responseData = await pmsInterop.RequestSkipperCheckoutApprovalAsync(skipperReservationId, skipperReason);
                     break;
+                case "folios.requestGuestFolioTransfer":
+                    var transferSourceFolioId = parameters?["sourceFolioId"]?.ToString() ?? "";
+                    var transferTargetFolioId = parameters?["targetFolioId"]?.ToString() ?? "";
+                    var transferAmount = decimal.TryParse(parameters?["amount"]?.ToString(), out var parsedTransferAmount) ? parsedTransferAmount : 0m;
+                    var transferReason = parameters?["reason"]?.ToString() ?? "";
+                    responseData = await pmsInterop.RequestGuestFolioTransferAsync(transferSourceFolioId, transferTargetFolioId, transferAmount, transferReason);
+                    break;
                 case "dashboard.get":
                     responseData = await pmsInterop.GetDashboardAsync(parameters?["propertyId"]?.ToString() ?? "");
                     break;
@@ -476,6 +483,10 @@ public partial class MainPage : ContentPage
                     break;
                 case "guestCredits.apply":
                     responseData = await pmsInterop.ApplyGuestCreditAsync(
+                        parameters?["payload"]?.ToString() ?? "{}");
+                    break;
+                case "guestCredits.requestApplication":
+                    responseData = await pmsInterop.RequestGuestCreditApplicationAsync(
                         parameters?["payload"]?.ToString() ?? "{}");
                     break;
                 case "sync.outbox":
