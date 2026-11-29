@@ -644,6 +644,12 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     voidWholeOrder: async (orderId: string, reason: string, isBarOrder: boolean, supervisorPin?: string) => {
       return invokeDesktop('pos.voidWholeOrder', { orderId, reason, isBarOrder, supervisorPin: supervisorPin ?? '' });
     },
+    transferOrderToTable: async (orderId: string, targetTableId: string) => {
+      return invokeDesktop('pos.transferOrderToTable', { orderId, targetTableId });
+    },
+    mergeOpenOrders: async (sourceOrderId: string, targetOrderId: string) => {
+      return invokeDesktop('pos.mergeOpenOrders', { sourceOrderId, targetOrderId });
+    },
     getProductionBatches: async (outletId: string, station: string) => {
       return invokeDesktop('pos.getProductionBatches', { outletId, station });
     },

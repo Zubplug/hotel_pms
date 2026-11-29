@@ -950,6 +950,12 @@ public partial class MainPage : ContentPage
                 case "pos.getTables":
                     responseData = await pmsInterop.GetTablesAsync(parameters?["floorPlanId"]?.ToString() ?? "");
                     break;
+                case "pos.transferOrderToTable":
+                    responseData = await pmsInterop.TransferOrderToTableAsync(parameters?["orderId"]?.ToString() ?? "", parameters?["targetTableId"]?.ToString() ?? "");
+                    break;
+                case "pos.mergeOpenOrders":
+                    responseData = await pmsInterop.MergeOpenOrdersAsync(parameters?["sourceOrderId"]?.ToString() ?? "", parameters?["targetOrderId"]?.ToString() ?? "");
+                    break;
                 case "pos.getProductModifiers":
                     responseData = await pmsInterop.GetProductModifiersAsync(parameters?["productId"]?.ToString() ?? "");
                     break;

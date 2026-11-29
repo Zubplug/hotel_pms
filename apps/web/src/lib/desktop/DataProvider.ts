@@ -186,6 +186,8 @@ export interface LodgeCoreDataProvider {
     getActiveOrders(sessionId: string, operatorToken: string, filter?: string, page?: number, pageSize?: number): Promise<{ data: any[], error: string | null, hasMore?: boolean, total?: number }>;
     getPendingOrdersForSession(sessionId: string): Promise<{ data: any[], error: string | null }>;
     voidWholeOrder(orderId: string, reason: string, isBarOrder: boolean, supervisorPin?: string): Promise<{ data: any, error: string | null }>;
+    transferOrderToTable(orderId: string, targetTableId: string): Promise<{ data: any, error: string | null }>;
+    mergeOpenOrders(sourceOrderId: string, targetOrderId: string): Promise<{ data: any, error: string | null }>;
     getProductionBatches(outletId: string, station: string): Promise<{ data: any[], error: string | null }>;
     updateBatchStatus(batchId: string, status: string): Promise<{ data: any, error: string | null }>;
     /** Search in-house (CHECKED_IN) guests by name or room number for room charge settlement. */

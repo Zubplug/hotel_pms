@@ -39,6 +39,7 @@ import { SyncCenterPanel } from '@/components/sync/SyncCenterPanel';
 import FiredItemActionsModal from '@/components/pos/FiredItemActionsModal';
 import { ManagerOverrideModal } from '@/components/pos/ManagerOverrideModal';
 import { RoomServiceAlertModal } from '@/components/pos/RoomServiceAlertModal';
+import { PosQuickToolsModal } from '@/components/pos/PosQuickToolsModal';
 import { playRoomServiceChime, stopAllChimes, unlockAudio } from '@/lib/pos/soundEffects';
 
 import { usePosOnlineStatus } from '@/lib/pos/usePosOnlineStatus';
@@ -224,6 +225,7 @@ export default function PosApp() {
   const [showKitchenModal, setShowKitchenModal] = useState(false);
   const [showPrinterSettings, setShowPrinterSettings] = useState(false);
   const [showSyncCenter, setShowSyncCenter] = useState(false);
+  const [showQuickTools, setShowQuickTools] = useState(false);
 
   // Pool Operations is available only to terminals attached to a pool-type
   // outlet. The outlet's saved type is authoritative; the POS terminal type
@@ -269,6 +271,7 @@ export default function PosApp() {
     setShowKitchenModal(false);
     setShowPrinterSettings(false);
     setShowSyncCenter(false);
+    setShowQuickTools(false);
     setShowRoomServiceAlert(false);
     setShowSplitModal(false);
     setSuccessDialog(null);
@@ -1597,6 +1600,7 @@ export default function PosApp() {
           onOpenKitchen={() => setShowKitchenModal(true)}
           onOpenPrinterSettings={() => setShowPrinterSettings(true)}
           onOpenSyncCenter={() => setShowSyncCenter(true)}
+          onOpenQuickTools={() => setShowQuickTools(true)}
           onLock={lockOperator}
           onEmergencyOverride={
             (bankingModel === 'CENTRAL_CASHIER' && !posSessionId)
@@ -2389,6 +2393,22 @@ export default function PosApp() {
           <SyncCenterPanel onClose={() => setShowSyncCenter(false)} allowPosStaff />
         </div>
       )}
+
+      <PosQuickToolsModal
+        isOpen={showQuickTools}
+        onClose={() => setShowQuickTools(false)}
+        currentOrderId={currentOrderId}
+        currentTableId={activeTableId}
+        currentTableName={activeTableName}
+        outletId={sessionContext?.outlet?.id || sessionContext?.outletId || ''}
+        sessionId={posSessionId}
+        operatorToken={operatorToken}
+        onComplete={() => {
+          setTableRefreshTrigger(Date.now());
+          if (currentOrderId) void provider.pos.getOrder(currentOrderId).then(result => { if (result.data) loadOrderContext(result.data, false); });
+          toast.success('POS tool operation completed.');
+        }}
+      />
 
       <FiredItemActionsModal
         isOpen={!!itemToModify}

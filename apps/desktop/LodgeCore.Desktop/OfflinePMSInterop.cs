@@ -2092,6 +2092,28 @@ public class OfflinePMSInterop
         }
     }
 
+    public async Task<string> TransferOrderToTableAsync(string orderId, string targetTableId)
+    {
+        try
+        {
+            var ctx = await _sessionManager.GetActiveContextAsync();
+            var data = await _repo.TransferOrderToTableAsync(orderId, targetTableId, ctx.StaffId, ctx.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
+    }
+
+    public async Task<string> MergeOpenOrdersAsync(string sourceOrderId, string targetOrderId)
+    {
+        try
+        {
+            var ctx = await _sessionManager.GetActiveContextAsync();
+            var data = await _repo.MergeOpenOrdersAsync(sourceOrderId, targetOrderId, ctx.StaffId, ctx.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
+    }
+
     public async Task<string> CreatePosOrderAsync(string dataJson)
     {
         try

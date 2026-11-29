@@ -9131,6 +9131,98 @@ public class LocalRepository
         return result;
     }
 
+    public async Task<LocalPosOrder> TransferOrderToTableAsync(string orderId, string targetTableId, string userId, string deviceId)
+    {
+        var order = await _dbContext.PosOrders.FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order == null) throw new InvalidOperationException("Order not found.");
+        await AssertNightAuditAllowsAsync(order.PropertyId, order.BusinessDate);
+        await AssertPosSessionOpenAsync(order.SessionId);
+        if (new[] { "COMPLETED", "CLOSED", "VOIDED", "CANCELLED", "MERGED" }.Contains(order.Status.ToUpperInvariant()))
+            throw new InvalidOperationException("Only an active order can be transferred.");
+
+        var target = await _dbContext.PosTables.FirstOrDefaultAsync(t => t.Id == targetTableId);
+        if (target == null || !target.IsActive) throw new InvalidOperationException("Target table is not available.");
+        if (target.CurrentOrderId != null && target.CurrentOrderId != order.Id)
+            throw new InvalidOperationException("Target table is already occupied.");
+        if (target.Id == order.TableId) return order;
+
+        var source = string.IsNullOrWhiteSpace(order.TableId)
+            ? await _dbContext.PosTables.FirstOrDefaultAsync(t => t.CurrentOrderId == order.Id)
+            : await _dbContext.PosTables.FirstOrDefaultAsync(t => t.Id == order.TableId);
+        var sourceTableId = source?.Id;
+        var sourceTableName = source?.Name ?? order.TableNumber;
+        var targetTableName = target.Name;
+
+        if (source != null) { source.CurrentOrderId = null; source.UpdatedAt = DateTime.UtcNow; }
+        target.CurrentOrderId = order.Id;
+        target.UpdatedAt = DateTime.UtcNow;
+        order.TableId = target.Id;
+        order.TableNumber = targetTableName;
+        order.UpdatedAt = DateTime.UtcNow;
+
+        AppendSyncEvent("POS_ORDER", order.Id, "ORDER_TABLE_TRANSFERRED", new
+        {
+            orderId = order.Id, sourceTableId, sourceTableName,
+            targetTableId = target.Id, targetTableName, updatedAt = order.UpdatedAt
+        }, deviceId, order.OutletId, order.SessionId, userId);
+
+        await _dbContext.SaveChangesAsync();
+        return order;
+    }
+
+    public async Task<object> MergeOpenOrdersAsync(string sourceOrderId, string targetOrderId, string userId, string deviceId)
+    {
+        if (sourceOrderId == targetOrderId) throw new InvalidOperationException("Select two different orders.");
+        var orders = await _dbContext.PosOrders
+            .Include(o => o.Items).Include(o => o.Payments).Include(o => o.Checks)
+            .Where(o => o.Id == sourceOrderId || o.Id == targetOrderId).ToListAsync();
+        var source = orders.FirstOrDefault(o => o.Id == sourceOrderId);
+        var target = orders.FirstOrDefault(o => o.Id == targetOrderId);
+        if (source == null || target == null) throw new InvalidOperationException("Both orders must exist.");
+        await AssertNightAuditAllowsAsync(target.PropertyId, target.BusinessDate);
+        await AssertPosSessionOpenAsync(target.SessionId);
+        if (source.PropertyId != target.PropertyId || source.OutletId != target.OutletId || source.SessionId != target.SessionId)
+            throw new InvalidOperationException("Orders must belong to the same outlet and open POS shift.");
+        if (new[] { "COMPLETED", "CLOSED", "VOIDED", "CANCELLED", "MERGED" }.Any(status => source.Status.Equals(status, StringComparison.OrdinalIgnoreCase) || target.Status.Equals(status, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Only active open orders can be merged.");
+
+        var activeStatuses = new[] { "CONFIRMED", "PAID", "COMPLETED", "SETTLED", "PENDING", "PENDING_APPROVAL", "PENDING_NIGHT_AUDIT", "PENDING_GATEWAY" };
+        if (source.Payments.Concat(target.Payments).Any(p => p.Amount > 0 && activeStatuses.Contains((p.Status ?? "").ToUpperInvariant())))
+            throw new InvalidOperationException("Orders with paid or pending payments cannot be merged.");
+        if (source.Checks.Concat(target.Checks).Any(c => !c.Status.Equals("MERGED", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Resolve split bills before merging orders.");
+
+        var targetTable = await _dbContext.PosTables.FirstOrDefaultAsync(t => t.CurrentOrderId == target.Id);
+        var sourceTable = await _dbContext.PosTables.FirstOrDefaultAsync(t => t.CurrentOrderId == source.Id);
+        var sourceItemIds = source.Items.Select(item => item.Id).ToList();
+        var sourceTotal = source.Total;
+        foreach (var item in source.Items) item.OrderId = target.Id;
+        if (sourceTable != null) { sourceTable.CurrentOrderId = null; sourceTable.UpdatedAt = DateTime.UtcNow; }
+        target.Total += source.Total;
+        target.Subtotal += source.Subtotal;
+        target.TaxAmount += source.TaxAmount;
+        target.ServiceCharge += source.ServiceCharge;
+        target.TipAmount += source.TipAmount;
+        target.UpdatedAt = DateTime.UtcNow;
+        source.Total = 0; source.Subtotal = 0; source.TaxAmount = 0; source.ServiceCharge = 0; source.TipAmount = 0;
+        source.Status = "MERGED";
+        source.PaymentStatus = "UNPAID";
+        source.Notes = string.IsNullOrWhiteSpace(source.Notes) ? $"Merged into {target.OrderNumber}" : $"{source.Notes}\nMerged into {target.OrderNumber}";
+        source.UpdatedAt = DateTime.UtcNow;
+
+        AppendSyncEvent("POS_ORDER", source.Id, "ORDER_MERGED", new
+        {
+            sourceOrderId = source.Id, targetOrderId = target.Id, sourceItemIds,
+            sourceTotal, targetTotal = target.Total, targetSubtotal = target.Subtotal,
+            targetTaxAmount = target.TaxAmount, targetServiceCharge = target.ServiceCharge,
+            targetTipAmount = target.TipAmount, sourceTableId = sourceTable?.Id,
+            targetTableId = targetTable?.Id, updatedAt = target.UpdatedAt
+        }, deviceId, target.OutletId, target.SessionId, userId);
+
+        await _dbContext.SaveChangesAsync();
+        return new { sourceOrderId = source.Id, targetOrderId = target.Id, targetTotal = target.Total, status = "MERGED" };
+    }
+
     /// <summary>
     /// Applies the same server-authoritative modifier rules while the terminal
     /// is offline. Cached modifier prices, stock mappings, and group rules are

@@ -610,6 +610,8 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       // Stub for online REST API
       return { data: null, error: 'Not implemented online' };
     },
+    transferOrderToTable: async () => ({ data: null, error: 'Table transfer is available from the offline POS terminal.' }),
+    mergeOpenOrders: async () => ({ data: null, error: 'Order merge is available from the offline POS terminal.' }),
     getProductionBatches: async (outletId: string, station: string) => {
       return apiFetchResult(`/api/v1/pos/outlets/${outletId}/production-batches?station=${station}`);
     },

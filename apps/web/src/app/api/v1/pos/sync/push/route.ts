@@ -418,7 +418,7 @@ export async function POST(req: NextRequest) {
           // an auditor submitted the shift, so local state is not authoritative.
           const transactionEventTypes = new Set([
             'ORDER_CREATED', 'ORDER_UPDATED', 'ORDER_ITEMS_ADDED', 'ORDER_COMPLETED',
-            'ORDER_CLOSED', 'ORDER_CHECK_SPLIT', 'ORDER_CHECKS_MERGED', 'CHECK_PAID', 'PAYMENT_RECORDED', 'PAYMENT_PENDING_APPROVAL',
+            'ORDER_CLOSED', 'ORDER_CHECK_SPLIT', 'ORDER_CHECKS_MERGED', 'ORDER_TABLE_TRANSFERRED', 'ORDER_MERGED', 'CHECK_PAID', 'PAYMENT_RECORDED', 'PAYMENT_PENDING_APPROVAL',
             'POS_PAYMENT', 'POS_ORDER_ITEM', 'POS_KOT', 'POS_VOID', 'POS_CASH_MOVEMENT',
             'CASH_MOVEMENT', 'REFUND_REQUESTED', 'DISCOUNT_APPLIED',
             'BREAKFAST_REDEEMED', 'BREAKFAST_REDEMPTION', 'POOL_ENTRY_CREATED', 'POOL_ENTRY_UPDATED', 'POOL_OPERATION'
@@ -1041,6 +1041,46 @@ export async function POST(req: NextRequest) {
               }
               await tx.posOrderItem.updateMany({ where: { orderId }, data: { checkId: null } });
               await tx.posCheck.updateMany({ where: { orderId, status: 'OPEN', ...(checkIds.length ? { id: { in: checkIds } } : {}) }, data: { status: 'MERGED', updatedAt: new Date(event.occurredAt) } });
+          }
+          else if (event.eventType === 'ORDER_TABLE_TRANSFERRED') {
+              const order = await tx.posOrder.findUnique({ where: { id: event.aggregateId }, select: { id: true } });
+              if (!order) throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${event.aggregateId} has not reached the cloud yet`);
+              const targetTableId = payload.targetTableId || payload.TargetTableId;
+              if (!targetTableId) throw new Error('INVALID_TABLE_TRANSFER: target table is required');
+              const target = await tx.posTable.findUnique({ where: { id: targetTableId }, select: { id: true, currentOrderId: true } });
+              if (!target) throw new Error('INVALID_TABLE_TRANSFER: target table was not found');
+              if (target.currentOrderId && target.currentOrderId !== event.aggregateId) throw new Error('CONCURRENCY_CONFLICT: target table is occupied');
+              await tx.posTable.updateMany({ where: { currentOrderId: event.aggregateId }, data: { currentOrderId: null, updatedAt: new Date(event.occurredAt) } });
+              await tx.posTable.update({ where: { id: targetTableId }, data: { currentOrderId: event.aggregateId, updatedAt: new Date(event.occurredAt) } });
+              await tx.posOrder.update({ where: { id: event.aggregateId }, data: { tableId: targetTableId, updatedAt: new Date(event.occurredAt) } });
+          }
+          else if (event.eventType === 'ORDER_MERGED') {
+              const sourceOrderId = payload.sourceOrderId || payload.SourceOrderId;
+              const targetOrderId = payload.targetOrderId || payload.TargetOrderId;
+              if (!sourceOrderId || !targetOrderId) throw new Error('INVALID_ORDER_MERGE: both orders are required');
+              const [source, target] = await Promise.all([
+                tx.posOrder.findUnique({ where: { id: sourceOrderId }, select: { id: true, propertyId: true } }),
+                tx.posOrder.findUnique({ where: { id: targetOrderId }, select: { id: true, propertyId: true } }),
+              ]);
+              if (!source || !target) throw new Error('RETRYABLE_ORDER_NOT_FOUND: both merge orders must reach the cloud first');
+              if (source.propertyId !== target.propertyId) throw new Error('INVALID_ORDER_MERGE: orders belong to different properties');
+              const sourceItemIds = payload.sourceItemIds || payload.SourceItemIds || [];
+              await tx.posOrderItem.updateMany({
+                where: Array.isArray(sourceItemIds) && sourceItemIds.length > 0
+                  ? { id: { in: sourceItemIds }, orderId: sourceOrderId }
+                  : { orderId: sourceOrderId },
+                data: { orderId: targetOrderId },
+              });
+              await tx.posOrder.update({ where: { id: targetOrderId }, data: {
+                total: Number(payload.targetTotal ?? payload.TargetTotal ?? 0),
+                subtotal: Number(payload.targetSubtotal ?? payload.TargetSubtotal ?? 0),
+                taxAmount: Number(payload.targetTaxAmount ?? payload.TargetTaxAmount ?? 0),
+                serviceCharge: Number(payload.targetServiceCharge ?? payload.TargetServiceCharge ?? 0),
+                tipAmount: Number(payload.targetTipAmount ?? payload.TargetTipAmount ?? 0),
+                updatedAt: new Date(event.occurredAt),
+              } });
+              await tx.posOrder.update({ where: { id: sourceOrderId }, data: { status: 'MERGED', total: 0, subtotal: 0, taxAmount: 0, serviceCharge: 0, tipAmount: 0, updatedAt: new Date(event.occurredAt) } });
+              await tx.posTable.updateMany({ where: { currentOrderId: sourceOrderId }, data: { currentOrderId: null, updatedAt: new Date(event.occurredAt) } });
           }
           else if (event.eventType === 'DISCOUNT_APPLIED') {
               throw new Error('POS_DISCOUNTS_DISABLED: POS discounts are only available from Front Desk');

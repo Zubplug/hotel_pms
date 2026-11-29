@@ -6,7 +6,7 @@ import Image from 'next/image';
 import {
   LayoutGrid, MapPin, Receipt, TrendingUp, ChefHat, Wallet,
   Lock, UserCircle, RefreshCw, Wifi, WifiOff, Printer,
-  AlertTriangle, Bell, ChevronLeft, ChevronRight, Hotel, Waves, Coffee,
+  AlertTriangle, Bell, ChevronLeft, ChevronRight, Hotel, Waves, Coffee, Calculator,
 } from 'lucide-react';
 
 interface PosSidebarProps {
@@ -19,6 +19,7 @@ interface PosSidebarProps {
   onOpenKitchen: () => void;
   onOpenPrinterSettings: () => void;
   onOpenSyncCenter: () => void;
+  onOpenQuickTools: () => void;
   onOpenRoomService?: () => void;
   onPrintBreakfastEntitlements?: () => void;
   onLock: () => void;
@@ -43,6 +44,7 @@ export function PosSidebar({
   onOpenKitchen,
   onOpenPrinterSettings,
   onOpenSyncCenter,
+  onOpenQuickTools,
   onOpenRoomService,
   onPrintBreakfastEntitlements,
   onLock,
@@ -166,6 +168,7 @@ export function PosSidebar({
       <div className="flex flex-col gap-0.5 px-2">
         {!collapsed && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest px-1 mb-1">Manage</p>}
         <NavItem icon={Receipt} label="All Orders" onClick={onOpenMyOrders} />
+        {isDesktop && <NavItem icon={Calculator} label="Quick Tools" onClick={onOpenQuickTools} />}
         {isDesktop && isRestaurantTerminal && (
           <NavItem icon={Bell} label="Online Orders" badge={pendingOnlineOrderCount} onClick={() => onOpenOnlineOrders?.()} />
         )}
