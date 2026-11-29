@@ -29,22 +29,19 @@ export function OperationsReview({ data, onResolve }: OperationsReviewProps) {
       {arrivals?.length > 0 && (
         <div>
           <div className="mb-3">
-            <h4 className="text-sm font-bold text-rose-300">Pending Arrivals — Blocker</h4>
-            <p className="mt-0.5 text-xs text-rose-400/70">Guests scheduled to arrive today must be checked in, cancelled, or marked as no-show before the audit can close.</p>
+            <h4 className="text-sm font-bold text-rose-300">Pending Arrivals — Front Desk action required</h4>
+            <p className="mt-0.5 text-xs text-rose-400/70">Guests scheduled to arrive today must be handled by Front Desk before the audit can close.</p>
           </div>
           <div className="space-y-2">
             {arrivals.map((arr: any) => (
               <div key={arr.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm transition-all hover:border-rose-400/30 sm:flex-row sm:items-center">
-                <div>
+                <div className="min-w-0">
                   <p className="font-bold text-slate-200">{arr.primaryGuest?.firstName} {arr.primaryGuest?.lastName}</p>
                   <p className="mt-0.5 text-xs text-slate-500">Confirmation: <span className="font-medium text-slate-400">{arr.confirmationNumber}</span></p>
+                  <p className="mt-0.5 text-xs text-slate-500">Room: <span className="font-medium text-slate-400">{arr.reservationRooms?.map((room: any) => room.room?.number).filter(Boolean).join(', ') || 'Unassigned'}</span></p>
+                  <p className="mt-3 rounded-lg border border-rose-400/15 bg-rose-400/[0.04] px-3 py-2 text-xs leading-5 text-rose-200/80">Contact Front Desk to check in the guest, record a late arrival, cancel the reservation, or complete the no-show process.</p>
                 </div>
-                <button 
-                  onClick={() => onResolve('ARRIVALS', arr)} 
-                  className="w-full shrink-0 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-xs font-bold text-rose-300 transition-all hover:bg-rose-400/20 sm:w-auto text-center"
-                >
-                  Resolve
-                </button>
+                <span className="shrink-0 rounded-full border border-rose-400/25 bg-rose-400/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-200">Awaiting Front Desk</span>
               </div>
             ))}
           </div>
@@ -54,22 +51,19 @@ export function OperationsReview({ data, onResolve }: OperationsReviewProps) {
       {departures?.length > 0 && (
         <div className="pt-2">
           <div className="mb-3">
-            <h4 className="text-sm font-bold text-rose-300">Pending Departures — Blocker</h4>
-            <p className="mt-0.5 text-xs text-rose-400/70">Guests scheduled to depart today must be checked out or have their stay extended before the audit can close.</p>
+            <h4 className="text-sm font-bold text-rose-300">Pending Departures — Front Desk action required</h4>
+            <p className="mt-0.5 text-xs text-rose-400/70">Guests scheduled to depart today must be handled by Front Desk before the audit can close.</p>
           </div>
           <div className="space-y-2">
             {departures.map((dep: any) => (
               <div key={dep.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm transition-all hover:border-rose-400/30 sm:flex-row sm:items-center">
-                <div>
+                <div className="min-w-0">
                   <p className="font-bold text-slate-200">{dep.primaryGuest?.firstName} {dep.primaryGuest?.lastName}</p>
                   <p className="mt-0.5 text-xs text-slate-500">Confirmation: <span className="font-medium text-slate-400">{dep.confirmationNumber}</span></p>
+                  <p className="mt-0.5 text-xs text-slate-500">Room: <span className="font-medium text-slate-400">{dep.reservationRooms?.map((room: any) => room.room?.number).filter(Boolean).join(', ') || 'Unassigned'}</span></p>
+                  <p className="mt-3 rounded-lg border border-rose-400/15 bg-rose-400/[0.04] px-3 py-2 text-xs leading-5 text-rose-200/80">Contact Front Desk to complete checkout, collect payment, extend the stay, or submit the appropriate City Ledger or refund workflow.</p>
                 </div>
-                <button 
-                  onClick={() => onResolve('DEPARTURES', dep)} 
-                  className="w-full shrink-0 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-xs font-bold text-rose-300 transition-all hover:bg-rose-400/20 sm:w-auto text-center"
-                >
-                  Resolve
-                </button>
+                <span className="shrink-0 rounded-full border border-rose-400/25 bg-rose-400/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-200">Awaiting Front Desk</span>
               </div>
             ))}
           </div>

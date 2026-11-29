@@ -30,6 +30,7 @@ export type ResolutionAction =
   | { type: 'CITY_LEDGER_APPROVAL'; item: any }
   | { type: 'REINSTATEMENT_APPROVAL'; item: any }
   | { type: 'EMERGENCY_FRONTDESK_OPERATION'; item: any }
+  | { type: 'EVENT_INVOICE_REVIEW'; item: any }
   | null;
 
 interface Props {
@@ -83,13 +84,13 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
           : "sm:max-w-[500px] border-white/[0.08] shadow-[0_40px_120px_rgba(0,0,0,0.8)]"}
         style={action?.type !== 'FOLIO_PREVIEW' && action?.type !== 'ROOM_CHARGES_PREVIEW' ? { background: '#07090f', color: 'white' } : undefined}
       >
-        {action.type === 'ARRIVALS' && <ArrivalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
-        {action.type === 'DEPARTURES' && <DepartureResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'ARRIVALS' && <ArrivalResolution item={action.item} onClose={onClose} />}
+        {action.type === 'DEPARTURES' && <DepartureResolution item={action.item} onClose={onClose} />}
         {action.type === 'ROOM_DISCREPANCY' && <RoomDiscrepancyResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
-        {action.type === 'POS_SESSION' && <PosSessionResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'POS_SESSION' && <CashierShiftActionNotice type="POS" onClose={onClose} />}
         {action.type === 'SHIFT_REVIEW' && <ShiftReviewResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'POS_ORDER' && <PosOrderVoidResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
-        {action.type === 'FRONTDESK_SHIFT' && <FrontdeskShiftResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'FRONTDESK_SHIFT' && <CashierShiftActionNotice type="FRONT_DESK" onClose={onClose} />}
         {action.type === 'FOLIO_PREVIEW' && <FolioPreview item={action.item} onClose={onClose} />}
         {action.type === 'ROOM_CHARGES_PREVIEW' && <RoomChargesPreview item={action.item} onClose={onClose} />}
         {action.type === 'SYNC_CONFLICT' && <FinancialSyncResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
@@ -102,8 +103,66 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
         {action.type === 'CITY_LEDGER_APPROVAL' && <CityLedgerApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'REINSTATEMENT_APPROVAL' && <ReinstatementApprovalResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
         {action.type === 'EMERGENCY_FRONTDESK_OPERATION' && <EmergencyFrontdeskResolution item={action.item} onSuccess={onSuccess} onClose={onClose} />}
+        {action.type === 'EVENT_INVOICE_REVIEW' && <EventInvoiceReview item={action.item} onClose={onClose} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function EventInvoiceReview({ item, onClose }: { item: any; onClose: () => void }) {
+  const eventName = item.event?.name || item.event?.corporateAccount?.name || item.leaseBillingSchedule?.leaseContract?.corporateAccount?.name || 'Event/Hall invoice';
+  const currency = item.currency || 'NGN';
+  const money = (value: unknown) => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(value || 0));
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2 text-white"><CreditCard className="h-5 w-5 text-cyan-300" />Event/Hall invoice review</DialogTitle>
+        <DialogDescription className="text-slate-400">Read-only invoice evidence for Night Audit review. Approval and issuance remain in the event billing workflow.</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-4 py-4 text-sm text-slate-300">
+        <div className="grid gap-3 rounded-xl border border-cyan-400/20 bg-cyan-400/[.05] p-4 sm:grid-cols-2">
+          <Detail label="Event / customer" value={eventName} />
+          <Detail label="Workflow" value={String(item.workflowStatus || 'DRAFT').replaceAll('_', ' ')} />
+          <Detail label="Invoice status" value={String(item.status || 'UNPAID').replaceAll('_', ' ')} />
+          <Detail label="Service date" value={item.event?.startDate ? new Date(item.event.startDate).toLocaleDateString('en-NG') : item.leaseBillingSchedule?.dueDate ? new Date(item.leaseBillingSchedule.dueDate).toLocaleDateString('en-NG') : '—'} />
+          <Detail label="Invoice total" value={money(item.totalAmount)} />
+          <Detail label="Paid" value={money(item.paidAmount)} />
+        </div>
+        <div className="rounded-xl border border-white/[.08] bg-white/[.03]">
+          <div className="border-b border-white/[.08] px-4 py-3"><p className="font-semibold text-white">Invoice items</p></div>
+          <div className="divide-y divide-white/[.06]">{(item.items || []).map((line: any) => <div key={line.id} className="flex items-start justify-between gap-4 px-4 py-3"><div><p className="font-medium text-slate-200">{line.description || 'Invoice item'}</p><p className="mt-1 text-xs text-slate-500">{line.category || 'OTHER'} · {line.quantity || 1} × {money(line.unitPrice)}</p></div><p className="font-semibold text-white">{money(line.totalPrice)}</p></div>)}{!(item.items || []).length && <p className="px-4 py-4 text-xs text-slate-500">No invoice line items recorded.</p>}</div>
+        </div>
+      </div>
+      <DialogFooter><Button variant="ghost" onClick={onClose} className="text-slate-300 hover:text-white">Close review</Button></DialogFooter>
+    </>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return <div><p className="text-[10px] uppercase tracking-wider text-slate-500">{label}</p><p className="mt-1 font-semibold text-white">{value}</p></div>;
+}
+
+function CashierShiftActionNotice({ type, onClose }: { type: 'POS' | 'FRONT_DESK'; onClose: () => void }) {
+  const label = type === 'POS' ? 'POS session' : 'Front Desk shift';
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2 text-white"><ShieldAlert className="h-5 w-5 text-rose-300" />Cashier action required</DialogTitle>
+        <DialogDescription className="text-slate-400">{label} is still open and has not been submitted for independent review.</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-4 py-4 text-sm text-slate-300">
+        <div className="rounded-xl border border-rose-400/20 bg-rose-400/[.06] p-4 leading-6 text-rose-100">
+          <p className="font-semibold">Night Audit cannot close this {type === 'POS' ? 'session' : 'shift'}.</p>
+          <p className="mt-2 text-rose-200/80">The responsible cashier must complete the operational work, close the {type === 'POS' ? 'POS session' : 'Front Desk shift'}, and submit it. It will then appear here for Night Audit review and approval.</p>
+        </div>
+        <div className="rounded-xl border border-sky-300/20 bg-sky-300/[.05] p-4 text-xs leading-5 text-sky-100">
+          After submission, Night Audit can review the declaration and variance, return it for correction, or approve it. Approval does not perform the cashier&apos;s operational close.
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="ghost" onClick={onClose} className="text-slate-300 hover:text-white">Close review</Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -430,61 +489,14 @@ function CashHandoverResolution({ item, onSuccess, onClose }: { item: any; onSuc
 
 // Sub-components
 
-function ArrivalResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {
-  const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleAction = async (action: 'no-show' | 'cancel') => {
-    setLoading(action);
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/reservations/${item.id}/${action}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-        body: '{}'
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || `Failed to mark as ${action}`);
-      }
-      toast.success(`Reservation marked as ${action}`);
-      onSuccess();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(null);
-    }
-  };
-
-  const handleLateArrival = async () => {
-    setLoading('late');
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/reservations/${item.id}/late-arrival`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-        body: '{}'
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || 'Failed to mark late arrival');
-      }
-      toast.success('Reservation marked for late arrival');
-      onSuccess();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(null);
-    }
-  };
-
+function ArrivalResolution({ item, onClose }: { item: any; onClose: () => void }) {
   const totalBalance = item.folios?.reduce((acc: number, f: any) => acc + Number(f.balance), 0) || 0;
   const isPaid = totalBalance < 0;
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="text-white">Resolve Pending Arrival</DialogTitle>
+        <DialogTitle className="text-white">Front Desk action required</DialogTitle>
         <DialogDescription className="text-slate-400">
           {item.primaryGuest?.firstName} {item.primaryGuest?.lastName} (Conf: {item.confirmationNumber})
           <div className="mt-2 text-sm">
@@ -500,325 +512,38 @@ function ArrivalResolution({ item, onSuccess, onClose }: { item: any; onSuccess:
           </div>
         </DialogDescription>
       </DialogHeader>
-      
-      {error && <div className="p-3 bg-rose-400/[0.04] text-rose-300 rounded-lg text-sm border border-rose-400/20">{error}</div>}
-      
-      <div className="grid gap-3 py-4">
-        <Button variant="outline" className="justify-between border-white/[0.1] bg-white/[0.02] hover:bg-white/[0.05] text-white" onClick={() => handleAction('no-show')} disabled={!!loading}>
-          <span>Mark as No-Show</span>
-          {loading === 'no-show' && <Loader2 className="h-4 w-4 animate-spin" />}
-        </Button>
-        <Button variant="outline" className="justify-between border-white/[0.1] bg-white/[0.02] hover:bg-white/[0.05] text-white" onClick={() => handleAction('cancel')} disabled={!!loading}>
-          <span>Cancel Reservation</span>
-          {loading === 'cancel' && <Loader2 className="h-4 w-4 animate-spin" />}
-        </Button>
-        <Button variant="outline" className="justify-between border-white/[0.1] bg-white/[0.02] hover:bg-white/[0.05] text-white" onClick={handleLateArrival} disabled={!!loading}>
-          <span>Mark as Late Arrival</span>
-          {loading === 'late' && <Loader2 className="h-4 w-4 animate-spin" />}
-        </Button>
+      <div className="space-y-4 py-4">
+        <div className="rounded-xl border border-rose-400/20 bg-rose-400/[0.05] p-4 text-sm text-rose-100">
+          <p className="font-semibold">Do not resolve this arrival from Night Audit.</p>
+          <p className="mt-2 text-rose-200/80">Coordinate with Front Desk to check in the guest, record a late arrival, cancel the reservation, or complete the no-show process. Night Audit will refresh after Front Desk syncs the decision.</p>
+        </div>
       </div>
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose} disabled={!!loading} className="text-slate-300 hover:text-white">Cancel</Button>
+        <Button variant="ghost" onClick={onClose} className="text-slate-300 hover:text-white">Close review</Button>
       </DialogFooter>
     </>
   );
 }
 
-function DepartureResolution({ item, onSuccess, onClose }: { item: any; onSuccess: () => void; onClose: () => void }) {
-  const [loading, setLoading] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [showSkipperConfirm, setShowSkipperConfirm] = useState(false);
-  const [showRetainConfirm, setShowRetainConfirm] = useState(false);
-  const [showRefundConfirm, setShowRefundConfirm] = useState(false);
-  const [skipperReason, setSkipperReason] = useState('');
-  const [retainReasonCode, setRetainReasonCode] = useState('EARLY_DEPARTURE');
-  const [retainNotes, setRetainNotes] = useState('');
-  const [refundReason, setRefundReason] = useState('Refund unavailable during Night Audit');
-
+function DepartureResolution({ item, onClose }: { item: any; onClose: () => void }) {
   const balance = item.folios?.reduce((acc: number, f: any) => acc + Number(f.balance || 0), 0) || 0;
-  const hasBalance = balance !== 0;
-  const isSkipper = balance > 0;
-  const isCredit = balance < 0;
-
-  const handleCheckout = async () => {
-    setLoading('checkout');
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/reservations/${item.id}/check-out`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-        body: '{}'
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || 'Failed to check out');
-      }
-      toast.success('Successfully checked out');
-      onSuccess();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(null);
-    }
-  };
-
-  const handleSkipper = async () => {
-    if (!skipperReason.trim()) {
-      setError('A reason is required to transfer to City Ledger.');
-      return;
-    }
-    setLoading('skipper');
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/reservations/${item.id}/skipper`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ reason: skipperReason })
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || 'Failed to process skipper checkout');
-      }
-      toast.success('Successfully transferred to City Ledger and checked out');
-      onSuccess();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(null);
-    }
-  };
-
-  const handleRetainCredit = async () => {
-    if (!retainNotes.trim()) {
-      setError('A reason is required to retain the credit balance.');
-      return;
-    }
-    setLoading('retain');
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/reservations/${item.id}/retain-credit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ reasonCode: retainReasonCode, reason: retainNotes })
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || 'Failed to process retention checkout');
-      }
-      toast.success('Successfully retained credit and checked out');
-      onSuccess();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(null);
-    }
-  };
-
-  const handleTransferRefund = async () => {
-    if (!refundReason.trim()) {
-      setError('A reason is required to transfer the refund liability.');
-      return;
-    }
-    setLoading('transfer-refund');
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/reservations/${item.id}/transfer-credit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ reason: refundReason })
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || 'Failed to transfer refund liability');
-      }
-      toast.success('Successfully transferred to Refund Payable and checked out');
-      onSuccess();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(null);
-    }
-  };
-
-  const handleExtend = async () => {
-    setLoading('extend');
-    setError(null);
-    try {
-      const d = new Date(item.checkOut);
-      d.setDate(d.getDate() + 1);
-      const res = await fetch(`/api/v1/reservations/${item.id}/extend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ newCheckoutDate: d.toISOString().split('T')[0], idempotencyKey: crypto.randomUUID() })
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error?.message || 'Failed to extend stay');
-      }
-      toast.success('Successfully extended stay by 1 night');
-      onSuccess();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(null);
-    }
-  };
-
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="text-white">Resolve Pending Departure</DialogTitle>
+        <DialogTitle className="text-white">Front Desk action required</DialogTitle>
         <DialogDescription className="text-slate-400">
           {item.primaryGuest?.firstName} {item.primaryGuest?.lastName} (Conf: {item.confirmationNumber})
         </DialogDescription>
       </DialogHeader>
-
-      {error && <div className="p-3 bg-rose-400/[0.04] text-rose-300 rounded-lg text-sm border border-rose-400/20">{error}</div>}
-
-      {showSkipperConfirm ? (
-        <div className="py-4 space-y-4">
-          <div className="p-4 bg-amber-400/[0.05] border border-amber-400/20 rounded-xl text-sm text-amber-200 space-y-3">
-            <h4 className="font-bold flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-400" /> Transfer Balance & Force Check-Out
-            </h4>
-            <p>This guest has an outstanding balance of <strong>{balance.toFixed(2)}</strong>.</p>
-            <p>The balance will be transferred to the <strong>City Ledger / Accounts Receivable</strong> and the reservation will be checked out.</p>
-            <p className="font-medium text-amber-300">The guest will still owe this amount to the hotel.</p>
-            <div className="space-y-1.5 pt-2 border-t border-amber-400/20">
-              <label className="text-xs font-semibold text-amber-400">Reason (Required)</label>
-              <input 
-                type="text" 
-                className="w-full px-3 py-2 border border-white/[0.1] rounded-md bg-black/20 text-white focus:border-amber-400/50 outline-none" 
-                placeholder="Guest left without settling balance..."
-                value={skipperReason}
-                onChange={e => setSkipperReason(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1 border-white/[0.1] bg-white/[0.02] text-white hover:bg-white/[0.05]" onClick={() => setShowSkipperConfirm(false)} disabled={!!loading}>Cancel</Button>
-            <Button className="flex-1 bg-amber-600 hover:bg-amber-700 text-white border-none" onClick={handleSkipper} disabled={!!loading || !skipperReason.trim()}>
-              {loading === 'skipper' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Transfer & Check-Out
-            </Button>
-          </div>
+      <div className="space-y-4 py-4">
+        <div className="rounded-xl border border-rose-400/20 bg-rose-400/[0.05] p-4 text-sm text-rose-100">
+          <p className="font-semibold">Do not resolve this departure from Night Audit.</p>
+          <p className="mt-2 text-rose-200/80">Coordinate with Front Desk to complete checkout, collect payment, extend the stay, or submit the appropriate City Ledger or refund workflow. Night Audit will refresh after Front Desk syncs the decision.</p>
+          <p className="mt-3 border-t border-rose-400/20 pt-3 text-rose-200/80">Current folio balance: <strong>{balance.toFixed(2)}</strong></p>
         </div>
-      ) : showRetainConfirm ? (
-        <div className="py-4 space-y-4">
-          <div className="p-4 bg-white/[0.03] border border-white/[0.08] rounded-xl text-sm text-slate-300 space-y-3">
-            <h4 className="font-bold flex items-center gap-2 text-white">
-              <AlertTriangle className="h-4 w-4 text-emerald-400" /> Retain {Math.abs(balance).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })} and Check Out?
-            </h4>
-            <p>This will apply an approved early-departure/retention charge of <strong>{Math.abs(balance).toFixed(2)}</strong>.</p>
-            <p>The guest will no longer have a credit balance.</p>
-            <div className="space-y-1.5 pt-2 border-t border-white/[0.08]">
-              <label className="text-xs font-semibold text-slate-400">Retention Code (Required)</label>
-              <select className="w-full px-3 py-2 border border-white/[0.1] rounded-md bg-black/20 text-white outline-none" value={retainReasonCode} onChange={e => setRetainReasonCode(e.target.value)}>
-                <option value="EARLY_DEPARTURE">Early departure penalty</option>
-                <option value="DEPOSIT_FORFEITURE">Deposit forfeiture</option>
-                <option value="NO_SHOW">Cancellation/no-show penalty</option>
-                <option value="OTHER">Other approved retention reason</option>
-              </select>
-            </div>
-            <div className="space-y-1.5 pt-2">
-              <label className="text-xs font-semibold text-slate-400">Notes (Required)</label>
-              <input 
-                type="text" 
-                className="w-full px-3 py-2 border border-white/[0.1] rounded-md bg-black/20 text-white outline-none" 
-                placeholder="Manager approved retention..."
-                value={retainNotes}
-                onChange={e => setRetainNotes(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1 border-white/[0.1] bg-white/[0.02] text-white hover:bg-white/[0.05]" onClick={() => setShowRetainConfirm(false)} disabled={!!loading}>Cancel</Button>
-            <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white border-none" onClick={handleRetainCredit} disabled={!!loading || !retainNotes.trim()}>
-              {loading === 'retain' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Retain & Check-Out
-            </Button>
-          </div>
-        </div>
-      ) : showRefundConfirm ? (
-        <div className="py-4 space-y-4">
-          <div className="p-4 bg-blue-400/[0.05] border border-blue-400/20 rounded-xl text-sm text-blue-200 space-y-3">
-            <h4 className="font-bold flex items-center gap-2 text-white">
-              <AlertTriangle className="h-4 w-4 text-blue-400" /> Transfer {Math.abs(balance).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })} to Pending Guest Refunds?
-            </h4>
-            <p>This will record <strong>{Math.abs(balance).toFixed(2)}</strong> as a liability owed by the hotel to the guest.</p>
-            <p className="font-semibold text-rose-400">No money will be refunded now.</p>
-            <p>Finance will process the actual refund transfer at a later date.</p>
-            <div className="space-y-1.5 pt-2 border-t border-blue-400/20">
-              <label className="text-xs font-semibold text-blue-400">Reason (Required)</label>
-              <input 
-                type="text" 
-                className="w-full px-3 py-2 border border-white/[0.1] rounded-md bg-black/20 text-white outline-none focus:border-blue-400/50" 
-                value={refundReason}
-                onChange={e => setRefundReason(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1 border-white/[0.1] bg-white/[0.02] text-white hover:bg-white/[0.05]" onClick={() => setShowRefundConfirm(false)} disabled={!!loading}>Cancel</Button>
-            <Button className="flex-1 bg-blue-600 hover:bg-blue-700 text-white border-none" onClick={handleTransferRefund} disabled={!!loading || !refundReason.trim()}>
-              {loading === 'transfer-refund' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Transfer & Check-Out
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="py-4 space-y-4">
-          <div className="p-4 bg-white/[0.03] border border-white/[0.08] rounded-xl flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-300">Outstanding Balance</span>
-            <span className={`font-semibold ${isSkipper ? 'text-rose-400' : isCredit ? 'text-blue-400' : 'text-emerald-400'}`}>
-              {balance.toFixed(2)}
-            </span>
-          </div>
-
-          {!hasBalance ? (
-            <Button className="w-full justify-between bg-indigo-600 hover:bg-indigo-700 text-white border-none" onClick={handleCheckout} disabled={!!loading}>
-              <span>Process Check-Out</span>
-              {loading === 'checkout' && <Loader2 className="h-4 w-4 animate-spin" />}
-            </Button>
-          ) : isCredit ? (
-            <div className="p-4 bg-blue-400/[0.05] border border-blue-400/20 rounded-xl text-sm text-blue-200 space-y-3">
-              <p className="font-semibold text-white">Credit Balance - Cannot Check Out</p>
-              <p>This guest has an overpayment of <strong>{Math.abs(balance).toFixed(2)}</strong>. You must zero this balance before checking out.</p>
-              <div className="grid gap-2 pt-2">
-                <Button size="sm" variant="outline" className="w-full justify-between border-white/[0.1] bg-white/[0.05] text-white hover:bg-white/[0.1]" onClick={() => window.open(`/reservations/${item.id}/folios`, '_blank')}>
-                  <span>Go to Billing (Actual Refund)</span>
-                </Button>
-                <Button size="sm" variant="outline" className="w-full justify-between border-emerald-400/30 bg-emerald-400/10 hover:bg-emerald-400/20 text-emerald-300" onClick={() => setShowRetainConfirm(true)}>
-                  <span>Retain Credit (Early Departure Fee)</span>
-                </Button>
-                <Button size="sm" variant="outline" className="w-full justify-between border-blue-400/30 bg-blue-400/10 hover:bg-blue-400/20 text-blue-300" onClick={() => setShowRefundConfirm(true)}>
-                  <span>Transfer to Pending Guest Refunds (Liability)</span>
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="p-4 bg-rose-400/[0.05] border border-rose-400/20 rounded-xl text-sm text-rose-200 space-y-3">
-              <p className="font-semibold text-white">Balance Due - Cannot Standard Check-Out</p>
-              <p>This reservation has a non-zero folio balance. You can process payment in billing, or if the guest has left, transfer the debt to Accounts Receivable (City Ledger).</p>
-              <div className="flex gap-2 pt-2">
-                <Button size="sm" variant="outline" className="border-white/[0.1] bg-white/[0.05] text-white hover:bg-white/[0.1]" onClick={() => window.open(`/reservations/${item.id}/folios`, '_blank')}>Go to Billing</Button>
-                <Button size="sm" variant="outline" className="bg-rose-400/10 hover:bg-rose-400/20 text-rose-300 border border-rose-400/30" onClick={() => setShowSkipperConfirm(true)}>
-                  Transfer to City Ledger (Skipper)
-                </Button>
-              </div>
-            </div>
-          )}
-
-          <div className="relative border-t border-white/[0.08] mt-4 pt-4">
-            <Button variant="outline" className="w-full justify-between border-white/[0.1] bg-white/[0.02] hover:bg-white/[0.05] text-white" onClick={handleExtend} disabled={!!loading}>
-              <span>Extend Stay (1 Night)</span>
-              {loading === 'extend' && <Loader2 className="h-4 w-4 animate-spin" />}
-            </Button>
-          </div>
-        </div>
-      )}
+      </div>
       <DialogFooter>
-        <Button variant="ghost" onClick={onClose} disabled={!!loading} className="text-slate-300 hover:text-white">Cancel</Button>
+        <Button variant="ghost" onClick={onClose} className="text-slate-300 hover:text-white">Close review</Button>
       </DialogFooter>
     </>
   );

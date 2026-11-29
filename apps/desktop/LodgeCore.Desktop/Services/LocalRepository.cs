@@ -74,6 +74,42 @@ public class LocalRepository
         // repairs the local projection.
     }
 
+    private async Task AssertFrontdeskOperationsResolvedAsync(string propertyId, DateTime businessDate)
+    {
+        var date = businessDate.Date;
+        var reservations = await _dbContext.Reservations
+            .Where(reservation => reservation.PropertyId == propertyId
+                && ((reservation.CheckInDate.Date == date
+                    && reservation.Status == "CONFIRMED"
+                    && !reservation.LateArrivalExpected)
+                || (reservation.CheckOutDate.Date == date
+                    && reservation.Status == "CHECKED_IN")))
+            .Select(reservation => new
+            {
+                reservation.CheckInDate,
+                reservation.CheckOutDate,
+                reservation.Status,
+                reservation.LateArrivalExpected,
+            })
+            .ToListAsync();
+
+        var pendingArrivals = reservations.Count(reservation =>
+            reservation.CheckInDate.Date == date
+            && reservation.Status == "CONFIRMED"
+            && !reservation.LateArrivalExpected);
+        var pendingDepartures = reservations.Count(reservation =>
+            reservation.CheckOutDate.Date == date
+            && reservation.Status == "CHECKED_IN");
+
+        if (pendingArrivals == 0 && pendingDepartures == 0) return;
+
+        var details = new List<string>();
+        if (pendingArrivals > 0) details.Add($"{pendingArrivals} pending arrival{(pendingArrivals == 1 ? "" : "s")}");
+        if (pendingDepartures > 0) details.Add($"{pendingDepartures} pending departure{(pendingDepartures == 1 ? "" : "s")}");
+        throw new InvalidOperationException(
+            $"Resolve {string.Join(" and ", details)} before closing the Front Desk shift. Record a late arrival or complete the required Front Desk departure action.");
+    }
+
     private async Task AssertPosSessionOpenAsync(string? sessionId)
     {
         if (string.IsNullOrWhiteSpace(sessionId))
@@ -2806,6 +2842,7 @@ public class LocalRepository
         // cloud/Night Auditor reconciles those events after synchronization.
         // AssertNightAuditAllowsAsync is intentionally non-blocking here.
         await AssertNightAuditAllowsAsync(session.PropertyId, session.BusinessDate);
+        await AssertFrontdeskOperationsResolvedAsync(session.PropertyId, session.BusinessDate);
         // A returned shift remains operationally CLOSED on the server and is
         // reopened for declaration through controlStatus=RETURNED. Accept
         // either local projection so offline resubmission matches the cloud
@@ -8793,11 +8830,6 @@ public class LocalRepository
         return await _dbContext.PosOutlets
             .Where(o => o.PropertyId == propertyId && o.IsActive)
             .ToListAsync();
-    }
-
-    public async Task<LocalProperty?> GetPropertyAsync(string propertyId)
-    {
-        return await _dbContext.Properties.FirstOrDefaultAsync(p => p.Id == propertyId);
     }
 
     public async Task<LocalPosTerminal?> GetTerminalAsync(string deviceId)

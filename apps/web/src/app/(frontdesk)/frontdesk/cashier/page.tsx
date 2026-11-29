@@ -47,6 +47,7 @@ export default function FrontdeskCashierPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [operationsBlocker, setOperationsBlocker] = useState<string | null>(null);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const [showOpenSuccess, setShowOpenSuccess] = useState(false);
   const [showCloseSuccess, setShowCloseSuccess] = useState(false);
@@ -115,7 +116,27 @@ export default function FrontdeskCashierPage() {
       }
       setMessage('Operation completed successfully.');
       await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Operation failed'); } finally { setBusy(false); }
+    } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : 'Operation failed';
+      let displayMessage = rawMessage;
+      try {
+        const parsed = JSON.parse(rawMessage);
+        displayMessage = parsed?.error?.message || parsed?.message || rawMessage;
+        if (parsed?.error?.code === 'FRONTDESK_OPERATIONS_PENDING') {
+          setOperationsBlocker(displayMessage);
+          setMessage('');
+          return;
+        }
+      } catch {
+        // Desktop mode returns the plain local validation message.
+      }
+      if (/pending arrival|pending departure/i.test(displayMessage)) {
+        setOperationsBlocker(displayMessage);
+        setMessage('');
+      } else {
+        setMessage(displayMessage);
+      }
+    } finally { setBusy(false); }
   };
 
   const closeSession = () => run(async () => {
@@ -242,6 +263,33 @@ export default function FrontdeskCashierPage() {
         <DialogHeader><DialogTitle>Confirm shift submission</DialogTitle><DialogDescription>Are you sure you want to close and submit this Front Desk shift? The till will be locked and the report will be sent for cashier or manager review.</DialogDescription></DialogHeader>
         <div className="rounded-lg bg-slate-50 p-3 text-sm"><div className="flex justify-between"><span className="text-slate-500">Expected cash</span><span className="font-semibold">{money(summary?.cash.expected || 0)}</span></div><div className="mt-1 flex justify-between"><span className="text-slate-500">Counted cash</span><span className="font-semibold">{money(Number(declaredCash) || 0)}</span></div><div className="mt-1 flex justify-between"><span className="text-slate-500">Variance</span><span className={`font-semibold ${Number(declaredCash) - Number(summary?.cash.expected || 0) === 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{money((Number(declaredCash) || 0) - Number(summary?.cash.expected || 0))}</span></div></div>
         <DialogFooter><Button variant="outline" onClick={() => setShowCloseConfirm(false)}>Go back</Button><Button onClick={closeSession} disabled={busy}>Confirm and submit</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={Boolean(operationsBlocker)} onOpenChange={open => !open && setOperationsBlocker(null)}>
+      <DialogContent className="max-w-lg border-amber-200 bg-white text-slate-900 shadow-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-3 text-xl text-slate-900">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+            Shift cannot be submitted yet
+          </DialogTitle>
+          <DialogDescription className="pt-2 leading-6 text-slate-600">
+            Front Desk operations must be completed or formally resolved before the cashier shift can be closed.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+          <p className="font-semibold">Action required</p>
+          <p className="mt-1">{operationsBlocker}</p>
+        </div>
+        <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+          <p>• Complete the required departure action at Front Desk.</p>
+          <p>• For an arriving guest who has not checked in, record a late arrival or complete the appropriate no-show/cancellation process.</p>
+          <p>• Return here and submit the shift after the operational list is clear.</p>
+        </div>
+        <DialogFooter>
+          <Button onClick={() => setOperationsBlocker(null)} className="bg-slate-900 text-white hover:bg-slate-800">Return to shift</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={showCloseSuccess} onOpenChange={setShowCloseSuccess}>

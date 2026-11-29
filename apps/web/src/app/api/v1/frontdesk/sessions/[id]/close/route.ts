@@ -29,6 +29,39 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (current.status !== 'OPEN' && current.controlStatus !== 'RETURNED') {
       return errorResponse('BAD_REQUEST', `Cannot close session in status ${current.status}`, 400);
     }
+
+    // Do not submit the shift while today's operational arrivals or
+    // departures remain unresolved. An authorised late arrival is an explicit
+    // Front Desk resolution and is therefore excluded from this blocker.
+    const [pendingArrivals, pendingDepartures] = await Promise.all([
+      prisma.reservation.count({
+        where: {
+          propertyId: current.propertyId,
+          checkIn: current.businessDate,
+          status: 'CONFIRMED',
+          lateArrivalExpected: false,
+        },
+      }),
+      prisma.reservation.count({
+        where: {
+          propertyId: current.propertyId,
+          checkOut: current.businessDate,
+          status: 'CHECKED_IN',
+        },
+      }),
+    ]);
+    if (pendingArrivals || pendingDepartures) {
+      const details = [
+        pendingArrivals ? `${pendingArrivals} pending arrival${pendingArrivals === 1 ? '' : 's'}` : '',
+        pendingDepartures ? `${pendingDepartures} pending departure${pendingDepartures === 1 ? '' : 's'}` : '',
+      ].filter(Boolean).join(' and ');
+      return errorResponse(
+        'FRONTDESK_OPERATIONS_PENDING',
+        `Resolve ${details} before closing the Front Desk shift. Record a late arrival or complete the required Front Desk departure action.`,
+        409
+      );
+    }
+
     const privilegedPositions = new Set([
       'MANAGER', 'HOTEL_MANAGER', 'FINANCE_MANAGER', 'ADMIN', 'SUPER_ADMIN',
       'CEO', 'DIRECTOR', 'GENERAL_MANAGER',

@@ -29,15 +29,21 @@ const CAT_META: Record<Exclude<Cat, 'all'>, { icon: React.ElementType; color: st
 };
 
 const ACTION_LABELS: Record<string, string> = {
-  POS_SESSION:                 'Close POS',
-  FRONTDESK_SHIFT:             'Submit Shift',
+  POS_SESSION:                 'Cashier action required',
+  FRONTDESK_SHIFT:             'Cashier action required',
+  SHIFT_REVIEW:                'Review shift',
+  CITY_LEDGER_APPROVAL:        'Review & approve',
+  PAYMENT_CORRECTION:          'Review correction',
+  EVENT_HALL_BLOCKER:          'Review required',
+  GUEST_AMENITY_BLOCKER:       'Review required',
+  EVENT_INVOICE_REVIEW:        'Review invoice',
   SYNC_CONFLICT:               'View Conflict',
   COMPLIMENTARY_VERIFICATION:  'Verify Comp',
   CHECKIN_BYPASS:              'Review Bypass',
   TRANSACTION_VERIFICATION:    'Verify Transaction',
   CASH_HANDOVER:               'Complete Handover',
-  ARRIVALS:                    'Check In Guest',
-  DEPARTURES:                  'Check Out Guest',
+  ARRIVALS:                    'Front Desk action required',
+  DEPARTURES:                  'Front Desk action required',
   ROOM_DISCREPANCY:            'Resolve Room',
   FOLIO_PREVIEW:               'View Folio',
   DISCOUNT_APPROVAL:           'Approve Discount',
@@ -62,6 +68,8 @@ export function AttentionQueue({
       items.push({ id: stableId('pos', item), label: 'Open POS Session', description: String(item.outlet?.name ?? 'Register'), type: 'blocker', category: 'system', actionType: 'POS_SESSION', payload: item }));
     (data.system.openFrontdeskSessions || []).forEach((item: any) =>
       items.push({ id: stableId('fd', item), label: 'Open Cashier Shift', description: String(item.shiftReference ?? 'Front desk'), type: 'blocker', category: 'system', actionType: 'FRONTDESK_SHIFT', payload: item }));
+    (data.system.shiftReviews || []).forEach((item: any) =>
+      items.push({ id: stableId('shift-review', item), label: 'Cashier Shift Awaiting Review', description: `${String(item.displayName ?? item.shiftReference ?? 'Cashier shift')} · submitted by ${String(item.operatorName ?? 'cashier')}`, type: 'blocker', category: 'cash', actionType: 'SHIFT_REVIEW', payload: item }));
     (data.system.financialSyncConflicts || []).forEach((item: any) =>
       items.push({ id: stableId('sync', item), label: 'Financial Sync Conflict', description: `Review ${String(item.hotelEvent?.eventType ?? 'transaction')} · Front Desk remains operational`, type: 'blocker', category: 'financial', actionType: 'SYNC_CONFLICT', payload: item }));
     (data.financial.unverifiedComplimentary || []).forEach((item: any) => {
@@ -71,10 +79,26 @@ export function AttentionQueue({
     });
     (data.financial.pendingCheckInBypasses || []).forEach((item: any) =>
       items.push({ id: stableId('bypass', item), label: 'Check-In Bypass', description: `Res: ${item.reservation?.confirmationNumber ?? ''}`, type: 'blocker', category: 'financial', actionType: 'CHECKIN_BYPASS', payload: { ...item, propertyId: data.property.id } as any }));
+    (data.financial.pendingCityLedgerApprovals || []).forEach((item: any) =>
+      items.push({ id: stableId('city-ledger', item), label: 'City Ledger Approval Required', description: `${String(item.details?.guestName ?? 'Guest')} · unpaid checkout`, type: 'blocker', category: 'financial', actionType: 'CITY_LEDGER_APPROVAL', payload: { ...item, propertyId: data.property.id } as any }));
     (data.financial.pendingReinstatementApprovals || []).forEach((item: any) =>
       items.push({ id: stableId('reinstatement', item), label: 'Reservation Reinstatement Approval', description: `Res: ${item.details?.confirmationNumber ?? item.details?.reservationId ?? ''} · approval center`, type: 'blocker', category: 'financial', actionType: 'REINSTATEMENT_APPROVAL', payload: { ...item, propertyId: data.property.id } as any }));
+    (data.financial.paymentCorrections || []).forEach((item: any) =>
+      items.push({ id: stableId('payment-correction', item), label: 'Payment Correction Approval', description: `${String(item.originalMethod ?? 'Payment')} → ${String(item.correctedMethod ?? 'corrected method')}`, type: 'blocker', category: 'financial', actionType: 'PAYMENT_CORRECTION', payload: item }));
     (data.financial.emergencyFrontdeskOperations || []).forEach((item: any) =>
       items.push({ id: stableId('emergency-frontdesk', item), label: 'Emergency Front Desk Operation', description: `${item.operationType === 'CHECK_IN' ? 'Check-in' : 'Checkout'} · physical card review`, type: 'blocker', category: 'financial', actionType: 'EMERGENCY_FRONTDESK_OPERATION', payload: { ...item, propertyId: data.property.id } as any }));
+    if (Number(data.financial.eventHall?.blockers || 0) > 0) {
+      items.push({ id: 'event-hall-blockers', label: 'Event & Hall Revenue Blocker', description: `${data.financial.eventHall?.blockers} event or hall revenue control item(s) require review`, type: 'blocker', category: 'financial', actionType: 'EVENT_HALL_BLOCKER', payload: null });
+    }
+    (data.financial.eventHall?.pendingBillingPeriods || []).forEach((period: any) =>
+      items.push({ id: stableId('event-billing', period), label: 'Event/Hall Invoice Generation Due', description: `${String(period.customer ?? 'Customer')} · ${Number(period.amount || 0).toLocaleString('en-NG', { style: 'currency', currency: data.property.baseCurrency || 'NGN' })}`, type: 'warning', category: 'financial', actionType: 'EVENT_HALL_BLOCKER', payload: null }));
+    (data.financial.eventHall?.reviewInvoices || []).forEach((invoice: any) => {
+      const name = invoice.event?.name || invoice.event?.corporateAccount?.name || invoice.leaseBillingSchedule?.leaseContract?.corporateAccount?.name || 'Event/Hall invoice';
+      items.push({ id: stableId('event-invoice', invoice), label: 'Event/Hall Invoice Review', description: `${name} · ${String(invoice.workflowStatus || 'DRAFT')} · ${Number(invoice.totalAmount || 0).toLocaleString('en-NG', { style: 'currency', currency: invoice.currency || data.property.baseCurrency || 'NGN' })}`, type: 'warning', category: 'financial', actionType: 'EVENT_INVOICE_REVIEW', payload: invoice } as any);
+    });
+    if ((data.financial.guestAmenity?.blockers?.length || 0) > 0) {
+      items.push({ id: 'guest-amenity-blockers', label: 'Guest Amenity Inventory Blocker', description: `${data.financial.guestAmenity?.blockers.length} amenity inventory control item(s) cannot be posted`, type: 'blocker', category: 'financial', actionType: 'GUEST_AMENITY_BLOCKER', payload: null });
+    }
     (data.cash.unverifiedTransactions || []).forEach((item: any) =>
       items.push({ id: stableId('trans', item), label: 'Unverified Transaction', description: `${item.method === 'BANK_TRANSFER' ? 'Transfer' : 'POS'} — ${item.amount ?? ''}`, type: 'blocker', category: 'cash', actionType: 'TRANSACTION_VERIFICATION', payload: { unverifiedTransactions: [item], propertyId: data.property.id } as any }));
     (data.cash.cashHandovers || []).forEach((item: any) =>
@@ -218,6 +242,9 @@ function QueueItemCard({
   const catMeta = item.category !== undefined ? CAT_META[item.category] : CAT_META.system;
   const CatIcon = catMeta.icon;
   const actionLabel = ACTION_LABELS[item.actionType] ?? 'Resolve';
+  const cashierOwned = item.actionType === 'POS_SESSION' || item.actionType === 'FRONTDESK_SHIFT';
+  const frontDeskOwned = item.actionType === 'ARRIVALS' || item.actionType === 'DEPARTURES';
+  const guidanceOnly = item.actionType === 'EVENT_HALL_BLOCKER' || item.actionType === 'GUEST_AMENITY_BLOCKER';
 
   return (
     <li
@@ -262,7 +289,19 @@ function QueueItemCard({
       </div>
 
       {/* Resolve button */}
-      {onResolveItem && (
+      {cashierOwned ? (
+        <span className="shrink-0 rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200">
+          Cashier action only
+        </span>
+      ) : frontDeskOwned ? (
+        <span className="shrink-0 rounded-lg border border-sky-400/25 bg-sky-400/10 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200">
+          Front Desk action only
+        </span>
+      ) : guidanceOnly ? (
+        <span className="shrink-0 rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200">
+          Review in audit controls
+        </span>
+      ) : onResolveItem && (
         <button
           onClick={() => onResolveItem(item.actionType, item.payload)}
           className={cx(

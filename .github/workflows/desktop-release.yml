@@ -300,10 +300,11 @@ jobs:
         body: |
           ## Highlights
 
-          - Added controlled no-show reinstatement with a new arrival date and approval visibility for Management, General Cashier, Accountant, and Night Audit.
-          - Improved offline cancellation reconciliation so existing guest credits route to the refund-payable workflow without duplicate refund requests on retry.
-          - Added payment correction controls for amount and payment method with approval and Night Audit review safeguards.
-          - Improved Front Desk late-arrival visibility and reservation status handling across online and offline terminals.
+          - Added Front Desk shift-close controls for unresolved arrivals and departures, with professional online and offline guidance.
+          - Restricted Night Audit to reviewing and approving submitted cashier shifts; open Front Desk and POS shifts remain cashier-owned.
+          - Added event and hall invoice-generation and invoice-review details to the Night Audit wizard and Attention Queue.
+          - Added missing Night Audit blocker visibility for City Ledger approvals, payment corrections, amenity inventory, and event controls.
+          - Added room numbers and Front Desk-only instructions to Night Audit arrival and departure reviews.
 
           ## Installation
 
