@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner';
 
 type ApprovalCenterProps = { audience: 'ACCOUNTING' | 'CASHIER' | 'MANAGEMENT' };
-type Item = { kind: 'EVENT_INVOICE' | 'REFUND' | 'POS' | 'STOCK_TRANSFER' | 'PURCHASE_ORDER' | 'CORPORATE_CONTRACT' | 'ACCOUNT_DELETION' | 'PAYMENT_CORRECTION' | 'EXPENSE' | 'EMPLOYEE_REIMBURSEMENT' | 'EMPLOYEE_BENEFIT' | 'EMPLOYEE_PROFILE_CHANGE' | 'EMERGENCY_CHECKOUT' | 'SKIPPER_CHECKOUT' | 'REINSTATEMENT' | 'GUEST_FOLIO_TRANSFER'; value: any };
+type Item = { kind: 'EVENT_INVOICE' | 'REFUND' | 'POS' | 'STOCK_TRANSFER' | 'PURCHASE_ORDER' | 'CORPORATE_CONTRACT' | 'ACCOUNT_DELETION' | 'PAYMENT_CORRECTION' | 'EXPENSE' | 'EMPLOYEE_REIMBURSEMENT' | 'EMPLOYEE_BENEFIT' | 'EMPLOYEE_PROFILE_CHANGE' | 'EMERGENCY_CHECKOUT' | 'SKIPPER_CHECKOUT' | 'REINSTATEMENT' | 'GUEST_FOLIO_TRANSFER' | 'GUEST_CREDIT_APPLICATION'; value: any };
 
 const money = (value: unknown, currency = 'NGN') => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 const label = (value: string) => value.replaceAll('_', ' ');

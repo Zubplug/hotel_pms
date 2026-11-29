@@ -12,9 +12,9 @@ export async function GET(req: NextRequest) {
     const query = (req.nextUrl.searchParams.get('q') || '').trim();
     if (query.length < 2) return successResponse([]);
     const isFolioId = /^[0-9a-f-]{36}$/i.test(query);
-    const folios = await prisma.folio.findMany({
+    const folios: any[] = await prisma.folio.findMany({
       where: {
-        propertyId: { in: context.propertyIds }, status: 'OPEN', type: 'ROOM',
+        propertyId: { in: [...context.propertyIds] }, status: 'OPEN', type: 'ROOM',
         reservation: { is: { deletedAt: null, status: { in: ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'] }, ...(isFolioId ? {} : { OR: [
           { confirmationNumber: { contains: query, mode: 'insensitive' } },
           { primaryGuest: { firstName: { contains: query, mode: 'insensitive' } } },
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
           { primaryGuest: { phone: { contains: query, mode: 'insensitive' } } },
         ] }) } },
         OR: [...(isFolioId ? [{ id: query }] : []), { reservation: { is: { confirmationNumber: { contains: query, mode: 'insensitive' } } } }, { reservation: { is: { primaryGuest: { phone: { contains: query, mode: 'insensitive' } } } } }, { reservation: { is: { primaryGuest: { email: { contains: query, mode: 'insensitive' } } } } }, { reservation: { is: { primaryGuest: { firstName: { contains: query, mode: 'insensitive' } } } } }, { reservation: { is: { primaryGuest: { lastName: { contains: query, mode: 'insensitive' } } } } }],
-      },
+      } as any,
       select: { id: true, balance: true, currency: true, reservation: { select: { id: true, confirmationNumber: true, status: true, primaryGuest: { select: { firstName: true, lastName: true, email: true, phone: true } }, reservationRooms: { where: { status: 'ACTIVE' }, select: { room: { select: { number: true } } } } } } },
       take: 20,
     });

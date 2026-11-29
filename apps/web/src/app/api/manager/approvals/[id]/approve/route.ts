@@ -166,8 +166,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             WHERE id IN (${sourceFolioId}::uuid, ${targetFolioId}::uuid)
             FOR UPDATE
           `;
-          const sourceFolio = locked.find((item) => item.id === sourceFolioId);
-          const targetFolio = locked.find((item) => item.id === targetFolioId);
+          const sourceFolio = locked.find((item: any) => item.id === sourceFolioId);
+          const targetFolio = locked.find((item: any) => item.id === targetFolioId);
           if (!sourceFolio || !targetFolio) throw new Error('FOLIO_NOT_FOUND');
           if (sourceFolio.propertyId !== approval.propertyId || targetFolio.propertyId !== approval.propertyId) throw new Error('PROPERTY_MISMATCH');
           if (sourceFolio.status !== 'OPEN' || targetFolio.status !== 'OPEN') throw new Error('FOLIO_NOT_OPEN');

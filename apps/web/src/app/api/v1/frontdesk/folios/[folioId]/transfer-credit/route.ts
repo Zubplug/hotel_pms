@@ -59,8 +59,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
         WHERE id IN (${folioId}::uuid, ${targetFolioId}::uuid)
         FOR UPDATE
       `;
-      const sourceFolio = locked.find((item) => item.id === folioId);
-      const targetFolio = locked.find((item) => item.id === targetFolioId);
+      const sourceFolio = locked.find((item: any) => item.id === folioId);
+      const targetFolio = locked.find((item: any) => item.id === targetFolioId);
       if (!sourceFolio || !targetFolio) throw new Error('FOLIO_NOT_FOUND');
       if (sourceFolio.propertyId !== targetFolio.propertyId || sourceFolio.propertyId !== source.propertyId) throw new Error('PROPERTY_MISMATCH');
       if (!sourceFolio.reservationId || !targetFolio.reservationId || sourceFolio.reservationId === targetFolio.reservationId) throw new Error('INVALID_TARGET');
