@@ -18,6 +18,19 @@ import { sendBookingRefundCompletedEmail } from '@/lib/email/booking-refund-emai
 import { assertModifierStockIsNotBaseRecipeIngredient } from '@/lib/pos/modifier-validation';
 import { lockOrchestrator } from '@/lib/locks/orchestrator';
 
+type LockedFolioRow = {
+  id: string;
+  propertyId: string;
+  reservationId: string | null;
+  guestId: string | null;
+  status: string;
+  currency: string;
+  balance: unknown;
+  totalCharges: unknown;
+  totalPayments: unknown;
+  version: number;
+};
+
 const REFUND_STAGE_ROLES = {
   GENERAL_CASHIER_REVIEW: ['GENERAL_CASHIER', 'CASHIER', 'FRONT_DESK_CASHIER'],
   ACCOUNTANT_REVIEW: ['ACCOUNTANT', 'FINANCE_MANAGER'],
@@ -160,14 +173,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!sourceFolioId || !targetFolioId || !Number.isFinite(amount) || amount <= 0) throw new Error('INVALID_TRANSFER');
         const now = new Date();
         const applied = await (async (transferTx: any) => {
-          const locked = await transferTx.$queryRaw<any[]>`
+          const locked = await transferTx.$queryRaw<LockedFolioRow[]>`
             SELECT id, "propertyId", "reservationId", "guestId", status, currency, balance, "totalCharges", "totalPayments", version
             FROM "Folio"
             WHERE id IN (${sourceFolioId}::uuid, ${targetFolioId}::uuid)
             FOR UPDATE
           `;
-          const sourceFolio = locked.find((item: any) => item.id === sourceFolioId);
-          const targetFolio = locked.find((item: any) => item.id === targetFolioId);
+          const sourceFolio = locked.find((item) => item.id === sourceFolioId);
+          const targetFolio = locked.find((item) => item.id === targetFolioId);
           if (!sourceFolio || !targetFolio) throw new Error('FOLIO_NOT_FOUND');
           if (sourceFolio.propertyId !== approval.propertyId || targetFolio.propertyId !== approval.propertyId) throw new Error('PROPERTY_MISMATCH');
           if (sourceFolio.status !== 'OPEN' || targetFolio.status !== 'OPEN') throw new Error('FOLIO_NOT_OPEN');
