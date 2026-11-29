@@ -8,6 +8,7 @@ import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { GLMappingService } from '@/lib/services/gl-mapping-service';
 import { GeneralLedgerService } from '@/lib/services/general-ledger-service';
+import type { Prisma } from '@hotel-pms/db';
 
 type LockedFolioRow = {
   id: string;
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
       if (!user.allowedProperties.includes(source.propertyId)) return errorResponse('FORBIDDEN', 'Property access required.', 403);
     }
 
-    const result = await prisma.$transaction(async (tx: any) => {
+    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey } });
       if (existing) return existing;
 

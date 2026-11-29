@@ -17,6 +17,7 @@ import { requireStockUnitConversion } from '@/lib/inventory/UnitConversionServic
 import { sendBookingRefundCompletedEmail } from '@/lib/email/booking-refund-email';
 import { assertModifierStockIsNotBaseRecipeIngredient } from '@/lib/pos/modifier-validation';
 import { lockOrchestrator } from '@/lib/locks/orchestrator';
+import type { Prisma } from '@hotel-pms/db';
 
 type LockedFolioRow = {
   id: string;
@@ -172,7 +173,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const amount = Number(approval.amount || details.requestedAmount || 0);
         if (!sourceFolioId || !targetFolioId || !Number.isFinite(amount) || amount <= 0) throw new Error('INVALID_TRANSFER');
         const now = new Date();
-        const applied = await (async (transferTx: any) => {
+        const applied = await (async (transferTx: Prisma.TransactionClient) => {
           const locked: LockedFolioRow[] = await transferTx.$queryRaw<LockedFolioRow[]>`
             SELECT id, "propertyId", "reservationId", "guestId", status, currency, balance, "totalCharges", "totalPayments", version
             FROM "Folio"
