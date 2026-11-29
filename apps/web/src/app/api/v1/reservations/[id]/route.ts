@@ -244,18 +244,12 @@ export async function PATCH(
       && children === undefined
       && specialRequests === undefined;
 
-    // Business Logic: Check-in protection
-    const isCheckedInRoomMove = existingReservation.status === 'CHECKED_IN'
-      && (!!roomId || !!roomTypeId)
-      && checkIn === undefined
-      && checkOut === undefined
-      && guestId === undefined
-      && adults === undefined
-      && children === undefined
-      && specialRequests === undefined;
-    if (['CHECKED_OUT', 'CANCELLED'].includes(existingReservation.status)
-      || (existingReservation.status === 'CHECKED_IN' && !isCheckedInRoomMove)) {
-      return errorResponse('BAD_REQUEST', `Cannot edit a ${existingReservation.status} reservation`, 400);
+    // The Edit Details contract is intentionally limited to confirmed
+    // reservations. Checked-in guests use the dedicated room reassignment,
+    // extend-stay, checkout, and folio workflows so an edit cannot bypass
+    // their operational and financial controls.
+    if (existingReservation.status !== 'CONFIRMED') {
+      return errorResponse('BAD_REQUEST', `Edit Details is only available for confirmed reservations; current status is ${existingReservation.status}`, 400);
     }
 
     // Check if dates or room changed to perform availability check
@@ -320,9 +314,7 @@ export async function PATCH(
       if (!rt) return errorResponse('NOT_FOUND', 'Room type not found', 404);
 
       newRateAmount = rt.baseRate;
-      const pricingStart = existingReservation.status === 'CHECKED_IN'
-        ? new Date(Math.max(newCheckInDate.getTime(), new Date(new Date().setHours(0, 0, 0, 0) + 86400000).getTime()))
-        : newCheckInDate;
+      const pricingStart = newCheckInDate;
       const nights = Math.max(0, Math.ceil((newCheckOutDate.getTime() - pricingStart.getTime()) / (1000 * 60 * 60 * 24)));
       newTotalAmount = Number(newRateAmount) * nights;
       roomMoveAdjustment = (Number(newRateAmount) - Number(existingReservation.reservationRooms[0]?.rateAmount || 0)) * nights;

@@ -296,7 +296,10 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         body: JSON.stringify({ ...payment, folioId })
       });
     },
-    addDeposit: async () => ({ success: false, error: 'Advance deposits are available on the desktop front desk.' }),
+    addDeposit: async (folioId, deposit) => apiFetch(`/api/v1/frontdesk/folios/${folioId}/deposits`, {
+      method: 'POST',
+      body: JSON.stringify(deposit),
+    }),
     requestPaymentCorrection: async (paymentId, correction) => apiFetch(`/api/v1/frontdesk/payments/${paymentId}/correction`, {
       method: 'POST',
       body: JSON.stringify(correction),

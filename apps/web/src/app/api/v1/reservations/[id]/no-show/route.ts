@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         property: { select: { organizationId: true } },
         noShowPolicy: true,
         reservationRooms: { where: { status: 'ACTIVE' } },
-        folios: { include: { items: true, payments: { where: { status: 'COMPLETED' } } } },
+        folios: { include: { items: true, payments: { where: { status: 'COMPLETED' } }, credits: { select: { remainingAmount: true, approvalStatus: true } } } },
       },
     });
     if (!reservation) return errorResponse('NOT_FOUND', 'Reservation not found', 404);
@@ -34,6 +34,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return errorResponse('NIGHT_AUDIT_IN_PROGRESS', 'Reservation changes are temporarily paused while Night Audit is posting.', 409);
     }
     if (reservation.status !== 'CONFIRMED') return errorResponse('BAD_REQUEST', `Cannot assess a reservation that is ${reservation.status}`, 400);
+    const hasAdvanceCredit = reservation.folios.some((folio) =>
+      folio.credits.some((credit) =>
+        Number(credit.remainingAmount) > 0.01 && ['NOT_REQUIRED', 'APPROVED'].includes(credit.approvalStatus),
+      ),
+    );
+    if (!hasAdvanceCredit) return errorResponse('PAYMENT_REQUIRED', 'No-show assessment is available only for reservations with available approved advance credit.', 409);
     const overrideLateArrival = body.overrideLateArrival === true;
     const overrideReason = String(body.reason || '').trim();
     if (reservation.lateArrivalExpected && !overrideLateArrival) return errorResponse('CONFLICT', 'Late arrival is authorized for this reservation.', 409);

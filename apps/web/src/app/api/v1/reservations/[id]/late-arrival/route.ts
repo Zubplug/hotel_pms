@@ -14,7 +14,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const ctx = await requireOrganizationContext((session.user as any).id || (session as any).user.id);
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const reservation = await prisma.reservation.findUnique({ where: { id }, select: { propertyId: true, status: true, id: true, property: { select: { organizationId: true } } } });
+    const reservation = await prisma.reservation.findUnique({
+      where: { id },
+      select: {
+        propertyId: true,
+        status: true,
+        id: true,
+        property: { select: { organizationId: true } },
+        folios: { select: { credits: { select: { remainingAmount: true, approvalStatus: true } } } },
+      },
+    });
     if (!reservation) return errorResponse('NOT_FOUND', 'Reservation not found', 404);
     await assertPropertyAccess(session.user.id, reservation.propertyId);
     
@@ -23,6 +32,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     
     if (reservation.status !== 'CONFIRMED') return errorResponse('BAD_REQUEST', 'Late arrival can only be set on confirmed reservations.', 400);
+
+    const hasAdvanceCredit = reservation.folios.some((folio) =>
+      folio.credits.some((credit) =>
+        Number(credit.remainingAmount) > 0.01 && ['NOT_REQUIRED', 'APPROVED'].includes(credit.approvalStatus),
+      ),
+    );
+    if (!hasAdvanceCredit) return errorResponse('PAYMENT_REQUIRED', 'Record late arrival is available only for reservations with available approved advance credit.', 409);
     
     const notes = String(body.notes || '').trim() || null;
     const updated = await prisma.$transaction(async tx => {

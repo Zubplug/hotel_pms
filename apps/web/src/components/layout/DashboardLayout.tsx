@@ -126,6 +126,8 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
     || pathname?.startsWith('/rooms/')
     || pathname === '/maintenance'
     || pathname?.startsWith('/maintenance/')
+    || pathname === '/housekeeping'
+    || pathname?.startsWith('/housekeeping/')
     || pathname === '/room-types'
     || pathname?.startsWith('/room-types/')
     || pathname === '/reservations'
@@ -205,11 +207,11 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
   const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => (
     <>
       {/* Logo */}
-      <div className="flex h-16 shrink-0 items-center px-6 border-b gap-3">
+      <div className={cn('flex h-16 shrink-0 items-center px-6 border-b gap-3', isDarkWorkspace ? 'border-white/[.10]' : 'border-border')}>
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-blue-500 shadow shadow-blue-500/30">
           <Hotel className="h-4 w-4 text-white" />
         </div>
-        <span className="text-lg font-bold tracking-tight">LodgeCore PMS</span>
+        <span className={cn('text-lg font-bold tracking-tight', isDarkWorkspace ? 'text-white' : 'text-foreground')}>LodgeCore PMS</span>
       </div>
 
       {/* Nav */}
@@ -226,7 +228,7 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
           return (
             <div key={item.name}>
               {item.section !== navigation[index - 1]?.section && (
-                <p className="mb-2 mt-5 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground/60 first:mt-0">
+                <p className={cn('mb-2 mt-5 px-3 text-[10px] font-bold uppercase tracking-[0.16em] first:mt-0', isDarkWorkspace ? 'text-slate-500' : 'text-muted-foreground/60')}>
                   {item.section}
                 </p>
               )}
@@ -236,14 +238,16 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
                 className={cn(
                   'group flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-all',
                   isActive
-                    ? 'bg-primary/10 text-primary shadow-sm'
-                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                    ? (isDarkWorkspace ? 'bg-emerald-300/10 text-emerald-200 shadow-sm' : 'bg-primary/10 text-primary shadow-sm')
+                    : (isDarkWorkspace ? 'text-slate-400 hover:bg-white/[.06] hover:text-white' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')
                 )}
               >
                 <item.icon
                   className={cn(
                     'mr-3 h-4.5 w-4.5 shrink-0 transition-colors',
-                    isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
+                    isActive
+                      ? (isDarkWorkspace ? 'text-emerald-300' : 'text-primary')
+                      : (isDarkWorkspace ? 'text-slate-500 group-hover:text-white' : 'text-muted-foreground group-hover:text-foreground')
                   )}
                 />
                 {item.name}
@@ -264,8 +268,8 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
                       className={cn(
                         'block rounded-md px-3 py-2 text-sm font-medium transition-colors',
                         pathname === child.href
-                          ? 'bg-primary/5 text-primary'
-                          : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+                          ? (isDarkWorkspace ? 'bg-emerald-300/10 text-emerald-200' : 'bg-primary/5 text-primary')
+                          : (isDarkWorkspace ? 'text-slate-400 hover:bg-white/[.05] hover:text-white' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground')
                       )}
                     >
                       {child.name}
@@ -279,22 +283,22 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
       </div>
 
       {/* User footer */}
-      <div className="border-t px-4 py-4">
+      <div className={cn('border-t px-4 py-4', isDarkWorkspace ? 'border-white/[.10]' : 'border-border')}>
         <DropdownMenu>
-          <DropdownMenuTrigger className="rounded-lg hover:bg-muted/60 transition-colors cursor-pointer outline-none">
+          <DropdownMenuTrigger className={cn('rounded-lg transition-colors cursor-pointer outline-none', isDarkWorkspace ? 'hover:bg-white/[.06]' : 'hover:bg-muted/60')}>
             <div className="flex w-full items-center gap-3 px-2 py-2 text-sm">
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center text-white text-xs font-bold shrink-0">
                 {userInitials}
               </div>
               <div className="flex-1 text-left min-w-0">
-                <p className="text-sm font-medium truncate">
+                <p className={cn('text-sm font-medium truncate', isDarkWorkspace ? 'text-white' : 'text-foreground')}>
                   {userDisplayName}
                 </p>
-                <p className="text-xs text-muted-foreground truncate">
+                <p className={cn('text-xs truncate', isDarkWorkspace ? 'text-slate-500' : 'text-muted-foreground')}>
                   {['SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'CEO'].includes(String(role).toUpperCase()) ? 'General Manager' : 'Staff'}
                 </p>
               </div>
-              <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+              <ChevronDown className={cn('h-4 w-4 shrink-0', isDarkWorkspace ? 'text-slate-500' : 'text-muted-foreground')} />
             </div>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
@@ -317,11 +321,11 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setSidebarOpen(false)}
           />
-          <div className="fixed inset-y-0 left-0 w-64 bg-background border-r shadow-xl flex flex-col">
+          <div className={cn('fixed inset-y-0 left-0 w-64 border-r shadow-xl flex flex-col', isDarkWorkspace ? 'bg-[#091522] border-white/[.10]' : 'bg-background')}>
             <Button
               variant="ghost"
               size="icon"
-              className="absolute right-3 top-3 z-10 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              className={cn('absolute right-3 top-3 z-10', isDarkWorkspace ? 'text-slate-400 hover:bg-white/[.08] hover:text-white' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground')}
               onClick={() => setSidebarOpen(false)}
               aria-label="Close navigation"
             >
@@ -333,7 +337,7 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
       )}
 
       {/* Desktop sidebar */}
-      <div className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:border-r lg:bg-background">
+      <div className={cn('hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:border-r', isDarkWorkspace ? 'bg-[#091522] border-white/[.10]' : 'bg-background')}>
         <Sidebar />
       </div>
 

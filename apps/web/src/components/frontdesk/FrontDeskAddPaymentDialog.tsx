@@ -15,24 +15,37 @@ import { cn, generateUUID } from '@/lib/utils';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 
 export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAmount, onPaymentSuccess, mode = 'payment', eventInvoiceId, requireActualAmount = false }: { open: boolean, onOpenChange: (open: boolean) => void, folio: any, initialAmount?: number, onPaymentSuccess?: () => void, mode?: 'payment' | 'deposit', eventInvoiceId?: string, requireActualAmount?: boolean }) {
+  type PaymentLine = { id: string; method: string; amount: string; notes: string };
   const isDeposit = mode === 'deposit';
+  const signedBalance = Number(folio?.balance || 0);
+  const outstandingBalance = Math.max(0, signedBalance);
+  const creditBalance = Math.max(0, -signedBalance);
+  const hasCreditBalance = creditBalance > 0.01;
   const [method, setMethod] = useState<string>('CASH');
-  const [amount, setAmount] = useState<string>(requireActualAmount ? '' : initialAmount?.toString() || (!isDeposit && folio?.balance > 0 ? folio.balance.toString() : ''));
+  const [amount, setAmount] = useState<string>(requireActualAmount ? '' : initialAmount?.toString() || (!isDeposit && outstandingBalance > 0 ? outstandingBalance.toString() : ''));
   const [notes, setNotes] = useState('');
+  const [isSplit, setIsSplit] = useState(false);
+  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([]);
   const [auditOverrideReason, setAuditOverrideReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successPaymentId, setSuccessPaymentId] = useState<string | null>(null);
+  const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
   const [printStatus, setPrintStatus] = useState<'IDLE' | 'PRINTING' | 'SUCCESS' | 'FAILED'>('IDLE');
   
   const queryClient = useQueryClient();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
 
   useEffect(() => {
-    if (open) setAmount(requireActualAmount ? '' : initialAmount?.toString() || (!isDeposit && folio?.balance > 0 ? folio.balance.toString() : ''));
-  }, [open, initialAmount, folio?.balance, isDeposit, requireActualAmount]);
+    if (open) {
+      setAmount(requireActualAmount ? '' : initialAmount?.toString() || (!isDeposit && outstandingBalance > 0 ? outstandingBalance.toString() : ''));
+      setIsSplit(false);
+      setPaymentLines([]);
+      setPendingApprovalId(null);
+    }
+  }, [open, initialAmount, outstandingBalance, isDeposit, requireActualAmount]);
 
-  const triggerPrint = async (paymentId: string) => {
+  const triggerPrint = async (paymentId: string, receiptAmount = Number(amount), receiptMethod = method, receiptNotes = notes) => {
     if (!HardwareBridge.isAvailable()) return;
     setPrintStatus('PRINTING');
     try {
@@ -41,11 +54,11 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
         guestName: folio?.reservation?.primaryGuest?.firstName + ' ' + folio?.reservation?.primaryGuest?.lastName,
         roomNumber: folio?.reservation?.roomNumber || '',
         folioNumber: folio?.id || '',
-        amountPaid: Number(amount),
-        paymentMethod: method,
-        paymentReference: notes,
+        amountPaid: receiptAmount,
+        paymentMethod: receiptMethod,
+        paymentReference: receiptNotes,
         previousBalance: folio?.balance,
-        remainingBalance: folio?.balance - Number(amount),
+        remainingBalance: folio?.balance - receiptAmount,
         cashierName: 'System',
         currency: folio?.currency || 'NGN',
         propertyName: 'LodgeCore',
@@ -67,20 +80,37 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
+    let recordedCount = 0;
 
     try {
-      const numAmount = Number(amount);
-      if (isNaN(numAmount) || numAmount <= 0) {
-        throw new Error('Amount must be greater than zero');
+      const entries = isSplit
+        ? paymentLines
+        : [{ id: generateUUID(), method, amount, notes }];
+      if (!entries.length) throw new Error('Add at least one payment method.');
+      if (isSplit && entries.some((entry) => entry.method === 'PAYMENT_GATEWAY')) {
+        throw new Error('Online gateway payments cannot be split. Use cash, POS, or bank transfer lines.');
+      }
+      const amounts = entries.map((entry) => Number(entry.amount));
+      if (amounts.some((value) => !Number.isFinite(value) || value <= 0)) {
+        throw new Error('Each payment amount must be greater than zero.');
+      }
+      if (entries.some((entry) => ['POS', 'BANK_TRANSFER'].includes(entry.method) && !entry.notes.trim())) {
+        throw new Error('Enter a receipt number or transfer reference for each POS or bank transfer line.');
+      }
+      const totalAmount = amounts.reduce((sum, value) => sum + value, 0);
+
+      if (!isDeposit && outstandingBalance <= 0.01) {
+        throw new Error(hasCreditBalance ? 'No payment is due. This folio has available guest credit.' : 'No outstanding balance is due.');
       }
 
-      if (!isDeposit && numAmount > Number(folio.balance)) {
+      if (!isDeposit && totalAmount > outstandingBalance + 0.01) {
         throw new Error('Payment amount cannot exceed the outstanding balance');
       }
 
-      const isGateway = !isDeposit && method === 'PAYMENT_GATEWAY';
+      const isGateway = !isSplit && !isDeposit && method === 'PAYMENT_GATEWAY';
       
       let paymentId = null;
+      let approvalRequestId: string | null = null;
 
       if (isGateway) {
         if (isDesktopMode) {
@@ -89,7 +119,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
         const endpoint = '/api/v1/payments/online/initialize';
         const payload = {
           folioId: folio.id,
-          amount: numAmount,
+          amount: totalAmount,
           currency: folio.currency,
           ...(auditOverrideReason.trim() ? { nightAuditOverrideReason: auditOverrideReason.trim() } : {})
         };
@@ -109,31 +139,40 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
         }
         paymentId = data.data?.payment?.id;
       } else {
+        for (const entry of entries) {
           const payload = {
-          amount: numAmount,
-          currency: folio.currency,
-          method,
-          notes,
-          idempotencyKey: generateUUID(),
-          ...(eventInvoiceId ? { eventInvoiceId } : {}),
-          ...(auditOverrideReason.trim() ? { nightAuditOverrideReason: auditOverrideReason.trim() } : {})
-        };
-
-        const res = isDeposit
-          ? await provider.folios.addDeposit(folio.id, { ...payload, reference: notes })
-          : await provider.folios.addPayment(folio.id, payload);
-        if (res === false || res?.success === false) {
-           throw new Error(res?.error?.message || res?.error || 'Failed to record payment');
+            amount: Number(entry.amount),
+            currency: folio.currency,
+            method: entry.method,
+            notes: entry.notes,
+            reference: entry.notes || undefined,
+            idempotencyKey: generateUUID(),
+            ...(eventInvoiceId ? { eventInvoiceId } : {}),
+            ...(auditOverrideReason.trim() ? { nightAuditOverrideReason: auditOverrideReason.trim() } : {})
+          };
+          const res = isDeposit
+            ? await provider.folios.addDeposit(folio.id, { ...payload, reference: entry.notes })
+            : await provider.folios.addPayment(folio.id, payload);
+          if (res === false || res?.success === false) {
+            throw new Error(res?.error?.message || res?.error || `Failed to record ${entry.method} payment`);
+          }
+          paymentId = res.data?.payment?.id || (res.data?.status === 'PENDING_APPROVAL' ? 'pending-approval' : 'pending-sync');
+          if (res.data?.status === 'PENDING_APPROVAL') approvalRequestId = res.data.approvalId || 'pending';
+          recordedCount += 1;
         }
-        paymentId = res.data?.payment?.id || 'pending-sync';
       }
 
       await queryClient.invalidateQueries({ queryKey: ['reservation', folio.reservationId] });
+      if (approvalRequestId) setPendingApprovalId(approvalRequestId);
       setSuccessPaymentId(paymentId);
       onPaymentSuccess?.();
-      triggerPrint(paymentId);
+      if (!approvalRequestId && !isDeposit) {
+        triggerPrint(paymentId, totalAmount, isSplit ? 'SPLIT' : method, isSplit ? entries.map((entry) => `${entry.method}: ${entry.notes || 'payment'}`).join(' · ') : notes);
+      }
     } catch (err: any) {
-      const message = err.message || 'Failed to record payment';
+      const message = recordedCount > 0
+        ? `${err.message || 'A payment line failed'} ${recordedCount} payment${recordedCount === 1 ? '' : 's'} already recorded; verify the folio before retrying the remaining amount.`
+        : err.message || 'Failed to record payment';
       setError(message.includes('Night audit') || message.includes('NIGHT_AUDIT')
         ? `${message} Supervisors may enter an override reason below.`
         : message);
@@ -169,9 +208,9 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
           
           {/* Balance Chip */}
           <div className="absolute top-6 right-6 text-right">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Balance Due</p>
-            <p className="font-black text-xl text-slate-800 tracking-tight">
-              {folio?.currency} {folio?.balance?.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{hasCreditBalance ? 'Credit available' : 'Balance due'}</p>
+            <p className={cn('font-black text-xl tracking-tight', hasCreditBalance ? 'text-emerald-700' : 'text-slate-800')}>
+              {folio?.currency} {(hasCreditBalance ? creditBalance : outstandingBalance).toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </p>
           </div>
         </div>
@@ -188,6 +227,25 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
           {!successPaymentId ? (
             <form onSubmit={handleSubmit} className="space-y-6">
               
+              <div className="flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50/60 px-4 py-3">
+                <div>
+                  <p className="text-sm font-bold text-slate-700">Payment allocation</p>
+                  <p className="text-xs text-slate-500">Use split payment when the guest pays with more than one method.</p>
+                </div>
+                <Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => {
+                  if (isSplit) {
+                    setIsSplit(false);
+                    setPaymentLines([]);
+                  } else {
+                    setIsSplit(true);
+                    setPaymentLines([{ id: generateUUID(), method, amount, notes }]);
+                  }
+                }}>
+                  {isSplit ? 'Use one method' : 'Split payment'}
+                </Button>
+              </div>
+
+              {!isSplit ? <>
               {/* Payment Method Selector Grid */}
               <div className="space-y-3">
                 <Label className="text-sm font-bold text-slate-700">Payment Method</Label>
@@ -226,7 +284,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                   <AmountInput
                     decimals={2}
                     currency={folio?.currency === 'NGN' ? '₦' : folio?.currency}
-                    max={isDeposit ? undefined : folio?.balance}
+                    max={isDeposit ? undefined : outstandingBalance}
                     value={amount}
                     onValueChange={setAmount}
                     disabled={isSubmitting}
@@ -252,6 +310,29 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                   />
                 </div>
               )}
+              </> : (
+                <div className="space-y-4">
+                  {paymentLines.map((line, index) => (
+                    <div key={line.id} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-sm font-bold text-slate-700">Payment {index + 1}</Label>
+                        {paymentLines.length > 1 && <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={() => setPaymentLines((current) => current.filter((item) => item.id !== line.id))}>Remove</Button>}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {paymentMethods.filter((item) => item.id !== 'PAYMENT_GATEWAY' && (!isDesktopMode || item.id !== 'PAYMENT_GATEWAY')).map((item) => {
+                          const Icon = item.icon;
+                          const selected = line.method === item.id;
+                          return <Button key={item.id} type="button" variant="outline" disabled={isSubmitting} onClick={() => setPaymentLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, method: item.id } : entry))} className={cn('justify-start gap-2', selected && 'border-emerald-500 bg-emerald-50 text-emerald-700')}><Icon className="h-4 w-4" />{item.label}</Button>;
+                        })}
+                      </div>
+                      <AmountInput decimals={2} currency={folio?.currency === 'NGN' ? '₦' : folio?.currency} max={isDeposit ? undefined : outstandingBalance} value={line.amount} onValueChange={(value) => setPaymentLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, amount: value } : entry))} disabled={isSubmitting} required className="h-12 text-lg font-bold bg-slate-50 border-slate-200 rounded-xl" />
+                      <Textarea value={line.notes} onChange={(event) => setPaymentLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, notes: event.target.value } : entry))} placeholder={line.method === 'POS' ? 'POS receipt number' : line.method === 'BANK_TRANSFER' ? 'Transfer reference' : 'Optional notes'} disabled={isSubmitting} required={line.method === 'POS' || line.method === 'BANK_TRANSFER'} className="min-h-[70px] resize-none rounded-xl border-slate-200" />
+                    </div>
+                  ))}
+                  <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => setPaymentLines((current) => [...current, { id: generateUUID(), method: 'CASH', amount: '', notes: '' }])} className="w-full">Add another payment method</Button>
+                  <div className="flex justify-between rounded-xl bg-slate-100 px-4 py-3 text-sm font-bold text-slate-700"><span>Total received</span><span>{folio?.currency} {paymentLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div>
+                </div>
+              )}
 
               <div className="pt-4 border-t border-slate-200 flex justify-end gap-3">
                 <DialogClose render={
@@ -261,7 +342,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                 } />
                 <Button 
                   type="submit" 
-                  disabled={isSubmitting || !amount || Number(amount) <= 0}
+                  disabled={isSubmitting || (isSplit ? !paymentLines.length || paymentLines.some((line) => !line.amount || Number(line.amount) <= 0) : !amount || Number(amount) <= 0)}
                   className="h-12 px-8 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
                 >
                   {isSubmitting ? (
@@ -283,21 +364,22 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
               </div>
               
               <div>
-                <h3 className="text-2xl font-bold text-slate-900 tracking-tight">Payment Successful</h3>
+                <h3 className="text-2xl font-bold text-slate-900 tracking-tight">{pendingApprovalId ? 'Approval requested' : 'Payment Successful'}</h3>
                 <p className="text-slate-500 mt-2 text-sm max-w-[280px] mx-auto">
-                  The {isDeposit ? 'deposit' : 'payment'} of <span className="font-bold text-slate-700">{folio?.currency} {Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span> has been securely recorded to the folio.
+                  {pendingApprovalId ? 'This advance deposit is awaiting approval before it is applied to the folio.' : <>The {isDeposit ? 'deposit' : 'payment'} of <span className="font-bold text-slate-700">{folio?.currency} {(isSplit ? paymentLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) : Number(amount)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span> has been securely recorded to the folio.</>}
                 </p>
               </div>
 
               <div className="w-full max-w-sm mt-2 mb-4 p-4 bg-slate-50 border border-slate-100 rounded-xl flex flex-col items-center gap-2">
                 <p className="text-sm font-medium text-slate-600">
-                  {printStatus === 'PRINTING' && 'Printing Payment Receipt...'}
-                  {printStatus === 'SUCCESS' && 'Payment Receipt Printed'}
-                  {printStatus === 'FAILED' && 'Printer Unavailable'}
-                  {printStatus === 'IDLE' && 'Skipped Printing'}
+                  {pendingApprovalId && 'Awaiting approval-center review'}
+                  {!pendingApprovalId && printStatus === 'PRINTING' && 'Printing Payment Receipt...'}
+                  {!pendingApprovalId && printStatus === 'SUCCESS' && 'Payment Receipt Printed'}
+                  {!pendingApprovalId && printStatus === 'FAILED' && 'Printer Unavailable'}
+                  {!pendingApprovalId && printStatus === 'IDLE' && 'Skipped Printing'}
                 </p>
                 {printStatus === 'FAILED' && successPaymentId && (
-                  <Button variant="outline" size="sm" onClick={() => triggerPrint(successPaymentId)} className="h-8 text-xs rounded-full">
+                  <Button variant="outline" size="sm" onClick={() => triggerPrint(successPaymentId, isSplit ? paymentLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) : Number(amount), isSplit ? 'SPLIT' : method, isSplit ? paymentLines.map((line) => `${line.method}: ${line.notes || 'payment'}`).join(' · ') : notes)} className="h-8 text-xs rounded-full">
                     Retry Hardware Print
                   </Button>
                 )}

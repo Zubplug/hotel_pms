@@ -889,12 +889,12 @@ public class OfflinePMSInterop
             return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
         }
     }
-    public async Task<string> RecordPaymentAsync(string folioId, decimal amount, string method, string? idempotencyKey = null, string? eventInvoiceId = null)
+    public async Task<string> RecordPaymentAsync(string folioId, decimal amount, string method, string? idempotencyKey = null, string? eventInvoiceId = null, string? notes = null)
     {
         try
         {
             var ctx = await GetSecureContextAsync();
-            var success = await _repo.RecordPaymentAsync(folioId, amount, method, ctx.UserId, ctx.DeviceId, idempotencyKey, eventInvoiceId);
+            var success = await _repo.RecordPaymentAsync(folioId, amount, method, ctx.UserId, ctx.DeviceId, idempotencyKey, eventInvoiceId, notes);
             var paymentId = "off-" + Guid.NewGuid().ToString();
             return JsonSerializer.Serialize(new { 
                 success, 

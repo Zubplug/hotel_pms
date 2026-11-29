@@ -53,45 +53,45 @@ const STATUS_CONFIG: Record<
 > = {
   PENDING: {
     label: 'Pending',
-    bg: 'bg-amber-50',
-    text: 'text-amber-700',
+    bg: 'bg-amber-300/10',
+    text: 'text-amber-200',
     dot: 'bg-amber-400',
   },
   ASSIGNED: {
     label: 'Assigned',
-    bg: 'bg-blue-50',
-    text: 'text-blue-700',
+    bg: 'bg-blue-300/10',
+    text: 'text-blue-200',
     dot: 'bg-blue-400',
   },
   CLEANING: {
     label: 'Cleaning',
-    bg: 'bg-indigo-50',
-    text: 'text-indigo-700',
+    bg: 'bg-indigo-300/10',
+    text: 'text-indigo-200',
     dot: 'bg-indigo-400',
   },
   CLEAN: {
     label: 'Clean',
-    bg: 'bg-emerald-50',
-    text: 'text-emerald-700',
+    bg: 'bg-emerald-300/10',
+    text: 'text-emerald-200',
     dot: 'bg-emerald-400',
   },
   INSPECTED: {
     label: 'Inspected ✓',
-    bg: 'bg-green-50',
-    text: 'text-green-700',
+    bg: 'bg-green-300/10',
+    text: 'text-green-200',
     dot: 'bg-green-500',
   },
   MAINTENANCE_REQUIRED: {
     label: 'Maint. Required',
-    bg: 'bg-red-50',
-    text: 'text-red-700',
+    bg: 'bg-rose-300/10',
+    text: 'text-rose-200',
     dot: 'bg-red-500',
   },
   CANCELLED: {
     label: 'Cancelled',
-    bg: 'bg-slate-50',
-    text: 'text-slate-500',
-    dot: 'bg-slate-300',
+    bg: 'bg-white/[.03]',
+    text: 'text-slate-400',
+    dot: 'bg-slate-500',
   },
 };
 
@@ -128,9 +128,9 @@ function KpiCard({
 function StatusPill({ status }: { status: string }) {
   const cfg = STATUS_CONFIG[status] ?? {
     label: status,
-    bg: 'bg-slate-50',
-    text: 'text-slate-600',
-    dot: 'bg-slate-300',
+    bg: 'bg-white/[.03]',
+    text: 'text-slate-300',
+    dot: 'bg-slate-500',
   };
   return (
     <span
@@ -150,13 +150,13 @@ function StatusPill({ status }: { status: string }) {
 function PriorityPill({ priority }: { priority: string }) {
   if (priority === 'HIGH' || priority === 'URGENT') {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-600">
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-300/10 text-rose-200">
         <TriangleAlert className="w-3 h-3" /> {priority}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500">
+    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-white/[.05] text-slate-400">
       {priority || 'NORMAL'}
     </span>
   );
@@ -172,6 +172,7 @@ export default function HousekeepingDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   const fetchTasks = async () => {
     if (!propertyId) return;
@@ -209,6 +210,23 @@ export default function HousekeepingDashboard() {
     }
   };
 
+  const handleBulkInspect = async () => {
+    const pendingTasks = tasks.filter((task) => task.status === 'CLEANING');
+    if (pendingTasks.length === 0) return;
+    setBulkUpdating(true);
+    setError(null);
+    try {
+      for (const task of pendingTasks) {
+        await provider.housekeeping.updateTask(task.id, 'INSPECTED');
+      }
+      await fetchTasks();
+    } catch (err: any) {
+      setError(err?.message || 'Some housekeeping tasks could not be marked inspected. Refresh and review the task list.');
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
+
   useEffect(() => {
     fetchTasks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,10 +235,10 @@ export default function HousekeepingDashboard() {
   // ── guard: no property ──
   if (!propertyId) {
     return (
-      <div className="flex flex-col items-center justify-center h-[70vh] gap-4 text-slate-400">
+      <div className="flex flex-col items-center justify-center h-[70vh] gap-4 text-slate-500">
         <BedDouble className="w-16 h-16 opacity-20" />
-        <p className="text-lg font-medium text-slate-500">No property selected</p>
-        <p className="text-sm text-slate-400">Select a property from the top navigation to view housekeeping.</p>
+        <p className="text-lg font-medium text-slate-300">No property selected</p>
+        <p className="text-sm text-slate-500">Select a property from the top navigation to view housekeeping.</p>
       </div>
     );
   }
@@ -235,9 +253,9 @@ export default function HousekeepingDashboard() {
   if (!canManage) {
     return (
       <div className="flex flex-col items-center justify-center h-[70vh] gap-4">
-        <ShieldCheck className="w-16 h-16 text-slate-300" />
-        <h2 className="text-xl font-bold text-slate-700">Housekeeping access required</h2>
-        <p className="text-sm text-slate-500 max-w-sm text-center">
+        <ShieldCheck className="w-16 h-16 text-slate-500" />
+        <h2 className="text-xl font-bold text-slate-200">Housekeeping access required</h2>
+        <p className="text-sm text-slate-400 max-w-sm text-center">
           Housekeeping tasks are managed from this dashboard by authorized housekeeping and operations staff.
         </p>
       </div>
@@ -253,7 +271,7 @@ export default function HousekeepingDashboard() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.07),transparent_55%),linear-gradient(180deg,#f0f4fa_0%,#e8eef7_100%)] pb-20">
+    <div className="min-h-[calc(100vh-4rem)] bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.10),transparent_55%),linear-gradient(180deg,#07111f_0%,#091522_100%)] pb-20 text-slate-100">
       <div className="mx-auto max-w-7xl space-y-8 px-4 animate-in fade-in slide-in-from-bottom-4 duration-700 md:px-8">
 
         {/* ── Header ── */}
@@ -272,8 +290,8 @@ export default function HousekeepingDashboard() {
               className={cn(
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border',
                 isDesktopMode && !isOnline
-                  ? 'bg-amber-50 border-amber-200 text-amber-700'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-700',
+                  ? 'bg-amber-300/10 border-amber-300/20 text-amber-200'
+                  : 'bg-emerald-300/10 border-emerald-300/20 text-emerald-200',
               )}
             >
               {isDesktopMode && !isOnline ? (
@@ -290,9 +308,9 @@ export default function HousekeepingDashboard() {
 
         {/* ── Error Banner ── */}
         {error && (
-          <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-r-xl flex items-center gap-3 shadow-sm">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
-            <p className="text-sm text-red-800 font-medium">{error}</p>
+          <div className="bg-rose-300/10 border-l-4 border-rose-400 p-4 rounded-r-xl flex items-center gap-3 shadow-sm">
+            <AlertCircle className="w-5 h-5 text-rose-300 shrink-0" />
+            <p className="text-sm text-rose-100 font-medium">{error}</p>
           </div>
         )}
 
@@ -301,48 +319,61 @@ export default function HousekeepingDashboard() {
           <KpiCard
             label="Cleaning"
             value={kpis.queue}
-            gradient="bg-gradient-to-br from-amber-50 to-amber-100/50 border-amber-100 text-amber-950"
+            gradient="bg-gradient-to-br from-amber-300/10 to-amber-300/[.03] border-amber-300/20 text-amber-100"
             icon={Clock}
-            iconBg="bg-amber-200/50"
-            iconColor="text-amber-700"
+            iconBg="bg-amber-300/15"
+            iconColor="text-amber-200"
           />
           <KpiCard
             label="Inspected & Ready"
             value={kpis.inspected}
-            gradient="bg-gradient-to-br from-green-50 to-green-100/50 border-green-100 text-green-950"
+            gradient="bg-gradient-to-br from-green-300/10 to-green-300/[.03] border-green-300/20 text-green-100"
             icon={ShieldCheck}
-            iconBg="bg-green-200/50"
-            iconColor="text-green-700"
+            iconBg="bg-green-300/15"
+            iconColor="text-green-200"
           />
           <KpiCard
             label="Maintenance"
             value={kpis.maintenance}
-            gradient="bg-gradient-to-br from-red-50 to-red-100/50 border-red-100 text-red-950"
+            gradient="bg-gradient-to-br from-rose-300/10 to-rose-300/[.03] border-rose-300/20 text-rose-100"
             icon={TriangleAlert}
-            iconBg="bg-red-200/50"
-            iconColor="text-red-700"
+            iconBg="bg-rose-300/15"
+            iconColor="text-rose-200"
           />
           <KpiCard
             label="Total Tasks"
             value={kpis.total}
-            gradient="bg-gradient-to-br from-slate-50 to-slate-100/50 border-slate-200 text-slate-950"
+            gradient="bg-gradient-to-br from-white/[.06] to-white/[.02] border-white/[.10] text-slate-100"
             icon={BedDouble}
-            iconBg="bg-slate-200/50"
-            iconColor="text-slate-700"
+            iconBg="bg-white/[.08]"
+            iconColor="text-slate-300"
           />
         </div>
 
         {/* ── Task Table ── */}
-        <div className="bg-white rounded-3xl border border-slate-200/60 shadow-xl shadow-slate-200/40 overflow-hidden">
+        <div className="bg-white/[.045] rounded-3xl border border-white/[.08] shadow-xl shadow-black/20 overflow-hidden">
           {/* table header */}
-          <div className="px-6 py-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-emerald-600" />
+          <div className="px-6 py-5 border-b border-white/[.08] bg-white/[.025] flex items-center justify-between">
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-emerald-300" />
               Today's Tasks
             </h2>
-            <span className="bg-slate-100 text-slate-600 py-1 px-3 rounded-full text-xs font-bold">
-              {tasks.length} tasks
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="bg-white/[.07] text-slate-300 py-1 px-3 rounded-full text-xs font-bold">
+                {tasks.length} tasks
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={bulkUpdating || tasks.every((task) => task.status !== 'CLEANING')}
+                onClick={handleBulkInspect}
+                className="border-emerald-300/30 bg-emerald-300/10 text-emerald-200 hover:bg-emerald-300/20 hover:text-emerald-100"
+              >
+                {bulkUpdating ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
+                Mark all inspected
+              </Button>
+            </div>
           </div>
 
           {loading ? (
@@ -358,7 +389,7 @@ export default function HousekeepingDashboard() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50/70 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                <thead className="bg-white/[.025] text-slate-400 text-xs uppercase tracking-wider border-b border-white/[.08]">
                   <tr>
                     <th className="px-6 py-4 font-semibold">Room</th>
                     <th className="px-6 py-4 font-semibold">Type</th>
@@ -369,29 +400,29 @@ export default function HousekeepingDashboard() {
                     <th className="px-6 py-4 font-semibold text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-white/[.07]">
                   {tasks.map((task) => {
                     return (
                       <tr
                         key={task.id}
-                        className="hover:bg-slate-50/60 transition-colors group"
+                        className="hover:bg-white/[.035] transition-colors group"
                       >
                         {/* Room number */}
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center font-bold text-slate-700 text-sm group-hover:bg-slate-200 transition-colors">
+                            <div className="w-10 h-10 rounded-xl bg-white/[.07] flex items-center justify-center font-bold text-slate-200 text-sm group-hover:bg-white/[.12] transition-colors">
                               {formatRoomNumber(task.room?.number) || '??'}
                             </div>
                           </div>
                         </td>
 
                         {/* Room type */}
-                        <td className="px-6 py-4 text-slate-500 text-xs">
+                        <td className="px-6 py-4 text-slate-400 text-xs">
                           {task.room?.roomType?.name || '—'}
                         </td>
 
                         {/* Task type */}
-                        <td className="px-6 py-4 font-medium text-slate-800">
+                        <td className="px-6 py-4 font-medium text-slate-200">
                           {task.type.replace(/_/g, ' ')}
                         </td>
 
@@ -409,15 +440,15 @@ export default function HousekeepingDashboard() {
                         <td className="px-6 py-4">
                           {task.assignedTo ? (
                             <div className="flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">
+                              <div className="w-7 h-7 rounded-full bg-blue-300/15 text-blue-200 flex items-center justify-center text-xs font-bold">
                                 {task.assignedTo.slice(0, 2).toUpperCase()}
                               </div>
-                              <span className="text-xs text-slate-600 font-medium">
+                              <span className="text-xs text-slate-300 font-medium">
                                 Staff …{task.assignedTo.slice(-4)}
                               </span>
                             </div>
                           ) : (
-                            <span className="text-slate-400 italic text-xs">Unassigned</span>
+                            <span className="text-slate-500 italic text-xs">Unassigned</span>
                           )}
                         </td>
 
@@ -439,7 +470,7 @@ export default function HousekeepingDashboard() {
                               Mark Inspected
                             </Button>
                           ) : task.status === 'INSPECTED' ? (
-                            <span className="text-xs font-medium text-emerald-600">Ready for sale</span>
+                            <span className="text-xs font-medium text-emerald-300">Ready for sale</span>
                           ) : (
                             <span className="text-xs text-slate-400">No action</span>
                           )}

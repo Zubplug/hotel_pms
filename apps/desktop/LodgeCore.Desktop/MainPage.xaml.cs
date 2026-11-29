@@ -562,7 +562,8 @@ public partial class MainPage : ContentPage
                         parameters?["payment"]?["amount"]?.GetValue<decimal>() ?? 0,
                         parameters?["payment"]?["method"]?.ToString() ?? "",
                         parameters?["payment"]?["idempotencyKey"]?.ToString() ?? parameters?["idempotencyKey"]?.ToString(),
-                        parameters?["payment"]?["eventInvoiceId"]?.ToString());
+                        parameters?["payment"]?["eventInvoiceId"]?.ToString(),
+                        parameters?["payment"]?["notes"]?.ToString());
                     break;
                 case "folios.addDeposit":
                     responseData = await pmsInterop.RecordAdvanceDepositAsync(

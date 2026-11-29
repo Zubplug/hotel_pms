@@ -530,6 +530,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 receivedBy: approval.requestedBy,
                 terminalId: details.deviceId || null,
                 reference: details.reference || null,
+                notes: details.notes || null,
               },
             });
 
@@ -557,7 +558,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         }
         const updated = await tx.approvalRequest.update({
           where: { id: approval.id },
-          data: { status: 'APPROVED', reviewedBy: user.id, reviewedAt: new Date() }
+          data: { status: 'APPROVED', executionStatus: 'APPLIED', reviewedBy: user.id, reviewedAt: new Date() }
         });
         return { status: 'EXECUTED', approval: updated, creditId: credit.id };
       }

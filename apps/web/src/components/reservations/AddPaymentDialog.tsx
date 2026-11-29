@@ -13,8 +13,12 @@ import { generateUUID } from '@/lib/utils';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 
 export function AddPaymentDialog({ open, onOpenChange, folio, collectionSource = 'FRONT_DESK', eventInvoiceId }: { open: boolean, onOpenChange: (open: boolean) => void, folio: any, collectionSource?: string, eventInvoiceId?: string }) {
+  const signedBalance = Number(folio?.balance || 0);
+  const outstandingBalance = Math.max(0, signedBalance);
+  const creditBalance = Math.max(0, -signedBalance);
+  const hasCreditBalance = creditBalance > 0.01;
   const [method, setMethod] = useState<string>('CASH');
-  const [amount, setAmount] = useState<string>(folio?.balance > 0 ? folio.balance.toString() : '');
+  const [amount, setAmount] = useState<string>(outstandingBalance > 0 ? outstandingBalance.toString() : '');
   const [notes, setNotes] = useState('');
   const [auditOverrideReason, setAuditOverrideReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -35,7 +39,13 @@ export function AddPaymentDialog({ open, onOpenChange, folio, collectionSource =
         throw new Error('Amount must be greater than zero');
       }
 
-      if (numAmount > Number(folio.balance)) {
+      if (outstandingBalance <= 0.01) {
+        throw new Error(Number(folio?.balance || 0) < -0.01
+          ? 'No payment is due. This folio has available guest credit.'
+          : 'No outstanding balance is due.');
+      }
+
+      if (numAmount > outstandingBalance) {
         throw new Error('Payment amount cannot exceed the outstanding balance');
       }
 
@@ -125,13 +135,15 @@ export function AddPaymentDialog({ open, onOpenChange, folio, collectionSource =
             <Input 
               type="number" 
               step="0.01" 
-              max={folio?.balance}
+              max={outstandingBalance}
               value={amount} 
               onChange={(e) => setAmount(e.target.value)} 
               disabled={isSubmitting}
               required
             />
-            <p className="text-xs text-muted-foreground">Outstanding balance: {folio?.balance}</p>
+            <p className="text-xs text-muted-foreground">
+              {hasCreditBalance ? `Credit available: ${creditBalance.toFixed(2)}` : `Outstanding balance: ${outstandingBalance.toFixed(2)}`}
+            </p>
           </div>
 
           {method !== 'PAYMENT_GATEWAY' && (

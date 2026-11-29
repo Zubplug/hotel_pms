@@ -1312,6 +1312,7 @@ public class LocalRepository
         if (reservation == null) throw new InvalidOperationException("Reservation not found");
         
         if (reservation.Status != "CONFIRMED") throw new InvalidOperationException("Late arrival can only be recorded for confirmed reservations.");
+        if ((reservation.Folio?.AvailableCredit ?? 0m) <= 0.01m) throw new InvalidOperationException("Record late arrival is available only for reservations with available approved advance credit.");
         reservation.LateArrivalExpected = true; reservation.LateArrivalNotes = notes; reservation.LateArrivalAt = DateTime.UtcNow; reservation.LateArrivalBy = userId; reservation.IsDirty = true; reservation.LocalSequence++;
         int eventVersion = reservation.Version;
         reservation.Version++;
@@ -1329,6 +1330,7 @@ public class LocalRepository
         if (reservation == null) throw new InvalidOperationException("Reservation not found");
         
         if (reservation.Status != "CONFIRMED") throw new InvalidOperationException($"Cannot assess a {reservation.Status} reservation as no-show.");
+        if ((reservation.Folio?.AvailableCredit ?? 0m) <= 0.01m) throw new InvalidOperationException("No-show assessment is available only for reservations with available approved advance credit.");
         if (reservation.LateArrivalExpected && !overrideLateArrival) throw new InvalidOperationException("Late arrival is authorized for this reservation.");
         if (reservation.LateArrivalExpected && reason.Trim().Length < 10) throw new InvalidOperationException("A reason of at least 10 characters is required to convert an authorised late arrival to no-show.");
         var property = await _dbContext.Properties.FindAsync(reservation.PropertyId);
@@ -1831,8 +1833,8 @@ public class LocalRepository
         if (res == null) return false;
         await AssertNightAuditAllowsAsync(res.PropertyId);
 
-        if (res.Status == "CHECKED_OUT" || res.Status == "CANCELLED")
-            throw new InvalidOperationException($"Cannot edit a {res.Status} reservation.");
+        if (res.Status != "CONFIRMED")
+            throw new InvalidOperationException($"Edit Details is only available for confirmed reservations; current status is {res.Status}.");
 
         var currentRoom = res.Rooms.FirstOrDefault(rr => rr.Status == "ACTIVE") ?? res.Rooms.FirstOrDefault();
         var requestedRoomId = patch.RoomId ?? currentRoom?.RoomId;
@@ -2917,7 +2919,7 @@ public class LocalRepository
         return session;
     }
 
-    public async Task<bool> RecordPaymentAsync(string folioId, decimal amount, string method, string userId, string deviceId, string? idempotencyKey = null, string? eventInvoiceId = null)
+    public async Task<bool> RecordPaymentAsync(string folioId, decimal amount, string method, string userId, string deviceId, string? idempotencyKey = null, string? eventInvoiceId = null, string? notes = null)
     {
         var folio = await _dbContext.Folios.FindAsync(folioId);
         if (folio == null) return false;
@@ -2951,6 +2953,8 @@ public class LocalRepository
             status = "COMPLETED",
             idempotencyKey = idempotencyKey,
             eventInvoiceId = eventInvoiceId,
+            notes = notes,
+            reference = notes,
             frontdeskSessionId = frontdeskSession.Id,
             createdAt = DateTime.UtcNow
         };
@@ -2964,6 +2968,7 @@ public class LocalRepository
             description = $"{method} payment",
             type = "PAYMENT",
             idempotencyKey = idempotencyKey,
+            notes = notes,
             frontdeskSessionId = frontdeskSession.Id,
             createdAt = DateTime.UtcNow
         };
@@ -2992,7 +2997,7 @@ public class LocalRepository
             EventType = "POST_PAYMENT",
             Sequence = folio.LocalSequence,
             IdempotencyKey = idempotencyKey ?? Guid.NewGuid().ToString(),
-            PayloadJson = JsonSerializer.Serialize(new { amount, method, reservationId = folio.ReservationId, currency = folio.Currency ?? "NGN", businessDate = frontdeskSession?.BusinessDate, originalBusinessDate = frontdeskSession?.BusinessDate, idempotencyKey, eventInvoiceId, frontdeskSessionId = frontdeskSession?.Id })
+            PayloadJson = JsonSerializer.Serialize(new { amount, method, notes, reference = notes, reservationId = folio.ReservationId, currency = folio.Currency ?? "NGN", businessDate = frontdeskSession?.BusinessDate, originalBusinessDate = frontdeskSession?.BusinessDate, idempotencyKey, eventInvoiceId, frontdeskSessionId = frontdeskSession?.Id })
         });
 
         await _dbContext.SaveChangesAsync();

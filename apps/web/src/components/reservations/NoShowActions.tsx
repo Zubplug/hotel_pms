@@ -19,6 +19,7 @@ export function NoShowActions({ reservation, onUpdated }: { reservation: any; on
   const [assessment, setAssessment] = useState<any>(null);
   const { provider } = useLodgeCoreProvider();
   const arrivalOverdue = reservation.status === 'CONFIRMED' && isArrivalOverdue(reservation);
+  const hasAdvanceCredit = getAvailableAdvanceCredit(reservation) > 0.01;
 
   async function request(path: string, body: Record<string, unknown>) {
     setBusy(true);
@@ -78,23 +79,24 @@ export function NoShowActions({ reservation, onUpdated }: { reservation: any; on
         <div className="flex items-center gap-2 font-semibold text-amber-900"><Clock3 className="h-4 w-4" /> Arrival management</div>
         {arrivalOverdue && <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">Arrival date passed</span>}
       </div>
-      {arrivalOverdue && <p className="text-sm text-red-800">Review this arrival. Record a late arrival or assess no-show; the property policy will be checked before completion.</p>}
+      {arrivalOverdue && hasAdvanceCredit && <p className="text-sm text-red-800">Review this arrival. Record a late arrival or assess no-show; the property policy will be checked before completion.</p>}
+      {!hasAdvanceCredit && <p className="text-sm text-amber-900">Arrival actions are unavailable because this reservation has no available approved advance credit. Record the advance payment first.</p>}
       {reservation.lateArrivalExpected && <p className="text-sm text-amber-900">Late arrival is authorised. If the guest did not arrive, provide a reason before converting this reservation to no-show.</p>}
       <div className="flex flex-wrap gap-2">
         {reservation.lateArrivalExpected ? (
-          <Button size="sm" variant="destructive" disabled={busy || !arrivalOverdue} onClick={() => setNoShowOpen(true)}>
+          <Button size="sm" variant="destructive" disabled={busy || !arrivalOverdue || !hasAdvanceCredit} onClick={() => setNoShowOpen(true)}>
             Assess authorised no-show
           </Button>
         ) : (
           <>
-            <Button size="sm" variant="outline" onClick={() => setLateArrivalOpen(true)}>Record late arrival</Button>
-            <Button size="sm" variant="destructive" disabled={busy || !arrivalOverdue} onClick={() => setNoShowOpen(true)}>
+            <Button size="sm" variant="outline" disabled={!hasAdvanceCredit} onClick={() => setLateArrivalOpen(true)}>Record late arrival</Button>
+            <Button size="sm" variant="destructive" disabled={busy || !arrivalOverdue || !hasAdvanceCredit} onClick={() => setNoShowOpen(true)}>
               {arrivalOverdue ? 'Assess no-show now' : 'Assess no-show'}
             </Button>
           </>
         )}
       </div>
-      {!arrivalOverdue && <p className="text-xs text-amber-800">No-show assessment becomes available after the configured arrival cutoff and grace period.</p>}
+      {!arrivalOverdue && hasAdvanceCredit && <p className="text-xs text-amber-800">No-show assessment becomes available after the configured arrival cutoff and grace period.</p>}
       {message && <p className="text-sm text-red-700">{message}</p>}
       {assessment && <AssessmentCard assessment={assessment} />}
 
@@ -210,4 +212,19 @@ function formatDateInput(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function getAvailableAdvanceCredit(reservation: any) {
+  const folios = Array.isArray(reservation?.folios)
+    ? reservation.folios
+    : reservation?.folio
+      ? [reservation.folio]
+      : [];
+  return folios.reduce((total: number, folio: any) => {
+    if (typeof folio?.availableCredit === 'number') return total + Math.max(0, folio.availableCredit);
+    return total + (Array.isArray(folio?.credits)
+      ? folio.credits.reduce((sum: number, credit: any) =>
+          sum + (['NOT_REQUIRED', 'APPROVED', undefined].includes(credit?.approvalStatus) ? Math.max(0, Number(credit?.remainingAmount || 0)) : 0), 0)
+      : 0);
+  }, 0);
 }

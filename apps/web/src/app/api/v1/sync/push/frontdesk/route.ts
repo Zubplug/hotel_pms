@@ -3206,6 +3206,7 @@ export async function POST(req: NextRequest) {
                   frontdeskSessionId: payload.frontdeskSessionId || null,
                   terminalId: payload.terminalId || device.id,
                   reference: payload.reference || null,
+                  notes: payload.notes || null,
                 },
               });
 
@@ -3422,6 +3423,7 @@ export async function POST(req: NextRequest) {
                   terminalId: payload.terminalId || device.id,
                   reference: payload.reference || null,
                   authorizationCode: payload.authorizationCode || null,
+                  notes: payload.notes || null,
                 },
               });
 
@@ -3895,12 +3897,19 @@ export async function POST(req: NextRequest) {
           } else if (aggregateType === "RESERVATION" && eventType === "LATE_ARRIVAL") {
             const res = await tx.reservation.findUnique({
               where: { id: aggregateId, propertyId },
+              include: { folios: { include: { credits: { select: { remainingAmount: true, approvalStatus: true } } } } },
             });
             if (!res) throw new Error("Reservation not found or unauthorized");
             if (res.status !== "CONFIRMED")
               throw new Error(
                 `Cannot record late arrival for a ${res.status} reservation`,
               );
+            const hasAdvanceCredit = res.folios.some((folio) =>
+              folio.credits.some((credit) =>
+                Number(credit.remainingAmount) > 0.01 && ["NOT_REQUIRED", "APPROVED"].includes(credit.approvalStatus),
+              ),
+            );
+            if (!hasAdvanceCredit) throw new Error("Record late arrival is available only for reservations with available approved advance credit.");
             await tx.reservation.update({
               where: { id: aggregateId },
               data: {
@@ -3925,6 +3934,7 @@ export async function POST(req: NextRequest) {
                   include: {
                     items: true,
                     payments: { where: { status: "COMPLETED" } },
+                    credits: { select: { remainingAmount: true, approvalStatus: true } },
                   },
                 },
               },
@@ -3934,6 +3944,12 @@ export async function POST(req: NextRequest) {
               throw new Error(
                 `Cannot assess a ${res.status} reservation as no-show`,
               );
+            const hasAdvanceCredit = res.folios.some((folio) =>
+              folio.credits.some((credit) =>
+                Number(credit.remainingAmount) > 0.01 && ["NOT_REQUIRED", "APPROVED"].includes(credit.approvalStatus),
+              ),
+            );
+            if (!hasAdvanceCredit) throw new Error("No-show assessment is available only for reservations with available approved advance credit.");
             const overrideLateArrival = payload.overrideLateArrival === true;
             const overrideReason = String(payload.reason || "").trim();
             if (res.lateArrivalExpected && !overrideLateArrival)
@@ -4472,10 +4488,8 @@ export async function POST(req: NextRequest) {
               },
             });
             if (!res) throw new Error("Reservation not found or unauthorized");
-            if (res.status === "CHECKED_OUT" || res.status === "CANCELLED")
-              throw new Error(`Cannot edit a ${res.status} reservation`);
-            if (res.status === "CHECKED_IN")
-              throw new Error("Cannot edit a CHECKED_IN reservation");
+            if (res.status !== "CONFIRMED")
+              throw new Error(`Edit Details is only available for confirmed reservations; current status is ${res.status}`);
 
             const p = payload;
             const newCheckIn = p.checkIn ? parseLocalDateString(p.checkIn)! : res.checkIn;

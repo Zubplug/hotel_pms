@@ -45,10 +45,10 @@ const PRIORITY_CONFIG: Record<
   string,
   { label: string; bg: string; text: string; border: string }
 > = {
-  URGENT: { label: 'Urgent', bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200' },
-  HIGH: { label: 'High', bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200' },
-  NORMAL: { label: 'Normal', bg: 'bg-slate-100', text: 'text-slate-600', border: 'border-slate-200' },
-  LOW: { label: 'Low', bg: 'bg-slate-50', text: 'text-slate-400', border: 'border-slate-100' },
+  URGENT: { label: 'Urgent', bg: 'bg-rose-300/10', text: 'text-rose-200', border: 'border-rose-300/20' },
+  HIGH: { label: 'High', bg: 'bg-orange-300/10', text: 'text-orange-200', border: 'border-orange-300/20' },
+  NORMAL: { label: 'Normal', bg: 'bg-white/[.05]', text: 'text-slate-300', border: 'border-white/[.10]' },
+  LOW: { label: 'Low', bg: 'bg-white/[.03]', text: 'text-slate-400', border: 'border-white/[.07]' },
 };
 
 // ─── status config ────────────────────────────────────────────────────────────
@@ -56,13 +56,13 @@ const STATUS_CONFIG: Record<
   string,
   { label: string; bg: string; text: string; dot: string; Icon: React.ElementType }
 > = {
-  OPEN: { label: 'Open', bg: 'bg-blue-50', text: 'text-blue-700', dot: 'bg-blue-400', Icon: CircleDot },
-  ASSIGNED: { label: 'Assigned', bg: 'bg-indigo-50', text: 'text-indigo-700', dot: 'bg-indigo-400', Icon: CircleDot },
-  IN_PROGRESS: { label: 'In Progress', bg: 'bg-amber-50', text: 'text-amber-700', dot: 'bg-amber-400', Icon: Loader2 },
-  WAITING_PARTS: { label: 'Waiting Parts', bg: 'bg-orange-50', text: 'text-orange-700', dot: 'bg-orange-400', Icon: Hourglass },
-  RESOLVED: { label: 'Resolved', bg: 'bg-emerald-50', text: 'text-emerald-700', dot: 'bg-emerald-500', Icon: CircleCheck },
-  CLOSED: { label: 'Closed', bg: 'bg-slate-50', text: 'text-slate-500', dot: 'bg-slate-300', Icon: Ban },
-  CANCELLED: { label: 'Cancelled', bg: 'bg-red-50', text: 'text-red-500', dot: 'bg-red-300', Icon: X },
+  OPEN: { label: 'Open', bg: 'bg-blue-300/10', text: 'text-blue-200', dot: 'bg-blue-400', Icon: CircleDot },
+  ASSIGNED: { label: 'Assigned', bg: 'bg-indigo-300/10', text: 'text-indigo-200', dot: 'bg-indigo-400', Icon: CircleDot },
+  IN_PROGRESS: { label: 'In Progress', bg: 'bg-amber-300/10', text: 'text-amber-200', dot: 'bg-amber-400', Icon: Loader2 },
+  WAITING_PARTS: { label: 'Waiting Parts', bg: 'bg-orange-300/10', text: 'text-orange-200', dot: 'bg-orange-400', Icon: Hourglass },
+  RESOLVED: { label: 'Resolved', bg: 'bg-emerald-300/10', text: 'text-emerald-200', dot: 'bg-emerald-500', Icon: CircleCheck },
+  CLOSED: { label: 'Closed', bg: 'bg-white/[.03]', text: 'text-slate-400', dot: 'bg-slate-500', Icon: Ban },
+  CANCELLED: { label: 'Cancelled', bg: 'bg-rose-300/10', text: 'text-rose-300', dot: 'bg-rose-400', Icon: X },
 };
 
 // ─── KPI card ─────────────────────────────────────────────────────────────────
@@ -118,9 +118,9 @@ function PriorityPill({ priority }: { priority: string }) {
 function StatusPill({ status }: { status: string }) {
   const cfg = STATUS_CONFIG[status] ?? {
     label: status,
-    bg: 'bg-slate-50',
-    text: 'text-slate-600',
-    dot: 'bg-slate-300',
+    bg: 'bg-white/[.03]',
+    text: 'text-slate-300',
+    dot: 'bg-slate-500',
     Icon: CircleDot,
   };
   const isSpinning = status === 'IN_PROGRESS';
@@ -259,15 +259,15 @@ export default function MaintenancePage() {
 
   if (!propertyId) {
     return (
-      <div className="flex flex-col items-center justify-center h-[70vh] gap-4 text-slate-400">
+      <div className="flex flex-col items-center justify-center h-[70vh] gap-4 text-slate-500">
         <Wrench className="w-16 h-16 opacity-20" />
-        <p className="text-lg font-medium text-slate-500">No property selected</p>
+        <p className="text-lg font-medium text-slate-300">No property selected</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[radial-gradient(ellipse_at_top_right,rgba(249,115,22,0.08),transparent_55%),linear-gradient(180deg,#f0f4fa_0%,#e8eef7_100%)] pb-20">
+    <div className="min-h-[calc(100vh-4rem)] bg-[radial-gradient(ellipse_at_top_right,rgba(249,115,22,0.10),transparent_55%),linear-gradient(180deg,#07111f_0%,#091522_100%)] pb-20 text-slate-100">
       <Dialog open={showNewTicket} onOpenChange={setShowNewTicket}>
       <div className="mx-auto max-w-7xl space-y-8 px-4 animate-in fade-in slide-in-from-bottom-4 duration-700 md:px-8">
 
@@ -286,8 +286,8 @@ export default function MaintenancePage() {
               className={cn(
                 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border',
                 isDesktopMode && !isOnline
-                  ? 'bg-amber-50 border-amber-200 text-amber-700'
-                  : 'bg-emerald-50 border-emerald-200 text-emerald-700',
+                  ? 'bg-amber-300/10 border-amber-300/20 text-amber-200'
+                  : 'bg-emerald-300/10 border-emerald-300/20 text-emerald-200',
               )}
             >
               {isDesktopMode && !isOnline ? (
@@ -309,12 +309,12 @@ export default function MaintenancePage() {
 
         {/* ── Error Banner ── */}
         {error && (
-          <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-r-xl flex items-center gap-3 shadow-sm">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
-            <p className="text-sm text-red-800 font-medium">{error}</p>
+          <div className="bg-rose-300/10 border-l-4 border-rose-400 p-4 rounded-r-xl flex items-center gap-3 shadow-sm">
+            <AlertCircle className="w-5 h-5 text-rose-300 shrink-0" />
+            <p className="text-sm text-rose-100 font-medium">{error}</p>
             <button
               onClick={() => setError(null)}
-              className="ml-auto text-red-400 hover:text-red-600"
+            className="ml-auto text-rose-300 hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
@@ -326,54 +326,54 @@ export default function MaintenancePage() {
           <KpiCard
             label="Open"
             value={kpis.open}
-            gradient="bg-gradient-to-br from-blue-50 to-blue-100/50 border-blue-100 text-blue-950"
+            gradient="bg-gradient-to-br from-blue-300/10 to-blue-300/[.03] border-blue-300/20 text-blue-100"
             icon={CircleDot}
-            iconBg="bg-blue-200/50"
-            iconColor="text-blue-700"
+            iconBg="bg-blue-300/15"
+            iconColor="text-blue-200"
           />
           <KpiCard
             label="In Progress"
             value={kpis.inProgress}
-            gradient="bg-gradient-to-br from-amber-50 to-amber-100/50 border-amber-100 text-amber-950"
+            gradient="bg-gradient-to-br from-amber-300/10 to-amber-300/[.03] border-amber-300/20 text-amber-100"
             icon={Loader2}
-            iconBg="bg-amber-200/50"
-            iconColor="text-amber-700"
+            iconBg="bg-amber-300/15"
+            iconColor="text-amber-200"
           />
           <KpiCard
             label="Resolved"
             value={kpis.resolved}
-            gradient="bg-gradient-to-br from-emerald-50 to-emerald-100/50 border-emerald-100 text-emerald-950"
+            gradient="bg-gradient-to-br from-emerald-300/10 to-emerald-300/[.03] border-emerald-300/20 text-emerald-100"
             icon={CircleCheck}
-            iconBg="bg-emerald-200/50"
-            iconColor="text-emerald-700"
+            iconBg="bg-emerald-300/15"
+            iconColor="text-emerald-200"
           />
           <KpiCard
             label="High Priority"
             value={kpis.urgent}
-            gradient="bg-gradient-to-br from-red-50 to-red-100/50 border-red-100 text-red-950"
+            gradient="bg-gradient-to-br from-rose-300/10 to-rose-300/[.03] border-rose-300/20 text-rose-100"
             icon={TriangleAlert}
-            iconBg="bg-red-200/50"
-            iconColor="text-red-700"
+            iconBg="bg-rose-300/15"
+            iconColor="text-rose-200"
           />
         </div>
 
         {/* ── New Ticket Form ── */}
-        {!managerReadOnly && <DialogContent className="max-w-2xl rounded-2xl p-0">
-            <DialogHeader className="border-b border-slate-100 bg-slate-50/50 px-6 py-5">
-              <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Plus className="w-5 h-5 text-orange-600" />
+        {!managerReadOnly && <DialogContent className="max-w-2xl rounded-2xl border-white/[.10] bg-[#101a2d] p-0 text-white">
+            <DialogHeader className="border-b border-white/[.08] bg-white/[.025] px-6 py-5">
+              <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
+                <Plus className="w-5 h-5 text-orange-300" />
                 New Maintenance Ticket
               </DialogTitle>
             </DialogHeader>
 
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">
-                  Room <span className="font-normal text-slate-400">(optional)</span>
+                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5 block">
+                  Room <span className="font-normal text-slate-500">(optional)</span>
                 </label>
                 <div className="relative">
                   <select
-                    className="w-full appearance-none h-10 rounded-xl border border-slate-200 bg-white pr-9 pl-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="w-full appearance-none h-10 rounded-xl border border-white/[.12] bg-white/[.04] pr-9 pl-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                     value={newTicket.roomId}
                     onChange={(e) => {
                       const selectedRoom = rooms.find(r => r.id === e.target.value);
@@ -391,17 +391,17 @@ export default function MaintenancePage() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="absolute right-3 top-3 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <ChevronDown className="absolute right-3 top-3 w-4 h-4 text-slate-500 pointer-events-none" />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">
+                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5 block">
                   Priority
                 </label>
                 <div className="relative">
                   <select
-                    className="w-full appearance-none h-10 rounded-xl border border-slate-200 bg-white pr-9 pl-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="w-full appearance-none h-10 rounded-xl border border-white/[.12] bg-white/[.04] pr-9 pl-3 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                     value={newTicket.priority}
                     onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value })}
                   >
@@ -410,12 +410,12 @@ export default function MaintenancePage() {
                     <option value="HIGH">High</option>
                     <option value="URGENT">Urgent</option>
                   </select>
-                  <ChevronDown className="absolute right-3 top-3 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <ChevronDown className="absolute right-3 top-3 w-4 h-4 text-slate-500 pointer-events-none" />
                 </div>
               </div>
 
               <div className="md:col-span-2">
-                <label className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 block">
+                <label className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5 block">
                   Issue Description <span className="text-red-400">*</span>
                 </label>
                 <Input
@@ -424,7 +424,7 @@ export default function MaintenancePage() {
                   onChange={(e) =>
                     setNewTicket({ ...newTicket, issueDescription: e.target.value })
                   }
-                  className="rounded-xl border-slate-200"
+                  className="rounded-xl border-white/[.12] bg-white/[.04] text-white placeholder:text-slate-500"
                 />
               </div>
 
@@ -439,7 +439,7 @@ export default function MaintenancePage() {
                     }
                     className={cn(
                       'w-10 h-6 rounded-full transition-colors relative cursor-pointer',
-                      newTicket.requiresRoomRestriction ? 'bg-orange-500' : 'bg-slate-200',
+                      newTicket.requiresRoomRestriction ? 'bg-orange-500' : 'bg-white/[.15]',
                     )}
                   >
                     <span
@@ -450,15 +450,15 @@ export default function MaintenancePage() {
                     />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-slate-700">Restrict Room</p>
-                    <p className="text-xs text-slate-400">Mark room as out-of-order during maintenance</p>
+                    <p className="text-sm font-semibold text-slate-200">Restrict Room</p>
+                    <p className="text-xs text-slate-500">Mark room as out-of-order during maintenance</p>
                   </div>
                 </label>
 
                 <div className="flex items-center gap-3">
                   <Button
                     variant="ghost"
-                    className="rounded-xl text-slate-500"
+                    className="rounded-xl text-slate-400 hover:text-white"
                     onClick={() => setShowNewTicket(false)}
                   >
                     Cancel
@@ -480,11 +480,11 @@ export default function MaintenancePage() {
         </DialogContent>}
 
         {/* ── Ticket Table ── */}
-        <div className="bg-white rounded-3xl border border-slate-200/60 shadow-xl shadow-slate-200/40 overflow-hidden">
+        <div className="bg-white/[.045] rounded-3xl border border-white/[.08] shadow-xl shadow-black/20 overflow-hidden">
           {/* table header + search */}
-          <div className="px-6 py-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Wrench className="w-5 h-5 text-orange-600" />
+          <div className="px-6 py-5 border-b border-white/[.08] bg-white/[.025] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <Wrench className="w-5 h-5 text-orange-300" />
               Active Tickets
             </h2>
 
@@ -494,12 +494,12 @@ export default function MaintenancePage() {
                 <Input
                   type="search"
                   placeholder="Search by room or issue…"
-                  className="pl-9 rounded-xl border-slate-200 bg-white"
+                  className="pl-9 rounded-xl border-white/[.12] bg-white/[.04] text-white placeholder:text-slate-500"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <span className="bg-slate-100 text-slate-600 py-1 px-3 rounded-full text-xs font-bold shrink-0">
+              <span className="bg-white/[.07] text-slate-300 py-1 px-3 rounded-full text-xs font-bold shrink-0">
                 {filtered.length} tickets
               </span>
             </div>
@@ -520,7 +520,7 @@ export default function MaintenancePage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50/70 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+                <thead className="bg-white/[.025] text-slate-400 text-xs uppercase tracking-wider border-b border-white/[.08]">
                   <tr>
                     <th className="px-6 py-4 font-semibold">Room</th>
                     <th className="px-6 py-4 font-semibold">Issue</th>
@@ -531,30 +531,30 @@ export default function MaintenancePage() {
                     {!managerReadOnly && <th className="px-6 py-4 font-semibold text-right">Action</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-white/[.07]">
                   {filtered.map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-50/60 transition-colors group">
+                    <tr key={t.id} className="hover:bg-white/[.035] transition-colors group">
                       {/* Room */}
                       <td className="px-6 py-4">
                         {t.roomNumber ? (
                           <div className="flex items-center gap-2">
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center font-bold text-slate-700 text-sm group-hover:bg-slate-200 transition-colors">
+                            <div className="w-10 h-10 rounded-xl bg-white/[.07] flex items-center justify-center font-bold text-slate-200 text-sm group-hover:bg-white/[.12] transition-colors">
                               {formatRoomNumber(t.roomNumber)}
                             </div>
                             {t.requiresRoomRestriction && (
-                              <span className="text-xs font-semibold text-red-500 bg-red-50 px-1.5 py-0.5 rounded-md">
+                              <span className="text-xs font-semibold text-rose-300 bg-rose-300/10 px-1.5 py-0.5 rounded-md">
                                 OOO
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="text-slate-400 italic text-xs">General</span>
+                          <span className="text-slate-500 italic text-xs">General</span>
                         )}
                       </td>
 
                       {/* Issue */}
                       <td className="px-6 py-4 max-w-[240px]">
-                        <p className="font-medium text-slate-800 line-clamp-2 text-sm leading-snug">
+                        <p className="font-medium text-slate-200 line-clamp-2 text-sm leading-snug">
                           {t.issueDescription}
                         </p>
                       </td>
@@ -573,13 +573,13 @@ export default function MaintenancePage() {
                       <td className="px-6 py-4">
                         {(t as any).assignedTo ? (
                           <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold">
+                            <div className="w-7 h-7 rounded-full bg-indigo-300/15 text-indigo-200 flex items-center justify-center text-xs font-bold">
                               {String((t as any).assignedTo).slice(0, 2).toUpperCase()}
                             </div>
-                            <span className="text-xs text-slate-600 font-medium">Assigned</span>
+                            <span className="text-xs text-slate-300 font-medium">Assigned</span>
                           </div>
                         ) : (
-                          <span className="text-slate-400 italic text-xs">Unassigned</span>
+                          <span className="text-slate-500 italic text-xs">Unassigned</span>
                         )}
                       </td>
 
@@ -597,7 +597,7 @@ export default function MaintenancePage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="rounded-xl px-4 font-semibold text-xs border-slate-200 shadow-sm hover:border-emerald-300 hover:text-emerald-700 hover:bg-emerald-50 hover:-translate-y-0.5 transition-all"
+                            className="rounded-xl px-4 font-semibold text-xs border-white/[.12] text-slate-200 shadow-sm hover:border-emerald-300/40 hover:text-emerald-200 hover:bg-emerald-300/10 hover:-translate-y-0.5 transition-all"
                             onClick={() => resolveTicket(t.id)}
                             disabled={resolving === t.id}
                           >
@@ -608,7 +608,7 @@ export default function MaintenancePage() {
                             )}
                           </Button>
                         ) : (
-                          <span className="text-xs text-slate-400 font-medium italic">
+                          <span className="text-xs text-slate-500 font-medium italic">
                             {STATUS_CONFIG[t.status]?.label}
                           </span>
                         )}
