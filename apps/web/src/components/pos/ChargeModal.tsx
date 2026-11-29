@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { formatCurrency } from '@/lib/utils';
 import {
   CreditCard, Banknote, Building2, User, Loader2, Gift, ArrowLeft,
-  Search, Hotel, CheckCircle2, Printer, X,
+  Search, Hotel, CheckCircle2, X,
 } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -15,6 +15,7 @@ interface InHouseGuest {
   folioId: string;
   folioBalance: number;
   outstandingBalance?: number;
+  creditBalance?: number;
   availableCredit?: number;
   currency: string;
   guestName: string;
@@ -51,7 +52,6 @@ interface ChargeModalProps {
       };
     }
   ) => Promise<void>;
-  onPrintReceipt: () => Promise<void>;
   isProcessing: boolean;
   posSessionId?: string | null;
   bankingModel?: string;
@@ -72,7 +72,6 @@ export function ChargeModal({
   onClose,
   total,
   onCharge,
-  onPrintReceipt,
   isProcessing,
   posSessionId,
   bankingModel = 'CENTRAL_CASHIER',
@@ -225,13 +224,25 @@ export function ChargeModal({
     });
   };
 
-  const formatFolioPosition = (guest: Pick<InHouseGuest, 'folioBalance' | 'availableCredit'>) => {
-    const balance = Number(guest.folioBalance || 0);
-    const availableCredit = Number(guest.availableCredit || 0);
-    if (balance > 0.01) return { label: 'Due', color: 'text-rose-600', amount: balance };
-    if (availableCredit > 0.01) return { label: 'Credit', color: 'text-emerald-600', amount: availableCredit };
-    if (balance < -0.01) return { label: 'Credit', color: 'text-emerald-600', amount: Math.abs(balance) };
-    return { label: 'Settled', color: 'text-slate-500', amount: 0 };
+  const getFolioPosition = (guest: Pick<InHouseGuest, 'folioBalance' | 'outstandingBalance' | 'creditBalance' | 'availableCredit'>) => {
+    const signedBalance = Number(guest.folioBalance || 0);
+    const hasOutstandingBalance = guest.outstandingBalance !== undefined && guest.outstandingBalance !== null;
+    const outstanding = hasOutstandingBalance
+      ? Math.max(0, Number(guest.outstandingBalance || 0))
+      : Math.max(0, signedBalance);
+    const signedCredit = Math.max(0, -signedBalance);
+    const creditBalance = Math.max(0, Number(guest.creditBalance ?? signedCredit));
+    const availableCredit = Math.max(0, Number(guest.availableCredit || 0));
+    return { outstanding, creditBalance, availableCredit, signedBalance };
+  };
+
+  // Keep the waiter-facing view intentionally singular. Debt takes priority;
+  // otherwise show the usable guest credit position; zero is settled.
+  const getDisplayBalance = (position: ReturnType<typeof getFolioPosition>) => {
+    if (position.outstanding > 0.01) return { amount: position.outstanding, tone: 'text-rose-600', ariaLabel: 'Debt' };
+    const credit = Math.max(position.creditBalance, position.availableCredit);
+    if (credit > 0.01) return { amount: credit, tone: 'text-emerald-600', ariaLabel: 'Guest credit' };
+    return { amount: 0, tone: 'text-slate-500', ariaLabel: 'Settled' };
   };
 
   // ── Header label ───────────────────────────────────────────────────
@@ -264,15 +275,6 @@ export function ChargeModal({
           {/* ── Payment methods ── */}
           {view === 'methods' && (
             <div className="animate-in fade-in slide-in-from-left-4 duration-300">
-              <button
-                type="button"
-                onClick={onPrintReceipt}
-                disabled={isProcessing}
-                className="w-full mb-6 h-12 rounded-xl border-2 border-indigo-200 bg-indigo-50 text-indigo-700 font-bold text-sm flex items-center justify-center gap-2 hover:bg-indigo-100 hover:border-indigo-300 transition-colors disabled:opacity-50"
-              >
-                <Printer className="w-4 h-4" />
-                PRINT CUSTOMER RECEIPT
-              </button>
               <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 text-center">Select Payment Method</p>
               <div className="grid grid-cols-2 gap-4">
                 {/* Cash */}
@@ -363,8 +365,10 @@ export function ChargeModal({
                       <p className="text-xs text-slate-500">Room {displayRoomNumber(g.roomNumber)}</p>
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <p className={`text-xs font-bold ${formatFolioPosition(g).color}`}>{formatCurrency(formatFolioPosition(g).amount, g.currency)}</p>
-                      <p className={`text-[10px] ${formatFolioPosition(g).color}`}>{formatFolioPosition(g).label}</p>
+                      {(() => {
+                        const balance = getDisplayBalance(getFolioPosition(g));
+                        return <p className={`text-xs font-bold ${balance.tone}`} aria-label={balance.ariaLabel}>{formatCurrency(balance.amount, g.currency)}</p>;
+                      })()}
                     </div>
                   </button>
                 ))}
@@ -392,8 +396,10 @@ export function ChargeModal({
                     <p className="text-sm text-slate-500">Room {displayRoomNumber(selectedGuest.roomNumber)}</p>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className={`text-xs font-bold ${formatFolioPosition(selectedGuest).color}`}>{formatCurrency(formatFolioPosition(selectedGuest).amount, selectedGuest.currency)}</p>
-                    <p className={`text-[10px] ${formatFolioPosition(selectedGuest).color}`}>{formatFolioPosition(selectedGuest).label}</p>
+                    {(() => {
+                      const balance = getDisplayBalance(getFolioPosition(selectedGuest));
+                      return <p className={`text-sm font-black ${balance.tone}`} aria-label={balance.ariaLabel}>{formatCurrency(balance.amount, selectedGuest.currency)}</p>;
+                    })()}
                   </div>
                 </div>
                 <div className="mt-3 pt-3 border-t border-indigo-200 flex justify-between text-xs">
@@ -403,16 +409,22 @@ export function ChargeModal({
                 <div className="mt-1 flex justify-between text-xs">
                   <span className="text-slate-500">New folio balance</span>
                   {(() => {
-                    const currentDue = Math.max(0, Number(selectedGuest.folioBalance || 0));
-                    const currentCredit = Math.max(0, Number(selectedGuest.availableCredit || 0), Number(selectedGuest.folioBalance || 0) < 0 ? Math.abs(Number(selectedGuest.folioBalance)) : 0);
-                    const projectedDue = Math.max(0, currentDue + total - currentCredit);
-                    const projectedCredit = Math.max(0, currentCredit - currentDue - total);
-                    const position = projectedDue > 0.01
-                      ? { label: 'Due', color: 'text-rose-600', amount: projectedDue }
-                      : projectedCredit > 0.01
-                        ? { label: 'Credit', color: 'text-emerald-600', amount: projectedCredit }
-                        : { label: 'Settled', color: 'text-slate-500', amount: 0 };
-                    return <span className={`font-bold ${position.color}`}>{formatCurrency(position.amount, selectedGuest.currency)} {position.label}</span>;
+                    const current = getFolioPosition(selectedGuest);
+                    const creditApplied = Math.min(current.availableCredit, total);
+                    const projectedSignedBalance = current.signedBalance + total - creditApplied;
+                    const projectedDue = Math.max(0, projectedSignedBalance);
+                    const projectedCredit = Math.max(0, -projectedSignedBalance);
+                    const projectedAvailableCredit = current.availableCredit - creditApplied;
+                    const projectedBalance = projectedDue > 0.01
+                      ? { amount: projectedDue, tone: 'text-rose-600', ariaLabel: 'Projected debt' }
+                      : Math.max(projectedCredit, projectedAvailableCredit) > 0.01
+                        ? { amount: Math.max(projectedCredit, projectedAvailableCredit), tone: 'text-emerald-600', ariaLabel: 'Projected guest credit' }
+                        : { amount: 0, tone: 'text-slate-500', ariaLabel: 'Projected settled' };
+                    return (
+                      <span className="text-right font-bold" aria-label={projectedBalance.ariaLabel}>
+                        <span className={projectedBalance.tone}>{formatCurrency(projectedBalance.amount, selectedGuest.currency)}</span>
+                      </span>
+                    );
                   })()}
                 </div>
               </div>

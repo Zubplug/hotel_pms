@@ -600,6 +600,56 @@ public class EscPosService
         return await SendToPrinterAsync(printer, builder.Build());
     }
 
+    public async Task<(bool success, string? error)> PrintVoidNoticeAsync(VoidNoticeData notice, string? outletId = null)
+    {
+        var station = string.IsNullOrWhiteSpace(notice.Station) ? "KITCHEN" : notice.Station.Trim().ToUpperInvariant();
+        var printer = await GetOperationalPrinterAsync(station, outletId);
+        if (printer == null)
+            return (false, $"No active {station} or RECEIPT printer configured.");
+
+        var builder = new EscPosBuilder(new PrinterProfile { PaperWidth = printer.PaperWidth });
+        builder.AddCommand(EscPosBuilder.Init);
+        builder.AddCommand(EscPosBuilder.AlignCenter);
+        builder.AddCommand(EscPosBuilder.InvertOn);
+        builder.AddCommand(EscPosBuilder.BoldOn);
+        builder.AddCommand(EscPosBuilder.DoubleSize);
+        builder.AddLine("  VOID NOTICE  ");
+        builder.AddCommand(EscPosBuilder.NormalSize);
+        builder.AddCommand(EscPosBuilder.BoldOff);
+        builder.AddCommand(EscPosBuilder.InvertOff);
+        builder.AddLine("NOT FOR PRODUCTION");
+        builder.AddLineFeed();
+
+        builder.AddCommand(EscPosBuilder.AlignLeft);
+        builder.AddCommand(EscPosBuilder.BoldOn);
+        builder.AddLine($"Station: {station}");
+        builder.AddLine($"Order# : {notice.OrderNumber}");
+        if (!string.IsNullOrWhiteSpace(notice.TableNumber)) builder.AddLine($"Table  : {notice.TableNumber}");
+        if (!string.IsNullOrWhiteSpace(notice.ServerName)) builder.AddLine($"Waiter : {notice.ServerName}");
+        builder.AddLine($"Ref    : {notice.NoticeReference}");
+        builder.AddLine($"Time   : {notice.VoidedAt:yyyy-MM-dd HH:mm:ss}");
+        builder.AddCommand(EscPosBuilder.BoldOff);
+        builder.AddDivider('=');
+
+        foreach (var item in notice.Items)
+        {
+            builder.AddCommand(EscPosBuilder.BoldOn);
+            builder.AddCommand(EscPosBuilder.DoubleSize);
+            builder.AddLine($"VOID {item.Quantity:0.##}x {item.Name}");
+            builder.AddCommand(EscPosBuilder.NormalSize);
+            builder.AddCommand(EscPosBuilder.BoldOff);
+        }
+
+        builder.AddDivider('=');
+        builder.AddCommand(EscPosBuilder.BoldOn);
+        builder.AddLine($"Reason: {notice.Reason}");
+        if (!string.IsNullOrWhiteSpace(notice.AuthorizerName)) builder.AddLine($"Approved by: {notice.AuthorizerName}");
+        builder.AddCommand(EscPosBuilder.BoldOff);
+        AddPrintFooter(builder, "Internal control copy - retain with station records", notice.VoidedAt);
+        builder.AddCommand(EscPosBuilder.CutPartial);
+        return await SendToPrinterAsync(printer, builder.Build());
+    }
+
     public async Task<(bool success, string? error)> PrintWaiterSlipAsync(KotData kot, string? outletId = null)
     {
         var printer = await GetOperationalPrinterAsync("RECEIPT", outletId);

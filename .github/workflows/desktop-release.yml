@@ -300,13 +300,11 @@ jobs:
         body: |
           ## Highlights
 
-          - Added Front Desk shift-close controls for unresolved arrivals and departures, with professional online and offline guidance.
-          - Restricted Night Audit to reviewing and approving submitted cashier shifts; open Front Desk and POS shifts remain cashier-owned.
-          - Added event and hall invoice-generation and invoice-review details to the Night Audit wizard and Attention Queue.
-          - Added missing Night Audit blocker visibility for City Ledger approvals, payment corrections, amenity inventory, and event controls.
-          - Added room numbers and Front Desk-only instructions to Night Audit arrival and departure reviews.
-          - Unified approval-center visibility across management, accounting, and cashier roles while preserving stage-based approval authority.
-          - Improved Rooms and Night Audit status loading so property/API failures are reported clearly instead of appearing as empty data.
+          - Added offline-first split payments and split-bill controls with payment-method and cashier reconciliation detail.
+          - Improved room-charge balance presentation so waiters see one clear current guest balance: credit, debt, or zero.
+          - Added professional POS void controls for unpaid orders and items, with inventory restoration, authorization, and audit-safe synchronization.
+          - Added station-specific void notices for fired kitchen and bar items, with local retry handling and duplicate-print protection.
+          - Improved POS active-order, payment, complimentary, and approval flows for fast service operations.
 
           ## Installation
 

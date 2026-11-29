@@ -5,7 +5,7 @@ import Image from 'next/image';
 import {
   ShoppingCart, Search, Trash2, Plus, Minus, User, Utensils,
   Loader2, CreditCard, Banknote, LayoutGrid,
-  ChefHat, Scissors, X, Building2, Send, Flame, Lock,
+  ChefHat, Scissors, X, Building2, Send, Flame, Lock, Printer,
   Sparkles, Star, Package2, PanelRightClose, PanelRightOpen, AlertTriangle, Ban, Bell, Monitor, MonitorX
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -62,6 +62,7 @@ type OrderItem = {
   taxRate: number;
   course?: number;
   kitchenStatus?: string;
+  checkId?: string | null;
   station?: string; // KITCHEN | BAR | DIRECT | NONE
   fired?: boolean;  // true when firedQty === quantity (fully sent)
   modifiers?: OrderItemModifier[];
@@ -73,6 +74,34 @@ const POS_NOTIFICATION_TYPES = new Set([
   'SHIFT_APPROVED_WITH_VARIANCE',
   'POS_SYNC_RECOVERY_REQUIRED',
 ]);
+
+const VOID_ORDER_REASONS = [
+  'Customer changed mind',
+  'Incorrect order entry',
+  'Duplicate order',
+  'Item unavailable',
+  'Service recovery',
+];
+
+function projectReceiptForCheck(receipt: any, checkId: string | undefined, checks: any[]) {
+  if (!checkId) return receipt;
+  const check = checks.find((candidate: any) => (candidate.id ?? candidate.Id) === checkId);
+  if (!check) return receipt;
+  const items = (receipt.items || []).filter((item: any) => (item.checkId ?? item.CheckId) === checkId);
+  const subtotal = items.reduce((sum: number, item: any) => sum + Number(item.unitPrice ?? item.price ?? 0) * Number(item.quantity ?? 0), 0);
+  const taxAmount = items.reduce((sum: number, item: any) => sum + Number(item.taxAmount ?? item.tax ?? 0), 0);
+  const total = items.reduce((sum: number, item: any) => sum + Number(item.total ?? 0), 0);
+  return {
+    ...receipt,
+    orderNumber: `${receipt.orderNumber || receipt.orderId}-${check.checkNumber || 'CHECK'}`,
+    items,
+    subtotal,
+    taxAmount,
+    serviceCharge: 0,
+    tipAmount: 0,
+    total,
+  };
+}
 
 function isPosNotification(notification: any): boolean {
   const notificationType = String(notification?.notificationType || '').toUpperCase();
@@ -152,6 +181,7 @@ export default function PosApp() {
   const [currentOrderId, setCurrentOrderId] = useState<string | null>(null);
   const [activeCheckId, setActiveCheckId] = useState<string | null>(null);
   const [orderChecks, setOrderChecks] = useState<any[]>([]);
+  const [orderItemsForSplit, setOrderItemsForSplit] = useState<any[]>([]);
 
   // ── Operator ──────────────────────────────────────────────────────
   const [activeOperator, setActiveOperator] = useState<any | null>(null);
@@ -169,6 +199,7 @@ export default function PosApp() {
   const [showChargeModal, setShowChargeModal] = useState(false);
   const [showVoidOrderModal, setShowVoidOrderModal] = useState(false);
   const [isVoidingOrder, setIsVoidingOrder] = useState(false);
+  const [voidOrderReason, setVoidOrderReason] = useState('');
 
   const [isPrintingCustomerReceipt, setIsPrintingCustomerReceipt] = useState(false);
   const [isPrintingBreakfastEntitlements, setIsPrintingBreakfastEntitlements] = useState(false);
@@ -902,15 +933,21 @@ export default function PosApp() {
       setActiveTableName(null);
     }
     
-    const checks = order.checks || [];
+    // MERGED checks remain in the audit trail but are not active waiter bills.
+    const checks = (order.checks || []).filter((check: any) => String(check.status ?? check.Status ?? '').toUpperCase() !== 'MERGED');
     setOrderChecks(checks);
+    setOrderItemsForSplit(Array.isArray(order.items) ? order.items : []);
     
     let itemsToLoad = Array.isArray(order.items) ? order.items : [];
     if (checks.length > 0) {
-      const openCheck = checks.find((c: any) => c.status === 'OPEN') || checks[0];
-      setActiveCheckId(openCheck.id);
-      itemsToLoad = Array.isArray(openCheck.items) ? openCheck.items : itemsToLoad;
-      if (isTableFlow) toast.info(`Table ${order.tableNumber} — loaded check ${openCheck.checkNumber}`);
+      const openCheck = checks.find((c: any) => String(c.status ?? c.Status ?? '').toUpperCase() === 'OPEN');
+      if (openCheck) {
+        setActiveCheckId(openCheck.id ?? openCheck.Id);
+        itemsToLoad = Array.isArray(openCheck.items) ? openCheck.items : itemsToLoad;
+        if (isTableFlow) toast.info(`Table ${order.tableNumber} — loaded check ${openCheck.checkNumber}`);
+      } else {
+        setActiveCheckId(checks[0].id ?? checks[0].Id);
+      }
     } else {
       setActiveCheckId(null);
       if (isTableFlow) toast.info(`Table ${order.tableNumber} — existing order loaded`);
@@ -932,6 +969,7 @@ export default function PosApp() {
         taxRate: Number(i.taxRate ?? i.TaxRate ?? 0),
         kitchenStatus: i.kitchenStatus ?? i.KitchenStatus,
         station: p ? (p.resolvedStation || p.productionStation || 'KITCHEN') : 'KITCHEN',
+        checkId: i.checkId ?? i.CheckId ?? null,
         fired: true,
         modifiers: i.modifiers ?? i.Modifiers ?? [],
       };
@@ -942,6 +980,14 @@ export default function PosApp() {
     // If already active, do nothing
     if (order.id === currentOrderId) return;
 
+    const listedStatus = String(order.status ?? order.Status ?? '').toUpperCase();
+    const listedPaymentStatus = String(order.paymentStatus ?? order.PaymentStatus ?? '').toUpperCase();
+    if (['PAID', 'REFUNDED'].includes(listedPaymentStatus)
+      || ['COMPLETED', 'CLOSED', 'VOIDED', 'CANCELLED'].includes(listedStatus)) {
+      toast.info('This order is financially closed and cannot be resumed. Open its receipt from Order History.');
+      return;
+    }
+
     try {
       // Fetch the full order (includes items, checks, modifiers)
       const res = await provider.pos.getOrder(order.id);
@@ -950,6 +996,25 @@ export default function PosApp() {
         return;
       }
       const fullOrder = res.data;
+      const fullStatus = String(fullOrder.status ?? fullOrder.Status ?? '').toUpperCase();
+      const fullPaymentStatus = String(fullOrder.paymentStatus ?? fullOrder.PaymentStatus ?? '').toUpperCase();
+      const payments = fullOrder.payments ?? fullOrder.Payments ?? [];
+      const confirmedPayments = payments.filter((payment: any) =>
+        ['CONFIRMED', 'PAID', 'COMPLETED', 'SETTLED'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
+      );
+      const paidAmount = confirmedPayments.reduce((sum: number, payment: any) => sum + Number(payment.amount ?? payment.Amount ?? 0), 0);
+      const orderTotal = Number(fullOrder.total ?? fullOrder.Total ?? 0);
+      const hasPendingPayment = payments.some((payment: any) =>
+        Number(payment.amount ?? payment.Amount ?? 0) > 0
+        && ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
+      ) || ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(fullPaymentStatus);
+      if (['PAID', 'REFUNDED'].includes(fullPaymentStatus)
+        || ['COMPLETED', 'CLOSED', 'VOIDED', 'CANCELLED'].includes(fullStatus)
+        || hasPendingPayment
+        || (orderTotal > 0 && paidAmount >= orderTotal)) {
+        toast.info('This order is financially closed and cannot be resumed. Open its receipt from Order History.');
+        return;
+      }
       setViewMode('menu');
       loadOrderContext(fullOrder, false);
       toast.success(`Resumed ${fullOrder.tableNumber ? `Table ${fullOrder.tableNumber}` : fullOrder.orderNumber}`);
@@ -964,7 +1029,27 @@ export default function PosApp() {
       try {
         const res = await provider.pos.getOrder(table.currentOrderId);
         if (res.data) {
-          loadOrderContext(res.data, true);
+          const tableOrder = res.data;
+          const tableStatus = String(tableOrder.status ?? tableOrder.Status ?? '').toUpperCase();
+          const tablePaymentStatus = String(tableOrder.paymentStatus ?? tableOrder.PaymentStatus ?? '').toUpperCase();
+          const tablePayments = tableOrder.payments ?? tableOrder.Payments ?? [];
+          const tableConfirmedPayments = tablePayments.filter((payment: any) =>
+            ['CONFIRMED', 'PAID', 'COMPLETED', 'SETTLED'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
+          );
+          const tablePaidAmount = tableConfirmedPayments.reduce((sum: number, payment: any) => sum + Number(payment.amount ?? payment.Amount ?? 0), 0);
+          const tableTotal = Number(tableOrder.total ?? tableOrder.Total ?? 0);
+          const tableHasPendingPayment = tablePayments.some((payment: any) =>
+            Number(payment.amount ?? payment.Amount ?? 0) > 0
+            && ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
+          ) || ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(tablePaymentStatus);
+          if (['PAID', 'REFUNDED'].includes(tablePaymentStatus)
+            || ['COMPLETED', 'CLOSED', 'VOIDED', 'CANCELLED'].includes(tableStatus)
+            || tableHasPendingPayment
+            || (tableTotal > 0 && tablePaidAmount >= tableTotal)) {
+            toast.info('This table has a financially closed order. Open its receipt from Order History.');
+            return;
+          }
+          loadOrderContext(tableOrder, true);
         } else {
           toast.error("Failed to load order data");
         }
@@ -975,6 +1060,7 @@ export default function PosApp() {
       setCurrentOrderId(null);
       setActiveCheckId(null);
       setOrderChecks([]);
+      setOrderItemsForSplit([]);
       setCart([]);
       setActiveTableId(table.id);
       setActiveTableName(table.name);
@@ -1023,7 +1109,10 @@ export default function PosApp() {
       const res = await provider.pos.createOrder(orderData, operatorToken);
       if (res.error) throw new Error(res.error);
       const orderId = res.data?.id;
-      if (orderId) setCurrentOrderId(orderId);
+      if (orderId) {
+        setCurrentOrderId(orderId);
+        setOrderItemsForSplit(cart);
+      }
       // Mark all items as fully fired — firedQty = total quantity, pendingQty = 0
       setCart((prev) => prev.map((i) => ({ ...i, fired: true, firedQty: i.quantity, pendingQty: 0 })));
       setTableRefreshTrigger(Date.now());
@@ -1143,9 +1232,17 @@ export default function PosApp() {
           try {
              const receiptRes = await provider.pos.getReceipt(currentOrderId);
              if (receiptRes && receiptRes.data) {
-                await HardwareBridge.printReceipt(toReceiptPrintData(receiptRes.data, false, true));
+                await HardwareBridge.printReceipt(toReceiptPrintData({
+                  ...projectReceiptForCheck(receiptRes.data, activeCheckId || undefined, orderChecks),
+                  payments: [],
+                  paymentMethod: method,
+                }, false, true));
              } else if (receiptRes && !receiptRes.error) {
-                await HardwareBridge.printReceipt(toReceiptPrintData(receiptRes, false, true));
+                await HardwareBridge.printReceipt(toReceiptPrintData({
+                  ...projectReceiptForCheck(receiptRes, activeCheckId || undefined, orderChecks),
+                  payments: [],
+                  paymentMethod: method,
+                }, false, true));
              }
           } catch(e) {
              console.error('Auto receipt print failed', e);
@@ -1205,7 +1302,7 @@ export default function PosApp() {
 
   // Print a customer-facing order receipt before payment. This is a preview
   // of the amount due and must not create a payment or change order status.
-  const handlePrintCustomerReceipt = async () => {
+  const handlePrintCustomerReceipt = async (checkId?: string) => {
     if (!currentOrderId) { toast.error('No active order to print'); return; }
     if (!HardwareBridge.isAvailable()) { toast.error('Receipt printer is not connected'); return; }
 
@@ -1214,12 +1311,14 @@ export default function PosApp() {
       const receiptRes = await provider.pos.getReceipt(currentOrderId);
       if (receiptRes?.error) throw new Error(receiptRes.error);
       const receipt = receiptRes?.data ?? receiptRes;
+      const selectedCheck = checkId ? orderChecks.find((check: any) => (check.id ?? check.Id) === checkId) : null;
+      const printableReceipt = projectReceiptForCheck(receipt, checkId, orderChecks);
       await HardwareBridge.printReceipt(toReceiptPrintData({
-        ...receipt,
+        ...printableReceipt,
         payments: [],
         paymentMethod: 'UNPAID'
       }));
-      toast.success('Customer receipt sent to printer');
+      toast.success(selectedCheck ? `Check ${selectedCheck.checkNumber} sent to printer` : 'Customer receipt sent to printer');
       setShowPostActionLockPrompt(true);
     } catch (err: any) {
       toast.error(err.message || 'Failed to print customer receipt');
@@ -1720,6 +1819,19 @@ export default function PosApp() {
               >
                   <ShoppingCart className="w-4 h-4" />
                 </button>
+              {currentOrderId && cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handlePrintCustomerReceipt}
+                  disabled={isProcessing || isPrintingCustomerReceipt}
+                  className="flex h-8 items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  title="Print customer receipt"
+                  aria-label="Print customer receipt"
+                >
+                  {isPrintingCustomerReceipt ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
+                  <span className="text-[10px] font-black uppercase tracking-wide">Receipt</span>
+                </button>
+              )}
               </div>
 
               {/* Guests + Actions row */}
@@ -1743,7 +1855,7 @@ export default function PosApp() {
                   </button>
                 )}
                 {currentOrderId && (
-                  <button onClick={() => { setCurrentOrderId(null); setCart([]); setActiveTableId(null); setActiveTableName(null); setActiveOrderType('TABLE'); setActiveDisplayName(''); setTableRefreshTrigger(Date.now()); }} title="Clear Context" className="p-2 text-slate-400 hover:text-amber-600 rounded-full transition-colors touch-manipulation">
+                <button onClick={() => { setCurrentOrderId(null); setOrderItemsForSplit([]); setCart([]); setActiveTableId(null); setActiveTableName(null); setActiveOrderType('TABLE'); setActiveDisplayName(''); setTableRefreshTrigger(Date.now()); }} title="Clear Context" className="p-2 text-slate-400 hover:text-amber-600 rounded-full transition-colors touch-manipulation">
                     <Lock className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -1758,8 +1870,9 @@ export default function PosApp() {
           {orderChecks.length > 0 && (
             <div className="px-5 py-3 border-b border-slate-100 flex gap-2 overflow-x-auto bg-slate-50/50" style={{ scrollbarWidth: 'none' }}>
               {orderChecks.map(check => (
+                <div key={check.id} className="flex items-center gap-1 rounded-full bg-white border border-slate-200 p-0.5">
                 <button
-                  key={check.id}
+                  type="button"
                   onClick={() => {
                     setActiveCheckId(check.id);
                     setCart(check.items.map((i: any) => {
@@ -1773,6 +1886,7 @@ export default function PosApp() {
                         taxRate: Number(i.taxRate),
                         kitchenStatus: i.kitchenStatus,
                         station: p ? (p.resolvedStation || p.productionStation || 'KITCHEN') : 'KITCHEN',
+                        checkId: i.checkId ?? i.CheckId ?? null,
                         fired: true,
                         modifiers: i.modifiers || [],
                       };
@@ -1786,6 +1900,17 @@ export default function PosApp() {
                 >
                   Check {check.checkNumber.split('-').pop()} {check.status === 'PAID' ? '✓' : ''}
                 </button>
+                <button
+                  type="button"
+                  onClick={(event) => { event.stopPropagation(); handlePrintCustomerReceipt(check.id); }}
+                  disabled={isProcessing || isPrintingCustomerReceipt || check.status === 'MERGED'}
+                  className="rounded-full p-2 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-40"
+                  title={`Print ${check.checkNumber}`}
+                  aria-label={`Print ${check.checkNumber}`}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                </button>
+                </div>
               ))}
             </div>
           )}
@@ -2152,7 +2277,8 @@ export default function PosApp() {
           isOpen={showSplitModal}
           onClose={() => setShowSplitModal(false)}
           orderId={currentOrderId}
-          items={cart}
+          items={orderItemsForSplit.length > 0 ? orderItemsForSplit : cart}
+          checks={orderChecks}
           userId={(session?.user as any)?.id || ''}
           onSplitComplete={() => {
             setSuccessDialog({
@@ -2173,7 +2299,6 @@ export default function PosApp() {
         onClose={() => setShowChargeModal(false)}
         total={total}
         onCharge={handleCharge}
-        onPrintReceipt={handlePrintCustomerReceipt}
         isProcessing={isProcessing || isPrintingCustomerReceipt}
         posSessionId={posSessionId}
         bankingModel={bankingModel}
@@ -2330,15 +2455,20 @@ export default function PosApp() {
       {showVoidOrderModal && (() => {
         const allBar = cart.every(i => (i.station ?? '').toUpperCase() === 'BAR');
 
-        const executeVoid = async (supervisorPin?: string) => {
+        const executeVoid = async (supervisorPin?: string, reason?: string) => {
           if (!requireOpenPosShift()) return;
           if (!currentOrderId) return;
+          const normalizedReason = (reason || voidOrderReason).trim();
+          if (normalizedReason.length < 5) {
+            toast.error('Enter a descriptive reason before voiding the order.');
+            return;
+          }
           setIsVoidingOrder(true);
           setShowVoidOrderModal(false);
           try {
             const res = await provider.pos.voidWholeOrder(
               currentOrderId,
-              'Voided by waiter',
+              normalizedReason,
               allBar,
               supervisorPin,
             );
@@ -2353,8 +2483,9 @@ export default function PosApp() {
             setActiveTableName(null);
             setActiveDisplayName('');
             setActiveOrderType('TABLE');
+            setVoidOrderReason('');
             setTableRefreshTrigger(Date.now());
-            toast.success('Order voided successfully.');
+            toast.success('Order voided. Fired kitchen/bar items are queued for station notices.');
           } catch (e: any) {
             toast.error(e.message || 'Error voiding order.');
           } finally {
@@ -2379,6 +2510,18 @@ export default function PosApp() {
                 <div className="bg-red-50 border border-red-100 rounded-xl p-3 text-sm text-red-700">
                   This action cannot be undone. {cart.length} item{cart.length !== 1 ? 's' : ''} will be voided.
                 </div>
+                <div className="space-y-2">
+                  <label htmlFor="void-order-reason" className="text-sm font-bold text-slate-700">Reason for void</label>
+                  <select
+                    id="void-order-reason"
+                    value={voidOrderReason}
+                    onChange={(event) => setVoidOrderReason(event.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100"
+                  >
+                    <option value="">Select a reason</option>
+                    {VOID_ORDER_REASONS.map(reason => <option key={reason} value={reason}>{reason}</option>)}
+                  </select>
+                </div>
                 <div className="flex gap-3">
                   <button
                     onClick={() => setShowVoidOrderModal(false)}
@@ -2387,7 +2530,7 @@ export default function PosApp() {
                     Cancel
                   </button>
                   <button
-                    onClick={() => executeVoid()}
+                    onClick={() => executeVoid(undefined, voidOrderReason)}
                     disabled={isVoidingOrder}
                     className="flex-1 h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                   >
@@ -2405,8 +2548,9 @@ export default function PosApp() {
           <ManagerOverrideModal
             isOpen={showVoidOrderModal}
             actionName="Void Entire Order"
-            onAuthorized={(_managerId: string, managerPin: string, _reason: string) => executeVoid(managerPin)}
-            onCancel={() => setShowVoidOrderModal(false)}
+            reasonOptions={VOID_ORDER_REASONS}
+            onAuthorized={(_managerId: string, managerPin: string, reason: string) => executeVoid(managerPin, reason)}
+            onCancel={() => { setShowVoidOrderModal(false); setVoidOrderReason(''); }}
           />
         );
       })()}

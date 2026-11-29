@@ -418,7 +418,7 @@ export async function POST(req: NextRequest) {
           // an auditor submitted the shift, so local state is not authoritative.
           const transactionEventTypes = new Set([
             'ORDER_CREATED', 'ORDER_UPDATED', 'ORDER_ITEMS_ADDED', 'ORDER_COMPLETED',
-            'ORDER_CLOSED', 'ORDER_CHECK_SPLIT', 'CHECK_PAID', 'PAYMENT_RECORDED', 'PAYMENT_PENDING_APPROVAL',
+            'ORDER_CLOSED', 'ORDER_CHECK_SPLIT', 'ORDER_CHECKS_MERGED', 'CHECK_PAID', 'PAYMENT_RECORDED', 'PAYMENT_PENDING_APPROVAL',
             'POS_PAYMENT', 'POS_ORDER_ITEM', 'POS_KOT', 'POS_VOID', 'POS_CASH_MOVEMENT',
             'CASH_MOVEMENT', 'REFUND_REQUESTED', 'DISCOUNT_APPLIED',
             'BREAKFAST_REDEEMED', 'BREAKFAST_REDEMPTION', 'POOL_ENTRY_CREATED', 'POOL_ENTRY_UPDATED', 'POOL_OPERATION'
@@ -964,7 +964,83 @@ export async function POST(req: NextRequest) {
                      }
                    });
                  }
+                 }
              }
+          else if (event.eventType === 'ORDER_CHECK_SPLIT') {
+              const orderId = payload.orderId || payload.OrderId || event.aggregateId;
+              const order = await tx.posOrder.findUnique({
+                  where: { id: orderId },
+                  select: { id: true, propertyId: true }
+              });
+              if (!order) {
+                  throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${orderId} has not reached the cloud yet`);
+              }
+
+              const checkPayload = payload.check || payload.Check;
+              if (!checkPayload) throw new Error('INVALID_CHECK_SPLIT: check details are required');
+              const checkId = checkPayload.id || checkPayload.Id;
+              if (!checkId) throw new Error('INVALID_CHECK_SPLIT: check id is required');
+              const itemIds = payload.itemIds || payload.ItemIds || [];
+              if (!Array.isArray(itemIds) || itemIds.length === 0) {
+                  throw new Error('INVALID_CHECK_SPLIT: at least one item is required');
+              }
+
+              const items = await tx.posOrderItem.findMany({
+                  where: { id: { in: itemIds }, orderId },
+                  select: { id: true, checkId: true },
+              });
+              if (items.length !== itemIds.length) {
+                  throw new Error('INVALID_CHECK_SPLIT: one or more items do not belong to this order');
+              }
+              const paidCheckIds = items.map((item: any) => item.checkId).filter(Boolean);
+              if (paidCheckIds.length) {
+                  const paidCheck = await tx.posCheck.findFirst({
+                      where: { id: { in: paidCheckIds }, status: 'PAID' },
+                      select: { id: true },
+                  });
+                  if (paidCheck) throw new Error('INVALID_CHECK_SPLIT: paid-check items cannot be moved');
+              }
+
+              await tx.posCheck.upsert({
+                  where: { id: checkId },
+                  create: {
+                      id: checkId,
+                      orderId,
+                      checkNumber: checkPayload.checkNumber || checkPayload.CheckNumber || `SYNC-${checkId.slice(0, 8).toUpperCase()}`,
+                      total: Number(checkPayload.total ?? checkPayload.Total ?? 0),
+                      status: 'OPEN',
+                      operationId: checkPayload.operationId || checkPayload.OperationId || event.idempotencyKey,
+                      businessDate: new Date(checkPayload.businessDate || checkPayload.BusinessDate || event.occurredAt),
+                  },
+                  update: {
+                      total: Number(checkPayload.total ?? checkPayload.Total ?? 0),
+                      updatedAt: new Date(event.occurredAt),
+                  },
+              });
+              await tx.posOrderItem.updateMany({
+                  where: { id: { in: itemIds }, orderId },
+                  data: { checkId },
+              });
+          }
+          else if (event.eventType === 'CHECK_PAID') {
+              const checkId = event.aggregateId;
+              const check = await tx.posCheck.findUnique({ where: { id: checkId }, select: { id: true } });
+              if (!check) throw new Error(`RETRYABLE_CHECK_NOT_FOUND: POS check ${checkId} has not reached the cloud yet`);
+              await tx.posCheck.update({ where: { id: checkId }, data: { status: 'PAID', updatedAt: new Date(event.occurredAt) } });
+          }
+          else if (event.eventType === 'ORDER_CHECKS_MERGED') {
+              const orderId = payload.orderId || payload.OrderId || event.aggregateId;
+              const order = await tx.posOrder.findUnique({ where: { id: orderId }, select: { id: true } });
+              if (!order) throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${orderId} has not reached the cloud yet`);
+              const checkIds = payload.checkIds || payload.CheckIds || [];
+              const checks = await tx.posCheck.findMany({ where: { orderId }, select: { id: true, status: true } });
+              if (checks.some((check: any) => check.status === 'PAID')) throw new Error('INVALID_CHECK_MERGE: paid checks cannot be recombined');
+              const payments = await tx.posPayment.findMany({ where: { orderId, amount: { gt: 0 }, status: { notIn: ['REFUNDED', 'CANCELLED', 'VOIDED'] } }, select: { status: true } });
+              if (payments.some((payment: any) => ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT', 'PENDING_GATEWAY', 'CONFIRMED', 'PAID', 'COMPLETED', 'SETTLED'].includes(payment.status))) {
+                  throw new Error('INVALID_CHECK_MERGE: paid or pending payments cannot be recombined');
+              }
+              await tx.posOrderItem.updateMany({ where: { orderId }, data: { checkId: null } });
+              await tx.posCheck.updateMany({ where: { orderId, status: 'OPEN', ...(checkIds.length ? { id: { in: checkIds } } : {}) }, data: { status: 'MERGED', updatedAt: new Date(event.occurredAt) } });
           }
           else if (event.eventType === 'DISCOUNT_APPLIED') {
               throw new Error('POS_DISCOUNTS_DISABLED: POS discounts are only available from Front Desk');

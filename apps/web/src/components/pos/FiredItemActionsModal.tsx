@@ -67,7 +67,7 @@ export default function FiredItemActionsModal({
       }
       
       if (result.success) {
-        toast.success('Item voided successfully');
+        toast.success('Item voided. Any fired station item is queued for a void notice.');
         onSuccess(result.order);
         onClose();
       } else {

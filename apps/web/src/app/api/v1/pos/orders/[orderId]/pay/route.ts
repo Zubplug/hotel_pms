@@ -9,6 +9,9 @@ import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { GLMappingService } from '@/lib/services/gl-mapping-service';
 import { GeneralLedgerService } from '@/lib/services/general-ledger-service';
 import { BreakfastEntitlementService } from '@/lib/services/breakfast-entitlement-service';
+import { applyAvailableFolioCredit } from '@/lib/finance/apply-folio-credit';
+import { applyAvailableGuestLedgerCredit } from '@/lib/finance/apply-guest-ledger-credit';
+import { reconcileFolioBalanceFromCounters } from '@/lib/finance/reconcile-folio-balance';
 
 const PaymentSchema = z.object({
   method: z.string(),
@@ -55,7 +58,7 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid payment data' }, { status: 400 });
     }
 
-    const { method, amount, currency, checkId, reference, inventoryOverrideApprovalId, complimentary } = parsed.data;
+    const { method, amount, currency, checkId, reference, inventoryOverrideApprovalId, complimentary, folioId } = parsed.data;
     const requiresStaffPayLaterApproval = method.toUpperCase() === 'COMPLIMENTARY'
       && !parsed.data.breakfastRedemption
       && complimentary?.beneficiaryType === 'STAFF'
@@ -80,11 +83,42 @@ export async function POST(
 
     const order = await prisma.posOrder.findUnique({
       where: { id: orderId },
-      include: { property: true, items: { include: { product: { include: { category: true } } } } }
+      include: {
+        property: true,
+        outlet: { select: { type: true } },
+        items: { include: { product: { include: { category: true } } } },
+        checks: true,
+        payments: true,
+      }
     });
 
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+    if (amount <= 0) {
+      return NextResponse.json({ error: 'Payment amount must be greater than zero.' }, { status: 400 });
+    }
+    const activePayments = order.payments.filter((payment: any) =>
+      Number(payment.amount) > 0 && !['REFUNDED', 'CANCELLED', 'VOIDED'].includes(String(payment.status).toUpperCase())
+    );
+    const confirmedPaid = activePayments
+      .filter((payment: any) => ['CONFIRMED', 'PAID', 'COMPLETED', 'SETTLED'].includes(String(payment.status).toUpperCase()))
+      .reduce((sum: number, payment: any) => sum + Number(payment.amount), 0);
+    if (confirmedPaid + amount > Number(order.total) + 0.01) {
+      return NextResponse.json({ error: 'Payment cannot exceed the outstanding order balance.' }, { status: 400 });
+    }
+    if (activePayments.some((payment: any) => ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(String(payment.status).toUpperCase()))) {
+      return NextResponse.json({ error: 'A payment is awaiting confirmation. Resolve it before taking another payment.' }, { status: 409 });
+    }
+    const paymentCheck = checkId ? order.checks.find((check: any) => check.id === checkId) : null;
+    if (checkId && (!paymentCheck || paymentCheck.status !== 'OPEN')) {
+      return NextResponse.json({ error: 'Select an open split check before taking this payment.' }, { status: 409 });
+    }
+    if (paymentCheck && amount > Number(paymentCheck.total) + 0.01) {
+      return NextResponse.json({ error: 'Payment exceeds the outstanding balance of this split check.' }, { status: 400 });
+    }
+    if (confirmedPaid + amount < Number(order.total) - 0.01 && !paymentCheck) {
+      return NextResponse.json({ error: 'Partial payment is available only through an open split check.' }, { status: 400 });
     }
     if (method.toUpperCase() === 'COMPLIMENTARY' && amount > Number(order.total) + 0.01) {
       return NextResponse.json({ error: 'Complimentary payment cannot exceed the POS order total.' }, { status: 400 });
@@ -132,6 +166,7 @@ export async function POST(
       const payment = await tx.posPayment.create({
         data: {
           orderId,
+          checkId: checkId || undefined,
           method: method as any,
           amount,
           currency,
@@ -150,6 +185,87 @@ export async function POST(
             : {}),
         }
       });
+
+      // A room charge is a folio posting as well as a POS payment. Keep both
+      // ledgers in this transaction so a retry cannot leave the guest balance
+      // different from the payment shown on the order.
+      if (method.toUpperCase() === 'ROOM_CHARGE') {
+        if (!folioId) throw new Error('An open guest folio is required for a room charge.');
+
+        const folio = await tx.folio.findUnique({
+          where: { id: folioId },
+          include: { reservation: true, credits: true },
+        });
+        if (!folio || folio.propertyId !== order.propertyId) throw new Error('The selected folio is not available for this property.');
+        if (folio.status !== 'OPEN') throw new Error('The selected folio is closed.');
+        if (folio.reservation && folio.reservation.status !== 'CHECKED_IN') throw new Error('Guest is not currently in-house.');
+
+        const operationId = `folio_chg_${payment.id}`;
+        const isFoodOutlet = ['RESTAURANT', 'FNB', 'BAR'].includes(String(order.outlet?.type || '').toUpperCase());
+        await tx.folioItem.create({
+          data: {
+            folioId: folio.id,
+            reservationId: folio.reservationId || parsed.data.reservationId || order.reservationId,
+            guestId: folio.guestId,
+            businessDate: order.businessDate,
+            type: 'CHARGE',
+            source: 'POS',
+            revenueCategory: isFoodOutlet ? 'FNB' : 'OTHER',
+            revenueClass: isFoodOutlet ? 'FOOD' : undefined,
+            description: `POS Room Charge - Order #${order.orderNumber}`,
+            quantity: 1,
+            unitAmount: amount,
+            amount,
+            currency: folio.currency || currency,
+            baseAmount: amount,
+            posTransactionId: payment.id,
+            // Operator tokens normally carry the staff UUID. The payment UUID
+            // is a valid auditable fallback for legacy terminal credentials.
+            postedBy: staffId || payment.id,
+            operationId,
+            originalBusinessDate: order.businessDate,
+          },
+        });
+        await tx.folio.update({
+          where: { id: folio.id },
+          data: { totalCharges: { increment: amount }, balance: { increment: amount } },
+        });
+
+        const property = await tx.property.findUnique({
+          where: { id: order.propertyId },
+          select: { organizationId: true, businessDate: true },
+        });
+        const creditBusinessDate = property?.businessDate || order.businessDate;
+        const sameFolioApplied = await applyAvailableFolioCredit(tx, {
+          folioId: folio.id,
+          propertyId: order.propertyId,
+          guestId: folio.guestId,
+          reservationId: folio.reservationId || order.reservationId,
+          amount,
+          currency: folio.currency || currency,
+          source: 'POS',
+          description: `Applied folio credit to POS charge - Order #${order.orderNumber}`,
+          appliedBy: staffId || payment.id,
+          operationKey: `POS_CREDIT:${payment.id}`,
+          businessDate: creditBusinessDate,
+        });
+        if (property?.organizationId && folio.guestId && (folio.reservationId || order.reservationId)) {
+          await applyAvailableGuestLedgerCredit(tx, {
+            folioId: folio.id,
+            propertyId: order.propertyId,
+            organizationId: property.organizationId,
+            guestId: folio.guestId,
+            reservationId: folio.reservationId || order.reservationId!,
+            amount: Math.max(0, amount - sameFolioApplied),
+            currency: folio.currency || currency,
+            appliedBy: staffId || payment.id,
+            operationKey: `POS_CREDIT:${payment.id}`,
+            businessDate: creditBusinessDate,
+            description: `Applied previous-stay guest credit to POS charge - Order #${order.orderNumber}`,
+          });
+        }
+        await reconcileFolioBalanceFromCounters(tx, folio.id);
+      }
 
       if (method.toUpperCase() === 'COMPLIMENTARY' && complimentary && !parsed.data.breakfastRedemption) {
         const acknowledgement = await tx.staff.findFirst({ where: { id: complimentary.acknowledgedByStaffId, propertyAccess: { has: order.propertyId }, isActive: true }, select: { id: true, position: true } });

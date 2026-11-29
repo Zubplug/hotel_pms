@@ -142,7 +142,7 @@ export async function PATCH(req: NextRequest) {
         });
         const order = await tx.posOrder.findUnique({
           where: { id: record.posOrderId! },
-          select: { notes: true },
+          select: { notes: true, tableId: true },
         });
         const rejectionNote = `Complimentary request rejected${rejectionReason ? `: ${rejectionReason}` : ''}`;
         await tx.posOrder.update({
@@ -154,6 +154,15 @@ export async function PATCH(req: NextRequest) {
             notes: order?.notes ? `${order.notes}\n${rejectionNote}` : rejectionNote,
           },
         });
+        // A rejected pay-later concession cannot keep the table reserved.
+        // Guard the update so a later order cannot be displaced if the table
+        // was reassigned while the approval was pending.
+        if (order?.tableId) {
+          await tx.posTable.updateMany({
+            where: { id: order.tableId, currentOrderId: record.posOrderId! },
+            data: { currentOrderId: null },
+          });
+        }
       });
     }
 

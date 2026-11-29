@@ -2245,6 +2245,21 @@ public class OfflinePMSInterop
         }
     }
 
+    public async Task<string> UndoSplitCheckAsync(string orderId)
+    {
+        try
+        {
+            var posCtx = await _sessionManager.GetActiveContextAsync();
+            await _repo.RebindOrderToOpenSessionAsync(orderId, posCtx.SessionId);
+            var res = await _repo.UndoSplitCheckAsync(orderId, posCtx.StaffId, posCtx.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data = res }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
     public async Task<string> GetWaiterTicketsAsync(string outletId, string operatorToken, string sessionId)
     {
         try
@@ -2327,7 +2342,7 @@ public class OfflinePMSInterop
         }
     }
 
-    public async Task<string> GetActiveOrdersAsync(string filter, string? callerSessionId = null)
+    public async Task<string> GetActiveOrdersAsync(string filter, string? callerSessionId = null, int page = 1, int pageSize = 50)
     {
         try
         {
@@ -2339,8 +2354,8 @@ public class OfflinePMSInterop
             var effectiveSessionId = !string.IsNullOrWhiteSpace(callerSessionId)
                 ? callerSessionId
                 : posCtx.SessionId;
-            var res = await _repo.GetActiveOrdersAsync(effectiveSessionId, filter, posCtx.StaffId);
-            return JsonSerializer.Serialize(new { success = true, data = res }, _jsonOptions);
+            var result = await _repo.GetActiveOrdersAsync(effectiveSessionId, filter, posCtx.StaffId, page, pageSize);
+            return JsonSerializer.Serialize(new { success = true, data = result.Orders, hasMore = result.HasMore, total = result.Total }, _jsonOptions);
         }
         catch (Exception ex)
         {

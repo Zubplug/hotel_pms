@@ -307,6 +307,27 @@ public class LocalPosVoid
     public DateTime CreatedAt { get; set; }
 }
 
+/// <summary>Local operational print queue; never participates in financial sync.</summary>
+public class LocalPosVoidPrintJob
+{
+    [Key] public string Id { get; set; } = string.Empty;
+    public string OrderId { get; set; } = string.Empty;
+    public string NoticeBatchId { get; set; } = string.Empty;
+    public string Station { get; set; } = "KITCHEN";
+    public string OrderNumber { get; set; } = string.Empty;
+    public string? TableNumber { get; set; }
+    public string? ServerName { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string? AuthorizerId { get; set; }
+    public string ItemsJson { get; set; } = "[]";
+    public DateTime BusinessDate { get; set; }
+    public string PrintStatus { get; set; } = "QUEUED";
+    public int AttemptCount { get; set; }
+    public DateTime? NextAttemptAt { get; set; }
+    public DateTime? PrintedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
 public class LocalPosDiscount
 {
     [Key] public string Id { get; set; } = string.Empty;

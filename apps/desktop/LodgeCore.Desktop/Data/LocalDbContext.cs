@@ -57,6 +57,7 @@ public class LocalDbContext : DbContext
     public DbSet<LocalCashAccount> CashAccounts { get; set; } = null!;
     public DbSet<LocalPosSettlement> PosSettlements { get; set; } = null!;
     public DbSet<LocalPosVoid> PosVoids { get; set; } = null!;
+    public DbSet<LocalPosVoidPrintJob> PosVoidPrintJobs { get; set; } = null!;
     public DbSet<LocalPosReceiptAudit> PosReceiptAudits { get; set; } = null!;
     public DbSet<LocalPosDiscount> PosDiscounts { get; set; } = null!;
     public DbSet<LocalKeycardAudit> KeycardAudits { get; set; } = null!;
@@ -371,6 +372,34 @@ public class LocalDbContext : DbContext
             try { await Database.ExecuteSqlRawAsync(sql); }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
         }
+    }
+
+    public async Task ApplyPosVoidPrintSchemaAsync()
+    {
+        await Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS PosVoidPrintJobs (
+                Id TEXT NOT NULL PRIMARY KEY,
+                OrderId TEXT NOT NULL,
+                NoticeBatchId TEXT NOT NULL,
+                Station TEXT NOT NULL DEFAULT 'KITCHEN',
+                OrderNumber TEXT NOT NULL,
+                TableNumber TEXT NULL,
+                ServerName TEXT NULL,
+                Reason TEXT NOT NULL,
+                AuthorizerId TEXT NULL,
+                ItemsJson TEXT NOT NULL DEFAULT '[]',
+                BusinessDate TEXT NOT NULL,
+                PrintStatus TEXT NOT NULL DEFAULT 'QUEUED',
+                AttemptCount INTEGER NOT NULL DEFAULT 0,
+                NextAttemptAt TEXT NULL,
+                PrintedAt TEXT NULL,
+                CreatedAt TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_PosVoidPrintJobs_NoticeBatch_Station
+                ON PosVoidPrintJobs(NoticeBatchId, Station);
+            CREATE INDEX IF NOT EXISTS IX_PosVoidPrintJobs_Status_NextAttempt
+                ON PosVoidPrintJobs(PrintStatus, NextAttemptAt);
+        ");
     }
 
     public async Task ApplyDiscountSchemaAsync()

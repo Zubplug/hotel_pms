@@ -158,6 +158,7 @@ export interface LodgeCoreDataProvider {
     getTables(floorPlanId: string, operatorToken?: string | null): Promise<{ data: any[], error: string | null }>;
     getProductModifiers(productId: string): Promise<{ data: any[], error: string | null }>;
     splitCheck(orderId: string, itemIds: string[], userId: string): Promise<{ data: any, error: string | null }>;
+    undoSplitCheck(orderId: string, userId: string): Promise<{ data: any, error: string | null }>;
     getWaiterTickets(outletId: string, operatorToken: string, sessionId: string): Promise<{ data: any, error: string | null }>;
     fireKot(orderId: string, itemIds: string[], operatorToken: string): Promise<{ data: any, error: string | null }>;
     createOrder(data: any, operatorToken: string): Promise<{ data: any, error: string | null }>;
@@ -182,7 +183,7 @@ export interface LodgeCoreDataProvider {
     recordBankDeposit: (propertyId: string, amount: number, reference: string, managerId: string, managerPin: string, reason: string) => Promise<{ data: any, error: string | null }>;
     // Service-first waiter flow
     fireItems(orderId: string, items: any[], operatorToken: string): Promise<{ data: any, error: string | null }>;
-    getActiveOrders(sessionId: string, operatorToken: string, filter?: string): Promise<{ data: any[], error: string | null }>;
+    getActiveOrders(sessionId: string, operatorToken: string, filter?: string, page?: number, pageSize?: number): Promise<{ data: any[], error: string | null, hasMore?: boolean, total?: number }>;
     getPendingOrdersForSession(sessionId: string): Promise<{ data: any[], error: string | null }>;
     voidWholeOrder(orderId: string, reason: string, isBarOrder: boolean, supervisorPin?: string): Promise<{ data: any, error: string | null }>;
     getProductionBatches(outletId: string, station: string): Promise<{ data: any[], error: string | null }>;

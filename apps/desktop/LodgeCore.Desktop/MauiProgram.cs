@@ -79,6 +79,7 @@ public static class MauiProgram
         builder.Services.AddHostedService<LodgeCore.Desktop.Services.SyncEngine>();
         builder.Services.AddSingleton<LodgeCore.Desktop.Services.EscPosService>();
         builder.Services.AddHostedService<LodgeCore.Desktop.Services.KotPrintService>();
+        builder.Services.AddHostedService<LodgeCore.Desktop.Services.VoidPrintService>();
         builder.Services.AddHostedService<LodgeCore.Desktop.Services.CommerceOrderSyncService>();
         builder.Services.AddSingleton<LodgeCore.Desktop.Services.DesktopServiceManager>();
         builder.Services.AddTransient<OfflinePMSInterop>();
@@ -123,6 +124,7 @@ public static class MauiProgram
             db.ApplyFinancialControlSchemaAsync().GetAwaiter().GetResult();
             db.ApplyManagerOverrideSchemaAsync().GetAwaiter().GetResult();
             db.ApplyPosRoutingSchemaAsync().GetAwaiter().GetResult();   // was defined but never called
+            db.ApplyPosVoidPrintSchemaAsync().GetAwaiter().GetResult();
             db.ApplyDiscountSchemaAsync().GetAwaiter().GetResult();
             db.ApplyCorporateFolioSchemaAsync().GetAwaiter().GetResult();
             db.ApplyFolioBalanceSchemaAsync().GetAwaiter().GetResult();

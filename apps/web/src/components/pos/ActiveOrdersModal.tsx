@@ -26,9 +26,13 @@ interface ActiveOrdersModalProps {
 }
 
 export function ActiveOrdersModal({ isOpen, onClose, operatorToken, sessionId, staffName, operatorRole, onOrderSelect, onViewHistory, refreshKey = 0, allowAllOpen = false }: ActiveOrdersModalProps) {
+  const PAGE_SIZE = 50;
   const { provider } = useLodgeCoreProvider();
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [filter, setFilter] = useState<'my_orders' | 'all_open'>('my_orders');
   const [isResuming, setIsResuming] = useState<string | null>(null);
 
@@ -36,28 +40,39 @@ export function ActiveOrdersModal({ isOpen, onClose, operatorToken, sessionId, s
     if (!allowAllOpen && filter !== 'my_orders') setFilter('my_orders');
   }, [allowAllOpen, filter]);
 
-  const fetchOrders = async () => {
-    setIsLoading(true);
+  const fetchOrders = async (requestedPage = 1, append = false) => {
+    if (append) setIsLoadingMore(true);
+    else setIsLoading(true);
     try {
-      const res = await provider.pos.getActiveOrders(sessionId, operatorToken, filter);
+      const res = await provider.pos.getActiveOrders(sessionId, operatorToken, filter, requestedPage, PAGE_SIZE);
       if (res.error) throw new Error(res.error);
       // Keep the modal safe even while an older desktop/server response is
       // still settling after payment. Completed orders belong in history,
       // never in the resumable active-order list.
-      setOrders((res.data || []).filter((order: any) =>
+      const nextOrders = (res.data || []).filter((order: any) =>
         !['COMPLETED', 'PAID', 'CLOSED', 'VOIDED', 'CANCELLED'].includes(String(order.status || '').toUpperCase())
         && !['PAID', 'REFUNDED'].includes(String(order.paymentStatus || '').toUpperCase())
-      ));
+      );
+      setOrders((previous) => append ? [...previous, ...nextOrders] : nextOrders);
+      setPage(requestedPage);
+      setHasMore(Boolean(res.hasMore));
     } catch (error: any) {
       toast.error(error.message || 'Failed to load active orders');
     } finally {
-      setIsLoading(false);
+      if (append) setIsLoadingMore(false);
+      else setIsLoading(false);
+    }
+  };
+
+  const loadMore = () => {
+    if (!isLoading && !isLoadingMore && hasMore) {
+      void fetchOrders(page + 1, true);
     }
   };
 
   useEffect(() => {
     if (isOpen && operatorToken) {
-      fetchOrders();
+      void fetchOrders();
     }
   }, [isOpen, operatorToken, filter, refreshKey]);
 
@@ -124,7 +139,7 @@ export function ActiveOrdersModal({ isOpen, onClose, operatorToken, sessionId, s
                   </button>}
               </div>
               <button
-                onClick={fetchOrders}
+                onClick={() => void fetchOrders()}
                 disabled={isLoading}
                 title="Refresh"
                 className="p-2 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all border border-slate-200"
@@ -219,6 +234,13 @@ export function ActiveOrdersModal({ isOpen, onClose, operatorToken, sessionId, s
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+          {!isLoading && orders.length > 0 && hasMore && (
+            <div className="flex justify-center pt-6">
+              <Button variant="outline" onClick={loadMore} disabled={isLoadingMore} className="font-bold">
+                {isLoadingMore ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Loading more...</> : 'Load more orders'}
+              </Button>
             </div>
           )}
         </div>

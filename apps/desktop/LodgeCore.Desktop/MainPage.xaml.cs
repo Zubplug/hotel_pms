@@ -706,6 +706,10 @@ public partial class MainPage : ContentPage
                         parameters?["orderId"]?.ToString() ?? "",
                         itemIdsList);
                     break;
+                case "pos.undoSplitCheck":
+                    responseData = await pmsInterop.UndoSplitCheckAsync(
+                        parameters?["orderId"]?.ToString() ?? "");
+                    break;
                 case "pos.updateOrderStatus":
                     responseData = await pmsInterop.UpdateOrderStatusAsync(
                         parameters?["orderId"]?.ToString() ?? "",
@@ -756,7 +760,9 @@ public partial class MainPage : ContentPage
                 case "pos.getActiveOrders":
                     responseData = await pmsInterop.GetActiveOrdersAsync(
                         parameters?["filter"]?.ToString() ?? "",
-                        parameters?["sessionId"]?.ToString());
+                        parameters?["sessionId"]?.ToString(),
+                        int.TryParse(parameters?["page"]?.ToString(), out var activeOrdersPage) ? activeOrdersPage : 1,
+                        int.TryParse(parameters?["pageSize"]?.ToString(), out var activeOrdersPageSize) ? activeOrdersPageSize : 50);
                     break;
                 case "pos.pendingRoomServiceSummary":
                     responseData = await pmsInterop.GetPendingRoomServiceOrderSummaryAsync(

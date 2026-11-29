@@ -144,6 +144,11 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
         );
         const paidAmount = confirmedPayments.reduce((sum: number, payment: any) => sum + Number(payment.amount ?? payment.Amount ?? 0), 0);
         const isPaid = paymentStatus === 'PAID' || ['PAID', 'CLOSED', 'COMPLETED'].includes(status) || (total > 0 && paidAmount >= total);
+        const isPartiallyPaid = paidAmount > 0 && !isPaid;
+        const hasPendingPayment = payments.some((payment: any) =>
+          Number(payment.amount ?? payment.Amount ?? 0) > 0
+          && ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
+        ) || ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(paymentStatus);
         const rawOrderNumber = order.orderNumber ?? order.OrderNumber ?? order.number ?? order.Number;
 
         return {
@@ -156,6 +161,11 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
           displayName: order.displayName ?? order.DisplayName ?? '',
           status: isPaid && !['VOIDED', 'CANCELLED'].includes(status) ? (status || 'PAID') : status,
           paymentStatus: isPaid ? 'PAID' : paymentStatus || 'UNPAID',
+          paidAmount,
+          isPartiallyPaid,
+          canResume: ['SUBMITTED', 'IN_SERVICE'].includes(status)
+            && !isPaid
+            && !hasPendingPayment,
           payments,
           total,
           itemCount: Number(order.itemCount ?? order.ItemCount ?? order.items?.reduce((sum: number, item: any) => sum + Number(item.quantity ?? item.Quantity ?? 0), 0) ?? 0),
@@ -174,7 +184,10 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
   }, [isOpen, operatorToken, sessionId, dateRange, statusFilter, refreshKey]);
 
   const resumeOrder = async (order: any) => {
-    if (!onOrderSelect || !['SUBMITTED', 'IN_SERVICE'].includes(String(order.status).toUpperCase())) return;
+    if (!onOrderSelect || !order.canResume) {
+      toast.info('This order cannot be resumed. Open its receipt or use payment correction.');
+      return;
+    }
     try {
       const res = await provider.pos.getOrder(order.id);
       if (res.error) throw new Error(res.error);
@@ -397,6 +410,11 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
                                 {payMethod ? payMethod.replace('_', ' ') : 'Paid'}
                               </span>
                             </div>
+                          ) : order.isPartiallyPaid ? (
+                            <div className="flex flex-col">
+                              <span className="text-xs font-bold uppercase tracking-wide text-amber-700">Partially paid</span>
+                              <span className="text-[11px] text-slate-500 tabular-nums">{formatCurrency(order.paidAmount)} received</span>
+                            </div>
                           ) : (
                             <span className="text-xs text-slate-400 font-medium italic">Unpaid</span>
                           )}
@@ -416,7 +434,7 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (['SUBMITTED', 'IN_SERVICE'].includes(String(order.status).toUpperCase()) && onOrderSelect) {
+                                if (order.canResume && onOrderSelect) {
                                   void resumeOrder(order);
                                 } else {
                                   void loadReceipt(order);
@@ -428,7 +446,7 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
                               {isLoadingThis
                                 ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                 : <Receipt className="w-3.5 h-3.5" />}
-                              {['SUBMITTED', 'IN_SERVICE'].includes(String(order.status).toUpperCase()) && onOrderSelect ? 'Open' : 'Receipt'}
+                              {order.canResume && onOrderSelect ? 'Open' : 'Receipt'}
                               <ChevronRight className="w-3 h-3" />
                             </button>
                             {!['SUBMITTED', 'IN_SERVICE'].includes(String(order.status).toUpperCase()) && (

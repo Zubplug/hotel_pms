@@ -561,6 +561,9 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     splitCheck: async (orderId: string, itemIds: string[], userId: string) => {
       return invokeDesktop('pos.splitCheck', { orderId, itemIds, userId });
     },
+    undoSplitCheck: async (orderId: string, userId: string) => {
+      return invokeDesktop('pos.undoSplitCheck', { orderId, userId });
+    },
     getWaiterTickets: async (outletId: string, operatorToken: string, sessionId: string) => {
       return invokeDesktop('pos.getWaiterTickets', { outletId, operatorToken, sessionId });
     },
@@ -632,8 +635,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     fireItems: async (orderId: string, items: any[], operatorToken: string) => {
       return invokeDesktop('pos.fireItems', { orderId, items, operatorToken });
     },
-    getActiveOrders: async (sessionId: string, operatorToken: string, filter?: string) => {
-      return invokeDesktop('pos.getActiveOrders', { sessionId, operatorToken, filter });
+    getActiveOrders: async (sessionId: string, operatorToken: string, filter?: string, page?: number, pageSize?: number) => {
+      return invokeDesktop('pos.getActiveOrders', { sessionId, operatorToken, filter, page, pageSize });
     },
     getPendingOrdersForSession: async (sessionId: string) => {
       return invokeDesktop('pos.getPendingOrdersForSession', { sessionId });

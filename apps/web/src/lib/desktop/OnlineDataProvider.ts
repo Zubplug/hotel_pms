@@ -463,6 +463,12 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         body: JSON.stringify({ itemIds, userId })
       });
     },
+    undoSplitCheck: async (orderId: string, userId: string) => {
+      return apiFetchResult(`/api/v1/pos/orders/${orderId}/split`, {
+        method: 'DELETE',
+        body: JSON.stringify({ userId })
+      });
+    },
     getWaiterTickets: async (outletId: string, operatorToken: string, sessionId: string) => {
       const res = await fetch(`/api/v1/pos/kds/waiter-tickets?outletId=${outletId}&sessionId=${sessionId}`, {
         headers: { 'Authorization': `Bearer ${operatorToken}` }
@@ -585,9 +591,14 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         body: JSON.stringify({ items }),
       });
     },
-    getActiveOrders: async (sessionId: string, operatorToken: string, filter?: string) => {
+    getActiveOrders: async (sessionId: string, operatorToken: string, filter?: string, page?: number, pageSize?: number) => {
       if (!sessionId) return { success: false, data: [], error: 'No active session' };
-      return apiFetchResult(`/api/v1/pos/sessions/${sessionId}/active-orders${filter ? `?filter=${filter}` : ''}`, {
+      const params = new URLSearchParams();
+      if (filter) params.set('filter', filter);
+      if (page) params.set('page', String(page));
+      if (pageSize) params.set('pageSize', String(pageSize));
+      const query = params.toString();
+      return apiFetchResult(`/api/v1/pos/sessions/${sessionId}/active-orders${query ? `?${query}` : ''}`, {
         headers: { 'Authorization': `Bearer ${operatorToken}` }
       });
     },

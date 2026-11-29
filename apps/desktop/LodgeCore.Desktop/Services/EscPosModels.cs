@@ -65,6 +65,20 @@ public record KotItem(
     List<string>? Modifiers
 );
 
+public record VoidNoticeData(
+    string OrderNumber,
+    string? TableNumber,
+    string? ServerName,
+    string Station,
+    List<VoidNoticeItem> Items,
+    string Reason,
+    string? AuthorizerName,
+    string NoticeReference,
+    DateTime VoidedAt
+);
+
+public record VoidNoticeItem(string Name, decimal Quantity);
+
 public record LaundryTicketData(
     string OrderNumber,
     string? GuestName,

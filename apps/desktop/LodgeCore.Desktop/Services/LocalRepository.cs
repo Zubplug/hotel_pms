@@ -5548,7 +5548,11 @@ public class LocalRepository
         var inventoryAction = root.TryGetProperty("inventoryAction", out var inv) ? inv.GetString() : "RESTOCK";
         var managerPin = root.TryGetProperty("managerPin", out var pin) ? pin.GetString() : "";
 
-        var order = await _dbContext.PosOrders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == orderId);
+        var order = await _dbContext.PosOrders
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .Include(o => o.Checks)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null) throw new Exception("Order not found");
 
         var originalItem = order.Items.FirstOrDefault(i => i.Id == originalOrderItemId);
@@ -5585,6 +5589,21 @@ public class LocalRepository
             }
         }
         if (originalItem == null) throw new Exception("Original item not found");
+
+        // Item voids remain operationally available for unpaid items, including
+        // items on an otherwise partially paid split order. Once the item's
+        // check has money against it, changing the item would rewrite a paid
+        // financial record; use refund/payment correction instead.
+        var activePayments = order.Payments
+            .Where(p => p.Amount > 0m && !new[] { "REFUNDED", "CANCELLED", "VOIDED" }
+                .Contains((p.Status ?? string.Empty).ToUpperInvariant()))
+            .ToList();
+        var itemPayments = string.IsNullOrWhiteSpace(originalItem.CheckId)
+            ? activePayments
+            : activePayments.Where(p => p.CheckId == originalItem.CheckId).ToList();
+        if (itemPayments.Any(p => new[] { "CONFIRMED", "PAID", "COMPLETED", "SETTLED", "PENDING", "PENDING_APPROVAL", "PENDING_NIGHT_AUDIT" }
+            .Contains((p.Status ?? string.Empty).ToUpperInvariant())))
+            throw new InvalidOperationException("This item belongs to a paid or pending-payment check. Use refund or payment correction instead.");
 
         var propertyId = order.PropertyId;
         var property = await _dbContext.Properties.FirstOrDefaultAsync(p => p.Id == propertyId);
@@ -5713,6 +5732,12 @@ public class LocalRepository
                 CreatedAt = DateTime.UtcNow
             };
             _dbContext.PosVoids.Add(posVoid);
+
+            if (action == "VOID")
+            {
+                await QueueVoidPrintJobsAsync(order, new[] { originalItem }, operationId,
+                    reason ?? "Item voided", approverId ?? userId);
+            }
 
             originalItem.VoidReason = reason;
             originalItem.Total = 0;
@@ -6080,6 +6105,8 @@ public class LocalRepository
     {
         var order = await _dbContext.PosOrders
             .Include(o => o.Items)
+            .Include(o => o.Checks)
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null) throw new Exception("Order not found");
         await AssertNightAuditAllowsAsync(order.PropertyId, order.BusinessDate);
@@ -6306,6 +6333,7 @@ public class LocalRepository
         var order = await _dbContext.PosOrders
             .Include(o => o.Items)
             .Include(o => o.Checks)
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
 
         if (order == null) throw new Exception("Order not found");
@@ -6377,6 +6405,8 @@ public class LocalRepository
     {
         var order = await _dbContext.PosOrders
             .Include(o => o.Items)
+            .Include(o => o.Checks)
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
         
         if (order != null) await AssertNightAuditAllowsAsync(order.PropertyId);
@@ -6387,6 +6417,25 @@ public class LocalRepository
         var itemsToSplit = order.Items.Where(i => orderItemIds.Contains(i.Id)).ToList();
         if (!itemsToSplit.Any()) throw new Exception("No valid items selected for split");
 
+        var activePayments = order.Payments
+            .Where(p => p.Amount > 0m && !new[] { "REFUNDED", "CANCELLED", "VOIDED" }
+                .Contains((p.Status ?? string.Empty).ToUpperInvariant()))
+            .ToList();
+        if (activePayments.Any(p => new[] { "PENDING", "PENDING_APPROVAL", "PENDING_NIGHT_AUDIT" }
+            .Contains((p.Status ?? string.Empty).ToUpperInvariant())))
+            throw new InvalidOperationException("The order has a payment awaiting confirmation. Resolve it before changing bills.");
+
+        foreach (var item in itemsToSplit)
+        {
+            var itemCheck = order.Checks.FirstOrDefault(c => c.Id == item.CheckId);
+            if (itemCheck != null && string.Equals(itemCheck.Status, "PAID", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Paid-check items cannot be moved to another bill.");
+
+            if (activePayments.Any(p => p.CheckId == item.CheckId && new[] { "CONFIRMED", "PAID", "COMPLETED", "SETTLED" }
+                .Contains((p.Status ?? string.Empty).ToUpperInvariant())))
+                throw new InvalidOperationException("An item with a recorded payment cannot be moved to another bill.");
+        }
+
         string operationId = $"op_split_{deviceId}_{DateTime.UtcNow.Ticks}";
 
         var newCheck = new LocalPosCheck
@@ -6396,6 +6445,8 @@ public class LocalRepository
             CheckNumber = $"{order.OrderNumber}-{order.Checks.Count + 1}",
             Status = "OPEN",
             Total = itemsToSplit.Sum(i => i.Total),
+            OperationId = operationId,
+            BusinessDate = order.BusinessDate,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -6407,10 +6458,63 @@ public class LocalRepository
             item.CheckId = newCheck.Id;
         }
 
-        AppendSyncEvent("POS_ORDER", order.Id, "ORDER_CHECK_SPLIT", order, deviceId, order.OutletId, order.SessionId, userId);
+        AppendSyncEvent("POS_ORDER", order.Id, "ORDER_CHECK_SPLIT", new
+        {
+            orderId = order.Id,
+            check = newCheck,
+            itemIds = itemsToSplit.Select(i => i.Id).ToList(),
+        }, deviceId, order.OutletId, order.SessionId, userId);
 
         await _dbContext.SaveChangesAsync();
         return newCheck;
+    }
+
+    public async Task<object> UndoSplitCheckAsync(string orderId, string userId, string deviceId)
+    {
+        var order = await _dbContext.PosOrders
+            .Include(o => o.Items)
+            .Include(o => o.Checks)
+            .Include(o => o.Payments)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+
+        if (order == null) throw new Exception("Order not found");
+        await AssertNightAuditAllowsAsync(order.PropertyId);
+        await AssertPosSessionOpenAsync(order.SessionId);
+
+        var activePayments = order.Payments
+            .Where(p => p.Amount > 0m && !new[] { "REFUNDED", "CANCELLED", "VOIDED" }
+                .Contains((p.Status ?? string.Empty).ToUpperInvariant()))
+            .ToList();
+        if (activePayments.Any(p => new[] { "PENDING", "PENDING_APPROVAL", "PENDING_NIGHT_AUDIT", "PENDING_GATEWAY" }
+            .Contains((p.Status ?? string.Empty).ToUpperInvariant())))
+            throw new InvalidOperationException("A payment is awaiting confirmation. Resolve it before recombining bills.");
+
+        var openChecks = order.Checks.Where(c => string.Equals(c.Status, "OPEN", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (order.Checks.Any(c => string.Equals(c.Status, "PAID", StringComparison.OrdinalIgnoreCase)) ||
+            activePayments.Any(p => new[] { "CONFIRMED", "PAID", "COMPLETED", "SETTLED" }
+                .Contains((p.Status ?? string.Empty).ToUpperInvariant())))
+            throw new InvalidOperationException("Paid bills cannot be recombined. Use payment correction or refund controls.");
+
+        if (openChecks.Count == 0)
+            return new { orderId, mergedChecks = 0, itemCount = order.Items.Count };
+
+        foreach (var item in order.Items) item.CheckId = null;
+        var mergedAt = DateTime.UtcNow;
+        foreach (var check in openChecks)
+        {
+            check.Status = "MERGED";
+            check.UpdatedAt = mergedAt;
+        }
+
+        AppendSyncEvent("POS_ORDER", order.Id, "ORDER_CHECKS_MERGED", new
+        {
+            orderId = order.Id,
+            checkIds = openChecks.Select(c => c.Id).ToList(),
+            mergedAt,
+        }, deviceId, order.OutletId, order.SessionId, userId);
+
+        await _dbContext.SaveChangesAsync();
+        return new { orderId, mergedChecks = openChecks.Count, itemCount = order.Items.Count };
     }
 
     private static bool IsDiscreteUnit(string unit)
@@ -6673,8 +6777,10 @@ public class LocalRepository
         return order;
     }
 
-    public async Task<List<object>> GetActiveOrdersAsync(string sessionId, string filter = "my_orders", string? staffId = null)
+    public async Task<(List<object> Orders, bool HasMore, int Total)> GetActiveOrdersAsync(string sessionId, string filter = "my_orders", string? staffId = null, int page = 1, int pageSize = 50)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 10, 100);
         var session = !string.IsNullOrWhiteSpace(sessionId)
             ? await _dbContext.PosSessions.FirstOrDefaultAsync(s => s.Id == sessionId)
             : null;
@@ -6734,7 +6840,12 @@ public class LocalRepository
             query = query.Where(o => o.OrderType == "ROOM_SERVICE");
         }
 
-        var orders = await query.OrderByDescending(o => o.CreatedAt).ToListAsync();
+        var total = await query.CountAsync();
+        var orders = await query
+            .OrderByDescending(o => o.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
         var staffIds = orders.Select(o => o.ServerStaffId)
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Distinct()
@@ -6809,7 +6920,7 @@ public class LocalRepository
             });
         }
         
-        return result;
+        return (result, page * pageSize < total, total);
     }
 
     /// <summary>
@@ -7199,6 +7310,8 @@ public class LocalRepository
     {
         var order = await _dbContext.PosOrders
             .Include(o => o.Items)
+            .Include(o => o.Checks)
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
 
         if (order != null) await AssertNightAuditAllowsAsync(order.PropertyId);
@@ -7206,9 +7319,50 @@ public class LocalRepository
         // Restore context state for the query so it matches the original shape
         order = await _dbContext.PosOrders
             .Include(o => o.Items)
+            .Include(o => o.Checks)
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null) throw new Exception("Order not found");
         await AssertPosSessionOpenAsync(order.SessionId);
+        if (amount <= 0m) throw new InvalidOperationException("Payment amount must be greater than zero.");
+        var activePayments = order.Payments
+            .Where(p => p.Amount > 0m && !new[] { "REFUNDED", "CANCELLED", "VOIDED" }
+                .Contains((p.Status ?? string.Empty).ToUpperInvariant()))
+            .ToList();
+        var confirmedOrderPaid = activePayments
+            .Where(p => new[] { "CONFIRMED", "PAID", "COMPLETED", "SETTLED" }
+                .Contains((p.Status ?? string.Empty).ToUpperInvariant()))
+            .Sum(p => p.Amount);
+        if (confirmedOrderPaid + amount > order.Total + 0.01m)
+            throw new InvalidOperationException("Payment cannot exceed the outstanding order balance.");
+        if (activePayments.Any(p => new[] { "PENDING", "PENDING_APPROVAL", "PENDING_NIGHT_AUDIT" }
+            .Contains((p.Status ?? string.Empty).ToUpperInvariant())))
+            throw new InvalidOperationException("A payment is awaiting confirmation. Complete or resolve it before taking another payment.");
+
+        LocalPosCheck? paymentCheck = null;
+        if (!string.IsNullOrWhiteSpace(checkId))
+        {
+            paymentCheck = order.Checks.FirstOrDefault(c => c.Id == checkId);
+            if (paymentCheck == null || !string.Equals(paymentCheck.Status, "OPEN", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Select an open split check before taking this payment.");
+
+            var checkPaid = activePayments
+                .Where(p => p.CheckId == checkId && new[] { "CONFIRMED", "PAID", "COMPLETED", "SETTLED" }
+                    .Contains((p.Status ?? string.Empty).ToUpperInvariant()))
+                .Sum(p => p.Amount);
+            if (checkPaid + amount > paymentCheck.Total + 0.01m)
+                throw new InvalidOperationException("Payment exceeds the outstanding balance of this split check.");
+        }
+
+        // A payment below the full order total is valid only against an open
+        // split check. This keeps partial settlement intentional and prevents
+        // an accidental underpayment from closing or corrupting the order.
+        var leavesOrderPartiallyPaid = confirmedOrderPaid + amount < order.Total - 0.01m;
+        if (leavesOrderPartiallyPaid)
+        {
+            if (string.IsNullOrWhiteSpace(checkId))
+                throw new InvalidOperationException("Partial payment is available only through an open split check.");
+        }
         var isBreakfastRedemption = reference != null && reference.StartsWith("BREAKFAST_ENTITLEMENT", StringComparison.OrdinalIgnoreCase);
         if (string.Equals(method, "COMPLIMENTARY", StringComparison.OrdinalIgnoreCase) && !isBreakfastRedemption && Math.Abs(amount - order.Total) > 0.01m)
             throw new InvalidOperationException("POS complimentary settlement must cover the full order total.");
@@ -8038,16 +8192,40 @@ public class LocalRepository
     {
         var order = await _dbContext.PosOrders
             .Include(o => o.Items)
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null) throw new Exception("Order not found");
         await AssertNightAuditAllowsAsync(order.PropertyId, order.BusinessDate);
         await AssertPosSessionOpenAsync(order.SessionId);
 
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5)
+            throw new InvalidOperationException("A descriptive void reason is required.");
+
         if (order.Status == "VOIDED" || order.Status == "CANCELLED")
             throw new Exception("Order is already voided or cancelled.");
 
-        // Void every non-already-voided item
-        foreach (var item in order.Items.Where(i => string.IsNullOrEmpty(i.VoidReason)))
+        if (order.Status == "COMPLETED" || order.Status == "CLOSED")
+            throw new InvalidOperationException("A completed order cannot be voided. Use the refund or payment-correction flow.");
+
+        var unsettledPayments = order.Payments
+            .Where(payment => payment.Amount > 0
+                && !new[] { "REFUNDED", "CANCELLED", "VOIDED" }.Contains(payment.Status.Trim().ToUpperInvariant()))
+            .ToList();
+        if (unsettledPayments.Count > 0)
+            throw new InvalidOperationException("This order has a recorded or pending payment. Process the refund or payment correction before voiding the order.");
+
+        // Keep the local inventory ledger correct immediately. The same
+        // operation ID makes this reversal safe if the terminal retries or
+        // the cloud later replays the corresponding void events.
+        await RestoreLocalSaleAsync(order, userId, deviceId, $"op_restore_void_{deviceId}_{order.Id}");
+
+        var noticeBatchId = $"VOID_NOTICE:{order.Id}:{Guid.NewGuid():N}";
+
+        // Capture only the lines changed by this operation. Existing voided
+        // lines must not be printed again when a partially voided order is
+        // later voided in full.
+        var newlyVoidedItems = order.Items.Where(i => string.IsNullOrEmpty(i.VoidReason)).ToList();
+        foreach (var item in newlyVoidedItems)
         {
             string operationId = $"op_void_{deviceId}_{Guid.NewGuid():N}";
             var posVoid = new LocalPosVoid
@@ -8070,17 +8248,12 @@ public class LocalRepository
             item.TaxAmount = 0;
             item.UnitPrice = 0;
 
-            _dbContext.SyncEvents.Add(new LocalSyncEvent
-            {
-                OperationId = operationId,
-                EntityType = "POS_VOID",
-                EntityId = posVoid.Id,
-                OperationType = "CREATE",
-                PayloadJson = JsonSerializer.Serialize(posVoid),
-                UserId = userId,
-                DeviceId = deviceId
-            });
+            AppendSyncEvent("POS_VOID", posVoid.Id, "CREATE", posVoid,
+                deviceId, order.OutletId, order.SessionId, userId);
         }
+
+        await QueueVoidPrintJobsAsync(order, newlyVoidedItems,
+            noticeBatchId, reason, authorizerId);
 
         // Zero the order totals
         order.Subtotal = 0;
@@ -8108,6 +8281,55 @@ public class LocalRepository
         await _dbContext.SaveChangesAsync();
         SyncEngine.Instance?.TriggerManualSync();
         return order;
+    }
+
+    private async Task QueueVoidPrintJobsAsync(
+        LocalPosOrder order,
+        IEnumerable<LocalPosOrderItem> voidedItems,
+        string noticeBatchId,
+        string reason,
+        string? authorizerId)
+    {
+        var items = voidedItems
+            // Only items attached to a KOT reached a production station. A
+            // direct/non-production item may have a sent timestamp but must
+            // not generate a misleading kitchen notice.
+            .Where(item => !string.IsNullOrWhiteSpace(item.KotId))
+            .ToList();
+        if (items.Count == 0) return;
+
+        var kotIds = items.Where(item => !string.IsNullOrWhiteSpace(item.KotId))
+            .Select(item => item.KotId!).Distinct().ToList();
+        var kots = await _dbContext.PosKots.Where(kot => kotIds.Contains(kot.Id))
+            .ToDictionaryAsync(kot => kot.Id);
+
+        foreach (var group in items.GroupBy(item =>
+            !string.IsNullOrWhiteSpace(item.KotId) && kots.TryGetValue(item.KotId!, out var kot)
+                && !string.IsNullOrWhiteSpace(kot.ProductionStation)
+                    ? kot.ProductionStation.Trim().ToUpperInvariant() : "KITCHEN"))
+        {
+            var station = group.Key == "BAR" ? "BAR" : "KITCHEN";
+            if (await _dbContext.PosVoidPrintJobs.AnyAsync(job =>
+                job.NoticeBatchId == noticeBatchId && job.Station == station)) continue;
+
+            _dbContext.PosVoidPrintJobs.Add(new LocalPosVoidPrintJob
+            {
+                Id = Guid.NewGuid().ToString(),
+                OrderId = order.Id,
+                NoticeBatchId = noticeBatchId,
+                Station = station,
+                OrderNumber = order.OrderNumber,
+                TableNumber = order.TableNumber,
+                ServerName = order.ServerStaffId,
+                Reason = reason,
+                AuthorizerId = authorizerId,
+                ItemsJson = JsonSerializer.Serialize(group.Select(item =>
+                    new VoidNoticeItem(item.ProductName, item.Quantity)).ToList()),
+                BusinessDate = order.BusinessDate,
+                PrintStatus = "QUEUED",
+                CreatedAt = DateTime.UtcNow
+            });
+        }
     }
 
     public async Task<LocalPosVoid> AuthorizeVoidAsync(string orderId, string orderItemId, string reason, string authorizerId, string userId, string deviceId)

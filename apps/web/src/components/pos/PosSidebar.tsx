@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
   LayoutGrid, MapPin, Receipt, TrendingUp, ChefHat, Wallet,
-  Monitor, Lock, UserCircle, RefreshCw, Wifi, WifiOff, Printer,
-  AlertTriangle, Bell, ChevronLeft, ChevronRight, ArrowRightLeft, Hotel, Waves, Coffee,
+  Lock, UserCircle, RefreshCw, Wifi, WifiOff, Printer,
+  AlertTriangle, Bell, ChevronLeft, ChevronRight, Hotel, Waves, Coffee,
 } from 'lucide-react';
 
 interface PosSidebarProps {
@@ -87,6 +87,7 @@ export function PosSidebar({
     danger?: boolean;
   }) => (
     <button
+      type="button"
       onClick={onClick}
       title={collapsed ? label : undefined}
       className={`

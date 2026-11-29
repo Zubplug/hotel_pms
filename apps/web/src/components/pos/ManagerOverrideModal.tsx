@@ -9,6 +9,7 @@ export type ManagerOverrideModalProps = {
   actionName: string; // e.g., 'Void Item', 'Cash Drawer Open'
   onAuthorized: (managerId: string, managerPin: string, reason: string) => void;
   onCancel: () => void;
+  reasonOptions?: string[];
 };
 
 type ManagerProfile = {
@@ -43,7 +44,7 @@ const normalizeRole = (value: unknown) => String(value || '')
   .toUpperCase()
   .replace(/[^A-Z0-9]+/g, '_');
 
-export function ManagerOverrideModal({ isOpen, actionName, onAuthorized, onCancel }: ManagerOverrideModalProps) {
+export function ManagerOverrideModal({ isOpen, actionName, onAuthorized, onCancel, reasonOptions }: ManagerOverrideModalProps) {
   const { provider } = useLodgeCoreProvider();
 
   const [step, setStep] = useState<Step>('select');
@@ -206,14 +207,26 @@ export function ManagerOverrideModal({ isOpen, actionName, onAuthorized, onCance
           {step === 'reason' && (
             <div className="space-y-4 flex flex-col justify-center py-4">
               <p className="text-sm font-semibold text-slate-600">Why is this override required?</p>
-              <textarea
-                autoFocus
-                className="w-full p-3 border border-slate-300 rounded-xl resize-none outline-none focus:ring-2 focus:ring-red-500"
-                rows={3}
-                placeholder="e.g. Guest complaint, wrong entry, system issue..."
-                value={reason}
-                onChange={e => setReason(e.target.value)}
-              />
+              {reasonOptions?.length ? (
+                <select
+                  autoFocus
+                  className="w-full p-3 border border-slate-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-red-500"
+                  value={reason}
+                  onChange={e => setReason(e.target.value)}
+                >
+                  <option value="">Select a reason</option>
+                  {reasonOptions.map(option => <option key={option} value={option}>{option}</option>)}
+                </select>
+              ) : (
+                <textarea
+                  autoFocus
+                  className="w-full p-3 border border-slate-300 rounded-xl resize-none outline-none focus:ring-2 focus:ring-red-500"
+                  rows={3}
+                  placeholder="e.g. Guest complaint, wrong entry, system issue..."
+                  value={reason}
+                  onChange={e => setReason(e.target.value)}
+                />
+              )}
               <button
                 onClick={handleReasonNext}
                 className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-md transition-all active:scale-95"
