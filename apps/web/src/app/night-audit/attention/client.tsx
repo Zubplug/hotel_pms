@@ -22,8 +22,34 @@ export function AttentionQueueClient() {
     setError(null);
     try {
       const response = await fetch(`/api/v1/night-audit/status?propertyId=${encodeURIComponent(propertyId)}`, { cache: 'no-store' });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error?.message || 'Unable to load the attention queue');
+      // Do not call response.json() blindly. If authentication, routing, or a
+      // platform proxy returns an HTML error page, JSON parsing produces the
+      // misleading "Unexpected token '<'" message and hides the real failure.
+      const raw = await response.text();
+      let payload: { data?: NightAuditData; error?: { message?: string } } | null = null;
+      try {
+        payload = raw ? JSON.parse(raw) : null;
+      } catch {
+        // The response is not JSON; the status and content type below provide
+        // a useful operational error instead.
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          payload?.error?.message ||
+          `Night Audit status request failed (${response.status}${response.statusText ? ` ${response.statusText}` : ''}).`
+        );
+      }
+
+      if (!payload?.data) {
+        const contentType = response.headers.get('content-type') || '';
+        throw new Error(
+          contentType.includes('text/html')
+            ? 'Night Audit status returned an HTML page instead of data. Refresh the page or sign in again.'
+            : 'Night Audit status returned an invalid response. Please refresh and try again.'
+        );
+      }
+
       setData(payload.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load the attention queue');

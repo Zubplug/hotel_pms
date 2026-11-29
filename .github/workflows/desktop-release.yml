@@ -305,6 +305,8 @@ jobs:
           - Added event and hall invoice-generation and invoice-review details to the Night Audit wizard and Attention Queue.
           - Added missing Night Audit blocker visibility for City Ledger approvals, payment corrections, amenity inventory, and event controls.
           - Added room numbers and Front Desk-only instructions to Night Audit arrival and departure reviews.
+          - Unified approval-center visibility across management, accounting, and cashier roles while preserving stage-based approval authority.
+          - Improved Rooms and Night Audit status loading so property/API failures are reported clearly instead of appearing as empty data.
 
           ## Installation
 

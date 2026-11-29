@@ -58,11 +58,6 @@ export async function GET(req: NextRequest) {
       where: {
         ...propertyFilter,
         status: 'SUBMITTED',
-        ...(user.isSuperAdmin ? {} : user.role === 'ACCOUNTANT'
-          ? { OR: [{ approvalStage: 'ACCOUNTANT' }, { approvalStage: null }] }
-          : user.role === 'GENERAL_MANAGER'
-            ? { approvalStage: 'GENERAL_MANAGER' }
-            : { propertyId: { in: [] } }),
       },
       include: {
         property: { select: { name: true } },
@@ -133,37 +128,27 @@ export async function GET(req: NextRequest) {
     originalPayment: correctionPaymentById.get(correction.originalPaymentId) || null,
   }));
 
-  const isAccountant = ['ACCOUNTANT', 'FINANCE_MANAGER'].includes(user.role) || user.isSuperAdmin;
-  const isCashier = ['GENERAL_CASHIER', 'CASHIER', 'FRONT_DESK_CASHIER'].includes(user.role);
-  const isManagement = ['GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ADMIN'].includes(user.role) || user.isSuperAdmin;
-  const corporateContracts = corporateApprovals.filter((approval) => {
-    const stage = (approval.details as { stage?: string } | null)?.stage;
-    return isManagement && stage === 'MANAGEMENT_REVIEW';
-  }).map((approval) => ({
+  // Return the full property-scoped workflow to every authorised approval
+  // centre.  The current stage is visibility metadata; approval authority is
+  // still enforced by the action routes and the UI only enables the assigned
+  // audience's controls.
+  const corporateContracts = corporateApprovals.map((approval) => ({
     ...approval,
     approval,
     contractId: (approval.details as { contractId?: string } | null)?.contractId || null,
     approvalStage: (approval.details as { stage?: string } | null)?.stage || 'GENERAL_CASHIER_REVIEW',
   }));
-  const accountDeletions = isManagement ? accountDeletionRequests.filter((approval) => approval.status === 'PENDING' || (approval.details as { deletionStatus?: string } | null)?.deletionStatus === 'AWAITING_DATA_REVIEW').map((approval) => ({
+  const accountDeletions = accountDeletionRequests.filter((approval) => approval.status === 'PENDING' || (approval.details as { deletionStatus?: string } | null)?.deletionStatus === 'AWAITING_DATA_REVIEW').map((approval) => ({
     ...approval,
     approval,
     approvalStage: (approval.details as { stage?: string } | null)?.stage || 'PROPERTY_MANAGER_REVIEW',
-  })) : [];
-  const emergencyCheckouts = emergencyCheckoutApprovals
-    .filter((approval) => {
-      const stage = (approval.details as { stage?: string } | null)?.stage;
-      return (isManagement && stage !== 'REOPEN_AUTHORIZATION') || (isAccountant && stage === 'REOPEN_AUTHORIZATION');
-    })
-    .map((approval) => ({ ...approval, approval, approvalStage: (approval.details as { stage?: string } | null)?.stage || 'MANAGEMENT_REVIEW' }));
-  const priceApprovals = priceApprovalsRaw.filter((approval) => {
-    const stage = (approval.details as { stage?: string } | null)?.stage;
-    return (isAccountant && stage === 'ACCOUNTANT_REVIEW') || (isCashier && stage === 'GENERAL_CASHIER_REVIEW');
-  });
-  const eventInvoices = eventInvoicesRaw.filter((invoice) =>
-    (isAccountant && ['SUBMITTED', 'IN_REVIEW'].includes(invoice.workflowStatus)) ||
-    (isCashier && invoice.workflowStatus === 'APPROVED')
-  );
+  }));
+  const emergencyCheckouts = emergencyCheckoutApprovals.map((approval) => ({ ...approval, approval, approvalStage: (approval.details as { stage?: string } | null)?.stage || 'MANAGEMENT_REVIEW' }));
+  const priceApprovals = priceApprovalsRaw.map((approval) => ({
+    ...approval,
+    approvalStage: (approval.details as { stage?: string } | null)?.stage || 'WORKFLOW',
+  }));
+  const eventInvoices = eventInvoicesRaw;
   const stockItemIds = [...new Set(purchaseOrders.flatMap((purchaseOrder) => purchaseOrder.items.map((item) => item.stockItemId).filter((id): id is string => Boolean(id))))];
   const stockItems = stockItemIds.length ? await prisma.stockItem.findMany({ where: { id: { in: stockItemIds } }, select: { id: true, name: true, baseUnit: true } }) : [];
   const stockItemById = new Map(stockItems.map((item) => [item.id, item]));
@@ -180,12 +165,14 @@ export async function GET(req: NextRequest) {
     const approval = refundApprovalByRequest.get(refund.id);
     const details = (approval?.details || {}) as { approverId?: string; approverRoleId?: string; stage?: string; stepOrder?: number };
     const stage = details.stage || (refund.currentApprovalStep <= 1 ? 'GENERAL_CASHIER_REVIEW' : refund.currentApprovalStep === 2 ? 'ACCOUNTANT_REVIEW' : 'MANAGEMENT_REVIEW');
-    const stageRole = stage === 'GENERAL_CASHIER_REVIEW' ? isCashier : stage === 'ACCOUNTANT_REVIEW' ? isAccountant : isManagement;
     // Older refund requests were created before the three-stage routing was
     // introduced and may contain a legacy manager assignment at step 1. Treat
     // those requests as unassigned cashier-stage work so they are not stranded.
     const assigned = stage === 'MANAGEMENT_REVIEW' || stage === 'MANAGER_REVIEW' || !details.stage || !details.approverId || details.approverId === user.id;
-    return stageRole && assigned;
+    // Keep every authorised department aware of the request.  The stage and
+    // assignment are returned to the UI for visibility; the decision route
+    // remains the authority that accepts or rejects the action.
+    return true;
   });
 
   return NextResponse.json({
@@ -215,9 +202,7 @@ export async function GET(req: NextRequest) {
         amount: approval.amount == null ? null : Number(approval.amount),
         approvalStage: 'ANY_APPROVED',
       })),
-      reinstatementApprovals: (isManagement || isAccountant || user.role === 'GENERAL_CASHIER' || user.isSuperAdmin)
-        ? reinstatementApprovals.map((approval) => ({ ...approval, approval: approval, approvalStage: 'ANY_APPROVED' }))
-        : [],
+      reinstatementApprovals: reinstatementApprovals.map((approval) => ({ ...approval, approval: approval, approvalStage: 'ANY_APPROVED' })),
       paymentCorrections,
       role: user.role,
     },

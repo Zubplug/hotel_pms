@@ -55,7 +55,15 @@ export default function RoomsPage() {
   const enabled = !propertyLoading && !!propertyId;
   const { data: response, isLoading, isError, refetch } = useQuery({
     queryKey: ['rooms', 'command-center', propertyId],
-    queryFn: async () => { const res = await fetch(`/api/v1/rooms?propertyId=${propertyId}&page=1&pageSize=100`); if (!res.ok) throw new Error('Failed to fetch rooms'); return res.json(); },
+    queryFn: async () => {
+      const res = await fetch(`/api/v1/rooms?propertyId=${encodeURIComponent(propertyId)}&page=1&pageSize=100`, { cache: 'no-store' });
+      const raw = await res.text();
+      let body: any = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { /* report a useful error below */ }
+      if (!res.ok) throw new Error(body?.error?.message || body?.error || `Room inventory request failed (${res.status})`);
+      if (!Array.isArray(body?.data)) throw new Error('Room inventory returned an invalid response');
+      return body;
+    },
     enabled,
   });
   const { data: editingRoom, isLoading: editingRoomLoading } = useQuery({
@@ -83,6 +91,7 @@ export default function RoomsPage() {
   const toggleRoom = async (room: Room) => { setBusyRoomId(room.id); try { const response = await fetch(`/api/v1/rooms/${room.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive: !room.isActive }) }); if (!response.ok) throw new Error('Unable to update room'); toast.success(room.isActive ? 'Room deactivated' : 'Room activated'); await refetch(); } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to update room'); } finally { setBusyRoomId(null); } };
 
   if (propertyLoading || (enabled && isLoading)) return <LoadingRooms />;
+  if (!propertyId) return <div className="flex min-h-[50vh] items-center justify-center rounded-3xl bg-[#07111f] p-6 text-center text-sm text-slate-400">No property is selected. Refresh the page and select a property before opening room inventory.</div>;
   return <div className="min-h-full space-y-6 rounded-3xl bg-[#07111f] p-4 text-slate-100 sm:p-6">
     <section className="relative overflow-hidden rounded-3xl border border-emerald-300/15 bg-gradient-to-br from-[#112b35] via-[#0b1d2c] to-[#091522] p-6 shadow-2xl shadow-black/20 sm:p-8"><div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full border-[40px] border-emerald-300/[0.06]" /><div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-end"><div><div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-emerald-300"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />Live room operations</div><h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Rooms & inventory</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Control availability, room readiness, housekeeping exceptions, and physical inventory for the assigned property.</p></div><div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => void refetch()} className="border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/10"><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button><Button type="button" size="sm" onClick={openCreateRoom} className="bg-emerald-300 text-slate-950 hover:bg-emerald-200"><Plus className="mr-2 h-4 w-4" />Add room</Button></div></div></section>
     {isError ? <Card className="border-rose-300/20 bg-rose-300/[0.06] text-slate-100"><CardContent className="flex flex-col items-center gap-3 py-16 text-center"><ShieldAlert className="h-8 w-8 text-rose-300" /><p className="font-semibold">Room inventory could not be loaded</p><Button variant="outline" onClick={() => void refetch()} className="border-white/10 bg-transparent text-slate-200">Try again</Button></CardContent></Card> : <>
