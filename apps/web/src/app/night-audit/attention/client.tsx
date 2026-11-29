@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Loader2, MoonStar, RefreshCcw, AlertTriangle } from 'lucide-react';
 import { useProperty } from '@/components/PropertyProvider';
@@ -15,9 +15,11 @@ export function AttentionQueueClient() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resolutionAction, setResolutionAction] = useState<ResolutionAction>(null);
+  const requestInFlight = useRef(false);
 
   const load = useCallback(async (quiet = false) => {
-    if (!propertyId) return;
+    if (!propertyId || requestInFlight.current) return;
+    requestInFlight.current = true;
     quiet ? setRefreshing(true) : setLoading(true);
     setError(null);
     try {
@@ -56,13 +58,17 @@ export function AttentionQueueClient() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+      requestInFlight.current = false;
     }
   }, [propertyId]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!propertyId) return;
-    const timer = window.setInterval(() => { void load(true); }, 5000);
+    // The status response contains the complete audit control package and can
+    // be large. Do not create overlapping requests while the previous one is
+    // still querying production data.
+    const timer = window.setInterval(() => { void load(true); }, 30000);
     return () => window.clearInterval(timer);
   }, [propertyId, load]);
 

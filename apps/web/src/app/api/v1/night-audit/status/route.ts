@@ -7,7 +7,7 @@ import { assertPropertyAccess } from '@/lib/property-access';
 import prisma from '@hotel-pms/db';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { getOperationalReview, getSystemIntegrity, getFinancialAudit, getCashReconciliation, getFnbControl } from '@/lib/night-audit-service';
-import { activeOccupancyWhere, reconcileRoomOccupancy } from '@/lib/room-occupancy';
+import { activeOccupancyWhere } from '@/lib/room-occupancy';
 
 export async function GET(req: NextRequest) {
   try {
@@ -45,7 +45,6 @@ export async function GET(req: NextRequest) {
       ? bDate.toISOString().slice(0, 10)
       : (typeof bDate === 'string' ? bDate.slice(0, 10) : String(bDate).slice(0, 10));
     const localToday = getPropertyBusinessDate(property.timezone);
-    await reconcileRoomOccupancy(propertyId, businessDate);
     const [currentAudit, activeAudit, lastCompletedAudit] = await Promise.all([
       prisma.nightAudit.findUnique({ 
         where: { propertyId_businessDate: { propertyId, businessDate } },
