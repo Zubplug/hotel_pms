@@ -11,12 +11,12 @@ import { FolioPaymentAccountingService } from '@/lib/services/folio-payment-acco
 
 const METHODS = ['CASH', 'POS', 'BANK_TRANSFER', 'CARD'] as const;
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ folioId: string }> }) {
   try {
     const session = await auth();
     if (!session?.user) return errorResponse('UNAUTHORIZED', 'Authentication required', 401);
 
-    const { id: folioId } = await params;
+    const { folioId } = await params;
     const body = await req.json();
     const amount = Number(body.amount);
     const method = String(body.method || '').toUpperCase();
