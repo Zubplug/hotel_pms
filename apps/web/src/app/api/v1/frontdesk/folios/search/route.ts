@@ -17,6 +17,14 @@ type FolioSearchResult = {
   } | null;
 };
 
+type ReservationRoomSearchResult = FolioSearchResult['reservation'] extends infer Reservation
+  ? Reservation extends { reservationRooms: infer Rooms }
+    ? Rooms extends Array<infer Room>
+      ? Room
+      : never
+    : never
+  : never;
+
 export async function GET(req: NextRequest) {
   try {
     const session = await auth();
@@ -40,6 +48,6 @@ export async function GET(req: NextRequest) {
       select: { id: true, balance: true, currency: true, reservation: { select: { id: true, confirmationNumber: true, status: true, primaryGuest: { select: { firstName: true, lastName: true, email: true, phone: true } }, reservationRooms: { where: { status: 'ACTIVE' }, select: { room: { select: { number: true } } } } } } },
       take: 20,
     }) as unknown as FolioSearchResult[];
-    return successResponse(folios.map((folio) => ({ folioId: folio.id, reservationId: folio.reservation?.id, confirmationNumber: folio.reservation?.confirmationNumber, status: folio.reservation?.status, guest: folio.reservation?.primaryGuest, roomNumbers: folio.reservation?.reservationRooms.map((room) => room.room?.number).filter(Boolean), balance: Number(folio.balance), currency: folio.currency })));
+    return successResponse(folios.map((folio) => ({ folioId: folio.id, reservationId: folio.reservation?.id, confirmationNumber: folio.reservation?.confirmationNumber, status: folio.reservation?.status, guest: folio.reservation?.primaryGuest, roomNumbers: folio.reservation?.reservationRooms.map((room: ReservationRoomSearchResult) => room.room?.number).filter(Boolean), balance: Number(folio.balance), currency: folio.currency })));
   } catch (error) { console.error('[Front Desk folio search]', error); return errorResponse('SEARCH_FAILED', 'Unable to search guest folios.', 500); }
 }
