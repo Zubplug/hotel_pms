@@ -173,7 +173,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!sourceFolioId || !targetFolioId || !Number.isFinite(amount) || amount <= 0) throw new Error('INVALID_TRANSFER');
         const now = new Date();
         const applied = await (async (transferTx: any) => {
-          const locked = await transferTx.$queryRaw<LockedFolioRow[]>`
+          const locked: LockedFolioRow[] = await transferTx.$queryRaw<LockedFolioRow[]>`
             SELECT id, "propertyId", "reservationId", "guestId", status, currency, balance, "totalCharges", "totalPayments", version
             FROM "Folio"
             WHERE id IN (${sourceFolioId}::uuid, ${targetFolioId}::uuid)

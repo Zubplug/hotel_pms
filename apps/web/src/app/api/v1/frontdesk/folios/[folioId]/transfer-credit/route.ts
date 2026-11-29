@@ -63,7 +63,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
       const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey } });
       if (existing) return existing;
 
-      const locked = await tx.$queryRaw<LockedFolioRow[]>`
+      const locked: LockedFolioRow[] = await tx.$queryRaw<LockedFolioRow[]>`
         SELECT id, "propertyId", "reservationId", "guestId", status, currency, balance
         FROM "Folio"
         WHERE id IN (${folioId}::uuid, ${targetFolioId}::uuid)
