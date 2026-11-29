@@ -1641,7 +1641,12 @@ public class OfflinePMSInterop
                         room.DiscountAmount = root.TryGetProperty("adjustmentValue", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDecimal() : 0;
                     } else if (adjType == "COMP_FULL" || adjType == "COMP_PARTIAL") {
                         room.DiscountType = "COMPLIMENTARY";
-                        room.DiscountAmount = root.TryGetProperty("adjustmentValue", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDecimal() : 0;
+                        // Full complimentary covers the entire stay. Do not
+                        // represent it as a single-night amount on the local
+                        // record, or multi-night check-in may expose bypass.
+                        room.DiscountAmount = adjType == "COMP_FULL"
+                            ? 0
+                            : root.TryGetProperty("adjustmentValue", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDecimal() : 0;
                     }
                     
                     room.DiscountReason = root.TryGetProperty("adjustmentReason", out var reason) ? reason.GetString() : null;

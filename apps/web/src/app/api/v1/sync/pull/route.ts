@@ -840,6 +840,38 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Full complimentary reservations are represented by a complimentary
+    // record rather than a numeric one-night discount. The desktop deposit
+    // guard needs that distinction so a multi-night FULL reservation does not
+    // incorrectly expose the manager bypass action.
+    const complimentaryRoomIds = [...new Set(
+      finalReservations.flatMap((reservation: any) =>
+        (reservation.reservationRooms || []).map((room: any) => room.roomId).filter(Boolean),
+      ),
+    )];
+    const complimentaryGuestIds = [...new Set(
+      finalReservations.map((reservation: any) => reservation.primaryGuestId).filter(Boolean),
+    )];
+    const complimentaryRecords = complimentaryRoomIds.length && complimentaryGuestIds.length
+      ? await prisma.complimentaryRecord.findMany({
+          where: {
+            propertyId,
+            sourceModule: 'FRONT_DESK',
+            roomId: { in: complimentaryRoomIds },
+            guestId: { in: complimentaryGuestIds },
+            status: { in: ['PENDING_NIGHT_AUDIT', 'UNRESOLVED', 'VERIFIED'] },
+          },
+          select: { roomId: true, guestId: true, complType: true, businessDate: true },
+        })
+      : [];
+    const complimentaryByRoomGuest = new Map<string, typeof complimentaryRecords>();
+    for (const record of complimentaryRecords) {
+      const key = `${record.roomId}:${record.guestId}`;
+      const existing = complimentaryByRoomGuest.get(key) || [];
+      existing.push(record);
+      complimentaryByRoomGuest.set(key, existing);
+    }
+
     // Shared corporate folios are independent of reservation.updatedAt. They
     // must be included on incremental pulls as well, otherwise a payment,
     // credit application, or night-audit correction on the ledger never
@@ -886,6 +918,13 @@ export async function GET(req: NextRequest) {
       const roomTypeId = r.reservationRooms?.[0]?.room?.roomTypeId || null;
       const reservationRoom = r.reservationRooms?.[0] || null;
       const pendingDiscount = reservationRoom?.id ? pendingDiscountByRoom.get(reservationRoom.id) : null;
+      const reservationStart = new Date(r.checkIn);
+      const reservationEnd = new Date(r.checkOut);
+      const complimentaryType = reservationRoom?.roomId && r.primaryGuestId
+        ? (complimentaryByRoomGuest.get(`${reservationRoom.roomId}:${r.primaryGuestId}`) || [])
+            .filter((record) => record.businessDate >= reservationStart && record.businessDate < reservationEnd)
+            .sort((a, b) => b.businessDate.getTime() - a.businessDate.getTime())[0]?.complType || null
+        : null;
 
       const { primaryGuest, reservationGuests, folios: rFolios, reservationRooms, ...rest } = r;
       // Reservation rooms are flattened for the desktop cache. Keep the
@@ -903,7 +942,8 @@ export async function GET(req: NextRequest) {
         reservationRoomId: reservationRoom?.id ?? null,
         reservationRoomStatus: reservationRoom?.status ?? null,
         discountType: reservationRoom?.discountType ?? null,
-        discountAmount: reservationRoom?.discountAmount ?? null,
+        discountAmount: complimentaryType === 'FULL' ? 0 : (reservationRoom?.discountAmount ?? null),
+        complimentaryType,
         discountPercent: reservationRoom?.discountPercent ?? null,
         discountReason: reservationRoom?.discountReason ?? null,
         discountApprovalId: reservationRoom?.discountApprovalId ?? null,

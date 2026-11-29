@@ -6151,7 +6151,11 @@ public class LocalRepository
             // Persist the pending state locally as well as in the outbox. A
             // desktop can remain offline until after audit preparation.
             resRoom.DiscountType = "COMPLIMENTARY";
-            resRoom.DiscountAmount = (decimal)compAmount;
+            // FULL covers the entire stay; PARTIAL retains its requested
+            // amount for the normal deposit guard.
+            resRoom.DiscountAmount = string.Equals(compType, "FULL", StringComparison.OrdinalIgnoreCase)
+                ? 0m
+                : (decimal)compAmount;
             resRoom.DiscountReason = reason;
             resRoom.DiscountApprovalId = "PENDING:" + approvalId;
         }

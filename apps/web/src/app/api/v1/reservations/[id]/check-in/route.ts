@@ -136,6 +136,25 @@ export async function POST(
       // We must check if the wallet's available credit covers the expected cost.
       
       let requireDeposit = true;
+      const reservationRoom = reservation.reservationRooms[0];
+      const fullComplimentaryRecord = reservationRoom?.discountType === 'COMPLIMENTARY'
+        ? await tx.complimentaryRecord.findFirst({
+            where: {
+              propertyId,
+              roomId: reservationRoom.roomId,
+              guestId: reservation.primaryGuestId,
+              sourceModule: 'FRONT_DESK',
+              complType: 'FULL',
+              status: { in: ['PENDING_NIGHT_AUDIT', 'UNRESOLVED', 'VERIFIED'] },
+            },
+            select: { id: true },
+          })
+        : null;
+      // A fully complimentary reservation still uses the standard check-in
+      // operation. Its financial authorization is tracked by the
+      // ComplimentaryRecord and reviewed by Night Audit; it must not be
+      // forced through the deposit-override/bypass workflow.
+      const isAuthorizedFullComplimentary = Boolean(fullComplimentaryRecord);
       if (reservation.corporateAccount && reservation.corporateAccount.depositPolicy === 'WAIVED') {
         requireDeposit = false;
       }
@@ -184,7 +203,7 @@ export async function POST(
           else if (fBalance < 0) totalCredit += Math.abs(fBalance);
         }
 
-        if (totalDebt > 0 || totalCredit < expectedCost) {
+        if (totalDebt > 0 || (!isAuthorizedFullComplimentary && totalCredit < expectedCost)) {
            if (overrideDeposit) {
              if (!acknowledgedByStaffId || !reason) {
                throw new Error('BAD_REQUEST: Missing required fields for deposit override');

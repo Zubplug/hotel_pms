@@ -172,6 +172,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const guest = reservation?.primaryGuest;
   const corporateAccount = reservation?.corporateAccount;
   const isCorporateDepositWaived = corporateAccount?.depositPolicy === 'WAIVED';
+  const isFullComplimentary = resRoom?.discountType === 'COMPLIMENTARY';
   
   let expectedCost = Number(reservation?.ratePlanSnapshot?.total ?? 0);
   if (reservation?.ratePlanSnapshot?.total == null && resRoom) {
@@ -194,7 +195,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const availableCredit = advanceDeposit + (totalPayments - totalCharges);
   const isDepositSufficient = availableCredit >= expectedCost;
   
-  const isReady = reservation?.status === 'CONFIRMED' && room && (isCorporateDepositWaived || isDepositSufficient || isDepositOverride);
+  const isReady = reservation?.status === 'CONFIRMED' && room && (isFullComplimentary || isCorporateDepositWaived || isDepositSufficient || isDepositOverride);
   
   const guestName = `${guest?.firstName || ''} ${guest?.lastName || ''}`.trim();
   const initials = guestName.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase() || 'G';
@@ -309,6 +310,12 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                       <div className="mt-4 rounded-xl border border-blue-500/20 bg-blue-500/10 p-3 text-xs flex flex-col gap-1">
                         <p className="font-bold text-blue-300">Corporate: {corporateAccount.name}</p>
                         <p className="text-blue-400/80">Deposit Policy: {isCorporateDepositWaived ? 'Waived' : 'Required'}</p>
+                      </div>
+                    )}
+                    {isFullComplimentary && (
+                      <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs">
+                        <p className="font-bold text-emerald-300">Full complimentary authorization recorded</p>
+                        <p className="mt-1 text-emerald-400/80">Check in normally. Night Audit will review the complimentary record before room charges are finalized.</p>
                       </div>
                     )}
                   </div>

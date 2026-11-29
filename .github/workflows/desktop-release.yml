@@ -300,12 +300,10 @@ jobs:
         body: |
           ## Highlights
 
-          - Added offline-first split payments and split-bill controls with payment-method and cashier reconciliation detail.
-          - Improved room-charge balance presentation so waiters see one clear current guest balance: credit, debt, or zero.
-          - Added professional POS void controls for unpaid orders and items, with inventory restoration, authorization, and audit-safe synchronization.
-          - Added station-specific void notices for fired kitchen and bar items, with local retry handling and duplicate-print protection.
-          - Added offline-first POS Quick Tools for table transfer, eligible open-order merging, and standard arithmetic calculations.
-          - Improved POS active-order, payment, complimentary, and approval flows for fast service operations.
+          - Full complimentary reservations now use the normal Front Desk check-in flow without a deposit bypass.
+          - Improved offline and cloud synchronization for complimentary reservations, guest credit transfers, and skipper checkout requests.
+          - Night Audit retains visibility of pending complimentary records and can reconcile charges posted while approval was pending.
+          - Improved authoritative folio-balance validation so credit and debt decisions use financial counters rather than stale cached balances.
 
           ## Installation
 
