@@ -3483,9 +3483,11 @@ public class LocalRepository
         var existing = await _dbContext.OutboxEvents.FirstOrDefaultAsync(e => e.IdempotencyKey == idempotencyKey);
         if (existing != null) return true;
         var previousCheckOutDate = res.CheckOutDate;
+        int eventVersion = res.Version;
         res.Status = "CHECKED_OUT";
         res.CheckOutDate = businessDate;
         res.UpdatedAt = DateTime.UtcNow;
+        res.LocalSequence++;
         res.Version++;
         foreach (var assignment in res.Rooms)
         {
@@ -3505,7 +3507,7 @@ public class LocalRepository
             OperatorId = userId,
             AggregateType = "RESERVATION",
             AggregateId = res.Id,
-            AggregateVersion = res.Version,
+            AggregateVersion = eventVersion,
             EventType = "SKIPPER_CHECKOUT_REQUESTED",
             Sequence = res.LocalSequence,
             IdempotencyKey = idempotencyKey,
@@ -3545,7 +3547,11 @@ public class LocalRepository
             return new { success = true, pendingApproval = true, idempotencyKey, eventId = existing.Id };
         }
 
-        var eventVersion = Math.Max(source.Version, target.Version);
+        // The outbox aggregate is the source folio. The target folio is
+        // validated by the cloud approval handler but is not version-locked by
+        // this request-only event; using its version can create false OCC
+        // conflicts when the target changed independently.
+        var eventVersion = source.Version;
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
             PropertyId = source.PropertyId,
@@ -3677,11 +3683,24 @@ public class LocalRepository
                 if (dayUseAmount > 0m)
                 {
                     var activeRoom = res.Rooms.FirstOrDefault(room => room.Status == "ACTIVE") ?? res.Rooms.FirstOrDefault();
-                    var hasDiscount = activeRoom != null && (
+                    var isComplimentaryRoom = activeRoom != null &&
+                        string.Equals(activeRoom.DiscountType, "COMPLIMENTARY", StringComparison.OrdinalIgnoreCase);
+                    var hasDiscount = isComplimentaryRoom || (activeRoom != null && (
                         (activeRoom.DiscountAmount ?? 0m) > 0m ||
                         (activeRoom.DiscountPercent ?? 0m) > 0m ||
-                        !string.IsNullOrWhiteSpace(activeRoom.DiscountApprovalId));
-                    var approvedDiscount = activeRoom != null &&
+                        !string.IsNullOrWhiteSpace(activeRoom.DiscountApprovalId)));
+                    // A full complimentary reservation is represented by
+                    // discountType=COMPLIMENTARY with a zero amount. Only an
+                    // approved/non-pending marker may create the concession;
+                    // a pending record must remain financially reversible if
+                    // Night Audit rejects it. The cloud approval path will
+                    // reconcile a charge posted while approval was pending.
+                    var complimentaryApproved = isComplimentaryRoom &&
+                        !string.IsNullOrWhiteSpace(activeRoom!.DiscountApprovalId) &&
+                        !activeRoom.DiscountApprovalId.StartsWith("PENDING:", StringComparison.OrdinalIgnoreCase);
+                    var approvedDiscount = complimentaryApproved
+                        ? Math.Min(dayUseAmount, Math.Max(0m, activeRoom!.DiscountAmount ?? dayUseAmount))
+                        : activeRoom != null &&
                         !string.IsNullOrWhiteSpace(activeRoom.DiscountApprovalId) &&
                         !activeRoom.DiscountApprovalId.StartsWith("PENDING:", StringComparison.OrdinalIgnoreCase)
                         ? (activeRoom.DiscountAmount ?? (dayUseAmount * (activeRoom.DiscountPercent ?? 0m) / 100m))

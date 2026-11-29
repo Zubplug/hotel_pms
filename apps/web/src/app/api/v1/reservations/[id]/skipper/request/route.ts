@@ -47,7 +47,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         where: { reservationId, propertyId: reservation.propertyId, status: 'OPEN' },
         select: { id: true, balance: true, currency: true, totalCharges: true, totalPayments: true },
       });
-      const amount = folios.reduce((sum: number, folio: any) => sum + Number(folio.balance || 0), 0);
+      // `balance` is a cached projection and can lag the ledger counters after
+      // an offline payment, sync, or Night Audit posting. Use the canonical
+      // signed position so the UI and approval request validate the same debt.
+      const amount = folios.reduce((sum: number, folio: any) => {
+        const charges = Number(folio.totalCharges);
+        const payments = Number(folio.totalPayments);
+        const hasCounters = Number.isFinite(charges) && Number.isFinite(payments);
+        return sum + (hasCounters ? charges - payments : Number(folio.balance || 0));
+      }, 0);
       if (amount <= 0.01) throw new Error('NO_OUTSTANDING_BALANCE');
       const currency = folios[0]?.currency || 'NGN';
       const checkoutDate = reservation.checkOut?.toISOString().slice(0, 10) || new Date().toISOString().slice(0, 10);

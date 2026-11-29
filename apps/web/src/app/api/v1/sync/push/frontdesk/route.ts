@@ -904,6 +904,8 @@ export async function POST(req: NextRequest) {
                 select: {
                   id: true,
                   balance: true,
+                  totalCharges: true,
+                  totalPayments: true,
                   currency: true,
                   reservationId: true,
                   reservation: {
@@ -918,7 +920,12 @@ export async function POST(req: NextRequest) {
                   where: { reference: transferReference },
                   select: { id: true },
                 });
-                const availableCredit = Math.max(0, -Number(targetFolio.balance));
+                const targetCharges = Number(targetFolio.totalCharges);
+                const targetPayments = Number(targetFolio.totalPayments);
+                const targetBalance = Number.isFinite(targetCharges) && Number.isFinite(targetPayments)
+                  ? targetCharges - targetPayments
+                  : Number(targetFolio.balance || 0);
+                const availableCredit = Math.max(0, -targetBalance);
                 const guestMatches = !targetFolio.reservation?.primaryGuestId ||
                   targetFolio.reservation.primaryGuestId === payload.guestId;
                 const reservationMatches = !payload.reservationId ||
@@ -951,6 +958,30 @@ export async function POST(req: NextRequest) {
                     `[sync/push] GUEST_CREDIT_TRANSFER auto-reconciled version mismatch for folio ${targetFolio.id}`
                   );
                 }
+              }
+            } else if (
+              updatedCount === 0 &&
+              eventType === "GUEST_FOLIO_TRANSFER_REQUEST"
+            ) {
+              // This event only requests approval; it does not apply the
+              // transfer on the edge. The approval handler below revalidates
+              // both folios and the available credit, so a newer source-folio
+              // version is safe to reconcile here while the source remains
+              // open. Idempotency prevents duplicate approval records.
+              const sourceFolioId = String(payload.sourceFolioId || aggregateId);
+              const sourceFolio = await tx.folio.findUnique({
+                where: { id: sourceFolioId, propertyId },
+                select: { id: true, status: true },
+              });
+              if (sourceFolio?.status === "OPEN") {
+                await tx.folio.updateMany({
+                  where: { id: sourceFolio.id },
+                  data: { version: { increment: 1 } },
+                });
+                updatedCount = 1;
+                console.log(
+                  `[sync/push] GUEST_FOLIO_TRANSFER_REQUEST version-mismatch auto-reconciled for ${sourceFolio.id}`
+                );
               }
             }
           } else if (aggregateType === "RESERVATION") {
@@ -1002,6 +1033,26 @@ export async function POST(req: NextRequest) {
                       `(desktop v${aggregateVersion}, balance ${totalBalance})`
                     );
                   }
+                }
+              } else if (updatedCount === 0 && eventType === "SKIPPER_CHECKOUT_REQUESTED") {
+                // A skipper request is an idempotent operational checkout plus
+                // a separate approval record. If another cloud operation has
+                // advanced the reservation version, accept the request while
+                // the reservation is still in a valid checked-in/checked-out
+                // state. The idempotency key below prevents duplicates.
+                const current = await tx.reservation.findUnique({
+                  where: { id: aggregateId },
+                  select: { status: true },
+                });
+                if (current?.status === "CHECKED_IN" || current?.status === "CHECKED_OUT") {
+                  await tx.reservation.updateMany({
+                    where: { id: aggregateId },
+                    data: { version: { increment: 1 } },
+                  });
+                  updatedCount = 1;
+                  console.log(
+                    `[sync/push] SKIPPER_CHECKOUT_REQUESTED version-mismatch auto-reconciled for ${aggregateId}`
+                  );
                 }
               } else if (updatedCount === 0 && eventType === "EXTEND_STAY") {
                 const current = await tx.reservation.findUnique({
@@ -1780,7 +1831,12 @@ export async function POST(req: NextRequest) {
             if (!reservation) throw new Error(`Reservation ${aggregateId} not found`);
             if (!['CHECKED_IN', 'CHECKED_OUT'].includes(reservation.status)) throw new Error("SKIPPER_REQUEST_INVALID_STATE");
             const folios = await tx.folio.findMany({ where: { reservationId: aggregateId, propertyId, status: "OPEN" }, select: { id: true, balance: true, currency: true, totalCharges: true, totalPayments: true } });
-            const amount = folios.reduce((sum: number, folio: any) => sum + Number(folio.balance || 0), 0);
+            const amount = folios.reduce((sum: number, folio: any) => {
+              const charges = Number(folio.totalCharges);
+              const payments = Number(folio.totalPayments);
+              const hasCounters = Number.isFinite(charges) && Number.isFinite(payments);
+              return sum + (hasCounters ? charges - payments : Number(folio.balance || 0));
+            }, 0);
             if (amount <= 0.01) throw new Error("NO_OUTSTANDING_BALANCE");
             const requestKey = idempotencyKey || `SKIPPER_CHECKOUT_REQUEST:${aggregateId}:${postingBusinessDate.toISOString().slice(0, 10)}`;
             const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey: requestKey } });
@@ -1808,7 +1864,12 @@ export async function POST(req: NextRequest) {
             if (!sourceFolio.reservationId || !targetFolio.reservationId || sourceFolio.reservationId === targetFolio.reservationId) throw new Error("GUEST_FOLIO_TRANSFER_RESERVATION_INVALID");
             if (sourceFolio.status !== "OPEN" || targetFolio.status !== "OPEN") throw new Error("GUEST_FOLIO_TRANSFER_FOLIO_NOT_OPEN");
             if (sourceFolio.currency !== targetFolio.currency) throw new Error("GUEST_FOLIO_TRANSFER_CURRENCY_MISMATCH");
-            if (Number(sourceFolio.balance) > -amount + 0.01) throw new Error("GUEST_FOLIO_TRANSFER_INSUFFICIENT_CREDIT");
+            const sourceCharges = Number(sourceFolio.totalCharges);
+            const sourcePayments = Number(sourceFolio.totalPayments);
+            const sourceBalance = Number.isFinite(sourceCharges) && Number.isFinite(sourcePayments)
+              ? sourceCharges - sourcePayments
+              : Number(sourceFolio.balance || 0);
+            if (Math.max(0, -sourceBalance) + 0.01 < amount) throw new Error("GUEST_FOLIO_TRANSFER_INSUFFICIENT_CREDIT");
             const requestKey = idempotencyKey || `GUEST_FOLIO_TRANSFER_REQUEST:${sourceFolioId}:${targetFolioId}:${amount.toFixed(2)}:${postingBusinessDate.toISOString().slice(0, 10)}`;
             const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey: requestKey } });
             if (!existing) {
@@ -1816,7 +1877,7 @@ export async function POST(req: NextRequest) {
               const targetGuest = targetFolio.reservation?.primaryGuest;
               const sourceGuestName = sourceGuest ? `${sourceGuest.firstName} ${sourceGuest.lastName}`.trim() : "Unknown guest";
               const targetGuestName = targetGuest ? `${targetGuest.firstName} ${targetGuest.lastName}`.trim() : "Unknown guest";
-              await tx.approvalRequest.create({ data: { propertyId, type: "GUEST_FOLIO_TRANSFER", status: "PENDING", executionStatus: "NOT_APPLIED", requestedBy: isUuid(operatorId) ? operatorId : device.id, amount, currency: sourceFolio.currency, reason: String(transfer.reason || "Offline guest folio transfer requested").trim(), idempotencyKey: requestKey, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), details: { stage: "ANY_APPROVED", sourceFolioId, targetFolioId, sourceReservationId: sourceFolio.reservationId, targetReservationId: targetFolio.reservationId, sourceGuestName, targetGuestName, sourceConfirmationNumber: sourceFolio.reservation?.confirmationNumber, targetConfirmationNumber: targetFolio.reservation?.confirmationNumber, amount, currency: sourceFolio.currency, businessDate: postingBusinessDate.toISOString().slice(0, 10), source: "OFFLINE_FRONTDESK", deviceId: device.id }, snapshot: { sourceFolioId, targetFolioId, sourceBalance: sourceFolio.balance, targetBalance: targetFolio.balance, amount, currency: sourceFolio.currency } } });
+              await tx.approvalRequest.create({ data: { propertyId, type: "GUEST_FOLIO_TRANSFER", status: "PENDING", executionStatus: "NOT_APPLIED", requestedBy: isUuid(operatorId) ? operatorId : device.id, amount, currency: sourceFolio.currency, reason: String(transfer.reason || "Offline guest folio transfer requested").trim(), idempotencyKey: requestKey, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), details: { stage: "ANY_APPROVED", sourceFolioId, targetFolioId, sourceReservationId: sourceFolio.reservationId, targetReservationId: targetFolio.reservationId, sourceGuestName, targetGuestName, sourceConfirmationNumber: sourceFolio.reservation?.confirmationNumber, targetConfirmationNumber: targetFolio.reservation?.confirmationNumber, amount, currency: sourceFolio.currency, businessDate: postingBusinessDate.toISOString().slice(0, 10), source: "OFFLINE_FRONTDESK", deviceId: device.id }, snapshot: { sourceFolioId, targetFolioId, sourceBalance, targetBalance: Number(targetFolio.totalCharges) - Number(targetFolio.totalPayments), amount, currency: sourceFolio.currency } } });
               await tx.financialAuditLog.create({ data: { operationId: requestKey, propertyId, operationType: "GUEST_FOLIO_TRANSFER_REQUESTED", operatorId: isUuid(operatorId) ? operatorId : null, amount, currency: sourceFolio.currency, approvalStatus: "PENDING", businessDate: postingBusinessDate, idempotencyKey: `audit:${requestKey}`, metadata: { sourceFolioId, targetFolioId, source: "OFFLINE_FRONTDESK", idempotencyKey: requestKey } } });
             }
           } else if (aggregateType === "RESERVATION" && eventType === "CHECK_OUT") {
@@ -2557,7 +2618,7 @@ export async function POST(req: NextRequest) {
               // financial source of truth. Lock the folio so two checkout syncs
               // cannot both route the same credit.
               const lockedFolios = await tx.$queryRaw<any[]>`
-                SELECT id, "propertyId", "reservationId", "currency", "balance", "totalCharges", "status"
+                SELECT id, "propertyId", "reservationId", "currency", "balance", "totalCharges", "totalPayments", "status"
                 FROM "Folio"
                 WHERE id = ${aggregateId}::uuid AND "propertyId" = ${propertyId}::uuid
                 FOR UPDATE
@@ -2584,7 +2645,11 @@ export async function POST(req: NextRequest) {
               });
               if (!folio) throw new Error("Folio not found");
 
-              const authoritativeBalance = Number(lockedFolio.balance);
+              const lockedCharges = Number(lockedFolio.totalCharges);
+              const lockedPayments = Number(lockedFolio.totalPayments);
+              const authoritativeBalance = Number.isFinite(lockedCharges) && Number.isFinite(lockedPayments)
+                ? lockedCharges - lockedPayments
+                : Number(lockedFolio.balance || 0);
               const availableCredit = Math.max(0, -authoritativeBalance);
               if (availableCredit <= 0.01) {
                 throw new Error(

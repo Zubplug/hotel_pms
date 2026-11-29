@@ -61,19 +61,125 @@ export async function PATCH(req: NextRequest) {
     const auditor = await prisma.staff.findFirst({ where: { userId: user.id, organizationId: property?.organizationId, isActive: true }, select: { id: true } });
     if (!auditor) return errorResponse('FORBIDDEN', 'Authenticated user has no active staff profile', 403);
 
-    const record = await prisma.complimentaryRecord.update({
-      where: { id, propertyId },
-      data: {
-        status,
-        rejectionReason: rejectionReason || null,
-        approverId: status === 'VERIFIED' ? auditor.id : null,
-        nightAuditorId: status === 'VERIFIED' ? auditor.id : null,
-        verifiedAt: status === 'VERIFIED' ? new Date() : null,
-      },
-      include: {
-        operator: { select: { firstName: true, lastName: true } },
-        staff: { select: { firstName: true, lastName: true } },
+    const record = await prisma.$transaction(async (tx) => {
+      const updated = await tx.complimentaryRecord.update({
+        where: { id, propertyId },
+        data: {
+          status,
+          rejectionReason: rejectionReason || null,
+          approverId: status === 'VERIFIED' ? auditor.id : null,
+          nightAuditorId: status === 'VERIFIED' ? auditor.id : null,
+          verifiedAt: status === 'VERIFIED' ? new Date() : null,
+        },
+        include: {
+          operator: { select: { firstName: true, lastName: true } },
+          staff: { select: { firstName: true, lastName: true } },
+        }
+      });
+
+      // An offline checkout can post the day-use charge before the
+      // complimentary record reaches Night Audit. Approval must reconcile
+      // that already-posted charge instead of waiting for a second room
+      // charge or leaving the guest with a payable balance.
+      if (status === 'VERIFIED' && updated.sourceModule === 'FRONT_DESK' && updated.roomId && updated.guestId) {
+        const reservationRoom = await tx.reservationRoom.findFirst({
+          where: {
+            roomId: updated.roomId,
+            status: { not: 'CANCELLED' },
+            checkIn: { lte: updated.businessDate },
+            checkOut: { gt: updated.businessDate },
+            reservation: { propertyId, primaryGuestId: updated.guestId },
+          },
+          select: { reservationId: true },
+        });
+
+        if (reservationRoom) {
+          const folio = await tx.folio.findFirst({
+            where: { propertyId, reservationId: reservationRoom.reservationId, status: { in: ['OPEN', 'CLOSED'] } },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, currency: true, balance: true, reservationId: true },
+          });
+          if (folio) {
+            const chargeKey = `COMPLIMENTARY_RECONCILIATION:${updated.id}`;
+            const existingConcession = await tx.folioItem.findFirst({
+              where: { operationId: chargeKey, voidedAt: null },
+              select: { id: true },
+            });
+            if (!existingConcession) {
+              const postedCharges = await tx.folioItem.aggregate({
+                where: {
+                  folioId: folio.id,
+                  reservationId: reservationRoom.reservationId,
+                  businessDate: updated.businessDate,
+                  source: 'DAY_USE_ROOM_CHARGE',
+                  type: { in: ['CHARGE', 'TAX'] },
+                  voidedAt: null,
+                },
+                _sum: { amount: true },
+              });
+              const postedAmount = Math.max(0, Number(postedCharges._sum.amount || 0));
+              if (postedAmount > 0.01) {
+                const concession = await tx.folioItem.create({
+                  data: {
+                    folioId: folio.id,
+                    businessDate: updated.businessDate,
+                    type: 'COMPLIMENTARY',
+                    source: 'DAY_USE_ROOM_CHARGE',
+                    revenueCategory: 'ROOM',
+                    description: `Approved complimentary reconciliation for ${updated.businessDate.toISOString().slice(0, 10)}`,
+                    quantity: 1,
+                    unitAmount: -postedAmount,
+                    amount: -postedAmount,
+                    baseAmount: -postedAmount,
+                    currency: folio.currency || 'NGN',
+                    postedBy: auditor.id,
+                    operationId: chargeKey,
+                    reservationId: reservationRoom.reservationId,
+                    guestId: updated.guestId,
+                    discountApprovalId: updated.id,
+                  },
+                });
+                await tx.folio.update({
+                  where: { id: folio.id },
+                  data: {
+                    totalCharges: { decrement: postedAmount },
+                    balance: { decrement: postedAmount },
+                  },
+                });
+                await tx.complimentaryRecord.update({
+                  where: { id: updated.id },
+                  data: { folioItemId: concession.id },
+                });
+                await tx.financialAuditLog.create({
+                  data: {
+                    operationId: chargeKey,
+                    approvalId: updated.id,
+                    propertyId,
+                    reservationId: reservationRoom.reservationId,
+                    folioId: folio.id,
+                    guestId: updated.guestId,
+                    amount: postedAmount,
+                    currency: folio.currency || 'NGN',
+                    operatorId: updated.operatorId,
+                    approverId: auditor.id,
+                    approvedAt: new Date(),
+                    businessDate: updated.businessDate,
+                    operationType: 'COMPLIMENTARY_RECONCILIATION',
+                    reason: 'Approved complimentary reservation reconciled against an offline day-use charge',
+                    balanceBefore: folio.balance,
+                    balanceAfter: Number(folio.balance) - postedAmount,
+                    approvalStatus: 'APPROVED',
+                    idempotencyKey: `audit:${chargeKey}`,
+                    metadata: { source: 'COMPLIMENTARY_APPROVAL', complimentaryRecordId: updated.id },
+                  },
+                });
+              }
+            }
+          }
+        }
       }
+
+      return updated;
     });
 
     if (status === 'VERIFIED' && record.settlementType === 'STAFF_PAY_LATER' && record.staffId && Number(record.staffLiability) > 0) {

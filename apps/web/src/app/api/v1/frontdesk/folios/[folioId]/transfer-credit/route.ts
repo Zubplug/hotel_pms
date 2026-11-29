@@ -18,6 +18,16 @@ type LockedFolioRow = {
   status: string;
   currency: string;
   balance: unknown;
+  totalCharges: unknown;
+  totalPayments: unknown;
+};
+
+const signedFolioBalance = (folio: { balance: unknown; totalCharges: unknown; totalPayments: unknown }) => {
+  const charges = Number(folio.totalCharges);
+  const payments = Number(folio.totalPayments);
+  return Number.isFinite(charges) && Number.isFinite(payments)
+    ? charges - payments
+    : Number(folio.balance || 0);
 };
 
 const APPROVER_ROLES = new Set([
@@ -47,7 +57,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
 
     const source = await prisma.folio.findUnique({
       where: { id: folioId },
-      select: { propertyId: true, reservationId: true, guestId: true, status: true, currency: true, balance: true },
+      select: { propertyId: true, reservationId: true, guestId: true, status: true, currency: true, balance: true, totalCharges: true, totalPayments: true },
     });
     if (!source) return errorResponse('NOT_FOUND', 'Source folio not found.', 404);
     await assertPropertyAccess(user.id, source.propertyId);
@@ -65,7 +75,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
       if (existing) return existing;
 
       const locked: LockedFolioRow[] = await tx.$queryRaw<LockedFolioRow[]>`
-        SELECT id, "propertyId", "reservationId", "guestId", status, currency, balance
+        SELECT id, "propertyId", "reservationId", "guestId", status, currency, balance, "totalCharges", "totalPayments"
         FROM "Folio"
         WHERE id IN (${folioId}::uuid, ${targetFolioId}::uuid)
         FOR UPDATE
@@ -77,7 +87,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
       if (!sourceFolio.reservationId || !targetFolio.reservationId || sourceFolio.reservationId === targetFolio.reservationId) throw new Error('INVALID_TARGET');
       if (sourceFolio.status !== 'OPEN' || targetFolio.status !== 'OPEN') throw new Error('FOLIO_NOT_OPEN');
       if (String(sourceFolio.currency).toUpperCase() !== String(targetFolio.currency).toUpperCase()) throw new Error('CURRENCY_MISMATCH');
-      const availableCredit = Math.max(0, -Number(sourceFolio.balance));
+      const sourceBalanceBefore = signedFolioBalance(sourceFolio);
+      const targetBalanceBefore = signedFolioBalance(targetFolio);
+      const availableCredit = Math.max(0, -sourceBalanceBefore);
       if (availableCredit <= 0.01 || amount > availableCredit + 0.01) throw new Error('INSUFFICIENT_CREDIT');
 
       const [sourceReservation, targetReservation, property] = await Promise.all([
@@ -99,8 +111,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
         targetConfirmationNumber: targetReservation?.confirmationNumber || null,
         sourceGuestName: sourceReservation?.primaryGuest ? `${sourceReservation.primaryGuest.firstName} ${sourceReservation.primaryGuest.lastName}`.trim() : null,
         targetGuestName: targetReservation?.primaryGuest ? `${targetReservation.primaryGuest.firstName} ${targetReservation.primaryGuest.lastName}`.trim() : null,
-        sourceBalanceBefore: Number(sourceFolio.balance),
-        targetBalanceBefore: Number(targetFolio.balance),
+        sourceBalanceBefore,
+        targetBalanceBefore,
         availableCredit,
         requestedAmount: amount,
         businessDate: businessDate.toISOString().slice(0, 10),
@@ -136,7 +148,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ fol
           businessDate,
           operationType: 'GUEST_FOLIO_TRANSFER_REQUESTED',
           reason,
-          balanceBefore: Number(sourceFolio.balance),
+          balanceBefore: sourceBalanceBefore,
           approvalStatus: 'PENDING',
           idempotencyKey: `audit:${idempotencyKey}`,
           metadata: { sourceFolioId: folioId, targetFolioId, targetReservationId: targetFolio.reservationId },
