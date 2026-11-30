@@ -79,6 +79,7 @@ export function usePosOperatorAuth({
   const [openingFloat, setOpeningFloat] = useState('0');
   const [verifiedOperator, setVerifiedOperator] = useState<StaffProfile | null>(null);
   const [pendingToken, setPendingToken] = useState<string>('');
+  const [pendingBankingModel, setPendingBankingModel] = useState('CENTRAL_CASHIER');
   const [shiftBlockStatus, setShiftBlockStatus] = useState<string>('');
 
   const showShiftStartBlocker = (message: string) => {
@@ -143,6 +144,7 @@ export function usePosOperatorAuth({
     setOpeningFloat('0');
     setVerifiedOperator(null);
     setPendingToken('');
+    setPendingBankingModel('CENTRAL_CASHIER');
     setShiftBlockStatus('');
     loadStaff();
   }, [isOpen, propertyId, outletId]);
@@ -222,6 +224,7 @@ export function usePosOperatorAuth({
       }
 
       const auth = res.data;
+      setPendingBankingModel(String(auth.bankingModel || 'CENTRAL_CASHIER').toUpperCase());
       const token: string = auth.operatorToken || '';
       const operator: StaffProfile = auth.staff || selectedStaff;
 
@@ -325,7 +328,7 @@ export function usePosOperatorAuth({
         if (returnedSessionId) {
           localStorage.setItem('lodgecore_pos_session_id', returnedSessionId);
           localStorage.setItem('lodgecore_pos_operator_token', pendingToken);
-          onAuthenticated(verifiedOperator, pendingToken, { bankingModel: auth.bankingModel || 'CENTRAL_CASHIER', sessionId: returnedSessionId });
+          onAuthenticated(verifiedOperator, pendingToken, { bankingModel: pendingBankingModel, sessionId: returnedSessionId });
         } else {
           const message = res?.error || 'Failed to open shift. Try again.';
           const normalized = String(message).toUpperCase();
@@ -362,7 +365,7 @@ export function usePosOperatorAuth({
         if (res.ok && data.data?.sessionId) {
           localStorage.setItem('lodgecore_pos_session_id', data.data.sessionId);
           localStorage.setItem('lodgecore_pos_operator_token', pendingToken);
-          onAuthenticated(verifiedOperator, pendingToken, { bankingModel: auth.bankingModel || 'SERVER_BANKING', sessionId: data.data.sessionId });
+          onAuthenticated(verifiedOperator, pendingToken, { bankingModel: pendingBankingModel, sessionId: data.data.sessionId });
         } else {
           const message = data.error || 'Failed to open shift. Try again.';
           const normalized = String(message).toUpperCase();

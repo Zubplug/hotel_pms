@@ -1,4 +1,5 @@
 import prisma from '@hotel-pms/db';
+import type { Prisma } from '@hotel-pms/db';
 import { getPropertyBusinessDate, getNextBusinessDate } from '@/lib/date-utils';
 import crypto from 'crypto';
 import { TenantContext } from './organization-access';
@@ -624,7 +625,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
 
   // Unresolved emergency City Ledger transfers are hard blockers. They must
   // be posted or otherwise resolved before the business date can close.
-  const pendingApprovalWhere = {
+  const pendingApprovalWhere: Prisma.ApprovalRequestWhereInput = {
     propertyId,
     OR: [
       { status: 'PENDING' },

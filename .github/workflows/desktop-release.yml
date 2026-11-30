@@ -303,7 +303,7 @@ jobs:
           - Added outlet-level POS banking configuration with property fallback support.
           - Added Station Banking support for independently accountable offline terminals.
           - Updated desktop provisioning, synchronization, authentication, and shift handling to honor each outlet's banking model.
-          - Fixed POS calculator type safety and Night Audit review queries so the desktop build completes reliably.
+          - Fixed Night Audit approval-filter typing and POS operator banking-state handling for reliable production builds.
           - Preserved existing POS operations for outlets that continue using the property-level banking setting.
 
           ## Installation
