@@ -1,14 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect, react-hooks/static-components */
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { A4ReportWrapper } from '@/components/night-audit/reports/A4ReportWrapper';
 import { Loader2 } from 'lucide-react';
 
 const n = (value: unknown) => Number(value || 0);
 
-export default function ManagersFlashReportPage() {
+function ManagersFlashReportPageContent() {
   const params = useSearchParams();
   const propertyId = params.get('propertyId');
   const businessDate = params.get('businessDate');
@@ -145,4 +145,8 @@ export default function ManagersFlashReportPage() {
       <div className="mt-6 border-t border-slate-300 pt-3 text-[9px] text-slate-500">Prepared from the business-date ledger and night-audit controls. Revenue variances should be investigated before financial sign-off. Report generated for {businessDate}.</div>
     </A4ReportWrapper>
   );
+}
+
+export default function ManagersFlashReportPage() {
+  return <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-indigo-600" /></div>}><ManagersFlashReportPageContent /></Suspense>;
 }

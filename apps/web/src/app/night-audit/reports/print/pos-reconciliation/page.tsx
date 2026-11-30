@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { A4ReportWrapper } from '@/components/night-audit/reports/A4ReportWrapper';
 import { Loader2 } from 'lucide-react';
 
-export default function PosReconciliationReportPage() {
+function PosReconciliationReportPageContent() {
   const searchParams = useSearchParams();
   const propertyId = searchParams.get('propertyId');
   const businessDate = searchParams.get('businessDate');
@@ -165,4 +165,8 @@ export default function PosReconciliationReportPage() {
       )}
     </A4ReportWrapper>
   );
+}
+
+export default function PosReconciliationReportPage() {
+  return <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-indigo-600" /></div>}><PosReconciliationReportPageContent /></Suspense>;
 }

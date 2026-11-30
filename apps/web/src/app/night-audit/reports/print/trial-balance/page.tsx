@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { A4ReportWrapper } from '@/components/night-audit/reports/A4ReportWrapper';
 import { Loader2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 
-export default function TrialBalanceReportPage() {
+function TrialBalanceReportPageContent() {
   const searchParams = useSearchParams();
   const propertyId = searchParams.get('propertyId');
   const businessDate = searchParams.get('businessDate');
@@ -125,4 +125,8 @@ export default function TrialBalanceReportPage() {
       )}
     </A4ReportWrapper>
   );
+}
+
+export default function TrialBalanceReportPage() {
+  return <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-indigo-600" /></div>}><TrialBalanceReportPageContent /></Suspense>;
 }

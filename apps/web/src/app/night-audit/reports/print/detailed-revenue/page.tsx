@@ -1,14 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect, react-hooks/static-components */
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { A4ReportWrapper } from '@/components/night-audit/reports/A4ReportWrapper';
 import { Loader2 } from 'lucide-react';
 
 const n = (value: unknown) => Number(value || 0);
 
-export default function DetailedRevenueReportPage() {
+function DetailedRevenueReportPageContent() {
   const params = useSearchParams();
   const propertyId = params.get('propertyId');
   const businessDate = params.get('businessDate');
@@ -58,4 +58,8 @@ export default function DetailedRevenueReportPage() {
 
     <Section title="Revenue transaction detail">{data.detail?.length ? <table className="w-full text-[9px]"><thead><tr className="border-b border-slate-300 text-left"><th className="px-1 py-1">Type</th><th className="px-1 py-1">Department</th><th className="px-1 py-1">Source</th><th className="px-1 py-1">Room</th><th className="px-1 py-1">Description</th><th className="px-1 py-1 text-right">Qty</th><th className="px-1 py-1 text-right">Amount</th><th className="px-1 py-1">Control</th></tr></thead><tbody>{data.detail.map((row: any) => <tr key={row.id} className="border-b border-slate-100"><td className="px-1 py-1">{row.type}</td><td className="px-1 py-1">{row.department}</td><td className="px-1 py-1">{row.source}</td><td className="px-1 py-1">{row.roomNumber || (row.source === 'POS' ? 'POS' : row.department === 'F&B' ? 'F&B' : '—')}</td><td className="max-w-[220px] break-words px-1 py-1">{row.description}</td><td className="px-1 py-1 text-right">{row.quantity}</td><td className="px-1 py-1 text-right">{money(row.amount, code)}</td><td className="px-1 py-1">{row.latePosting ? 'LATE' : 'ON TIME'}</td></tr>)}</tbody></table> : empty}</Section>
   </A4ReportWrapper>;
+}
+
+export default function DetailedRevenueReportPage() {
+  return <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-indigo-600" /></div>}><DetailedRevenueReportPageContent /></Suspense>;
 }
