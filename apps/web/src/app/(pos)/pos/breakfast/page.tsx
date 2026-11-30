@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Coffee, Loader2, Printer, RefreshCw, Search, Utensils, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, ChevronDown, Coffee, Loader2, PackageCheck, Printer, RefreshCw, Search, Utensils, Wifi, WifiOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
@@ -10,9 +10,23 @@ import { generateUUID } from '@/lib/utils';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 
 type BreakfastRow = { reservationId: string; roomNumber: string; guestName: string; maxCoversAllowed: number; coversRedeemed: number; remainingCovers: number };
+const COMPLIMENTARY_FOOD_CATEGORY = 'guest complementary food';
 
 function safe(value: unknown) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+}
+
+function normalizeCategory(value: unknown) {
+  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function MenuThumbnail({ item, isDesktopMode, size = 'md' }: { item: any; isDesktopMode: boolean; size?: 'sm' | 'md' }) {
+  const source = isDesktopMode ? item?.offlineImage : item?.image;
+  const dimensions = size === 'sm' ? 'h-10 w-10 rounded-xl' : 'h-12 w-12 rounded-2xl';
+  return <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-gradient-to-br from-amber-100 via-orange-50 to-indigo-100 ${dimensions}`}>
+    <Utensils className="h-4 w-4 text-orange-500" />
+    {source && <img src={source} alt="" className="absolute inset-0 h-full w-full object-cover" onError={(event) => event.currentTarget.remove()} />}
+  </span>;
 }
 
 export default function BreakfastServicePage() {
@@ -27,8 +41,11 @@ export default function BreakfastServicePage() {
   const [operatorName, setOperatorName] = useState('Operator');
   const [data, setData] = useState<any>(null);
   const [products, setProducts] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
   const [selectedMenuItem, setSelectedMenuItem] = useState('');
   const [search, setSearch] = useState('');
+  const [menuSearch, setMenuSearch] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [redeeming, setRedeeming] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -58,7 +75,9 @@ export default function BreakfastServicePage() {
         if (current) setOperatorName(`${current.firstName || ''} ${current.lastName || ''}`.trim() || current.name || 'Operator');
       }
       const productResult = await provider.pos.getProducts(propertyId || entitlementData?.propertyId || '', contextOutletId || undefined);
+      const categoryResult = await provider.pos.getCategories(propertyId || entitlementData?.propertyId || '', contextOutletId || undefined);
       setProducts(Array.isArray(productResult?.data) ? productResult.data.filter((item: any) => item.isActive !== false) : []);
+      setCategories(Array.isArray(categoryResult?.data) ? categoryResult.data.filter((item: any) => item.isActive !== false) : []);
     } catch (error: any) {
       toast.error(error?.message || 'Could not load breakfast service');
     } finally { setLoading(false); }
@@ -67,17 +86,31 @@ export default function BreakfastServicePage() {
   useEffect(() => { void load(); }, [load]);
 
   const menuItems = useMemo(() => {
-    const breakfast = products.filter((item) => {
-      const text = `${item.name || ''} ${item.category?.name || item.categoryName || ''}`.toLowerCase();
-      return text.includes('breakfast') || text.includes('food');
-    });
-    return breakfast.length ? breakfast : products;
-  }, [products]);
+    const categoryIds = new Set(
+      categories
+        .filter((category) => normalizeCategory(category.name) === COMPLIMENTARY_FOOD_CATEGORY)
+        .map((category) => category.id),
+    );
+    return products
+      .filter((item) => categoryIds.has(item.categoryId) || normalizeCategory(item.category?.name) === COMPLIMENTARY_FOOD_CATEGORY)
+      .filter((item) => item.stockStatus === 'IN_STOCK' || item.stockStatus === 'LOW_STOCK')
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }, [categories, products]);
+
+  const filteredMenuItems = useMemo(() => {
+    const query = menuSearch.trim().toLowerCase();
+    return menuItems.filter((item) => !query || String(item.name || '').toLowerCase().includes(query));
+  }, [menuItems, menuSearch]);
 
   const rows: BreakfastRow[] = Array.isArray(data?.rows) ? data.rows : [];
   const visibleRows = rows.filter((row) => `${row.guestName} ${row.roomNumber}`.toLowerCase().includes(search.toLowerCase()));
   const selectedItem = menuItems.find((item) => item.id === selectedMenuItem);
+  const menuCategoryReady = categories.some((category) => normalizeCategory(category.name) === COMPLIMENTARY_FOOD_CATEGORY);
   const restaurantOnlyBlocked = outletType && outletType !== 'RESTAURANT_POS' && outletType !== 'RESTAURANT';
+
+  useEffect(() => {
+    if (selectedMenuItem && !selectedItem) setSelectedMenuItem('');
+  }, [selectedItem, selectedMenuItem]);
 
   const printReceipt = async (row: BreakfastRow, covers: number, itemName: string) => {
     if (isDesktopMode && HardwareBridge.isAvailable()) {
@@ -142,7 +175,27 @@ export default function BreakfastServicePage() {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4"><div className="flex items-center gap-3"><button onClick={() => router.push('/pos')} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><ArrowLeft className="h-4 w-4" /></button><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-indigo-500">Restaurant POS · Service Control</p><h1 className="text-xl font-black tracking-tight">Breakfast Service</h1></div></div><div className="flex items-center gap-2 text-xs font-bold text-slate-500">{isOnline ? <Wifi className="h-4 w-4 text-emerald-500" /> : <WifiOff className="h-4 w-4 text-amber-500" />} {isOnline ? 'Live' : 'Offline'}<button onClick={() => void load()} className="ml-2 rounded-xl border border-slate-200 p-2 hover:bg-slate-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button></div></div>
     </header>
     <main className="mx-auto max-w-7xl space-y-5 p-5 md:p-8"><section className="rounded-3xl bg-slate-950 p-6 text-white shadow-xl md:p-8"><div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end"><div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-amber-400/15 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-amber-300"><Coffee className="h-3.5 w-3.5" /> Complimentary breakfast</div><h2 className="text-3xl font-black tracking-tight">Serve today’s eligible guests</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Use the completed Night Audit entitlement list. Each redemption is recorded once, synchronized safely, and printed as a service receipt.</p></div><div className="rounded-2xl border border-white/10 bg-white/5 px-5 py-4"><p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Business date</p><p className="mt-1 text-lg font-black">{data?.businessDate || '—'}</p><p className="mt-1 text-xs text-slate-500">{rows.length} eligible guests · {rows.reduce((sum, row) => sum + row.remainingCovers, 0)} covers remaining</p></div></div></section>
-      <section className="grid gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-[1fr_1.4fr] md:p-6"><div><p className="text-[10px] font-black uppercase tracking-[.18em] text-indigo-500">Service menu</p><h3 className="mt-1 text-lg font-black">What is being served today?</h3><p className="mt-1 text-xs leading-5 text-slate-500">Select once before redeeming guests. This is printed and stored with every redemption.</p></div><select value={selectedMenuItem} onChange={(event) => setSelectedMenuItem(event.target.value)} className="h-12 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm font-bold outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"><option value="">Select breakfast menu item…</option>{menuItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></section>
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="flex items-center gap-2"><p className="text-[10px] font-black uppercase tracking-[.18em] text-indigo-500">Service menu</p><span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-700">In stock only</span></div>
+            <h3 className="mt-1 text-lg font-black">What is being served today?</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Choose from the audited <strong>Guest Complementary Food</strong> menu. Stock is checked from the current outlet and kitchen inventory snapshot.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{menuItems.length} available {menuItems.length === 1 ? 'item' : 'items'}</span><span>·</span><span>Images shown when configured</span></div>
+          </div>
+          <div className="relative w-full lg:max-w-md">
+            <button type="button" onClick={() => setMenuOpen((open) => !open)} aria-haspopup="listbox" aria-expanded={menuOpen} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-left shadow-sm outline-none transition hover:border-indigo-300 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100">
+              <span className="flex min-w-0 items-center gap-3">{selectedItem ? <MenuThumbnail item={selectedItem} isDesktopMode={isDesktopMode} size="sm" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700"><Utensils className="h-4 w-4" /></span>}<span className="min-w-0">{selectedItem ? <><span className="block truncate text-sm font-black text-slate-800">{selectedItem.name}</span><span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wider text-emerald-600">{selectedItem.stockStatus === 'LOW_STOCK' ? `${selectedItem.availableStock} servings left` : 'Available to serve'}</span></> : <span className="text-sm font-bold text-slate-500">Select an in-stock menu item</span>}</span></span><ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${menuOpen ? 'rotate-180' : ''}`} /></button>
+            {menuOpen && <div className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl" role="listbox" aria-label="Guest Complementary Food menu">
+              <div className="relative p-1"><Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input autoFocus value={menuSearch} onChange={(event) => setMenuSearch(event.target.value)} placeholder="Search menu items" className="h-10 w-full rounded-xl bg-slate-50 pl-9 pr-3 text-sm outline-none ring-1 ring-slate-200 focus:ring-2 focus:ring-indigo-300" /></div>
+              <div className="max-h-64 overflow-y-auto pt-1">
+                {filteredMenuItems.length ? filteredMenuItems.map((item) => <button type="button" key={item.id} role="option" aria-selected={selectedMenuItem === item.id} onClick={() => { setSelectedMenuItem(item.id); setMenuOpen(false); setMenuSearch(''); }} className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-indigo-50 ${selectedMenuItem === item.id ? 'bg-indigo-50' : ''}`}><span className="flex min-w-0 items-center gap-3"><MenuThumbnail item={item} isDesktopMode={isDesktopMode} size="sm" /><span className="min-w-0"><span className="block truncate text-sm font-bold text-slate-800">{item.name}</span><span className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600"><PackageCheck className="h-3 w-3" />{item.stockStatus === 'LOW_STOCK' ? `${item.availableStock} servings remaining` : 'In stock'}</span></span></span>{selectedMenuItem === item.id && <Check className="h-4 w-4 shrink-0 text-indigo-600" />}</button>) : <div className="p-5 text-center text-xs font-bold text-slate-500">No in-stock items match your search.</div>}
+              </div>
+            </div>}
+          </div>
+        </div>
+        {!loading && (!menuCategoryReady || !menuItems.length) && <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"><PackageCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><p><strong>No in-stock complimentary menu is available.</strong> {!menuCategoryReady ? 'The Guest Complementary Food category is not configured for this outlet.' : 'All items are currently out of stock or have an incomplete inventory mapping.'} Refresh after the menu or stock has been updated.</p></div>}
+      </section>
       {!data?.available && <section className="rounded-3xl border border-amber-200 bg-amber-50 p-6"><p className="font-black text-amber-900">Breakfast list is not available</p><p className="mt-1 text-sm text-amber-800">{data?.reason || 'Complete Night Audit before starting breakfast service.'}</p></section>}
       {data?.available && <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"><div className="flex flex-col gap-3 border-b border-slate-100 p-5 md:flex-row md:items-center md:justify-between"><div><h3 className="text-lg font-black">Eligible guest register</h3><p className="text-xs text-slate-500">Redeem all remaining covers for the selected guest in one controlled action.</p></div><div className="flex gap-2"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search guest or room" className="h-10 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm outline-none focus:border-indigo-400" /></div><button onClick={() => void printList()} disabled={printing || !rows.length} className="inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-3 text-xs font-black text-white disabled:opacity-40"><Printer className="h-4 w-4" />Print list</button></div></div><div className="divide-y divide-slate-100">{loading ? <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />Loading audited guest list…</div> : visibleRows.length ? visibleRows.map((row) => <div key={row.reservationId} className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between"><div className="flex items-center gap-4"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-sm font-black text-indigo-700">{row.roomNumber}</div><div><p className="font-black text-slate-800">{row.guestName}</p><p className="mt-1 text-xs text-slate-500">Room {row.roomNumber} · {row.coversRedeemed} redeemed · {row.remainingCovers} remaining</p></div></div><button onClick={() => void redeem(row)} disabled={!!redeeming || !selectedItem} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">{redeeming === row.reservationId ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}Redeem {row.remainingCovers} cover{row.remainingCovers === 1 ? '' : 's'}</button></div>) : <div className="p-12 text-center text-sm text-slate-500"><Utensils className="mx-auto mb-3 h-8 w-8 text-slate-300" />No eligible covers remain for this business date.</div>}</div></section>}
     </main>

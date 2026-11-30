@@ -3544,7 +3544,7 @@ model Supplier {
   createdBy String?  @db.Uuid
   updatedBy String?  @db.Uuid
 
-  @@index([propertyId, businessDate, status, paymentStatus])
+  @@index([propertyId, isActive])
 }
 
 model Warehouse {

@@ -300,15 +300,11 @@ jobs:
         body: |
           ## Highlights
 
-          - Active POS orders can now carry forward safely to the currently open shift after a business-date rollover.
-          - Improved offline and cloud synchronization for shift reassignment, including payments, checks, KOTs, voids, and discounts.
-          - Added an auditable carry-forward event while continuing to protect completed, settled, voided, and cancelled orders from rebinding.
-          - Fixed an offline SQLite query failure that could show a raw LINQ parameter exception during shift/order recovery.
-          - Fixed POS Shift Bank submission when calculating payment totals for a cashless or cash shift.
-          - Fixed the cloud carry-forward sync handler so active orders can be reconciled without a desktop build-time TypeScript error.
-          - Fixed Night Audit status timeouts caused by oversized historical control queries.
-          - Improved Night Audit execution feedback so the dashboard enters the running state immediately after the background audit is accepted, without racing the status service.
-          - Added supporting database indexes for business-date audit, folio, POS, approval, and event-invoice controls.
+          - Breakfast Service now loads only the audited Guest Complementary Food category.
+          - Breakfast menu selection now shows only active items confirmed in stock, with available-serving indicators and menu images when configured.
+          - Added a searchable, keyboard-friendly menu picker with clear empty states for missing category configuration or stock.
+          - Preserved the same menu and inventory controls for online service and fully offline desktop operation.
+          - Fixed the Prisma Supplier index so production client generation and the Windows desktop build can complete successfully.
 
           ## Installation
 
