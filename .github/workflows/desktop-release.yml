@@ -305,6 +305,7 @@ jobs:
           - Improved Breakfast Service room display and printing so staff see the human room number while the encoded room identity remains intact for offline processing.
           - Preserved the local POS operator session when returning from Breakfast Service, so staff can continue service without signing in again.
           - Improved cashier control-sheet printing and POS workspace navigation for faster same-terminal waiter and cashier operations.
+          - Added resilient offline menu-image caching: failed image downloads are retried independently of the catalog cursor and cached images remain available when the POS is offline.
 
           ## Installation
 

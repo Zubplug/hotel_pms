@@ -52,6 +52,36 @@ public class SyncEngine : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Retries menu images whose cloud URL is known but whose local file was
+    /// not cached. This is deliberately independent of the pull cursor: a
+    /// transient image/CDN failure must not permanently hide an image just
+    /// because the product row itself did not change afterward.
+    /// </summary>
+    private async Task RetryMissingMenuImagesAsync(CancellationToken cancellationToken)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<LocalDbContext>();
+        var products = await dbContext.PosProducts
+            .Where(product => product.ImageUrl != null && product.ImageUrl != "")
+            .Take(250)
+            .ToListAsync(cancellationToken);
+
+        var changed = false;
+        foreach (var product in products)
+        {
+            if (!string.IsNullOrWhiteSpace(product.Image) && File.Exists(product.Image)) continue;
+
+            var cachedPath = await CacheMenuImageAsync(product.Id, product.ImageUrl, product.Image, cancellationToken);
+            if (string.IsNullOrWhiteSpace(cachedPath) || !File.Exists(cachedPath)) continue;
+
+            product.Image = cachedPath;
+            changed = true;
+        }
+
+        if (changed) await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     private static DateTime ParseSyncDate(JsonElement element, string propertyName, DateTime fallback)
     {
         return element.TryGetProperty(propertyName, out var value)
@@ -446,6 +476,12 @@ public class SyncEngine : BackgroundService
                     // terminals do not blindly submit old-date work during
                     // an active cloud Night Audit.
                     await PullUpdatesAsync(stoppingToken);
+                    // Image caching is retried outside the pull cursor. A
+                    // product may be unchanged after a temporary CDN/network
+                    // failure, but its image still needs to become available
+                    // to the fully offline POS terminal.
+                    try { await RetryMissingMenuImagesAsync(stoppingToken); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Failed to retry missing POS menu images"); }
 
                     try { await PushPendingEventsAsync(stoppingToken); } catch (Exception ex) { _logger.LogError(ex, "Failed to push POS events"); }
                     try { await PushFrontDeskOutboxAsync(stoppingToken); } catch (Exception ex) { _logger.LogError(ex, "Failed to push Front Desk events"); }
