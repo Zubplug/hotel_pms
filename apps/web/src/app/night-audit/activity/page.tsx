@@ -162,21 +162,48 @@ function ActivityClient() {
   const { propertyId, isLoading: propertyLoading } = useProperty();
   const [data, setData] = useState<NightAuditData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sevFilter, setSevFilter] = useState<SevFilter>('ALL');
   const [catFilter, setCatFilter] = useState<string>('ALL');
 
   const load = useCallback(async () => {
-    if (!propertyId) return;
+    if (!propertyId) {
+      if (!propertyLoading) {
+        setLoadError('No property is selected for this terminal. Select a property and try again.');
+        setLoading(false);
+      }
+      return;
+    }
+
     setLoading(true);
+    setLoadError(null);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30_000);
+
     try {
-      const res = await fetch(`/api/v1/night-audit/status?propertyId=${propertyId}`, { cache: 'no-store' });
-      const json = await res.json();
-      if (res.ok) setData(json.data);
-    } catch { /* ignore */ } finally {
+      const res = await fetch(`/api/v1/night-audit/status?propertyId=${propertyId}`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error?.message || json?.error || `Unable to load activity (${res.status})`);
+      }
+      if (!json?.data) throw new Error('The activity response was empty.');
+      setData(json.data);
+    } catch (error: any) {
+      setLoadError(
+        error?.name === 'AbortError'
+          ? 'The activity request timed out. Please try again.'
+          : error?.message || 'Unable to load Night Audit activity.'
+      );
+    } finally {
+      window.clearTimeout(timeout);
+      controller.abort();
       setLoading(false);
     }
-  }, [propertyId]);
+  }, [propertyId, propertyLoading]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -238,6 +265,25 @@ function ActivityClient() {
             <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
             Loading activity…
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-4" style={{ background: BG }}>
+        <div className="w-full max-w-md rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] p-6 text-center shadow-2xl">
+          <AlertCircle className="mx-auto h-8 w-8 text-rose-300" />
+          <h2 className="mt-4 text-lg font-semibold text-white">Unable to load audit activity</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-400">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-5 rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-500/25"
+          >
+            Try again
+          </button>
         </div>
       </div>
     );
