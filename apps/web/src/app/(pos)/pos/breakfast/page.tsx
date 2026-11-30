@@ -7,10 +7,12 @@ import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { generateUUID } from '@/lib/utils';
+import { formatRoomNumber } from '@/lib/format-room';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 
-type BreakfastRow = { reservationId: string; roomNumber: string; guestName: string; maxCoversAllowed: number; coversRedeemed: number; remainingCovers: number };
+type BreakfastRow = { reservationId: string; roomNumber: string; rawRoomNumber?: string; guestName: string; maxCoversAllowed: number; coversRedeemed: number; remainingCovers: number };
 const COMPLIMENTARY_FOOD_CATEGORY = 'guest complementary food';
+const POS_RETURN_PRESERVE_OPERATOR_KEY = 'lodgecore_pos_return_preserve_operator';
 
 function safe(value: unknown) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
@@ -49,6 +51,15 @@ export default function BreakfastServicePage() {
   const [loading, setLoading] = useState(true);
   const [redeeming, setRedeeming] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+
+  const returnToPos = useCallback(() => {
+    // POS is a terminal workspace. Mark this intentional in-app return so the
+    // desktop shell restores the current operator instead of showing login.
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(POS_RETURN_PRESERVE_OPERATOR_KEY, '1');
+    }
+    router.push('/pos');
+  }, [router]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,7 +113,11 @@ export default function BreakfastServicePage() {
     return menuItems.filter((item) => !query || String(item.name || '').toLowerCase().includes(query));
   }, [menuItems, menuSearch]);
 
-  const rows: BreakfastRow[] = Array.isArray(data?.rows) ? data.rows : [];
+  // Keep the encoded room value for the offline operation, but use the human
+  // room number everywhere this page renders or prints it.
+  const rows: BreakfastRow[] = Array.isArray(data?.rows)
+    ? data.rows.map((row: BreakfastRow) => ({ ...row, rawRoomNumber: row.roomNumber, roomNumber: formatRoomNumber(row.roomNumber) }))
+    : [];
   const visibleRows = rows.filter((row) => `${row.guestName} ${row.roomNumber}`.toLowerCase().includes(search.toLowerCase()));
   const selectedItem = menuItems.find((item) => item.id === selectedMenuItem);
   const menuCategoryReady = categories.some((category) => normalizeCategory(category.name) === COMPLIMENTARY_FOOD_CATEGORY);
@@ -116,7 +131,7 @@ export default function BreakfastServicePage() {
     if (isDesktopMode && HardwareBridge.isAvailable()) {
       const result = await HardwareBridge.printReceipt({
         orderNumber: `BR-${row.reservationId.slice(0, 8).toUpperCase()}`,
-        tableNumber: row.roomNumber,
+        tableNumber: formatRoomNumber(row.roomNumber),
         items: [{ name: itemName, quantity: covers, unitPrice: 0, total: 0 }],
         subtotal: 0,
         taxAmount: 0,
@@ -133,7 +148,7 @@ export default function BreakfastServicePage() {
     }
     const printWindow = window.open('', '_blank', 'width=480,height=640');
     if (!printWindow) { toast.error('Allow pop-ups to print the redemption receipt.'); return; }
-    printWindow.document.write(`<!doctype html><html><head><title>Breakfast Redemption</title><style>body{font:14px Arial;color:#172033;padding:24px}h1{font-size:20px;margin:0 0 4px}.muted{color:#64748b;font-size:12px}.line{border-top:1px solid #cbd5e1;margin:18px 0}.row{display:flex;justify-content:space-between;margin:10px 0}.strong{font-weight:700}</style></head><body><h1>${safe(data?.propertyName || 'LodgeCore')}</h1><div class="muted">COMPLIMENTARY BREAKFAST REDEMPTION</div><div class="line"></div><div class="row"><span>Guest</span><b>${safe(row.guestName)}</b></div><div class="row"><span>Room</span><b>${safe(row.roomNumber)}</b></div><div class="row"><span>Menu item</span><b>${safe(itemName)}</b></div><div class="row"><span>Covers</span><b>${covers}</b></div><div class="row"><span>Business date</span><b>${safe(data?.businessDate)}</b></div><div class="line"></div><div class="muted">Redeemed by ${safe(operatorName)} · ${safe(new Date().toLocaleString())}</div><script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><title>Breakfast Redemption</title><style>body{font:14px Arial;color:#172033;padding:24px}h1{font-size:20px;margin:0 0 4px}.muted{color:#64748b;font-size:12px}.line{border-top:1px solid #cbd5e1;margin:18px 0}.row{display:flex;justify-content:space-between;margin:10px 0}.strong{font-weight:700}</style></head><body><h1>${safe(data?.propertyName || 'LodgeCore')}</h1><div class="muted">COMPLIMENTARY BREAKFAST REDEMPTION</div><div class="line"></div><div class="row"><span>Guest</span><b>${safe(row.guestName)}</b></div><div class="row"><span>Room</span><b>${safe(formatRoomNumber(row.roomNumber))}</b></div><div class="row"><span>Menu item</span><b>${safe(itemName)}</b></div><div class="row"><span>Covers</span><b>${covers}</b></div><div class="row"><span>Business date</span><b>${safe(data?.businessDate)}</b></div><div class="line"></div><div class="muted">Redeemed by ${safe(operatorName)} · ${safe(new Date().toLocaleString())}</div><script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
     printWindow.document.close();
   };
 
@@ -141,7 +156,7 @@ export default function BreakfastServicePage() {
     if (!selectedItem) { toast.error('Select the breakfast item being served today first.'); return; }
     setRedeeming(row.reservationId);
     try {
-      const result = await provider.pos.redeemBreakfast({ reservationId: row.reservationId, roomNumber: row.roomNumber, coversRedeemed: row.remainingCovers, menuItemId: selectedItem.id, menuItemName: selectedItem.name, operationId: `breakfast_${row.reservationId}_${data?.businessDate}_${generateUUID()}`, operatorToken: token });
+      const result = await provider.pos.redeemBreakfast({ reservationId: row.reservationId, roomNumber: row.rawRoomNumber || row.roomNumber, coversRedeemed: row.remainingCovers, menuItemId: selectedItem.id, menuItemName: selectedItem.name, operationId: `breakfast_${row.reservationId}_${data?.businessDate}_${generateUUID()}`, operatorToken: token });
       if (result?.error) throw new Error(result.error);
       toast.success(`${row.guestName} redeemed ${row.remainingCovers} breakfast cover${row.remainingCovers === 1 ? '' : 's'}.`);
       await printReceipt(row, row.remainingCovers, selectedItem.name);
@@ -155,24 +170,24 @@ export default function BreakfastServicePage() {
     setPrinting(true);
     try {
       if (isDesktopMode && HardwareBridge.isAvailable()) {
-        const result = await provider.pos.printBreakfastEntitlements({ ...data, rows, operatorName });
+        const result = await provider.pos.printBreakfastEntitlements({ ...data, rows: rows.map((row) => ({ ...row, roomNumber: formatRoomNumber(row.roomNumber) })), operatorName });
         if (result?.error) throw new Error(result.error);
         toast.success('Breakfast service list sent to the POS printer.');
       } else {
         const printWindow = window.open('', '_blank', 'width=960,height=720');
         if (!printWindow) throw new Error('Allow pop-ups to print the breakfast list.');
-        printWindow.document.write(`<html><head><title>Breakfast Service List</title><style>body{font:13px Arial;color:#172033;padding:28px}h1{margin:0}.muted{color:#64748b}table{width:100%;border-collapse:collapse;margin-top:22px}th,td{padding:10px;border-bottom:1px solid #cbd5e1;text-align:left}th{background:#f1f5f9}</style></head><body><h1>${safe(data?.propertyName || 'LodgeCore')}</h1><p class="muted">Breakfast Service List · ${safe(data?.businessDate)} · Night Audit source ${safe(data?.auditedBusinessDate)}</p><table><tr><th>Room</th><th>Guest</th><th>Covers remaining</th></tr>${rows.map((row) => `<tr><td>${safe(row.roomNumber)}</td><td>${safe(row.guestName)}</td><td>${row.remainingCovers}</td></tr>`).join('')}</table><p class="muted">Printed by ${safe(operatorName)} · ${safe(new Date().toLocaleString())}</p><script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
+        printWindow.document.write(`<html><head><title>Breakfast Service List</title><style>body{font:13px Arial;color:#172033;padding:28px}h1{margin:0}.muted{color:#64748b}table{width:100%;border-collapse:collapse;margin-top:22px}th,td{padding:10px;border-bottom:1px solid #cbd5e1;text-align:left}th{background:#f1f5f9}</style></head><body><h1>${safe(data?.propertyName || 'LodgeCore')}</h1><p class="muted">Breakfast Service List · ${safe(data?.businessDate)} · Night Audit source ${safe(data?.auditedBusinessDate)}</p><table><tr><th>Room</th><th>Guest</th><th>Covers remaining</th></tr>${rows.map((row) => `<tr><td>${safe(formatRoomNumber(row.roomNumber))}</td><td>${safe(row.guestName)}</td><td>${row.remainingCovers}</td></tr>`).join('')}</table><p class="muted">Printed by ${safe(operatorName)} · ${safe(new Date().toLocaleString())}</p><script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
         printWindow.document.close();
       }
     } catch (error: any) { toast.error(error?.message || 'Could not print the service list'); }
     finally { setPrinting(false); }
   };
 
-  if (restaurantOnlyBlocked) return <div className="flex min-h-full items-center justify-center bg-[#f6f8fc] p-6"><section className="max-w-md rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-xl"><Coffee className="mx-auto h-10 w-10 text-amber-500" /><h1 className="mt-4 text-xl font-black">Restaurant POS only</h1><p className="mt-2 text-sm leading-6 text-slate-500">Breakfast Service is available from an active Restaurant POS outlet. Pool and other terminals cannot redeem breakfast entitlements.</p><button onClick={() => router.push('/pos')} className="mt-6 rounded-xl bg-slate-900 px-5 py-3 text-xs font-black text-white">Return to POS</button></section></div>;
+  if (restaurantOnlyBlocked) return <div className="flex min-h-full items-center justify-center bg-[#f6f8fc] p-6"><section className="max-w-md rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-xl"><Coffee className="mx-auto h-10 w-10 text-amber-500" /><h1 className="mt-4 text-xl font-black">Restaurant POS only</h1><p className="mt-2 text-sm leading-6 text-slate-500">Breakfast Service is available from an active Restaurant POS outlet. Pool and other terminals cannot redeem breakfast entitlements.</p><button onClick={returnToPos} className="mt-6 rounded-xl bg-slate-900 px-5 py-3 text-xs font-black text-white">Return to POS</button></section></div>;
 
   return <div className="min-h-full overflow-y-auto bg-[#f6f8fc] text-slate-900">
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur md:px-8">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4"><div className="flex items-center gap-3"><button onClick={() => router.push('/pos')} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><ArrowLeft className="h-4 w-4" /></button><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-indigo-500">Restaurant POS · Service Control</p><h1 className="text-xl font-black tracking-tight">Breakfast Service</h1></div></div><div className="flex items-center gap-2 text-xs font-bold text-slate-500">{isOnline ? <Wifi className="h-4 w-4 text-emerald-500" /> : <WifiOff className="h-4 w-4 text-amber-500" />} {isOnline ? 'Live' : 'Offline'}<button onClick={() => void load()} className="ml-2 rounded-xl border border-slate-200 p-2 hover:bg-slate-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button></div></div>
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4"><div className="flex items-center gap-3"><button onClick={returnToPos} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><ArrowLeft className="h-4 w-4" /></button><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-indigo-500">Restaurant POS · Service Control</p><h1 className="text-xl font-black tracking-tight">Breakfast Service</h1></div></div><div className="flex items-center gap-2 text-xs font-bold text-slate-500">{isOnline ? <Wifi className="h-4 w-4 text-emerald-500" /> : <WifiOff className="h-4 w-4 text-amber-500" />} {isOnline ? 'Live' : 'Offline'}<button onClick={() => void load()} className="ml-2 rounded-xl border border-slate-200 p-2 hover:bg-slate-50"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button></div></div>
     </header>
     <main className="mx-auto max-w-7xl space-y-5 p-5 md:p-8"><section className="rounded-3xl bg-slate-950 p-6 text-white shadow-xl md:p-8"><div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end"><div><div className="mb-3 inline-flex items-center gap-2 rounded-full bg-amber-400/15 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-amber-300"><Coffee className="h-3.5 w-3.5" /> Complimentary breakfast</div><h2 className="text-3xl font-black tracking-tight">Serve today’s eligible guests</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">Use the completed Night Audit entitlement list. Each redemption is recorded once, synchronized safely, and printed as a service receipt.</p></div><div className="rounded-2xl border border-white/10 bg-white/5 px-5 py-4"><p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Business date</p><p className="mt-1 text-lg font-black">{data?.businessDate || '—'}</p><p className="mt-1 text-xs text-slate-500">{rows.length} eligible guests · {rows.reduce((sum, row) => sum + row.remainingCovers, 0)} covers remaining</p></div></div></section>
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">

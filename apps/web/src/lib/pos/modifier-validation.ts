@@ -29,7 +29,8 @@ export function resolveSelectedModifiers(
   product: { name?: string; modifiers?: ModifierRecord[] },
   requested: RequestedModifier[] | null | undefined,
 ) {
-  const active = (product.modifiers || []).filter((modifier) => modifier.isActive !== false);
+  const allModifiers = product.modifiers || [];
+  const active = allModifiers.filter((modifier) => modifier.isActive !== false);
   const selections = Array.isArray(requested) ? requested : [];
   const selected: ModifierRecord[] = [];
   const selectedIds = new Set<string>();
@@ -43,6 +44,12 @@ export function resolveSelectedModifiers(
       inputId && candidate.id === inputId,
     ) || active.find((candidate) =>
       inputName && candidate.name.trim().toLowerCase() === inputName,
+    ) || allModifiers.find((candidate) =>
+      // An offline order may have been created while an option was active.
+      // Preserve that historical selection when the catalog was deactivated
+      // before synchronization; the order payload remains the sale snapshot.
+      (inputId && candidate.id === inputId)
+        || (inputName && candidate.name.trim().toLowerCase() === inputName),
     );
     if (!modifier) throw new Error(`INVALID_MODIFIER: ${rawName || rawId || 'unknown option'} is not active for ${product.name || 'this item'}`);
     if (selectedIds.has(modifier.id)) throw new Error(`DUPLICATE_MODIFIER: ${modifier.name}`);

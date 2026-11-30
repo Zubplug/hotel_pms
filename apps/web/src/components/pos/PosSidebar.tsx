@@ -111,7 +111,7 @@ export function PosSidebar({
       `}
     >
       <Icon className={`shrink-0 transition-colors ${collapsed ? 'w-5 h-5' : 'w-4.5 h-4.5 w-[18px] h-[18px]'} ${active ? 'text-white' : danger ? 'text-rose-400 group-hover:text-rose-500' : 'text-slate-400 group-hover:text-indigo-500'}`} />
-      {!collapsed && <span className="flex-1 text-left truncate">{label}</span>}
+      {!collapsed && <span className="flex-1 min-w-0 text-left whitespace-nowrap">{label}</span>}
       {!collapsed && badge != null && badge > 0 && (
         <span className="min-w-[18px] h-[18px] rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center px-1 shrink-0">
           {badge > 9 ? '9+' : badge}
@@ -138,7 +138,7 @@ export function PosSidebar({
       className={`
         flex flex-col relative z-20 bg-white border-r border-slate-200 h-full
         transition-all duration-200 ease-in-out shrink-0
-        ${collapsed ? 'w-[60px]' : 'w-[188px]'}
+        ${collapsed ? 'w-[60px]' : 'w-[208px]'}
       `}
     >
       {/* ── Logo ─────────────────────────────────────────── */}

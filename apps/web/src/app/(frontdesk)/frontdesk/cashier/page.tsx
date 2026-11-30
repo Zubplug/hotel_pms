@@ -188,7 +188,7 @@ export default function FrontdeskCashierPage() {
 
   return <div className="frontdesk-cashier-shell min-h-full bg-[radial-gradient(circle_at_top_right,_rgba(79,70,229,0.10),_transparent_28%),linear-gradient(180deg,#f6f9fd_0%,#eef3f9_100%)] px-4 py-5 text-slate-900 sm:px-6 lg:px-8 lg:py-8">
     <div className="mx-auto max-w-[1440px] space-y-6 pb-12">
-    {dailyReport && <div id="frontdesk-a4-report" className="hidden bg-white text-slate-900 print:block">
+    {dailyReport && <div id="frontdesk-a4-report" className="frontdesk-a4-paper hidden bg-white text-slate-900 print:block">
       <div className="border-b-2 border-slate-900 pb-5"><p className="text-xs font-bold uppercase tracking-[.22em] text-indigo-700">{dailyReport.property?.name || 'LodgeCore Front Desk'}</p><p className="mt-1 text-xs text-slate-500">{dailyReport.property?.address || ''}{dailyReport.property?.city ? ` · ${dailyReport.property.city}` : ''}{dailyReport.property?.phone ? ` · ${dailyReport.property.phone}` : ''}</p><h1 className="mt-3 text-3xl font-bold">Front Desk Daily Control Sheet</h1><p className="mt-2 text-sm text-slate-500">Business date: {dailyReport.startDate || summary?.session?.businessDate || new Date().toISOString().slice(0, 10)} · Prepared by Front Desk</p></div>
       <div className="mt-6 grid grid-cols-3 gap-3"><div className="rounded-lg border p-4"><p className="text-xs uppercase text-slate-500">Check-ins</p><p className="mt-2 text-xl font-bold">{dailyReport.checkIns?.length || 0}</p></div><div className="rounded-lg border p-4"><p className="text-xs uppercase text-slate-500">Gross room charges</p><p className="mt-2 text-xl font-bold">{money((dailyReport.checkIns || []).reduce((sum: number, item: any) => sum + Number(item.grossAmount || 0), 0))}</p></div><div className="rounded-lg border p-4"><p className="text-xs uppercase text-slate-500">Discounts</p><p className="mt-2 text-xl font-bold">-{money((dailyReport.checkIns || []).reduce((sum: number, item: any) => sum + Number(item.discountAmount || 0), 0))}</p></div></div>
       <h2 className="mt-8 border-b pb-2 text-lg font-bold">Today&apos;s Check-ins and Room Charges</h2><table className="mt-3 w-full border-collapse text-sm"><thead><tr className="border-b-2 border-slate-800 text-left"><th className="py-2">Room</th><th className="py-2">Guest</th><th className="py-2">Confirmation</th><th className="py-2 text-right">Gross</th><th className="py-2 text-right">Discount</th><th className="py-2 text-right">Net</th></tr></thead><tbody>{(dailyReport.checkIns || []).map((item: any) => <tr key={`print-${item.confirmationNumber}-${item.roomNumber}`} className="border-b"><td className="py-2">{formatRooms(item.roomNumber) || '—'}</td><td className="py-2">{item.guestName}</td><td className="py-2">{item.confirmationNumber || '—'}</td><td className="py-2 text-right">{money(item.grossAmount)}</td><td className="py-2 text-right">{item.discountAmount ? `-${money(item.discountAmount)}` : '—'}</td><td className="py-2 text-right font-semibold">{money(item.netAmount)}</td></tr>)}</tbody></table>
@@ -229,6 +229,44 @@ export default function FrontdeskCashierPage() {
         #frontdesk-${printTarget || 'shift'}-a4-report thead { display: table-header-group; }
         #frontdesk-${printTarget || 'shift'}-a4-report tr { break-inside: avoid; page-break-inside: avoid; }
       }
+
+      .frontdesk-a4-paper {
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 10.5pt;
+        line-height: 1.4;
+        letter-spacing: 0.005em;
+      }
+      .frontdesk-a4-paper h1,
+      .frontdesk-a4-paper h2,
+      .frontdesk-a4-paper h3 {
+        letter-spacing: -0.015em;
+      }
+      .frontdesk-a4-paper table {
+        font-variant-numeric: tabular-nums;
+      }
+      .frontdesk-a4-paper th {
+        font-size: 8.5pt;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .frontdesk-a4-paper td {
+        vertical-align: top;
+      }
+      .frontdesk-a4-paper > div > h2 {
+        color: #172554;
+        letter-spacing: 0.01em;
+      }
+      .frontdesk-a4-paper > div > table tr:last-child {
+        border-top: 1px solid #94a3b8;
+      }
+      @media screen {
+        #frontdesk-shift-a4-report {
+          color: #172033;
+        }
+        #frontdesk-shift-a4-report > div {
+          border-color: #dbe3ef;
+        }
+      }
     `}</style>
     <Dialog open={showShiftReport} onOpenChange={setShowShiftReport}>
       <DialogContent className="flex h-[95vh] w-[96vw] max-w-none flex-col overflow-hidden border-0 bg-slate-100 p-0 shadow-2xl" style={{ maxWidth: '1200px' }}>
@@ -237,7 +275,7 @@ export default function FrontdeskCashierPage() {
           <div className="flex gap-2"><Button variant="outline" onClick={() => setShowShiftReport(false)}>Cancel</Button><Button onClick={() => printA4Report('shift')} disabled={!summary} className="bg-indigo-600 text-white shadow-lg hover:bg-indigo-700"><Printer className="mr-2 h-4 w-4" />Print A4</Button></div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto bg-slate-200 p-4 sm:p-8">
-          {summary && <div id="frontdesk-shift-a4-report" className="mx-auto box-border h-[297mm] min-h-[297mm] w-[210mm] min-w-[210mm] shrink-0 bg-white p-[12mm] text-slate-900 shadow-[0_18px_45px_rgba(15,23,42,.18)] print:h-auto print:min-h-[270mm] print:w-full print:min-w-0 print:p-0 print:shadow-none">
+          {summary && <div id="frontdesk-shift-a4-report" className="frontdesk-a4-paper mx-auto box-border h-[297mm] min-h-[297mm] w-[210mm] min-w-[210mm] shrink-0 bg-white p-[12mm] text-slate-900 shadow-[0_18px_45px_rgba(15,23,42,.18)] print:h-auto print:min-h-[270mm] print:w-full print:min-w-0 print:p-0 print:shadow-none">
             <ControlSheetHeader property={summary.property} title="Front Office Deposit Control Sheet" subtitle={`Business date: ${businessDateLabel(summary.session.businessDate)} · Prepared from the cashier shift ledger`} reference={summary.session.shiftReference} status={effectiveControlStatus} />
             <div className="mt-6 grid grid-cols-4 gap-3"><div className="rounded-lg border p-3"><p className="text-[10px] uppercase text-slate-500">Cashier</p><p className="mt-1 font-bold">{summary.session.staffName}</p></div><div className="rounded-lg border p-3"><p className="text-[10px] uppercase text-slate-500">Till</p><p className="mt-1 font-bold">{summary.session.till}</p></div><div className="rounded-lg border p-3"><p className="text-[10px] uppercase text-slate-500">Status</p><p className="mt-1 font-bold">{effectiveControlStatus.replaceAll('_', ' ')}</p></div><div className="rounded-lg border p-3"><p className="text-[10px] uppercase text-slate-500">Transactions</p><p className="mt-1 font-bold">{summary.payments.count}</p></div></div><div className="mt-7 grid grid-cols-2 gap-8"><div><h2 className="border-b pb-2 text-lg font-bold">Payment capture</h2><div className="mt-3 space-y-2"><SummaryRow label="Cash" value={money(summary.payments.cash)} /><SummaryRow label="Card / POS" value={money(summary.payments.card)} /><SummaryRow label="Bank transfer" value={money(summary.payments.bankTransfer)} /><SummaryRow label="Other" value={money(summary.payments.other)} /><SummaryRow label="Total payments" value={money(summary.payments.total)} strong /></div></div><div><h2 className="border-b pb-2 text-lg font-bold">Shift analysis</h2><div className="mt-3 space-y-2"><SummaryRow label="Room charges" value={money(summary.charges.room)} /><SummaryRow label="Other charges" value={money(summary.charges.laundry + summary.charges.other)} /><SummaryRow label="Total charges" value={money(summary.charges.total)} strong /><SummaryRow label="Net movement" value={money(summary.payments.total - summary.charges.total)} strong /></div></div></div><h2 className="mt-7 border-b pb-2 text-lg font-bold">Cash reconciliation</h2><div className="mt-3 grid grid-cols-2 gap-x-12 gap-y-2"><SummaryRow label="Opening float" value={money(summary.cash.openingFloat)} /><SummaryRow label="Cash received" value={money(summary.payments.cash)} /><SummaryRow label="Cash in" value={money(summary.cash.cashIn)} /><SummaryRow label="Drops / paid out / refunds" value={money(summary.cash.refunds + summary.cash.cashDrops + summary.cash.paidOuts + summary.cash.transfersOut)} /><SummaryRow label="Expected cash" value={money(summary.cash.expected)} strong /><SummaryRow label="Declared cash" value={summary.cash.declared == null ? 'Not declared' : money(summary.cash.declared)} /><SummaryRow label="Variance" value={summary.cash.variance == null ? 'Not declared' : money(summary.cash.variance)} strong /></div><h2 className="mt-7 border-b pb-2 text-lg font-bold">Folio Payments</h2><table className="mt-3 w-full table-fixed border-collapse text-[10px]"><colgroup><col className="w-[22%]" /><col className="w-[27%]" /><col className="w-[21%]" /><col className="w-[15%]" /><col className="w-[15%]" /></colgroup><thead><tr className="border-b-2 border-slate-800 text-left"><th className="py-2">Room / source</th><th className="py-2">Guest</th><th className="py-2">Receipt Ref</th><th className="py-2">Method</th><th className="py-2 text-right">Amount</th></tr></thead><tbody>{summary.rows.filter((r: any) => r.kind === 'PAYMENT' || (r.amount > 0 && r.method)).map((row, index) => <tr key={`shift-print-${row.date}-${index}`} className="border-b border-slate-200"><td className="max-w-0 truncate py-2 font-medium">{transactionLocation(row)}</td><td className="max-w-0 truncate py-2">{row.guest || '—'}</td><td className="max-w-0 truncate py-2 font-mono text-[9px]" title={row.reference || undefined}>{compactReference(row.reference)}</td><td className="max-w-0 truncate py-2">{row.method || 'Payment'}</td><td className="py-2 text-right font-semibold">{money(row.amount)}</td></tr>)}<tr className="bg-slate-50"><td colSpan={4} className="py-3 px-2 font-bold text-right text-xs">Total Payments Collected:</td><td className="py-3 px-2 text-right font-bold text-xs">{money(summary.rows.filter((r: any) => r.kind === 'PAYMENT' || (r.amount > 0 && r.method)).reduce((acc, curr) => acc + Number(curr.amount || 0), 0))}</td></tr></tbody></table><div className="mt-12 grid grid-cols-3 gap-8 text-xs text-slate-500"><div className="border-t border-slate-800 pt-2 font-bold text-slate-900">Cashier signature</div><div className="border-t border-slate-800 pt-2 font-bold text-slate-900">Night Auditor signature</div><div className="border-t border-slate-800 pt-2 font-bold text-slate-900">General Cashier signature</div></div><p className="mt-8 text-center text-[10px] text-slate-400">Generated from the cashier shift ledger · {new Date().toLocaleString()}</p>
           </div>}

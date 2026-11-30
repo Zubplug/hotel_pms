@@ -13,6 +13,7 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { HardwareBridge, toReceiptPrintData } from '@/lib/desktop/HardwareBridge';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { formatCurrency, generateUUID } from '@/lib/utils';
+import { formatRoomNumber } from '@/lib/format-room';
 import { TerminalAuthScreen } from '@/components/pos/TerminalAuthScreen';
 import { MyShiftBankModal } from '@/components/pos/MyShiftBankModal';
 import { EmergencyCashBankModal } from '@/components/pos/EmergencyCashBankModal';
@@ -43,6 +44,8 @@ import { PosCalculatorModal } from '@/components/pos/PosCalculatorModal';
 import { PosTableTransferModal } from '@/components/pos/PosTableTransferModal';
 import { PosOrderMergeModal } from '@/components/pos/PosOrderMergeModal';
 import { CashierControlCenter } from '@/components/pos/CashierControlCenter';
+
+const POS_RETURN_PRESERVE_OPERATOR_KEY = 'lodgecore_pos_return_preserve_operator';
 import { playRoomServiceChime, stopAllChimes, unlockAudio } from '@/lib/pos/soundEffects';
 
 import { usePosOnlineStatus } from '@/lib/pos/usePosOnlineStatus';
@@ -687,7 +690,9 @@ export default function PosApp() {
         // Browser sessions may restore their own context. Desktop POS must
         // always reopen on the operator switch screen; never restore the last
         // waiter or session after the application is closed/restarted.
-        if (isDesktopMode) {
+        const preserveOperatorForNavigation = isDesktopMode
+          && localStorage.getItem(POS_RETURN_PRESERVE_OPERATOR_KEY) === '1';
+        if (isDesktopMode && !preserveOperatorForNavigation) {
           localStorage.removeItem('lodgecore_pos_session_id');
           localStorage.removeItem('lodgecore_pos_operator_token');
           setPosSessionId('');
@@ -695,7 +700,7 @@ export default function PosApp() {
           setOperatorToken(null);
           setSessionContext(null);
         }
-        const activeSessionId = !isDesktopMode
+        const activeSessionId = (!isDesktopMode || preserveOperatorForNavigation)
           ? ((session as any)?.sessionId || localStorage.getItem('lodgecore_pos_session_id'))
           : null;
         if (activeSessionId) setPosSessionId(activeSessionId);
@@ -729,7 +734,9 @@ export default function PosApp() {
           }
         }
 
-        const savedToken = !isDesktopMode ? localStorage.getItem('lodgecore_pos_operator_token') : null;
+        const savedToken = (!isDesktopMode || preserveOperatorForNavigation)
+          ? localStorage.getItem('lodgecore_pos_operator_token')
+          : null;
         if (savedToken) {
            try {
              // Fetch operator independently of the cash bank
@@ -739,8 +746,8 @@ export default function PosApp() {
                setOperatorToken(savedToken);
                const restoredSessionId = operatorRes.data?.operatorSession?.id || activeSessionId;
                if (restoredSessionId) {
-                 setPosSessionId(restoredSessionId);
-                 localStorage.setItem('lodgecore_pos_session_id', restoredSessionId);
+               setPosSessionId(restoredSessionId);
+               localStorage.setItem('lodgecore_pos_session_id', restoredSessionId);
                }
              } else {
                // Token invalid, clear operator
@@ -756,6 +763,9 @@ export default function PosApp() {
            }
         } else {
            setActiveOperator(null);
+        }
+        if (preserveOperatorForNavigation) {
+          localStorage.removeItem(POS_RETURN_PRESERVE_OPERATOR_KEY);
         }
       } catch (err) {
         console.error('Failed to fetch POS data', err);
@@ -1380,6 +1390,7 @@ export default function PosApp() {
           : 'Operator';
         const printResult = await provider.pos.printBreakfastEntitlements({
           ...data,
+          rows: rows.map((row: any) => ({ ...row, roomNumber: formatRoomNumber(row.roomNumber) })),
           operatorName,
         });
         if (printResult?.error) {
@@ -1405,7 +1416,7 @@ export default function PosApp() {
       const tableRows = rows.map((row: any, index: number) => `
         <tr>
           <td>${index + 1}</td>
-          <td class="room">${escapePrintHtml(row.roomNumber || '—')}</td>
+          <td class="room">${escapePrintHtml(formatRoomNumber(row.roomNumber) || '—')}</td>
           <td>${escapePrintHtml(row.guestName || 'Guest')}</td>
           <td class="number">${Number(row.maxCoversAllowed || 0)}</td>
           <td class="number">${Number(row.coversRedeemed || 0)}</td>
@@ -2252,6 +2263,7 @@ export default function PosApp() {
           const newSessionId = authData?.posSessionId || authData?.sessionId || localStorage.getItem('lodgecore_pos_session_id');
           if (newSessionId) {
             setPosSessionId(newSessionId);
+            localStorage.setItem('lodgecore_pos_session_id', newSessionId);
             provider.pos.getSessionContext(newSessionId).then(res => {
               if (res.data) setSessionContext(res.data);
             });

@@ -872,7 +872,6 @@ export async function POST(req: NextRequest) {
                          id: true,
                          name: true,
                          modifiers: {
-                           where: { isActive: true },
                            select: { id: true, name: true, price: true, isActive: true, stockItemId: true, quantity: true, unitOfMeasure: true, groupName: true, groupRequired: true, groupMaxSelect: true },
                          },
                        },
@@ -1571,8 +1570,7 @@ export async function POST(req: NextRequest) {
                       id: true,
                       name: true,
                       modifiers: {
-                        where: { isActive: true },
-                        select: { id: true, name: true, price: true, isActive: true, stockItemId: true, quantity: true, unitOfMeasure: true, groupName: true, groupRequired: true, groupMaxSelect: true },
+                    select: { id: true, name: true, price: true, isActive: true, stockItemId: true, quantity: true, unitOfMeasure: true, groupName: true, groupRequired: true, groupMaxSelect: true },
                       },
                     },
                   })
@@ -1932,7 +1930,8 @@ export async function POST(req: NextRequest) {
                       targetId: session.id,
                       status: 'PENDING',
                       requestedBy: isUuid(payload.OperatorId || payload.operatorId) ? (payload.OperatorId || payload.operatorId) : operatorId,
-                      metadata: {
+                          reason: `POS shift reconciliation for session ${session.id}`,
+                          metadata: {
                         variance: calculatedVariance,
                         expectedCash: expectedCash,
                         actualCash: declaredCash,
@@ -2080,8 +2079,40 @@ export async function POST(req: NextRequest) {
                       throw new Error(`RETRYABLE_SESSION_NOT_FOUND: POS session ${sessionId} has not reached the cloud yet`);
                   }
 
-                  const sourceAccountId = payload.SourceAccountId || payload.sourceAccountId;
-                  const destinationAccountId = payload.DestinationAccountId || payload.destinationAccountId;
+                  const requestedSourceAccountId = payload.SourceAccountId || payload.sourceAccountId;
+                  const requestedDestinationAccountId = payload.DestinationAccountId || payload.destinationAccountId;
+                  const posSession = await tx.posSession.findUnique({
+                    where: { id: session.id },
+                    select: { outletId: true, bankingModel: true, bankType: true },
+                  });
+                  const fallbackAccountType = posSession?.bankingModel === 'SERVER_BANKING'
+                    ? 'SERVER_BANK'
+                    : posSession?.bankingModel === 'STATION_BANKING'
+                      ? 'STATION_BANK'
+                      : posSession?.bankType === 'EMERGENCY'
+                        ? 'EMERGENCY_BANK'
+                        : 'CENTRAL_BANK';
+                  let fallbackAccount = await tx.cashAccount.findFirst({
+                    where: { propertyId, outletId: posSession?.outletId || session.outletId, type: fallbackAccountType, isActive: true },
+                    orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+                    select: { id: true },
+                  });
+                  if (!fallbackAccount) {
+                    fallbackAccount = await tx.cashAccount.create({
+                      data: {
+                        propertyId,
+                        outletId: posSession?.outletId || session.outletId,
+                        name: `${fallbackAccountType.replace('_', ' ')} – POS`,
+                        type: fallbackAccountType,
+                        isDefault: true,
+                        balance: 0,
+                        isActive: true,
+                      },
+                      select: { id: true },
+                    });
+                  }
+                  const sourceAccountId = isUuid(requestedSourceAccountId) ? requestedSourceAccountId : fallbackAccount.id;
+                  const destinationAccountId = isUuid(requestedDestinationAccountId) ? requestedDestinationAccountId : fallbackAccount.id;
                   if (!isUuid(sourceAccountId) || !isUuid(destinationAccountId)) {
                       throw new Error(`INVALID_CASH_MOVEMENT: source and destination cash accounts are required for operation ${operationId}`);
                   }
