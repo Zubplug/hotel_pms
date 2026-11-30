@@ -2,13 +2,13 @@ import Link from 'next/link';
 import { ArrowUpRight, Eye, LockKeyhole, ShieldCheck } from 'lucide-react';
 
 const sections = [
-  ['Overview', '/general-manager/accounting'],
-  ['Reports', '/general-manager/accounting/reports'],
-  ['Receivables', '/general-manager/accounting/receivables'],
-  ['City ledger', '/general-manager/accounting/city-ledger'],
-  ['Payables', '/general-manager/accounting/payables'],
-  ['Taxes', '/general-manager/accounting/taxes'],
-  ['GL integrity', '/general-manager/accounting/gl'],
+  ['Overview', '/management/accounting'],
+  ['Reports', '/management/accounting/reports'],
+  ['Receivables', '/management/accounting/receivables'],
+  ['City ledger', '/management/accounting/city-ledger'],
+  ['Payables', '/management/accounting/payables'],
+  ['Taxes', '/management/accounting/taxes'],
+  ['GL integrity', '/management/accounting/gl'],
 ] as const;
 
 export function GeneralManagerAccountingShell({ section, children }: { section: string; children: React.ReactNode }) {

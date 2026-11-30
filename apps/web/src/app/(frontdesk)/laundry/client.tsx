@@ -91,7 +91,7 @@ export function LaundryDashboardClient({ managementMode = false }: { managementM
               <span className="font-bold text-sm">New Order</span>
             </Button>}
             
-            <Button onClick={() => router.push(managementMode ? '/general-manager/laundry/catalog' : '/laundry/catalog')} variant="outline" className="h-20 md:h-24 md:w-36 rounded-2xl bg-white/80 hover:bg-white text-slate-700 border-white/50 shadow hover:shadow-md hover:-translate-y-1 transition-all flex flex-col gap-2 group">
+            <Button onClick={() => router.push(managementMode ? '/management/laundry/catalog' : '/laundry/catalog')} variant="outline" className="h-20 md:h-24 md:w-36 rounded-2xl bg-white/80 hover:bg-white text-slate-700 border-white/50 shadow hover:shadow-md hover:-translate-y-1 transition-all flex flex-col gap-2 group">
               <Shirt className="w-6 h-6 md:w-7 md:h-7 text-cyan-600 group-hover:scale-110 transition-transform" />
               <span className="font-bold text-sm">Catalog</span>
             </Button>
@@ -122,7 +122,7 @@ export function LaundryDashboardClient({ managementMode = false }: { managementM
             <span className="text-4xl font-extrabold text-indigo-950">{washing}</span>
           </div>
 
-          <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/50 p-6 rounded-2xl border border-emerald-100 shadow-sm flex flex-col group relative overflow-hidden cursor-pointer" onClick={() => router.push(managementMode ? '/general-manager/laundry/orders' : '/laundry/orders')}>
+          <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/50 p-6 rounded-2xl border border-emerald-100 shadow-sm flex flex-col group relative overflow-hidden cursor-pointer" onClick={() => router.push(managementMode ? '/management/laundry/orders' : '/laundry/orders')}>
             <div className="flex items-center justify-between mb-4">
               <span className="text-emerald-800 font-semibold text-sm uppercase tracking-wider">Ready / Done</span>
               <div className="bg-emerald-200/50 p-2 rounded-lg text-emerald-700"><CheckCircle2 className="w-5 h-5" /></div>
@@ -141,7 +141,7 @@ export function LaundryDashboardClient({ managementMode = false }: { managementM
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <Shirt className="w-5 h-5 text-cyan-600" /> Recent Laundry Orders
             </h2>
-            <Button variant="link" asChild className="text-cyan-600 hover:text-cyan-700 font-bold"><Link href={managementMode ? '/general-manager/laundry/orders' : '/laundry/orders'}>View All Orders</Link></Button>
+            <Button variant="link" asChild className="text-cyan-600 hover:text-cyan-700 font-bold"><Link href={managementMode ? '/management/laundry/orders' : '/laundry/orders'}>View All Orders</Link></Button>
           </div>
           
           <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">

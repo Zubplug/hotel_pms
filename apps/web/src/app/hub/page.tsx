@@ -42,7 +42,7 @@ function getDirectLandingUrl(
   if (
     ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role)
   ) {
-    return '/general-manager';
+    return '/management';
   }
 
   // Front desk roles → Front Desk workspace
@@ -176,7 +176,7 @@ export default async function HubPage() {
     { cap: 'ACCESS_CASH_MANAGEMENT', module: 'MODULE_PMS', label: 'CASH MANAGEMENT', icon: Banknote, href: '/cash-management', color: 'bg-green-600 hover:bg-green-700' },
     { cap: 'ACCESS_INVENTORY', module: 'MODULE_OPERATIONS', label: 'INVENTORY', icon: Package, href: '/inventory', color: 'bg-amber-600 hover:bg-amber-700' },
     { cap: 'ACCESS_MAINTENANCE', module: 'MODULE_OPERATIONS', label: 'MAINTENANCE', icon: Wrench, href: '/maintenance', color: 'bg-orange-600 hover:bg-orange-700' },
-    { cap: 'ACCESS_MANAGEMENT', module: 'MODULE_ENTERPRISE', label: 'MANAGEMENT', icon: BarChart3, href: '/general-manager', color: 'bg-slate-700 hover:bg-slate-600' },
+    { cap: 'ACCESS_MANAGEMENT', module: 'MODULE_ENTERPRISE', label: 'MANAGEMENT', icon: BarChart3, href: '/management', color: 'bg-slate-700 hover:bg-slate-600' },
     { cap: ['ACCESS_REPORTS', 'ACCESS_MANAGEMENT'], module: 'MODULE_ENTERPRISE', label: 'REPORTS', icon: FileText, href: '/reports', color: 'bg-indigo-700 hover:bg-indigo-600' },
     { cap: 'ACCESS_HR', module: 'MODULE_ENTERPRISE', label: 'HR & PAYROLL', icon: Users, href: '/hr', color: 'bg-teal-600 hover:bg-teal-700' },
     { cap: 'ACCESS_NIGHT_AUDIT', module: 'MODULE_PMS', label: 'NIGHT AUDIT', icon: Moon, href: '/night-audit', color: 'bg-purple-600 hover:bg-purple-700' },

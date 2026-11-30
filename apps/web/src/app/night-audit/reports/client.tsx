@@ -151,7 +151,7 @@ export default function ReportsGeneratorPage({ managerMode = false }: { managerM
     if (!businessDate) { alert('Business date is required to view reports.'); return; }
     const base = pathname.includes('/cash-management') 
       ? '/cash-management/night-audit/reports/print' 
-      : managerMode ? '/general-manager/night-audit/reports/print' : '/night-audit/reports/print';
+      : managerMode ? '/management/night-audit/reports/print' : '/night-audit/reports/print';
     window.location.href = `${base}/${slug}?propertyId=${propertyId}&businessDate=${businessDate}`;
   };
 

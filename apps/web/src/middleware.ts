@@ -134,7 +134,7 @@ function hasModuleAccess(req: any, pathname: string): { allowed: boolean; redire
       capabilities.some((value: string) => value.startsWith('inventory.')))
       ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
   }
-  if (pathname === '/general-manager' || pathname.startsWith('/general-manager/')) {
+  if (pathname === '/management' || pathname.startsWith('/management/')) {
     return can('ACCESS_MANAGEMENT', MANAGEMENT_ROLES)
       ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
   }
@@ -229,6 +229,14 @@ export default auth((req) => {
     return;
   }
 
+  // Keep existing management bookmarks and emailed links working after the
+  // public workspace route was renamed from /general-manager to /management.
+  if (nextUrl.pathname === '/general-manager' || nextUrl.pathname.startsWith('/general-manager/')) {
+    const managementUrl = nextUrl.clone();
+    managementUrl.pathname = `/management${nextUrl.pathname.slice('/general-manager'.length)}`;
+    return NextResponse.redirect(managementUrl, 308);
+  }
+
   // Public routes — no auth needed
   if (isPublic(nextUrl.pathname)) {
     // Public device/sync paths must not become a back door for a browser
@@ -239,7 +247,7 @@ export default auth((req) => {
     }
     // If already logged in and hitting /login, send to /hub.
     // /hub will then smart-redirect based on role:
-    //   MANAGER / CEO / SUPER_ADMIN  → /general-manager
+    //   MANAGER / CEO / SUPER_ADMIN  → /management
     //   RECEPTIONIST / FRONT_DESK   → /frontdesk
     //   STOCK_MANAGER / PROCUREMENT → /inventory
     //   NIGHT_AUDITOR               → /night-audit

@@ -42,7 +42,7 @@ const TILES = [
     module: 'MODULE_OPERATIONS',
   },
   { cap: ['ACCESS_MAINTENANCE'], label: 'Maintenance', icon: Wrench, href: '/maintenance', module: 'MODULE_OPERATIONS' },
-  { cap: ['ACCESS_MANAGEMENT'], label: 'Management', icon: BarChart3, href: '/general-manager', module: 'MODULE_ENTERPRISE' },
+  { cap: ['ACCESS_MANAGEMENT'], label: 'Management', icon: BarChart3, href: '/management', module: 'MODULE_ENTERPRISE' },
   { cap: ['ACCESS_HR', 'hr.employee.view', 'hr.payroll.view'], label: 'HR & Payroll', icon: Users, href: '/hr', module: 'MODULE_ENTERPRISE' },
   { cap: ['ACCESS_NIGHT_AUDIT'], label: 'Night Audit', icon: Moon, href: '/night-audit', module: 'MODULE_PMS' },
   { cap: ['ACCESS_SYNC_CENTER'], label: 'Sync Center', icon: RefreshCw, href: '/sync-center', module: 'MODULE_PMS' },

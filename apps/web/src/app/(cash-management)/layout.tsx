@@ -13,7 +13,7 @@ export default async function CashierRootLayout({ children }: { children: React.
   const isSuperAdmin = (session?.user as any)?.isSuperAdmin;
   
   if (!session?.user || (!isSuperAdmin && !ALLOWED.includes(role))) {
-    redirect('/general-manager');
+    redirect('/management');
   }
   try {
     await requireModuleAccess(session.user.id, 'MODULE_PMS', (session.user as any).propertyId);

@@ -28,9 +28,9 @@ const groups = [
     title: 'Audit & management packs',
     description: 'Read-only manager views for business-date controls and close review.',
     reports: [
-      { title: 'Night Audit Dashboard', description: 'View audit readiness, blockers, warnings, business date, and audit activity.', href: '/general-manager/night-audit', icon: MoonStar },
-      { title: 'Night Audit Reports', description: 'Open the detailed audit reports and manager flash pack.', href: '/general-manager/night-audit/reports', icon: FileCheck2 },
-      { title: 'Management Overview', description: 'Return to the executive dashboard for portfolio KPIs and alerts.', href: '/general-manager', icon: BarChart3 },
+      { title: 'Night Audit Dashboard', description: 'View audit readiness, blockers, warnings, business date, and audit activity.', href: '/management/night-audit', icon: MoonStar },
+      { title: 'Night Audit Reports', description: 'Open the detailed audit reports and manager flash pack.', href: '/management/night-audit/reports', icon: FileCheck2 },
+      { title: 'Management Overview', description: 'Return to the executive dashboard for portfolio KPIs and alerts.', href: '/management', icon: BarChart3 },
     ],
   },
 ];

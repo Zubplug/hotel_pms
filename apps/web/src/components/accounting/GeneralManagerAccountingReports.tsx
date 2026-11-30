@@ -23,7 +23,7 @@ export default function GeneralManagerAccountingReports() {
     quiet ? setRefreshing(true) : setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/v1/general-manager/accounting/command-center?propertyId=${encodeURIComponent(propertyId)}&range=${range}`, { cache: 'no-store' });
+      const response = await fetch(`/api/v1/management/accounting/command-center?propertyId=${encodeURIComponent(propertyId)}&range=${range}`, { cache: 'no-store' });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'Unable to load accounting reports');
       setData(body);

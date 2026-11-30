@@ -15,7 +15,7 @@ export default async function InventoryRootLayout({ children }: { children: Reac
   
   // Enforce server-side authorization
   if (!session?.user || (!isSuperAdmin && !ALLOWED.includes(role))) {
-    redirect('/general-manager');
+    redirect('/management');
   }
   try {
     await requireModuleAccess(session.user.id, 'MODULE_OPERATIONS', (session.user as any).propertyId);
