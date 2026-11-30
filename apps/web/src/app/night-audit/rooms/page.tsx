@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useProperty } from '@/components/PropertyProvider';
 import {
@@ -49,7 +50,9 @@ const ROOM_STATUS_STYLE: Record<string, { bg: string; border: string; text: stri
 };
 const getRoomStyle = (status: string) => ROOM_STATUS_STYLE[status] ?? { bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.10)', text: '#64748b', dot: '#475569' };
 
-export function NightAuditRoomsControlPage({ readOnly = false }: { readOnly?: boolean }) {
+export default function NightAuditRoomsControlPage() {
+  const pathname = usePathname();
+  const readOnly = pathname === '/management/night-audit/rooms';
   const { propertyId } = useProperty();
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'FINANCIAL' | 'STATUS'>('ALL');
   const { provider } = useLodgeCoreProvider();
@@ -461,8 +464,4 @@ export function NightAuditRoomsControlPage({ readOnly = false }: { readOnly?: bo
       </Dialog>
     </div>
   );
-}
-
-export default function NightAuditRoomsPage() {
-  return <NightAuditRoomsControlPage />;
 }
