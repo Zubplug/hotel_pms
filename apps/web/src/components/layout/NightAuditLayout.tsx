@@ -121,9 +121,9 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
           ...(d.system?.shiftReviews || []),
           ...(d.system?.financialSyncConflicts || []),
           ...(d.financial?.unverifiedComplimentary || []),
-          ...(d.financial?.pendingCityLedger || []),
-          ...(d.financial?.transactionVerifications || []),
-          ...(d.cash?.openDrawers || []),
+          ...(d.financial?.pendingCityLedgerApprovals || []),
+          ...(d.cash?.unverifiedTransactions || []),
+          ...(d.cash?.cashHandovers || []),
         ].length;
         setNavBadges({ '/night-audit/attention': attn });
       })
@@ -281,26 +281,24 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
       {/* Bottom: user + logout */}
       <div className="shrink-0 border-t border-white/[0.05] p-3">
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              className={cn(
-                'flex w-full items-center gap-2.5 rounded-xl border border-white/[0.05] p-2.5 text-left transition-all hover:bg-white/[0.04]',
-                collapsed && 'justify-center',
-              )}
+          <DropdownMenuTrigger
+            className={cn(
+              'flex w-full items-center gap-2.5 rounded-xl border border-white/[0.05] p-2.5 text-left transition-all hover:bg-white/[0.04]',
+              collapsed && 'justify-center',
+            )}
+          >
+            <div
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
+              style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)' }}
             >
-              <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
-                style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)' }}
-              >
-                {userInitials}
+              {userInitials}
+            </div>
+            {(!collapsed || mobile) && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-slate-300">{userDisplay}</p>
+                <p className="text-[9px] text-slate-600">Night Auditor</p>
               </div>
-              {(!collapsed || mobile) && (
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-slate-300">{userDisplay}</p>
-                  <p className="text-[9px] text-slate-600">Night Auditor</p>
-                </div>
-              )}
-            </button>
+            )}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={8}
             className="w-48 border-white/[0.1] shadow-2xl"

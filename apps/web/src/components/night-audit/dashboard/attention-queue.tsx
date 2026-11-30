@@ -88,32 +88,30 @@ function buildQueue(data: NightAuditData): QueueItem[] {
     const name = g ? `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim() : 'Guest';
     push({ id: stableId('comp', it), label: 'Unverified Complimentary', description: `${name} · Room ${it.reservationRoom?.room?.number ?? '—'}`, type: 'blocker', category: 'financial', actionType: 'COMPLIMENTARY_VERIFICATION', payload: { propertyId: data.property.id, records: data.financial.unverifiedComplimentary } as any });
   });
-  (data.financial.pendingCityLedger || []).forEach((it: any) =>
+  (data.financial.pendingCityLedgerApprovals || []).forEach((it: any) =>
     push({ id: stableId('cl', it), label: 'Pending City Ledger', description: String(it.accountName ?? it.companyName ?? 'Account'), type: 'warning', category: 'financial', actionType: 'CITY_LEDGER_APPROVAL', payload: it }));
   (data.financial.paymentCorrections || []).forEach((it: any) =>
     push({ id: stableId('pc', it), label: 'Payment Correction Required', description: String(it.description ?? 'Folio correction'), type: 'warning', category: 'financial', actionType: 'PAYMENT_CORRECTION', payload: it }));
-  (data.financial.transactionVerifications || []).forEach((it: any) =>
+  (data.cash.unverifiedTransactions || []).forEach((it: any) =>
     push({ id: stableId('tv', it), label: 'Transaction Verification', description: String(it.description ?? 'Transaction'), type: 'blocker', category: 'financial', actionType: 'TRANSACTION_VERIFICATION', payload: it }));
-  (data.financial.discountApprovals || []).forEach((it: any) =>
+  (data.financial.pendingDiscounts || []).forEach((it: any) =>
     push({ id: stableId('da', it), label: 'Discount Approval Pending', description: String(it.guestName ?? it.roomNumber ?? 'Guest'), type: 'warning', category: 'financial', actionType: 'DISCOUNT_APPROVAL', payload: it }));
-  (data.cash?.openDrawers || []).forEach((it: any) =>
-    push({ id: stableId('cash', it), label: 'Cash Drawer Open', description: String(it.drawerName ?? 'Drawer'), type: 'blocker', category: 'cash', actionType: 'CASH_HANDOVER', payload: it }));
-  (data.operations?.pendingArrivals || []).forEach((it: any) =>
+  (data.financial.pendingCheckInBypasses || []).forEach((it: any) =>
+    push({ id: stableId('bypass', it), label: 'Check-in Bypass', description: String(it.guestName ?? it.roomNumber ?? 'Guest'), type: 'warning', category: 'financial', actionType: 'CHECKIN_BYPASS', payload: it }));
+  (data.financial.pendingGuestCreditApplications || []).forEach((it: any) =>
+    push({ id: stableId('guest-credit', it), label: 'Guest Credit Approval', description: String(it.reason ?? it.details?.targetFolioId ?? 'Guest credit request'), type: 'blocker', category: 'financial', actionType: 'GUEST_CREDIT_APPLICATION_APPROVAL', payload: it }));
+  (data.financial.pendingReinstatementApprovals || []).forEach((it: any) =>
+    push({ id: stableId('reinstatement', it), label: 'Reinstatement Approval', description: String(it.details?.guestName ?? it.reason ?? 'Reservation reinstatement'), type: 'blocker', category: 'financial', actionType: 'REINSTATEMENT_APPROVAL', payload: it }));
+  (data.financial.emergencyFrontdeskOperations || []).forEach((it: any) =>
+    push({ id: stableId('emergency-fd', it), label: 'Emergency Front Desk', description: String(it.operationType ?? 'Emergency operation'), type: 'blocker', category: 'financial', actionType: 'EMERGENCY_FRONTDESK_OPERATION', payload: it }));
+  (data.cash.cashHandovers || []).forEach((it: any) =>
+    push({ id: stableId('cash', it), label: 'Cash Handover Pending', description: String(it.handedOverBy ? `${it.handedOverBy.firstName ?? ''} ${it.handedOverBy.lastName ?? ''}`.trim() : 'Cash handover'), type: 'blocker', category: 'cash', actionType: 'CASH_HANDOVER', payload: it }));
+  (data.operational.arrivals || []).forEach((it: any) =>
     push({ id: stableId('arr', it), label: 'Pending Arrival', description: String(it.guestName ?? it.reservationNumber ?? 'Guest'), type: 'warning', category: 'operations', actionType: 'ARRIVALS', payload: it }));
-  (data.operations?.pendingDepartures || []).forEach((it: any) =>
+  (data.operational.departures || []).forEach((it: any) =>
     push({ id: stableId('dep', it), label: 'Pending Departure', description: String(it.guestName ?? it.roomNumber ?? 'Guest'), type: 'warning', category: 'operations', actionType: 'DEPARTURES', payload: it }));
-  (data.operations?.roomDiscrepancies || []).forEach((it: any) =>
+  (data.operational.roomReconciliation || []).filter((it: any) => it.issue).forEach((it: any) =>
     push({ id: stableId('room', it), label: 'Room Discrepancy', description: `Room ${String(it.roomNumber ?? '—')} · ${String(it.discrepancyType ?? 'Status mismatch')}`, type: 'warning', category: 'operations', actionType: 'ROOM_DISCREPANCY', payload: it }));
-  (data.operations?.checkinBypasses || []).forEach((it: any) =>
-    push({ id: stableId('bypass', it), label: 'Check-in Bypass', description: String(it.guestName ?? it.roomNumber ?? 'Guest'), type: 'warning', category: 'operations', actionType: 'CHECKIN_BYPASS', payload: it }));
-  (data.operations?.eventHallBlockers || []).forEach((it: any) =>
-    push({ id: stableId('eh', it), label: 'Event Hall Blocker', description: String(it.eventName ?? it.hallName ?? 'Hall'), type: 'blocker', category: 'operations', actionType: 'EVENT_HALL_BLOCKER', payload: it }));
-  (data.operations?.guestAmenityBlockers || []).forEach((it: any) =>
-    push({ id: stableId('ga', it), label: 'Guest Amenity Blocker', description: String(it.amenityName ?? it.guestName ?? 'Guest'), type: 'blocker', category: 'operations', actionType: 'GUEST_AMENITY_BLOCKER', payload: it }));
-  (data.operations?.reinstatementApprovals || []).forEach((it: any) =>
-    push({ id: stableId('ri', it), label: 'Reinstatement Approval', description: String(it.guestName ?? it.roomNumber ?? 'Guest'), type: 'blocker', category: 'operations', actionType: 'REINSTATEMENT_APPROVAL', payload: it }));
-  (data.operations?.emergencyFrontdeskOperations || []).forEach((it: any) =>
-    push({ id: stableId('em', it), label: 'Emergency Front Desk', description: String(it.operationType ?? 'Emergency operation'), type: 'blocker', category: 'operations', actionType: 'EMERGENCY_FRONTDESK_OPERATION', payload: it }));
 
   return items;
 }
