@@ -300,10 +300,10 @@ jobs:
         body: |
           ## Highlights
 
-          - Full complimentary reservations now use the normal Front Desk check-in flow without a deposit bypass.
-          - Improved offline and cloud synchronization for complimentary reservations, guest credit transfers, and skipper checkout requests.
-          - Night Audit retains visibility of pending complimentary records and can reconcile charges posted while approval was pending.
-          - Improved authoritative folio-balance validation so credit and debt decisions use financial counters rather than stale cached balances.
+          - Active POS orders can now carry forward safely to the currently open shift after a business-date rollover.
+          - Improved offline and cloud synchronization for shift reassignment, including payments, checks, KOTs, voids, and discounts.
+          - Added an auditable carry-forward event while continuing to protect completed, settled, voided, and cancelled orders from rebinding.
+          - Fixed an offline SQLite query failure that could show a raw LINQ parameter exception during shift/order recovery.
 
           ## Installation
 

@@ -418,7 +418,7 @@ export async function POST(req: NextRequest) {
           // an auditor submitted the shift, so local state is not authoritative.
           const transactionEventTypes = new Set([
             'ORDER_CREATED', 'ORDER_UPDATED', 'ORDER_ITEMS_ADDED', 'ORDER_COMPLETED',
-            'ORDER_CLOSED', 'ORDER_CHECK_SPLIT', 'ORDER_CHECKS_MERGED', 'ORDER_TABLE_TRANSFERRED', 'ORDER_MERGED', 'CHECK_PAID', 'PAYMENT_RECORDED', 'PAYMENT_PENDING_APPROVAL',
+            'ORDER_CLOSED', 'ORDER_CHECK_SPLIT', 'ORDER_CHECKS_MERGED', 'ORDER_TABLE_TRANSFERRED', 'ORDER_MERGED', 'ORDER_SHIFT_CARRIED_FORWARD', 'CHECK_PAID', 'PAYMENT_RECORDED', 'PAYMENT_PENDING_APPROVAL',
             'POS_PAYMENT', 'POS_ORDER_ITEM', 'POS_KOT', 'POS_VOID', 'POS_CASH_MOVEMENT',
             'CASH_MOVEMENT', 'REFUND_REQUESTED', 'DISCOUNT_APPLIED',
             'BREAKFAST_REDEEMED', 'BREAKFAST_REDEMPTION', 'POOL_ENTRY_CREATED', 'POOL_ENTRY_UPDATED', 'POOL_OPERATION'
@@ -1021,6 +1021,39 @@ export async function POST(req: NextRequest) {
                   where: { id: { in: itemIds }, orderId },
                   data: { checkId },
               });
+          }
+          else if (event.eventType === 'ORDER_SHIFT_CARRIED_FORWARD') {
+              const order = await tx.posOrder.findUnique({
+                where: { id: event.aggregateId },
+                select: { id: true, propertyId: true, outletId: true, status: true, paymentStatus: true },
+              });
+              if (!order) throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${event.aggregateId} has not reached the cloud yet`);
+
+              const terminalOrder = ['COMPLETED', 'CLOSED', 'VOIDED', 'CANCELLED', 'MERGED'].includes(String(order.status).toUpperCase())
+                || ['PAID', 'REFUNDED'].includes(String(order.paymentStatus).toUpperCase());
+              if (terminalOrder) throw new Error('INVALID_SHIFT_CARRY_FORWARD: completed or settled orders cannot move to a current shift');
+              if (!currentSession || currentSession.status !== 'OPEN' || currentSession.controlStatus !== 'OPEN') {
+                throw new Error('SHIFT_LOCKED: current POS shift is not open');
+              }
+
+              const currentShift = await tx.posSession.findUnique({
+                where: { id: sessionId },
+                select: { id: true, propertyId: true, outletId: true, businessDate: true },
+              });
+              if (!currentShift || currentShift.propertyId !== order.propertyId || currentShift.outletId !== order.outletId) {
+                throw new Error('INVALID_SHIFT_CARRY_FORWARD: order and current shift belong to different outlets');
+              }
+
+              const businessDate = currentShift.businessDate;
+              await tx.posOrder.update({
+                where: { id: order.id },
+                data: { sessionId: currentShift.id, businessDate, updatedAt: new Date(event.occurredAt) },
+              });
+              await tx.posPayment.updateMany({ where: { orderId: order.id }, data: { sessionId: currentShift.id, businessDate } });
+              await tx.posCheck.updateMany({ where: { orderId: order.id }, data: { businessDate } });
+              await tx.posKot.updateMany({ where: { orderId: order.id }, data: { businessDate } });
+              await tx.posVoid.updateMany({ where: { orderId: order.id }, data: { businessDate } });
+              await tx.posDiscount.updateMany({ where: { orderId: order.id }, data: { businessDate } });
           }
           else if (event.eventType === 'CHECK_PAID') {
               const checkId = event.aggregateId;

@@ -198,9 +198,22 @@ public class LocalRepository
             !string.Equals(order.OutletId, target.OutletId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The order and selected POS shift belong to different outlets.");
 
-        var businessDateChanged = order.BusinessDate.Date != target.BusinessDate.Date;
-        if (businessDateChanged && !allowBusinessDateRecovery)
-            throw new InvalidOperationException("This order belongs to a different business date and cannot be moved to the current shift.");
+        var originalBusinessDate = order.BusinessDate.Date;
+        var businessDateChanged = originalBusinessDate != target.BusinessDate.Date;
+        var orderStatus = (order.Status ?? string.Empty).Trim().ToUpperInvariant();
+        var paymentStatus = (order.PaymentStatus ?? string.Empty).Trim().ToUpperInvariant();
+        var isTerminalOrder = orderStatus is "COMPLETED" or "CLOSED" or "VOIDED" or "CANCELLED" or "MERGED"
+            || paymentStatus is "PAID" or "REFUNDED";
+
+        // An open order can legitimately remain on the terminal across a
+        // business-date rollover. Carry it into the currently open shift so
+        // the operator can finish service, while terminal orders remain
+        // protected from historical rebinding. The original date is retained
+        // in the audit event below; the active posting context becomes the
+        // current shift date for all still-unsynced order activity.
+        var automaticCarryForward = businessDateChanged && !allowBusinessDateRecovery && !isTerminalOrder;
+        if (businessDateChanged && !allowBusinessDateRecovery && isTerminalOrder)
+            throw new InvalidOperationException("This completed transaction belongs to a previous business date and cannot be moved to the current shift.");
 
         var oldSessionId = order.SessionId;
         order.SessionId = target.Id;
@@ -247,9 +260,19 @@ public class LocalRepository
         }
         order.UpdatedAt = DateTime.UtcNow;
 
+        // Keep payload matching out of the EF expression tree. Older SQLite
+        // providers can try to evaluate string.Contains as a query parameter
+        // and throw the raw "evaluate a LINQ query parameter" exception.
+        // EntityId remains the fast path; the local fallback covers child
+        // events whose aggregate is the payment/KOT/check rather than order.
         var pendingEvents = await _dbContext.SyncEvents
-            .Where(e => e.Status != "SYNCED" && (e.EntityId == orderId || e.PayloadJson.Contains(orderId)))
+            .Where(e => e.Status != "SYNCED")
             .ToListAsync();
+        pendingEvents = pendingEvents
+            .Where(e => e.EntityId == orderId
+                || (!string.IsNullOrWhiteSpace(e.PayloadJson)
+                    && e.PayloadJson.Contains(orderId, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
 
         foreach (var syncEvent in pendingEvents)
         {
@@ -272,6 +295,28 @@ public class LocalRepository
                 // The envelope can still be sent with the corrected header;
                 // do not prevent the cashier from completing the local sale.
             }
+        }
+
+        if (businessDateChanged && (allowBusinessDateRecovery || automaticCarryForward))
+        {
+            // Append after rewriting the order's existing envelopes so this
+            // audit record retains both dates and is not rewritten as part of
+            // the carry-forward itself.
+            AppendSyncEvent("POS_ORDER", order.Id, "ORDER_SHIFT_CARRIED_FORWARD", new
+            {
+                orderId = order.Id,
+                orderNumber = order.OrderNumber,
+                previousSessionId = oldSessionId,
+                currentSessionId = target.Id,
+                previousBusinessDate = originalBusinessDate,
+                currentBusinessDate = target.BusinessDate.Date,
+                reason = automaticCarryForward
+                    ? "Active order carried forward to the current open shift after business-date rollover."
+                    : "Controlled POS shift recovery.",
+                paymentStatus = order.PaymentStatus,
+                orderStatus = order.Status,
+                occurredAt = DateTime.UtcNow,
+            }, target.DeviceId, order.OutletId, target.Id, order.UpdatedBy ?? order.CreatedBy);
         }
 
         await _dbContext.SaveChangesAsync();
