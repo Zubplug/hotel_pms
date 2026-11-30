@@ -6,7 +6,7 @@ import {
   ShoppingCart, Search, Trash2, Plus, Minus, User, Utensils,
   Loader2, CreditCard, Banknote, LayoutGrid,
   ChefHat, Scissors, X, Building2, Send, Flame, Lock, Printer,
-  Sparkles, Star, Package2, PanelRightClose, PanelRightOpen, AlertTriangle, Ban, Bell, Monitor, MonitorX
+  Calculator, Sparkles, Star, Package2, PanelRightClose, PanelRightOpen, AlertTriangle, Ban, Bell, Monitor, MonitorX
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
@@ -39,7 +39,9 @@ import { SyncCenterPanel } from '@/components/sync/SyncCenterPanel';
 import FiredItemActionsModal from '@/components/pos/FiredItemActionsModal';
 import { ManagerOverrideModal } from '@/components/pos/ManagerOverrideModal';
 import { RoomServiceAlertModal } from '@/components/pos/RoomServiceAlertModal';
-import { PosQuickToolsModal } from '@/components/pos/PosQuickToolsModal';
+import { PosCalculatorModal } from '@/components/pos/PosCalculatorModal';
+import { PosTableTransferModal } from '@/components/pos/PosTableTransferModal';
+import { PosOrderMergeModal } from '@/components/pos/PosOrderMergeModal';
 import { playRoomServiceChime, stopAllChimes, unlockAudio } from '@/lib/pos/soundEffects';
 
 import { usePosOnlineStatus } from '@/lib/pos/usePosOnlineStatus';
@@ -226,7 +228,9 @@ export default function PosApp() {
   const [showKitchenModal, setShowKitchenModal] = useState(false);
   const [showPrinterSettings, setShowPrinterSettings] = useState(false);
   const [showSyncCenter, setShowSyncCenter] = useState(false);
-  const [showQuickTools, setShowQuickTools] = useState(false);
+  const [showTableTransfer, setShowTableTransfer] = useState(false);
+  const [showOrderMerge, setShowOrderMerge] = useState(false);
+  const [showCalculator, setShowCalculator] = useState(false);
 
   // Pool Operations is available only to terminals attached to a pool-type
   // outlet. The outlet's saved type is authoritative; the POS terminal type
@@ -272,7 +276,9 @@ export default function PosApp() {
     setShowKitchenModal(false);
     setShowPrinterSettings(false);
     setShowSyncCenter(false);
-    setShowQuickTools(false);
+    setShowTableTransfer(false);
+    setShowOrderMerge(false);
+    setShowCalculator(false);
     setShowRoomServiceAlert(false);
     setShowSplitModal(false);
     setSuccessDialog(null);
@@ -1602,7 +1608,8 @@ export default function PosApp() {
           onOpenKitchen={() => setShowKitchenModal(true)}
           onOpenPrinterSettings={() => setShowPrinterSettings(true)}
           onOpenSyncCenter={() => setShowSyncCenter(true)}
-          onOpenQuickTools={() => setShowQuickTools(true)}
+          onOpenTableTransfer={() => setShowTableTransfer(true)}
+          onOpenOrderMerge={() => setShowOrderMerge(true)}
           onLock={lockOperator}
           onEmergencyOverride={
             (bankingModel === 'CENTRAL_CASHIER' && !posSessionId)
@@ -1693,6 +1700,19 @@ export default function PosApp() {
                     }`} />
                     {isOnline ? 'Online' : 'Offline'}
                   </div>
+
+                  {isDesktopMode && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCalculator(true)}
+                      aria-label="Open calculator"
+                      title="Open calculator"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[10px] font-black uppercase tracking-wide text-indigo-700 transition hover:bg-indigo-100"
+                    >
+                      <Calculator className="h-3.5 w-3.5" />
+                      <span className="hidden md:inline">Calculator</span>
+                    </button>
+                  )}
 
                   {isDesktopMode && (
                     customerDisplaySupported ? (
@@ -2397,13 +2417,25 @@ export default function PosApp() {
         </div>
       )}
 
-      <PosQuickToolsModal
-        isOpen={showQuickTools}
-        onClose={() => setShowQuickTools(false)}
+      <PosTableTransferModal
+        isOpen={showTableTransfer}
+        onClose={() => setShowTableTransfer(false)}
         currentOrderId={currentOrderId}
         currentTableId={activeTableId}
         currentTableName={activeTableName}
         outletId={sessionContext?.outlet?.id || sessionContext?.outletId || ''}
+        operatorToken={operatorToken}
+        onComplete={() => {
+          setTableRefreshTrigger(Date.now());
+          if (currentOrderId) void provider.pos.getOrder(currentOrderId).then(result => { if (result.data) loadOrderContext(result.data, false); });
+          toast.success('POS tool operation completed.');
+        }}
+      />
+
+      <PosOrderMergeModal
+        isOpen={showOrderMerge}
+        onClose={() => setShowOrderMerge(false)}
+        currentOrderId={currentOrderId}
         sessionId={posSessionId}
         operatorToken={operatorToken}
         onComplete={() => {
@@ -2412,6 +2444,8 @@ export default function PosApp() {
           toast.success('POS tool operation completed.');
         }}
       />
+
+      <PosCalculatorModal isOpen={showCalculator} onClose={() => setShowCalculator(false)} />
 
       <FiredItemActionsModal
         isOpen={!!itemToModify}

@@ -300,11 +300,11 @@ jobs:
         body: |
           ## Highlights
 
-          - Breakfast Service now loads only the audited Guest Complementary Food category.
-          - Breakfast menu selection now shows only active items confirmed in stock, with available-serving indicators and menu images when configured.
-          - Added a searchable, keyboard-friendly menu picker with clear empty states for missing category configuration or stock.
-          - Preserved the same menu and inventory controls for online service and fully offline desktop operation.
-          - Fixed the Prisma Supplier index so production client generation and the Windows desktop build can complete successfully.
+          - Added independent POS tools for Calculator, Table Transfer, and Order Merge with dedicated workflows.
+          - The POS calculator is a compact reference tool and does not change orders, payments, or accounting.
+          - Table transfers and eligible order merges refresh the active POS context and remain available for offline desktop operations.
+          - Breakfast Service loads only the audited Guest Complementary Food category and shows available menu items with images when configured.
+          - Fixed the Night Audit cash-reconciliation query syntax so the desktop build can complete successfully.
 
           ## Installation
 

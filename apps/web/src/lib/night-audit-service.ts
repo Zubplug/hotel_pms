@@ -1084,8 +1084,7 @@ export async function getCashReconciliation(ctx: TenantContext, propertyId: stri
           shiftReference: true,
           staff: { select: { firstName: true, lastName: true } }
         }
-      }
-      frontdeskSession: { select: { shiftReference: true, staff: { select: { firstName: true, lastName: true } } } },
+      },
     },
     }),
     prisma.posPayment.findMany({
