@@ -93,7 +93,15 @@ function buildQueue(data: NightAuditData): QueueItem[] {
   (data.financial.paymentCorrections || []).forEach((it: any) =>
     push({ id: stableId('pc', it), label: 'Payment Correction Required', description: String(it.description ?? 'Folio correction'), type: 'warning', category: 'financial', actionType: 'PAYMENT_CORRECTION', payload: it }));
   (data.cash.unverifiedTransactions || []).forEach((it: any) =>
-    push({ id: stableId('tv', it), label: 'Transaction Verification', description: String(it.description ?? 'Transaction'), type: 'blocker', category: 'financial', actionType: 'TRANSACTION_VERIFICATION', payload: it }));
+    push({
+      id: stableId('tv', it),
+      label: 'Transaction Verification',
+      description: String(it.description ?? it.reference ?? 'Transaction'),
+      type: 'blocker',
+      category: 'financial',
+      actionType: 'TRANSACTION_VERIFICATION',
+      payload: { propertyId: data.property.id, unverifiedTransactions: data.cash.unverifiedTransactions },
+    }));
   (data.financial.pendingDiscounts || []).forEach((it: any) =>
     push({ id: stableId('da', it), label: 'Discount Approval Pending', description: String(it.guestName ?? it.roomNumber ?? 'Guest'), type: 'warning', category: 'financial', actionType: 'DISCOUNT_APPROVAL', payload: it }));
   (data.financial.pendingCheckInBypasses || []).forEach((it: any) =>
