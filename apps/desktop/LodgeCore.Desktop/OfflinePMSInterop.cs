@@ -2041,7 +2041,19 @@ public class OfflinePMSInterop
             var posContext = await _sessionManager.GetActiveContextAsync();
             using var doc = JsonDocument.Parse(payloadJson);
             var root = doc.RootElement;
-            var result = await _repo.RedeemBreakfastAsync(posContext.PropertyId, root.GetProperty("reservationId").GetString() ?? "", root.GetProperty("roomNumber").GetString() ?? "", root.GetProperty("coversRedeemed").GetInt32(), root.TryGetProperty("menuItemId", out var itemId) ? itemId.GetString() : null, root.GetProperty("menuItemName").GetString() ?? "", root.GetProperty("operationId").GetString() ?? "", ctx.DeviceId, ctx.OutletId ?? "", posContext.SessionId, ctx.UserId);
+            var redemptionOutletId = ctx.OutletId;
+            if (string.IsNullOrWhiteSpace(redemptionOutletId) && !string.IsNullOrWhiteSpace(posContext.SessionId))
+            {
+                var attachedSession = await _repo.GetSessionContextAsync(posContext.SessionId);
+                redemptionOutletId = attachedSession?.OutletId;
+            }
+            if (string.IsNullOrWhiteSpace(redemptionOutletId))
+            {
+                var terminal = await _repo.GetTerminalAsync(posContext.DeviceId);
+                redemptionOutletId = terminal?.OutletId;
+            }
+
+            var result = await _repo.RedeemBreakfastAsync(posContext.PropertyId, root.GetProperty("reservationId").GetString() ?? "", root.GetProperty("roomNumber").GetString() ?? "", root.GetProperty("coversRedeemed").GetInt32(), root.TryGetProperty("menuItemId", out var itemId) ? itemId.GetString() : null, root.GetProperty("menuItemName").GetString() ?? "", root.GetProperty("operationId").GetString() ?? "", ctx.DeviceId, redemptionOutletId ?? "", posContext.SessionId, ctx.UserId);
             return JsonSerializer.Serialize(new { success = true, data = result }, _jsonOptions);
         }
         catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }

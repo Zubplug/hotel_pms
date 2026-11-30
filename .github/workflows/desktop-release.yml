@@ -308,6 +308,7 @@ jobs:
           - Added resilient offline menu-image caching: failed image downloads are retried independently of the catalog cursor and cached images remain available when the POS is offline.
           - Redesigned the POS Online Orders workspace with a professional live service-desk layout, operational metrics, clearer order stages, payment status, and faster handover actions.
           - Fixed Breakfast Service redemption authorization for standard POS operators by using the provisioned POS access permission.
+          - Fixed offline Breakfast Service outlet detection for provisioned restaurant terminals and added reliable outlet fallback from the active POS session or terminal.
 
           ## Installation
 

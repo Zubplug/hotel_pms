@@ -660,7 +660,13 @@ public class LocalRepository
         if (string.IsNullOrWhiteSpace(menuItemName)) throw new InvalidOperationException("Select the breakfast item served today.");
 
         var outlet = await _dbContext.PosOutlets.AsNoTracking().FirstOrDefaultAsync(o => o.Id == outletId && o.PropertyId == propertyId);
-        if (outlet == null || !outlet.IsActive || !string.Equals(outlet.Type, "RESTAURANT_POS", StringComparison.OrdinalIgnoreCase))
+        // Cloud outlets expose both the operational type (RESTAURANT) and the
+        // terminal family (RESTAURANT_POS). Older offline snapshots only
+        // persisted the operational type, so accept both equivalent values.
+        var isRestaurantOutlet = outlet != null &&
+            (string.Equals(outlet.Type?.Trim(), "RESTAURANT_POS", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(outlet.Type?.Trim(), "RESTAURANT", StringComparison.OrdinalIgnoreCase));
+        if (outlet == null || !outlet.IsActive || !isRestaurantOutlet)
             throw new InvalidOperationException("Breakfast service is available only on an active Restaurant POS outlet.");
 
         var property = await _dbContext.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId)
