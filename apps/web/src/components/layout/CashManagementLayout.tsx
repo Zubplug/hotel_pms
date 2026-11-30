@@ -23,7 +23,20 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { PropertySelector } from '@/components/properties/PropertySelector';
 
-const CASH_MANAGEMENT_NAV = [
+type CashNavItem = {
+  name: string;
+  href: string;
+  roles?: string[];
+  module?: string;
+};
+
+type CashNavSection = {
+  name: string;
+  icon: React.ComponentType<{ className?: string }>;
+  children: CashNavItem[];
+};
+
+const CASH_MANAGEMENT_NAV: CashNavSection[] = [
   {
     name: 'Cash Management',
     icon: HandCoins,
