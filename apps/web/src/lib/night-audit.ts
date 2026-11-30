@@ -52,6 +52,7 @@ export async function getNightAuditPreview(ctx: any, propertyId: string) {
   if (financial.pendingGuestCreditApplications?.length > 0) blockers++;
   if (financial.emergencyFrontdeskOperations?.length > 0) blockers++;
   if (financial.eventHall?.blockers > 0) blockers++;
+  if (cash.unverifiedTransactions?.length > 0) blockers++;
   if (financial.eventHall?.warnings > 0) warnings++;
 
   return {

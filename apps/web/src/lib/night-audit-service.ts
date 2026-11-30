@@ -1066,6 +1066,7 @@ export async function getCashReconciliation(ctx: TenantContext, propertyId: stri
     },
     select: {
       id: true, amount: true, currency: true, method: true, reference: true,
+      createdAt: true, verificationStatus: true,
       folio: {
         select: {
           folioNumber: true,
@@ -1096,6 +1097,7 @@ export async function getCashReconciliation(ctx: TenantContext, propertyId: stri
     },
     select: {
       id: true, amount: true, currency: true, method: true, reference: true,
+      createdAt: true, verificationStatus: true,
       order: {
         select: {
           id: true,
