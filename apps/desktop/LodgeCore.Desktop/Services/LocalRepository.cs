@@ -8295,9 +8295,21 @@ public class LocalRepository
             .Where(m => m.PosSessionId == sessionId)
             .ToListAsync();
 
-        var payments = await _dbContext.PosPayments
-            .Where(p => (p.Status == "COMPLETED" || p.Status == "CONFIRMED") && _dbContext.PosOrders.Any(o => o.Id == p.OrderId && o.SessionId == sessionId))
-            .ToListAsync();
+        // Do not embed a correlated PosOrders.Any() inside the payment
+        // predicate. The SQLite provider used by the offline terminal can
+        // attempt to evaluate that expression as a LINQ parameter and fail
+        // when the cashier submits the shift. Resolve the small order-id set
+        // first, then filter the materialized payment rows locally.
+        var sessionOrderIds = (await _dbContext.PosOrders
+            .Where(o => o.SessionId == sessionId)
+            .Select(o => o.Id)
+            .ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var payments = (await _dbContext.PosPayments
+            .Where(p => p.Status == "COMPLETED" || p.Status == "CONFIRMED")
+            .ToListAsync())
+            .Where(p => sessionOrderIds.Contains(p.OrderId))
+            .ToList();
 
         decimal openingFloat = movements.Where(m => m.Type == "OPENING_FLOAT").Sum(m => m.Amount);
         

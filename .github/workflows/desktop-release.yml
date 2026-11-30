@@ -304,6 +304,7 @@ jobs:
           - Improved offline and cloud synchronization for shift reassignment, including payments, checks, KOTs, voids, and discounts.
           - Added an auditable carry-forward event while continuing to protect completed, settled, voided, and cancelled orders from rebinding.
           - Fixed an offline SQLite query failure that could show a raw LINQ parameter exception during shift/order recovery.
+          - Fixed POS Shift Bank submission when calculating payment totals for a cashless or cash shift.
 
           ## Installation
 
