@@ -49,7 +49,7 @@ const ROOM_STATUS_STYLE: Record<string, { bg: string; border: string; text: stri
 };
 const getRoomStyle = (status: string) => ROOM_STATUS_STYLE[status] ?? { bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.10)', text: '#64748b', dot: '#475569' };
 
-export default function NightAuditRoomsControlPage({ readOnly = false }: { readOnly?: boolean }) {
+export function NightAuditRoomsControlPage({ readOnly = false }: { readOnly?: boolean }) {
   const { propertyId } = useProperty();
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'FINANCIAL' | 'STATUS'>('ALL');
   const { provider } = useLodgeCoreProvider();
@@ -461,4 +461,8 @@ export default function NightAuditRoomsControlPage({ readOnly = false }: { readO
       </Dialog>
     </div>
   );
+}
+
+export default function NightAuditRoomsPage() {
+  return <NightAuditRoomsControlPage />;
 }
