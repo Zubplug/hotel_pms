@@ -2033,7 +2033,11 @@ public class OfflinePMSInterop
     {
         try
         {
-            var ctx = await GetSecureContextAsync("pos:all");
+            // Breakfast redemption is a Restaurant POS operation. Use the
+            // provisioned system permission used by normal POS operators;
+            // GetSecureContextAsync still accepts pos:all/frontdesk:all for
+            // elevated roles.
+            var ctx = await GetSecureContextAsync("ACCESS_POS");
             var posContext = await _sessionManager.GetActiveContextAsync();
             using var doc = JsonDocument.Parse(payloadJson);
             var root = doc.RootElement;

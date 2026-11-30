@@ -306,6 +306,8 @@ jobs:
           - Preserved the local POS operator session when returning from Breakfast Service, so staff can continue service without signing in again.
           - Improved cashier control-sheet printing and POS workspace navigation for faster same-terminal waiter and cashier operations.
           - Added resilient offline menu-image caching: failed image downloads are retried independently of the catalog cursor and cached images remain available when the POS is offline.
+          - Redesigned the POS Online Orders workspace with a professional live service-desk layout, operational metrics, clearer order stages, payment status, and faster handover actions.
+          - Fixed Breakfast Service redemption authorization for standard POS operators by using the provisioned POS access permission.
 
           ## Installation
 
