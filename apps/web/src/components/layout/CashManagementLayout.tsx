@@ -11,8 +11,6 @@ import {
   LogOut,
   ChevronDown,
   HandCoins,
-  Activity,
-  BedDouble,
   Menu,
   X,
 } from 'lucide-react';
@@ -36,23 +34,11 @@ const CASH_MANAGEMENT_NAV = [
       { name: 'Bank Deposits', href: '/deposits', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Cash Expenses', href: '/expenses', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Receivables', href: '/reports/receivables', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Corporate Management', href: '/cashier/corporate', module: 'MODULE_OPERATIONS', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Night Audit', href: '/cash-management/night-audit' },
       { name: 'Audit Reports', href: '/cash-management/night-audit/reports', roles: ['GENERAL_CASHIER', 'NIGHT_AUDITOR', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Room Analysis', href: '/cash-management/room-analysis' },
       { name: 'Transaction Exceptions', href: '/cash-management/transaction-exceptions', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Approval Control Center', href: '/cashier/approval-center', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
-    ],
-  },
-  {
-    name: 'F&B Cost Control',
-    icon: Activity,
-    children: [
-      { name: 'Cost Dashboard', href: '/inventory/cost-control', module: 'MODULE_OPERATIONS', roles: ['FNB_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER', 'EVENT_MANAGER', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'ADMIN', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Recipes', href: '/inventory/cost-control/recipes', module: 'MODULE_OPERATIONS', roles: ['FNB_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER', 'EVENT_MANAGER', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'ADMIN', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Stocktakes', href: '/inventory/stocktakes', module: 'MODULE_OPERATIONS' },
-      { name: 'Opening Stock', href: '/inventory/opening-stock', module: 'MODULE_OPERATIONS', roles: ['GENERAL_CASHIER'] },
-      { name: 'GRNs', href: '/inventory/grns', module: 'MODULE_OPERATIONS' },
     ],
   },
 ];
