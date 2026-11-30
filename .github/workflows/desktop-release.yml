@@ -300,11 +300,11 @@ jobs:
         body: |
           ## Highlights
 
-          - Added outlet-level POS banking configuration with property fallback support.
-          - Added Station Banking support for independently accountable offline terminals.
-          - Updated desktop provisioning, synchronization, authentication, and shift handling to honor each outlet's banking model.
-          - Fixed Night Audit approval-filter typing and POS operator banking-state handling for reliable production builds.
-          - Preserved existing POS operations for outlets that continue using the property-level banking setting.
+          - Added a dedicated offline-first Cashier Control Center for cashier operators.
+          - Cashiers can review open checks, resume eligible orders, print the customer bill, and open payment without entering the waiter menu workspace.
+          - Added cashier-focused tools for shift bank, sales and tenders, synchronization, and calculator access.
+          - Improved same-terminal operator switching so waiter and cashier workspaces remain separated by the authenticated role.
+          - Reused the existing local shift, payment, receipt-printing, and synchronization flows so financial events remain idempotent and recoverable offline.
 
           ## Installation
 

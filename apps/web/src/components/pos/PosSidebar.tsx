@@ -15,6 +15,7 @@ interface PosSidebarProps {
   onOpenMyOrders: () => void;
   onOpenOnlineOrders?: () => void;
   onOpenMySales: () => void;
+  onOpenCashierCenter?: () => void;
   onOpenShiftBank: () => void;
   onOpenKitchen: () => void;
   onOpenPrinterSettings: () => void;
@@ -33,6 +34,7 @@ interface PosSidebarProps {
   pendingRoomServiceCount?: number;
   pendingOnlineOrderCount?: number;
   isRestaurantTerminal?: boolean;
+  isCashierWorkspace?: boolean;
 }
 
 export function PosSidebar({
@@ -41,6 +43,7 @@ export function PosSidebar({
   onOpenMyOrders,
   onOpenOnlineOrders,
   onOpenMySales,
+  onOpenCashierCenter,
   onOpenShiftBank,
   onOpenKitchen,
   onOpenPrinterSettings,
@@ -59,6 +62,7 @@ export function PosSidebar({
   pendingRoomServiceCount = 0,
   pendingOnlineOrderCount = 0,
   isRestaurantTerminal = false,
+  isCashierWorkspace = false,
 }: PosSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -152,32 +156,48 @@ export function PosSidebar({
         {!collapsed && (
           <div className="flex flex-col leading-none min-w-0">
             <span className="font-black text-slate-800 text-[13px] tracking-tight">LodgeCore</span>
-            <span className="text-[9px] font-bold text-indigo-500 uppercase tracking-widest mt-0.5">POS</span>
+            <span className={`text-[9px] font-bold uppercase tracking-widest mt-0.5 ${isCashierWorkspace ? 'text-emerald-600' : 'text-indigo-500'}`}>
+              {isCashierWorkspace ? 'CASHIER' : 'POS'}
+            </span>
           </div>
         )}
       </div>
 
       {/* ── Primary Nav ──────────────────────────────────── */}
       <div className="flex flex-col gap-0.5 px-2 pt-3">
-        {!collapsed && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest px-1 mb-1">Station</p>}
-        <NavItem icon={LayoutGrid} label="Order Entry" active={viewMode === 'menu'}    onClick={() => setViewMode('menu')} />
-        <NavItem icon={MapPin}     label="Table Map"   active={viewMode === 'tables'}  onClick={() => setViewMode('tables')} />
+        {!collapsed && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest px-1 mb-1">{isCashierWorkspace ? 'Cash operations' : 'Station'}</p>}
+        {isCashierWorkspace ? (
+          <NavItem icon={Wallet} label="Cashier Control" active onClick={() => onOpenCashierCenter?.()} />
+        ) : (
+          <>
+            <NavItem icon={LayoutGrid} label="Order Entry" active={viewMode === 'menu'} onClick={() => setViewMode('menu')} />
+            <NavItem icon={MapPin} label="Table Map" active={viewMode === 'tables'} onClick={() => setViewMode('tables')} />
+          </>
+        )}
       </div>
 
       <div className="mx-3 my-2.5 h-px bg-slate-100" />
 
       {/* ── Manage Nav ───────────────────────────────────── */}
       <div className="flex flex-col gap-0.5 px-2">
-        {!collapsed && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest px-1 mb-1">Manage</p>}
-        <NavItem icon={Receipt} label="All Orders" onClick={onOpenMyOrders} />
-        {isDesktop && <NavItem icon={ArrowRightLeft} label="Table Transfer" onClick={onOpenTableTransfer} />}
-        {isDesktop && <NavItem icon={GitMerge} label="Order Merge" onClick={onOpenOrderMerge} />}
-        {isDesktop && isRestaurantTerminal && (
-          <NavItem icon={Bell} label="Online Orders" badge={pendingOnlineOrderCount} onClick={() => onOpenOnlineOrders?.()} />
+        {!collapsed && <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest px-1 mb-1">{isCashierWorkspace ? 'Review & settlement' : 'Manage'}</p>}
+        {isCashierWorkspace ? (
+          <>
+            <NavItem icon={Receipt} label="Open Checks" onClick={onOpenMyOrders} />
+            <NavItem icon={TrendingUp} label="Sales & Tenders" onClick={onOpenMySales} />
+            <NavItem icon={Wallet} label="Shift Bank" onClick={onOpenShiftBank} />
+          </>
+        ) : (
+          <>
+            <NavItem icon={Receipt} label="All Orders" onClick={onOpenMyOrders} />
+            {isDesktop && <NavItem icon={ArrowRightLeft} label="Table Transfer" onClick={onOpenTableTransfer} />}
+            {isDesktop && <NavItem icon={GitMerge} label="Order Merge" onClick={onOpenOrderMerge} />}
+            {isDesktop && isRestaurantTerminal && <NavItem icon={Bell} label="Online Orders" badge={pendingOnlineOrderCount} onClick={() => onOpenOnlineOrders?.()} />}
+            <NavItem icon={TrendingUp} label="My Sales" onClick={onOpenMySales} />
+            <NavItem icon={Wallet} label="Shift Bank" onClick={onOpenShiftBank} />
+          </>
         )}
-        <NavItem icon={TrendingUp} label="My Sales"     onClick={onOpenMySales} />
-        <NavItem icon={Wallet}     label="Shift Bank"   onClick={onOpenShiftBank} />
-        {isPoolOutlet && (
+        {!isCashierWorkspace && isPoolOutlet && (
           <Link
             href="/pos/swimming-pool"
             title={collapsed ? 'Pool Terminal' : undefined}
@@ -193,9 +213,9 @@ export function PosSidebar({
           </Link>
         )}
 
-        <NavItem icon={ChefHat}    label="Kitchen"      onClick={onOpenKitchen} />
-        {!isPoolOutlet && <NavItem icon={Coffee} label="Breakfast Service" onClick={() => onPrintBreakfastEntitlements?.()} />}
-        {pendingRoomServiceCount > 0 && (
+        {!isCashierWorkspace && <NavItem icon={ChefHat} label="Kitchen" onClick={onOpenKitchen} />}
+        {!isCashierWorkspace && !isPoolOutlet && <NavItem icon={Coffee} label="Breakfast Service" onClick={() => onPrintBreakfastEntitlements?.()} />}
+        {!isCashierWorkspace && pendingRoomServiceCount > 0 && (
           <NavItem
             icon={Hotel}
             label="Room Service"

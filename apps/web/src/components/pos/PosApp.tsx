@@ -42,6 +42,7 @@ import { RoomServiceAlertModal } from '@/components/pos/RoomServiceAlertModal';
 import { PosCalculatorModal } from '@/components/pos/PosCalculatorModal';
 import { PosTableTransferModal } from '@/components/pos/PosTableTransferModal';
 import { PosOrderMergeModal } from '@/components/pos/PosOrderMergeModal';
+import { CashierControlCenter } from '@/components/pos/CashierControlCenter';
 import { playRoomServiceChime, stopAllChimes, unlockAudio } from '@/lib/pos/soundEffects';
 
 import { usePosOnlineStatus } from '@/lib/pos/usePosOnlineStatus';
@@ -218,6 +219,20 @@ export default function PosApp() {
   // financial and production actions. Never let the workspace appear usable
   // while the terminal is authenticated but shiftless.
   const hasOpenPosShift = Boolean(posSessionId && operatorToken);
+  const operatorRole = String(
+    activeOperator?.role || activeOperator?.position || activeOperator?.posRole || '',
+  ).toUpperCase().replace(/[^A-Z]/g, '');
+  // Role routing is local-first. Explicit capabilities allow an authorised
+  // manager or POS cashier to use the cashier workspace without granting it
+  // to every manager account automatically.
+  const isCashierWorkspace = [
+    'CASHIER',
+    'POSCASHIER',
+    'GENERALCASHIER',
+    'CENTRALCASHIER',
+  ].includes(operatorRole)
+    || activeOperator?.canOpenPosBank === true
+    || activeOperator?.canReconcilePos === true;
   const requireOpenPosShift = useCallback(() => {
     if (hasOpenPosShift) return true;
     toast.error('Open an approved POS shift before creating orders or taking payments.');
@@ -1604,6 +1619,7 @@ export default function PosApp() {
           onOpenOnlineOrders={() => setShowOnlineOrders(true)}
 
           onOpenMySales={() => setShowMySales(true)}
+          onOpenCashierCenter={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           onOpenShiftBank={() => setShowShiftBank(true)}
           onOpenKitchen={() => setShowKitchenModal(true)}
           onOpenPrinterSettings={() => setShowPrinterSettings(true)}
@@ -1624,6 +1640,7 @@ export default function PosApp() {
           pendingRoomServiceCount={pendingRoomServiceOrders.length}
           pendingOnlineOrderCount={pendingOnlineOrderCount}
           isRestaurantTerminal={isRestaurantTerminal}
+          isCashierWorkspace={isCashierWorkspace}
           onOpenRoomService={() => setShowRoomServiceAlert(true)}
           onPrintBreakfastEntitlements={() => router.push('/pos/breakfast')}
         />
@@ -1647,6 +1664,36 @@ export default function PosApp() {
 
         {/* 2. Main Workspace */}
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden" style={{ background: '#f8fafc' }}>
+
+          {isCashierWorkspace ? (
+            <CashierControlCenter
+              provider={provider}
+              posSessionId={posSessionId}
+              operator={activeOperator}
+              bankingModel={bankingModel}
+              isOnline={isOnline}
+              syncPending={syncPending}
+              onOpenShiftBank={() => setShowShiftBank(true)}
+              onOpenOrders={() => setShowActiveOrders(true)}
+              onOpenSales={() => setShowMySales(true)}
+              onOpenSync={() => setShowSyncCenter(true)}
+              onOpenCalculator={() => setShowCalculator(true)}
+              currentOrderId={currentOrderId}
+              cart={cart}
+              total={total}
+              onOpenCharge={() => setShowChargeModal(true)}
+              onPrintReceipt={() => void handlePrintCustomerReceipt()}
+              isPrintingReceipt={isPrintingCustomerReceipt}
+              onCloseTransaction={() => {
+                setCurrentOrderId(null);
+                setActiveCheckId(null);
+                setOrderChecks([]);
+                setOrderItemsForSplit([]);
+                setCart([]);
+              }}
+            />
+          ) : (
+          <>
 
           {/* ── Top Bar (Professional Header) ── */}
           {viewMode === 'menu' && (
@@ -2124,6 +2171,8 @@ export default function PosApp() {
         )}
 
           </div>{/* end content+cart row */}
+          </>
+          )}
         </div>{/* end main workspace */}
 
       {/* ══ Modals & Overlays ════════════════════════════════════════ */}
