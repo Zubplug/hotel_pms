@@ -34,6 +34,7 @@ interface ChargeModalProps {
   isOpen: boolean;
   onClose: () => void;
   total: number;
+  items?: Array<{ name: string; quantity: number; price: number; staffPricePercent?: number }>;
   onCharge: (
     method: string,
     reference?: string,
@@ -71,6 +72,7 @@ export function ChargeModal({
   isOpen,
   onClose,
   total,
+  items = [],
   onCharge,
   isProcessing,
   posSessionId,
@@ -95,6 +97,7 @@ export function ChargeModal({
   const [complimentaryReason, setComplimentaryReason] = useState('');
   const [staffSettlementType, setStaffSettlementType] = useState<'DUTY_MANAGER' | 'STAFF_PAY_LATER'>('DUTY_MANAGER');
   const [isLoadingStaff, setIsLoadingStaff] = useState(false);
+  const staffBenefitTotal = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0) * (Math.min(100, Math.max(0, Number(item.staffPricePercent ?? 100))) / 100), 0);
 
   // ── Room Charge ────────────────────────────────────────────────────
   const [guestQuery, setGuestQuery] = useState('');
@@ -465,6 +468,7 @@ export function ChargeModal({
                 {beneficiaryType === 'STAFF' && <div className="rounded-2xl border border-slate-200 bg-white p-4"><label className="mb-2 block text-sm font-bold text-slate-700">Staff beneficiary</label>{isLoadingStaff ? <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading staff list…</div> : <SearchableSelect value={beneficiaryStaffId} onChange={setBeneficiaryStaffId} placeholder="Choose a staff member…" searchPlaceholder="Search staff by name or department…" inputClassName="h-12 rounded-xl bg-slate-50 border-slate-200" options={activeStaff.map((s) => ({ value: s.id, label: `${s.firstName} ${s.lastName}${s.department ? ` · ${s.department}` : ''}`, searchText: `${s.firstName} ${s.lastName} ${s.department || ''}` }))} />}</div>}
 
                 {beneficiaryType === 'STAFF' && <div><label className="mb-2 block text-sm font-bold text-slate-700">Staff settlement</label><SearchableSelect value={staffSettlementType} onChange={(v) => setStaffSettlementType(v as 'DUTY_MANAGER' | 'STAFF_PAY_LATER')} searchPlaceholder="Search settlement types…" inputClassName="h-12 rounded-xl bg-white border-slate-200" options={[{ value: 'DUTY_MANAGER', label: 'Duty Manager · Free benefit', searchText: 'company sponsored duty meal benefit' }, { value: 'STAFF_PAY_LATER', label: 'Pay later · Staff receivable', searchText: 'pending approval staff receivable' }]} /><p className="mt-1.5 text-xs leading-5 text-slate-500">Pay-later benefits require review before becoming staff receivables.</p></div>}
+                {beneficiaryType === 'STAFF' && <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-black uppercase tracking-[.14em] text-violet-700">Configured staff value</p><p className="mt-1 text-xs leading-5 text-violet-800/75">Calculated from each menu item’s staff price policy. The complimentary audit still records the full published value of {formatCurrency(total)}.</p></div><span className="shrink-0 text-lg font-black text-violet-900">{formatCurrency(staffBenefitTotal)}</span></div></div>}
                 <div><label className="mb-2 block text-sm font-bold text-slate-700">Authorized by</label><SearchableSelect value={acknowledgedByStaffId} onChange={setAcknowledgedByStaffId} placeholder="Select management staff" searchPlaceholder="Search management staff…" inputClassName="h-12 rounded-xl bg-white border-slate-200" options={managementStaff.map((s) => ({ value: s.id, label: `${s.firstName} ${s.lastName}${s.role ? ` · ${String(s.role).replaceAll('_', ' ')}` : ''}`, searchText: `${s.firstName} ${s.lastName} ${s.role || ''}` }))} /></div>
                 <div><label className="mb-2 block text-sm font-bold text-slate-700">Reason</label><SearchableSelect value={complimentaryReason} onChange={setComplimentaryReason} placeholder="Select an approved reason" searchPlaceholder="Search approved reasons…" inputClassName="h-12 rounded-xl bg-white border-slate-200" options={COMPLIMENTARY_REASONS.map((option) => ({ value: option.value, label: option.label, searchText: option.label }))} /></div>
                 <button

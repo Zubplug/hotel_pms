@@ -2455,6 +2455,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     prod.Price = el.TryGetProperty("price", out var pr) 
                         ? (pr.ValueKind == System.Text.Json.JsonValueKind.Number ? pr.GetDecimal() : (pr.ValueKind == System.Text.Json.JsonValueKind.String && decimal.TryParse(pr.GetString(), out var dp) ? dp : 0m)) 
                         : 0m;
+                    prod.StaffPricePercent = el.TryGetProperty("staffPricePercent", out var spp)
+                        ? (spp.ValueKind == System.Text.Json.JsonValueKind.Number ? spp.GetDecimal() : (spp.ValueKind == System.Text.Json.JsonValueKind.String && decimal.TryParse(spp.GetString(), out var dsp) ? dsp : 100m))
+                        : 100m;
+                    prod.StaffPricePercent = Math.Clamp(prod.StaffPricePercent, 0m, 100m);
                     prod.TaxRate = el.TryGetProperty("taxRate", out var tr) 
                         ? (tr.ValueKind == System.Text.Json.JsonValueKind.Number ? tr.GetDecimal() : (tr.ValueKind == System.Text.Json.JsonValueKind.String && decimal.TryParse(tr.GetString(), out var dt) ? dt : 0m)) 
                         : 0m;

@@ -305,7 +305,16 @@ export async function getEventHallAuditControl(ctx: TenantContext, propertyId: s
       orderBy: { dueDate: 'asc' },
     }),
     prisma.eventInvoice.findMany({
-      where: { status: { not: 'VOID' }, OR: [{ propertyId }, { event: { propertyId } }] },
+      where: {
+        status: { not: 'VOID' },
+        // Event/hall review is date-scoped. Fetching every historical invoice
+        // and all of its line items made Night Audit status requests exceed
+        // the production gateway timeout as the invoice ledger grew.
+        OR: [
+          { propertyId, leaseBillingSchedule: { dueDate: businessDate } },
+          { event: { propertyId, startDate: { gte: businessDate, lt: nextDate } } },
+        ],
+      },
       select: {
         id: true,
         status: true,
@@ -520,6 +529,11 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
         } 
       },
       items: {
+        // Only future-dated lines are needed to calculate the current
+        // consumed balance. Loading the complete folio history here made the
+        // status endpoint grow with every stay and eventually hit the proxy
+        // timeout in production.
+        where: { businessDate: { gt: businessDate } },
         select: {
           amount: true,
           businessDate: true,
@@ -569,18 +583,16 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
       source: { in: ['ROOM_CHARGE', 'DAY_USE_ROOM_CHARGE'] },
       businessDate 
     },
-    include: { 
-      folio: { 
-        select: { 
-          reservationId: true, 
-          reservation: { 
-            select: { 
-              primaryGuest: { select: { firstName: true, lastName: true } } 
-            } 
-          } 
-        } 
-      } 
-    }
+    select: {
+      unitAmount: true,
+      baseAmount: true,
+      folio: {
+        select: {
+          reservationId: true,
+          reservation: { select: { primaryGuest: { select: { firstName: true, lastName: true } } } },
+        },
+      },
+    },
   });
   
   const rateVariances = roomCharges.filter(charge => Number(charge.unitAmount) !== Number(charge.baseAmount));
@@ -612,47 +624,26 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
 
   // Unresolved emergency City Ledger transfers are hard blockers. They must
   // be posted or otherwise resolved before the business date can close.
-  const pendingCityLedgerApprovals = await prisma.approvalRequest.findMany({
+  const pendingApprovalWhere = {
+    propertyId,
+    OR: [
+      { status: 'PENDING' },
+      { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
+    ],
+  } as const;
+  const [pendingCityLedgerApprovals, pendingGuestFolioTransfers, pendingGuestCreditApplications, pendingReinstatementApprovals] = await Promise.all([
+    prisma.approvalRequest.findMany({
     where: {
-      propertyId,
       type: 'SKIPPER_CHECKOUT',
-      OR: [
-        { status: 'PENDING' },
-        { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
-      ],
+      ...pendingApprovalWhere,
     },
     orderBy: { createdAt: 'asc' },
     take: 200,
-  });
-  const pendingGuestFolioTransfers = await prisma.approvalRequest.findMany({
-    where: {
-      propertyId,
-      type: 'GUEST_FOLIO_TRANSFER',
-      OR: [
-        { status: 'PENDING' },
-        { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
-      ],
-    },
-    orderBy: { createdAt: 'asc' },
-    take: 200,
-  });
-  const pendingGuestCreditApplications = await prisma.approvalRequest.findMany({
-    where: {
-      propertyId,
-      type: 'GUEST_CREDIT_APPLICATION',
-      OR: [
-        { status: 'PENDING' },
-        { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
-      ],
-    },
-    orderBy: { createdAt: 'asc' },
-    take: 200,
-  });
-  const pendingReinstatementApprovals = await prisma.approvalRequest.findMany({
-    where: { propertyId, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' },
-    orderBy: { createdAt: 'asc' },
-    take: 200,
-  });
+    }),
+    prisma.approvalRequest.findMany({ where: { ...pendingApprovalWhere, type: 'GUEST_FOLIO_TRANSFER' }, orderBy: { createdAt: 'asc' }, take: 200 }),
+    prisma.approvalRequest.findMany({ where: { ...pendingApprovalWhere, type: 'GUEST_CREDIT_APPLICATION' }, orderBy: { createdAt: 'asc' }, take: 200 }),
+    prisma.approvalRequest.findMany({ where: { propertyId, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: 200 }),
+  ]);
 
   // ApprovalRequest intentionally stores staff IDs and an immutable JSON
   // snapshot rather than hard relations. Resolve those IDs here so the audit
@@ -731,12 +722,30 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
       status: 'CHECKED_IN',
       reservationRooms: { some: { status: 'ACTIVE', checkIn: { lte: businessDate }, checkOut: { gt: businessDate } } },
     },
-    include: {
+    select: {
+      id: true,
+      confirmationNumber: true,
+      adults: true,
+      children: true,
       primaryGuest: { select: { firstName: true, lastName: true } },
-      reservationRooms: { where: { status: 'ACTIVE' }, include: { room: { include: { roomType: true } } }, orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }] },
+      reservationRooms: {
+        where: { status: 'ACTIVE' },
+        select: {
+          id: true,
+          rateAmount: true,
+          currency: true,
+          discountType: true,
+          discountAmount: true,
+          discountPercent: true,
+          discountReason: true,
+          discountApprovalId: true,
+          room: { select: { number: true, roomType: { select: { name: true } } } },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+      },
       folios: { where: { type: { in: ['MAIN', 'ROOM', 'CITY_LEDGER'] }, status: 'OPEN' }, select: { id: true } },
-      ratePlan: true,
-      corporateAccount: { include: { ratePlan: true } },
+      ratePlan: { select: { baseRate: true } },
+      corporateAccount: { select: { ratePlan: { select: { includeFoodAllocation: true } } } },
     },
   });
   const previewApprovalIds = previewReservations.flatMap((reservation: any) => reservation.reservationRooms.map((room: any) => room.discountApprovalId).filter(Boolean));
@@ -1030,27 +1039,22 @@ export async function getCashReconciliation(ctx: TenantContext, propertyId: stri
   
   const businessDate = property.businessDate ?? getPropertyBusinessDate(property.timezone);
   const nextBusinessDate = getNextBusinessDate(businessDate);
-  const cashHandovers = await prisma.cashHandover.findMany({
-    where: { 
-      propertyId, 
-      handedOverAt: { gte: businessDate, lt: nextBusinessDate },
-      status: 'PENDING'
-    },
-    include: { handedOverBy: true }
-  });
-
-  const bankDeposits = await prisma.bankDeposit.findMany({
-    where: {
-      propertyId,
-      status: { notIn: ['RECONCILED', 'DEPOSITED'] },
-      OR: [
-        { depositDate: { gte: businessDate, lt: nextBusinessDate } },
-        { depositDate: null, createdAt: { gte: businessDate, lt: nextBusinessDate } },
-      ],
-    }
-  });
-
-  const unverifiedPayments = await prisma.payment.findMany({
+  const [cashHandovers, bankDeposits, unverifiedPayments, unverifiedPosPayments] = await Promise.all([
+    prisma.cashHandover.findMany({
+      where: { propertyId, handedOverAt: { gte: businessDate, lt: nextBusinessDate }, status: 'PENDING' },
+      select: { id: true, amount: true, handedOverAt: true, status: true, handedOverBy: { select: { firstName: true, lastName: true } } },
+    }),
+    prisma.bankDeposit.findMany({
+      where: {
+        propertyId,
+        status: { notIn: ['RECONCILED', 'DEPOSITED'] },
+        OR: [
+          { depositDate: { gte: businessDate, lt: nextBusinessDate } },
+          { depositDate: null, createdAt: { gte: businessDate, lt: nextBusinessDate } },
+        ],
+      },
+    }),
+    prisma.payment.findMany({
     where: {
       propertyId,
       method: { in: ['BANK_TRANSFER', 'POS'] },
@@ -1060,7 +1064,8 @@ export async function getCashReconciliation(ctx: TenantContext, propertyId: stri
         { originalBusinessDate: null, createdAt: { gte: businessDate, lt: nextBusinessDate } },
       ],
     },
-    include: {
+    select: {
+      id: true, amount: true, currency: true, method: true, reference: true,
       folio: {
         select: {
           folioNumber: true,
@@ -1080,17 +1085,18 @@ export async function getCashReconciliation(ctx: TenantContext, propertyId: stri
           staff: { select: { firstName: true, lastName: true } }
         }
       }
-    }
-  });
-
-  const unverifiedPosPayments = await prisma.posPayment.findMany({
+      frontdeskSession: { select: { shiftReference: true, staff: { select: { firstName: true, lastName: true } } } },
+    },
+    }),
+    prisma.posPayment.findMany({
     where: {
       method: { in: ['BANK_TRANSFER', 'POS'] },
       verificationStatus: 'UNVERIFIED',
       businessDate: businessDate,
       order: { outlet: { propertyId } }
     },
-    include: {
+    select: {
+      id: true, amount: true, currency: true, method: true, reference: true,
       order: {
         select: {
           id: true,
@@ -1110,13 +1116,10 @@ export async function getCashReconciliation(ctx: TenantContext, propertyId: stri
           },
         }
       },
-      session: {
-        select: {
-          id: true
-        }
-      }
-    }
-  });
+      session: { select: { id: true } },
+    },
+    }),
+  ]);
 
   return { 
     cashHandovers, 
@@ -1134,12 +1137,13 @@ export async function getFnbControl(ctx: TenantContext, propertyId: string) {
 
   const rawOrders = await prisma.posOrder.findMany({
     where: { propertyId, businessDate, status: { notIn: ['VOIDED', 'CANCELLED'] } },
-    include: {
+    select: {
+      id: true, subtotal: true, total: true, status: true, paymentStatus: true,
       outlet: { select: { id: true, name: true } },
       serverStaff: { select: { firstName: true, lastName: true } },
       items: { select: { total: true, voidReason: true } },
       payments: { select: { amount: true, method: true, status: true } },
-    }
+    },
   });
 
   // Payment settlement is authoritative for this control. Older/offline POS
@@ -1156,7 +1160,7 @@ export async function getFnbControl(ctx: TenantContext, propertyId: string) {
   
   const rawSessions = await prisma.posSession.findMany({
     where: { propertyId, businessDate },
-    include: { outlet: { select: { name: true } }, primaryOperator: { select: { firstName: true, lastName: true } }, device: { select: { name: true } } }
+    select: { id: true, outletId: true, status: true, openingCash: true, expectedCash: true, actualCash: true, variance: true, openedAt: true, closedAt: true, outlet: { select: { name: true } }, primaryOperator: { select: { firstName: true, lastName: true } }, device: { select: { name: true } } },
   });
 
   // RECONCILIATION_REQUIRED sessions have already been submitted by the cashier
@@ -1165,18 +1169,18 @@ export async function getFnbControl(ctx: TenantContext, propertyId: string) {
   
   const voids = await prisma.posVoid.findMany({
     where: { businessDate, order: { propertyId } },
-    include: { order: { select: { id: true, orderNumber: true, outlet: { select: { id: true, name: true } } } } }
+    select: { id: true, authorizerId: true, order: { select: { id: true, orderNumber: true, outlet: { select: { id: true, name: true } } } } },
   });
   const unreviewedVoids = voids.filter(v => !v.authorizerId);
 
   const discounts = await prisma.posDiscount.findMany({
     where: { businessDate, order: { propertyId } },
-    include: { order: { select: { id: true, orderNumber: true, outlet: { select: { id: true, name: true } } } } }
+    select: { id: true, amount: true, order: { select: { id: true, orderNumber: true, outlet: { select: { id: true, name: true } } } } },
   });
 
   const payments = await prisma.posPayment.findMany({
     where: { businessDate, order: { propertyId }, status: { in: ['PAID', 'CONFIRMED', 'REFUNDED'] } },
-    include: { order: { select: { id: true, orderNumber: true, outlet: { select: { id: true, name: true } } } } }
+    select: { id: true, amount: true, method: true, status: true, order: { select: { id: true, orderNumber: true, outlet: { select: { id: true, name: true } } } } },
   });
 
   const comps = payments.filter(p => p.method === 'COMPLIMENTARY' && ['PAID', 'CONFIRMED'].includes(String(p.status)));

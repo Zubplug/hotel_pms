@@ -50,7 +50,7 @@ export function FnbMenuClient() {
   const [priceProduct, setPriceProduct] = useState<AnyRecord | null>(null);
   const [modifierProduct, setModifierProduct] = useState<AnyRecord | null>(null);
   const [modifierEditing, setModifierEditing] = useState<AnyRecord | null>(null);
-  const [item, setItem] = useState({ name: '', price: '', taxRate: '0', categoryId: '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' });
+  const [item, setItem] = useState({ name: '', price: '', staffPricePercent: '100', taxRate: '0', categoryId: '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' });
   const [imageUploading, setImageUploading] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [newPrice, setNewPrice] = useState('');
@@ -130,8 +130,8 @@ export function FnbMenuClient() {
   };
   const productIds = (product: AnyRecord) => (product.locations || [{ id: product.id }]).map((location: AnyRecord) => location.id);
 
-  const openAdd = () => { setEditing(null); setItem({ name: '', price: '', taxRate: '0', categoryId: categoryOptions[0]?.id || '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' }); setDialog('item'); };
-  const openEdit = (product: AnyRecord) => { const productCategory = categories.find((category) => category.id === product.categoryId); const groupedCategory = productCategory ? categoryOptions.find((category) => categoryKey(category.name) === categoryKey(productCategory.name)) : null; const linkedStock = (product.stockItems || []).find((stock: AnyRecord) => stock.warehouse?.posOutletId == null) || product.stockItems?.[0]; setEditing(product); setItem({ name: product.name, price: String(product.price), taxRate: String(product.taxRate || 0), categoryId: groupedCategory?.id || product.categoryId, inventoryMode: product.inventoryMode, stockItemId: linkedStock?.id || '', image: String(product.image || '') }); setDialog('item'); };
+  const openAdd = () => { setEditing(null); setItem({ name: '', price: '', staffPricePercent: '100', taxRate: '0', categoryId: categoryOptions[0]?.id || '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' }); setDialog('item'); };
+  const openEdit = (product: AnyRecord) => { const productCategory = categories.find((category) => category.id === product.categoryId); const groupedCategory = productCategory ? categoryOptions.find((category) => categoryKey(category.name) === categoryKey(productCategory.name)) : null; const linkedStock = (product.stockItems || []).find((stock: AnyRecord) => stock.warehouse?.posOutletId == null) || product.stockItems?.[0]; setEditing(product); setItem({ name: product.name, price: String(product.price), staffPricePercent: String(product.staffPricePercent ?? 100), taxRate: String(product.taxRate || 0), categoryId: groupedCategory?.id || product.categoryId, inventoryMode: product.inventoryMode, stockItemId: linkedStock?.id || '', image: String(product.image || '') }); setDialog('item'); };
   const uploadMenuImage = async (file: File) => {
     setImageUploading(true); setMessage('');
     try {
@@ -156,14 +156,14 @@ export function FnbMenuClient() {
           const targetCategory = selectedCategory?.categoryIds
             .map((categoryId: string) => categories.find((category) => category.id === categoryId))
             .find((category: AnyRecord | undefined) => !location.outletId || category?.outletId === location.outletId);
-          await request(`/api/v1/pos/products/${location.id}`, 'PATCH', { name: item.name, categoryId: targetCategory?.id || item.categoryId, taxRate: Number(item.taxRate), inventoryMode: item.inventoryMode, image: item.image || null });
+          await request(`/api/v1/pos/products/${location.id}`, 'PATCH', { name: item.name, staffPricePercent: Number(item.staffPricePercent), categoryId: targetCategory?.id || item.categoryId, taxRate: Number(item.taxRate), inventoryMode: item.inventoryMode, image: item.image || null });
         }
         if (Number(item.price) !== Number(editing.price)) await request(`/api/v1/pos/products/${editing.id}/price-request`, 'POST', { price: Number(item.price), reason: 'Price change submitted from menu management' });
         setMessage(Number(item.price) !== Number(editing.price) ? 'Details saved; price is awaiting approval.' : 'Menu item updated.');
       } else {
         const selectedCategory = categories.find((category) => category.id === item.categoryId);
         const categoryIds = selectedCategory?.categoryIds || [item.categoryId];
-        await request('/api/v1/pos/products/menu-request', 'POST', { propertyId, name: item.name, price: Number(item.price), taxRate: Number(item.taxRate), categoryId: item.categoryId, categoryIds, inventoryMode: item.inventoryMode, stockItemId: item.stockItemId || undefined, image: item.image || null });
+        await request('/api/v1/pos/products/menu-request', 'POST', { propertyId, name: item.name, price: Number(item.price), staffPricePercent: Number(item.staffPricePercent), taxRate: Number(item.taxRate), categoryId: item.categoryId, categoryIds, inventoryMode: item.inventoryMode, stockItemId: item.stockItemId || undefined, image: item.image || null });
         setMessage('New item submitted for approval.');
       }
       setDialog(null); await load();
@@ -323,6 +323,7 @@ export function FnbMenuClient() {
                   <th className="px-6 py-4">Locations</th>
                   <th className="px-6 py-4">Status</th>
                   <th className="px-6 py-4 text-right">Price</th>
+                  <th className="px-6 py-4 text-right">Staff price</th>
                   <th className="px-6 py-4 rounded-tr-2xl"></th>
                 </tr>
               </thead>
@@ -392,6 +393,10 @@ export function FnbMenuClient() {
                       </span>
                     </td>
                     <td className="px-6 py-4 align-top text-right">
+                      <span className="font-semibold text-violet-700">{Number(product.staffPricePercent ?? 100).toFixed(0)}%</span>
+                      <span className="mt-1 block text-[11px] text-slate-500">{money(Number(product.price) * Number(product.staffPricePercent ?? 100) / 100)}</span>
+                    </td>
+                    <td className="px-6 py-4 align-top text-right">
                       <div className="relative inline-block text-left">
                         <select 
                           aria-label={`Actions for ${product.name}`} 
@@ -417,7 +422,7 @@ export function FnbMenuClient() {
                 ))}
                 {!filteredProducts.length && !loading && (
                   <tr>
-                    <td colSpan={6} className="px-6 py-16 text-center">
+                    <td colSpan={7} className="px-6 py-16 text-center">
                       <div className="flex flex-col items-center justify-center text-slate-500">
                         <Search className="h-8 w-8 mb-3 text-slate-300" />
                         <p className="text-base font-medium text-slate-700">No menu items found</p>
@@ -428,7 +433,7 @@ export function FnbMenuClient() {
                 )}
                 {loading && !filteredProducts.length && (
                   <tr>
-                    <td colSpan={6} className="px-6 py-16 text-center">
+                    <td colSpan={7} className="px-6 py-16 text-center">
                       <div className="flex flex-col items-center justify-center text-slate-500">
                         <Loader2 className="h-8 w-8 mb-3 animate-spin text-emerald-500" />
                         <p className="text-sm">Loading menu items...</p>
@@ -521,6 +526,15 @@ export function FnbMenuClient() {
                           value={item.taxRate} 
                           onChange={(e) => setItem({ ...item, taxRate: e.target.value })} 
                         />
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-4">
+                      <label className="text-sm font-semibold text-violet-900">Staff benefit price (%)</label>
+                      <p className="mt-1 text-xs leading-5 text-violet-800/75">The staff price is this percentage of the published selling price. It is a controlled reference for staff benefits; it does not change the customer menu price or the gross value recorded for a complimentary order.</p>
+                      <div className="mt-3 flex items-center gap-3">
+                        <Input type="number" min="0" max="100" step="1" className="h-10 w-32 border-violet-200 bg-white" value={item.staffPricePercent} onChange={(e) => setItem({ ...item, staffPricePercent: e.target.value })} />
+                        <span className="text-sm font-semibold text-violet-800">of menu price</span>
                       </div>
                     </div>
 

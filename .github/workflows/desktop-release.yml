@@ -306,6 +306,9 @@ jobs:
           - Fixed an offline SQLite query failure that could show a raw LINQ parameter exception during shift/order recovery.
           - Fixed POS Shift Bank submission when calculating payment totals for a cashless or cash shift.
           - Fixed the cloud carry-forward sync handler so active orders can be reconciled without a desktop build-time TypeScript error.
+          - Fixed Night Audit status timeouts caused by oversized historical control queries.
+          - Improved Night Audit execution feedback so the dashboard enters the running state immediately after the background audit is accepted, without racing the status service.
+          - Added supporting database indexes for business-date audit, folio, POS, approval, and event-invoice controls.
 
           ## Installation
 

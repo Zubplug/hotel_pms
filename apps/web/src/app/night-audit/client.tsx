@@ -275,7 +275,11 @@ export default function NightAuditDashboard({ managerMode = false }: { managerMo
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!data?.activeAudit && !backgroundRunning) return;
-    const timer = window.setInterval(() => { void load(true); }, 5000);
+    // Status includes the complete control package. Five-second polling can
+    // overlap expensive production reads and turn a transient slow query into
+    // a gateway-timeout storm. Refresh frequently enough for audit operations
+    // while allowing the previous request to complete.
+    const timer = window.setInterval(() => { void load(true); }, 30000);
     return () => window.clearInterval(timer);
   }, [data?.activeAudit, backgroundRunning, load]);
   useEffect(() => {
@@ -298,11 +302,25 @@ export default function NightAuditDashboard({ managerMode = false }: { managerMo
       if (res.status === 202 || json.data?.accepted) {
         setBackgroundRunning(true);
         setMessage('Night Audit is running in the background. This screen will update automatically until posting is complete.');
+        // The execute endpoint deliberately returns 202 before the durable
+        // worker finishes its first progress update. Do not immediately call
+        // the heavyweight status package here: that request can race the
+        // worker and produce a gateway timeout exactly after Execute is
+        // clicked. The local state gives instant, truthful feedback while the
+        // normal background poll obtains the authoritative record.
+        setData((current) => current ? {
+          ...current,
+          auditState: 'IN_PROGRESS',
+          auditInProgress: true,
+          canStartAudit: false,
+          canResumeAudit: true,
+          activeAudit: current.activeAudit || { status: 'IN_PROGRESS' },
+        } : current);
       } else {
         setBackgroundRunning(false);
         setSuccessResult(json.data);
+        await load(true);
       }
-      await load(true);
     } catch (err: any) {
       setBackgroundRunning(false);
       setError(err.message); setFailureMessage(err.message || 'The Night Audit could not be completed.');

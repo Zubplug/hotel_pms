@@ -29,7 +29,8 @@ export async function GET(req: NextRequest) {
     const propertyId = searchParams.get('propertyId');
 
     if (!propertyId) return errorResponse('BAD_REQUEST', 'Missing propertyId', 400);
-    if (!(await requireOrganizationContext(user.id)).propertyIds.includes(propertyId)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const organizationContext = await requireOrganizationContext(user.id);
+    if (!organizationContext.propertyIds.includes(propertyId)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const property = await prisma.property.findUnique({
       where: { id: propertyId },
@@ -83,11 +84,11 @@ export async function GET(req: NextRequest) {
 
     // Run all checks in parallel for maximum performance
     const [operational, system, financial, cash, fnb] = await Promise.all([
-      getOperationalReview(await requireOrganizationContext(user.id), propertyId),
-      getSystemIntegrity(await requireOrganizationContext(user.id), propertyId),
-      getFinancialAudit(await requireOrganizationContext(user.id), propertyId),
-      getCashReconciliation(await requireOrganizationContext(user.id), propertyId),
-      getFnbControl(await requireOrganizationContext(user.id), propertyId)
+      getOperationalReview(organizationContext, propertyId),
+      getSystemIntegrity(organizationContext, propertyId),
+      getFinancialAudit(organizationContext, propertyId),
+      getCashReconciliation(organizationContext, propertyId),
+      getFnbControl(organizationContext, propertyId)
     ]);
 
     const trendStart = new Date(businessDate);

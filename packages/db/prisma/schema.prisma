@@ -1199,6 +1199,8 @@ model Reservation {
   guestAmenityStockTransactions StockTransaction[]           @relation("GuestAmenityStock")
   guestAmenityFulfillments      GuestAmenityFulfillment[]
   nightAuditMovementSnapshots   NightAuditMovementSnapshot[]
+
+  @@index([propertyId, status, checkIn, checkOut])
 }
 
 model ReservationGuest {
@@ -1545,6 +1547,7 @@ model FolioItem {
   createdAt DateTime @default(now()) @db.Timestamptz
 
   @@unique([folioId, operationId])
+  @@index([folioId, businessDate])
   @@index([revenueClass])
 }
 
@@ -3540,6 +3543,8 @@ model Supplier {
   updatedAt DateTime @updatedAt @db.Timestamptz
   createdBy String?  @db.Uuid
   updatedBy String?  @db.Uuid
+
+  @@index([propertyId, businessDate, status, paymentStatus])
 }
 
 model Warehouse {
@@ -4011,6 +4016,9 @@ model PosProduct {
   itemCode          String?            @unique
   description       String?
   price             Decimal            @db.Decimal(18, 4)
+  /// Percentage of the published selling price used as the staff-benefit reference.
+  /// 100 = normal price, 0 = fully complimentary. This never changes the public menu price.
+  staffPricePercent Decimal            @default(100) @db.Decimal(5, 2)
   taxRate           Decimal            @default(0) @db.Decimal(5, 2)
   isActive          Boolean            @default(true)
   inventoryMode     String             @default("NON_STOCK") // NON_STOCK | STOCK
@@ -5107,6 +5115,8 @@ model ApprovalRequest {
   updatedAt DateTime @updatedAt @db.Timestamptz
 
   mutations ApprovalMutation[]
+
+  @@index([propertyId, type, status, executionStatus, createdAt])
 }
 
 model ApprovalMutation {
@@ -6089,6 +6099,7 @@ model EventInvoice {
 
   @@index([workflowStatus])
   @@index([eventId, workflowStatus])
+  @@index([propertyId, status, createdAt])
 }
 
 model EventInvoiceItem {

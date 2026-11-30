@@ -57,6 +57,7 @@ type OrderItem = {
   productId: string;
   name: string;
   price: number;
+  staffPricePercent?: number;
   quantity: number;    // total quantity (firedQty + pendingQty)
   firedQty: number;   // how many have been sent to kitchen
   pendingQty: number; // how many are still unsent
@@ -650,6 +651,7 @@ export default function PosApp() {
             // render filesystem paths and will show a broken-image state.
             image: product.offlineImage ?? (isDesktopMode ? null : product.image ?? product.Image ?? null),
             price: Number(product.price ?? product.Price ?? 0),
+            staffPricePercent: Math.min(100, Math.max(0, Number(product.staffPricePercent ?? product.StaffPricePercent ?? 100))),
             taxRate: Number(product.taxRate ?? product.TaxRate ?? 0),
           })));
         }
@@ -2302,6 +2304,7 @@ export default function PosApp() {
         isOpen={showChargeModal}
         onClose={() => setShowChargeModal(false)}
         total={total}
+        items={cart.map((item) => ({ name: item.name, quantity: item.quantity, price: item.price, staffPricePercent: item.staffPricePercent }))}
         onCharge={handleCharge}
         isProcessing={isProcessing || isPrintingCustomerReceipt}
         posSessionId={posSessionId}

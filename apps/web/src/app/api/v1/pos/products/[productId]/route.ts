@@ -18,6 +18,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ pr
   const body = await req.json();
   if (body.price !== undefined) return errorResponse('PRICE_APPROVAL_REQUIRED', 'Selling-price changes must use the three-step approval workflow', 409);
   const data: Record<string, unknown> = {};
+  if (body.staffPricePercent !== undefined) {
+    const staffPricePercent = Number(body.staffPricePercent);
+    if (!Number.isFinite(staffPricePercent) || staffPricePercent < 0 || staffPricePercent > 100) {
+      return errorResponse('BAD_REQUEST', 'Staff price must be between 0% and 100%', 400);
+    }
+    data.staffPricePercent = staffPricePercent;
+  }
   if (body.name !== undefined) data.name = String(body.name).trim();
   if (body.description !== undefined) data.description = body.description ? String(body.description) : null;
   if (body.image !== undefined) {

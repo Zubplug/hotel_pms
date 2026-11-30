@@ -42,6 +42,9 @@ public class LocalPosProduct
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string? OfflineImage { get; set; }
     public decimal Price { get; set; }
+    // Staff benefit rate as a percentage of the published price. The normal
+    // POS price remains authoritative for orders and complimentary audit value.
+    public decimal StaffPricePercent { get; set; } = 100m;
     public decimal TaxRate { get; set; }
     public bool IsActive { get; set; }
     public bool HasModifiers { get; set; }
