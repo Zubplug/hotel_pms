@@ -19,7 +19,7 @@ import { FrontDeskReservationDetail } from '@/components/frontdesk/FrontDeskRese
 
 const PAGE_BG = { background: 'linear-gradient(160deg, #060b18 0%, #080e1f 60%, #0a0c22 100%)' };
 
-const ReservationDetailModalContent = ({ reservationId, onClose }: { reservationId: string; onClose: () => void }) => {
+const ReservationDetailModalContent = ({ reservationId, onClose, readOnly = false }: { reservationId: string; onClose: () => void; readOnly?: boolean }) => {
   const { provider } = useLodgeCoreProvider();
   const { data: res, isLoading } = useQuery({
     queryKey: ['reservation', reservationId],
@@ -34,7 +34,7 @@ const ReservationDetailModalContent = ({ reservationId, onClose }: { reservation
   if (!res) return <div className="p-8 text-center text-sm text-rose-400">Failed to load reservation details.</div>;
   return (
     <div className="max-h-[85vh] overflow-y-auto p-1">
-      <FrontDeskReservationDetail reservation={res.data || res} darkMode />
+      <FrontDeskReservationDetail reservation={res.data || res} darkMode readOnly={readOnly} />
     </div>
   );
 };
@@ -49,7 +49,7 @@ const ROOM_STATUS_STYLE: Record<string, { bg: string; border: string; text: stri
 };
 const getRoomStyle = (status: string) => ROOM_STATUS_STYLE[status] ?? { bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.10)', text: '#64748b', dot: '#475569' };
 
-export default function NightAuditRoomsControlPage() {
+export default function NightAuditRoomsControlPage({ readOnly = false }: { readOnly?: boolean }) {
   const { propertyId } = useProperty();
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'FINANCIAL' | 'STATUS'>('ALL');
   const { provider } = useLodgeCoreProvider();
@@ -367,7 +367,7 @@ export default function NightAuditRoomsControlPage() {
                         <p className="text-sm font-bold text-white">{exc.guest}</p>
                         <p className="mt-0.5 text-xs text-slate-500">{exc.details}</p>
                       </div>
-                      {exc.onAction && (
+                      {!readOnly && exc.onAction && (
                         <button
                           onClick={exc.onAction}
                           className="ml-4 inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/10"
@@ -456,7 +456,7 @@ export default function NightAuditRoomsControlPage() {
 
       <Dialog open={!!viewingReservationId} onOpenChange={(open) => !open && setViewingReservationId(null)}>
         <DialogContent className="w-[95vw] sm:max-w-[1400px] max-w-[1400px] h-[90vh] p-0 overflow-y-auto">
-          {viewingReservationId && <ReservationDetailModalContent reservationId={viewingReservationId} onClose={() => setViewingReservationId(null)} />}
+          {viewingReservationId && <ReservationDetailModalContent reservationId={viewingReservationId} onClose={() => setViewingReservationId(null)} readOnly={readOnly} />}
         </DialogContent>
       </Dialog>
     </div>

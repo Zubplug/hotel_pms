@@ -73,19 +73,18 @@ const ALL_NAV: NavItem[] = [
   { section: 'Portfolio', name: 'Room Types', href: '/room-types', icon: Layers, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Operations', name: 'Reservations', href: '/reservations', icon: CalendarDays },
   { section: 'Operations', name: 'Laundry', href: '/management/laundry', icon: Shirt, module: 'MODULE_OPERATIONS', restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Operations', name: 'Swimming pool configuration', href: '/management/pool', icon: Waves, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Operations', name: 'Pool configuration', href: '/management/pool', icon: Waves, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Operations', name: 'Maintenance', href: '/maintenance', icon: Wrench, module: 'MODULE_OPERATIONS' },
   { section: 'Operations', name: 'Housekeeping', href: '/housekeeping', icon: Brush, module: 'MODULE_OPERATIONS' },
   { section: 'Night Audit', name: 'Audit overview', href: '/management/night-audit', icon: MoonStar, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Night Audit', name: 'Room & guest control', href: '/management/night-audit/rooms', icon: BedDouble, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Night Audit', name: 'Revenue reconciliation', href: '/management/night-audit/reconciliation', icon: Scale, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Night Audit', name: 'Room reconciliation', href: '/management/night-audit/rooms', icon: BedDouble, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Night Audit', name: 'Financial reconciliation', href: '/management/night-audit/reconciliation', icon: Scale, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Night Audit', name: 'Audit history', href: '/management/night-audit/history', icon: Clock3, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Night Audit', name: 'Audit reports', href: '/management/night-audit/reports', icon: FileText, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Night Audit', name: 'Audit workbench', href: '/night-audit', icon: MoonStar, restrictedTo: ['NIGHT_AUDITOR'] },
-  { section: 'Finance & Reports', name: 'Reports', href: '/reports', icon: FileText },
   { section: 'Cash Management', name: 'Control center', href: '/management/cash-management', icon: HandCoins, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Cash Management', name: 'Cashier shifts', href: '/management/cash-management/cashier-shifts', icon: BadgeDollarSign, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Cash Management', name: 'Receivables oversight', href: '/management/cash-management/receivables', icon: CircleDollarSign, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Cash Management', name: 'Collection queue', href: '/management/cash-management/receivables', icon: CircleDollarSign, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Cash Management', name: 'Front desk settlement', href: '/management/cash-management/frontdesk-settlement', icon: ArrowLeftRight, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'Accounting control center', href: '/management/accounting', icon: Scale, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'Accounting reports', href: '/management/accounting/reports', icon: FileText, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
@@ -94,22 +93,23 @@ const ALL_NAV: NavItem[] = [
   { section: 'Accounting Management', name: 'Payables oversight', href: '/management/accounting/payables', icon: FileText, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'Tax position', href: '/management/accounting/taxes', icon: Scale, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'GL integrity', href: '/management/accounting/gl', icon: Scale, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Finance & Reports', name: 'Corporate Management', href: '/management/corporate', icon: Building2, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Finance & Reports', name: 'Reports', href: '/reports', icon: FileText },
+  { section: 'Finance & Reports', name: 'Corporate accounts', href: '/management/corporate', icon: Building2, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Cash Management', href: '/cash-management', icon: HandCoins, restrictedTo: ['ACCOUNTANT', 'GENERAL_CASHIER', 'NIGHT_AUDITOR'] },
   { section: 'Finance & Reports', name: 'Approval Control Centre', href: '/management/approvals', icon: ClipboardCheck, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Sync Center', href: '/sync-center', icon: RefreshCw, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'DIRECTOR'] },
 
   { section: 'Administration', name: 'F&B Management', href: '/management/fnb', icon: Utensils, module: 'MODULE_OPERATIONS', restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Administration', name: 'F&B Management', href: '/fnb/dashboard', icon: Utensils, module: 'MODULE_OPERATIONS', restrictedTo: ['FNB_MANAGER', 'EVENT_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER'] },
+  { section: 'Administration', name: 'F&B operations', href: '/fnb/dashboard', icon: Utensils, module: 'MODULE_OPERATIONS', restrictedTo: ['FNB_MANAGER', 'EVENT_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER'] },
 
   { section: 'Administration', name: 'People & Access', href: '/settings/team', icon: Users, module: 'MODULE_PMS', restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Administration', name: 'Amenities', href: '/amenities', icon: Star, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Administration', name: 'Settings', href: '/settings', icon: Settings, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'External Auditors', name: 'Auditor management', href: '/admin/external-auditors', icon: ShieldCheck, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'External Auditors', name: 'Active engagements', href: '/admin/external-auditors/engagements', icon: ShieldCheck, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'External Auditors', name: 'Invitations', href: '/admin/external-auditors/invite', icon: ShieldCheck, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'External Auditors', name: 'Final-pack sign-off', href: '/admin/external-auditors/final-pack', icon: ShieldCheck, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'External Auditors', name: 'Audit activity', href: '/admin/external-auditors/activity', icon: ShieldCheck, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Administration', name: 'Amenities', href: '/amenities', icon: Star, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Administration', name: 'Settings', href: '/settings', icon: Settings, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
 ];
 
 export function DashboardLayout({ children, enabledModules = [] }: { children: React.ReactNode; enabledModules?: readonly string[] }) {
@@ -295,7 +295,7 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
                   {userDisplayName}
                 </p>
                 <p className={cn('text-xs truncate', isDarkWorkspace ? 'text-slate-500' : 'text-muted-foreground')}>
-                  {['SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'CEO'].includes(String(role).toUpperCase()) ? 'General Manager' : 'Staff'}
+                  {['SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'CEO'].includes(String(role).toUpperCase()) ? 'Management' : 'Staff'}
                 </p>
               </div>
               <ChevronDown className={cn('h-4 w-4 shrink-0', isDarkWorkspace ? 'text-slate-500' : 'text-muted-foreground')} />
@@ -356,12 +356,12 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
                 isDarkWorkspace && 'border-white/[.12] bg-white/[.04] text-white hover:bg-white/[.10]'
               )}
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open general manager navigation"
+              aria-label="Open management navigation"
             >
               <Menu className="h-4 w-4" />
             </Button>
             <div className="min-w-0">
-              <p className={cn('truncate text-[10px] font-bold uppercase tracking-[.16em]', isDarkWorkspace ? 'text-emerald-300' : 'text-primary')}>General Manager</p>
+              <p className={cn('truncate text-[10px] font-bold uppercase tracking-[.16em]', isDarkWorkspace ? 'text-emerald-300' : 'text-primary')}>Management</p>
               <p className={cn('truncate text-xs font-medium', isDarkWorkspace ? 'text-slate-300' : 'text-muted-foreground')}>
                 {pathname === '/management' ? 'Executive overview' : pathname?.split('/').filter(Boolean).slice(-1)[0]?.replaceAll('-', ' ') || 'Workspace'}
               </p>
@@ -370,7 +370,7 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
           <PropertySelector className={cn('max-w-[150px] sm:max-w-[220px]', isDarkWorkspace && 'border-white/[.12] bg-white/[.04] text-white hover:bg-white/[.10]')} />
         </header>
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto pb-10">
+        <main className={cn('flex-1 overflow-y-auto pb-10', isDarkWorkspace && 'bg-[#07111f]')}>
           <div className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
             {children}
           </div>

@@ -89,6 +89,12 @@ export async function GET(req: NextRequest) {
             include: {
               reservation: {
                 include: {
+                  primaryGuest: {
+                    select: {
+                      firstName: true,
+                      lastName: true,
+                    },
+                  },
                   folios: {
                     where: { status: 'OPEN' },
                     select: { balance: true }

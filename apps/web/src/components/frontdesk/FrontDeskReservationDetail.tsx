@@ -39,6 +39,8 @@ interface FrontDeskReservationDetailProps {
   reservation: any;
   /** Set true when rendered inside the Night Audit module */
   darkMode?: boolean;
+  /** Hide all operational controls when rendered from a management audit view. */
+  readOnly?: boolean;
 }
 
 const STATUS_DARK: Record<string, string> = {
@@ -56,7 +58,7 @@ const STATUS_LIGHT: Record<string, string> = {
   CANCELLED:   'bg-red-100 text-red-800 border-red-200',
 };
 
-export function FrontDeskReservationDetail({ reservation, darkMode = false }: FrontDeskReservationDetailProps) {
+export function FrontDeskReservationDetail({ reservation, darkMode = false, readOnly = false }: FrontDeskReservationDetailProps) {
   const queryClient = useQueryClient();
   const { provider } = useLodgeCoreProvider();
   const [isCheckInDialogOpen, setIsCheckInDialogOpen] = useState(false);
@@ -189,6 +191,54 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false }: Fr
   }
   const finalRate = Math.max(0, baseRate - deductionAmount);
   const hasDeduction = deductionAmount > 0;
+
+  if (readOnly) {
+    const guestName = [guest?.firstName, guest?.lastName].filter(Boolean).join(' ') || 'Guest name unavailable';
+    const roomLabel = room?.number ? `Room ${formatRoomNumber(room.number)}` : 'Unassigned';
+    const reservationFolioBalance = folio ? getFolioBalance(folio).signedBalance : balance;
+
+    return (
+      <div className="mx-auto max-w-[1100px] space-y-5 px-4 py-5 sm:px-6" style={{ background: '#060b18' }}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">Read-only reservation record</p>
+            <h2 className="mt-1 text-2xl font-black tracking-tight text-white">{guestName}</h2>
+            <p className="mt-1 text-sm text-slate-500">Confirmation #{reservation.confirmationNumber || reservation.id?.slice(0, 8).toUpperCase() || 'N/A'}</p>
+          </div>
+          <Badge variant="outline" className={`rounded-full border px-4 py-1.5 text-sm font-bold ${STATUS_DARK[reservation.status] ?? 'border-slate-600/30 bg-slate-600/10 text-slate-400'}`}>
+            {String(reservation.status || 'UNKNOWN').replace(/_/g, ' ')}
+          </Badge>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['Room', roomLabel],
+            ['Check-in', resRoom?.checkIn ? format(new Date(resRoom.checkIn), 'dd MMM yyyy') : 'N/A'],
+            ['Check-out', resRoom?.checkOut ? format(new Date(resRoom.checkOut), 'dd MMM yyyy') : 'N/A'],
+            ['Folio balance', formatCurrency(reservationFolioBalance, folio?.currency || reservation.currency)],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-4">
+              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">{label}</p>
+              <p className="mt-2 text-sm font-bold text-slate-200">{value}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-5">
+            <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">Guest contact</p>
+            <p className="mt-2 text-sm font-semibold text-slate-200">{guest?.phone || 'No phone provided'}</p>
+            <p className="mt-1 text-sm text-slate-400">{guest?.email || 'No email provided'}</p>
+          </div>
+          <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-5">
+            <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">Audit access</p>
+            <p className="mt-2 text-sm text-slate-300">This reservation is available for review only.</p>
+            <p className="mt-1 text-xs text-slate-500">Operational actions, including no-show refunds, remain available from Front Desk.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   /* ── Sub-dialog block (shared across both themes) ───────────────── */
   const subDialogs = (

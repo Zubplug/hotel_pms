@@ -193,6 +193,29 @@ export function A4ReportWrapper({
             print-color-adjust: exact;
           }
 
+          /*
+           * The report preview lives inside the dark Night Audit layout. Keep
+           * that screen theme out of the physical/PDF output even when a
+           * browser or desktop shell carries inherited dark-mode styles into
+           * the print tree.
+           */
+          .na-print-layer,
+          .na-print-layer * {
+            color-scheme: light !important;
+          }
+
+          .na-print-layer {
+            background: #fff !important;
+            color: #0f172a !important;
+          }
+
+          .na-print-layer .text-white,
+          .na-print-layer .text-slate-950,
+          .na-print-layer .text-slate-100,
+          .na-print-layer .text-slate-200 {
+            color: #0f172a !important;
+          }
+
           /* Tables: thead repeats on every page, rows never split */
           .na-print-layer table {
             page-break-inside: auto;
