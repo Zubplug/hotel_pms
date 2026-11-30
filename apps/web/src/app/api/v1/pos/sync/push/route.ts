@@ -1032,15 +1032,14 @@ export async function POST(req: NextRequest) {
               const terminalOrder = ['COMPLETED', 'CLOSED', 'VOIDED', 'CANCELLED', 'MERGED'].includes(String(order.status).toUpperCase())
                 || ['PAID', 'REFUNDED'].includes(String(order.paymentStatus).toUpperCase());
               if (terminalOrder) throw new Error('INVALID_SHIFT_CARRY_FORWARD: completed or settled orders cannot move to a current shift');
-              if (!currentSession || currentSession.status !== 'OPEN' || currentSession.controlStatus !== 'OPEN') {
+              const currentShift = await tx.posSession.findUnique({
+                where: { id: event.sessionId },
+                select: { id: true, propertyId: true, outletId: true, businessDate: true, status: true, controlStatus: true },
+              });
+              if (!currentShift || currentShift.status !== 'OPEN' || currentShift.controlStatus !== 'OPEN') {
                 throw new Error('SHIFT_LOCKED: current POS shift is not open');
               }
-
-              const currentShift = await tx.posSession.findUnique({
-                where: { id: sessionId },
-                select: { id: true, propertyId: true, outletId: true, businessDate: true },
-              });
-              if (!currentShift || currentShift.propertyId !== order.propertyId || currentShift.outletId !== order.outletId) {
+              if (currentShift.propertyId !== order.propertyId || currentShift.outletId !== order.outletId) {
                 throw new Error('INVALID_SHIFT_CARRY_FORWARD: order and current shift belong to different outlets');
               }
 

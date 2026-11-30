@@ -305,6 +305,7 @@ jobs:
           - Added an auditable carry-forward event while continuing to protect completed, settled, voided, and cancelled orders from rebinding.
           - Fixed an offline SQLite query failure that could show a raw LINQ parameter exception during shift/order recovery.
           - Fixed POS Shift Bank submission when calculating payment totals for a cashless or cash shift.
+          - Fixed the cloud carry-forward sync handler so active orders can be reconciled without a desktop build-time TypeScript error.
 
           ## Installation
 
