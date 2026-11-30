@@ -99,6 +99,17 @@ export default function RoomsPage() {
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]"><Card className="border-white/[0.08] bg-white/[0.045] text-slate-100"><CardHeader><CardTitle>Room status control</CardTitle><CardDescription className="text-slate-400">Current front-office and housekeeping distribution from the live room ledger.</CardDescription></CardHeader><CardContent><div className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={statusData} margin={{ top: 8, right: 8, left: -20, bottom: 8 }}><CartesianGrid vertical={false} stroke="rgba(148,163,184,.12)" /><XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} /><Tooltip contentStyle={{ background: '#0d1b2a', border: '1px solid rgba(148,163,184,.2)', borderRadius: 12, color: '#e2e8f0' }} /><Bar dataKey="value" name="Rooms" radius={[6, 6, 0, 0]} fill="#34d399" /></BarChart></ResponsiveContainer></div></CardContent></Card><Card className="border-white/[0.08] bg-white/[0.045] text-slate-100"><CardHeader><CardTitle>Inventory readiness</CardTitle><CardDescription className="text-slate-400">Available, occupied, and exception mix.</CardDescription></CardHeader><CardContent><div className="h-56"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={statusData} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} paddingAngle={3}>{statusData.map((entry, index) => <Cell key={entry.name} fill={colors[index % colors.length]} />)}</Pie><Tooltip contentStyle={{ background: '#0d1b2a', border: '1px solid rgba(148,163,184,.2)', borderRadius: 12, color: '#e2e8f0' }} /></PieChart></ResponsiveContainer></div><p className="text-center text-3xl font-semibold text-white">{readiness}%</p><p className="text-center text-xs text-slate-500">ready for assignment</p></CardContent></Card></div>
       <Card className="border-white/[0.08] bg-white/[0.045] text-slate-100"><CardHeader><CardTitle>Building readiness</CardTitle><CardDescription className="text-slate-400">Compare total inventory with rooms ready for assignment by building.</CardDescription></CardHeader><CardContent><div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={buildingData} margin={{ top: 8, right: 8, left: -20, bottom: 8 }}><CartesianGrid vertical={false} stroke="rgba(148,163,184,.12)" /><XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} /><Tooltip contentStyle={{ background: '#0d1b2a', border: '1px solid rgba(148,163,184,.2)', borderRadius: 12, color: '#e2e8f0' }} /><Bar dataKey="rooms" name="Total rooms" fill="#475569" radius={[5, 5, 0, 0]} /><Bar dataKey="ready" name="Ready" fill="#34d399" radius={[5, 5, 0, 0]} /></BarChart></ResponsiveContainer></div></CardContent></Card>
       <Card className="border-white/[0.08] bg-white/[0.045] text-slate-100"><CardContent className="p-4"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div className="flex flex-1 flex-col gap-3 sm:flex-row"><div className="relative w-full max-w-md"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search room, type, building…" className="h-10 border-white/10 bg-slate-950 pl-9 text-slate-100 placeholder:text-slate-600" /></div><Select value={status} onValueChange={(value) => value && setStatus(value)}><SelectTrigger className="w-full border-white/10 bg-slate-950 text-slate-200 sm:w-[180px]"><Filter className="mr-2 h-4 w-4 text-slate-500" /><SelectValue /></SelectTrigger><SelectContent className="border-white/10 bg-[#0d1b2a] text-slate-200">{['ALL', 'AVAILABLE', 'OCCUPIED', 'DIRTY', 'CLEANING', 'OUT_OF_ORDER', 'MAINTENANCE'].map((item) => <SelectItem key={item} value={item}>{item === 'ALL' ? 'All statuses' : statusLabel(item)}</SelectItem>)}</SelectContent></Select><Select value={building} onValueChange={(value) => value && setBuilding(value)}><SelectTrigger className="w-full border-white/10 bg-slate-950 text-slate-200 sm:w-[180px]"><Building2 className="mr-2 h-4 w-4 text-slate-500" /><SelectValue placeholder="All buildings" /></SelectTrigger><SelectContent className="border-white/10 bg-[#0d1b2a] text-slate-200"><SelectItem value="ALL">All buildings</SelectItem>{buildings.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div><div className="flex items-center justify-between gap-3"><p className="text-sm text-slate-500"><span className="font-semibold text-slate-200">{filteredRooms.length}</span> of {rooms.length} rooms</p><div className="flex items-center rounded-lg border border-white/10 bg-slate-950 p-1"><Button variant={view === 'grid' ? 'secondary' : 'ghost'} size="sm" className="h-8 text-slate-300" onClick={() => setView('grid')}><LayoutGrid className="h-4 w-4" /></Button><Button variant={view === 'list' ? 'secondary' : 'ghost'} size="sm" className="h-8 text-slate-300" onClick={() => setView('list')}><List className="h-4 w-4" /></Button></div></div></div></CardContent></Card>
+      <RoomInventory
+        rooms={filteredRooms}
+        totalRooms={rooms.length}
+        view={view}
+        activeReservation={activeReservation}
+        roomDebt={roomDebt}
+        onSelect={setSelectedRoom}
+        onEdit={openEditRoom}
+        onToggle={(room) => void toggleRoom(room)}
+        busyRoomId={busyRoomId}
+      />
     </>}
     {selectedRoom && <StatusTransitionDialog isOpen={!!selectedRoom} onClose={() => setSelectedRoom(null)} roomId={selectedRoom.id} currentStatus={selectedRoom.status} onSuccess={() => void refetch()} />}
     <Dialog open={roomEditorOpen} onOpenChange={(open) => !open && closeRoomEditor()}>
@@ -107,6 +118,48 @@ export default function RoomsPage() {
         {editingRoomId && editingRoomLoading ? <div className="flex items-center justify-center py-16 text-sm text-slate-400">Loading room details…</div> : <RoomForm key={editingRoomId || 'new'} initialData={editingRoomId ? editingRoom : undefined} darkTheme onSaved={() => { closeRoomEditor(); void refetch(); }} onCancel={closeRoomEditor} />}
       </DialogContent>
     </Dialog>
+  </div>;
+}
+
+function RoomInventory({
+  rooms,
+  totalRooms,
+  view,
+  activeReservation,
+  roomDebt,
+  onSelect,
+  onEdit,
+  onToggle,
+  busyRoomId,
+}: {
+  rooms: Room[];
+  totalRooms: number;
+  view: 'grid' | 'list';
+  activeReservation: (room: Room) => any;
+  roomDebt: (room: Room) => number;
+  onSelect: (room: Room) => void;
+  onEdit: (roomId: string) => void;
+  onToggle: (room: Room) => void;
+  busyRoomId: string | null;
+}) {
+  if (rooms.length === 0) {
+    return <Card className="border-white/[0.08] bg-white/[0.045] text-slate-100"><CardContent className="flex min-h-40 flex-col items-center justify-center gap-2 p-8 text-center"><BedDouble className="h-8 w-8 text-slate-600" /><p className="font-semibold text-slate-300">No rooms match this view</p><p className="text-sm text-slate-500">Clear the search or filters to see the full room inventory.</p></CardContent></Card>;
+  }
+
+  return <div className={view === 'grid' ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-3'}>
+    {rooms.map((room) => {
+      const reservation = activeReservation(room);
+      const outstanding = roomDebt(room);
+      const guestName = `${reservation?.primaryGuest?.firstName || ''} ${reservation?.primaryGuest?.lastName || ''}`.trim();
+      return <Card key={room.id} className="cursor-pointer border-white/[0.08] bg-white/[0.045] text-slate-100 transition hover:border-emerald-300/30 hover:bg-white/[0.07]" onClick={() => onSelect(room)}>
+        <CardContent className="p-4">
+          <div className="flex items-start justify-between gap-3"><div><p className="text-lg font-semibold text-white">Room {formatRoomNumber(room.number)}</p><p className="mt-1 text-xs text-slate-500">{room.roomType?.name || 'Room type not set'}{room.building?.name ? ` · ${room.building.name}` : ''}</p></div><Badge className={statusTone[room.status] || 'border-white/10 bg-white/5 text-slate-300'} variant="outline">{statusLabel(room.status)}</Badge></div>
+          <div className="mt-4 grid gap-2 text-xs text-slate-400 sm:grid-cols-2"><span>Code: <strong className="text-slate-200">{room.code || '—'}</strong></span><span>Floor: <strong className="text-slate-200">{room.floor?.name || room.floor?.number || '—'}</strong></span>{reservation && <span className="truncate sm:col-span-2">Guest: <strong className="text-slate-200">{guestName || 'Checked-in guest'}</strong></span>}{outstanding > 0 && <span className="text-amber-300 sm:col-span-2">Outstanding folio: {money(outstanding)}</span>}</div>
+          <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3" onClick={(event) => event.stopPropagation()}><Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-slate-300 hover:bg-white/10 hover:text-white" onClick={() => onEdit(room.id)}><ChevronRight className="h-3.5 w-3.5" />Edit</Button><Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-slate-400 hover:bg-white/10 hover:text-white" disabled={busyRoomId === room.id} onClick={() => onToggle(room)}><Power className="h-3.5 w-3.5" />{room.isActive ? 'Deactivate' : 'Activate'}</Button></div>
+        </CardContent>
+      </Card>;
+    })}
+    <p className="sr-only">Showing {rooms.length} of {totalRooms} rooms.</p>
   </div>;
 }
 
