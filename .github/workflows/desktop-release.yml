@@ -300,11 +300,11 @@ jobs:
         body: |
           ## Highlights
 
-          - Added independent POS tools for Calculator, Table Transfer, and Order Merge with dedicated workflows.
-          - The POS calculator is a compact reference tool and does not change orders, payments, or accounting.
-          - Table transfers and eligible order merges refresh the active POS context and remain available for offline desktop operations.
-          - Breakfast Service loads only the audited Guest Complementary Food category and shows available menu items with images when configured.
-          - Fixed the Night Audit cash-reconciliation query syntax so the desktop build can complete successfully.
+          - Added outlet-level POS banking configuration with property fallback support.
+          - Added Station Banking support for independently accountable offline terminals.
+          - Updated desktop provisioning, synchronization, authentication, and shift handling to honor each outlet's banking model.
+          - Fixed POS calculator type safety and Night Audit review queries so the desktop build completes reliably.
+          - Preserved existing POS operations for outlets that continue using the property-level banking setting.
 
           ## Installation
 

@@ -207,6 +207,14 @@ public class SessionManager
             return null;
         }
 
+        if (string.Equals(property.BankingModel, PosConstants.BankingModels.StationBanking, StringComparison.OrdinalIgnoreCase))
+        {
+            return await query
+                .Where(s => s.DeviceId == deviceId && s.BankType == PosConstants.BankTypes.Station)
+                .OrderByDescending(s => s.OpenedAt)
+                .FirstOrDefaultAsync();
+        }
+
         if (string.Equals(staff.Role, "WAITER", StringComparison.OrdinalIgnoreCase)) return null;
 
         return await query
@@ -253,6 +261,10 @@ public class SessionManager
             && session.StaffId != context.StaffId
             && session.UserId != context.StaffId)
             throw new UnauthorizedAccessException("This POS shift belongs to another operator.");
+
+        if (string.Equals(session.BankType, PosConstants.BankTypes.Station, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(session.DeviceId, context.DeviceId, StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("This station bank belongs to another terminal.");
 
         context.SessionId = session.Id;
         await _dbContext.SaveChangesAsync();

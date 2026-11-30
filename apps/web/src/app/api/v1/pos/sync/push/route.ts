@@ -151,8 +151,11 @@ async function recoverLockedPosShift(tx: any, input: {
     throw new Error(`RETRYABLE_SHIFT_REOPEN:business date has not rolled over to ${currentPropertyDate.toISOString().slice(0, 10)}`);
   }
 
-  const bankingModel = String((property.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase();
-  const bankType = bankingModel === 'SERVER_BANKING' ? 'SERVER' : 'CENTRAL';
+  const outlet = terminal.outletId
+    ? await tx.posOutlet.findUnique({ where: { id: terminal.outletId }, select: { bankingModel: true } })
+    : null;
+  const bankingModel = String(outlet?.bankingModel || (property.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase();
+  const bankType = bankingModel === 'SERVER_BANKING' ? 'SERVER' : bankingModel === 'STATION_BANKING' ? 'STATION' : 'CENTRAL';
   const outletId = terminal.outletId;
   const dayStart = new Date(property.businessDate);
   dayStart.setUTCHours(0, 0, 0, 0);
@@ -166,7 +169,9 @@ async function recoverLockedPosShift(tx: any, input: {
       bankType,
       ...(bankType === 'SERVER'
         ? { primaryOperatorId: operatorId }
-        : { bankingModel: 'CENTRAL_CASHIER' }),
+        : bankType === 'STATION'
+          ? { deviceId: terminal.id, bankingModel: 'STATION_BANKING' }
+          : { bankingModel: 'CENTRAL_CASHIER' }),
       status: { not: 'OPEN' },
     },
     orderBy: { openedAt: 'desc' },
@@ -179,7 +184,9 @@ async function recoverLockedPosShift(tx: any, input: {
   let session = await tx.posSession.findFirst({
     where: bankType === 'SERVER'
       ? { propertyId, outletId, primaryOperatorId: operatorId, bankType: 'SERVER', businessDate: { gte: dayStart, lt: dayEnd }, status: 'OPEN', controlStatus: 'OPEN' }
-      : { propertyId, outletId, bankType: 'CENTRAL', bankingModel: 'CENTRAL_CASHIER', businessDate: { gte: dayStart, lt: dayEnd }, status: 'OPEN', controlStatus: 'OPEN' },
+      : bankType === 'STATION'
+        ? { propertyId, outletId, deviceId: terminal.id, bankType: 'STATION', bankingModel: 'STATION_BANKING', businessDate: { gte: dayStart, lt: dayEnd }, status: 'OPEN', controlStatus: 'OPEN' }
+        : { propertyId, outletId, bankType: 'CENTRAL', bankingModel: 'CENTRAL_CASHIER', businessDate: { gte: dayStart, lt: dayEnd }, status: 'OPEN', controlStatus: 'OPEN' },
     orderBy: { openedAt: 'asc' },
   });
 
@@ -196,7 +203,7 @@ async function recoverLockedPosShift(tx: any, input: {
         openingCash: 0,
         expectedCash: 0,
         openedBy: operatorId,
-        primaryOperatorId: bankType === 'SERVER' ? operatorId : null,
+        primaryOperatorId: bankType !== 'CENTRAL' ? operatorId : null,
         bankingModel,
         bankType,
         status: 'OPEN',
@@ -626,7 +633,17 @@ export async function POST(req: NextRequest) {
                          bankType: 'SERVER',
                          status: 'OPEN',
                        }
-                     : {
+                     : sessionBankType === 'STATION'
+                       ? {
+                           propertyId: sessionPropertyId,
+                           outletId: sessionOutletId,
+                           deviceId: terminal.id,
+                           businessDate: sessionBusinessDate,
+                           bankType: 'STATION',
+                           bankingModel: 'STATION_BANKING',
+                           status: 'OPEN',
+                         }
+                       : {
                          propertyId: sessionPropertyId,
                          outletId: sessionOutletId,
                          businessDate: sessionBusinessDate,

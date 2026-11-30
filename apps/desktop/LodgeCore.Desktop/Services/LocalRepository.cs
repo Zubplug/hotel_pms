@@ -6837,7 +6837,7 @@ public class LocalRepository
         try
         {
         await AssertCanOpenShiftAsync(propertyId);
-        var pendingStatus = await GetPendingPosShiftStatusAsync(propertyId, outletId, bankType, userId);
+        var pendingStatus = await GetPendingPosShiftStatusAsync(propertyId, outletId, bankType, userId, deviceId);
         if (!string.IsNullOrWhiteSpace(pendingStatus))
             throw new InvalidOperationException("The previous shift must be approved before a new shift can be opened.");
 
@@ -6846,6 +6846,11 @@ public class LocalRepository
         {
             var existingServerBank = await GetActiveServerBankAsync(userId, propertyId, outletId);
             if (existingServerBank != null) return existingServerBank;
+        }
+        else if (bankType == "STATION")
+        {
+            var existingStationBank = await GetActiveStationBankAsync(propertyId, outletId, deviceId);
+            if (existingStationBank != null) return existingStationBank;
         }
         else
         {
@@ -6885,7 +6890,7 @@ public class LocalRepository
         }
     }
 
-    public async Task<string?> GetPendingPosShiftStatusAsync(string propertyId, string outletId, string bankType, string userId)
+    public async Task<string?> GetPendingPosShiftStatusAsync(string propertyId, string outletId, string bankType, string userId, string? deviceId = null)
     {
         var query = _dbContext.PosSessions
             .Where(s => s.PropertyId == propertyId && s.OutletId == outletId);
@@ -6894,6 +6899,10 @@ public class LocalRepository
         {
             query = query.Where(s => s.BankType == "SERVER"
                 && (s.PrimaryOperatorId == userId || s.StaffId == userId || s.UserId == userId));
+        }
+        else if (bankType == "STATION")
+        {
+            query = query.Where(s => s.BankType == "STATION" && s.DeviceId == deviceId);
         }
         else
         {
@@ -6917,6 +6926,20 @@ public class LocalRepository
 
         return pending == null ? null : (pending.ControlStatus ?? pending.Status);
     }
+
+    public async Task<LodgeCore.Desktop.Data.Entities.LocalPosSession?> GetActiveStationBankAsync(string propertyId, string outletId, string deviceId)
+    {
+        var property = await _dbContext.Properties.FindAsync(propertyId);
+        var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+        var sessions = await _dbContext.PosSessions
+            .Where(s => s.PropertyId == propertyId && s.OutletId == outletId && s.DeviceId == deviceId
+                && s.BankType == "STATION" && s.BankingModel == "STATION_BANKING"
+                && s.BusinessDate >= businessDate && s.BusinessDate < businessDate.AddDays(1))
+            .OrderByDescending(s => s.OpenedAt)
+            .ToListAsync();
+        return sessions.FirstOrDefault(IsOpenPosSession);
+    }
+
 
     public async Task<LocalPosOrder?> GetOrderAsync(string orderId)
     {

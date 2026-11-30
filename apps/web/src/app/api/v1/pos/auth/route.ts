@@ -87,8 +87,11 @@ export async function POST(req: NextRequest) {
     if (!property || !property.isActive) {
       return NextResponse.json({ error: 'Property not found or inactive' }, { status: 400 });
     }
-    const bankingModel = (property?.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER';
-    const bankType = bankingModel === 'SERVER_BANKING' ? 'SERVER' : 'CENTRAL';
+    const outlet = outletId
+      ? await prisma.posOutlet.findUnique({ where: { id: outletId }, select: { propertyId: true, bankingModel: true } })
+      : null;
+    const bankingModel = String(outlet?.bankingModel || (property?.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase();
+    const bankType = bankingModel === 'SERVER_BANKING' ? 'SERVER' : bankingModel === 'STATION_BANKING' ? 'STATION' : 'CENTRAL';
 
     let activeSessionId = sessionId || null;
     let requiresBank = false;
@@ -121,6 +124,16 @@ export async function POST(req: NextRequest) {
       } else {
         return NextResponse.json({ error: 'This browser/device is not registered as a POS terminal. Please register it in settings first.' }, { status: 400 });
       }
+    } else if (bankingModel === 'STATION_BANKING') {
+      if (!dbDeviceId || !outletId) {
+        return NextResponse.json({ error: 'This browser/device is not registered as a POS terminal. Please register it in settings first.' }, { status: 400 });
+      }
+      const openSession = await prisma.posSession.findFirst({
+        where: { propertyId, outletId, deviceId: dbDeviceId, status: 'OPEN', controlStatus: 'OPEN', bankType: 'STATION', bankingModel: 'STATION_BANKING' },
+        orderBy: { openedAt: 'desc' },
+      });
+      if (openSession) activeSessionId = openSession.id;
+      else { requiresBank = true; activeSessionId = null; bankOwner = 'POS_CASHIER'; }
     } else {
       // CENTRAL_CASHIER
       if (!dbDeviceId || !outletId) {

@@ -55,7 +55,7 @@ export async function GET(
       where: { id: terminal.propertyId },
       select: { id: true, name: true, settings: true, businessDate: true, timezone: true }
     });
-    const bankingModel = (property?.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER';
+    const bankingModel = terminal.outlet.bankingModel || (property?.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER';
 
     // 1. Staff (including PIN hashes)
     const staffAccess = await prisma.staffPosOutletAccess.findMany({

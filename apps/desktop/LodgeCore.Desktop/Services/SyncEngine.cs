@@ -2371,6 +2371,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     outlet.IsActive = el.TryGetProperty("isActive", out var ia) && ia.GetBoolean();
                     outlet.AutoLockSeconds = el.TryGetProperty("autoLockSeconds", out var als) && als.ValueKind == System.Text.Json.JsonValueKind.Number ? als.GetInt32() : null;
                     outlet.WarehouseId = el.TryGetProperty("warehouse", out var warehouse) && warehouse.ValueKind == System.Text.Json.JsonValueKind.Object && warehouse.TryGetProperty("id", out var warehouseId) ? warehouseId.GetString() : null;
+                    outlet.BankingModel = el.TryGetProperty("bankingModel", out var outletBankingModel) && outletBankingModel.ValueKind != JsonValueKind.Null
+                        ? outletBankingModel.GetString()
+                        : null;
                 }
                 
                 if (posOutletsArray.GetArrayLength() > 0)

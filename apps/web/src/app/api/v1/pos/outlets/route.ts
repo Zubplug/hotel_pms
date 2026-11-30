@@ -87,3 +87,35 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user || !['SUPER_ADMIN', 'HOTEL_MANAGER', 'DIRECTOR'].includes(String(session.user.role || '').toUpperCase())) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    const ctx = await requireOrganizationContext((session.user as any).id || (session as any).user.id);
+    const body = await req.json();
+    const outletId = String(body?.outletId || '');
+    const bankingModel = body?.bankingModel == null ? null : String(body.bankingModel).toUpperCase();
+    if (!outletId) return NextResponse.json({ error: 'outletId is required' }, { status: 400 });
+    if (bankingModel !== null && !['SERVER_BANKING', 'CENTRAL_CASHIER', 'STATION_BANKING'].includes(bankingModel)) {
+      return NextResponse.json({ error: 'Invalid banking model' }, { status: 400 });
+    }
+
+    const role = String((session.user as any).role || ctx.role || '').toUpperCase();
+    const globalOutletRoles = ['SUPER_ADMIN', 'ADMIN', 'OWNER', 'MANAGER', 'GENERAL_MANAGER', 'GENERAL_CASHIER', 'CEO', 'DIRECTOR', 'ACCOUNTANT', 'HOTEL_MANAGER'];
+    const outlet = await prisma.posOutlet.findUnique({ where: { id: outletId } });
+    if (!outlet || !ctx.propertyIds.includes(outlet.propertyId) || (!globalOutletRoles.includes(role) && !ctx.outletIds.includes(outlet.id))) {
+      return NextResponse.json({ error: 'Forbidden outlet' }, { status: 403 });
+    }
+    const updated = await prisma.posOutlet.update({
+      where: { id: outlet.id },
+      data: { bankingModel },
+    });
+    return NextResponse.json({ data: updated });
+  } catch (error: any) {
+    console.error('Error updating POS outlet:', error);
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}

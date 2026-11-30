@@ -328,6 +328,11 @@ public class OfflinePMSInterop
 
             if (terminal != null)
             {
+                var outlet = await _repo.GetOutletAsync(terminal.OutletId);
+                if (!string.IsNullOrWhiteSpace(outlet?.BankingModel))
+                {
+                    actualBankingModel = outlet.BankingModel!;
+                }
                 if (actualBankingModel == "SERVER_BANKING")
                 {
                     var openSession = await _repo.GetActiveServerBankAsync(staff.Id, propertyId, terminal.OutletId);
@@ -335,6 +340,12 @@ public class OfflinePMSInterop
                     {
                         posSessionId = openSession.Id;
                     }
+                }
+                else if (actualBankingModel == PosConstants.BankingModels.StationBanking)
+                {
+                    var openSession = await _repo.GetActiveStationBankAsync(propertyId, terminal.OutletId, terminal.Id);
+                    if (openSession != null) posSessionId = openSession.Id;
+                    else { requiresBank = true; bankOwner = "POS_CASHIER"; }
                 }
                 else
                 {
@@ -2578,12 +2589,16 @@ public class OfflinePMSInterop
             // AUTHORIZATION CHECK
             if (string.IsNullOrEmpty(posCtx.SessionId))
             {
-                if (property != null) 
+                var outlet = await _repo.GetOutletAsync(posCtx.OutletId ?? string.Empty);
+                var effectiveBankingModel = outlet?.BankingModel ?? property?.BankingModel ?? PosConstants.BankingModels.CentralCashier;
+                if (property != null)
                 {
-                    if (property.BankingModel == PosConstants.BankingModels.CentralCashier) {
+                    if (effectiveBankingModel == PosConstants.BankingModels.CentralCashier) {
                         return JsonSerializer.Serialize(new { success = false, error = "Waiters cannot process payments. Please direct the guest to the Cashier." }, _jsonOptions);
-                    } else if (property.BankingModel == PosConstants.BankingModels.ServerBanking) {
+                    } else if (effectiveBankingModel == PosConstants.BankingModels.ServerBanking) {
                         return JsonSerializer.Serialize(new { success = false, error = "No personal bank found. Please start your personal shift bank." }, _jsonOptions);
+                    } else if (effectiveBankingModel == PosConstants.BankingModels.StationBanking) {
+                        return JsonSerializer.Serialize(new { success = false, error = "No station bank found. Please ask the POS cashier to open this terminal bank." }, _jsonOptions);
                     }
                 }
             }
@@ -2675,9 +2690,16 @@ public class OfflinePMSInterop
             if (property == null || string.IsNullOrWhiteSpace(outletId))
                 throw new InvalidOperationException("This terminal has no valid POS outlet configuration.");
             var actualBankingModel = property?.BankingModel ?? "CENTRAL_CASHIER";
+            var outlet = await _repo.GetOutletAsync(outletId);
+            if (!string.IsNullOrWhiteSpace(outlet?.BankingModel))
+            {
+                actualBankingModel = outlet.BankingModel!;
+            }
             var actualBankType = string.Equals(actualBankingModel, "SERVER_BANKING", StringComparison.OrdinalIgnoreCase)
                 ? "SERVER"
-                : "CENTRAL";
+                : string.Equals(actualBankingModel, "STATION_BANKING", StringComparison.OrdinalIgnoreCase)
+                    ? "STATION"
+                    : "CENTRAL";
 
             var openingStaff = await _repo.GetStaffByIdAsync(posCtx.StaffId);
             var openingRole = openingStaff?.Role ?? string.Empty;
@@ -2685,7 +2707,7 @@ public class OfflinePMSInterop
                 .Where(char.IsLetter)
                 .ToArray())
                 .ToUpperInvariant();
-            if (actualBankType == "CENTRAL"
+            if (actualBankType != "SERVER"
                 && (normalizedOpeningRole.Contains("GENERALCASHIER")
                     || normalizedOpeningRole.Contains("CENTRALCASHIER")))
             {
@@ -2925,11 +2947,17 @@ public class OfflinePMSInterop
                 }
             }
 
+            var configuredOutlet = await _repo.GetOutletAsync(outletId ?? string.Empty);
+            if (!string.IsNullOrWhiteSpace(configuredOutlet?.BankingModel))
+            {
+                actualBankingModel = configuredOutlet.BankingModel!;
+            }
+
             var currentStaff = await _repo.GetStaffByIdAsync(staffId);
             var isGeneralCashier = currentStaff != null
                 && ($"{currentStaff.Role}".Contains("GENERAL CASHIER", StringComparison.OrdinalIgnoreCase)
                     || $"{currentStaff.Role}".Contains("CENTRAL CASHIER", StringComparison.OrdinalIgnoreCase));
-            if (actualBankingModel == "CENTRAL_CASHIER" && isGeneralCashier)
+            if (actualBankingModel != "SERVER_BANKING" && isGeneralCashier)
             {
                 throw new Exception("General Cashier cannot open the POS bank. A POS cashier must open it.");
             }
@@ -2954,6 +2982,11 @@ public class OfflinePMSInterop
                     {
                         posSessionId = openSession.Id;
                     }
+                }
+                else if (actualBankingModel == "STATION_BANKING")
+                {
+                    var stationSession = await _repo.GetActiveStationBankAsync(propertyId, outletId ?? string.Empty, deviceId);
+                    if (stationSession != null) posSessionId = stationSession.Id;
                 }
                 else
                 {
@@ -2990,8 +3023,9 @@ public class OfflinePMSInterop
                 var pendingStatus = await _repo.GetPendingPosShiftStatusAsync(
                     propertyId,
                     outletId ?? string.Empty,
-                    actualBankingModel == "SERVER_BANKING" ? "SERVER" : "CENTRAL",
-                    staffId);
+                    actualBankingModel == "SERVER_BANKING" ? "SERVER" : actualBankingModel == "STATION_BANKING" ? "STATION" : "CENTRAL",
+                    staffId,
+                    deviceId);
                 if (!string.IsNullOrWhiteSpace(pendingStatus))
                 {
                     return JsonSerializer.Serialize(new
@@ -3151,6 +3185,7 @@ public class OfflinePMSInterop
             var staff = await _repo.GetStaffByIdAsync(operatorContext.StaffId);
             var terminal = await _repo.GetTerminalAsync(operatorContext.DeviceId);
             var outlet = terminal != null ? await _repo.GetOutletAsync(terminal.OutletId) : null;
+            var effectiveBankingModel = outlet?.BankingModel ?? property?.BankingModel;
             var posSession = string.IsNullOrWhiteSpace(sessionId) ? null : await _repo.GetSessionContextAsync(sessionId);
 
             // In Server Banking, ensure we don't load another waiter's session
@@ -3163,7 +3198,7 @@ public class OfflinePMSInterop
             }
 
             if (posSession != null 
-                && string.Equals(property?.BankingModel, "SERVER_BANKING", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(effectiveBankingModel, "SERVER_BANKING", StringComparison.OrdinalIgnoreCase)
                 && posSession.PrimaryOperatorId != operatorContext.StaffId
                 && posSession.StaffId != operatorContext.StaffId
                 && posSession.UserId != operatorContext.StaffId)
@@ -3182,7 +3217,7 @@ public class OfflinePMSInterop
                 // PrimaryOperatorId is the authoritative owner for server
                 // banking; UserId is not populated for every waiter.
                 if (posSession != null 
-                    && string.Equals(property?.BankingModel, "SERVER_BANKING", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(effectiveBankingModel, "SERVER_BANKING", StringComparison.OrdinalIgnoreCase)
                     && posSession.PrimaryOperatorId != operatorContext.StaffId
                     && posSession.StaffId != operatorContext.StaffId
                     && posSession.UserId != operatorContext.StaffId)
@@ -3286,7 +3321,9 @@ public class OfflinePMSInterop
                 string.Equals(providedSession.Status, "OPEN", StringComparison.OrdinalIgnoreCase))
             {
                 var property = await _repo.GetPropertyAsync(posCtx.PropertyId);
-                if (!string.Equals(property?.BankingModel, "SERVER_BANKING", StringComparison.OrdinalIgnoreCase) ||
+                var outlet = await _repo.GetOutletAsync(posCtx.OutletId ?? string.Empty);
+                var effectiveBankingModel = outlet?.BankingModel ?? property?.BankingModel;
+                if (!string.Equals(effectiveBankingModel, "SERVER_BANKING", StringComparison.OrdinalIgnoreCase) ||
                     (providedSession.PrimaryOperatorId == posCtx.StaffId ||
                      providedSession.StaffId == posCtx.StaffId ||
                      providedSession.UserId == posCtx.StaffId))

@@ -174,7 +174,7 @@ function PosOperatorAuthShell(props: TerminalAuthScreenPosProps) {
     auth.step === 'shift_blocked' ? 'Shift Awaiting Approval' :
     auth.step === 'audit_blocked' ? 'Night Audit Controls' :
     auth.step === 'sync_blocked' ? 'Cloud Date Confirmation' :
-    auth.step === 'error_central' ? 'Central POS Bank Not Open' :
+    auth.step === 'error_central' ? 'POS Bank Not Open' :
     '';
 
   const showBack =
@@ -618,9 +618,9 @@ function CentralCashierError({ onBack }: { onBack: () => void }) {
         <ShieldAlert className="w-7 h-7 text-rose-500" />
       </div>
       <div>
-        <h3 className="text-base font-black text-slate-800">Central POS Bank Not Open</h3>
+        <h3 className="text-base font-black text-slate-800">POS Bank Not Open</h3>
         <p className="text-sm text-slate-500 mt-1 max-w-xs leading-relaxed">
-          A POS cashier must log in and open the central bank before servers can process orders. You can return to the staff list and ask the POS cashier to open it.
+          A POS cashier must log in and open the configured bank before staff can process orders. You can return to the staff list and ask the POS cashier to open it.
         </p>
       </div>
       <button

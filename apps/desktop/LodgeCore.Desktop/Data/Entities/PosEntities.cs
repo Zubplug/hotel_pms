@@ -11,6 +11,7 @@ public class LocalPosOutlet
     public string Name { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
     public bool IsActive { get; set; }
+    public string? BankingModel { get; set; }
     public string InventoryMode { get; set; } = "NON_STOCK";
     public int? AutoLockSeconds { get; set; }
     public string? WarehouseId { get; set; }

@@ -188,7 +188,7 @@ export function ChargeModal({
       if (bankingModel === 'CENTRAL_CASHIER') {
         setErrorMsg('Waiters cannot process payments. Please direct the guest to the Cashier to complete this transaction.');
         return;
-      } else if (bankingModel === 'SERVER_BANKING') {
+      } else if (bankingModel === 'SERVER_BANKING' || bankingModel === 'STATION_BANKING') {
         setErrorMsg('No personal bank found. Please start your personal shift bank before processing payments.');
         return;
       }

@@ -146,7 +146,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           variance,
           authorizerId,
           settledAt: new Date(),
-          status: current.bankType === 'SERVER' ? 'PENDING_HANDOVER' : 'SETTLED',
+          status: current.bankType !== 'CENTRAL' ? 'PENDING_HANDOVER' : 'SETTLED',
           operationId,
         },
       });

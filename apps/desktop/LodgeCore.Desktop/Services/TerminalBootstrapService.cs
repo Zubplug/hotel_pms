@@ -64,6 +64,10 @@ public class TerminalBootstrapService
             var outlet = await context.PosOutlets.FirstOrDefaultAsync(o => o.Id == terminal.OutletId);
             if (outlet != null)
             {
+                if (!string.IsNullOrWhiteSpace(outlet.BankingModel))
+                {
+                    bankingModel = outlet.BankingModel;
+                }
                 outletType = outlet.Type;
                 if (outletType == "FRONT_DESK")
                 {

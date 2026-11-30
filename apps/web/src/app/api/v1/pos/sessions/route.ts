@@ -78,8 +78,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Property not found or inactive' }, { status: 400 });
     }
     await assertCanOpenShift(propertyId);
-    const bankingModel = (property?.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER';
-    const bankType = bankingModel === 'SERVER_BANKING' ? 'SERVER' : 'CENTRAL';
+    const bankingModel = String(outlet.bankingModel || (property?.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase();
+    const bankType = bankingModel === 'SERVER_BANKING' ? 'SERVER' : bankingModel === 'STATION_BANKING' ? 'STATION' : 'CENTRAL';
     const businessDate = property.businessDate || getPropertyBusinessDate(property.timezone);
     const businessDateStart = new Date(businessDate);
     businessDateStart.setUTCHours(0, 0, 0, 0);
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
       .toLowerCase()
       .replace(/[^a-z]/g, '');
     const isGeneralCashier = staffRoleText.includes('generalcashier') || staffRoleText.includes('centralcashier');
-    if (bankingModel === 'CENTRAL_CASHIER' && isGeneralCashier && !isManager) {
+    if (bankingModel !== 'SERVER_BANKING' && isGeneralCashier && !isManager) {
       return NextResponse.json({ error: 'General Cashier cannot open the POS bank. A POS cashier must open it.' }, { status: 403 });
     }
 
@@ -105,14 +105,17 @@ export async function POST(req: NextRequest) {
       // Serialize shift-open attempts for this property/outlet/operator. This
       // protects the check-then-create path when a reinstalled terminal and a
       // second terminal request a shift at the same time.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${propertyId}:${outlet.id}:${staffId || 'CENTRAL'}:${bankType}:${businessDate.toISOString().slice(0, 10)}`}, 0))`;
+      const bankingLockOwner = bankingModel === 'STATION_BANKING' ? device.id : staffId || 'CENTRAL';
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${propertyId}:${outlet.id}:${bankingLockOwner}:${bankType}:${businessDate.toISOString().slice(0, 10)}`}, 0))`;
       const pendingReview = await tx.posSession.findFirst({
         where: {
           propertyId,
           outletId: outlet.id,
           ...(bankingModel === 'SERVER_BANKING'
             ? { primaryOperatorId: staffId, bankType: 'SERVER' }
-            : { bankType: 'CENTRAL', bankingModel: 'CENTRAL_CASHIER' }),
+            : bankingModel === 'STATION_BANKING'
+              ? { deviceId: device.id, bankType: 'STATION', bankingModel: 'STATION_BANKING' }
+              : { bankType: 'CENTRAL', bankingModel: 'CENTRAL_CASHIER' }),
           OR: [
             { controlStatus: { in: ['SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'HANDOVER_PENDING'] } },
             { status: { in: ['RECONCILIATION_REQUIRED', 'CLOSING'] }, controlStatus: 'OPEN' },
@@ -138,6 +141,14 @@ export async function POST(req: NextRequest) {
           }
         });
         if (existingBank) return existingBank; // Idempotent logic per Waiter
+      } else if (bankingModel === 'STATION_BANKING') {
+        const existingStation = await tx.posSession.findFirst({
+          where: { propertyId, outletId: outlet.id, deviceId: device.id, businessDate: { gte: businessDateStart, lt: businessDateEnd }, status: 'OPEN', controlStatus: 'OPEN', bankType: 'STATION', bankingModel: 'STATION_BANKING' },
+        });
+        if (existingStation) return existingStation;
+        if (!isManager && !['cashier', 'poscashier'].includes(staffRoleText)) {
+          throw new Error('No station bank is open. A POS cashier must open this terminal bank before servers can process orders.');
+        }
       } else {
         const existingSession = await tx.posSession.findFirst({
           where: {
@@ -190,6 +201,9 @@ export async function POST(req: NextRequest) {
     if (error.message.startsWith('NIGHT_AUDIT_REQUIRED:') || error.message.startsWith('NIGHT_AUDIT_IN_PROGRESS:')) {
       const [, message] = error.message.split(':', 2);
       return NextResponse.json({ error: message, code: error.message.split(':', 1)[0] }, { status: 409 });
+    }
+    if (error.message.startsWith('No station bank is open.')) {
+      return NextResponse.json({ error: error.message, code: 'STATION_BANK_REQUIRED' }, { status: 409 });
     }
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

@@ -3934,6 +3934,8 @@ model PosOutlet {
   /// The terminal family used when provisioning a desktop terminal for this outlet.
   /// `type` remains the operational outlet classification used by reporting.
   posType         PosTerminalType @default(RESTAURANT_POS)
+  /// Optional outlet override. When null, the property's POS banking model is used.
+  bankingModel    String?
   isActive        Boolean         @default(true)
   autoLockSeconds Int             @default(60)
 
@@ -4125,8 +4127,8 @@ model PosSession {
   outletId String    @db.Uuid
   outlet   PosOutlet @relation(fields: [outletId], references: [id])
 
-  bankingModel      String // 'SERVER_BANKING' or 'CENTRAL_CASHIER'
-  bankType          String // 'SERVER', 'CENTRAL', or 'EMERGENCY'
+  bankingModel      String // 'SERVER_BANKING', 'CENTRAL_CASHIER', or 'STATION_BANKING'
+  bankType          String // 'SERVER', 'CENTRAL', 'STATION', or 'EMERGENCY'
   primaryOperatorId String? @db.Uuid
   primaryOperator   Staff?  @relation("PosSessionPrimaryOperator", fields: [primaryOperatorId], references: [id])
   authorizedBy      String? @db.Uuid

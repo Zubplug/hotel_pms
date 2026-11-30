@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
     });
     const mappedProductIds = facilities.flatMap((item) => item.passTypes.map((pass) => pass.productId).filter(Boolean)) as string[];
     const mappedProducts = mappedProductIds.length
-      ? await prisma.posProduct.findMany({ where: { id: { in: mappedProductIds }, propertyId }, select: { id: true, category: { select: { outletId: true } } } })
+      ? await prisma.posProduct.findMany({ where: { id: { in: mappedProductIds }, propertyId }, select: { id: true, category: { select: { outletId: true, outlet: { select: { bankingModel: true } } } } } })
       : [];
     const poolOutletId = mappedProducts.find((product) => product.category?.outletId)?.category?.outletId || null;
     const selectedFacilityId = facilityId || facilities[0]?.id;
@@ -74,7 +74,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ data: {
       businessDate,
       currency: property.baseCurrency,
-      bankingModel: String((property.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase(),
+      bankingModel: String((mappedProducts.find((product) => product.category?.outlet?.bankingModel)?.category?.outlet?.bankingModel)
+        || (property.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase(),
       poolOutletId,
       facility: facility || null,
       facilities,
@@ -113,7 +114,8 @@ export async function POST(req: NextRequest) {
       if (!product?.category?.outlet) return error('The linked POS product or outlet is unavailable', 409);
       const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { businessDate: true, timezone: true, settings: true } });
       if (!property) return error('Property not found', 404);
-      const bankingModel = String((property.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase();
+      const bankingModel = String(product.category.outlet.bankingModel
+        || (property.settings as any)?.pos?.bankingModel || 'CENTRAL_CASHIER').toUpperCase();
       if (bankingModel === 'SERVER_BANKING') {
         if (!operator) return error('A verified pool operator shift is required for server-banked pool sales', 401);
         if (operator.propertyId !== propertyId || operator.outletId !== product.category.outlet.id) return error('Operator token does not match this property or pool outlet', 403);
@@ -125,7 +127,7 @@ export async function POST(req: NextRequest) {
       if (await isNightAuditTransactionLocked(propertyId)) return error('Night audit is in progress. Pool sales are temporarily paused.', 409);
       const businessDate = property.businessDate || getPropertyBusinessDate(property.timezone);
       const requestedSessionId = body.sessionId || operator?.sessionId || undefined;
-      const sessionRow = await prisma.posSession.findFirst({ where: { id: requestedSessionId, propertyId, outletId: product.category.outlet.id, status: 'OPEN', controlStatus: 'OPEN', ...(bankingModel === 'SERVER_BANKING' ? { bankType: 'SERVER', primaryOperatorId: operator?.staffId } : {}) }, orderBy: { openedAt: 'desc' } });
+      const sessionRow = await prisma.posSession.findFirst({ where: { id: requestedSessionId, propertyId, outletId: product.category.outlet.id, status: 'OPEN', controlStatus: 'OPEN', ...(bankingModel === 'SERVER_BANKING' ? { bankType: 'SERVER', primaryOperatorId: operator?.staffId } : bankingModel === 'STATION_BANKING' ? { bankType: 'STATION', bankingModel: 'STATION_BANKING' } : { bankType: 'CENTRAL', bankingModel: 'CENTRAL_CASHIER' }) }, orderBy: { openedAt: 'desc' } });
       if (!sessionRow) return error('Open POS session required for the pool outlet', 409);
       const paymentActorId = operator?.staffId || (session.user as any).staffId || actorId;
       const quantity = Math.max(1, Number(body.guestCount || 1));

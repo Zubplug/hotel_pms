@@ -113,6 +113,25 @@ export default function PosSettingsPage() {
     }
   };
 
+  const handleUpdateOutletBankingModel = async (outletId: string, newModel: string) => {
+    const previous = outlets;
+    setOutlets(items => items.map(item => item.id === outletId ? { ...item, bankingModel: newModel || null } : item));
+    try {
+      const res = await fetch('/api/v1/pos/outlets', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outletId, bankingModel: newModel || null }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to update outlet banking model');
+      setOutlets(items => items.map(item => item.id === outletId ? json.data : item));
+      toast.success('Outlet banking model updated');
+    } catch (err: any) {
+      setOutlets(previous);
+      toast.error(err.message || 'Failed to update outlet banking model');
+    }
+  };
+
   const currentBankingModel = property?.settings?.pos?.bankingModel || 'CENTRAL_CASHIER';
 
   return (
@@ -155,19 +174,24 @@ export default function PosSettingsPage() {
                     <p className="text-sm text-slate-500 mt-1">Waiters carry their own float. They are fully accountable for their cash sales and must drop physical cash to a manager at the end of their shift.</p>
                   </div>
                   <div className={`p-4 rounded-xl border-2 transition-all ${currentBankingModel === 'CENTRAL_CASHIER' ? 'border-indigo-500 bg-indigo-50/30' : 'border-slate-100 bg-white'}`}>
-                    <h3 className="font-semibold text-slate-900">Station Banking (Central Cashier)</h3>
-                    <p className="text-sm text-slate-500 mt-1">Waiters only fire orders to the kitchen. All guests pay at a central cashier station (e.g., the bar). Only the cashier is accountable for physical cash.</p>
+                    <h3 className="font-semibold text-slate-900">Central Cashier (Shared Outlet Bank)</h3>
+                    <p className="text-sm text-slate-500 mt-1">One shared cashier bank operates per outlet and business date. POS terminals attach to the same outlet bank.</p>
+                  </div>
+                  <div className={`p-4 rounded-xl border-2 transition-all ${currentBankingModel === 'STATION_BANKING' ? 'border-indigo-500 bg-indigo-50/30' : 'border-slate-100 bg-white'}`}>
+                    <h3 className="font-semibold text-slate-900">Station Banking (Per Terminal)</h3>
+                    <p className="text-sm text-slate-500 mt-1">Each registered terminal opens its own outlet bank. This is recommended for fully offline POS operations.</p>
                   </div>
                 </div>
                 <div className="w-64 pt-2 shrink-0">
-                  <label className="text-sm font-semibold text-slate-700 mb-2 block">Active Model</label>
+                    <label className="text-sm font-semibold text-slate-700 mb-2 block">Property fallback</label>
                   <Select value={currentBankingModel} onValueChange={handleUpdateBankingModel}>
                     <SelectTrigger className="h-12 bg-white">
                       <SelectValue placeholder="Select model" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="SERVER_BANKING">Server Banking</SelectItem>
-                      <SelectItem value="CENTRAL_CASHIER">Station Banking</SelectItem>
+                      <SelectItem value="CENTRAL_CASHIER">Central Cashier</SelectItem>
+                      <SelectItem value="STATION_BANKING">Station Banking</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -258,6 +282,28 @@ export default function PosSettingsPage() {
                         ) : (
                           <XCircle className="w-5 h-5 text-rose-500" />
                         )}
+                      </div>
+                      <div className="mt-5 pt-4 border-t border-slate-100">
+                        <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2 block">
+                          Outlet banking model
+                        </label>
+                        <Select
+                          value={outlet.bankingModel || '__PROPERTY_FALLBACK__'}
+                          onValueChange={(value) => handleUpdateOutletBankingModel(outlet.id, value === '__PROPERTY_FALLBACK__' ? '' : value)}
+                        >
+                          <SelectTrigger className="bg-white">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__PROPERTY_FALLBACK__">Use property fallback ({currentBankingModel.replace('_', ' ')})</SelectItem>
+                            <SelectItem value="SERVER_BANKING">Server Banking</SelectItem>
+                            <SelectItem value="CENTRAL_CASHIER">Central Cashier</SelectItem>
+                            <SelectItem value="STATION_BANKING">Station Banking</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-[11px] text-slate-400 mt-2">
+                          This applies to every terminal registered to this outlet.
+                        </p>
                       </div>
                     </CardContent>
                   </Card>

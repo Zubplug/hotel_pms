@@ -6,6 +6,7 @@ namespace LodgeCore.Desktop
         {
             public const string Server = "SERVER";
             public const string Central = "CENTRAL";
+            public const string Station = "STATION";
             public const string Emergency = "EMERGENCY";
         }
 
@@ -13,6 +14,7 @@ namespace LodgeCore.Desktop
         {
             public const string ServerBanking = "SERVER_BANKING";
             public const string CentralCashier = "CENTRAL_CASHIER";
+            public const string StationBanking = "STATION_BANKING";
         }
 
         public static class CashAccountTypes

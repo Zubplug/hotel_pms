@@ -343,6 +343,7 @@ public class LocalDbContext : DbContext
             ,"ALTER TABLE PosProducts ADD COLUMN InventoryMode TEXT NOT NULL DEFAULT 'NON_STOCK'"
             ,"ALTER TABLE PosProducts ADD COLUMN StaffPricePercent TEXT NOT NULL DEFAULT '100'"
             ,"ALTER TABLE PosOutlets ADD COLUMN WarehouseId TEXT NULL"
+            ,"ALTER TABLE PosOutlets ADD COLUMN BankingModel TEXT NULL"
             ,"ALTER TABLE Properties ADD COLUMN KitchenServiceOutletId TEXT NULL"
             ,"ALTER TABLE StockItems ADD COLUMN QuantityOnHand TEXT NOT NULL DEFAULT '0'"
             ,"ALTER TABLE StockItems ADD COLUMN ReorderLevel TEXT NULL"

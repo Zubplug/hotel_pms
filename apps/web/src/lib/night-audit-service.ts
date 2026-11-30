@@ -630,7 +630,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
       { status: 'PENDING' },
       { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
     ],
-  } as const;
+  };
   const [pendingCityLedgerApprovals, pendingGuestFolioTransfers, pendingGuestCreditApplications, pendingReinstatementApprovals] = await Promise.all([
     prisma.approvalRequest.findMany({
     where: {
@@ -744,7 +744,6 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
         orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
       },
       folios: { where: { type: { in: ['MAIN', 'ROOM', 'CITY_LEDGER'] }, status: 'OPEN' }, select: { id: true } },
-      ratePlan: { select: { baseRate: true } },
       corporateAccount: { select: { ratePlan: { select: { includeFoodAllocation: true } } } },
     },
   });
@@ -762,7 +761,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     const room = reservation.reservationRooms[0];
     const operationId = `ROOM_CHARGE_${reservation.id}_${businessDate.toISOString().slice(0, 10)}`;
     if (!room || !reservation.folios[0] || existingPreviewKeys.has(operationId)) return [];
-    const gross = Number(room.rateAmount || reservation.ratePlan?.baseRate || 0);
+    const gross = Number(room.rateAmount || 0);
     const approvalId = room.discountApprovalId ? (room.discountApprovalId.startsWith('PENDING:') ? room.discountApprovalId.slice(8) : room.discountApprovalId) : null;
     const approvalApproved = approvalId ? previewApprovalStatus.get(approvalId) === 'APPROVED' : false;
     let discount = 0;
