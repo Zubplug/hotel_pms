@@ -84,7 +84,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         ? await prisma.staff.findFirst({ where: { userId: actor.user.id }, select: { id: true, position: true } })
         : null;
     if (!actorStaff) return NextResponse.json({ error: 'Staff record not found' }, { status: 401 });
-    const privilegedPositions = new Set(['MANAGER', 'HOTEL_MANAGER', 'FINANCE_MANAGER', 'ADMIN', 'SUPER_ADMIN', 'CEO', 'DIRECTOR']);
+    const privilegedPositions = new Set(['GENERAL_CASHIER', 'MANAGER', 'HOTEL_MANAGER', 'FINANCE_MANAGER', 'ADMIN', 'SUPER_ADMIN', 'CEO', 'DIRECTOR']);
     // Staff.position is a free-text HR field and may not match the system role
     // identifier exactly (e.g. "Night Auditor" vs "NIGHT_AUDITOR"). The JWT
     // session role (actor.user.role) is the authoritative RBAC signal for web
