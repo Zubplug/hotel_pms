@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import prisma from '@hotel-pms/db';
-import { assertTerminalCapacity, verifyPropertyEnrollmentKey } from '@/lib/pos/property-licensing';
+import { assertTerminalCapacity, requirePropertyOperationsLicense, verifyPropertyEnrollmentKey } from '@/lib/pos/property-licensing';
 
 export async function POST(request: NextRequest) {
   try {
@@ -21,6 +21,9 @@ export async function POST(request: NextRequest) {
 
       const outlet = await tx.posOutlet.findFirst({ where: { id: outletId, propertyId: verified.property.id, isActive: true }, select: { id: true, name: true, type: true, posType: true } });
       if (!outlet) throw new Error('Outlet is inactive or does not belong to this property');
+      if (outlet.posType !== 'FRONT_DESK') {
+        await requirePropertyOperationsLicense(tx, verified.property.id, verified.property.organizationId);
+      }
       const duplicate = await tx.posTerminal.findFirst({ where: { organisationId: verified.property.organizationId, propertyId: verified.property.id, outletId, name: terminalName, registrationState: { not: 'REVOKED' } }, select: { id: true } });
       if (duplicate) throw new Error('An active terminal with this name already exists for this outlet');
       await assertTerminalCapacity(tx, verified.property.organizationId);

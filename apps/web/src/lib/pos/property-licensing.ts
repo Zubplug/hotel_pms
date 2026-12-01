@@ -1,10 +1,10 @@
-import { effectiveSubscriptionDeadline, getPosEligibleSubscription, prisma, requirePlanLimit } from '@hotel-pms/db';
+import { effectiveSubscriptionDeadline, getPosEligibleSubscription, hasEntitlement, prisma, requirePlanLimit } from '@hotel-pms/db';
 import { createPropertyEnrollmentSecret, enrollmentKeyMatches, hashEnrollmentKey, parseEnrollmentKey } from './property-licensing-keys';
 const REQUIRED_PRODUCT = 'MODULE_PMS';
 
 export class PropertyLicenseError extends Error {
   constructor(
-    public readonly code: 'PROPERTY_INACTIVE' | 'SUBSCRIPTION_EXPIRED' | 'PROPERTY_PMS_ENTITLEMENT_MISSING',
+    public readonly code: 'PROPERTY_INACTIVE' | 'SUBSCRIPTION_EXPIRED' | 'PROPERTY_PMS_ENTITLEMENT_MISSING' | 'PROPERTY_OPERATIONS_ENTITLEMENT_MISSING',
     message: string,
   ) {
     super(message);
@@ -51,6 +51,22 @@ export async function requirePropertyLicense(
     subscription,
     expiresAt: effectiveSubscriptionDeadline(subscription),
   };
+}
+
+export async function requirePropertyOperationsLicense(
+  db: any,
+  propertyId: string,
+  organizationId: string,
+  now = new Date(),
+) {
+  const license = await requirePropertyLicense(db, propertyId, now);
+  if (license.property.organizationId !== organizationId) {
+    throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
+  }
+  if (!(await hasEntitlement(db, { organizationId, productCode: 'MODULE_OPERATIONS', propertyId, now }))) {
+    throw new PropertyLicenseError('PROPERTY_OPERATIONS_ENTITLEMENT_MISSING', 'Property is not entitled to MODULE_OPERATIONS for POS access');
+  }
+  return license;
 }
 
 /**

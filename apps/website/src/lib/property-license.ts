@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "crypto";
-import prisma, { effectiveSubscriptionDeadline, getPosEligibleSubscription } from "@hotel-pms/db";
+import prisma, { effectiveSubscriptionDeadline, getPosEligibleSubscription, hasEntitlement } from "@hotel-pms/db";
 
 export const REQUIRED_PRODUCT = "MODULE_PMS";
 
@@ -39,8 +39,16 @@ export async function resolvePropertyLicense(propertyId: string, organizationId:
     return { eligible: false as const, reason: "PROPERTY_PMS_ENTITLEMENT_MISSING" };
   }
 
+  const posEligible = await hasEntitlement(prisma, {
+    organizationId,
+    productCode: "MODULE_OPERATIONS",
+    propertyId,
+  });
+
   return {
     eligible: true as const,
+    frontDeskEligible: true as const,
+    posEligible,
     subscriptionExpiresAt: (entitlement.expiresAt && entitlement.expiresAt < subscriptionExpiresAt
       ? entitlement.expiresAt
       : subscriptionExpiresAt).toISOString(),
