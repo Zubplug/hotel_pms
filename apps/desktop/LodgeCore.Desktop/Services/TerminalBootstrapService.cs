@@ -114,6 +114,20 @@ public class TerminalBootstrapService
         catch (JsonException) { return Array.Empty<object>(); }
     }
 
+    public async Task<JsonElement> GetTerminalActivationOptionsAsync(string enrollmentKey)
+    {
+        var response = await _httpClient.PostAsJsonAsync("pos/activation/options", new { enrollmentKey });
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+        if (!response.IsSuccessStatusCode)
+        {
+            var message = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("error", out var error)
+                ? error.GetString()
+                : "Unable to validate enrollment key.";
+            throw new Exception(message);
+        }
+        return payload;
+    }
+
     public async Task<object> ActivateTerminalAsync(string enrollmentKey, string outletId, string terminalName)
     {
         // The property enrollment key authorizes joining the property. The

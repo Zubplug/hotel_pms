@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import prisma from "@hotel-pms/db";
 import { PortalShell } from "@/components/portal-shell";
+import { getDesktopReleases } from "@/lib/desktop-releases";
 import { TerminalLicensingWorkspace } from "./TerminalLicensingWorkspace";
 
 export const dynamic = "force-dynamic";
@@ -16,17 +17,20 @@ export default async function TerminalLicensingPage() {
     redirect("/portal/login");
   }
 
-  const org = await prisma.organization.findUnique({
-    where: { id: user.organizationId },
-    select: { name: true },
-  });
+  const [org, releases] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: user.organizationId },
+      select: { name: true },
+    }),
+    getDesktopReleases(),
+  ]);
 
   return (
     <PortalShell
       orgName={org?.name ?? undefined}
       userName={user.name ?? user.email ?? undefined}
     >
-      <TerminalLicensingWorkspace />
+      <TerminalLicensingWorkspace releases={releases} />
     </PortalShell>
   );
 }

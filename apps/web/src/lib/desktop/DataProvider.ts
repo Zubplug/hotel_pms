@@ -10,6 +10,7 @@ export interface LodgeCoreDataProvider {
   };
   system?: {
     getTerminalStatus?: () => Promise<any>;
+    getTerminalActivationOptions?: (data: { enrollmentKey: string }) => Promise<any>;
     customerDisplayStatus?: () => Promise<any>;
     setCustomerDisplayEnabled?: (enabled: boolean) => Promise<any>;
     activateTerminal?: (data: any) => Promise<any>;

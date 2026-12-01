@@ -243,6 +243,11 @@ public partial class MainPage : ContentPage
                         parameters?["terminalName"]?.ToString() ?? ""
                     );
                     break;
+                case "system.getTerminalActivationOptions":
+                    responseData = await pmsInterop.GetTerminalActivationOptionsAsync(
+                        parameters?["enrollmentKey"]?.ToString() ?? ""
+                    );
+                    break;
                 case "auth.getSession":
                     responseData = await pmsInterop.GetSessionAsync();
                     break;

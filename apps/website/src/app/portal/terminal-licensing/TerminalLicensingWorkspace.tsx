@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import {
+  DESKTOP_UPDATE_BASE_URL,
+  formatReleaseBytes,
+  releaseAssetChecksum,
+  summarizeReleaseNotes,
+  type DesktopRelease,
+} from "@/lib/desktop-releases";
 
 type OutletItem = {
   id: string;
@@ -137,7 +144,37 @@ function isSyncedRecently(iso: string | null | undefined): boolean {
   return !Number.isNaN(t) && Date.now() - t < 24 * 60 * 60 * 1000;
 }
 
-export function TerminalLicensingWorkspace() {
+function ReleaseNotesBlock({ notes }: { notes: string }) {
+  return (
+    <div className="downloads-rendered-notes">
+      {notes.split("\n").map((line, index) => {
+        const value = line.trim();
+        if (!value) return null;
+
+        const heading = value.match(/^#{1,6}\s+(.+)$/)?.[1];
+        if (heading) return <h4 key={index}>{heading}</h4>;
+
+        const bullet = value.replace(/^[-*]\s+/, "");
+        if (bullet !== value) {
+          return (
+            <div className="downloads-note-bullet" key={index}>
+              <span>•</span>
+              {bullet.replace(/\*\*/g, "")}
+            </div>
+          );
+        }
+
+        return <p key={index}>{value.replace(/\*\*/g, "")}</p>;
+      })}
+    </div>
+  );
+}
+
+export function TerminalLicensingWorkspace({
+  releases = [],
+}: {
+  releases?: DesktopRelease[];
+}) {
   const [rows, setRows] = useState<Row[]>([]);
   const [meta, setMeta] = useState<Meta>({ maxTerminals: null, activeTerminalCount: 0 });
   const [loading, setLoading] = useState(true);
@@ -150,10 +187,11 @@ export function TerminalLicensingWorkspace() {
   const [noticeMsg, setNoticeMsg] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [search, setSearch] = useState("");
-  const [expandedProps, setExpandedProps] = useState<Record<string, boolean>>({});
+  const [inspectedPropertyId, setInspectedPropertyId] = useState<string | null>(null);
+  const [inspectTab, setInspectTab] = useState<"terminals" | "outlets">("terminals");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
-  const [showGuide, setShowGuide] = useState(true);
+  const [showAllReleases, setShowAllReleases] = useState(false);
 
   const load = useCallback(async (isInitial = false) => {
     if (!isInitial) setRefreshing(true);
@@ -183,15 +221,20 @@ export function TerminalLicensingWorkspace() {
   }, [load]);
 
   useEffect(() => {
-    if (!confirmAction) return;
+    if (!confirmAction && !inspectedPropertyId) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
-        setConfirmAction(null);
+      if (event.key !== "Escape") return;
+      if (confirmAction) {
+        if (!busy) setConfirmAction(null);
+        return;
+      }
+      if (inspectedPropertyId) {
+        setInspectedPropertyId(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmAction, busy]);
+  }, [confirmAction, inspectedPropertyId, busy]);
 
   const copyValue = async (id: string, value: string, label: string) => {
     try {
@@ -268,10 +311,11 @@ export function TerminalLicensingWorkspace() {
     const needsKeyCount = rows.filter((r) => r.eligibility.eligible && r.license?.status !== "ACTIVE").length;
     const allTerminals = rows.flatMap((r) => r.terminals ?? []).filter((t) => t.registrationState !== "REVOKED");
     const synced24hCount = allTerminals.filter((t) => isSyncedRecently(t.lastSyncAt)).length;
-    const latestSync = allTerminals
-      .map((t) => t.lastSyncAt)
-      .filter((d): d is string => Boolean(d))
-      .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
+    const latestSync =
+      allTerminals
+        .map((t) => t.lastSyncAt)
+        .filter((d): d is string => Boolean(d))
+        .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
 
     const terminalCount = allTerminals.length > 0 ? allTerminals.length : meta.activeTerminalCount;
     return {
@@ -320,6 +364,11 @@ export function TerminalLicensingWorkspace() {
     });
   }, [rows, filter, search]);
 
+  const inspectedRow = useMemo(
+    () => (inspectedPropertyId ? rows.find((r) => r.property.id === inspectedPropertyId) ?? null : null),
+    [rows, inspectedPropertyId]
+  );
+
   const capacityPct =
     meta.maxTerminals && meta.maxTerminals > 0
       ? Math.min(100, Math.round((stats.terminalCount / meta.maxTerminals) * 100))
@@ -334,11 +383,13 @@ export function TerminalLicensingWorkspace() {
       ? "var(--amber)"
       : "var(--mint)";
 
-  const toggleExpand = (propertyId: string) => {
-    setExpandedProps((current) => ({ ...current, [propertyId]: !current[propertyId] }));
+  const openInspectModal = (propertyId: string, initialTab: "terminals" | "outlets" = "terminals") => {
+    setInspectTab(initialTab);
+    setInspectedPropertyId(propertyId);
   };
 
   const activeSecretEntries = Object.entries(keys);
+  const latestRelease = releases[0];
 
   return (
     <div className="tl-workspace">
@@ -357,17 +408,9 @@ export function TerminalLicensingWorkspace() {
         </div>
 
         <div className="tl-hero-actions">
-          <Link href="/downloads" className="btn btn-outline btn-sm">
-            Download desktop app ↗
-          </Link>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => setShowGuide((v) => !v)}
-            aria-expanded={showGuide}
-          >
-            {showGuide ? "Hide playbook" : "Setup playbook"}
-          </button>
+          <a href="#desktop-releases" className="btn btn-outline btn-sm">
+            Desktop installer &amp; releases ↓
+          </a>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -699,7 +742,7 @@ export function TerminalLicensingWorkspace() {
         </div>
       </div>
 
-      {/* ── PROPERTY FLEET MATRIX ───────────────────────────────── */}
+      {/* ── PROPERTY FLEET CARDS ────────────────────────────────── */}
       {loading ? (
         <div className="tl-fleet-list" aria-label="Loading property enrollment list">
           <div className="tl-skeleton" />
@@ -738,15 +781,6 @@ export function TerminalLicensingWorkspace() {
         </div>
       ) : (
         <div className="tl-fleet-list">
-          <div className="tl-matrix-head" aria-hidden="true">
-            <span>Property</span>
-            <span>Access scope</span>
-            <span>Enrollment key</span>
-            <span>Terminals</span>
-            <span>Subscription</span>
-            <span style={{ textAlign: "right" }}>Actions</span>
-          </div>
-
           {filteredRows.map((row) => {
             const active = row.license?.status === "ACTIVE";
             const revoked = row.license?.status === "REVOKED";
@@ -760,15 +794,10 @@ export function TerminalLicensingWorkspace() {
             const ineligibleInfo = !row.eligibility.eligible
               ? formatIneligibleReason(row.eligibility.reason)
               : null;
-            const isExpanded = Boolean(expandedProps[row.property.id]);
 
             return (
-              <article
-                key={row.property.id}
-                className={`tl-prop-card${isExpanded ? " expanded" : ""}`}
-              >
-                <div className="tl-prop-row">
-                  {/* 1. Property identity */}
+              <article key={row.property.id} className="tl-prop-card">
+                <div className="tl-prop-header">
                   <div className="tl-prop-identity">
                     <div className="tl-prop-name-line">
                       <span className="tl-prop-name">{row.property.name}</span>
@@ -789,131 +818,14 @@ export function TerminalLicensingWorkspace() {
                     </div>
                   </div>
 
-                  {/* 2. Entitlement scope */}
-                  <div>
-                    <div className="tl-cell-label">Access scope</div>
-                    {row.eligibility.eligible ? (
-                      <div className="tl-cap-pills">
-                        <span className="tl-cap-pill tl-cap-pill--ok">✓ Front Desk</span>
-                        {row.eligibility.posEligible ? (
-                          <span className="tl-cap-pill tl-cap-pill--pos">✓ Outlet POS</span>
-                        ) : (
-                          <Link
-                            href="/portal/subscription"
-                            className="tl-cap-pill tl-cap-pill--warn"
-                            title="Add MODULE_OPERATIONS on Subscription to enroll Restaurant, Bar & Pool POS terminals"
-                          >
-                            + Add POS
-                          </Link>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="tl-cap-pills">
-                        <span className="tl-cap-pill tl-cap-pill--off">
-                          {ineligibleInfo?.label}
-                        </span>
-                        {ineligibleInfo && (
-                          <Link
-                            href={ineligibleInfo.actionHref}
-                            className="text-link"
-                            style={{ fontSize: 11 }}
-                          >
-                            {ineligibleInfo.actionLabel} →
-                          </Link>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 3. Enrollment key status */}
-                  <div className="tl-key-cell">
-                    <div className="tl-cell-label">Enrollment key</div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      {active ? (
-                        <span className="portal-badge badge-active">Active</span>
-                      ) : revoked ? (
-                        <span className="portal-badge badge-urgent">Revoked</span>
-                      ) : (
-                        <span className="portal-badge badge-inactive">Not issued</span>
-                      )}
-                      {row.license?.keyId && (
-                        <code className="tl-key-masked">
-                          LC-PROP-{row.license.keyId.slice(0, 8)}••••
-                        </code>
-                      )}
-                    </div>
-                    <div className="tl-key-meta">
-                      {active
-                        ? row.license?.lastUsedAt
-                          ? `Last enrolled ${formatRelativeTime(row.license.lastUsedAt)}`
-                          : row.license?.rotatedAt
-                          ? `Rotated ${formatRelativeTime(row.license.rotatedAt)}`
-                          : "Ready for terminal enrollment"
-                        : revoked && row.license?.revokedAt
-                        ? `Revoked ${formatRelativeTime(row.license.revokedAt)}`
-                        : row.eligibility.eligible
-                        ? "Generate a key to start provisioning"
-                        : "Requires active PMS entitlement"}
-                    </div>
-                  </div>
-
-                  {/* 4. Terminals */}
-                  <div className="tl-terminal-cell">
-                    <div className="tl-cell-label">Terminals</div>
-                    <div className="tl-terminal-count">
-                      <span
-                        className={`tl-sync-pip ${anyLiveSync ? "live" : "idle"}`}
-                        title={anyLiveSync ? "Synced in the last 24h" : "No recent sync"}
-                      />
-                      <span>{terminalDisplayCount}</span>
-                      <span style={{ fontSize: 11, fontWeight: 500, color: "var(--text-muted)" }}>
-                        {terminalDisplayCount === 1 ? "device" : "devices"}
-                      </span>
-                    </div>
-                    <div className="tl-key-meta">
-                      {row.license?.activationCount
-                        ? `${row.license.activationCount} total ${row.license.activationCount === 1 ? "enrollment" : "enrollments"}`
-                        : "None enrolled"}
-                    </div>
-                  </div>
-
-                  {/* 5. Subscription expiry */}
-                  <div className="tl-expiry-cell">
-                    <div className="tl-cell-label">Subscription</div>
-                    <div className="tl-expiry-date">
-                      {formatDate(row.eligibility.subscriptionExpiresAt)}
-                    </div>
-                    <div
-                      className="tl-expiry-note"
-                      style={{
-                        color:
-                          daysLeft === null
-                            ? "var(--text-muted)"
-                            : daysLeft <= 0
-                            ? "var(--red)"
-                            : daysLeft <= 14
-                            ? "var(--amber)"
-                            : "var(--mint)",
-                      }}
-                    >
-                      {daysLeft === null
-                        ? "No active term"
-                        : daysLeft <= 0
-                        ? "Expired"
-                        : `${daysLeft}d remaining`}
-                    </div>
-                  </div>
-
-                  {/* 6. Actions */}
                   <div className="tl-prop-actions">
                     <button
                       type="button"
                       className="tl-expand-btn"
-                      aria-expanded={isExpanded}
-                      onClick={() => toggleExpand(row.property.id)}
+                      onClick={() => openInspectModal(row.property.id, "terminals")}
                     >
-                      <span>{isExpanded ? "Hide" : "Inspect"}</span>
-                      <span aria-hidden="true">{isExpanded ? "▴" : "▾"}</span>
+                      <span>Inspect fleet</span>
+                      <span className="tl-filter-count">{terminalDisplayCount}</span>
                     </button>
 
                     {row.eligibility.eligible && (
@@ -969,171 +881,657 @@ export function TerminalLicensingWorkspace() {
                   </div>
                 </div>
 
-                {/* ── EXPANDABLE FLEET & OUTLETS DRAWER ───────────── */}
-                {isExpanded && (
-                  <div className="tl-drawer">
-                    {/* Enrolled Terminals */}
-                    <div className="tl-drawer-panel">
-                      <div className="tl-drawer-head">
-                        <span className="tl-drawer-title">
-                          Enrolled desktop terminals ({terminals.length})
-                        </span>
-                        <span className="tl-key-meta">Registered device credentials</span>
+                <div className="tl-prop-metrics">
+                  {/* 1. Entitlement scope */}
+                  <div className="tl-metric-cell">
+                    <span className="tl-cell-label">Access scope</span>
+                    {row.eligibility.eligible ? (
+                      <div className="tl-cap-pills">
+                        <span className="tl-cap-pill tl-cap-pill--ok">✓ Front Desk</span>
+                        {row.eligibility.posEligible ? (
+                          <span className="tl-cap-pill tl-cap-pill--pos">✓ Outlet POS</span>
+                        ) : (
+                          <Link
+                            href="/portal/subscription"
+                            className="tl-cap-pill tl-cap-pill--warn"
+                            title="Add MODULE_OPERATIONS on Subscription to enroll Restaurant, Bar & Pool POS terminals"
+                          >
+                            + Add POS
+                          </Link>
+                        )}
                       </div>
+                    ) : (
+                      <div className="tl-cap-pills">
+                        <span className="tl-cap-pill tl-cap-pill--off">
+                          {ineligibleInfo?.label}
+                        </span>
+                        {ineligibleInfo && (
+                          <Link
+                            href={ineligibleInfo.actionHref}
+                            className="text-link"
+                            style={{ fontSize: 11 }}
+                          >
+                            {ineligibleInfo.actionLabel} →
+                          </Link>
+                        )}
+                      </div>
+                    )}
+                  </div>
 
-                      {terminals.length === 0 ? (
-                        <div className="tl-drawer-empty">
-                          No desktop terminals have enrolled for {row.property.name} yet.
-                          <br />
-                          Generate a key and enter it with an Outlet ID on the desktop provisioning screen.
-                        </div>
+                  {/* 2. Enrollment key status */}
+                  <div className="tl-metric-cell">
+                    <span className="tl-cell-label">Enrollment key</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      {active ? (
+                        <span className="portal-badge badge-active">Active</span>
+                      ) : revoked ? (
+                        <span className="portal-badge badge-urgent">Revoked</span>
                       ) : (
-                        terminals.map((terminal) => {
-                          const badge = terminalLicenseBadge(terminal.licenseState);
-                          const live =
-                            terminal.registrationState !== "REVOKED" &&
-                            isSyncedRecently(terminal.lastSyncAt);
-                          return (
-                            <div key={terminal.id} className="tl-terminal-item">
-                              <div className="tl-item-main">
-                                <div className="tl-item-title">
-                                  <span className={`tl-sync-pip ${live ? "live" : "idle"}`} />
-                                  <span>{terminal.name}</span>
-                                  <code className="tl-prop-code">{terminal.terminalCode}</code>
-                                </div>
-                                <div className="tl-item-meta">
-                                  <span>{formatTerminalType(terminal.terminalType)}</span>
-                                  <span>·</span>
-                                  <span>Outlet: {terminal.outlet.name}</span>
-                                  <span>·</span>
-                                  <span>Last sync: {formatRelativeTime(terminal.lastSyncAt)}</span>
-                                </div>
-                              </div>
-                              <span className={`portal-badge ${badge.cls}`}>{badge.label}</span>
-                            </div>
-                          );
-                        })
+                        <span className="portal-badge badge-inactive">Not issued</span>
+                      )}
+                      {row.license?.keyId && (
+                        <code className="tl-key-masked">
+                          LC-PROP-{row.license.keyId.slice(0, 8)}••••
+                        </code>
                       )}
                     </div>
-
-                    {/* Active Outlets for Provisioning */}
-                    <div className="tl-drawer-panel">
-                      <div className="tl-drawer-head">
-                        <span className="tl-drawer-title">
-                          Active outlets &amp; setup IDs ({outlets.length})
-                        </span>
-                        <span className="tl-key-meta">Required during terminal setup</span>
-                      </div>
-
-                      {outlets.length === 0 ? (
-                        <div className="tl-drawer-empty">
-                          No active outlets found for this property yet. Configure Front Desk or POS outlets inside your property PMS.
-                        </div>
-                      ) : (
-                        outlets.map((outlet) => {
-                          const needsPosAddon =
-                            outlet.posType !== "FRONT_DESK" && !row.eligibility.posEligible;
-                          return (
-                            <div key={outlet.id} className="tl-outlet-item">
-                              <div className="tl-item-main">
-                                <div className="tl-item-title">
-                                  <span>{outlet.name}</span>
-                                  <span
-                                    className={`tl-cap-pill ${
-                                      outlet.posType === "FRONT_DESK"
-                                        ? "tl-cap-pill--ok"
-                                        : needsPosAddon
-                                        ? "tl-cap-pill--warn"
-                                        : "tl-cap-pill--pos"
-                                    }`}
-                                  >
-                                    {formatTerminalType(outlet.posType)}
-                                  </span>
-                                </div>
-                                <div className="tl-item-meta">
-                                  <code>{outlet.id}</code>
-                                  {needsPosAddon && (
-                                    <span style={{ color: "var(--amber)" }}>
-                                      · Requires Operations add-on
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                className={`tl-copy-chip${
-                                  copiedId === `outlet-${outlet.id}` ? " copied" : ""
-                                }`}
-                                onClick={() =>
-                                  void copyValue(
-                                    `outlet-${outlet.id}`,
-                                    outlet.id,
-                                    `${outlet.name} Outlet ID`
-                                  )
-                                }
-                              >
-                                {copiedId === `outlet-${outlet.id}` ? "✓ Copied" : "Copy ID"}
-                              </button>
-                            </div>
-                          );
-                        })
-                      )}
+                    <div className="tl-key-meta">
+                      {active
+                        ? row.license?.lastUsedAt
+                          ? `Last enrolled ${formatRelativeTime(row.license.lastUsedAt)}`
+                          : row.license?.rotatedAt
+                          ? `Rotated ${formatRelativeTime(row.license.rotatedAt)}`
+                          : "Ready for terminal enrollment"
+                        : revoked && row.license?.revokedAt
+                        ? `Revoked ${formatRelativeTime(row.license.revokedAt)}`
+                        : row.eligibility.eligible
+                        ? "Generate a key to start provisioning"
+                        : "Requires active PMS entitlement"}
                     </div>
                   </div>
-                )}
+
+                  {/* 3. Terminals */}
+                  <div className="tl-metric-cell">
+                    <span className="tl-cell-label">Terminals</span>
+                    <div className="tl-terminal-count">
+                      <span
+                        className={`tl-sync-pip ${anyLiveSync ? "live" : "idle"}`}
+                        title={anyLiveSync ? "Synced in the last 24h" : "No recent sync"}
+                      />
+                      <span>{terminalDisplayCount}</span>
+                      <span style={{ fontSize: 11, fontWeight: 500, color: "var(--text-muted)" }}>
+                        {terminalDisplayCount === 1 ? "device" : "devices"}
+                      </span>
+                    </div>
+                    <div className="tl-key-meta">
+                      {row.license?.activationCount
+                        ? `${row.license.activationCount} total ${row.license.activationCount === 1 ? "enrollment" : "enrollments"}`
+                        : "None enrolled"}
+                    </div>
+                  </div>
+
+                  {/* 4. Subscription expiry */}
+                  <div className="tl-metric-cell">
+                    <span className="tl-cell-label">Subscription</span>
+                    <div className="tl-expiry-date">
+                      {formatDate(row.eligibility.subscriptionExpiresAt)}
+                    </div>
+                    <div
+                      className="tl-expiry-note"
+                      style={{
+                        color:
+                          daysLeft === null
+                            ? "var(--text-muted)"
+                            : daysLeft <= 0
+                            ? "var(--red)"
+                            : daysLeft <= 14
+                            ? "var(--amber)"
+                            : "var(--mint)",
+                      }}
+                    >
+                      {daysLeft === null
+                        ? "No active term"
+                        : daysLeft <= 0
+                        ? "Expired"
+                        : `${daysLeft}d remaining`}
+                    </div>
+                  </div>
+                </div>
               </article>
             );
           })}
         </div>
       )}
 
-      {/* ── 3-STEP ENROLLMENT PLAYBOOK ──────────────────────────── */}
-      {showGuide && (
-        <section className="tl-playbook" aria-label="Desktop terminal enrollment playbook">
-          <div className="tl-playbook-head">
-            <div>
-              <div className="portal-page-kicker" style={{ marginBottom: 4 }}>
-                Provisioning workflow
-              </div>
-              <h2 className="portal-card-title" style={{ marginBottom: 0 }}>
-                How desktop terminal enrollment works
-              </h2>
+      {/* ── 3-STEP ENROLLMENT PLAYBOOK (ALWAYS VISIBLE) ─────────── */}
+      <section className="tl-playbook" aria-label="Desktop terminal enrollment playbook">
+        <div className="tl-playbook-head">
+          <div>
+            <div className="portal-page-kicker" style={{ marginBottom: 4 }}>
+              Provisioning workflow
             </div>
-            <Link href="/downloads" className="text-link">
-              Open Desktop Release Center →
-            </Link>
+            <h2 className="portal-card-title" style={{ marginBottom: 0 }}>
+              How desktop terminal enrollment works
+            </h2>
           </div>
+        </div>
 
-          <div className="tl-playbook-grid">
-            <div className="tl-playbook-step">
-              <span className="tl-step-num">STEP 01</span>
-              <div className="tl-step-title">Install the desktop app</div>
-              <p className="tl-step-desc">
-                Download the signed LodgeCore Desktop package from the Release Center onto your Front Desk or POS workstation.
-              </p>
+        <div className="tl-playbook-grid">
+          <div className="tl-playbook-step">
+            <span className="tl-step-num">STEP 01</span>
+            <div className="tl-step-title">Install the desktop app</div>
+            <p className="tl-step-desc">
+              Download the signed LodgeCore Desktop certificate and App Installer below onto your Windows Front Desk or POS workstation.
+            </p>
+          </div>
+          <div className="tl-playbook-step">
+            <span className="tl-step-num">STEP 02</span>
+            <div className="tl-step-title">Issue key &amp; copy Outlet ID</div>
+            <p className="tl-step-desc">
+              Generate a property enrollment key above and click Inspect fleet to copy the target Outlet ID. Terminal type is locked automatically by the outlet.
+            </p>
+          </div>
+          <div className="tl-playbook-step">
+            <span className="tl-step-num">STEP 03</span>
+            <div className="tl-step-title">Activate &amp; hydrate offline</div>
+            <p className="tl-step-desc">
+              The terminal exchanges the enrollment key for a dedicated device credential, syncs property data locally, and operates offline-first.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── IN-PAGE DESKTOP INSTALLER & RELEASES ────────────────── */}
+      <section id="desktop-releases" className="tl-releases" aria-label="Desktop installer and release downloads">
+        <div className="tl-releases-head">
+          <div>
+            <div className="portal-page-kicker" style={{ marginBottom: 4 }}>
+              Windows desktop client · Auto-updating feed
             </div>
-            <div className="tl-playbook-step">
-              <span className="tl-step-num">STEP 02</span>
-              <div className="tl-step-title">Issue key &amp; copy Outlet ID</div>
-              <p className="tl-step-desc">
-                Generate a property enrollment key above and expand Inspect to copy the target Outlet ID. Terminal type is locked automatically by the outlet.
-              </p>
+            <h2 className="portal-card-title" style={{ marginBottom: 4 }}>
+              Desktop installer &amp; releases
+            </h2>
+            <p className="tl-hero-sub">
+              Install LodgeCore Desktop directly from your portal. Future desktop releases update automatically once App Installer is set up.
+            </p>
+          </div>
+          {latestRelease ? (
+            <span className="portal-badge badge-active">
+              Latest · v{latestRelease.version}
+            </span>
+          ) : (
+            <span className="portal-badge badge-pending">Feed standby</span>
+          )}
+        </div>
+
+        {latestRelease ? (
+          <>
+            <div className="tl-releases-grid">
+              {/* Guided Installer Card */}
+              <div className="tl-release-card">
+                <div className="tl-release-version-row">
+                  <span className="tl-release-version">
+                    LodgeCore Desktop {latestRelease.version}
+                  </span>
+                  <span className="tl-prop-code">{latestRelease.tag}</span>
+                  <span className="tl-key-meta">{latestRelease.releasedAt}</span>
+                </div>
+
+                <p className="tl-hero-sub">
+                  {summarizeReleaseNotes(latestRelease.notes)}
+                </p>
+
+                <div className="tl-release-actions">
+                  {latestRelease.appinstaller && (
+                    <a
+                      className="btn btn-primary btn-sm"
+                      href={`${DESKTOP_UPDATE_BASE_URL}/LodgeCore.appinstaller`}
+                    >
+                      Install / update via App Installer ↓
+                    </a>
+                  )}
+                  {latestRelease.certificate && (
+                    <a
+                      className="btn btn-outline btn-sm"
+                      href={`${DESKTOP_UPDATE_BASE_URL}/LodgeCore.cer`}
+                    >
+                      Download trust certificate (.cer) ↓
+                    </a>
+                  )}
+                </div>
+
+                <div className="tl-trust-callout">
+                  <strong>First-time Windows workstation trust</strong>
+                  <span>
+                    Install <code>LodgeCore.cer</code> into Local Machine → Trusted People before launching <code>LodgeCore.appinstaller</code>. Verify SHA-256 fingerprint:
+                  </span>
+                  <code>{releaseAssetChecksum(latestRelease.certificate)}</code>
+                </div>
+              </div>
+
+              {/* Direct Package Files Card */}
+              <div className="tl-release-card">
+                <div className="tl-drawer-head">
+                  <span className="tl-drawer-title">Installation &amp; IT repair packages</span>
+                  <span className="tl-key-meta">Windows x86 / MSIX</span>
+                </div>
+
+                <div className="tl-release-files">
+                  <div className="tl-release-file-row">
+                    <div className="tl-release-file-info">
+                      <strong>LodgeCore.appinstaller</strong>
+                      <span>Guided setup &amp; automatic update feed</span>
+                    </div>
+                    {latestRelease.appinstaller ? (
+                      <a
+                        className="tl-copy-chip"
+                        href={`${DESKTOP_UPDATE_BASE_URL}/LodgeCore.appinstaller`}
+                      >
+                        Download ↓
+                      </a>
+                    ) : (
+                      <span className="tl-key-meta">Unavailable</span>
+                    )}
+                  </div>
+
+                  <div className="tl-release-file-row">
+                    <div className="tl-release-file-info">
+                      <strong>LodgeCore.cer</strong>
+                      <span>Code-signing certificate · Release {latestRelease.version}</span>
+                    </div>
+                    {latestRelease.certificate ? (
+                      <a
+                        className="tl-copy-chip"
+                        href={`${DESKTOP_UPDATE_BASE_URL}/LodgeCore.cer`}
+                      >
+                        Download ↓
+                      </a>
+                    ) : (
+                      <span className="tl-key-meta">Unavailable</span>
+                    )}
+                  </div>
+
+                  <div className="tl-release-file-row">
+                    <div className="tl-release-file-info">
+                      <strong>Desktop MSIX package</strong>
+                      <span>{formatReleaseBytes(latestRelease.msix?.size)} · Manual repair</span>
+                    </div>
+                    {latestRelease.msix ? (
+                      <a
+                        className="tl-copy-chip"
+                        href={latestRelease.msix.browser_download_url}
+                      >
+                        Download ↓
+                      </a>
+                    ) : (
+                      <span className="tl-key-meta">Unavailable</span>
+                    )}
+                  </div>
+
+                  <div className="tl-release-file-row">
+                    <div className="tl-release-file-info">
+                      <strong>Windows App Runtime</strong>
+                      <span>{formatReleaseBytes(latestRelease.runtime?.size)} · Dependency</span>
+                    </div>
+                    {latestRelease.runtime ? (
+                      <a
+                        className="tl-copy-chip"
+                        href={latestRelease.runtime.browser_download_url}
+                      >
+                        Download ↓
+                      </a>
+                    ) : (
+                      <span className="tl-key-meta">Unavailable</span>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="tl-playbook-step">
-              <span className="tl-step-num">STEP 03</span>
-              <div className="tl-step-title">Activate &amp; hydrate offline</div>
-              <p className="tl-step-desc">
-                The terminal exchanges the enrollment key for a dedicated device credential, syncs property data locally, and operates offline-first.
-              </p>
+
+            {releases.length > 0 && (
+              <div className="tl-release-history">
+                <div className="tl-drawer-head">
+                  <span className="tl-drawer-title">
+                    Release log ({releases.length} stable {releases.length === 1 ? "release" : "releases"})
+                  </span>
+                  {releases.length > 1 && (
+                    <button
+                      type="button"
+                      className="tl-copy-chip"
+                      onClick={() => setShowAllReleases((v) => !v)}
+                    >
+                      {showAllReleases ? "Show latest only" : `View all ${releases.length} releases`}
+                    </button>
+                  )}
+                </div>
+
+                {(showAllReleases ? releases : releases.slice(0, 1)).map((release, index) => (
+                  <div key={release.tag} className="tl-release-log-item">
+                    <div className="tl-release-log-top">
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <strong style={{ color: "var(--text-primary)", fontSize: 13 }}>
+                          v{release.version}
+                        </strong>
+                        {index === 0 && <span className="portal-badge badge-active">Current</span>}
+                        <span className="tl-key-meta">{release.releasedAt}</span>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {release.msix && (
+                          <a className="tl-copy-chip" href={release.msix.browser_download_url}>
+                            MSIX ↓
+                          </a>
+                        )}
+                        {release.runtime && (
+                          <a className="tl-copy-chip" href={release.runtime.browser_download_url}>
+                            Runtime ↓
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <details className="downloads-notes" style={{ marginTop: 0 }}>
+                      <summary>Release notes</summary>
+                      <ReleaseNotesBlock notes={release.notes} />
+                    </details>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="tl-drawer-empty">
+            <strong style={{ color: "var(--text-primary)", display: "block", marginBottom: 6 }}>
+              Desktop release feed is temporarily unavailable
+            </strong>
+            You can still trigger the standard App Installer or certificate endpoints directly for approved Windows workstations:
+            <div className="tl-release-actions" style={{ justifyContent: "center", marginTop: 14 }}>
+              <a
+                className="btn btn-primary btn-sm"
+                href={`${DESKTOP_UPDATE_BASE_URL}/LodgeCore.appinstaller`}
+              >
+                LodgeCore.appinstaller ↓
+              </a>
+              <a
+                className="btn btn-outline btn-sm"
+                href={`${DESKTOP_UPDATE_BASE_URL}/LodgeCore.cer`}
+              >
+                LodgeCore.cer ↓
+              </a>
             </div>
           </div>
-        </section>
+        )}
+      </section>
+
+      {/* ── INSPECT FLEET POPUP MODAL ───────────────────────────── */}
+      {inspectedRow && (
+        <div
+          className="tl-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tl-inspect-title"
+          onClick={() => setInspectedPropertyId(null)}
+        >
+          <div className="tl-inspect-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="tl-inspect-head">
+              <div style={{ minWidth: 0 }}>
+                <div className="section-kicker">Property fleet inspector</div>
+                <div className="tl-prop-name-line" style={{ marginTop: 6 }}>
+                  <h2 id="tl-inspect-title" className="tl-modal-title" style={{ marginTop: 0 }}>
+                    {inspectedRow.property.name}
+                  </h2>
+                  {inspectedRow.property.code && (
+                    <span className="tl-prop-code">{inspectedRow.property.code}</span>
+                  )}
+                  {inspectedRow.property.isActive ? (
+                    <span className="portal-badge badge-active">Active</span>
+                  ) : (
+                    <span className="portal-badge badge-inactive">Inactive</span>
+                  )}
+                </div>
+                <p className="tl-vault-sub">
+                  {[inspectedRow.property.city, inspectedRow.property.country].filter(Boolean).join(", ") ||
+                    "Property workspace"}{" "}
+                  · Subscription expires {formatDate(inspectedRow.eligibility.subscriptionExpiresAt)}
+                </p>
+              </div>
+
+              <div className="tl-inspect-head-actions">
+                {inspectedRow.eligibility.eligible && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={busy === inspectedRow.property.id}
+                    onClick={() => {
+                      const active = inspectedRow.license?.status === "ACTIVE";
+                      const count =
+                        (inspectedRow.terminals?.length ?? 0) > 0
+                          ? (inspectedRow.terminals ?? []).filter((t) => t.registrationState !== "REVOKED").length
+                          : inspectedRow.license?.activationCount ?? 0;
+                      if (active) {
+                        setConfirmAction({
+                          mode: "rotate",
+                          propertyId: inspectedRow.property.id,
+                          propertyName: inspectedRow.property.name,
+                          keyId: inspectedRow.license?.keyId,
+                          activeTerminals: count,
+                        });
+                      } else {
+                        void generate(inspectedRow.property.id, inspectedRow.property.name, false);
+                      }
+                    }}
+                  >
+                    {inspectedRow.license?.status === "ACTIVE" ? "Rotate key" : "Generate key"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sub-modal-close"
+                  aria-label="Close inspector modal"
+                  onClick={() => setInspectedPropertyId(null)}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+
+            {/* Summary Strip */}
+            <div className="tl-inspect-summary">
+              <div className="tl-inspect-stat">
+                <span className="tl-cell-label">Key status</span>
+                <strong style={{ fontSize: 13, color: "var(--text-primary)" }}>
+                  {inspectedRow.license?.status === "ACTIVE"
+                    ? "Active"
+                    : inspectedRow.license?.status === "REVOKED"
+                    ? "Revoked"
+                    : "Not issued"}
+                </strong>
+                <span className="tl-key-meta">
+                  {inspectedRow.license?.keyId
+                    ? `LC-PROP-${inspectedRow.license.keyId.slice(0, 8)}••••`
+                    : "No secret created"}
+                </span>
+              </div>
+              <div className="tl-inspect-stat">
+                <span className="tl-cell-label">Terminals</span>
+                <strong style={{ fontSize: 13, color: "var(--text-primary)" }}>
+                  {(inspectedRow.terminals ?? []).filter((t) => t.registrationState !== "REVOKED").length} active
+                </strong>
+                <span className="tl-key-meta">
+                  {inspectedRow.license?.activationCount ?? 0} total enrollments
+                </span>
+              </div>
+              <div className="tl-inspect-stat">
+                <span className="tl-cell-label">Outlets</span>
+                <strong style={{ fontSize: 13, color: "var(--text-primary)" }}>
+                  {(inspectedRow.outlets ?? []).length} configured
+                </strong>
+                <span className="tl-key-meta">Copy IDs below</span>
+              </div>
+              <div className="tl-inspect-stat">
+                <span className="tl-cell-label">Scope</span>
+                <strong style={{ fontSize: 13, color: "var(--text-primary)" }}>
+                  {inspectedRow.eligibility.eligible
+                    ? inspectedRow.eligibility.posEligible
+                      ? "Front Desk + POS"
+                      : "Front Desk only"
+                    : "Not entitled"}
+                </strong>
+                <span className="tl-key-meta">
+                  {inspectedRow.license?.lastUsedAt
+                    ? `Last used ${formatRelativeTime(inspectedRow.license.lastUsedAt)}`
+                    : "Awaiting first terminal"}
+                </span>
+              </div>
+            </div>
+
+            {/* Modal Tabs */}
+            <div className="tl-inspect-tabs" role="tablist" aria-label="Inspector sections">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectTab === "terminals"}
+                className={`tl-inspect-tab${inspectTab === "terminals" ? " active" : ""}`}
+                onClick={() => setInspectTab("terminals")}
+              >
+                <span>Enrolled terminals</span>
+                <span className="tl-filter-count">{(inspectedRow.terminals ?? []).length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectTab === "outlets"}
+                className={`tl-inspect-tab${inspectTab === "outlets" ? " active" : ""}`}
+                onClick={() => setInspectTab("outlets")}
+              >
+                <span>Active outlets &amp; setup IDs</span>
+                <span className="tl-filter-count">{(inspectedRow.outlets ?? []).length}</span>
+              </button>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="tl-inspect-body">
+              {inspectTab === "terminals" ? (
+                (inspectedRow.terminals ?? []).length === 0 ? (
+                  <div className="tl-drawer-empty">
+                    No desktop terminals have enrolled for {inspectedRow.property.name} yet.
+                    <br />
+                    Generate an enrollment key and use an Outlet ID from the{" "}
+                    <button
+                      type="button"
+                      style={{ color: "var(--accent)", textDecoration: "underline" }}
+                      onClick={() => setInspectTab("outlets")}
+                    >
+                      Active outlets &amp; setup IDs
+                    </button>{" "}
+                    tab on your desktop provisioning screen.
+                  </div>
+                ) : (
+                  (inspectedRow.terminals ?? []).map((terminal) => {
+                    const badge = terminalLicenseBadge(terminal.licenseState);
+                    const live =
+                      terminal.registrationState !== "REVOKED" &&
+                      isSyncedRecently(terminal.lastSyncAt);
+                    return (
+                      <div key={terminal.id} className="tl-terminal-item">
+                        <div className="tl-item-main">
+                          <div className="tl-item-title">
+                            <span className={`tl-sync-pip ${live ? "live" : "idle"}`} />
+                            <span>{terminal.name}</span>
+                            <code className="tl-prop-code">{terminal.terminalCode}</code>
+                            <span className="tl-cap-pill tl-cap-pill--pos">
+                              {formatTerminalType(terminal.terminalType)}
+                            </span>
+                          </div>
+                          <div className="tl-item-meta">
+                            <span>Outlet: {terminal.outlet.name}</span>
+                            <span>·</span>
+                            <span>Last sync: {formatRelativeTime(terminal.lastSyncAt)}</span>
+                            <span>·</span>
+                            <span>Registered {formatDate(terminal.registeredAt)}</span>
+                          </div>
+                        </div>
+                        <span className={`portal-badge ${badge.cls}`}>{badge.label}</span>
+                      </div>
+                    );
+                  })
+                )
+              ) : (inspectedRow.outlets ?? []).length === 0 ? (
+                <div className="tl-drawer-empty">
+                  No active outlets found for {inspectedRow.property.name}. Configure Front Desk or POS outlets in your property PMS first.
+                </div>
+              ) : (
+                (inspectedRow.outlets ?? []).map((outlet) => {
+                  const needsPosAddon =
+                    outlet.posType !== "FRONT_DESK" && !inspectedRow.eligibility.posEligible;
+                  return (
+                    <div key={outlet.id} className="tl-outlet-item">
+                      <div className="tl-item-main">
+                        <div className="tl-item-title">
+                          <span>{outlet.name}</span>
+                          <span
+                            className={`tl-cap-pill ${
+                              outlet.posType === "FRONT_DESK"
+                                ? "tl-cap-pill--ok"
+                                : needsPosAddon
+                                ? "tl-cap-pill--warn"
+                                : "tl-cap-pill--pos"
+                            }`}
+                          >
+                            {formatTerminalType(outlet.posType)}
+                          </span>
+                        </div>
+                        <div className="tl-item-meta">
+                          <code>{outlet.id}</code>
+                          {needsPosAddon && (
+                            <span style={{ color: "var(--amber)" }}>
+                              · Requires Operations add-on
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`tl-copy-chip${
+                          copiedId === `modal-outlet-${outlet.id}` ? " copied" : ""
+                        }`}
+                        onClick={() =>
+                          void copyValue(
+                            `modal-outlet-${outlet.id}`,
+                            outlet.id,
+                            `${outlet.name} Outlet ID`
+                          )
+                        }
+                      >
+                        {copiedId === `modal-outlet-${outlet.id}` ? "✓ Copied" : "Copy Outlet ID"}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="tl-inspect-footer">
+              <span className="tl-key-meta">
+                {keys[inspectedRow.property.id]
+                  ? "A new one-time enrollment key for this property is open in the secret vault above."
+                  : "Existing enrolled terminals retain their device credentials even if you rotate or revoke the key."}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setInspectedPropertyId(null)}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── ROTATE / REVOKE CONFIRMATION MODAL ──────────────────── */}
       {confirmAction && (
         <div
           className="tl-modal-backdrop"
+          style={{ zIndex: 1010 }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="tl-confirm-title"
@@ -1144,7 +1542,10 @@ export function TerminalLicensingWorkspace() {
           <div className="tl-modal" onClick={(e) => e.stopPropagation()}>
             <div className="tl-modal-head">
               <div>
-                <div className="section-kicker" style={{ color: confirmAction.mode === "revoke" ? "var(--red)" : "var(--amber)" }}>
+                <div
+                  className="section-kicker"
+                  style={{ color: confirmAction.mode === "revoke" ? "var(--red)" : "var(--amber)" }}
+                >
                   {confirmAction.mode === "revoke" ? "Security action" : "Key rotation"}
                 </div>
                 <h2 id="tl-confirm-title" className="tl-modal-title">

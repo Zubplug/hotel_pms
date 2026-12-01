@@ -322,28 +322,18 @@ jobs:
         body: |
           ## Highlights
 
-          - Fixed the LodgeCore App Installer feed so Windows 10 supported clients can open it and receive the desktop update package correctly.
-          - Fixed first-time App Installer installation by serving the stable installer feed and MSIX dependencies through the LodgeCore update proxy with correct response headers and range support.
-          - Improved the Windows desktop shortcut so it is created or repaired on first launch and remains valid across future MSIX updates.
-          - Fixed offline POS settlement synchronization by supplying the required reconciliation reason and resolving missing cash-account references from the configured outlet banking model.
-          - Preserved valid historical POS modifier selections when a menu option is later deactivated in the cloud, preventing legitimate offline orders from becoming dead letters.
-          - Improved Breakfast Service room display and printing so staff see the human room number while the encoded room identity remains intact for offline processing.
-          - Preserved the local POS operator session when returning from Breakfast Service, so staff can continue service without signing in again.
-          - Improved cashier control-sheet printing and POS workspace navigation for faster same-terminal waiter and cashier operations.
-          - Added resilient offline menu-image caching: failed image downloads are retried independently of the catalog cursor and cached images remain available when the POS is offline.
-          - Redesigned the POS Online Orders workspace with a professional live service-desk layout, operational metrics, clearer order stages, payment status, and faster handover actions.
-          - Fixed Breakfast Service redemption authorization for standard POS operators by using the provisioned POS access permission.
-          - Fixed offline Breakfast Service outlet detection for provisioned restaurant terminals and added reliable outlet fallback from the active POS session or terminal.
-          - Added property-owned POS terminal enrollment so properties can authorize new terminals without sharing administrator credentials.
-          - Enforced POS eligibility using active or trialing subscription status, active property status, property-scoped MODULE_PMS entitlement, and the organization terminal limit.
-          - Added bounded offline license validation so an already activated terminal cannot operate indefinitely without cloud validation.
-          - Retired the legacy password-based POS provisioning endpoint and moved new installations to enrollment-key activation.
-          - Added property POS license management with audited key generation, rotation, and revocation.
-          - Updated the authorization seed to reconcile system roles across all organizations instead of relying on one hard-coded organization slug.
-          - Fixed the property enrollment activation build error so new POS terminals can be activated from the production image.
-          - Repaired existing Stanzel terminal licensing by accepting legacy organization-wide PMS entitlements during refresh while keeping new activation property-scoped.
-          - Added a one-time 72-hour migration grace window for already-registered terminals so they can synchronize without re-provisioning or losing offline POS data.
-          - Preserved cached terminal credentials and local licensing during transient validation failures, while keeping revoked and genuinely expired subscriptions restricted.
+          - Improved LodgeCore Desktop activation with a secure two-step enrollment flow.
+          - Verify a property enrollment key before creating a terminal and show the verified property name.
+          - Load eligible outlet names from the property so staff can select an outlet without entering an internal outlet ID.
+          - Keep Front Desk activation available for PMS-entitled properties while requiring operations entitlement for restaurant and POS outlets.
+          - Added clear activation progress, validation feedback, outlet context, and professional setup guidance.
+
+          ## Fixes
+
+          - Prevented activation from proceeding until the property key and outlet are verified.
+          - Kept the existing terminal activation API, device credential storage, and offline bootstrap behavior intact.
+          - Kept enrollment keys out of URLs and browser history by validating them through a secure POST request.
+          - Updated the customer downloads and terminal licensing pages to use shared release data and clearer desktop release presentation.
 
           ## Installation
 

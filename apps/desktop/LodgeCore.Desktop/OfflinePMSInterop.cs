@@ -86,6 +86,19 @@ public class OfflinePMSInterop
         }
     }
 
+    public async Task<string> GetTerminalActivationOptionsAsync(string enrollmentKey)
+    {
+        try
+        {
+            var result = await _terminalBootstrap.GetTerminalActivationOptionsAsync(enrollmentKey);
+            return JsonSerializer.Serialize(result, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.InnerException?.Message ?? ex.Message }, _jsonOptions);
+        }
+    }
+
     public async Task<string> GetSessionAsync()
     {
         try
