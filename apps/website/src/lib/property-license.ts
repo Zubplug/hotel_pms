@@ -1,0 +1,48 @@
+import { createHash, randomBytes } from "crypto";
+import prisma, { effectiveSubscriptionDeadline, getPosEligibleSubscription } from "@hotel-pms/db";
+
+export const REQUIRED_PRODUCT = "MODULE_PMS";
+
+export function createPropertyEnrollmentSecret() {
+  const keyId = randomBytes(8).toString("hex");
+  const secret = randomBytes(32).toString("base64url");
+  const rawKey = `LC-PROP-${keyId}.${secret}`;
+  return { keyId, rawKey, keyHash: createHash("sha256").update(rawKey).digest("hex") };
+}
+
+export async function resolvePropertyLicense(propertyId: string, organizationId: string) {
+  const property = await prisma.property.findFirst({
+    where: { id: propertyId, organizationId },
+    select: { id: true, organizationId: true, isActive: true },
+  });
+  if (!property || !property.isActive) return { eligible: false as const, reason: "PROPERTY_INACTIVE" };
+
+  const subscription = await getPosEligibleSubscription(prisma, organizationId);
+  if (!subscription) return { eligible: false as const, reason: "SUBSCRIPTION_EXPIRED" };
+
+  const entitlement = await prisma.entitlement.findFirst({
+    where: {
+      organizationId,
+      propertyId,
+      productCode: REQUIRED_PRODUCT,
+      status: "ACTIVE",
+      startsAt: { lte: new Date() },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    },
+    select: { expiresAt: true },
+    orderBy: [{ expiresAt: "desc" }],
+  });
+  if (!entitlement) return { eligible: false as const, reason: "PROPERTY_PMS_ENTITLEMENT_MISSING" };
+
+  const subscriptionExpiresAt = effectiveSubscriptionDeadline(subscription);
+  if (entitlement.expiresAt && entitlement.expiresAt > subscriptionExpiresAt) {
+    return { eligible: false as const, reason: "PROPERTY_PMS_ENTITLEMENT_MISSING" };
+  }
+
+  return {
+    eligible: true as const,
+    subscriptionExpiresAt: (entitlement.expiresAt && entitlement.expiresAt < subscriptionExpiresAt
+      ? entitlement.expiresAt
+      : subscriptionExpiresAt).toISOString(),
+  };
+}

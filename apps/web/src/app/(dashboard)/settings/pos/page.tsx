@@ -8,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { useProperty } from '@/components/PropertyProvider';
-import { PropertyLicenseCard } from '@/components/settings/PropertyLicenseCard';
 
 export default function PosSettingsPage() {
   const { status } = useSession();
@@ -152,8 +151,6 @@ export default function PosSettingsPage() {
         </div>
       ) : (
         <div className="space-y-8">
-          {propertyId && <PropertyLicenseCard propertyId={propertyId} />}
-          
           {/* Banking Model Configuration */}
           <Card className="border-slate-200 shadow-sm">
             <CardHeader className="bg-slate-50 border-b border-slate-100 pb-4">
