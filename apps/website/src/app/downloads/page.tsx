@@ -117,7 +117,7 @@ async function getReleases(): Promise<DownloadRelease[]> {
 
 export const metadata: Metadata = {
   title: "LodgeCore Desktop releases",
-  description: "Download LodgeCore Desktop releases and manually update Windows terminals.",
+  description: "Install LodgeCore Desktop and keep Windows terminals updated automatically.",
 };
 
 function DownloadButton({ asset, label }: { asset?: ReleaseAsset; label: string }) {
@@ -139,26 +139,27 @@ export default async function DownloadsPage() {
       <div className="downloads-page">
       <div className="downloads-shell">
         <section className="downloads-intro">
-          <p className="downloads-eyebrow"><span>●</span> Desktop release center</p>
-          <h1>Keep every terminal<br /><em>up to date.</em></h1>
-          <p className="downloads-lede">Download the latest signed LodgeCore Desktop release, install it on your Windows terminal, and continue operating with your existing property data.</p>
+          <p className="downloads-eyebrow"><span>●</span> LodgeCore installation portal</p>
+          <h1>Install once.<br /><em>Stay current.</em></h1>
+          <p className="downloads-lede">Install LodgeCore on an approved Windows terminal using App Installer. After setup, future desktop releases are delivered automatically.</p>
         </section>
 
         {latest ? <section className="downloads-latest" aria-labelledby="latest-release-title">
           <div className="downloads-latest-main">
-            <div className="downloads-release-meta"><span className="downloads-badge">Latest stable</span><span>{latest.releasedAt}</span></div>
+            <div className="downloads-release-meta"><span className="downloads-badge">Ready to install</span><span>Version {latest.version} · {latest.releasedAt}</span></div>
             <h2 id="latest-release-title">LodgeCore Desktop <strong>{latest.version}</strong></h2>
-            <p>{latest.notes.split("\n").filter(Boolean)[0].slice(0, 220)}</p>
-            {latest.msix ? (
-              <a className="downloads-button downloads-button-primary" href={latest.msix.browser_download_url}>
-                <span>Download Desktop MSIX</span><span aria-hidden="true">↓</span>
+            <p className="downloads-latest-description">Use the guided installer for a trusted installation and automatic updates. Existing users can simply open LodgeCore and allow the update to complete.</p>
+            {latest.appinstaller ? (
+              <a className="downloads-button downloads-button-primary" href={`${desktopUpdateBaseUrl}/LodgeCore.appinstaller`}>
+                <span>Install or update LodgeCore</span><span aria-hidden="true">↗</span>
               </a>
             ) : null}
+            <p className="downloads-auto-update-note"><span aria-hidden="true">↻</span> Automatic updates are enabled after installation.</p>
           </div>
           <div className="downloads-latest-side">
-            <div className="downloads-side-label">Release package</div>
-            <div className="downloads-package"><span className="downloads-file-icon">MS</span><span><strong>{latest.msix?.name || "Desktop MSIX"}</strong><small>{formatBytes(latest.msix?.size)} · Windows x86</small></span></div>
-            <div className="downloads-checksum"><span>SHA-256</span><code>{checksum(latest.msix)}</code></div>
+            <div className="downloads-side-label">Installation status</div>
+            <div className="downloads-package"><span className="downloads-file-icon downloads-file-icon-ready">✓</span><span><strong>Automatic update feed</strong><small>Stable App Installer · Windows x86</small></span></div>
+            <div className="downloads-checksum"><span>Release</span><code>{latest.tag} · {latest.releasedAt}</code></div>
           </div>
         </section> : (
           <section className="downloads-empty" aria-live="polite">
@@ -197,16 +198,29 @@ export default async function DownloadsPage() {
 
         <section className="downloads-guide" aria-labelledby="manual-update-title">
           <div>
-            <p className="downloads-eyebrow">Release installation</p>
-            <h2 id="manual-update-title">Install the latest release.</h2>
-            <p className="downloads-muted">Download the current LodgeCore Desktop package and update your existing terminal. Do not uninstall LodgeCore first; installing the newer package preserves the terminal installation and local operational data.</p>
+            <p className="downloads-eyebrow">After installation</p>
+            <h2 id="manual-update-title">Updates stay out of the way.</h2>
+            <p className="downloads-muted">Once LodgeCore is installed through App Installer, staff should use the normal desktop shortcut. The update feed checks for approved releases and keeps the terminal current without requiring a manual MSIX download.</p>
           </div>
           <ol className="downloads-steps">
-            <li><b>01</b><span><strong>Close LodgeCore</strong><small>Finish or pause any active work before updating.</small></span></li>
-            <li><b>02</b><span><strong>Download the Desktop MSIX</strong><small>Use the latest release download above.</small></span></li>
-            <li><b>03</b><span><strong>Open the update</strong><small>Open the downloaded package and click <em>Update</em>. Trust the LodgeCore certificate if Windows asks.</small></span></li>
-            <li><b>04</b><span><strong>Finish and reopen LodgeCore</strong><small>When installation completes, open LodgeCore. If it opens automatically, wait for synchronization to finish before serving guests.</small></span></li>
+            <li><b>01</b><span><strong>Open LodgeCore normally</strong><small>Use the existing desktop shortcut for daily Front Desk and POS work.</small></span></li>
+            <li><b>02</b><span><strong>Allow the update</strong><small>If Windows presents an approved update, accept it after finishing active work.</small></span></li>
+            <li><b>03</b><span><strong>Reopen after installation</strong><small>Wait for LodgeCore to launch, then allow synchronization to complete.</small></span></li>
+            <li><b>04</b><span><strong>Contact support if blocked</strong><small>Do not uninstall the application or use an older release to bypass an update.</small></span></li>
           </ol>
+        </section>
+
+        <section className="downloads-manual" aria-labelledby="manual-install-title">
+          <div className="downloads-section-heading">
+            <div><p className="downloads-eyebrow">Advanced installation</p><h2 id="manual-install-title">Manual package downloads</h2></div>
+            <span>For IT support only</span>
+          </div>
+          <p className="downloads-muted">Use these files only when App Installer cannot be used or an administrator is repairing a terminal. Manual installation does not replace the automatic update feed.</p>
+          <div className="downloads-manual-assets">
+            <DownloadButton asset={latest?.msix} label="Desktop MSIX" />
+            <DownloadButton asset={latest?.runtime} label="App Runtime" />
+            {latest?.msix ? <span className="downloads-manual-checksum">MSIX SHA-256: <code>{checksum(latest.msix)}</code></span> : null}
+          </div>
         </section>
 
         <section className="downloads-history" aria-labelledby="release-history-title">
