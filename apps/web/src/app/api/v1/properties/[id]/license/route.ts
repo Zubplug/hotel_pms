@@ -3,7 +3,7 @@ import prisma from '@hotel-pms/db';
 import { auth } from '@/lib/auth';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { hasPermission } from '@/lib/rbac';
-import { createPropertyEnrollmentSecret, PropertyLicenseError, requirePropertyLicense } from '@/lib/pos/property-licensing';
+import { createPropertyEnrollmentSecret, requirePropertyLicense } from '@/lib/pos/property-licensing';
 import { createAuditLog } from '@/lib/audit';
 
 async function authorize(request: NextRequest, propertyId: string) {
@@ -26,17 +26,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       where: { propertyId },
       select: { propertyId: true, keyId: true, status: true, expiresAt: true, activatedAt: true, lastUsedAt: true, activationCount: true, rotatedAt: true, revokedAt: true },
     });
-    try {
-      const entitlement = await requirePropertyLicense(prisma, propertyId);
-      return NextResponse.json({ data: { eligible: true, license, subscriptionExpiresAt: entitlement.expiresAt, propertyId } });
-    } catch (error) {
-      if (error instanceof PropertyLicenseError) {
-        return NextResponse.json({
-          data: { eligible: false, reason: error.code, license: null, subscriptionExpiresAt: null, propertyId },
-        });
-      }
-      throw error;
-    }
+    const entitlement = await requirePropertyLicense(prisma, propertyId);
+    return NextResponse.json({ data: { license, subscriptionExpiresAt: entitlement.expiresAt, propertyId } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to read property license' }, { status: 400 });
   }

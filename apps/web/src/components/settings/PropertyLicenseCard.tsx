@@ -17,12 +17,6 @@ type License = {
   revokedAt: string | null;
 };
 
-type LicenseResponse = {
-  eligible: boolean;
-  license: License | null;
-  subscriptionExpiresAt: string | null;
-};
-
 function formatDate(value: string | null) {
   if (!value) return 'Not yet';
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -30,7 +24,6 @@ function formatDate(value: string | null) {
 
 export function PropertyLicenseCard({ propertyId }: { propertyId: string }) {
   const [license, setLicense] = useState<License | null>(null);
-  const [eligible, setEligible] = useState<boolean | null>(null);
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | null>(null);
   const [enrollmentKey, setEnrollmentKey] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -44,10 +37,8 @@ export function PropertyLicenseCard({ propertyId }: { propertyId: string }) {
       const response = await fetch(`/api/v1/properties/${propertyId}/license`, { cache: 'no-store' });
       const json = await response.json();
       if (!response.ok) throw new Error(json.error || 'Unable to load POS licensing status');
-      const data = json.data as LicenseResponse;
-      setEligible(data.eligible);
-      setLicense(data.license);
-      setSubscriptionExpiresAt(data.subscriptionExpiresAt ?? null);
+      setLicense(json.data.license);
+      setSubscriptionExpiresAt(json.data.subscriptionExpiresAt ?? null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load POS licensing status');
     } finally {
@@ -107,8 +98,6 @@ export function PropertyLicenseCard({ propertyId }: { propertyId: string }) {
   };
 
   const active = license?.status === 'ACTIVE';
-
-  if (!isLoading && eligible === false) return null;
 
   return (
     <Card className="overflow-hidden border-slate-200 shadow-sm">
