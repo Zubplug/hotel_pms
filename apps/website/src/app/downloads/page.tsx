@@ -29,6 +29,8 @@ type DownloadRelease = {
   notes: string;
   msix?: ReleaseAsset;
   runtime?: ReleaseAsset;
+  appinstaller?: ReleaseAsset;
+  certificate?: ReleaseAsset;
 };
 
 function formatDate(value: string) {
@@ -74,6 +76,8 @@ function releaseFromGithub(release: GithubRelease): DownloadRelease | null {
     const name = asset.name.toLowerCase();
     return name.endsWith(".msix") && name.includes("windowsappruntime");
   });
+  const appinstaller = release.assets.find((asset) => asset.name.toLowerCase() === "lodgecore.appinstaller");
+  const certificate = release.assets.find((asset) => asset.name.toLowerCase() === "lodgecore.cer");
   const version = release.tag_name.replace(/^v/i, "");
 
   return {
@@ -84,6 +88,8 @@ function releaseFromGithub(release: GithubRelease): DownloadRelease | null {
     notes: cleanReleaseNotes(release.body, release.name),
     msix,
     runtime,
+    appinstaller,
+    certificate,
   };
 }
 
@@ -160,6 +166,33 @@ export default async function DownloadsPage() {
             <span className="downloads-empty-status">Waiting for the next stable release</span>
           </section>
         )}
+
+        <section className="downloads-new-install" aria-labelledby="new-install-title">
+          <div className="downloads-new-install-copy">
+            <p className="downloads-eyebrow"><span>✦</span> First-time setup</p>
+            <h2 id="new-install-title">New installation</h2>
+            <p className="downloads-muted">Use these two files when LodgeCore is being installed on a Windows computer for the first time. The certificate establishes trust for the internal signed package; the App Installer then installs LodgeCore and keeps the terminal ready for future updates.</p>
+            <div className="downloads-trust-note"><strong>Internal device trust</strong><span>Only install the certificate on approved LodgeCore workstations. Verify this SHA-256 fingerprint before trusting it.</span>{latest?.certificate ? <code>{checksum(latest.certificate)}</code> : null}</div>
+          </div>
+          <div className="downloads-new-install-assets">
+            <div className="downloads-install-asset">
+              <div className="downloads-install-icon downloads-install-icon-certificate">CER</div>
+              <div className="downloads-install-detail"><strong>LodgeCore.cer</strong><span>Signing certificate · {latest ? `Release ${latest.version}` : "Latest release"}</span></div>
+              {latest?.certificate ? <a className="downloads-button downloads-button-secondary" href={latest.certificate.browser_download_url}>Download certificate <span aria-hidden="true">↓</span></a> : <span className="downloads-disabled">Not available</span>}
+            </div>
+            <div className="downloads-install-asset">
+              <div className="downloads-install-icon downloads-install-icon-installer">APP</div>
+              <div className="downloads-install-detail"><strong>LodgeCore.appinstaller</strong><span>Guided installation and future update feed</span></div>
+              {latest?.appinstaller ? <a className="downloads-button downloads-button-primary" href={latest.appinstaller.browser_download_url}>Download App Installer <span aria-hidden="true">↓</span></a> : <span className="downloads-disabled">Not available</span>}
+            </div>
+          </div>
+          <ol className="downloads-new-install-steps">
+            <li><b>01</b><span><strong>Download both files</strong><small>Save LodgeCore.cer and LodgeCore.appinstaller to the Windows computer.</small></span></li>
+            <li><b>02</b><span><strong>Install the certificate</strong><small>Open LodgeCore.cer, choose Install Certificate, select Local Machine if permitted, and place it in Trusted People.</small></span></li>
+            <li><b>03</b><span><strong>Open the App Installer</strong><small>Open LodgeCore.appinstaller and choose Install. Do not rename or edit the file.</small></span></li>
+            <li><b>04</b><span><strong>Launch and synchronize</strong><small>Open LodgeCore after installation and allow the initial synchronization to finish before operating.</small></span></li>
+          </ol>
+        </section>
 
         <section className="downloads-guide" aria-labelledby="manual-update-title">
           <div>
