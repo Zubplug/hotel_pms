@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 
 export const ACTIVE_BILLING_STATUSES = ['ACTIVE', 'TRIALING', 'PAST_DUE'] as const;
 export const ADDON_ELIGIBLE_SUBSCRIPTION_STATUSES = ['ACTIVE', 'TRIALING'] as const;
+export const POS_ELIGIBLE_SUBSCRIPTION_STATUSES = ['ACTIVE', 'TRIALING'] as const;
 
 type EntitlementReader = {
   entitlement: {
@@ -46,6 +47,33 @@ export async function getOperationalSubscription(
   });
   return subscriptions
     .filter((subscription: any) => subscriptionIsOperational(subscription, now))
+    .sort((a: any, b: any) => effectiveSubscriptionDeadline(b).getTime() - effectiveSubscriptionDeadline(a).getTime())[0] ?? null;
+}
+
+/**
+ * POS activation is stricter than the platform's general billing grace rules.
+ * A past-due organization may remain operational for selected web workflows,
+ * but it must not enroll new POS terminals.
+ */
+export async function getPosEligibleSubscription(
+  db: any,
+  organizationId: string,
+  now = new Date(),
+) {
+  const subscriptions = await db.subscription.findMany({
+    where: {
+      organizationId,
+      status: { in: [...POS_ELIGIBLE_SUBSCRIPTION_STATUSES] },
+      planId: { not: null },
+      OR: [
+        { status: 'TRIALING', trialEndsAt: { gt: now } },
+        { status: 'ACTIVE', currentPeriodEnd: { gt: now } },
+      ],
+    },
+    orderBy: { currentPeriodEnd: 'desc' },
+  });
+  return subscriptions
+    .filter((subscription: any) => POS_ELIGIBLE_SUBSCRIPTION_STATUSES.includes(subscription.status) && effectiveSubscriptionDeadline(subscription) > now)
     .sort((a: any, b: any) => effectiveSubscriptionDeadline(b).getTime() - effectiveSubscriptionDeadline(a).getTime())[0] ?? null;
 }
 

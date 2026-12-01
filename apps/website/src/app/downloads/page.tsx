@@ -66,6 +66,37 @@ function cleanReleaseNotes(body?: string | null, releaseName?: string | null) {
   return visible.join("\n").trim() || releaseName?.trim() || "Desktop release for LodgeCore PMS.";
 }
 
+function releaseSummary(notes: string) {
+  const line = notes
+    .split("\n")
+    .map((value) => value.trim())
+    .find((value) => value && !/^#{1,6}\s+/.test(value));
+
+  return (line || "Desktop release for LodgeCore PMS.")
+    .replace(/^[-*]\s+/, "")
+    .replace(/\*\*/g, "")
+    .slice(0, 260);
+}
+
+function ReleaseNotes({ notes }: { notes: string }) {
+  return (
+    <div className="downloads-rendered-notes">
+      {notes.split("\n").map((line, index) => {
+        const value = line.trim();
+        if (!value) return null;
+
+        const heading = value.match(/^#{1,6}\s+(.+)$/)?.[1];
+        if (heading) return <h4 key={index}>{heading}</h4>;
+
+        const bullet = value.replace(/^[-*]\s+/, "");
+        if (bullet !== value) return <div className="downloads-note-bullet" key={index}><span>•</span>{bullet.replace(/\*\*/g, "")}</div>;
+
+        return <p key={index}>{value.replace(/\*\*/g, "")}</p>;
+      })}
+    </div>
+  );
+}
+
 function releaseFromGithub(release: GithubRelease): DownloadRelease | null {
   const msix = release.assets.find((asset) => {
     const name = asset.name.toLowerCase();
@@ -231,9 +262,9 @@ export default async function DownloadsPage() {
                 <div className="downloads-release-number">{String(index + 1).padStart(2, "0")}</div>
                 <div className="downloads-release-content">
                   <div className="downloads-release-title"><h3>{release.version}</h3>{index === 0 ? <span className="downloads-current">Current</span> : null}<span>{release.releasedAt}</span></div>
-                  <p>{release.notes.split("\n").filter(Boolean)[0].slice(0, 260)}</p>
+                  <p>{releaseSummary(release.notes)}</p>
                   <div className="downloads-release-assets"><DownloadButton asset={release.msix} label="Desktop MSIX" /><DownloadButton asset={release.runtime} label="App Runtime" /></div>
-                  <details className="downloads-notes"><summary>Show release notes</summary><p>{release.notes}</p></details>
+                  <details className="downloads-notes"><summary>Show release notes</summary><ReleaseNotes notes={release.notes} /></details>
                 </div>
               </article>
             ))}

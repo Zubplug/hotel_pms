@@ -19,6 +19,7 @@ const permissionsList = [
   { name: 'PROCESS_CARD_PAYMENT', resource: 'POS', action: 'CREATE', description: 'Process card payments', riskLevel: 'MEDIUM', isSystem: true, requiresApproval: false },
   { name: 'PROCESS_ROOM_CHARGE', resource: 'POS', action: 'CREATE', description: 'Process room charges', riskLevel: 'MEDIUM', isSystem: true, requiresApproval: false },
   { name: 'ACCESS_POS_SETTINGS', resource: 'POS', action: 'ACCESS', description: 'Access POS settings', riskLevel: 'LOW', isSystem: true, requiresApproval: false },
+  { name: 'MANAGE_PROPERTY_LICENSE', resource: 'property_license', action: 'manage', description: 'Generate, rotate, and revoke property POS enrollment keys', riskLevel: 'HIGH', isSystem: true, requiresApproval: true },
 
   // Cash Management
   { name: 'VIEW_CASH_HANDOVERS', resource: 'CASH', action: 'READ', description: 'View cash handovers', riskLevel: 'LOW', isSystem: true, requiresApproval: false },
@@ -66,7 +67,7 @@ const systemRoles = {
     'ACCESS_VOID', 'ACCESS_DISCOUNTS', 'AUTHORIZE_VOID', 'AUTHORIZE_DISCOUNT', 
     'APPROVE_DRAWER_VARIANCE', 'OVERRIDE_NIGHT_AUDIT', 'POST_CITY_LEDGER', 'ACCESS_REPORTS',
     'VIEW_CASH_HANDOVERS', 'CONFIRM_CASH_HANDOVER', 'OPEN_SAFE', 'DEPOSIT_SAFE', 'VIEW_CASH_LEDGER',
-    'USE_EMERGENCY_CASHIER', 'AUTHORIZE_EMERGENCY_BANK', 'PROCESS_CASH_PAYMENT', 'PROCESS_CARD_PAYMENT', 'PROCESS_ROOM_CHARGE'
+        'USE_EMERGENCY_CASHIER', 'AUTHORIZE_EMERGENCY_BANK', 'PROCESS_CASH_PAYMENT', 'PROCESS_CARD_PAYMENT', 'PROCESS_ROOM_CHARGE', 'MANAGE_PROPERTY_LICENSE'
   ],
   FRONT_DESK: [
     'ACCESS_FRONT_DESK', 'ACCESS_HOUSEKEEPING', 'ACCESS_REFUNDS', 'LIMIT_REFUND_50K', 'PROCESS_REFUND', 'ACCESS_REPORTS'
@@ -101,9 +102,9 @@ const systemRoles = {
 async function main() {
   console.log('Seeding Permissions and System Roles...');
 
-  const org = await prisma.organization.findFirst({ where: { slug: 'lodgecore' } });
-  if (!org) {
-    console.error('Organization not found!');
+  const organizations = await prisma.organization.findMany({ select: { id: true, slug: true } });
+  if (!organizations.length) {
+    console.error('No organizations found!');
     return;
   }
   
@@ -123,46 +124,49 @@ async function main() {
 
   console.log('Permissions upserted. Reconciling roles...');
 
-  for (const [roleName, capabilities] of Object.entries(systemRoles)) {
-    console.log(`Processing role: ${roleName}`);
-    let role = await prisma.role.findFirst({ where: { organizationId: org.id, name: roleName, isSystem: true } });
-    if (!role) {
-      role = await prisma.role.create({
-        data: {
-          organizationId: org.id,
-          name: roleName,
-          isSystem: true,
-          description: `System Role: ${roleName}`
-        }
-      });
-    }
-
-    if (role.isSystem) {
-      const dbPerms = await prisma.permission.findMany({
-        where: { name: { in: capabilities } }
-      });
-      
-      const currentAssignments = await prisma.rolePermission.findMany({
-        where: { roleId: role.id }
-      });
-      const currentPermIds = currentAssignments.map(a => a.permissionId);
-
-      const toAdd = dbPerms.filter(p => !currentPermIds.includes(p.id));
-      if (toAdd.length > 0) {
-        await Promise.all(toAdd.map(p => prisma.rolePermission.create({
-          data: { roleId: role.id, permissionId: p.id }
-        })));
-        console.log(`  Added ${toAdd.length} permissions to ${roleName}`);
-      }
-      
-      const toRemove = currentAssignments.filter(curr => !dbPerms.find(dp => dp.id === curr.permissionId));
-      if (toRemove.length > 0) {
-        await Promise.all(toRemove.map(curr => prisma.rolePermission.delete({
-          where: {
-            roleId_permissionId: { roleId: role.id, permissionId: curr.permissionId }
+  for (const org of organizations) {
+    console.log(`Reconciling organization: ${org.slug}`);
+    for (const [roleName, capabilities] of Object.entries(systemRoles)) {
+      console.log(`Processing role: ${roleName}`);
+      let role = await prisma.role.findFirst({ where: { organizationId: org.id, name: roleName, isSystem: true } });
+      if (!role) {
+        role = await prisma.role.create({
+          data: {
+            organizationId: org.id,
+            name: roleName,
+            isSystem: true,
+            description: `System Role: ${roleName}`
           }
-        })));
-        console.log(`  Removed ${toRemove.length} permissions from ${roleName}`);
+        });
+      }
+
+      if (role.isSystem) {
+        const dbPerms = await prisma.permission.findMany({
+          where: { name: { in: capabilities } }
+        });
+      
+        const currentAssignments = await prisma.rolePermission.findMany({
+          where: { roleId: role.id }
+        });
+        const currentPermIds = currentAssignments.map(a => a.permissionId);
+
+        const toAdd = dbPerms.filter(p => !currentPermIds.includes(p.id));
+        if (toAdd.length > 0) {
+          await Promise.all(toAdd.map(p => prisma.rolePermission.create({
+            data: { roleId: role.id, permissionId: p.id }
+          })));
+          console.log(`  Added ${toAdd.length} permissions to ${roleName}`);
+        }
+      
+        const toRemove = currentAssignments.filter(curr => !dbPerms.find(dp => dp.id === curr.permissionId));
+        if (toRemove.length > 0) {
+          await Promise.all(toRemove.map(curr => prisma.rolePermission.delete({
+            where: {
+              roleId_permissionId: { roleId: role.id, permissionId: curr.permissionId }
+            }
+          })));
+          console.log(`  Removed ${toRemove.length} permissions from ${roleName}`);
+        }
       }
     }
   }

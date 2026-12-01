@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
 import { verifyDeviceCredential } from '@/lib/pos/device-credential';
+import { requirePropertyLicense } from '@/lib/pos/property-licensing';
 
 const NAVIGATION_MODULES = ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE'] as const;
 
@@ -21,6 +22,12 @@ export async function POST(
     }
     if (terminal.registrationState !== 'REGISTERED') {
       return NextResponse.json({ error: `Terminal is ${terminal.registrationState.toLowerCase()}` }, { status: 403 });
+    }
+
+    try {
+      await requirePropertyLicense(prisma, terminal.propertyId);
+    } catch {
+      return NextResponse.json({ error: 'Subscription, property status, or PMS entitlement is unavailable' }, { status: 402 });
     }
 
     const now = new Date();

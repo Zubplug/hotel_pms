@@ -113,30 +113,29 @@ public class TerminalBootstrapService
         catch (JsonException) { return Array.Empty<object>(); }
     }
 
-    public async Task<object> ProvisionTerminalAsync(string email, string password, string propertyId, string outletId, string terminalName)
+    public async Task<object> ActivateTerminalAsync(string enrollmentKey, string outletId, string terminalName)
     {
-        // 1. Call Cloud API
+        // The property enrollment key authorizes joining the property. The
+        // cloud then issues a separate device credential for this terminal.
         var requestPayload = new
         {
-            email,
-            password,
-            propertyId,
+            enrollmentKey,
             outletId,
             terminalName
         };
 
-        var response = await _httpClient.PostAsJsonAsync("pos/provision", requestPayload);
+        var response = await _httpClient.PostAsJsonAsync("pos/activation", requestPayload);
         
         if (!response.IsSuccessStatusCode)
         {
             var error = await response.Content.ReadAsStringAsync();
-            throw new Exception($"Cloud provisioning failed: {error}");
+            throw new Exception($"Cloud activation failed: {error}");
         }
 
         var result = await response.Content.ReadFromJsonAsync<ProvisioningResponse>();
         if (result == null || !result.Success)
         {
-            throw new Exception("Invalid response from provisioning API.");
+            throw new Exception("Invalid response from activation API.");
         }
 
         // 2. Store Credential in DPAPI
@@ -169,6 +168,11 @@ public class TerminalBootstrapService
             RegistrationState = terminalInfo.RegistrationState,
             LicenseState = terminalInfo.LicenseState,
             LicenseExpiresAt = terminalInfo.LicenseExpiresAt,
+            OfflineLicenseGraceUntil = terminalInfo.LicenseExpiresAt.HasValue
+                ? DateTime.UtcNow.AddHours(72) < terminalInfo.LicenseExpiresAt.Value.ToUniversalTime()
+                    ? DateTime.UtcNow.AddHours(72)
+                    : terminalInfo.LicenseExpiresAt.Value.ToUniversalTime()
+                : null,
             EnabledModulesJson = JsonSerializer.Serialize(terminalInfo.EnabledModules ?? Array.Empty<string>()),
             EntitlementsJson = JsonSerializer.Serialize(terminalInfo.Entitlements ?? Array.Empty<EntitlementInfo>()),
             EntitlementsCapturedAt = terminalInfo.EntitlementsCapturedAt,

@@ -236,11 +236,9 @@ public partial class MainPage : ContentPage
                 case "system.getServiceHealth":
                     responseData = await pmsInterop.GetServiceHealthAsync();
                     break;
-                case "system.provisionTerminal":
-                    responseData = await pmsInterop.ProvisionTerminalAsync(
-                        parameters?["email"]?.ToString() ?? "",
-                        parameters?["password"]?.ToString() ?? "",
-                        parameters?["propertyId"]?.ToString() ?? "",
+                case "system.activateTerminal":
+                    responseData = await pmsInterop.ActivateTerminalAsync(
+                        parameters?["enrollmentKey"]?.ToString() ?? "",
                         parameters?["outletId"]?.ToString() ?? "",
                         parameters?["terminalName"]?.ToString() ?? ""
                     );

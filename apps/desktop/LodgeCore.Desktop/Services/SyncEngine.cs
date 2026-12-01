@@ -3604,7 +3604,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             && terminal.LicenseState == "VALID"
             && terminal.RevokedAt == null
             && terminal.LicenseExpiresAt.HasValue
-            && terminal.LicenseExpiresAt.Value.ToUniversalTime() > DateTime.UtcNow;
+            && terminal.LicenseExpiresAt.Value.ToUniversalTime() > DateTime.UtcNow
+            && (!terminal.OfflineLicenseGraceUntil.HasValue || terminal.OfflineLicenseGraceUntil.Value.ToUniversalTime() > DateTime.UtcNow);
     }
 
     private async Task RefreshTerminalLicenseAsync(
@@ -3653,6 +3654,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 && expiry.ValueKind != JsonValueKind.Null
                 && DateTime.TryParse(expiry.GetString(), out var parsedExpiry)
                 ? parsedExpiry.ToUniversalTime()
+                : null;
+            terminal.OfflineLicenseGraceUntil = terminal.LicenseExpiresAt.HasValue
+                ? new[] { DateTime.UtcNow.AddHours(72), terminal.LicenseExpiresAt.Value.ToUniversalTime() }.Min()
                 : null;
 
             terminal.RevokedAt = terminalJson.TryGetProperty("revokedAt", out var revoked)

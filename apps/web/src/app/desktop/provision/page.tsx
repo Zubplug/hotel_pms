@@ -10,9 +10,7 @@ export default function ProvisionTerminalPage() {
   const router = useRouter();
   const { provider } = useLodgeCore();
   
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [propertyId, setPropertyId] = useState('');
+  const [enrollmentKey, setEnrollmentKey] = useState('');
   const [outletId, setOutletId] = useState('');
   const [terminalName, setTerminalName] = useState('MAIN-POS-01');
   const [isProvisioning, setIsProvisioning] = useState(false);
@@ -21,9 +19,8 @@ export default function ProvisionTerminalPage() {
     e.preventDefault();
     setIsProvisioning(true);
     try {
-      // Send IPC command to C# to handle provisioning
-      const res = await provider.system?.provisionTerminal?.({
-        email, password, propertyId, outletId, terminalName
+      const res = await provider.system?.activateTerminal?.({
+        enrollmentKey, outletId, terminalName
       });
       
       if (res && res.success === false) {
@@ -33,8 +30,6 @@ export default function ProvisionTerminalPage() {
       // Preserve the terminal's requested property while the first complete
       // synchronization is running. PropertyProvider validates this against
       // the local authorized property projection before Front Desk opens.
-      localStorage.setItem('selectedPropertyId', propertyId.trim());
-
       // Redirect to the new Setup Sync screen to hydrate the database
       router.push('/desktop/setup-sync');
     } catch (err: any) {
@@ -48,20 +43,12 @@ export default function ProvisionTerminalPage() {
   return (
     <div className="flex h-screen items-center justify-center bg-slate-100 p-8">
       <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-6">
-        <h1 className="text-2xl font-bold mb-6 text-center">Provision Terminal</h1>
+        <h1 className="text-2xl font-bold mb-2 text-center">Activate LodgeCore Terminal</h1>
+        <p className="mb-6 text-center text-sm text-slate-500">Use the enrollment key issued for this property. The key does not replace the property subscription.</p>
         <form onSubmit={handleProvision} className="flex flex-col gap-4">
           <div>
-            <label className="text-sm font-semibold text-slate-700">Admin Email</label>
-            <Input type="email" value={email} onChange={e => setEmail(e.target.value)} required />
-          </div>
-          <div>
-            <label className="text-sm font-semibold text-slate-700">Admin Password</label>
-            <Input type="password" value={password} onChange={e => setPassword(e.target.value)} required />
-          </div>
-          <div className="h-px bg-slate-200 my-2"></div>
-          <div>
-            <label className="text-sm font-semibold text-slate-700">Property ID</label>
-            <Input value={propertyId} onChange={e => setPropertyId(e.target.value)} required />
+            <label className="text-sm font-semibold text-slate-700">Property enrollment key</label>
+            <Input value={enrollmentKey} onChange={e => setEnrollmentKey(e.target.value)} placeholder="LC-PROP-..." required />
           </div>
           <div>
             <label className="text-sm font-semibold text-slate-700">Outlet ID</label>
@@ -75,7 +62,7 @@ export default function ProvisionTerminalPage() {
             The terminal type is assigned automatically from the selected outlet so the terminal cannot be configured for the wrong POS type.
           </p>
           <Button type="submit" disabled={isProvisioning} className="mt-4">
-            {isProvisioning ? 'Provisioning...' : 'Provision Now'}
+            {isProvisioning ? 'Activating...' : 'Activate Terminal'}
           </Button>
         </form>
       </div>

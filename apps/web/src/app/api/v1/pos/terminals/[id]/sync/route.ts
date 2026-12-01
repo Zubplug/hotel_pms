@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma, { effectiveSubscriptionDeadline, getOperationalSubscription } from '@hotel-pms/db';
-import { hasEntitlement } from '@/lib/auth/entitlement';
+import prisma from '@hotel-pms/db';
+import { requirePropertyLicense } from '@/lib/pos/property-licensing';
 import { compare } from 'bcryptjs';
-import { requireOrganizationContext } from "@/lib/organization-access";
 
 export async function GET(
   req: NextRequest,
@@ -35,12 +34,14 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid device token' }, { status: 401 });
     }
 
-    const [subscription, entitled] = await Promise.all([
-      getOperationalSubscription(prisma, terminal.organisationId),
-      hasEntitlement(terminal.organisationId, 'MODULE_PMS', terminal.propertyId),
-    ]);
-    if (!subscription || !entitled) {
+    let propertyLicense;
+    try {
+      propertyLicense = await requirePropertyLicense(prisma, terminal.propertyId);
+    } catch {
       return NextResponse.json({ error: 'Subscription expired or terminal entitlement is unavailable' }, { status: 402 });
+    }
+    if (propertyLicense.property.organizationId !== terminal.organisationId) {
+      return NextResponse.json({ error: 'Terminal organization does not match the property license' }, { status: 403 });
     }
 
     // Update last sync time
@@ -85,7 +86,7 @@ export async function GET(
           name: terminal.name,
           terminalType: terminal.terminalType,
           licenseState: terminal.licenseState,
-          licenseExpiresAt: effectiveSubscriptionDeadline(subscription),
+          licenseExpiresAt: propertyLicense.expiresAt,
           revokedAt: terminal.revokedAt,
           autoLockSeconds: terminal.autoLockSeconds ?? terminal.outlet.autoLockSeconds
         },

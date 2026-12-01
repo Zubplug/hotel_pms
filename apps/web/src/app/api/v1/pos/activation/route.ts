@@ -1,0 +1,78 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { hash } from 'bcryptjs';
+import { randomBytes } from 'crypto';
+import prisma from '@hotel-pms/db';
+import { assertTerminalCapacity, verifyPropertyEnrollmentKey } from '@/lib/pos/property-licensing';
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const enrollmentKey = typeof body?.enrollmentKey === 'string' ? body.enrollmentKey.trim() : '';
+    const outletId = typeof body?.outletId === 'string' ? body.outletId.trim() : '';
+    const terminalName = typeof body?.terminalName === 'string' ? body.terminalName.trim() : '';
+    if (!enrollmentKey || !outletId || !terminalName) return NextResponse.json({ error: 'enrollmentKey, outletId and terminalName are required' }, { status: 400 });
+
+    const deviceCredential = randomBytes(32).toString('hex');
+    const deviceCredentialHash = await hash(deviceCredential, 10);
+    const result = await prisma.$transaction(async (tx) => {
+      const verified = await verifyPropertyEnrollmentKey(tx, enrollmentKey);
+      await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${verified.propertyId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${verified.property.organizationId}::uuid FOR UPDATE`;
+
+      const outlet = await tx.posOutlet.findFirst({ where: { id: outletId, propertyId: verified.propertyId, isActive: true }, select: { id: true, name: true, type: true, posType: true } });
+      if (!outlet) throw new Error('Outlet is inactive or does not belong to this property');
+      const duplicate = await tx.posTerminal.findFirst({ where: { organisationId: verified.property.organizationId, propertyId: verified.propertyId, outletId, name: terminalName, registrationState: { not: 'REVOKED' } }, select: { id: true } });
+      if (duplicate) throw new Error('An active terminal with this name already exists for this outlet');
+      await assertTerminalCapacity(tx, verified.property.organizationId);
+
+      const terminal = await tx.posTerminal.create({
+        data: {
+          terminalCode: `TERM-${Math.floor(1000 + Math.random() * 9000)}`,
+          name: terminalName,
+          terminalType: outlet.posType,
+          organisationId: verified.property.organizationId,
+          propertyId: verified.propertyId,
+          outletId,
+          deviceCredentialHash,
+          registrationState: 'REGISTERED',
+          licenseState: 'VALID',
+          licenseExpiresAt: verified.expiresAt,
+        },
+      });
+      await tx.propertyLicenseEnrollment.update({ where: { id: verified.enrollment.id }, data: { activatedAt: verified.enrollment.activatedAt ?? new Date(), lastUsedAt: new Date(), activationCount: { increment: 1 } } });
+      const entitlements = await tx.entitlement.findMany({ where: { organizationId: verified.property.organizationId, OR: [{ propertyId: verified.propertyId }, { propertyId: null }] }, select: { productCode: true, status: true, startsAt: true, expiresAt: true, quantity: true } });
+      return { terminal, outlet, entitlements };
+    });
+
+    return NextResponse.json({
+      data: {
+        // Keep the bootstrap response compatible with the desktop identity
+        // contract while changing only the authorization mechanism.
+        terminalIdentity: {
+          id: result.terminal.id,
+          terminalCode: result.terminal.terminalCode,
+          name: result.terminal.name,
+          terminalType: result.terminal.terminalType,
+          organisationId: result.terminal.organisationId,
+          propertyId: result.terminal.propertyId,
+          outletId: result.terminal.outletId,
+          registrationState: result.terminal.registrationState,
+          licenseState: result.terminal.licenseState,
+          licenseExpiresAt: result.terminal.licenseExpiresAt,
+          enabledModules: result.entitlements.filter((item) => item.status === 'ACTIVE').map((item) => item.productCode).filter((code) => ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE'].includes(code)),
+          entitlements: result.entitlements,
+          entitlementsCapturedAt: new Date(),
+          onlineOrdersEnabled: false,
+          configurationVersion: result.terminal.configurationVersion,
+          staffVersion: result.terminal.staffVersion,
+          menuVersion: result.terminal.menuVersion,
+        },
+        deviceCredential,
+        snapshot: { outlet: result.outlet },
+      },
+    }, { status: 201 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to activate terminal';
+    return NextResponse.json({ error: message }, { status: message.includes('required') || message.includes('entitled') ? 402 : 400 });
+  }
+}

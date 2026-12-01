@@ -623,6 +623,9 @@ public class LocalPosTerminal
     public string ConnectivityState { get; set; } = "UNKNOWN";
 
     public DateTime? LicenseExpiresAt { get; set; }
+    // A successful online validation grants a bounded offline operating
+    // window. This is separate from the subscription expiry deadline.
+    public DateTime? OfflineLicenseGraceUntil { get; set; }
     public int? AutoLockSeconds { get; set; }
 
     // Last cloud-validated entitlement projection used by the offline shell.

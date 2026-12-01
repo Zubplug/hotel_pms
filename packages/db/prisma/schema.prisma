@@ -71,6 +71,7 @@ model Organization {
   websiteProjects                  WebsiteProject[]
   usageRecords                     Usage[]
   posActivationKeys                PosActivationKey[]
+  propertyLicenseEnrollments       PropertyLicenseEnrollment[]
   demoAccounts                     DemoAccount[]
 
   // Booking Engine
@@ -117,6 +118,7 @@ model Property {
   organization       Organization        @relation(fields: [organizationId], references: [id])
   attendanceGeofence AttendanceGeofence?
   posActivationKeys  PosActivationKey[]
+  propertyLicenseEnrollment PropertyLicenseEnrollment?
 
   corporateAccounts                CorporateAccount[]
   corporatePortalIdentities        CorporatePortalIdentity[]
@@ -5002,6 +5004,32 @@ model PosActivationKey {
   @@index([organizationId, status])
   @@index([propertyId, status])
   @@map("pos_activation_keys")
+}
+
+// Property-owned enrollment credential. This authorizes new terminals to join
+// a property; it does not grant or extend a subscription. The raw key is never
+// persisted and rotation does not affect already enrolled terminals.
+model PropertyLicenseEnrollment {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @unique @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  keyId          String       @unique
+  keyHash        String       @unique
+  status         String       @default("ACTIVE") // ACTIVE | REVOKED | EXPIRED
+  expiresAt      DateTime?    @db.Timestamptz
+  createdBy      String?      @db.Uuid
+  activatedAt    DateTime?    @db.Timestamptz
+  lastUsedAt     DateTime?    @db.Timestamptz
+  activationCount Int         @default(0)
+  rotatedAt      DateTime?    @db.Timestamptz
+  revokedAt      DateTime?    @db.Timestamptz
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+  updatedAt      DateTime     @updatedAt @db.Timestamptz
+
+  @@index([organizationId, status])
+  @@map("property_license_enrollments")
 }
 
 enum PosOperatorSessionStatus {

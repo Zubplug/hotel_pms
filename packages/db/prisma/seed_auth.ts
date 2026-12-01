@@ -20,6 +20,7 @@ const permissionsList = [
   { name: 'PROCESS_CARD_PAYMENT', resource: 'POS', action: 'CREATE', description: 'Process card payments' },
   { name: 'PROCESS_ROOM_CHARGE', resource: 'POS', action: 'CREATE', description: 'Process room charges' },
   { name: 'ACCESS_POS_SETTINGS', resource: 'POS', action: 'ACCESS', description: 'Access POS settings' },
+  { name: 'MANAGE_PROPERTY_LICENSE', resource: 'property_license', action: 'manage', description: 'Generate, rotate, and revoke property POS enrollment keys' },
 
   // Cash Management
   { name: 'VIEW_CASH_HANDOVERS', resource: 'CASH', action: 'READ', description: 'View cash handovers' },
@@ -89,7 +90,7 @@ const systemRoles = {
     'ACCESS_VOID', 'ACCESS_DISCOUNTS', 'AUTHORIZE_VOID', 'AUTHORIZE_DISCOUNT', 
     'APPROVE_DRAWER_VARIANCE', 'OVERRIDE_NIGHT_AUDIT', 'POST_CITY_LEDGER', 'ACCESS_REPORTS',
     'VIEW_CASH_HANDOVERS', 'CONFIRM_CASH_HANDOVER', 'OPEN_SAFE', 'DEPOSIT_SAFE', 'VIEW_CASH_LEDGER',
-    'USE_EMERGENCY_CASHIER', 'AUTHORIZE_EMERGENCY_BANK', 'PROCESS_CASH_PAYMENT', 'PROCESS_CARD_PAYMENT', 'PROCESS_ROOM_CHARGE'
+    'USE_EMERGENCY_CASHIER', 'AUTHORIZE_EMERGENCY_BANK', 'PROCESS_CASH_PAYMENT', 'PROCESS_CARD_PAYMENT', 'PROCESS_ROOM_CHARGE', 'MANAGE_PROPERTY_LICENSE'
   ],
   FRONT_DESK: [
     'ACCESS_FRONT_DESK', 'ACCESS_HOUSEKEEPING', 'ACCESS_REFUNDS', 'LIMIT_REFUND_50K', 'PROCESS_REFUND', 'ACCESS_REPORTS'
@@ -155,9 +156,9 @@ const systemRoles = {
 async function main() {
   console.log('Seeding Permissions and System Roles...');
 
-  const org = await prisma.organization.findFirst({ where: { slug: 'lodgecore' } });
-  if (!org) {
-    console.error('Organization not found! Please run the main seed first.');
+  const organizations = await prisma.organization.findMany({ select: { id: true, slug: true } });
+  if (!organizations.length) {
+    console.error('No organizations found! Please run the main seed first.');
     return;
   }
 
@@ -175,7 +176,9 @@ async function main() {
   }
 
   // 2. Upsert System Roles and Reconcile Permissions
-  for (const [roleName, capabilities] of Object.entries(systemRoles)) {
+  for (const org of organizations) {
+    console.log(`Reconciling organization: ${org.slug}`);
+    for (const [roleName, capabilities] of Object.entries(systemRoles)) {
     // Upsert role
     const role = await prisma.role.upsert({
       where: {
@@ -244,6 +247,7 @@ async function main() {
           });
         }
       }
+    }
     }
   }
 

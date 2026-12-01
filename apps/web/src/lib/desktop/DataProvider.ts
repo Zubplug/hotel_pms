@@ -12,7 +12,7 @@ export interface LodgeCoreDataProvider {
     getTerminalStatus?: () => Promise<any>;
     customerDisplayStatus?: () => Promise<any>;
     setCustomerDisplayEnabled?: (enabled: boolean) => Promise<any>;
-    provisionTerminal?: (data: any) => Promise<any>;
+    activateTerminal?: (data: any) => Promise<any>;
     forceSync?: () => Promise<any>;
     refreshControlState?: () => Promise<any>;
     getSyncHealth?: () => Promise<any>;

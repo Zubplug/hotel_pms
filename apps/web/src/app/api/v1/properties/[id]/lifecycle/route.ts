@@ -57,6 +57,17 @@ export async function POST(req: NextRequest, { params }: Params) {
       for (const subscription of subscriptions) await tx.subscription.update({ where: { id: subscription.id }, data: { scopePropertyIds: subscription.scopePropertyIds.filter((propertyId) => propertyId !== id) } });
       const assignedStaff = await tx.staff.findMany({ where: { organizationId: property.organizationId, propertyAccess: { has: id } }, select: { id: true, propertyAccess: true } });
       for (const staff of assignedStaff) await tx.staff.update({ where: { id: staff.id }, data: { propertyAccess: staff.propertyAccess.filter((propertyId) => propertyId !== id) } });
+      // A property transfer must never carry enrollment authority or device
+      // credentials into the target organization. Existing terminals remain
+      // auditable, but must be explicitly re-enrolled by the new owner.
+      await tx.propertyLicenseEnrollment.updateMany({
+        where: { propertyId: id },
+        data: { organizationId: targetOrganizationId, status: 'REVOKED', revokedAt: new Date(), rotatedAt: new Date() },
+      });
+      await tx.posTerminal.updateMany({
+        where: { propertyId: id, registrationState: { not: 'REVOKED' } },
+        data: { registrationState: 'REVOKED', licenseState: 'RESTRICTED', revokedAt: new Date() },
+      });
       return updated;
     });
     await createAuditLog({ organizationId: targetOrganizationId, propertyId: id, userId: session.user.id, action: 'PROPERTY_TRANSFERRED', resource: 'property', resourceId: id, previousValue: { ...property, organizationId: property.organizationId }, newValue: { ...result, previousOrganizationId: property.organizationId, targetOrganizationId } });

@@ -334,6 +334,12 @@ jobs:
           - Redesigned the POS Online Orders workspace with a professional live service-desk layout, operational metrics, clearer order stages, payment status, and faster handover actions.
           - Fixed Breakfast Service redemption authorization for standard POS operators by using the provisioned POS access permission.
           - Fixed offline Breakfast Service outlet detection for provisioned restaurant terminals and added reliable outlet fallback from the active POS session or terminal.
+          - Added property-owned POS terminal enrollment so properties can authorize new terminals without sharing administrator credentials.
+          - Enforced POS eligibility using active or trialing subscription status, active property status, property-scoped MODULE_PMS entitlement, and the organization terminal limit.
+          - Added bounded offline license validation so an already activated terminal cannot operate indefinitely without cloud validation.
+          - Retired the legacy password-based POS provisioning endpoint and moved new installations to enrollment-key activation.
+          - Added property POS license management with audited key generation, rotation, and revocation.
+          - Updated the authorization seed to reconcile system roles across all organizations instead of relying on one hard-coded organization slug.
 
           ## Installation
 

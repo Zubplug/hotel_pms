@@ -63,8 +63,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     getTerminalStatus: async () => {
       return invokeDesktop('system.getTerminalStatus');
     },
-    provisionTerminal: async (data: any) => {
-      return invokeDesktop('system.provisionTerminal', data);
+  activateTerminal: async (data: any) => {
+    return invokeDesktop('system.activateTerminal', data);
     },
     forceSync: async () => {
       return invokeDesktop('system.forceSync');

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma, { effectiveSubscriptionDeadline, getOperationalSubscription } from '@hotel-pms/db';
-import { hasEntitlement } from '@/lib/auth/entitlement';
+import prisma, { effectiveSubscriptionDeadline } from '@hotel-pms/db';
+import { requirePropertyLicense } from '@/lib/pos/property-licensing';
 import { verifyDeviceCredential } from '@/lib/pos/device-credential';
 
 export async function POST(
@@ -29,16 +29,26 @@ export async function POST(
     }
 
     const now = new Date();
-    const [subscription, billingValid, pmsEntitlement] = await Promise.all([
-      getOperationalSubscription(prisma, terminal.organisationId, now),
-      hasEntitlement(terminal.organisationId, 'MODULE_PMS', terminal.propertyId),
+    let subscription = null;
+    let billingValid = false;
+    try {
+      const propertyLicense = await requirePropertyLicense(prisma, terminal.propertyId, now);
+      if (propertyLicense.property.organizationId === terminal.organisationId) {
+        subscription = propertyLicense.subscription;
+        billingValid = true;
+      }
+    } catch {
+      // Preserve the validation endpoint's 402 response for billing or
+      // property-entitlement failures without leaking internal details.
+    }
+    const [pmsEntitlement] = await Promise.all([
       prisma.entitlement.findFirst({
         where: {
           organizationId: terminal.organisationId,
           productCode: 'MODULE_PMS',
           status: 'ACTIVE',
           startsAt: { lte: now },
-          OR: [{ propertyId: terminal.propertyId }, { propertyId: null }],
+          propertyId: terminal.propertyId,
           AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }],
         },
         select: { expiresAt: true },

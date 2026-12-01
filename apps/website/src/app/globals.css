@@ -208,7 +208,12 @@ ul, ol { list-style: none; }
 .downloads-release-link { margin-left: 8px; font-size: 12px; }
 .downloads-notes { max-width: 760px; margin-top: 16px; color: var(--text-secondary); font-size: 12px; }
 .downloads-notes summary { color: var(--text-label); cursor: pointer; }
-.downloads-notes p { margin-top: 10px; white-space: pre-wrap; line-height: 1.7; }
+.downloads-rendered-notes { margin-top: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: rgba(255,255,255,.02); }
+.downloads-rendered-notes h4 { margin: 0 0 11px; color: var(--accent); font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.downloads-rendered-notes p { margin: 0 0 10px; line-height: 1.7; }
+.downloads-rendered-notes p:last-child { margin-bottom: 0; }
+.downloads-note-bullet { display: flex; gap: 8px; margin: 8px 0; line-height: 1.65; }
+.downloads-note-bullet span { color: var(--accent); }
 .downloads-history-empty { padding: 28px 0; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
 .downloads-manual { padding: 58px 0 20px; border-top: 1px solid var(--border); }
 .downloads-manual .downloads-section-heading { margin-bottom: 18px; }
