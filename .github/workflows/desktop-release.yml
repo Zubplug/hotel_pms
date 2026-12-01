@@ -340,6 +340,7 @@ jobs:
           - Retired the legacy password-based POS provisioning endpoint and moved new installations to enrollment-key activation.
           - Added property POS license management with audited key generation, rotation, and revocation.
           - Updated the authorization seed to reconcile system roles across all organizations instead of relying on one hard-coded organization slug.
+          - Fixed the property enrollment activation build error so new POS terminals can be activated from the production image.
 
           ## Installation
 

@@ -16,12 +16,12 @@ export async function POST(request: NextRequest) {
     const deviceCredentialHash = await hash(deviceCredential, 10);
     const result = await prisma.$transaction(async (tx) => {
       const verified = await verifyPropertyEnrollmentKey(tx, enrollmentKey);
-      await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${verified.propertyId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${verified.property.id}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${verified.property.organizationId}::uuid FOR UPDATE`;
 
-      const outlet = await tx.posOutlet.findFirst({ where: { id: outletId, propertyId: verified.propertyId, isActive: true }, select: { id: true, name: true, type: true, posType: true } });
+      const outlet = await tx.posOutlet.findFirst({ where: { id: outletId, propertyId: verified.property.id, isActive: true }, select: { id: true, name: true, type: true, posType: true } });
       if (!outlet) throw new Error('Outlet is inactive or does not belong to this property');
-      const duplicate = await tx.posTerminal.findFirst({ where: { organisationId: verified.property.organizationId, propertyId: verified.propertyId, outletId, name: terminalName, registrationState: { not: 'REVOKED' } }, select: { id: true } });
+      const duplicate = await tx.posTerminal.findFirst({ where: { organisationId: verified.property.organizationId, propertyId: verified.property.id, outletId, name: terminalName, registrationState: { not: 'REVOKED' } }, select: { id: true } });
       if (duplicate) throw new Error('An active terminal with this name already exists for this outlet');
       await assertTerminalCapacity(tx, verified.property.organizationId);
 
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
           name: terminalName,
           terminalType: outlet.posType,
           organisationId: verified.property.organizationId,
-          propertyId: verified.propertyId,
+          propertyId: verified.property.id,
           outletId,
           deviceCredentialHash,
           registrationState: 'REGISTERED',
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
         },
       });
       await tx.propertyLicenseEnrollment.update({ where: { id: verified.enrollment.id }, data: { activatedAt: verified.enrollment.activatedAt ?? new Date(), lastUsedAt: new Date(), activationCount: { increment: 1 } } });
-      const entitlements = await tx.entitlement.findMany({ where: { organizationId: verified.property.organizationId, OR: [{ propertyId: verified.propertyId }, { propertyId: null }] }, select: { productCode: true, status: true, startsAt: true, expiresAt: true, quantity: true } });
+      const entitlements = await tx.entitlement.findMany({ where: { organizationId: verified.property.organizationId, OR: [{ propertyId: verified.property.id }, { propertyId: null }] }, select: { productCode: true, status: true, startsAt: true, expiresAt: true, quantity: true } });
       return { terminal, outlet, entitlements };
     });
 
