@@ -203,14 +203,12 @@ export default function AuditHistoryPage() {
     URL.revokeObjectURL(url);
   }, [filteredHistory]);
 
-  const downloadPack = useCallback((audit: any) => {
-    if (!audit.closePackage) return;
-    const pack = { propertyId: audit.propertyId, businessDate: audit.businessDate, auditor: audit.auditorName, status: audit.status, startedAt: audit.startedAt, completedAt: audit.completedAt, financialSnapshot: audit.financialSnapshot, guestAmenityCost: audit.guestAmenityCost || 0, netRoomContribution: audit.netRoomContribution || 0, closePackage: audit.closePackage, acknowledgements: audit.acknowledgements, occupancy: { rate: audit.occupancy, adr: audit.adr, revpar: audit.revpar } };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }));
-    const a = document.createElement('a'); a.href = url;
-    a.download = `audit_pack_${audit.propertyId}_${new Date(audit.businessDate).toISOString().split('T')[0]}.json`; a.click();
-    URL.revokeObjectURL(url);
-  }, []);
+  const openManagerAuditReport = useCallback((audit: any) => {
+    if (!propertyId || !audit?.businessDate) return;
+    const businessDate = new Date(audit.businessDate).toISOString().slice(0, 10);
+    const url = `/night-audit/reports/print/managers-flash?propertyId=${encodeURIComponent(propertyId)}&businessDate=${encodeURIComponent(businessDate)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }, [propertyId]);
 
   /* ── Detail modal revenue rows ── */
   const detailRevenueRows = useMemo(() => {
@@ -266,7 +264,7 @@ export default function AuditHistoryPage() {
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/60">Night Audit · Records</p>
                 <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-white">Audit History</h1>
-                <p className="mt-1 text-sm text-slate-500">Trace accountability and detect operational drift early.</p>
+                <p className="mt-1 text-sm text-slate-500">Review close accountability, exceptions and financial performance before sign-off.</p>
               </div>
             </div>
           </div>
@@ -278,6 +276,28 @@ export default function AuditHistoryPage() {
           >
             <Download className="h-3.5 w-3.5" /> Export CSV
           </button>
+          {latestAudit?.businessDate && (
+            <button
+              onClick={() => openManagerAuditReport(latestAudit)}
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-5 py-2.5 text-xs font-semibold text-indigo-200 transition-all hover:bg-indigo-400/20"
+            >
+              <FileText className="h-3.5 w-3.5" /> Latest manager PDF
+            </button>
+          )}
+        </div>
+
+        <div
+          className="flex flex-col gap-3 rounded-2xl border border-indigo-400/15 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+          style={{ background: 'linear-gradient(110deg, rgba(99,102,241,0.09), rgba(255,255,255,0.02))' }}
+        >
+          <div className="flex items-start gap-3">
+            <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-300" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-200">Manager review pack</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">Open any completed audit as a formatted A4 report. From the report view, choose Download PDF in the browser print dialog.</p>
+            </div>
+          </div>
+          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-300/70">A4 · PDF-ready</span>
         </div>
 
         {/* ── Insight cards ───────────────────────────────────────── */}
@@ -457,10 +477,12 @@ export default function AuditHistoryPage() {
                       )}
                       {audit.closePackage && (
                         <button
-                          onClick={() => downloadPack(audit)}
-                          className="rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 transition-all hover:bg-white/[0.07] hover:text-slate-200"
+                          onClick={() => openManagerAuditReport(audit)}
+                          title="Open manager audit report and download as PDF"
+                          aria-label="Open manager audit report and download as PDF"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/20 bg-indigo-400/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-indigo-300 transition-all hover:bg-indigo-400/[0.12]"
                         >
-                          <Download className="h-3 w-3" />
+                          <FileText className="h-3 w-3" /> PDF
                         </button>
                       )}
                     </div>
@@ -625,10 +647,10 @@ export default function AuditHistoryPage() {
                 <div className="flex justify-end gap-2 pt-2">
                   {selectedAudit.closePackage && (
                     <button
-                      onClick={() => downloadPack(selectedAudit)}
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-5 py-2.5 text-xs font-semibold text-slate-300 transition-all hover:bg-white/[0.07] hover:text-white"
+                      onClick={() => openManagerAuditReport(selectedAudit)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-5 py-2.5 text-xs font-semibold text-indigo-200 transition-all hover:bg-indigo-400/20"
                     >
-                      <Download className="h-3.5 w-3.5" /> Download pack
+                      <FileText className="h-3.5 w-3.5" /> Open manager PDF
                     </button>
                   )}
                   <button
