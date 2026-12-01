@@ -19,6 +19,11 @@ The public downloads page is:
 
 `https://lodgecore.zubplug.com.ng/downloads`
 
+The release workflow generates the App Installer file with the Windows 10
+compatible `2017/2` schema. It uses `HoursBetweenUpdateChecks` only; do not add
+`ShowPrompt` or `UpdateBlocksActivation` unless the schema is deliberately
+upgraded to `2021` and the minimum supported Windows version is reviewed.
+
 ## 1. Choose the next version
 
 Use semantic versioning in the format:

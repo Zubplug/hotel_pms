@@ -204,9 +204,11 @@ jobs:
         $msixUrl = "$desktopUpdateBaseUrl/$msixName"
 
         # Build a broadly compatible .appinstaller XML document. Keep the
-        # manifest on the 2017/2 base schema so older supported Windows 10
-        # App Installer clients can parse it. OnLaunch provides update checks
-        # without requiring the optional 2021 (s4) schema.
+        # manifest on the 2017/2 base schema because the desktop package
+        # supports Windows 10 1809+. The 2017/2 schema supports
+        # HoursBetweenUpdateChecks, but ShowPrompt and UpdateBlocksActivation
+        # require the 2021 schema and make older App Installer clients reject
+        # the file as invalid.
         $xmlPath = ".\release-artifacts\LodgeCore.appinstaller"
         $settings = New-Object System.Xml.XmlWriterSettings
         $settings.Indent = $true
@@ -251,8 +253,6 @@ jobs:
         $writer.WriteStartElement('UpdateSettings', $appInstallerNamespace)
         $writer.WriteStartElement('OnLaunch', $appInstallerNamespace)
         $writer.WriteAttributeString('HoursBetweenUpdateChecks', '1')
-        $writer.WriteAttributeString('ShowPrompt', 'true')
-        $writer.WriteAttributeString('UpdateBlocksActivation', 'true')
         $writer.WriteEndElement() # OnLaunch
         $writer.WriteEndElement() # UpdateSettings
         $writer.WriteEndElement() # AppInstaller
@@ -274,6 +274,11 @@ jobs:
         if ($mainPackage.Publisher -ne $mainIdentity.Publisher) { throw 'AppInstaller publisher does not match the MSIX publisher' }
         if ($mainPackage.ProcessorArchitecture -ne $mainIdentity.ProcessorArchitecture) { throw 'AppInstaller architecture does not match the MSIX architecture' }
         if (-not $mainPackage.Uri.EndsWith($msixName)) { throw "AppInstaller URI does not reference $msixName" }
+        $onLaunch = $appInstallerXml.SelectSingleNode('/ai:AppInstaller/ai:UpdateSettings/ai:OnLaunch', $appInstallerNs)
+        if (-not $onLaunch) { throw 'Generated AppInstaller has no OnLaunch update setting' }
+        if ($onLaunch.ShowPrompt -or $onLaunch.UpdateBlocksActivation) {
+          throw 'ShowPrompt and UpdateBlocksActivation require the 2021 App Installer schema and must not be used with 2017/2'
+        }
         $dependencyNodes = $appInstallerXml.SelectNodes('/ai:AppInstaller/ai:Dependencies/ai:Package', $appInstallerNs)
         if ($dependencyNodes.Count -ne $dependencyPackages.Count) {
           throw "AppInstaller dependency count $($dependencyNodes.Count) does not match package count $($dependencyPackages.Count)"
@@ -317,6 +322,7 @@ jobs:
         body: |
           ## Highlights
 
+          - Fixed the LodgeCore App Installer feed so Windows 10 supported clients can open it and receive the desktop update package correctly.
           - Fixed offline POS settlement synchronization by supplying the required reconciliation reason and resolving missing cash-account references from the configured outlet banking model.
           - Preserved valid historical POS modifier selections when a menu option is later deactivated in the cloud, preventing legitimate offline orders from becoming dead letters.
           - Improved Breakfast Service room display and printing so staff see the human room number while the encoded room identity remains intact for offline processing.
