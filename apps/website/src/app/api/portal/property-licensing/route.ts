@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import prisma from "@hotel-pms/db";
+import prisma, { getEffectiveLimit } from "@hotel-pms/db";
 import { requirePortalAdmin } from "@/lib/portal-authorization";
 import { createPropertyEnrollmentSecret, resolvePropertyLicense } from "@/lib/property-license";
 
@@ -13,13 +13,70 @@ async function authorizedProperty(propertyId: string) {
 export async function GET() {
   try {
     const { organizationId } = await requirePortalAdmin();
-    const properties = await prisma.property.findMany({ where: { organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } });
+    const [properties, maxTerminals] = await Promise.all([
+      prisma.property.findMany({
+        where: { organizationId },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, code: true, city: true, country: true, isActive: true },
+      }),
+      getEffectiveLimit(prisma, { organizationId, limit: "maxTerminals" }),
+    ]);
+
     const data = await Promise.all(properties.map(async (property) => {
-      const license = await prisma.propertyLicenseEnrollment.findUnique({ where: { propertyId: property.id }, select: { propertyId: true, keyId: true, status: true, expiresAt: true, activatedAt: true, lastUsedAt: true, activationCount: true, rotatedAt: true, revokedAt: true } });
-      const eligibility = await resolvePropertyLicense(property.id, organizationId);
-      return { property, eligibility, license };
+      const [license, eligibility, outlets, terminals] = await Promise.all([
+        prisma.propertyLicenseEnrollment.findUnique({
+          where: { propertyId: property.id },
+          select: {
+            propertyId: true,
+            keyId: true,
+            status: true,
+            expiresAt: true,
+            activatedAt: true,
+            lastUsedAt: true,
+            activationCount: true,
+            rotatedAt: true,
+            revokedAt: true,
+          },
+        }),
+        resolvePropertyLicense(property.id, organizationId),
+        prisma.posOutlet.findMany({
+          where: { propertyId: property.id, isActive: true },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, type: true, posType: true },
+        }),
+        prisma.posTerminal.findMany({
+          where: { propertyId: property.id, organisationId: organizationId },
+          orderBy: { registeredAt: "desc" },
+          select: {
+            id: true,
+            terminalCode: true,
+            name: true,
+            terminalType: true,
+            registrationState: true,
+            licenseState: true,
+            lastSyncAt: true,
+            lastSeenAt: true,
+            registeredAt: true,
+            revokedAt: true,
+            outlet: { select: { id: true, name: true, type: true, posType: true } },
+          },
+        }),
+      ]);
+      return { property, eligibility, license, outlets, terminals };
     }));
-    return NextResponse.json({ data });
+
+    const activeTerminalCount = data.reduce(
+      (sum, row) => sum + row.terminals.filter((t) => t.registrationState !== "REVOKED").length,
+      0,
+    );
+
+    return NextResponse.json({
+      data,
+      meta: {
+        maxTerminals,
+        activeTerminalCount,
+      },
+    });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load terminal licensing" }, { status: 401 });
   }
