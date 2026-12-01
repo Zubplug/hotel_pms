@@ -11,7 +11,7 @@ function isAllowedDesktopFile(fileName: string) {
   );
 }
 
-async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD') {
+async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD', request?: Request) {
   // Do not turn this route into an arbitrary GitHub release proxy. Apart from
   // being safer, an allow-list guarantees that App Installer only receives
   // files whose identities and MIME types are part of our release contract.
@@ -26,7 +26,10 @@ async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD') {
 
   const upstream = await fetch(githubUrl, {
     method,
-    headers: { Accept: '*/*' },
+    headers: {
+      Accept: '*/*',
+      ...(request?.headers.get('range') ? { Range: request.headers.get('range') as string } : {}),
+    },
     redirect: 'follow',
     cache: 'no-store',
   });
@@ -41,6 +44,8 @@ async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD') {
   const isAppInstaller = fileName.toLowerCase().endsWith('.appinstaller');
   const isCertificate = fileName.toLowerCase().endsWith('.cer');
   const contentLength = upstream.headers.get('content-length');
+  const contentRange = upstream.headers.get('content-range');
+  const acceptRanges = upstream.headers.get('accept-ranges');
   const responseHeaders = new Headers({
     'Content-Type': isAppInstaller
       ? 'application/appinstaller'
@@ -58,9 +63,11 @@ async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD') {
   if (contentLength) {
     responseHeaders.set('Content-Length', contentLength);
   }
+  if (contentRange) responseHeaders.set('Content-Range', contentRange);
+  if (acceptRanges) responseHeaders.set('Accept-Ranges', acceptRanges);
 
   return new NextResponse(method === 'HEAD' ? null : upstream.body, {
-    status: 200,
+    status: upstream.status,
     headers: responseHeaders,
   });
 }
@@ -75,7 +82,7 @@ export async function GET(
   }
 
   const fileName = resolvedParams.file[resolvedParams.file.length - 1];
-  return proxyDesktopUpdate(fileName, 'GET');
+  return proxyDesktopUpdate(fileName, 'GET', request);
 }
 
 export async function HEAD(
@@ -88,5 +95,5 @@ export async function HEAD(
   }
 
   const fileName = resolvedParams.file[resolvedParams.file.length - 1];
-  return proxyDesktopUpdate(fileName, 'HEAD');
+  return proxyDesktopUpdate(fileName, 'HEAD', request);
 }

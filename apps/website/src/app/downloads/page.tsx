@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PublicFooter, PublicHeader } from "@/components/public-shell";
 
 const githubReleasesApi = "https://api.github.com/repos/Zubplug/hotel_pms/releases?per_page=20";
+const desktopUpdateBaseUrl = "https://pms.zubplug.com.ng/api/desktop-update";
 
 type ReleaseAsset = {
   name: string;
@@ -178,12 +179,12 @@ export default async function DownloadsPage() {
             <div className="downloads-install-asset">
               <div className="downloads-install-icon downloads-install-icon-certificate">CER</div>
               <div className="downloads-install-detail"><strong>LodgeCore.cer</strong><span>Signing certificate · {latest ? `Release ${latest.version}` : "Latest release"}</span></div>
-              {latest?.certificate ? <a className="downloads-button downloads-button-secondary" href={latest.certificate.browser_download_url}>Download certificate <span aria-hidden="true">↓</span></a> : <span className="downloads-disabled">Not available</span>}
+              {latest?.certificate ? <a className="downloads-button downloads-button-secondary" href={`${desktopUpdateBaseUrl}/LodgeCore.cer`}>Download certificate <span aria-hidden="true">↓</span></a> : <span className="downloads-disabled">Not available</span>}
             </div>
             <div className="downloads-install-asset">
               <div className="downloads-install-icon downloads-install-icon-installer">APP</div>
               <div className="downloads-install-detail"><strong>LodgeCore.appinstaller</strong><span>Guided installation and future update feed</span></div>
-              {latest?.appinstaller ? <a className="downloads-button downloads-button-primary" href={latest.appinstaller.browser_download_url}>Download App Installer <span aria-hidden="true">↓</span></a> : <span className="downloads-disabled">Not available</span>}
+              {latest?.appinstaller ? <a className="downloads-button downloads-button-primary" href={`${desktopUpdateBaseUrl}/LodgeCore.appinstaller`}>Open App Installer <span aria-hidden="true">↗</span></a> : <span className="downloads-disabled">Not available</span>}
             </div>
           </div>
           <ol className="downloads-new-install-steps">
