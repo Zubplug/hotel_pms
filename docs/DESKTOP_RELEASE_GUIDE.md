@@ -11,8 +11,9 @@ The desktop release workflow runs when a tag matching `v*` is pushed:
 3. Create an annotated Git tag.
 4. Push `main` and the tag.
 5. GitHub Actions builds and signs the Windows MSIX.
-6. GitHub Actions creates the GitHub release and uploads the MSIX assets.
-7. The public downloads page reads the latest stable releases automatically.
+6. GitHub Actions exports the public `LodgeCore.cer` certificate and includes it with the release assets.
+7. GitHub Actions creates the GitHub release and uploads the MSIX assets.
+8. The public downloads page reads the latest stable releases automatically.
 
 The public downloads page is:
 
@@ -174,6 +175,24 @@ The page refreshes release data periodically. Confirm that:
 - [ ] `main` and the version tag were pushed.
 - [ ] GitHub Actions completed successfully.
 - [ ] MSIX asset is present and signed.
+- [ ] `LodgeCore.cer` is present and its SHA-256 fingerprint is shown in the release notes.
 - [ ] Release body contains useful product notes.
 - [ ] Public downloads page shows the new release.
 - [ ] Manual installation steps are accurate.
+
+## Temporary internal certificate trust
+
+The release workflow keeps the private signing certificate and password in GitHub
+Secrets. It publishes only the public `LodgeCore.cer` certificate. Do not share
+the PFX file or its password.
+
+Before installing the MSIX on an internal Windows device:
+
+1. Download `LodgeCore.cer` from the same GitHub release as the MSIX.
+2. Compare the certificate SHA-256 fingerprint with the value in the release notes.
+3. Open the certificate, select **Install Certificate**, choose **Local Machine** if permitted, and place it in **Trusted People**.
+4. Complete the certificate installation, then install or update the LodgeCore MSIX.
+
+This is a temporary internal trust process. It is not a replacement for a
+publicly trusted Microsoft code-signing certificate, and the certificate should
+not be installed on unmanaged or unverified devices.

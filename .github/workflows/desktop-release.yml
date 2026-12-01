@@ -76,6 +76,22 @@ jobs:
         echo "CERT_THUMBPRINT=$thumbprint" >> $env:GITHUB_ENV
         echo "CERT_SUBJECT=$subject" >> $env:GITHUB_ENV
 
+        # Publish only the public certificate for internal device trust.
+        # The private PFX and password remain in GitHub Secrets.
+        New-Item -ItemType Directory -Force -Path .\release-artifacts | Out-Null
+        $publicCertPath = ".\release-artifacts\LodgeCore.cer"
+        $publicCertBytes = $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert)
+        [IO.File]::WriteAllBytes($publicCertPath, $publicCertBytes)
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        try {
+          $certificateSha256 = (($sha256.ComputeHash($publicCertBytes) | ForEach-Object { $_.ToString('X2') }) -join '')
+        } finally {
+          $sha256.Dispose()
+        }
+        echo "CERTIFICATE_SHA256=$certificateSha256" >> $env:GITHUB_ENV
+        echo "certificate_sha256=$certificateSha256" >> $env:GITHUB_OUTPUT
+        Write-Host "Public certificate SHA-256: $certificateSha256"
+
         # Parse a Windows-compatible four-part version from the release tag.
         # Accept v1.2.9 and v1.2.9.0, but reject ambiguous/non-numeric tags.
         $tag = "${{ github.ref_name }}"
@@ -296,6 +312,7 @@ jobs:
         files: |
           release-artifacts/*.msix
           release-artifacts/*.appinstaller
+          release-artifacts/LodgeCore.cer
         generate_release_notes: true
         body: |
           ## Highlights
@@ -314,7 +331,8 @@ jobs:
 
           - Close LodgeCore Desktop.
           - Download and open the latest Desktop MSIX from this release.
-          - Click Update and trust the LodgeCore certificate if Windows asks.
+          - For internal devices, download LodgeCore.cer, verify the SHA-256 fingerprint below, then install it into Trusted People before installing the MSIX.
+          - Certificate SHA-256: ${{ steps.import_cert.outputs.certificate_sha256 }}
           - Reopen LodgeCore when installation finishes and allow synchronization to complete.
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
