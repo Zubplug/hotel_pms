@@ -76,9 +76,25 @@ function buildQueue(data: NightAuditData): QueueItem[] {
   const push = (item: QueueItem) => items.push(item);
 
   (data.system.openPosSessions || []).forEach((it: any) =>
-    push({ id: stableId('pos', it), label: 'Open POS Session', description: String(it.outlet?.name ?? 'Register'), type: 'blocker', category: 'system', actionType: 'POS_SESSION', payload: it }));
+    push({
+      id: stableId('pos', it),
+      label: 'Open POS Session',
+      description: `${String(it.outlet?.name ?? 'Register')} · Ask ${String(it.openedByName ?? 'the responsible waiter or waitress')} to close and reconcile this session on the POS terminal`,
+      type: 'blocker',
+      category: 'system',
+      actionType: 'POS_SESSION',
+      payload: it,
+    }));
   (data.system.openFrontdeskSessions || []).forEach((it: any) =>
-    push({ id: stableId('fd', it), label: 'Open Cashier Shift', description: String(it.shiftReference ?? 'Front desk'), type: 'blocker', category: 'system', actionType: 'FRONTDESK_SHIFT', payload: it }));
+    push({
+      id: stableId('fd', it),
+      label: 'Open Front Desk Shift',
+      description: `Shift ${String(it.shiftReference ?? 'Front Desk')} · Ask ${String(it.staff ? `${it.staff.firstName ?? ''} ${it.staff.lastName ?? ''}`.trim() : 'the responsible Front Desk operator')} to close and reconcile this shift`,
+      type: 'blocker',
+      category: 'system',
+      actionType: 'FRONTDESK_SHIFT',
+      payload: it,
+    }));
   (data.system.shiftReviews || []).forEach((it: any) =>
     push({ id: stableId('shift-review', it), label: 'Cashier Shift Awaiting Review', description: `${String(it.displayName ?? it.shiftReference ?? 'Cashier shift')} · by ${String(it.operatorName ?? 'cashier')}`, type: 'blocker', category: 'cash', actionType: 'SHIFT_REVIEW', payload: it }));
   (data.system.financialSyncConflicts || []).forEach((it: any) =>
@@ -277,7 +293,8 @@ function QueueItemRow({ item, onResolveItem }: { item: QueueItem; onResolveItem?
   const catCol      = PALETTE[catMeta.color];
   const SevIcon     = item.type === 'blocker' ? XCircle : item.type === 'info' ? Info : AlertTriangle;
   const actionLabel = ACTION_LABELS[item.actionType] ?? 'Resolve';
-  const cashierOwned   = ['POS_SESSION', 'FRONTDESK_SHIFT'].includes(item.actionType);
+  const posSessionOwned = item.actionType === 'POS_SESSION';
+  const frontDeskShiftOwned = item.actionType === 'FRONTDESK_SHIFT';
   const frontDeskOwned = ['ARRIVALS', 'DEPARTURES'].includes(item.actionType);
   const guidanceOnly   = ['EVENT_HALL_BLOCKER', 'GUEST_AMENITY_BLOCKER'].includes(item.actionType);
 
@@ -300,7 +317,8 @@ function QueueItemRow({ item, onResolveItem }: { item: QueueItem; onResolveItem?
         </p>
       </div>
       <div className="shrink-0">
-        {cashierOwned   ? <OwnerTag color="rose"   label="Cashier only"    /> :
+        {posSessionOwned ? <OwnerTag color="rose" label="Waiter / waitress action" /> :
+         frontDeskShiftOwned ? <OwnerTag color="sky" label="Front Desk operator action" /> :
          frontDeskOwned ? <OwnerTag color="sky"    label="Front Desk only" /> :
          guidanceOnly   ? <OwnerTag color="amber"  label="Audit controls"  /> :
          onResolveItem  ? <ActionBtn label={actionLabel} color={sevColor} onClick={() => onResolveItem(item.actionType, item.payload)} /> : null}

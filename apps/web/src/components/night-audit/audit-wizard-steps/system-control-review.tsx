@@ -199,7 +199,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
         <div className="pt-2">
           <div className="mb-3">
             <h4 className="text-sm font-bold text-rose-300">Open POS Sessions (Blocker)</h4>
-            <p className="mt-0.5 text-xs text-rose-400/70">All Point of Sale sessions must be closed and reconciled before the business day can end.</p>
+            <p className="mt-0.5 text-xs text-rose-400/70">Each open session must be closed and reconciled before the business day can end.</p>
           </div>
           <div className="space-y-2">
             {openPosSessions.map((pos: any) => (
@@ -212,9 +212,12 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
                     {pos.device?.name ? ` · ${pos.device.name}` : ''}
                     {` · ${pos.status || 'OPEN'}`}
                   </p>
+                  <p className="mt-2 text-xs font-semibold text-amber-200">
+                    Ask {pos.openedByName || 'the responsible waiter or waitress'} to close and reconcile this shift on the POS terminal.
+                  </p>
                 </div>
                 <span className="w-full shrink-0 rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-2 text-center text-xs font-bold text-rose-300 sm:w-auto">
-                  Cashier action required
+                  Waiter / waitress action required
                 </span>
               </div>
             ))}
@@ -227,17 +230,19 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
         <div className="pt-2">
           <div className="mb-3">
             <h4 className="text-sm font-bold text-rose-300">Open Front Desk Shifts (Blocker)</h4>
-            <p className="mt-0.5 text-xs text-rose-400/70">All Front Desk cashier shifts must be closed to prevent cross-day posting conflicts.</p>
+            <p className="mt-0.5 text-xs text-rose-400/70">The Front Desk operator who opened each shift must close and reconcile it to prevent cross-day posting conflicts.</p>
           </div>
           <div className="space-y-2">
             {openFrontdeskSessions.map((fd: any) => (
               <div key={fd.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm transition-all hover:bg-rose-400/[0.06] sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-rose-200">Shift Reference: {fd.shiftReference}</p>
+                  <p className="mt-1 text-xs font-semibold text-amber-200">Opened by {fd.staff ? `${fd.staff.firstName} ${fd.staff.lastName}`.trim() : 'the responsible Front Desk operator'}</p>
                   <p className="mt-0.5 text-xs text-rose-300/80">Status: <span className="capitalize text-rose-200">{fd.status.toLowerCase()}</span></p>
+                  <p className="mt-2 text-xs font-semibold text-amber-200">Ask the named Front Desk operator to close and reconcile this shift.</p>
                 </div>
                 <span className="w-full shrink-0 rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-2 text-center text-xs font-bold text-rose-300 sm:w-auto">
-                  Cashier action required
+                  Front Desk operator action required
                 </span>
               </div>
             ))}
