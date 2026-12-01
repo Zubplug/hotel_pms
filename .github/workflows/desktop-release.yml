@@ -322,18 +322,14 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved LodgeCore Desktop activation with a secure two-step enrollment flow.
-          - Verify a property enrollment key before creating a terminal and show the verified property name.
-          - Load eligible outlet names from the property so staff can select an outlet without entering an internal outlet ID.
-          - Keep Front Desk activation available for PMS-entitled properties while requiring operations entitlement for restaurant and POS outlets.
-          - Added clear activation progress, validation feedback, outlet context, and professional setup guidance.
+          - Hardened the new desktop enrollment flow with typed validation and safer error handling.
+          - Improved first-sync readiness checks so the terminal waits for its exact provisioned property to be hydrated locally.
+          - Preserved the property and outlet selection experience introduced in v1.2.102 while improving setup reliability.
 
           ## Fixes
 
-          - Prevented activation from proceeding until the property key and outlet are verified.
-          - Kept the existing terminal activation API, device credential storage, and offline bootstrap behavior intact.
+          - Prevented ambiguous local property data from allowing setup to finish before synchronization is complete.
           - Kept enrollment keys out of URLs and browser history by validating them through a secure POST request.
-          - Updated the customer downloads and terminal licensing pages to use shared release data and clearer desktop release presentation.
 
           ## Installation
 

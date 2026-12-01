@@ -37,6 +37,15 @@ type TerminalMeta = {
   name?: string;
   desktopMode?: string;
   propertyId?: string;
+  data?: {
+    name?: string;
+    desktopMode?: string;
+    propertyId?: string;
+  };
+};
+
+type LocalPropertyItem = {
+  id?: string;
 };
 
 type StageDef = {
@@ -132,7 +141,7 @@ export default function SetupSyncPage() {
     if (!isDesktopMode) return;
     provider.system
       ?.getTerminalStatus?.()
-      .then((res: any) => {
+      .then((res: TerminalMeta | null | undefined) => {
         if (res) {
           setTerminalMeta({
             name: res.name || res.data?.name,
@@ -187,14 +196,18 @@ export default function SetupSyncPage() {
         }
 
         if (nextHealth.sync === 'UP_TO_DATE' || nextHealth.sync === 'UpToDate') {
-          const terminal = await provider.system?.getTerminalStatus?.();
-          const properties = await provider.properties.list();
+          const terminal = (await provider.system?.getTerminalStatus?.()) as TerminalMeta | null | undefined;
+          const properties = (await provider.properties.list()) as
+            | { data?: LocalPropertyItem[] }
+            | LocalPropertyItem[]
+            | null
+            | undefined;
           const terminalPropertyId = terminal?.propertyId || terminal?.data?.propertyId;
-          const localProperties = properties?.data ?? properties ?? [];
+          const localProperties = Array.isArray(properties) ? properties : properties?.data ?? [];
           const ready = Boolean(
             terminalPropertyId &&
               Array.isArray(localProperties) &&
-              localProperties.some((property: any) => property?.id === terminalPropertyId)
+              localProperties.some((property) => property?.id === terminalPropertyId)
           );
 
           // Full sync is not sufficient by itself: the exact provisioned
@@ -253,7 +266,7 @@ export default function SetupSyncPage() {
       return Math.min(99, Math.round(baseStagePct + withinStage * stageSlice));
     }
     return Math.min(95, Math.max(8, baseStagePct + 10));
-  }, [activeStageIndex, health?.current, health?.total, isReadyToLaunch]);
+  }, [activeStageIndex, health, isReadyToLaunch]);
 
   return (
     <main className="relative h-full w-full overflow-y-auto bg-[#070d18] text-slate-100">

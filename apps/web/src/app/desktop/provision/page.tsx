@@ -117,8 +117,8 @@ export default function ProvisionTerminalPage() {
       if (!hasCustomName) {
         setTerminalName(suggestTerminalName(nextOutlets[0]));
       }
-    } catch (err: any) {
-      setError(err?.message || 'Unable to verify the enrollment key.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to verify the enrollment key.');
     } finally {
       setIsChecking(false);
     }
@@ -154,8 +154,8 @@ export default function ProvisionTerminalPage() {
         throw new Error(result.error || 'Activation failed.');
       }
       router.push('/desktop/setup-sync');
-    } catch (err: any) {
-      setError(err?.message || 'Activation failed. Please try again.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Activation failed. Please try again.');
     } finally {
       setIsProvisioning(false);
     }
