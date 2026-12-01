@@ -626,6 +626,7 @@ public class LocalPosTerminal
     // A successful online validation grants a bounded offline operating
     // window. This is separate from the subscription expiry deadline.
     public DateTime? OfflineLicenseGraceUntil { get; set; }
+    public DateTime? LicenseMigrationGraceUntil { get; set; }
     public int? AutoLockSeconds { get; set; }
 
     // Last cloud-validated entitlement projection used by the offline shell.

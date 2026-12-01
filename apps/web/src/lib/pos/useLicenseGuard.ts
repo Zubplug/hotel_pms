@@ -17,11 +17,14 @@ function checkLicense(sessionContext: any, terminalStatus?: any): LicenseGuardRe
 
   const isRevoked = Boolean(terminal?.isRevoked)
     || registrationState === 'REVOKED';
+  const migrationGraceUntil = terminal?.licenseMigrationGraceUntil;
+  const migrationGraceMs = migrationGraceUntil ? new Date(migrationGraceUntil).getTime() : NaN;
+  const migrationGraceActive = Number.isFinite(migrationGraceMs) && migrationGraceMs > Date.now();
 
   let isExpired = false;
   if (terminal?.licenseExpiresAt) {
     const expiresAt = new Date(terminal.licenseExpiresAt).getTime();
-    if (!isNaN(expiresAt) && expiresAt < Date.now()) {
+    if (!migrationGraceActive && !isNaN(expiresAt) && expiresAt < Date.now()) {
       isExpired = true;
     }
   }

@@ -2,6 +2,16 @@ import { effectiveSubscriptionDeadline, getPosEligibleSubscription, prisma, requ
 import { createPropertyEnrollmentSecret, enrollmentKeyMatches, hashEnrollmentKey, parseEnrollmentKey } from './property-licensing-keys';
 const REQUIRED_PRODUCT = 'MODULE_PMS';
 
+export class PropertyLicenseError extends Error {
+  constructor(
+    public readonly code: 'PROPERTY_INACTIVE' | 'SUBSCRIPTION_EXPIRED' | 'PROPERTY_PMS_ENTITLEMENT_MISSING',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PropertyLicenseError';
+  }
+}
+
 export { createPropertyEnrollmentSecret, hashEnrollmentKey, parseEnrollmentKey } from './property-licensing-keys';
 
 export async function requirePropertyLicense(
@@ -13,10 +23,10 @@ export async function requirePropertyLicense(
     where: { id: propertyId },
     select: { id: true, organizationId: true, isActive: true },
   });
-  if (!property || !property.isActive) throw new Error('Property is inactive or unavailable');
+  if (!property || !property.isActive) throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
 
   const subscription = await getPosEligibleSubscription(db, property.organizationId, now);
-  if (!subscription) throw new Error('An active subscription or trial is required for this property.');
+  if (!subscription) throw new PropertyLicenseError('SUBSCRIPTION_EXPIRED', 'An active subscription or trial is required for this property.');
 
   // POS requires an entitlement explicitly scoped to this property. The
   // general billing helper intentionally supports organization-wide fallback
@@ -33,13 +43,85 @@ export async function requirePropertyLicense(
     orderBy: [{ expiresAt: 'desc' }],
   });
   if (!entitlement || (entitlement.expiresAt !== null && entitlement.expiresAt > effectiveSubscriptionDeadline(subscription))) {
-    throw new Error(`Property is not entitled to ${REQUIRED_PRODUCT}`);
+    throw new PropertyLicenseError('PROPERTY_PMS_ENTITLEMENT_MISSING', `Property is not entitled to ${REQUIRED_PRODUCT}`);
   }
 
   return {
     property,
     subscription,
     expiresAt: effectiveSubscriptionDeadline(subscription),
+  };
+}
+
+/**
+ * Resolve licensing for an already-registered terminal.
+ *
+ * New enrollment/activation remains property-scoped via requirePropertyLicense.
+ * Existing terminals may have been provisioned before property-scoped
+ * entitlements were introduced, when MODULE_PMS was stored at organization
+ * scope. That legacy entitlement is accepted only for validation/refresh of
+ * the existing terminal and is still bounded by the subscription expiry.
+ */
+export async function requireExistingTerminalLicense(
+  db: any,
+  propertyId: string,
+  organizationId: string,
+  now = new Date(),
+) {
+  const property = await db.property.findUnique({
+    where: { id: propertyId },
+    select: { id: true, organizationId: true, isActive: true },
+  });
+  if (!property || !property.isActive || property.organizationId !== organizationId) {
+    throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
+  }
+
+  const subscription = await getPosEligibleSubscription(db, organizationId, now);
+  if (!subscription) {
+    throw new PropertyLicenseError('SUBSCRIPTION_EXPIRED', 'An active subscription or trial is required for this property.');
+  }
+
+  const propertyEntitlement = await db.entitlement.findFirst({
+    where: {
+      organizationId,
+      propertyId,
+      productCode: REQUIRED_PRODUCT,
+      status: 'ACTIVE',
+      startsAt: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    select: { expiresAt: true },
+    orderBy: [{ expiresAt: 'desc' }],
+  });
+
+  const entitlement = propertyEntitlement ?? await db.entitlement.findFirst({
+    where: {
+      organizationId,
+      propertyId: null,
+      productCode: REQUIRED_PRODUCT,
+      status: 'ACTIVE',
+      startsAt: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    select: { expiresAt: true },
+    orderBy: [{ expiresAt: 'desc' }],
+  });
+
+  if (!entitlement) {
+    throw new PropertyLicenseError('PROPERTY_PMS_ENTITLEMENT_MISSING', `Property is not entitled to ${REQUIRED_PRODUCT}`);
+  }
+
+  const subscriptionExpiry = effectiveSubscriptionDeadline(subscription);
+  if (entitlement.expiresAt && entitlement.expiresAt > subscriptionExpiry) {
+    throw new PropertyLicenseError('PROPERTY_PMS_ENTITLEMENT_MISSING', `Property is not entitled to ${REQUIRED_PRODUCT}`);
+  }
+
+  return {
+    property,
+    subscription,
+    expiresAt: entitlement.expiresAt
+      ? new Date(Math.min(subscriptionExpiry.getTime(), entitlement.expiresAt.getTime()))
+      : subscriptionExpiry,
   };
 }
 

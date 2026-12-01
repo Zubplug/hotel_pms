@@ -255,13 +255,22 @@ public class LocalDbContext : DbContext
             "ALTER TABLE PosTerminals ADD COLUMN EntitlementsJson TEXT NOT NULL DEFAULT '[]'",
             "ALTER TABLE PosTerminals ADD COLUMN EntitlementsCapturedAt TEXT",
             "ALTER TABLE PosTerminals ADD COLUMN OnlineOrdersEnabled INTEGER NOT NULL DEFAULT 0",
-            "ALTER TABLE PosTerminals ADD COLUMN OfflineLicenseGraceUntil TEXT"
+            "ALTER TABLE PosTerminals ADD COLUMN OfflineLicenseGraceUntil TEXT",
+            "ALTER TABLE PosTerminals ADD COLUMN LicenseMigrationGraceUntil TEXT"
         };
         foreach (var sql in columns)
         {
             try { await Database.ExecuteSqlRawAsync(sql); }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
         }
+
+        await Database.ExecuteSqlRawAsync(
+            "UPDATE PosTerminals SET LicenseMigrationGraceUntil = datetime('now', '+72 hours') " +
+            "WHERE LicenseMigrationGraceUntil IS NULL " +
+            "AND RegistrationState = 'REGISTERED' " +
+            "AND RevokedAt IS NULL " +
+            "AND RegisteredAt < '2026-12-01T00:00:00Z'"
+        );
     }
 
     public async Task ApplyFinancialControlSchemaAsync()

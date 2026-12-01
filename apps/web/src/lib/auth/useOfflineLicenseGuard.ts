@@ -9,6 +9,7 @@ type GuardState = {
   isRevoked: boolean;
   restrictedMode: boolean;
   expiresAt: string | null;
+  migrationGraceUntil?: string | null;
 };
 
 function evaluate(snapshot: OfflineLicenseSnapshot | null, terminal: any): GuardState {
@@ -19,11 +20,12 @@ function evaluate(snapshot: OfflineLicenseSnapshot | null, terminal: any): Guard
   const expiresAt = hasLocalTerminal
     ? (terminal?.licenseExpiresAt ?? null)
     : (snapshot?.expiresAt ?? null);
+  const migrationGraceUntil = terminal?.licenseMigrationGraceUntil ?? null;
 
   // An unprovisioned terminal is handled by the desktop setup flow. It must
   // not be mistaken for an expired subscription.
   if (registrationState === 'UNREGISTERED' || registrationState === 'UNKNOWN') {
-    return { isExpired: false, isRevoked: false, restrictedMode: false, expiresAt };
+    return { isExpired: false, isRevoked: false, restrictedMode: false, expiresAt, migrationGraceUntil };
   }
 
   const isRevoked = Boolean(revokedAt)
@@ -31,11 +33,13 @@ function evaluate(snapshot: OfflineLicenseSnapshot | null, terminal: any): Guard
     || registrationState === 'REVOKED'
     || snapshot?.status === 'REVOKED';
   const expiresAtMs = expiresAt ? new Date(expiresAt).getTime() : NaN;
-  const isExpired = licenseState === 'EXPIRED' || snapshot?.status === 'EXPIRED'
-    || (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now());
+  const migrationGraceMs = migrationGraceUntil ? new Date(migrationGraceUntil).getTime() : NaN;
+  const migrationGraceActive = Number.isFinite(migrationGraceMs) && migrationGraceMs > Date.now();
+  const isExpired = !migrationGraceActive && (licenseState === 'EXPIRED' || snapshot?.status === 'EXPIRED'
+    || (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()));
   const restrictedMode = isRevoked || isExpired || licenseState === 'RESTRICTED';
 
-  return { isExpired, isRevoked, restrictedMode, expiresAt };
+  return { isExpired, isRevoked, restrictedMode, expiresAt, migrationGraceUntil };
 }
 
 export function useOfflineLicenseGuard(propertyId?: string | null): GuardState {
@@ -65,6 +69,7 @@ export function useOfflineLicenseGuard(propertyId?: string | null): GuardState {
       isRevoked: false,
       restrictedMode: false,
       expiresAt: null,
+      migrationGraceUntil: null,
     },
     [desktop, snapshot, terminal],
   );

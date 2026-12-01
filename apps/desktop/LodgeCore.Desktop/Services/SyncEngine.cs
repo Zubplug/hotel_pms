@@ -3603,8 +3603,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             && terminal.RegistrationState == "REGISTERED"
             && terminal.LicenseState == "VALID"
             && terminal.RevokedAt == null
-            && terminal.LicenseExpiresAt.HasValue
-            && terminal.LicenseExpiresAt.Value.ToUniversalTime() > DateTime.UtcNow
+            && ((terminal.LicenseExpiresAt.HasValue
+                    && terminal.LicenseExpiresAt.Value.ToUniversalTime() > DateTime.UtcNow)
+                || (terminal.LicenseMigrationGraceUntil.HasValue
+                    && terminal.LicenseMigrationGraceUntil.Value.ToUniversalTime() > DateTime.UtcNow))
             && (!terminal.OfflineLicenseGraceUntil.HasValue || terminal.OfflineLicenseGraceUntil.Value.ToUniversalTime() > DateTime.UtcNow);
     }
 
@@ -3625,14 +3627,24 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             using var response = await _httpClient.SendAsync(request, stoppingToken);
             if (!response.IsSuccessStatusCode)
             {
-                if ((int)response.StatusCode == 402)
+                string? code = null;
+                try
+                {
+                    using var errorDocument = JsonDocument.Parse(await response.Content.ReadAsStringAsync(stoppingToken));
+                    if (errorDocument.RootElement.TryGetProperty("code", out var codeElement))
+                        code = codeElement.GetString();
+                }
+                catch (JsonException) { }
+
+                if (code == "TERMINAL_REVOKED" || code == "SUBSCRIPTION_EXPIRED" || code == "PROPERTY_PMS_ENTITLEMENT_MISSING")
                 {
                     var expiredTerminal = await dbContext.PosTerminals
                         .FirstOrDefaultAsync(value => value.Id == identity.TerminalId, stoppingToken);
                     if (expiredTerminal != null)
                     {
-                        expiredTerminal.LicenseState = "EXPIRED";
-                        expiredTerminal.LicenseExpiresAt = DateTime.UtcNow;
+                        expiredTerminal.LicenseState = code == "TERMINAL_REVOKED" ? "RESTRICTED" : "EXPIRED";
+                        expiredTerminal.LicenseMigrationGraceUntil = null;
+                        if (code != "TERMINAL_REVOKED") expiredTerminal.LicenseExpiresAt = DateTime.UtcNow;
                         await dbContext.SaveChangesAsync(stoppingToken);
                     }
                 }
@@ -3658,6 +3670,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             terminal.OfflineLicenseGraceUntil = terminal.LicenseExpiresAt.HasValue
                 ? new[] { DateTime.UtcNow.AddHours(72), terminal.LicenseExpiresAt.Value.ToUniversalTime() }.Min()
                 : null;
+            terminal.LicenseMigrationGraceUntil = null;
 
             terminal.RevokedAt = terminalJson.TryGetProperty("revokedAt", out var revoked)
                 && revoked.ValueKind != JsonValueKind.Null

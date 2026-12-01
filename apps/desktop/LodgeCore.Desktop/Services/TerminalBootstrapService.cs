@@ -88,6 +88,7 @@ public class TerminalBootstrapService
             propertyId = terminal.PropertyId,
             licenseState = terminal.LicenseState,
             licenseExpiresAt = terminal.LicenseExpiresAt,
+            licenseMigrationGraceUntil = terminal.LicenseMigrationGraceUntil,
             revokedAt = terminal.RevokedAt,
             enabledModules = DeserializeStringArray(terminal.EnabledModulesJson),
             entitlements = DeserializeEntitlements(terminal.EntitlementsJson),
@@ -173,6 +174,7 @@ public class TerminalBootstrapService
                     ? DateTime.UtcNow.AddHours(72)
                     : terminalInfo.LicenseExpiresAt.Value.ToUniversalTime()
                 : null,
+            LicenseMigrationGraceUntil = null,
             EnabledModulesJson = JsonSerializer.Serialize(terminalInfo.EnabledModules ?? Array.Empty<string>()),
             EntitlementsJson = JsonSerializer.Serialize(terminalInfo.Entitlements ?? Array.Empty<EntitlementInfo>()),
             EntitlementsCapturedAt = terminalInfo.EntitlementsCapturedAt,

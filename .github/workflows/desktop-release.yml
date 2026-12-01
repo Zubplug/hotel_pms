@@ -341,6 +341,9 @@ jobs:
           - Added property POS license management with audited key generation, rotation, and revocation.
           - Updated the authorization seed to reconcile system roles across all organizations instead of relying on one hard-coded organization slug.
           - Fixed the property enrollment activation build error so new POS terminals can be activated from the production image.
+          - Repaired existing Stanzel terminal licensing by accepting legacy organization-wide PMS entitlements during refresh while keeping new activation property-scoped.
+          - Added a one-time 72-hour migration grace window for already-registered terminals so they can synchronize without re-provisioning or losing offline POS data.
+          - Preserved cached terminal credentials and local licensing during transient validation failures, while keeping revoked and genuinely expired subscriptions restricted.
 
           ## Installation
 
