@@ -324,6 +324,7 @@ jobs:
 
           - Fixed the LodgeCore App Installer feed so Windows 10 supported clients can open it and receive the desktop update package correctly.
           - Fixed first-time App Installer installation by serving the stable installer feed and MSIX dependencies through the LodgeCore update proxy with correct response headers and range support.
+          - Improved the Windows desktop shortcut so it is created or repaired on first launch and remains valid across future MSIX updates.
           - Fixed offline POS settlement synchronization by supplying the required reconciliation reason and resolving missing cash-account references from the configured outlet banking model.
           - Preserved valid historical POS modifier selections when a menu option is later deactivated in the cloud, preventing legitimate offline orders from becoming dead letters.
           - Improved Breakfast Service room display and printing so staff see the human room number while the encoded room identity remains intact for offline processing.

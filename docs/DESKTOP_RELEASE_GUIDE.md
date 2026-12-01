@@ -109,6 +109,8 @@ git push origin v1.2.62
 
 Pushing the tag starts `.github/workflows/desktop-release.yml`. Do not manually upload an unsigned or locally rebuilt MSIX over the official release assets.
 
+The MSIX cannot declaratively create a desktop shortcut during installation. LodgeCore creates or repairs `LodgeCore Front Desk.lnk` for the current Windows user when the packaged app first launches, using the stable `shell:AppsFolder` identity so future MSIX updates keep the shortcut working.
+
 Verify the tag points to the expected commit:
 
 ```bash

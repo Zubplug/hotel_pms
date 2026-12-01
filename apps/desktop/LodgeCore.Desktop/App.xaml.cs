@@ -55,7 +55,6 @@ public partial class App : Application
         {
             var desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             var shortcutPath = Path.Combine(desktopPath, "LodgeCore Front Desk.lnk");
-            if (File.Exists(shortcutPath)) return;
 
             var executablePath = Process.GetCurrentProcess().MainModule?.FileName;
             if (string.IsNullOrWhiteSpace(executablePath)) return;
@@ -65,8 +64,23 @@ public partial class App : Application
 
             dynamic shell = Activator.CreateInstance(shellType)!;
             dynamic shortcut = shell.CreateShortcut(shortcutPath);
-            shortcut.TargetPath = executablePath;
-            shortcut.WorkingDirectory = Path.GetDirectoryName(executablePath);
+            var packageFamilyName = GetPackageFamilyName();
+            if (!string.IsNullOrWhiteSpace(packageFamilyName))
+            {
+                // Packaged applications should be launched through AppsFolder.
+                // This remains valid when MSIX updates replace the executable.
+                shortcut.TargetPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                    "explorer.exe");
+                shortcut.Arguments = $"shell:AppsFolder\\{packageFamilyName}!App";
+                shortcut.WorkingDirectory = desktopPath;
+            }
+            else
+            {
+                // Keep local/debug unpackaged launches usable as well.
+                shortcut.TargetPath = executablePath;
+                shortcut.WorkingDirectory = Path.GetDirectoryName(executablePath);
+            }
             shortcut.Description = "LodgeCore Front Desk";
             shortcut.IconLocation = $"{executablePath},0";
             shortcut.Save();
@@ -76,6 +90,19 @@ public partial class App : Application
         catch (Exception ex)
         {
             Debug.WriteLine($"Could not create desktop shortcut: {ex.Message}");
+        }
+    }
+
+    private static string? GetPackageFamilyName()
+    {
+        try
+        {
+            return global::Windows.ApplicationModel.Package.Current.Id.FamilyName;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Could not read the packaged application identity: {ex.Message}");
+            return null;
         }
     }
 }
