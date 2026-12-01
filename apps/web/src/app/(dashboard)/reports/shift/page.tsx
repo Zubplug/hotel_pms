@@ -115,6 +115,10 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
   const [approvalState, setApprovalState] = useState('');
   const [reviewDialog, setReviewDialog] = useState<'success' | 'error' | null>(null);
   const [approving, setApproving] = useState(false);
+  const [declaredCash, setDeclaredCash] = useState('');
+  const [closingShift, setClosingShift] = useState(false);
+  const [closeState, setCloseState] = useState('');
+  const [closeDialogOpen, setCloseDialogOpen] = useState(false);
 
   useEffect(() => {
     setShiftId(new URLSearchParams(window.location.search).get('shiftId'));
@@ -215,8 +219,39 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
     if (selectedShift) {
       if (shiftVariance === 0) setDecision('APPROVED');
       else setDecision('APPROVED_WITH_VARIANCE');
+      setDeclaredCash(selectedShift.declaredCash == null ? '' : String(selectedShift.declaredCash));
+      setCloseState('');
     }
   }, [selectedShift, shiftVariance]);
+
+  const closePosShift = async () => {
+    if (!selectedShift || selectedShift.type !== 'POS' || !shiftId) return;
+    if (declaredCash.trim() === '' || !Number.isFinite(Number(declaredCash)) || Number(declaredCash) < 0) {
+      setCloseState('Enter the counted cash amount before closing this shift.');
+      return;
+    }
+    setClosingShift(true);
+    setCloseState('');
+    try {
+      const response = await fetch(`/api/v1/pos/sessions/${encodeURIComponent(shiftId)}/settle`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': `shift-report-close-${shiftId}-${Date.now()}`,
+        },
+        body: JSON.stringify({ actualCash: Number(declaredCash) }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Unable to close shift');
+      setCloseState('Shift closed and submitted for control review.');
+      setCloseDialogOpen(false);
+      await Promise.all([refetch(), refetchOverview()]);
+    } catch (err) {
+      setCloseState(err instanceof Error ? err.message : 'Unable to close shift');
+    } finally {
+      setClosingShift(false);
+    }
+  };
 
   // Build transactions list
   const transactions: any[] = [];
@@ -528,6 +563,61 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                     );
                   })}
                 </div>
+                {selectedShift.type === 'POS' && (['OPEN', 'RETURNED'].includes(selectedShift.status) || ['OPEN', 'RETURNED'].includes(selectedShift.controlStatus)) && !readOnly && (
+                  <div className="border-t border-blue-100 bg-blue-50/60 px-6 py-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-800">Close POS shift</p>
+                        <p className="mt-1 text-xs leading-5 text-blue-700/80">Count the physical cash and submit this shift for control review.</p>
+                      </div>
+                      <Button onClick={() => setCloseDialogOpen(true)} className="h-10 rounded-xl bg-blue-600 px-5 text-white shadow-sm hover:bg-blue-700">
+                        <CheckCircle2 className="mr-2 h-4 w-4" />
+                        Close shift
+                      </Button>
+                    </div>
+                    {closeState && <p className={`mt-3 text-xs font-medium ${closeState.startsWith('Shift closed') ? 'text-emerald-700' : 'text-rose-700'}`}>{closeState}</p>}
+                  </div>
+                )}
+                <Dialog open={closeDialogOpen} onOpenChange={(open) => !closingShift && setCloseDialogOpen(open)}>
+                  <DialogContent className="max-w-md overflow-hidden rounded-2xl border-0 p-0 shadow-2xl">
+                    <div className="bg-gradient-to-br from-blue-700 to-indigo-700 px-6 py-6 text-white">
+                      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
+                        <Banknote className="h-5 w-5" />
+                      </div>
+                      <DialogHeader>
+                        <DialogTitle className="text-xl font-bold text-white">Close this POS shift?</DialogTitle>
+                        <DialogDescription className="mt-1 text-sm leading-5 text-blue-100">
+                          Confirm the physical cash counted in the till. The shift will be submitted for control review.
+                        </DialogDescription>
+                      </DialogHeader>
+                    </div>
+                    <div className="space-y-5 bg-white px-6 py-6">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <div className="flex items-center justify-between gap-4">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Expected cash</span>
+                          <span className="text-sm font-bold text-slate-800">{fmt(Number(selectedShift.expectedCash ?? 0))}</span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-4 border-t border-slate-200 pt-2">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Shift reference</span>
+                          <span className="max-w-[12rem] truncate font-mono text-xs font-semibold text-slate-700">{selectedShift.shiftReference || selectedShift.id?.slice(0, 12).toUpperCase()}</span>
+                        </div>
+                      </div>
+                      <label className="block">
+                        <span className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-700">Actual cash counted (NGN)</span>
+                        <Input autoFocus type="number" min="0" step="0.01" value={declaredCash} onChange={(event) => setDeclaredCash(event.target.value)} disabled={closingShift} className="h-12 rounded-xl border-slate-300 text-lg font-semibold shadow-sm" placeholder="0.00" />
+                        <span className="mt-2 block text-xs leading-5 text-slate-500">Enter the amount physically counted. If there is no cash in the till, enter 0.</span>
+                      </label>
+                      {closeState && !closeState.startsWith('Shift closed') && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{closeState}</p>}
+                    </div>
+                    <DialogFooter className="border-t border-slate-100 bg-slate-50 px-6 py-4 sm:justify-end">
+                      <Button type="button" variant="outline" onClick={() => setCloseDialogOpen(false)} disabled={closingShift} className="rounded-xl">Cancel</Button>
+                      <Button type="button" onClick={() => void closePosShift()} disabled={closingShift || declaredCash.trim() === ''} className="rounded-xl bg-blue-600 px-5 text-white hover:bg-blue-700">
+                        {closingShift ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+                        {closingShift ? 'Submitting…' : 'Confirm close shift'}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
                 <div className="border-t border-slate-100 px-6 py-5">
                   <div className="flex items-center justify-between gap-3 mb-3">
                     <div>
