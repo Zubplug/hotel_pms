@@ -35,6 +35,14 @@ jobs:
     - name: Install Web Dependencies
       run: pnpm install --frozen-lockfile
 
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~\.nuget\packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/packages.lock.json', 'global.json', 'NuGet.config') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
     - name: Generate Prisma Types
       run: pnpm --filter @hotel-pms/db run db:generate
 
@@ -123,9 +131,31 @@ jobs:
       env:
         LODGECORE_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
       run: |
+        # NuGet occasionally resets long package downloads on hosted Windows
+        # runners. Restore separately with bounded retries, then publish with
+        # --no-restore so a transient disconnect cannot restart the restore.
+        $restoreSucceeded = $false
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+          Write-Host "Restoring desktop dependencies (attempt $attempt of 3)..."
+          dotnet restore apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj --disable-parallel
+          if ($LASTEXITCODE -eq 0) {
+            $restoreSucceeded = $true
+            break
+          }
+          if ($attempt -lt 3) {
+            $delay = 15 * $attempt
+            Write-Warning "NuGet restore failed; retrying in $delay seconds."
+            Start-Sleep -Seconds $delay
+          }
+        }
+        if (-not $restoreSucceeded) {
+          throw "Desktop dependency restore failed after 3 attempts."
+        }
+
         dotnet publish apps/desktop/LodgeCore.Desktop `
           -c Release `
           -f net10.0-windows10.0.19041.0 `
+          --no-restore `
           /p:RuntimeIdentifierOverride=win10-x86 `
           /p:GenerateAppxPackageOnBuild=true `
           /p:AppxPackageSigningEnabled=true `
@@ -326,12 +356,15 @@ jobs:
           - Added offline-authoritative POS pricing using the terminal's synced outlet and product tax policies.
           - Applied the approved room-package breakdown offline, including accommodation VAT, service charge, and taxable breakfast allocation.
           - Complimentary guest amenities now deduct only stock actually issued and record their cost separately from room revenue.
+          - Added clear room-service fee lines to customer receipt previews and physical POS receipts.
 
           ## Fixes
 
           - Cached outlet tax mode, product tax treatment, outlet service charge, and room-service fee policies for offline use.
           - Improved Front Desk navigation, dialogs, forms, reservation actions, and room-service presentation.
           - Recalculated offline order totals from local policy instead of trusting client-supplied tax or service-charge amounts.
+          - Added the approved Stanzel room-service fee accounting mapping and explicit VAT/service-charge liability mappings.
+          - Made Windows dependency restore resilient to transient NuGet network failures with caching and bounded retries.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
           - Preserved approved breakfast redemption and zero-value redemption behaviour without duplicate guest charges.
 

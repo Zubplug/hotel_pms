@@ -7,6 +7,8 @@ export interface ReceiptData {
   subtotal: number;
   taxAmount: number;
   serviceCharge?: number;
+  /** Fixed room-service delivery/convenience fee, separate from F&B service charge. */
+  roomServiceFee?: number;
   tipAmount?: number;
   total: number;
   paymentMethod: string;
@@ -64,6 +66,7 @@ export function toReceiptPrintData(source: any, isReprint = false, isStaffCopy =
     subtotal: Number(receipt.subtotal ?? 0),
     taxAmount: Number(receipt.taxAmount ?? receipt.tax ?? 0),
     serviceCharge: Number(receipt.serviceCharge ?? 0),
+    roomServiceFee: Number(receipt.roomServiceFee ?? 0),
     tipAmount: Number(receipt.tipAmount ?? 0),
     total: Number(receipt.total ?? 0),
     paymentMethod: payment.method ?? payment.Method ?? receipt.paymentMethod ?? 'PAID',

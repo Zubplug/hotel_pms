@@ -33,7 +33,8 @@ public record ReceiptData(
     string? PropertyAddress,
     DateTime PrintedAt,
     bool IsReprint = false,
-    bool IsStaffCopy = false
+    bool IsStaffCopy = false,
+    decimal RoomServiceFee = 0
 );
 
 public record ReceiptItem(

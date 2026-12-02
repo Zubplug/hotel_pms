@@ -7529,6 +7529,7 @@ public class LocalRepository
             taxAmount = order.TaxAmount != 0m ? order.TaxAmount
                 : order.Items.Sum(i => i.TaxAmount),
             serviceCharge = order.ServiceCharge,
+            roomServiceFee = order.RoomServiceFee,
             tipAmount = order.TipAmount,
             discount = order.Discount,
             total = order.Total != 0m ? order.Total

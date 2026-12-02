@@ -493,6 +493,7 @@ public class EscPosService
             builder.AddRow("Subtotal", $"{cur} {receipt.Subtotal:N2}");
             if (receipt.TaxAmount > 0) builder.AddRow("Tax", $"{cur} {receipt.TaxAmount:N2}");
             if (receipt.ServiceCharge > 0) builder.AddRow("Service Charge", $"{cur} {receipt.ServiceCharge:N2}");
+            if (receipt.RoomServiceFee > 0) builder.AddRow("Room Service Fee", $"{cur} {receipt.RoomServiceFee:N2}");
             if (receipt.TipAmount > 0) builder.AddRow("Tip", $"{cur} {receipt.TipAmount:N2}");
 
             builder.AddLineFeed();

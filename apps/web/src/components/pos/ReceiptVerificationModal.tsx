@@ -166,6 +166,12 @@ export function ReceiptVerificationModal({ isOpen, onClose, order }: ReceiptVeri
                   <span>{formatCurrency(order.serviceCharge)}</span>
                 </div>
               )}
+              {Number(order.roomServiceFee ?? 0) > 0 && (
+                <div className="flex justify-between text-slate-500">
+                  <span>Room Service Fee</span>
+                  <span>{formatCurrency(order.roomServiceFee)}</span>
+                </div>
+              )}
               {Number(order.discount ?? 0) > 0 && (
                 <div className="flex justify-between text-slate-500">
                   <span>Discount</span>
