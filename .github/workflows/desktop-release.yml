@@ -354,7 +354,7 @@ jobs:
           ## Highlights
 
           - Refined Front Desk, F&B, laundry, room-service, reservation, folio, and cashier workflows with a more consistent operator experience.
-          - Added offline-authoritative POS pricing using the terminal's synced outlet and product tax policies.
+          - Added offline-authoritative POS pricing using the terminal's synced outlet and product tax policies, with F&B tax and service charge treated as embedded in item prices.
           - Applied the approved room-package breakdown offline, including accommodation VAT, service charge, and taxable breakfast allocation.
           - Complimentary guest amenities now deduct only stock actually issued and record their cost separately from room revenue.
           - Added clear room-service fee lines to customer receipt previews and physical POS receipts.
@@ -364,7 +364,7 @@ jobs:
           - Cached outlet tax mode, product tax treatment, outlet service charge, and room-service fee policies for offline use.
           - Improved Front Desk navigation, dialogs, forms, reservation actions, and room-service presentation.
           - Recalculated offline order totals from local policy instead of trusting client-supplied tax or service-charge amounts.
-          - Fixed offline complimentary POS settlements by keeping cloud and terminal room-service fee calculations aligned and reporting any remaining total mismatch with the received and expected amounts.
+          - Fixed complimentary POS settlements by keeping cloud and offline totals aligned when tax and F&B service charge are already embedded in item prices; room-service delivery fees remain separate and are applied once.
           - Added the approved Stanzel room-service fee accounting mapping and explicit VAT/service-charge liability mappings.
           - Made Windows dependency restore resilient to transient NuGet network failures with caching and bounded retries.
           - Restored the x86 runtime pack explicitly so the signed Windows package can be published reliably.

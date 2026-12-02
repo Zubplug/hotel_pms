@@ -253,6 +253,7 @@ export async function POST(req: NextRequest) {
     let calculatedSubtotal = 0;
     let calculatedTaxAmount = 0;
     let calculatedServiceCharge = 0;
+    let calculatedItemTotal = 0;
     const preparedOrderItems: Array<{
       productId: string | null;
       productName: string;
@@ -311,6 +312,7 @@ export async function POST(req: NextRequest) {
         calculatedSubtotal += lineSubtotal;
         calculatedTaxAmount += lineTax;
         calculatedServiceCharge += totals.serviceCharge;
+        calculatedItemTotal += lineTotal;
 
         preparedOrderItems.push({
           productId: dbProduct.id,
@@ -328,7 +330,7 @@ export async function POST(req: NextRequest) {
     }
 
     calculatedServiceCharge = Math.round(calculatedServiceCharge * 100) / 100;
-    const calculatedTotal = calculatedSubtotal + calculatedTaxAmount + calculatedServiceCharge + roomServiceFee;
+    const calculatedTotal = Math.round((calculatedItemTotal + roomServiceFee) * 100) / 100;
     const effectiveBusinessDate = property.businessDate || getPropertyBusinessDate(property.timezone);
 
     // 7. Atomic Order Creation

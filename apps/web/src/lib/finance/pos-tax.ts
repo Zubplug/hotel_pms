@@ -25,14 +25,20 @@ export type PosTotals = {
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
-/** Shared POS tax calculation. Prices are inclusive for main POS and
- * exclusive for room service/pool until outlet policy is formally configured. */
+/** Shared POS tax calculation.
+ *
+ * POS menu prices are the customer-facing gross item prices: VAT and the
+ * outlet F&B service charge are already embedded in each item amount. The
+ * service charge is extracted for reporting and is not added a second time.
+ * `additionalFee` is intentionally separate for room-service delivery fees.
+ */
 export function calculatePosTotals(
   lines: PosTaxableLine[],
   mode: PosTaxMode,
   serviceChargeRate = 0,
   additionalFee = 0,
 ): PosTotals {
+  const normalizedServiceChargeRate = Math.max(0, Number(serviceChargeRate) || 0);
   const calculated = lines.map((line) => {
     const quantity = Math.max(0, Number(line.quantity) || 0);
     const unitPrice = Math.max(0, Number(line.unitPrice) || 0);
@@ -42,22 +48,32 @@ export function calculatePosTotals(
       : Math.min(100, Math.max(0, Number(line.taxRate) || 0));
     const subtotal = round2(quantity * unitPrice);
     const rate = taxRate / 100;
-    const taxAmount = mode === 'INCLUSIVE'
-      ? round2(rate > 0 ? subtotal - subtotal / (1 + rate) : 0)
-      : round2(subtotal * rate);
+    const serviceRate = normalizedServiceChargeRate / 100;
+    // The inclusive item price contains the pre-tax amount, VAT, and F&B
+    // service charge. Service charge is not part of the VAT base here; this
+    // matches the approved room/package allocation policy.
+    const embeddedBase = mode === 'INCLUSIVE'
+      ? subtotal / (1 + rate + serviceRate)
+      : subtotal / (1 + serviceRate);
+    const taxAmount = round2(embeddedBase * rate);
     const total = round2(mode === 'INCLUSIVE' ? subtotal : subtotal + taxAmount);
     return { quantity, unitPrice, taxRate, subtotal, taxAmount, total };
   });
 
   const subtotal = round2(calculated.reduce((sum, line) => sum + line.subtotal, 0));
   const taxAmount = round2(calculated.reduce((sum, line) => sum + line.taxAmount, 0));
-  const normalizedServiceChargeRate = Math.max(0, Number(serviceChargeRate) || 0);
-  const serviceCharge = round2(subtotal * normalizedServiceChargeRate / 100);
+  const serviceCharge = round2(calculated.reduce((sum, line) => {
+    const rate = line.taxRate / 100;
+    const embeddedBase = mode === 'INCLUSIVE'
+      ? line.subtotal / (1 + rate + normalizedServiceChargeRate / 100)
+      : line.subtotal / (1 + normalizedServiceChargeRate / 100);
+    return sum + embeddedBase * normalizedServiceChargeRate / 100;
+  }, 0));
   const normalizedAdditionalFee = round2(Math.max(0, Number(additionalFee) || 0));
   return {
     subtotal,
     taxAmount,
-    total: round2(calculated.reduce((sum, line) => sum + line.total, 0) + serviceCharge + normalizedAdditionalFee),
+    total: round2(calculated.reduce((sum, line) => sum + line.total, 0) + normalizedAdditionalFee),
     serviceCharge,
     serviceChargeRate: normalizedServiceChargeRate,
     lines: calculated,

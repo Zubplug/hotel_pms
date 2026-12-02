@@ -5766,8 +5766,10 @@ public class LocalRepository
         static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
         var inclusive = !string.Equals(outlet.TaxMode, "EXCLUSIVE", StringComparison.OrdinalIgnoreCase);
+        var serviceChargeRate = Math.Max(0m, outlet.ServiceChargeRate) / 100m;
         decimal subtotal = 0m;
         decimal tax = 0m;
+        decimal serviceCharge = 0m;
         foreach (var item in order.Items)
         {
             products.TryGetValue(item.ProductId ?? string.Empty, out var product);
@@ -5777,20 +5779,23 @@ public class LocalRepository
                 : Math.Clamp(product?.TaxRate ?? item.TaxRate, 0m, 100m);
             var lineSubtotal = Round2(Math.Max(0m, item.Quantity) * Math.Max(0m, item.UnitPrice));
             var rate = taxRate / 100m;
-            var lineTax = inclusive
-                ? Round2(rate > 0m ? lineSubtotal - lineSubtotal / (1m + rate) : 0m)
-                : Round2(lineSubtotal * rate);
+            var embeddedBase = inclusive
+                ? lineSubtotal / (1m + rate + serviceChargeRate)
+                : lineSubtotal / (1m + serviceChargeRate);
+            var lineTax = Round2(embeddedBase * rate);
+            var lineServiceCharge = embeddedBase * serviceChargeRate;
             item.TaxRate = taxRate;
             item.TaxAmount = lineTax;
             item.Subtotal = lineSubtotal;
             item.Total = inclusive ? lineSubtotal : Round2(lineSubtotal + lineTax);
             subtotal += lineSubtotal;
             tax += lineTax;
+            serviceCharge += lineServiceCharge;
         }
 
         order.Subtotal = Round2(subtotal);
         order.TaxAmount = Round2(tax);
-        order.ServiceCharge = Round2(subtotal * Math.Max(0m, outlet.ServiceChargeRate) / 100m);
+        order.ServiceCharge = Round2(serviceCharge);
         order.RoomServiceFee = order.OrderType.Contains("ROOM_SERVICE", StringComparison.OrdinalIgnoreCase)
             ? Math.Max(0m, outlet.RoomServiceFee)
             : 0m;
