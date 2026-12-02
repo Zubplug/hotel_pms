@@ -137,7 +137,7 @@ jobs:
         $restoreSucceeded = $false
         for ($attempt = 1; $attempt -le 3; $attempt++) {
           Write-Host "Restoring desktop dependencies (attempt $attempt of 3)..."
-          dotnet restore apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj --disable-parallel
+          dotnet restore apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj --runtime win-x86 --disable-parallel
           if ($LASTEXITCODE -eq 0) {
             $restoreSucceeded = $true
             break
@@ -365,6 +365,7 @@ jobs:
           - Recalculated offline order totals from local policy instead of trusting client-supplied tax or service-charge amounts.
           - Added the approved Stanzel room-service fee accounting mapping and explicit VAT/service-charge liability mappings.
           - Made Windows dependency restore resilient to transient NuGet network failures with caching and bounded retries.
+          - Restored the x86 runtime pack explicitly so the signed Windows package can be published reliably.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
           - Preserved approved breakfast redemption and zero-value redemption behaviour without duplicate guest charges.
 
