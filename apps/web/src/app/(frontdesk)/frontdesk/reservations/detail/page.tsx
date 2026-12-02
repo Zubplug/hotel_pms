@@ -34,12 +34,12 @@ function ReservationDetailContent() {
 
   if (!id || id === 'undefined') {
     return (
-      <div className="min-h-screen bg-[#060b16] text-slate-100 p-6 sm:p-10">
+      <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] p-6 sm:p-10">
         <div className="max-w-3xl mx-auto mt-8 space-y-5">
           <div className="bg-rose-500/10 text-rose-200 p-6 rounded-2xl border border-rose-400/25 font-medium">
             Reservation could not be loaded. Missing or invalid reservation ID.
           </div>
-          <Button className="rounded-xl h-11 px-5 border border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white" onClick={() => goBack(router, '/frontdesk/reservations')}>
+          <Button className="rounded-xl h-11 px-5 border border-white/[0.1] bg-[#14161D] text-zinc-200 hover:bg-[#191C26] hover:text-[#F8F6F0]" onClick={() => goBack(router, '/frontdesk/reservations')}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Back to Search
           </Button>
         </div>
@@ -49,20 +49,20 @@ function ReservationDetailContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#060b16] flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+      <div className="min-h-screen bg-[#09090B] flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
       </div>
     );
   }
 
   if (error || !reservation || reservation.error) {
     return (
-      <div className="min-h-screen bg-[#060b16] text-slate-100 p-6 sm:p-10">
+      <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] p-6 sm:p-10">
         <div className="max-w-3xl mx-auto mt-8 space-y-5">
           <div className="bg-rose-500/10 text-rose-200 p-6 rounded-2xl border border-rose-400/25 font-medium">
             Reservation not found or an error occurred.
           </div>
-          <Button className="rounded-xl h-11 px-5 border border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white" onClick={() => goBack(router, '/frontdesk/reservations')}>
+          <Button className="rounded-xl h-11 px-5 border border-white/[0.1] bg-[#14161D] text-zinc-200 hover:bg-[#191C26] hover:text-[#F8F6F0]" onClick={() => goBack(router, '/frontdesk/reservations')}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Back to Search
           </Button>
         </div>
@@ -72,12 +72,12 @@ function ReservationDetailContent() {
 
   if (String(reservation.status || '').toUpperCase() === 'EXPIRED') {
     return (
-      <div className="min-h-screen bg-[#060b16] text-slate-100 p-6 sm:p-10">
+      <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] p-6 sm:p-10">
         <div className="max-w-3xl mx-auto mt-8 space-y-5">
-          <div className="bg-[#0b1324] text-slate-300 p-6 rounded-2xl border border-white/[0.08] font-medium">
+          <div className="bg-[#111216] text-zinc-300 p-6 rounded-2xl border border-white/[0.08] font-medium">
             This reservation is no longer available in Front Desk.
           </div>
-          <Button className="rounded-xl h-11 px-5 border border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white" onClick={() => goBack(router, '/frontdesk/reservations')}>
+          <Button className="rounded-xl h-11 px-5 border border-white/[0.1] bg-[#14161D] text-zinc-200 hover:bg-[#191C26] hover:text-[#F8F6F0]" onClick={() => goBack(router, '/frontdesk/reservations')}>
             <ArrowLeft className="h-4 w-4 mr-2" /> Back to Search
           </Button>
         </div>
@@ -87,7 +87,7 @@ function ReservationDetailContent() {
 
   if (propertyId && reservation.propertyId && reservation.propertyId !== propertyId) {
     return (
-      <div className="min-h-screen bg-[#060b16] text-slate-100 p-6 sm:p-10">
+      <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] p-6 sm:p-10">
         <div className="max-w-3xl mx-auto mt-8">
           <div className="bg-amber-500/10 text-amber-200 p-6 rounded-2xl border border-amber-400/25 font-medium">
             This reservation belongs to another property. Please switch your active property.
@@ -100,30 +100,31 @@ function ReservationDetailContent() {
   const guestName = reservation.primaryGuest ? `${reservation.primaryGuest.firstName} ${reservation.primaryGuest.lastName}` : 'Guest profile';
   const room = reservation.reservationRooms?.[0]?.room;
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-24">
-      <div className="relative overflow-hidden bg-[#09152d] border-b border-white/[0.08] px-5 py-7 text-white sm:px-8 lg:px-10">
-        <div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-indigo-500/20 blur-[80px]" />
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-24">
+      <div className="relative overflow-hidden bg-[#09090B] border-b border-white/[0.08] px-5 py-7 text-[#F8F6F0] sm:px-8 lg:px-10">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#E5C17B]/45 to-transparent" />
+        <div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-[#E5C17B]/[0.1] blur-[90px]" />
         <div className="relative mx-auto max-w-[1440px]">
           <div className="mb-6 flex items-center gap-3">
-            <button type="button" onClick={() => goBack(router, '/frontdesk/reservations')} className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white" aria-label="Back to previous screen">
+            <button type="button" onClick={() => goBack(router, '/frontdesk/reservations')} className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#14161D] text-zinc-300 hover:bg-[#191C26] hover:text-[#F8F6F0]" aria-label="Back to previous screen">
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <span className="text-xs font-semibold text-slate-500">Front Desk</span>
-            <span className="text-slate-700">/</span>
-            <span className="text-xs font-semibold text-indigo-300">Guest profile</span>
-            <span className="ml-auto flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-emerald-300">
+            <span className="text-xs font-semibold text-zinc-500">Front Desk</span>
+            <span className="text-zinc-700">/</span>
+            <span className="text-xs font-semibold text-[#E5C17B]">Guest profile</span>
+            <span className="ml-auto flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.2em] text-emerald-300">
               <ShieldCheck className="h-3.5 w-3.5" /> Secure folio
             </span>
           </div>
           <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-indigo-300/25 bg-indigo-400/15 text-lg font-black text-indigo-100 shrink-0">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 text-lg font-bold text-[#F3DDA8] shrink-0">
                 <UserRound className="h-6 w-6" />
               </div>
               <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-[.22em] text-indigo-300">Reservation cockpit</p>
+                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[.22em] text-[#E5C17B]">Reservation cockpit</p>
                 <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{guestName}</h1>
-                <p className="mt-1 text-sm font-mono text-slate-400">Confirmation {reservation.confirmationNumber || reservation.id.slice(0, 8).toUpperCase()}</p>
+                <p className="mt-1 text-sm font-mono text-zinc-400">Confirmation {reservation.confirmationNumber || reservation.id.slice(0, 8).toUpperCase()}</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -149,8 +150,8 @@ function ReservationDetailContent() {
 export default function FrontDeskReservationPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-[#060b16] flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+      <div className="min-h-screen bg-[#09090B] flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
       </div>
     }>
       <ReservationDetailContent />

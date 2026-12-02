@@ -80,7 +80,7 @@ export function FrontDeskCancelReservationDialog({ reservation, open, onOpenChan
         />
 
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
-          <div className="bg-[#060b16] rounded-xl p-4 border border-white/[0.08] space-y-1.5">
+          <div className="bg-[#14161D] rounded-xl p-4 border border-white/[0.08] space-y-1.5">
             <p className="font-bold text-white">{guest?.firstName} {guest?.lastName}</p>
             <p className="text-xs font-mono text-slate-400">Confirmation #{reservation.confirmationNumber}</p>
             <p className="text-xs text-slate-300">Room {formatRoomNumber(room?.number) || 'Unassigned'} · {room?.roomType?.name || 'Standard'}</p>

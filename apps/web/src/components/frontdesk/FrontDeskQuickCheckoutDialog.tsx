@@ -221,7 +221,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
 
           {/* Ambient */}
           <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl">
-            <div className="absolute -top-20 -right-20 w-60 h-60 bg-indigo-600/8 rounded-full blur-3xl" />
+            <div className="absolute -top-20 -right-20 w-60 h-60 bg-[#E5C17B]/10 rounded-full blur-3xl" />
             <div className="absolute -bottom-20 -left-20 w-60 h-60 bg-emerald-600/6 rounded-full blur-3xl" />
             <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
           </div>
@@ -229,7 +229,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
           {/* Header */}
           <div className="relative z-10 flex items-center justify-between px-7 pt-7 pb-5 border-b border-white/8 shrink-0">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#E5C17B]/12 border border-[#E5C17B]/30 flex items-center justify-center">
                 <Key className="w-5 h-5 text-indigo-400" />
               </div>
               <div>
@@ -251,8 +251,8 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
             {step === 'IDLE' && (
               <div className="flex flex-col items-center text-center gap-6 animate-in zoom-in-95 duration-300">
                 <div className="relative">
-                  <div className="absolute -inset-4 bg-indigo-500/10 rounded-full animate-ping opacity-50" />
-                  <div className="relative w-24 h-24 bg-indigo-500/10 border border-indigo-500/20 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(99,102,241,0.4)]">
+                  <div className="absolute -inset-4 bg-[#E5C17B]/10 rounded-full animate-ping opacity-50" />
+                  <div className="relative w-24 h-24 bg-[#E5C17B]/10 border border-[#E5C17B]/30 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(229,193,123,0.35)]">
                     <CreditCard className="h-10 w-10 text-indigo-400" />
                   </div>
                 </div>
@@ -260,7 +260,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                   <h3 className="text-lg font-bold text-white mb-2">Place Card on Encoder</h3>
                   <p className="text-sm text-slate-400 leading-relaxed">Place the physical room key on the hardware encoder, then click below to read it.</p>
                 </div>
-                <button onClick={handleReadCard} className="h-12 px-8 rounded-2xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] hover:shadow-[0_0_28px_-5px_rgba(99,102,241,0.7)] transition-all hover:-translate-y-0.5 flex items-center gap-2">
+                <button onClick={handleReadCard} className="h-12 px-8 rounded-2xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] hover:shadow-[0_16px_34px_-6px_rgba(229,193,123,0.6)] transition-all hover:-translate-y-0.5 flex items-center gap-2">
                   Read Keycard <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -287,7 +287,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 <button onClick={() => setEmergencyReasonOpen(true)} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
                   Continue Emergency Checkout
                 </button>
-                <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all">
+                <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] transition-all">
                   Close
                 </button>
               </div>
@@ -300,7 +300,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                   <h3 className="text-xl font-bold text-white mb-2">Emergency checkout recorded</h3>
                   <p className="text-sm text-slate-400 leading-relaxed">Checkout is complete for cloud operations. The physical card action is held for Night Audit review.</p>
                 </div>
-                <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 transition-all">Close</button>
+                <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] transition-all">Close</button>
               </div>
             )}
 
@@ -319,8 +319,8 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
             {(step === 'READING' || step === 'CHECKING_OUT' || step === 'ERASING') && (
               <div className="flex flex-col items-center text-center gap-6 animate-in fade-in duration-300">
                 <div className="relative w-24 h-24">
-                  <div className="absolute inset-0 bg-indigo-500/15 rounded-full animate-ping" />
-                  <div className="relative w-full h-full bg-indigo-500/10 border border-indigo-500/20 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(99,102,241,0.4)]">
+                  <div className="absolute inset-0 bg-[#E5C17B]/15 rounded-full animate-ping" />
+                  <div className="relative w-full h-full bg-[#E5C17B]/10 border border-[#E5C17B]/30 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(229,193,123,0.35)]">
                     <Loader2 className="h-10 w-10 text-indigo-400 animate-spin" />
                   </div>
                 </div>
@@ -340,7 +340,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
               <div className="animate-in slide-in-from-bottom-4 duration-300 space-y-4">
                 {/* Guest card */}
                 <div className="flex items-center gap-4 p-4 rounded-2xl bg-white/[0.04] border border-white/8">
-                  <div className="w-12 h-12 rounded-full bg-indigo-500/20 flex items-center justify-center font-bold text-indigo-300 text-sm shrink-0">{initials}</div>
+                  <div className="w-12 h-12 rounded-full bg-[#E5C17B]/18 flex items-center justify-center font-bold text-[#F3DDA8] text-sm shrink-0">{initials}</div>
                   <div className="min-w-0">
                     <h3 className="font-bold text-white text-base truncate">{guestName}</h3>
                     {roomNum && <p className="text-slate-400 text-sm font-medium">Room {roomNum}</p>}
@@ -355,7 +355,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                       <div className="flex-1">
                         <p className="font-bold text-red-300 text-sm">Outstanding Balance — Manager Required</p>
                         <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has an outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. Submit a City Ledger request to release the room now and obtain financial approval separately.</p>
-                        <button onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-9 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all mb-2 flex items-center justify-center gap-2">
+                        <button onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-9 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2">
                           Request City Ledger Approval
                         </button>
                         <button onClick={() => onOpenChange(false)} className="w-full h-9 rounded-xl text-xs font-bold text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/20 transition-all">
@@ -373,7 +373,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                     </div>
                   </div>
                 ) : hasGuestCredit ? (
-                  <div className="rounded-2xl bg-indigo-500/8 border border-indigo-500/20 p-4 flex items-start gap-3">
+                  <div className="rounded-2xl bg-[#E5C17B]/8 border border-[#E5C17B]/25 p-4 flex items-start gap-3">
                     <CheckCircle2 className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
                     <div>
                       <p className="font-bold text-indigo-300 text-sm">Guest Credit: {formatCurrency(Math.abs(balance))}</p>
@@ -410,7 +410,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
               <div className="flex flex-col items-center text-center gap-6 animate-in zoom-in-95 duration-300">
                 <CheckCircle2 className="h-16 w-16 text-indigo-300" />
                 <div className="max-w-[320px]"><h3 className="text-xl font-bold text-white mb-2">Guest Checked Out</h3><p className="text-sm text-slate-400 leading-relaxed">The room has been released and sent to housekeeping. The unpaid folio remains open until Management, Accounting, or General Cashier approves the City Ledger transfer.</p></div>
-                <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 transition-all">Done</button>
+                <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] transition-all">Done</button>
               </div>
             )}
 
@@ -461,7 +461,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 </div>
                 <div className="flex gap-3 w-full">
                   <button onClick={() => onOpenChange(false)} className="flex-1 h-12 rounded-xl font-bold text-sm text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all">Cancel</button>
-                  <button onClick={() => setStep('IDLE')} className="flex-1 h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 transition-all">Try Again</button>
+                  <button onClick={() => setStep('IDLE')} className="flex-1 h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] transition-all">Try Again</button>
                 </div>
               </div>
             )}

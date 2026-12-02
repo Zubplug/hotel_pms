@@ -365,9 +365,9 @@ export default function FrontdeskCashierPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[75vh] items-center justify-center bg-[#060b16]">
-        <div className="flex flex-col items-center gap-3 text-slate-400">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-400/25 bg-indigo-500/12 text-indigo-300">
+      <div className="flex min-h-[75vh] items-center justify-center bg-[#09090B]">
+        <div className="flex flex-col items-center gap-3 text-zinc-400">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]">
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
           <span className="text-xs font-semibold uppercase tracking-[0.14em]">
@@ -379,7 +379,7 @@ export default function FrontdeskCashierPage() {
   }
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
       {/* Hidden A4 printable sheet */}
       {dailyReport && (
         <div
@@ -630,7 +630,7 @@ export default function FrontdeskCashierPage() {
                 type="button"
                 onClick={() => printA4Report('shift')}
                 disabled={!summary}
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] hover:bg-indigo-500 disabled:opacity-50"
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_20px_rgba(229,193,123,0.28)] hover:bg-[#F3DDA8] disabled:opacity-50"
               >
                 <Printer className="h-4 w-4" />
                 Print A4
@@ -871,7 +871,7 @@ export default function FrontdeskCashierPage() {
                 </div>
               </div>
               {summary && (
-                <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] p-4">
+                <div className="rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] p-4">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-white">Cashier Control Summary</span>
                     <span className="font-mono text-xs text-indigo-200">
@@ -911,7 +911,7 @@ export default function FrontdeskCashierPage() {
               type="button"
               onClick={() => printA4Report('shift')}
               disabled={!summary}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] hover:bg-[#F3DDA8] disabled:opacity-50"
             >
               <Printer className="h-4 w-4" />
               Print A4 Control Sheet
@@ -976,7 +976,7 @@ export default function FrontdeskCashierPage() {
               type="button"
               onClick={closeSession}
               disabled={busy}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] hover:bg-[#F3DDA8] disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Confirm & Submit
@@ -1124,7 +1124,7 @@ export default function FrontdeskCashierPage() {
             <button
               type="button"
               onClick={() => logout()}
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white hover:bg-indigo-500"
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-[#E5C17B] px-5 text-xs font-bold text-[#09090B] hover:bg-[#F3DDA8]"
             >
               Sign Out & Hand Over
             </button>
@@ -1165,7 +1165,7 @@ export default function FrontdeskCashierPage() {
               type="button"
               onClick={() => setShowShiftReport(true)}
               disabled={busy || !summary}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-4 text-xs font-semibold text-indigo-100 transition hover:bg-indigo-500/25 disabled:opacity-45"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-4 text-xs font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 disabled:opacity-45"
             >
               <Printer className="h-4 w-4" />
               Print A4 Control Sheet
@@ -1175,22 +1175,22 @@ export default function FrontdeskCashierPage() {
 
         <div className="mx-auto max-w-[1520px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
           {message && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-4 py-3 text-xs font-medium text-indigo-200">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-indigo-300" />
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/10 px-4 py-3 text-xs font-medium text-[#F6DFB0]">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#E5C17B]" />
               <span>{message}</span>
             </div>
           )}
 
           {!current ? (
-            <div className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0b1324] shadow-[0_24px_70px_rgba(2,6,23,0.55)]">
+            <div className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[#111216] shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_24px_70px_rgba(0,0,0,0.65)]">
               <div className="grid lg:grid-cols-[0.85fr_1.15fr]">
-                <div className="relative overflow-hidden border-b border-white/[0.08] bg-gradient-to-br from-indigo-500/[0.15] via-[#0e172d] to-[#080e1c] px-6 py-8 lg:border-b-0 lg:border-r sm:px-8 sm:py-10">
-                  <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-500/20 blur-3xl" />
+                <div className="relative overflow-hidden border-b border-white/[0.08] bg-gradient-to-br from-[#E5C17B]/[0.1] via-[#13141B] to-[#0D0E12] px-6 py-8 lg:border-b-0 lg:border-r sm:px-8 sm:py-10">
+                  <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#E5C17B]/15 blur-3xl" />
                   <div className="relative">
-                    <span className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-indigo-400/25 bg-indigo-500/15 text-indigo-200">
+                    <span className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E5C17B]/35 bg-[#E5C17B]/14 text-[#F3DDA8]">
                       <PlayCircle className="h-6 w-6" />
                     </span>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-300">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
                       New Shift Setup
                     </p>
                     <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
@@ -1218,7 +1218,7 @@ export default function FrontdeskCashierPage() {
 
                 <div className="flex flex-col justify-center px-6 py-8 sm:px-10 sm:py-10">
                   <div className="mb-6">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-300">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
                       Till Assignment
                     </p>
                     <h3 className="mt-1.5 text-xl font-bold tracking-tight text-white">
@@ -1237,15 +1237,15 @@ export default function FrontdeskCashierPage() {
                   </div>
 
                   {accountId && (
-                    <div className="mt-3 flex items-center gap-3 rounded-2xl border border-indigo-400/20 bg-indigo-500/[0.08] px-4 py-3">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
+                    <div className="mt-3 flex items-center gap-3 rounded-2xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] px-4 py-3">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E5C17B] text-[#09090B]">
                         <Banknote className="h-4 w-4" />
                       </span>
                       <div>
-                        <p className="text-xs font-bold text-white">
+                        <p className="text-xs font-bold text-[#F8F6F0]">
                           {accounts.find((account) => account.id === accountId)?.name || 'Selected till'}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-indigo-200/80">
+                        <p className="mt-0.5 text-[11px] text-[#F3DDA8]/80">
                           Opening float: ₦0.00 · Ready to open
                         </p>
                       </div>
@@ -1254,7 +1254,7 @@ export default function FrontdeskCashierPage() {
 
                   <button
                     type="button"
-                    className="mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 text-sm font-bold text-white shadow-[0_12px_28px_rgba(79,70,229,0.35)] transition hover:bg-indigo-500 disabled:opacity-45"
+                    className="mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#E5C17B] text-sm font-bold text-[#09090B] shadow-[0_12px_28px_rgba(229,193,123,0.3)] transition hover:bg-[#F3DDA8] disabled:opacity-45"
                     disabled={busy || !accountId}
                     onClick={openSession}
                   >
@@ -1268,7 +1268,7 @@ export default function FrontdeskCashierPage() {
             <>
               {/* Active Shift Session Strip */}
               <FrontDeskPanel
-                className="border-indigo-400/20 bg-gradient-to-br from-indigo-500/[0.12] via-[#0c1426] to-[#090f1d]"
+                className="border-[#E5C17B]/25 bg-gradient-to-br from-[#E5C17B]/[0.1] via-[#111216] to-[#0D0E12]"
                 bodyClassName="p-5 sm:p-7"
               >
                 <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
@@ -1400,7 +1400,7 @@ export default function FrontdeskCashierPage() {
                       ].map(([label, value]) => (
                         <SummaryRow key={String(label)} label={String(label)} value={money(value)} />
                       ))}
-                      <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] px-4 py-3">
+                      <div className="rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] px-4 py-3">
                         <SummaryRow
                           label="Total Charges"
                           value={money(summary.charges.total)}
@@ -1496,7 +1496,7 @@ export default function FrontdeskCashierPage() {
                           busy || !declaredCash || !canSubmitShift || summary.exceptions.failedSync > 0
                         }
                         onClick={() => setShowCloseConfirm(true)}
-                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 text-xs font-bold text-white shadow-[0_8px_24px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-45"
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-6 text-xs font-bold text-[#09090B] shadow-[0_8px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-45"
                       >
                         <LockKeyhole className="h-4 w-4" />
                         {effectiveControlStatus === 'RETURNED'
@@ -1587,7 +1587,7 @@ export default function FrontdeskCashierPage() {
                   type="button"
                   disabled={busy}
                   onClick={initiateHandover}
-                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-5 text-xs font-bold text-[#09090B] hover:bg-[#F3DDA8] disabled:opacity-50"
                 >
                   <ArrowRightLeft className="h-4 w-4" />
                   Initiate Handover
@@ -1639,13 +1639,13 @@ function TillDropdown({
         className={cn(
           'flex h-14 w-full items-center justify-between gap-3 rounded-2xl border px-4 text-left text-sm font-semibold transition-all duration-200',
           open
-            ? 'border-indigo-400/60 bg-[#0d1628] ring-2 ring-indigo-500/20'
+            ? 'border-[#E5C17B]/60 bg-[#14161D] ring-2 ring-[#E5C17B]/20'
             : 'border-white/[0.1] bg-[#0a1120] hover:border-white/[0.2]'
         )}
       >
         {selected ? (
           <span className="flex min-w-0 items-center gap-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E5C17B] text-[#09090B]">
               <Banknote className="h-4 w-4" />
             </span>
             <span className="min-w-0">
@@ -1667,7 +1667,7 @@ function TillDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0b1324] shadow-2xl">
+        <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#111216] shadow-2xl">
           <div className="max-h-72 overflow-y-auto p-2">
             {accounts.length === 0 && (
               <p className="px-4 py-8 text-center text-xs text-slate-400">No tills available.</p>
@@ -1685,7 +1685,7 @@ function TillDropdown({
                   className={cn(
                     'group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-all',
                     isSelected
-                      ? 'bg-indigo-500/15 text-white'
+                      ? 'bg-[#E5C17B]/12 text-[#F8F6F0]'
                       : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
                   )}
                 >
@@ -1693,8 +1693,8 @@ function TillDropdown({
                     className={cn(
                       'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors',
                       isSelected
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-white/[0.06] text-slate-400 group-hover:bg-indigo-500/20 group-hover:text-indigo-200'
+                        ? 'bg-[#E5C17B] text-[#09090B]'
+                        : 'bg-white/[0.06] text-zinc-400 group-hover:bg-[#E5C17B]/20 group-hover:text-[#F3DDA8]'
                     )}
                   >
                     <Banknote className="h-4 w-4" />
@@ -1705,7 +1705,7 @@ function TillDropdown({
                       {typeLabel(account.type)}
                     </span>
                   </span>
-                  {isSelected && <Check className="h-4 w-4 shrink-0 text-indigo-300" />}
+                  {isSelected && <Check className="h-4 w-4 shrink-0 text-[#E5C17B]" />}
                 </button>
               );
             })}

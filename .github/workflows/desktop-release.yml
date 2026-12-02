@@ -322,6 +322,7 @@ jobs:
         body: |
           ## Highlights
 
+          - Refined Front Desk, F&B, laundry, room-service, reservation, folio, and cashier workflows with a more consistent operator experience.
           - Added offline-authoritative POS pricing using the terminal's synced outlet and product tax policies.
           - Applied the approved room-package breakdown offline, including accommodation VAT, service charge, and taxable breakfast allocation.
           - Complimentary guest amenities now deduct only stock actually issued and record their cost separately from room revenue.
@@ -329,6 +330,7 @@ jobs:
           ## Fixes
 
           - Cached outlet tax mode, product tax treatment, outlet service charge, and room-service fee policies for offline use.
+          - Improved Front Desk navigation, dialogs, forms, reservation actions, and room-service presentation.
           - Recalculated offline order totals from local policy instead of trusting client-supplied tax or service-charge amounts.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
           - Preserved approved breakfast redemption and zero-value redemption behaviour without duplicate guest charges.

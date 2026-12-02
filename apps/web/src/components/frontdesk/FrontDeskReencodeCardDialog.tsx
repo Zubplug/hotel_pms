@@ -105,7 +105,7 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
 
         {/* Ambient glows */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl">
-          <div className="absolute -top-20 -right-20 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl" />
+          <div className="absolute -top-20 -right-20 w-64 h-64 bg-[#E5C17B]/10 rounded-full blur-3xl" />
           <div className="absolute -bottom-20 -left-20 w-64 h-64 bg-violet-600/8 rounded-full blur-3xl" />
           <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
         </div>
@@ -118,8 +118,8 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
                 <ChevronLeft className="w-4 h-4 text-slate-400" />
               </button>
             )}
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center">
-              <KeySquare className="w-5 h-5 text-indigo-400" />
+            <div className="w-10 h-10 rounded-xl bg-[#E5C17B]/12 border border-[#E5C17B]/30 flex items-center justify-center">
+              <KeySquare className="w-5 h-5 text-[#E5C17B]" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-white leading-tight">Re-Encode Key Card</h2>
@@ -152,7 +152,7 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
               <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed mb-7">
                 Open LodgeCore Desktop on the encoder computer to search for the guest and create the new key card.
               </div>
-              <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all">
+              <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] transition-all">
                 Close
               </button>
             </div>
@@ -167,13 +167,13 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
                   placeholder="Search checked-in guests by name or room…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-200 placeholder:text-slate-600 outline-none focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/10 transition-all"
+                  className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#14161D] border border-white/10 text-sm text-[#F8F6F0] placeholder:text-zinc-500 outline-none focus:border-[#E5C17B]/55 focus:ring-2 focus:ring-[#E5C17B]/15 transition-all"
                 />
               </div>
               <div className="flex-1 overflow-y-auto space-y-2 pb-2 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
                 {isSearching ? (
                   <div className="flex flex-col items-center justify-center py-16 gap-3">
-                    <Loader2 className="h-8 w-8 text-indigo-400 animate-spin" />
+                    <Loader2 className="h-8 w-8 text-[#E5C17B] animate-spin" />
                     <p className="text-sm text-slate-500 font-medium">Searching guests…</p>
                   </div>
                 ) : !searchResults?.length ? (
@@ -186,12 +186,12 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
                     const name = `${res.primaryGuest?.firstName || ''} ${res.primaryGuest?.lastName || ''}`.trim() || 'Guest';
                     const inits = name.split(' ').map((n: string) => n[0] ?? '').join('').substring(0, 2).toUpperCase();
                     const hue = (res.primaryGuest?.firstName?.charCodeAt(0) ?? 0) % 4;
-                    const avatarCls = ['bg-indigo-500/20 text-indigo-300', 'bg-emerald-500/20 text-emerald-300', 'bg-violet-500/20 text-violet-300', 'bg-amber-500/20 text-amber-300'][hue];
+                    const avatarCls = ['bg-[#E5C17B]/18 text-[#F3DDA8]', 'bg-emerald-500/20 text-emerald-300', 'bg-sky-500/20 text-sky-300', 'bg-amber-500/20 text-amber-300'][hue];
                     return (
                       <button
                         key={res.id}
                         onClick={() => handleSelectReservation(res)}
-                        className="group w-full flex items-center gap-4 px-4 py-3.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 hover:border-indigo-500/30 transition-all text-left"
+                        className="group w-full flex items-center gap-4 px-4 py-3.5 rounded-xl bg-[#14161D] hover:bg-[#191C26] border border-white/[0.07] hover:border-[#E5C17B]/35 transition-all text-left"
                       >
                         <div className={cn('w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-bold text-sm', avatarCls)}>{inits}</div>
                         <div className="flex-1 min-w-0">
@@ -200,7 +200,7 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
                             Room {formatRoomNumber(res.reservationRooms?.[0]?.room?.number)} · Out: {res.checkOut ? new Date(res.checkOut).toLocaleDateString('en-GB') : 'N/A'}
                           </p>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-slate-600 group-hover:text-indigo-400 transition-colors shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-[#E5C17B] transition-colors shrink-0" />
                       </button>
                     );
                   })
@@ -212,20 +212,20 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
           {/* PROMPT_ENCODE PHASE */}
           {isDesktopMode && phase === 'PROMPT_ENCODE' && (
             <div className="flex flex-col items-center justify-center h-full px-8 py-10 text-center animate-in zoom-in-95 duration-300">
-              <div className="w-20 h-20 rounded-2xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center text-2xl font-black text-indigo-300 mb-6 shadow-[0_0_30px_-8px_rgba(99,102,241,0.4)]">
+              <div className="w-20 h-20 rounded-2xl bg-[#E5C17B]/12 border border-[#E5C17B]/30 flex items-center justify-center text-2xl font-bold text-[#F3DDA8] mb-6 shadow-[0_0_30px_-8px_rgba(229,193,123,0.35)]">
                 {initials}
               </div>
               <h3 className="text-2xl font-black text-white mb-1">{guestName}</h3>
               <p className="text-slate-400 font-semibold text-lg mb-8">Room {roomName}</p>
 
               <div className="w-full p-5 rounded-2xl bg-white/[0.04] border border-white/8 mb-8 text-left">
-                <p className="text-xs font-bold uppercase tracking-widest text-indigo-400 mb-2">Instructions</p>
+                <p className="text-xs font-semibold uppercase tracking-widest text-[#E5C17B] mb-2">Instructions</p>
                 <p className="text-sm text-slate-400 leading-relaxed">Place a new or blank card flat on the USB hardware encoder before pressing <strong className="text-white">Encode Key</strong>.</p>
               </div>
 
               <div className="flex gap-3 w-full">
                 <button onClick={() => onOpenChange(false)} className="flex-1 h-12 rounded-xl font-bold text-sm text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all">Cancel</button>
-                <button onClick={handleStartEncode} className="flex-[2] h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] hover:shadow-[0_0_28px_-5px_rgba(99,102,241,0.7)] transition-all flex items-center justify-center gap-2">
+                <button onClick={handleStartEncode} className="flex-[2] h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] hover:shadow-[0_16px_34px_-6px_rgba(229,193,123,0.6)] transition-all flex items-center justify-center gap-2">
                   Encode Key <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -236,9 +236,9 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
           {isDesktopMode && phase === 'ENCODING' && (
             <div className="flex flex-col items-center justify-center h-full px-8 py-10 text-center animate-in fade-in duration-300">
               <div className="relative w-24 h-24 mb-8">
-                <div className="absolute inset-0 bg-indigo-500/20 rounded-full animate-ping" />
-                <div className="relative w-full h-full bg-indigo-500/10 border-2 border-indigo-500/30 rounded-full flex items-center justify-center shadow-[0_0_30px_-5px_rgba(99,102,241,0.4)]">
-                  <Loader2 className="h-10 w-10 text-indigo-400 animate-spin" />
+                <div className="absolute inset-0 bg-[#E5C17B]/20 rounded-full animate-ping" />
+                <div className="relative w-full h-full bg-[#E5C17B]/10 border-2 border-[#E5C17B]/35 rounded-full flex items-center justify-center shadow-[0_0_30px_-5px_rgba(229,193,123,0.35)]">
+                  <Loader2 className="h-10 w-10 text-[#E5C17B] animate-spin" />
                 </div>
               </div>
               <h3 className="text-2xl font-black text-white mb-3">Encoding Card…</h3>
@@ -280,7 +280,7 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
               </div>
               <div className="flex gap-3 w-full">
                 <button onClick={() => onOpenChange(false)} className="flex-1 h-12 rounded-xl font-bold text-sm text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all">Close</button>
-                <button onClick={handleStartEncode} className="flex-1 h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 transition-all">Try Again</button>
+                <button onClick={handleStartEncode} className="flex-1 h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] transition-all">Try Again</button>
               </div>
             </div>
           )}

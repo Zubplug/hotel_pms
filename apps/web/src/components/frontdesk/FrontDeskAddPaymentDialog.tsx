@@ -208,7 +208,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
               'rounded-xl border px-3 py-1.5 text-xs font-bold tabular-nums',
               hasCreditBalance
                 ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
-                : 'border-white/[0.1] bg-[#060b16] text-white',
+                : 'border-white/[0.1] bg-[#14161D] text-[#F8F6F0]',
             )}>
               {hasCreditBalance ? 'Credit ' : 'Due '}
               {folio?.currency} {(hasCreditBalance ? creditBalance : outstandingBalance).toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -249,7 +249,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                   variant="outline"
                   size="sm"
                   disabled={isSubmitting}
-                  className="rounded-xl border-white/[0.12] bg-[#060b16] text-slate-200 hover:bg-white/[0.08] hover:text-white shrink-0"
+                  className="rounded-xl border-white/[0.12] bg-[#14161D] text-zinc-200 hover:bg-white/[0.08] hover:text-[#F8F6F0] shrink-0"
                   onClick={() => {
                     if (isSplit) {
                       setIsSplit(false);
@@ -282,7 +282,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                           'cursor-pointer rounded-xl border p-4 flex flex-col items-start gap-2.5 text-left transition-all',
                           isSelected
                             ? m.active
-                            : 'border-white/[0.08] bg-[#060b16] hover:border-white/[0.2] hover:bg-white/[0.03]',
+                            : 'border-white/[0.08] bg-[#14161D] hover:border-[#E5C17B]/35 hover:bg-white/[0.03]',
                           isSubmitting && 'opacity-50 pointer-events-none'
                         )}
                       >
@@ -299,7 +299,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
               </div>
 
               {/* Amount Input */}
-              <div className="space-y-2.5 bg-[#060b16] p-5 rounded-2xl border border-white/[0.08]">
+              <div className="space-y-2.5 bg-[#14161D] p-5 rounded-2xl border border-white/[0.08]">
                 <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">
                   Amount Received ({folio?.currency}){requireActualAmount ? ' — enter actual amount' : ''}
                 </Label>
@@ -334,7 +334,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
               </> : (
                 <div className="space-y-4">
                   {paymentLines.map((line, index) => (
-                    <div key={line.id} className="space-y-3.5 rounded-2xl border border-white/[0.08] bg-[#060b16] p-4">
+                    <div key={line.id} className="space-y-3.5 rounded-2xl border border-white/[0.08] bg-[#14161D] p-4">
                       <div className="flex items-center justify-between">
                         <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Payment {index + 1}</Label>
                         {paymentLines.length > 1 && (
@@ -353,7 +353,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                               disabled={isSubmitting}
                               onClick={() => setPaymentLines((current) => current.map((entry) => entry.id === line.id ? { ...entry, method: item.id } : entry))}
                               className={cn(
-                                'justify-start gap-2 rounded-xl border-white/[0.1] bg-[#0b1324] text-slate-300 hover:bg-white/[0.06] hover:text-white',
+                                'justify-start gap-2 rounded-xl border-white/[0.1] bg-[#111216] text-zinc-300 hover:bg-white/[0.06] hover:text-[#F8F6F0]',
                                 selected && 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
                               )}
                             >
@@ -367,7 +367,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                     </div>
                   ))}
                   <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => setPaymentLines((current) => [...current, { id: generateUUID(), method: 'CASH', amount: '', notes: '' }])} className="w-full h-10 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]">Add another payment method</Button>
-                  <div className="flex justify-between rounded-xl border border-white/[0.08] bg-[#060b16] px-4 py-3 text-sm font-bold text-white tabular-nums">
+                  <div className="flex justify-between rounded-xl border border-white/[0.08] bg-[#14161D] px-4 py-3 text-sm font-bold text-[#F8F6F0] tabular-nums">
                     <span className="text-slate-400">Total received</span>
                     <span className="text-emerald-300">{folio?.currency} {paymentLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                   </div>
@@ -409,7 +409,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                 </p>
               </div>
 
-              <div className="w-full max-w-sm p-3.5 bg-[#060b16] border border-white/[0.08] rounded-xl flex flex-col items-center gap-2">
+              <div className="w-full max-w-sm p-3.5 bg-[#14161D] border border-white/[0.08] rounded-xl flex flex-col items-center gap-2">
                 <p className="text-xs font-medium text-slate-300">
                   {pendingApprovalId && 'Awaiting approval-center review'}
                   {!pendingApprovalId && printStatus === 'PRINTING' && 'Printing Payment Receipt...'}
@@ -428,7 +428,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
                 {!HardwareBridge.isAvailable() && (
                   <Button
                     onClick={() => window.open(`/frontdesk/payments/${successPaymentId}/receipt`, '_blank')}
-                    className="w-full h-12 rounded-xl font-bold bg-indigo-600 hover:bg-indigo-500 text-white text-sm flex items-center justify-between px-5"
+                    className="w-full h-12 rounded-xl font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] text-sm flex items-center justify-between px-5"
                   >
                     <span className="flex items-center"><Receipt className="w-4 h-4 mr-2.5 text-indigo-200" /> Print A4 Receipt</span>
                     <ChevronRight className="w-4 h-4 text-indigo-200" />

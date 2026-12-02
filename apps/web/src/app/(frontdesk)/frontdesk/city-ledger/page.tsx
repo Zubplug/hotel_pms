@@ -28,7 +28,7 @@ export default function FrontDeskCityLedgerPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-24">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-24">
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Accounts Receivable"
@@ -114,7 +114,7 @@ export default function FrontDeskCityLedgerPage() {
             >
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="border-b border-white/[0.08] bg-[#060b16] text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <thead className="border-b border-white/[0.08] bg-[#09090B] text-left text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                     <tr>
                       <th className="px-5 py-3.5">Ledger</th>
                       <th className="px-5 py-3.5">Guest / organisation</th>

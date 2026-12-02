@@ -192,11 +192,11 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
               </FrontDeskModalCallout>
             )}
 
-            <div className="flex bg-[#060b16] border border-white/[0.08] p-1 rounded-xl">
+            <div className="flex bg-[#14161D] border border-white/[0.08] p-1 rounded-xl">
               <button
                 type="button"
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-                  type === 'percent' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  type === 'percent' ? 'bg-[#E5C17B] text-[#09090B] shadow-sm' : 'text-zinc-400 hover:text-[#F8F6F0]'
                 }`}
                 onClick={() => { setType('percent'); setConfirmedHighValue(false); }}
               >
@@ -205,7 +205,7 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
               <button
                 type="button"
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-                  type === 'amount' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  type === 'amount' ? 'bg-[#E5C17B] text-[#09090B] shadow-sm' : 'text-zinc-400 hover:text-[#F8F6F0]'
                 }`}
                 onClick={() => { setType('amount'); setConfirmedHighValue(false); }}
               >
@@ -244,13 +244,13 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
             )}
 
             <FrontDeskModalField label="Benefit recipient">
-              <div className="flex bg-[#060b16] border border-white/[0.08] p-1 rounded-xl mb-3">
+              <div className="flex bg-[#14161D] border border-white/[0.08] p-1 rounded-xl mb-3">
                 {(['GUEST', 'STAFF'] as const).map((kind) => (
                   <button
                     key={kind}
                     type="button"
                     onClick={() => { setBeneficiaryType(kind); if (kind === 'GUEST') setBeneficiaryStaffId(''); }}
-                    className={`flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${beneficiaryType === kind ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'}`}
+                    className={`flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${beneficiaryType === kind ? 'bg-[#E5C17B] text-[#09090B] shadow-sm' : 'text-zinc-400 hover:text-[#F8F6F0]'}`}
                   >
                     {kind === 'GUEST' ? 'Guest / customer' : 'Staff member'}
                   </button>
@@ -283,7 +283,7 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
               type="button"
               onClick={() => handleSubmit()}
               disabled={isLoading || !value || !reason.trim() || !acknowledgedByStaffId}
-              className="flex-1 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+              className="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] disabled:opacity-50 transition-colors"
             >
               {isLoading ? 'Submitting...' : 'Submit for Night Audit'}
             </button>

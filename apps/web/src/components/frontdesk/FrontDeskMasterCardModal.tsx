@@ -183,7 +183,7 @@ export function FrontDeskMasterCardModal({ isOpen, onClose }: FrontDeskMasterCar
                       onClick={() => setReason(qr)}
                       className={`px-2.5 py-1 text-[11px] font-semibold rounded-full border transition-colors ${
                         reason === qr
-                          ? 'bg-indigo-500/20 border-indigo-400/40 text-indigo-200'
+                          ? 'bg-[#E5C17B]/15 border-[#E5C17B]/45 text-[#F6DFB0]'
                           : 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08] text-slate-300'
                       }`}
                     >
@@ -219,7 +219,7 @@ export function FrontDeskMasterCardModal({ isOpen, onClose }: FrontDeskMasterCar
                 type="button"
                 onClick={handleCreateClick}
                 disabled={isLoading || !startDate || !endDate || !acknowledgedByStaffId || !reason.trim()}
-                className="h-10 flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl flex items-center justify-center disabled:opacity-50"
+                className="h-10 flex-1 bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] font-bold rounded-xl flex items-center justify-center disabled:opacity-50"
               >
                 {isLoading ? (
                   <div className="w-4 h-4 border-2 border-white/25 border-t-white rounded-full animate-spin" />

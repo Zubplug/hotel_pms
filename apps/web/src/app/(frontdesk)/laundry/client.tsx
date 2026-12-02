@@ -43,7 +43,7 @@ export function LaundryDashboardClient({ managementMode = false }: { managementM
 
   if (!propertyId) {
     return (
-      <div className="min-h-screen bg-[#060b16] p-8 text-center text-slate-400">
+      <div className="min-h-screen bg-[#09090B] p-8 text-center text-zinc-400">
         Please select a property to view Laundry.
       </div>
     );
@@ -78,7 +78,7 @@ export function LaundryDashboardClient({ managementMode = false }: { managementM
   };
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-20">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-20">
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Guest Services · Textile Operations"
@@ -154,7 +154,7 @@ export function LaundryDashboardClient({ managementMode = false }: { managementM
                 const initials = guestName.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase();
 
                 return (
-                  <div key={order.id} className="group bg-[#060b16] border border-white/[0.08] hover:border-cyan-400/35 transition-all rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                  <div key={order.id} className="group bg-[#09090B] border border-white/[0.08] hover:border-sky-400/35 transition-all rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4">
                     <div className="flex items-center gap-3.5 flex-1 min-w-0">
                       <div className="w-11 h-11 shrink-0 rounded-xl bg-cyan-500/15 border border-cyan-400/25 text-cyan-200 flex items-center justify-center font-bold text-sm">
                         {initials}

@@ -385,7 +385,7 @@ export default function QrRoomServicePage() {
 
       {/* ── Toolbar */}
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-4 shadow-[0_16px_40px_rgba(2,6,23,0.45)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#111216] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_16px_40px_rgba(0,0,0,0.45)] sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-sm">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -403,7 +403,7 @@ export default function QrRoomServicePage() {
                 onClick={() => setViewMode('grid')}
                 className={`px-3 py-2 transition ${
                   viewMode === 'grid'
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-[#E5C17B] text-[#09090B]'
                     : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
                 }`}
               >
@@ -414,7 +414,7 @@ export default function QrRoomServicePage() {
                 onClick={() => setViewMode('list')}
                 className={`px-3 py-2 transition ${
                   viewMode === 'list'
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-[#E5C17B] text-[#09090B]'
                     : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
                 }`}
               >
@@ -471,12 +471,12 @@ export default function QrRoomServicePage() {
 
       {/* ── Info Banner */}
       <div className="mx-auto max-w-[1440px] px-4 pt-4 sm:px-6 lg:px-8">
-        <div className="flex items-start gap-3 rounded-2xl border border-indigo-400/20 bg-indigo-500/[0.08] p-4">
-          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15">
-            <Star className="h-4 w-4 text-indigo-300" />
+        <div className="flex items-start gap-3 rounded-2xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] p-4">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E5C17B]/30 bg-[#E5C17B]/12">
+            <Star className="h-4 w-4 text-[#E5C17B]" />
           </div>
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-200">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#E5C17B]">
               How It Works
             </p>
             <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
@@ -490,7 +490,7 @@ export default function QrRoomServicePage() {
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center gap-3 py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+            <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Loading rooms…
             </p>
@@ -505,13 +505,13 @@ export default function QrRoomServicePage() {
             <button
               type="button"
               onClick={() => refetch()}
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+              className="rounded-xl bg-[#E5C17B] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#F3DDA8]"
             >
               Retry
             </button>
           </div>
         ) : filteredRooms.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#0b1324] py-20">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] py-20">
             <QrCode className="h-10 w-10 text-slate-500" />
             <h3 className="text-sm font-bold text-white">No matching rooms</h3>
             <p className="text-xs text-slate-400">Adjust your search query.</p>
@@ -526,7 +526,7 @@ export default function QrRoomServicePage() {
               return (
                 <div
                   key={room.id}
-                  className={`group relative flex flex-col rounded-2xl border bg-[#0b1324]/92 transition-all hover:-translate-y-0.5 ${
+                  className={`group relative flex flex-col rounded-2xl border bg-[#111216] transition-all hover:-translate-y-0.5 ${
                     isSelected
                       ? 'border-amber-400/60 shadow-[0_12px_30px_rgba(245,158,11,0.16)]'
                       : 'border-white/[0.08] hover:border-indigo-400/40'
@@ -599,7 +599,7 @@ export default function QrRoomServicePage() {
               return (
                 <div
                   key={room.id}
-                  className={`flex items-center gap-4 rounded-2xl border bg-[#0b1324]/92 p-4 transition-all ${
+                  className={`flex items-center gap-4 rounded-2xl border bg-[#111216] p-4 transition-all ${
                     isSelected
                       ? 'border-amber-400/60'
                       : 'border-white/[0.08] hover:border-indigo-400/35'
@@ -661,7 +661,7 @@ export default function QrRoomServicePage() {
           onClick={() => setPreviewRoom(null)}
         >
           <div
-            className="w-full max-w-sm overflow-hidden rounded-2xl border border-white/[0.12] bg-[#070b14] shadow-2xl"
+            className="w-full max-w-sm overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0D0E12] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#0b1120] px-5 py-4">

@@ -52,7 +52,7 @@ export function FrontDeskRoomStatusDialog({
       case 'AVAILABLE':
         return <Key className="h-4 w-4 text-emerald-300" />;
       case 'OCCUPIED':
-        return <Key className="h-4 w-4 text-indigo-300" />;
+        return <Key className="h-4 w-4 text-[#E5C17B]" />;
       case 'OUT_OF_ORDER':
         return <AlertTriangle className="h-4 w-4 text-rose-300" />;
       case 'MAINTENANCE':
@@ -133,9 +133,9 @@ export function FrontDeskRoomStatusDialog({
             </div>
             {selectedStatus && (
               <>
-                <ArrowRight className="h-4 w-4 animate-pulse text-indigo-400" />
+                <ArrowRight className="h-4 w-4 animate-pulse text-[#E5C17B]" />
                 <div className="text-right">
-                  <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-indigo-300">
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]">
                     Target Status
                   </span>
                   <span className="mt-1 flex items-center justify-end gap-2 text-sm font-bold text-white">
@@ -171,7 +171,7 @@ export function FrontDeskRoomStatusDialog({
                       className={cn(
                         'flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all',
                         isSelected
-                          ? 'border-indigo-400/60 bg-indigo-500/15 text-white ring-2 ring-indigo-500/20'
+                          ? 'border-[#E5C17B]/60 bg-[#E5C17B]/12 text-[#F8F6F0] ring-2 ring-[#E5C17B]/20'
                           : 'border-white/[0.08] bg-white/[0.025] text-slate-300 hover:border-white/[0.2] hover:bg-white/[0.05]'
                       )}
                     >
@@ -205,7 +205,7 @@ export function FrontDeskRoomStatusDialog({
             type="button"
             onClick={handleConfirm}
             disabled={!selectedStatus || isSubmitting}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-45"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-5 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-45"
           >
             {isSubmitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />

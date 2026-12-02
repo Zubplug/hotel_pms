@@ -108,24 +108,42 @@ export default function FrontDeskRoomsPage() {
   const getCardRing = (status: string) => {
     switch (status) {
       case 'AVAILABLE':
-        return 'hover:border-emerald-400/40 hover:shadow-[0_14px_32px_rgba(16,185,129,0.12)]';
+        return 'hover:border-emerald-400/40 hover:shadow-[0_16px_34px_rgba(16,185,129,0.12)]';
       case 'OCCUPIED':
-        return 'hover:border-indigo-400/45 hover:shadow-[0_14px_32px_rgba(99,102,241,0.16)]';
+        return 'hover:border-[#E5C17B]/45 hover:shadow-[0_16px_34px_rgba(229,193,123,0.14)]';
       case 'OUT_OF_ORDER':
       case 'MAINTENANCE':
         return 'border-rose-400/20 hover:border-rose-400/45';
       default:
-        return 'hover:border-white/25';
+        return 'hover:border-[#E5C17B]/30';
+    }
+  };
+
+  const getKeycardStripe = (status: string) => {
+    switch (status) {
+      case 'AVAILABLE':
+      case 'CLEAN':
+        return 'from-emerald-400/80 via-emerald-400/20 to-transparent';
+      case 'OCCUPIED':
+        return 'from-[#E5C17B]/85 via-[#E5C17B]/25 to-transparent';
+      case 'DIRTY':
+      case 'CLEANING':
+        return 'from-amber-400/80 via-amber-400/20 to-transparent';
+      case 'OUT_OF_ORDER':
+      case 'MAINTENANCE':
+        return 'from-rose-400/80 via-rose-400/20 to-transparent';
+      default:
+        return 'from-white/25 via-white/5 to-transparent';
     }
   };
 
   return (
-    <div className="min-h-full bg-[#060b16] pb-24 text-slate-100">
+    <div className="min-h-full bg-[#09090B] pb-24 text-[#F8F6F0]">
       <FrontDeskHeroHeader
         eyebrow="Rooms & Live Inventory"
         title="Property Room Board"
         description="Inspect sellable inventory, occupied rooms, and housekeeping readiness across every building floor."
-        pulseTone="cyan"
+        pulseTone="gold"
         statusBadge={
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
@@ -136,7 +154,7 @@ export default function FrontDeskRoomsPage() {
           <button
             type="button"
             onClick={() => goBack(router, '/frontdesk')}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.1] hover:text-white"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#14161D] px-4 text-xs font-semibold text-zinc-200 transition hover:border-[#E5C17B]/35 hover:bg-[#191C26] hover:text-[#F8F6F0]"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Desk
@@ -165,7 +183,7 @@ export default function FrontDeskRoomsPage() {
             value={roomMetrics.occupied}
             helper="Active checked-in stays"
             icon={<DoorOpen className="h-5 w-5" />}
-            tone="indigo"
+            tone="gold"
           />
           <FrontDeskMetricTile
             label="Service Queue"
@@ -177,7 +195,7 @@ export default function FrontDeskRoomsPage() {
         </div>
 
         {/* Search & Status Filters */}
-        <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-4 shadow-[0_16px_40px_rgba(2,6,23,0.45)] sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#111216]/95 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_16px_40px_rgba(0,0,0,0.45)] sm:p-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1 lg:max-w-md">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -185,11 +203,11 @@ export default function FrontDeskRoomsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by room number or room type…"
-              className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#070d1b] pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#09090B] pl-10 pr-4 text-sm text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/50 focus:outline-none focus:ring-2 focus:ring-[#E5C17B]/20"
             />
           </div>
 
-          <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-white/[0.08] bg-[#070d1b] p-1">
+          <div className="inline-flex flex-wrap gap-1.5 rounded-full border border-white/[0.08] bg-[#09090B] p-1">
             {[
               { id: 'ALL', label: 'All Rooms' },
               { id: 'AVAILABLE', label: 'Available' },
@@ -205,7 +223,7 @@ export default function FrontDeskRoomsPage() {
                 className={cn(
                   'rounded-lg px-3 py-1.5 text-xs font-semibold transition',
                   activeFilter === filter.id
-                    ? 'bg-indigo-600 text-white shadow-sm'
+                    ? 'bg-[#E5C17B] text-[#09090B] shadow-sm'
                     : 'text-slate-400 hover:text-white'
                 )}
               >
@@ -218,13 +236,13 @@ export default function FrontDeskRoomsPage() {
         {/* Room Grid */}
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 text-slate-400">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+            <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
             <span className="mt-3 text-xs font-semibold uppercase tracking-[0.14em]">
               Loading Room Inventory…
             </span>
           </div>
         ) : filteredRooms.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.08] bg-[#0b1324]">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#111216]">
             <FrontDeskEmptyState
               icon={<Key className="h-6 w-6" />}
               title="No matching rooms"
@@ -247,12 +265,12 @@ export default function FrontDeskRoomsPage() {
               .map(([groupName, group]) => (
                 <section key={groupName} className="space-y-4">
                   <div className="flex items-center gap-4">
-                    <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-[#0b1324] px-4 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-indigo-200">
-                      <BedDouble className="h-3.5 w-3.5 text-indigo-400" />
+                    <span className="inline-flex items-center gap-2 rounded-full border border-[#E5C17B]/25 bg-[#111216] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#F3DDA8] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+                      <BedDouble className="h-3.5 w-3.5 text-[#E5C17B]" />
                       {groupName}
                     </span>
                     <div className="h-px flex-1 bg-white/[0.07]" />
-                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                    <span className="text-[11px] font-semibold text-zinc-500 tabular-nums">
                       {group.rooms.length} room{group.rooms.length === 1 ? '' : 's'}
                     </span>
                   </div>
@@ -268,25 +286,31 @@ export default function FrontDeskRoomsPage() {
                           type="button"
                           onClick={() => setSelectedRoom(room)}
                           className={cn(
-                            'group flex flex-col rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#101a32]',
+                            'group relative flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_14px_30px_rgba(0,0,0,0.4)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#15171E]',
                             getCardRing(room.status)
                           )}
                         >
+                          <div
+                            className={cn(
+                              'pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r',
+                              getKeycardStripe(room.status)
+                            )}
+                          />
                           <div className="mb-4 flex w-full items-start justify-between gap-2">
                             <FrontDeskStatusBadge status={room.status} />
                             <span
                               title={`Housekeeping: ${room.housekeepingStatus}`}
-                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04]"
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#171922]"
                             >
                               {getHousekeepingIcon(room.housekeepingStatus)}
                             </span>
                           </div>
 
                           <div className="mt-auto">
-                            <h3 className="text-2xl font-black tracking-tight text-white transition-colors group-hover:text-indigo-200 tabular-nums">
+                            <h3 className="font-mono text-2xl font-bold tracking-tight text-[#F8F6F0] transition-colors group-hover:text-[#F6DFB0] tabular-nums">
                               {formatRoomNumber(room.number)}
                             </h3>
-                            <p className="mt-1 truncate text-xs font-medium text-slate-400">
+                            <p className="mt-1 truncate text-xs font-medium text-zinc-400">
                               {room.roomType?.name ?? 'Standard Room'}
                             </p>
                           </div>

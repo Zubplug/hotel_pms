@@ -201,7 +201,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
       <div className="mx-auto max-w-[1100px] space-y-5 px-4 py-5 sm:px-6" style={{ background: '#060b18' }}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">Read-only reservation record</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]/85">Read-only reservation record</p>
             <h2 className="mt-1 text-2xl font-black tracking-tight text-white">{guestName}</h2>
             <p className="mt-1 text-sm text-slate-500">Confirmation #{reservation.confirmationNumber || reservation.id?.slice(0, 8).toUpperCase() || 'N/A'}</p>
           </div>
@@ -291,7 +291,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
      DARK MODE — Night Audit
   ══════════════════════════════════════════════════════════════════ */
   if (darkMode) {
-    const GLASS = { background: '#0b1324' };
+    const GLASS = { background: '#111216' };
     const GLASS_BORDER = 'border border-white/[0.08] shadow-lg shadow-black/20';
     const statusCls = STATUS_DARK[reservation.status] ?? 'border-white/[0.12] bg-white/[0.05] text-slate-300';
     return (
@@ -299,7 +299,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-300">Reservation Detail</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Reservation Detail</p>
             <h2 className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-white tabular-nums">#{reservation.id.slice(0, 8).toUpperCase()}</h2>
             <p className="mt-1 text-xs sm:text-sm text-slate-400">Created on {format(new Date(reservation.createdAt), 'PPP')}</p>
           </div>
@@ -336,18 +336,18 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
             </div>
             {/* Corporate */}
             {corporateAccount ? (
-              <div className={`rounded-[20px] p-5 ${GLASS_BORDER} border-indigo-400/20`} style={{ background: 'rgba(99,102,241,0.07)' }}>
+              <div className={`rounded-[20px] p-5 ${GLASS_BORDER} border-[#E5C17B]/25`} style={{ background: 'rgba(229,193,123,0.06)' }}>
                 <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-indigo-400/20 bg-indigo-400/10 text-indigo-400"><Building2 className="h-4 w-4" /></span>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]"><Building2 className="h-4 w-4" /></span>
                   <div>
-                    <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-indigo-400/70">Corporate Reservation</p>
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.2em] text-[#E5C17B]/85">Corporate Reservation</p>
                     <p className="font-bold text-white">{corporateAccount.name}</p>
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   {[['Account Code', corporateAccount.code || 'N/A'], ['Deposit Policy', corporateAccount.depositPolicy === 'WAIVED' ? 'Waived' : 'Required']].map(([lbl, val]) => (
                     <div key={String(lbl)}>
-                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-indigo-400/60">{String(lbl)}</p>
+                      <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]/70">{String(lbl)}</p>
                       <p className="mt-0.5 text-sm font-semibold text-slate-300">{String(val)}</p>
                     </div>
                   ))}
@@ -426,8 +426,8 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
                 {latestPayment && <button onClick={handlePrintReceipt} disabled={isPrinting} className={`${canAddPayment || canExtendStay ? 'col-span-2' : ''} flex h-12 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] text-sm font-semibold text-slate-300 disabled:opacity-50`}>{isPrinting ? <><Loader2 className="h-4 w-4 animate-spin" /> Printing…</> : <><Receipt className="h-4 w-4" /> Print Receipt</>}</button>}
                 {canManageReservation && (
                   <DropdownMenu>
-                    <DropdownMenuTrigger className="col-span-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-[#0b1324] text-sm font-semibold text-slate-200 transition-all hover:bg-white/[0.07] hover:text-white">Manage Reservation <ChevronDown className="h-4 w-4" /></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56 rounded-xl border border-white/[0.12] bg-[#0b1324] text-slate-100 p-2 shadow-2xl shadow-black/75">
+                    <DropdownMenuTrigger className="col-span-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-[#14161D] text-sm font-semibold text-zinc-200 transition-all hover:border-[#E5C17B]/35 hover:bg-[#191C26] hover:text-[#F8F6F0]">Manage Reservation <ChevronDown className="h-4 w-4" /></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56 rounded-xl border border-white/[0.12] bg-[#111216] text-[#F8F6F0] p-2 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
                       {canEditReservation && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsEditDialogOpen(true)}><Edit3 className="mr-2 h-4 w-4 text-slate-400" /> Edit Details</DropdownMenuItem>}
                       {canRequestDiscount && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsDiscountOpen(true)}><Percent className="mr-2 h-4 w-4 text-slate-400" /> {hasRoomAdjustment ? 'Replace Discount' : 'Apply Discount'}</DropdownMenuItem>}
                       {canAddRoomAdjustment && <>
@@ -506,18 +506,18 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
           </Card>
 
           {corporateAccount ? (
-            <Card className="rounded-3xl border-indigo-200 shadow-sm bg-indigo-50/60">
+            <Card className="rounded-3xl border-[#E5C17B]/25 shadow-sm bg-[#E5C17B]/[0.06]">
               <CardContent className="p-6 space-y-3">
                 <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-indigo-100 p-2 text-indigo-700"><Building2 className="h-5 w-5" /></div>
+                  <div className="rounded-xl bg-[#E5C17B]/15 p-2 text-[#E5C17B] border border-[#E5C17B]/25"><Building2 className="h-5 w-5" /></div>
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-indigo-500">Corporate Reservation</p>
-                    <p className="font-bold text-indigo-950">{corporateAccount.name}</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#E5C17B]">Corporate Reservation</p>
+                    <p className="font-bold text-[#F8F6F0]">{corporateAccount.name}</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><p className="text-xs font-bold uppercase tracking-wider text-indigo-400">Account Code</p><p className="font-semibold text-indigo-900">{corporateAccount.code || 'N/A'}</p></div>
-                  <div><p className="text-xs font-bold uppercase tracking-wider text-indigo-400">Deposit Policy</p><p className="font-semibold text-indigo-900">{corporateAccount.depositPolicy === 'WAIVED' ? 'Waived' : 'Required'}</p></div>
+                  <div><p className="text-xs font-bold uppercase tracking-wider text-[#E5C17B]/75">Account Code</p><p className="font-semibold text-[#F8F6F0]">{corporateAccount.code || 'N/A'}</p></div>
+                  <div><p className="text-xs font-bold uppercase tracking-wider text-[#E5C17B]/75">Deposit Policy</p><p className="font-semibold text-[#F8F6F0]">{corporateAccount.depositPolicy === 'WAIVED' ? 'Waived' : 'Required'}</p></div>
                 </div>
               </CardContent>
             </Card>

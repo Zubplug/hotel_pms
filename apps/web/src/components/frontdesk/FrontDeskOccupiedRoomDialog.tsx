@@ -109,7 +109,7 @@ export function FrontDeskOccupiedRoomDialog({
           <div className="flex-1 overflow-y-auto px-6 py-5">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center py-14">
-                <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+                <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
                 <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Loading occupancy record…
                 </p>
@@ -211,7 +211,7 @@ export function FrontDeskOccupiedRoomDialog({
                     <button
                       type="button"
                       onClick={() => setShowFolio(true)}
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-500/15 text-xs font-bold text-indigo-200 transition hover:bg-indigo-500/25 hover:text-white"
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 text-xs font-bold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 hover:text-[#F8F6F0]"
                     >
                       <FileText className="h-4 w-4" />
                       View Folio
@@ -223,7 +223,7 @@ export function FrontDeskOccupiedRoomDialog({
                     <button
                       type="button"
                       onClick={() => setShowExtendStay(true)}
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-bold text-white shadow-[0_8px_20px_rgba(79,70,229,0.28)] transition hover:bg-indigo-500"
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8]"
                     >
                       <CalendarClock className="h-4 w-4" />
                       Extend Stay
@@ -250,7 +250,7 @@ export function FrontDeskOccupiedRoomDialog({
                   onClick={() => setShowFolio(true)}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09] hover:text-white"
                 >
-                  <FileText className="h-3.5 w-3.5 text-indigo-300" />
+                  <FileText className="h-3.5 w-3.5 text-[#E5C17B]" />
                   Inspect Folio
                 </button>
               ) : (
@@ -259,7 +259,7 @@ export function FrontDeskOccupiedRoomDialog({
               <button
                 type="button"
                 onClick={() => handleViewReservation(resData.reservationId)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-4 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/25 hover:text-white"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-4 text-xs font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 hover:text-[#F8F6F0]"
               >
                 Full Reservation
                 <ExternalLink className="h-3.5 w-3.5" />

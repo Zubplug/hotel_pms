@@ -172,13 +172,13 @@ export default function ManageLaundryOrderPage() {
     }
   };
 
-  if (!propertyId) return <div className="min-h-screen bg-[#060b16] p-8 text-center text-slate-400">Select property</div>;
+  if (!propertyId) return <div className="min-h-screen bg-[#09090B] p-8 text-center text-zinc-400">Select property</div>;
 
-  if (loading) return <div className="min-h-screen bg-[#060b16] flex justify-center items-center p-20"><Loader2 className="w-8 h-8 animate-spin text-cyan-400" /></div>;
-  if (!order) return <div className="min-h-screen bg-[#060b16] p-20 text-center text-slate-400">Order not found</div>;
+  if (loading) return <div className="min-h-screen bg-[#09090B] flex justify-center items-center p-20"><Loader2 className="w-8 h-8 animate-spin text-[#E5C17B]" /></div>;
+  if (!order) return <div className="min-h-screen bg-[#09090B] p-20 text-center text-zinc-400">Order not found</div>;
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-20">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-20">
       <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Guest Services · Ticket Control"
@@ -223,7 +223,7 @@ export default function ManageLaundryOrderPage() {
                 </Button>
               )}
               {order.status === 'COLLECTED' && (
-                <Button onClick={() => handleUpdateStatus('WASHING')} disabled={updating} className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl">
+                <Button onClick={() => handleUpdateStatus('WASHING')} disabled={updating} className="bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] font-bold rounded-xl">
                   {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <Shirt className="w-4 h-4 mr-2"/>} Start Washing
                 </Button>
               )}
@@ -244,7 +244,7 @@ export default function ManageLaundryOrderPage() {
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Items</h2>
             <div className="space-y-2.5">
               {displayItems(order.items).map((item: any) => (
-                <div key={item.id} className="flex justify-between items-center p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                <div key={item.id} className="flex justify-between items-center p-4 bg-[#14161D] rounded-xl border border-white/[0.08]">
                   <span className="font-semibold text-white">{item.quantity}x {item.item?.name || item.itemName || 'Unnamed laundry item'}</span>
                   <span className="font-semibold text-cyan-200 tabular-nums">{formatCurrency(itemUnitPrice(item), order.currency)}</span>
                 </div>
@@ -259,22 +259,22 @@ export default function ManageLaundryOrderPage() {
               </h2>
 
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                <div className="p-4 bg-[#14161D] rounded-xl border border-white/[0.08]">
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Charges</p>
                   <p className="text-lg font-extrabold text-white mt-1 tabular-nums">{formatCurrency(amountValue(order.folioItem.folio.totalCharges), order.folioItem.folio.currency)}</p>
                 </div>
-                <div className="p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                <div className="p-4 bg-[#14161D] rounded-xl border border-white/[0.08]">
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Paid</p>
                   <p className="text-lg font-extrabold text-emerald-300 mt-1 tabular-nums">{formatCurrency(amountValue(order.folioItem.folio.totalPayments), order.folioItem.folio.currency)}</p>
                 </div>
-                <div className="p-4 bg-[#060b16] rounded-xl border border-cyan-400/35 col-span-2">
+                <div className="p-4 bg-[#14161D] rounded-xl border border-sky-400/35 col-span-2">
                   <p className="text-[11px] font-bold text-cyan-300 uppercase tracking-wider">Balance Due</p>
                   <p className="text-xl font-black text-cyan-200 mt-1 tabular-nums">{formatCurrency(amountValue(order.folioItem.folio.balance), order.folioItem.folio.currency)}</p>
                 </div>
               </div>
 
               {amountValue(order.folioItem.folio.balance) > 0 ? (
-                <div className="flex flex-col sm:flex-row sm:items-end gap-4 p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                <div className="flex flex-col sm:flex-row sm:items-end gap-4 p-4 bg-[#14161D] rounded-xl border border-white/[0.08]">
                   <div className="flex-1 space-y-1.5">
                     <label className="text-xs font-bold uppercase tracking-wider text-slate-300">Payment Method</label>
                     <Select value={paymentMethod} onValueChange={(val) => setPaymentMethod(val || 'CASH')}>
@@ -319,7 +319,7 @@ export default function ManageLaundryOrderPage() {
             onClose={() => setDeliveryConfirmationOpen(false)}
           />
           <div className="space-y-4 p-6">
-            <div className="rounded-2xl border border-white/[0.08] bg-[#060b16] p-4">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#14161D] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Order summary</span>
                 <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">READY</span>
@@ -361,7 +361,7 @@ export default function ManageLaundryOrderPage() {
             onClose={() => setPaymentConfirmationOpen(false)}
           />
           <div className="p-6">
-            <div className="rounded-xl border border-cyan-400/25 bg-[#060b16] p-4">
+            <div className="rounded-xl border border-sky-400/25 bg-[#14161D] p-4">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-400">Payment method</span>
                 <span className="font-bold text-white">{paymentMethod.replace('_', ' ')}</span>

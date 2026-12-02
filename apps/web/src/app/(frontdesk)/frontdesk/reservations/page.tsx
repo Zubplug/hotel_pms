@@ -133,7 +133,7 @@ export default function FrontDeskReservationsPage() {
   const unpaidCount = visibleReservations.filter(res => Number(res.folio?.balance || 0) > 0).length;
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-24">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-24">
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Guest Relationship Desk"
@@ -164,7 +164,7 @@ export default function FrontDeskReservationsPage() {
                 onClick={() => router.push('/frontdesk/reservations/new')}
                 disabled={!isOnline}
                 title={!isOnline ? 'Internet Required' : ''}
-                className="h-10 rounded-xl border border-indigo-400/30 bg-indigo-600/20 px-5 text-xs sm:text-sm font-bold text-indigo-100 hover:bg-indigo-600/35 disabled:opacity-50"
+                className="h-10 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-5 text-xs sm:text-sm font-bold text-[#F6DFB0] hover:bg-[#E5C17B]/20 disabled:opacity-50"
               >
                 New Reservation
               </Button>
@@ -188,7 +188,7 @@ export default function FrontDeskReservationsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by guest name, phone, or confirmation number..."
-              className="w-full rounded-xl border border-white/[0.1] bg-[#060b16] pl-12 pr-4 py-3.5 text-sm sm:text-base font-medium text-white placeholder:text-slate-500 outline-none transition-all focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-white/[0.1] bg-[#09090B] pl-12 pr-4 py-3.5 text-sm sm:text-base font-medium text-[#F8F6F0] placeholder:text-zinc-500 outline-none transition-all focus:border-[#E5C17B]/55 focus:ring-2 focus:ring-[#E5C17B]/20"
               autoFocus
             />
           </div>
@@ -208,8 +208,8 @@ export default function FrontDeskReservationsPage() {
                 onClick={() => setActiveFilter(filter.id)}
                 className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 border ${
                   activeFilter === filter.id
-                    ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-100 shadow-sm'
-                    : 'border-white/[0.08] bg-[#060b16]/80 text-slate-400 hover:border-white/[0.16] hover:text-slate-200'
+                    ? 'border-[#E5C17B]/45 bg-[#E5C17B]/15 text-[#F6DFB0] shadow-sm'
+                    : 'border-white/[0.08] bg-[#09090B]/85 text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200'
                 }`}
               >
                 {filter.icon && <filter.icon className="w-3.5 h-3.5" />}
@@ -222,7 +222,7 @@ export default function FrontDeskReservationsPage() {
         {/* Results Grid */}
         {isLoading ? (
           <div className="flex justify-center py-16">
-            <div className="w-10 h-10 border-4 border-white/10 border-t-indigo-400 rounded-full animate-spin" />
+            <div className="w-10 h-10 border-4 border-white/10 border-t-[#E5C17B] rounded-full animate-spin" />
           </div>
         ) : filteredReservations.length === 0 ? (
           <FrontDeskEmptyState
@@ -240,7 +240,7 @@ export default function FrontDeskReservationsPage() {
 
               return (
                 <Link href={`/frontdesk/reservations/detail?id=${res.id}`} key={res.id}>
-                  <div className="group bg-[#0b1324] rounded-2xl p-5 border border-white/[0.08] hover:border-indigo-400/40 hover:bg-[#0e172c] transition-all cursor-pointer relative overflow-hidden flex flex-col h-full shadow-lg shadow-black/20">
+                  <div className="group bg-[#111216] rounded-2xl p-5 border border-white/[0.08] hover:border-[#E5C17B]/40 hover:bg-[#15171F] transition-all cursor-pointer relative overflow-hidden flex flex-col h-full shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_18px_40px_rgba(0,0,0,0.45)]">
                     {/* Status Indicator Bar */}
                     <div className={`absolute top-0 left-0 w-full h-1 ${
                       res.status === 'CHECKED_IN' ? 'bg-cyan-400' :
@@ -252,7 +252,7 @@ export default function FrontDeskReservationsPage() {
 
                     <div className="flex justify-between items-start gap-3 mb-4 pt-1">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-400/25 flex items-center justify-center font-bold text-indigo-200 text-sm shrink-0">
+                        <div className="w-11 h-11 rounded-xl bg-[#E5C17B]/12 border border-[#E5C17B]/30 flex items-center justify-center font-bold text-[#F3DDA8] text-sm shrink-0">
                           {res.primaryGuest?.firstName?.[0]}{res.primaryGuest?.lastName?.[0]}
                         </div>
                         <div className="min-w-0">
@@ -260,10 +260,10 @@ export default function FrontDeskReservationsPage() {
                           <p className="text-xs font-mono text-slate-400 truncate">{res.confirmationNumber}</p>
                         </div>
                       </div>
-                      <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-indigo-300 transition-all transform group-hover:translate-x-1 shrink-0 mt-1" />
+                      <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-[#E5C17B] transition-all transform group-hover:translate-x-1 shrink-0 mt-1" />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 mb-4 rounded-xl bg-[#060b16] border border-white/[0.06] p-3">
+                    <div className="grid grid-cols-2 gap-3 mb-4 rounded-xl bg-[#09090B] border border-white/[0.06] p-3">
                       <div>
                         <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Check-In</p>
                         <p className="font-semibold text-slate-200 text-xs sm:text-sm mt-0.5">{format(new Date(res.checkIn), 'MMM d, yyyy')}</p>

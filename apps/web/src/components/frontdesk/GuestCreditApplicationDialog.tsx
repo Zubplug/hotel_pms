@@ -92,7 +92,7 @@ export function GuestCreditApplicationDialog({ open, onOpenChange, entry, isOnli
                 />
               </div>
               {results.length > 0 && (
-                <div className="max-h-48 overflow-y-auto rounded-xl border border-white/[0.12] bg-[#060b16] divide-y divide-white/[0.06]">
+                <div className="max-h-48 overflow-y-auto rounded-xl border border-white/[0.12] bg-[#14161D] divide-y divide-white/[0.06]">
                   {results.map(result => (
                     <button
                       type="button"

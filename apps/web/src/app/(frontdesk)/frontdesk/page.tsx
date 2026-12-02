@@ -65,14 +65,14 @@ import { useNavigationModules } from '@/lib/auth/useNavigationModules';
 
 // ─── Colour palette token helpers ──────────────────────────────────────────
 const STATUS_CLASSES: Record<string, string> = {
-  AVAILABLE:   'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20',
-  CLEAN:       'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20',
-  DIRTY:       'bg-amber-500/15 text-amber-400 border border-amber-500/20',
-  OUT_OF_ORDER:'bg-red-500/15 text-red-400 border border-red-500/20',
-  MAINTENANCE: 'bg-red-500/15 text-red-400 border border-red-500/20',
-  OCCUPIED:    'bg-indigo-500/15 text-indigo-400 border border-indigo-500/20',
-  RESERVED:    'bg-violet-500/15 text-violet-400 border border-violet-500/20',
-  BLOCKED:     'bg-slate-500/15 text-slate-400 border border-slate-500/20',
+  AVAILABLE:   'bg-emerald-500/12 text-emerald-300 border border-emerald-400/25',
+  CLEAN:       'bg-emerald-500/12 text-emerald-300 border border-emerald-400/25',
+  DIRTY:       'bg-amber-500/12 text-amber-300 border border-amber-400/25',
+  OUT_OF_ORDER:'bg-rose-500/12 text-rose-300 border border-rose-400/25',
+  MAINTENANCE: 'bg-rose-500/12 text-rose-300 border border-rose-400/25',
+  OCCUPIED:    'bg-[#E5C17B]/12 text-[#F3DDA8] border border-[#E5C17B]/30',
+  RESERVED:    'bg-sky-500/12 text-sky-300 border border-sky-400/25',
+  BLOCKED:     'bg-zinc-500/12 text-zinc-400 border border-zinc-500/20',
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -110,20 +110,20 @@ function StatCard({ label, value, icon: Icon, accent, glowColor, sub }: {
 }) {
   const displayed = useCountUp(value);
   return (
-    <div className={cn('relative overflow-hidden rounded-2xl p-6 border flex flex-col gap-5 group cursor-default transition-all duration-300 hover:-translate-y-0.5', accent)}>
+    <div className={cn('relative overflow-hidden rounded-2xl p-6 border bg-[#111216] border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_18px_40px_rgba(0,0,0,0.45)] flex flex-col gap-5 group cursor-default transition-all duration-300 hover:-translate-y-0.5 hover:border-[#E5C17B]/30', accent)}>
       {/* Corner glow */}
-      <div className={cn('absolute -top-8 -right-8 w-32 h-32 rounded-full blur-2xl opacity-20 group-hover:opacity-30 transition-opacity pointer-events-none', glowColor)} />
+      <div className={cn('absolute -top-8 -right-8 w-32 h-32 rounded-full blur-2xl opacity-15 group-hover:opacity-25 transition-opacity pointer-events-none', glowColor)} />
       {/* Top row */}
       <div className="flex items-center justify-between relative z-10">
-        <span className="text-[10px] font-black uppercase tracking-[0.22em] opacity-50">{label}</span>
-        <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center border', accent.includes('indigo') ? 'bg-indigo-500/10 border-indigo-500/20' : accent.includes('amber') ? 'bg-amber-500/10 border-amber-500/20' : accent.includes('emerald') ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-slate-500/10 border-slate-500/20')}>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-zinc-400">{label}</span>
+        <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center border', accent.includes('indigo') || accent.includes('#E5C17B') ? 'bg-[#E5C17B]/12 border-[#E5C17B]/25 text-[#F3DDA8]' : accent.includes('amber') ? 'bg-amber-500/10 border-amber-400/25 text-amber-300' : accent.includes('emerald') ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300' : 'bg-sky-500/10 border-sky-400/25 text-sky-300')}>
           <Icon className="w-4.5 h-4.5" />
         </div>
       </div>
       {/* Value */}
       <div className="relative z-10">
-        <span className="text-5xl font-black tracking-tight leading-none">{displayed}</span>
-        {sub && <p className="mt-2 text-[11px] opacity-50 font-semibold">{sub}</p>}
+        <span className="text-5xl font-bold tracking-tight text-[#F8F6F0] leading-none tabular-nums">{displayed}</span>
+        {sub && <p className="mt-2 text-[11px] text-zinc-500 font-semibold">{sub}</p>}
       </div>
     </div>
   );
@@ -178,8 +178,8 @@ function ProgressRing({ value, label }: { value: number; label: string }) {
         />
         <defs>
           <linearGradient id="occupancy-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#818cf8" />
-            <stop offset="100%" stopColor="#c084fc" />
+            <stop offset="0%" stopColor="#E5C17B" />
+            <stop offset="100%" stopColor="#F6DFB0" />
           </linearGradient>
         </defs>
       </svg>
@@ -195,7 +195,7 @@ function PulseItem({ icon: Icon, label, value, tone = 'indigo', onClick }: {
   icon: React.ElementType; label: string; value: string; tone?: 'indigo' | 'amber' | 'emerald' | 'rose'; onClick?: () => void;
 }) {
   const tones = {
-    indigo: 'text-indigo-300 bg-indigo-500/10 border-indigo-500/15',
+    indigo: 'text-[#E5C17B] bg-[#E5C17B]/10 border-[#E5C17B]/20',
     amber: 'text-amber-300 bg-amber-500/10 border-amber-500/15',
     emerald: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/15',
     rose: 'text-rose-300 bg-rose-500/10 border-rose-500/15',
@@ -244,13 +244,13 @@ function GuestRow({ name, room, balance, availableCredit, roomStatus, status, ch
 
   const hue = name.charCodeAt(0) % 6;
   const avatarColors = [
-    'bg-indigo-500/20 text-indigo-300', 'bg-emerald-500/20 text-emerald-300',
+    'bg-[#E5C17B]/18 text-[#F3DDA8]', 'bg-emerald-500/18 text-emerald-300',
     'bg-violet-500/20 text-violet-300', 'bg-amber-500/20 text-amber-300',
     'bg-cyan-500/20 text-cyan-300', 'bg-rose-500/20 text-rose-300',
   ];
 
   return (
-    <div className="group flex items-center gap-4 px-5 py-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 hover:border-white/10 transition-all duration-200">
+    <div className="group flex items-center gap-4 px-5 py-4 rounded-2xl bg-[#111216] hover:bg-[#161820] border border-white/[0.07] hover:border-[#E5C17B]/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-200">
       {/* Avatar */}
       <div className={cn('w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-bold text-sm', avatarColors[hue])}>
         {initials}
@@ -276,7 +276,7 @@ function GuestRow({ name, room, balance, availableCredit, roomStatus, status, ch
           )}
 
           {Number(availableCredit ?? 0) > 0 && creditBalance <= 0.01 && (
-            <span className="text-[11px] text-indigo-400 font-semibold">{formatCurrency(Number(availableCredit))} Credit</span>
+            <span className="text-[11px] text-[#E5C17B] font-semibold">{formatCurrency(Number(availableCredit))} Credit</span>
           )}
 
           {isPaymentRequired && (
@@ -311,9 +311,9 @@ function GuestRow({ name, room, balance, availableCredit, roomStatus, status, ch
               'h-9 px-4 rounded-xl text-xs font-bold transition-all duration-200 border',
               canAct
                 ? isArrival
-                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-500 shadow-[0_0_16px_-4px_rgba(99,102,241,0.6)] hover:shadow-[0_0_20px_-4px_rgba(99,102,241,0.7)]'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-[0_0_16px_-4px_rgba(16,185,129,0.5)]'
-                : 'bg-white/5 text-slate-400 border-white/10 hover:bg-white/10 hover:text-slate-300',
+                  ? 'bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.55)]'
+                  : 'bg-emerald-500 hover:bg-emerald-400 text-[#09090B] border-emerald-400 shadow-[0_8px_20px_-6px_rgba(52,211,153,0.45)]'
+                : 'bg-white/[0.04] text-zinc-400 border-white/10 hover:bg-white/[0.09] hover:text-[#F8F6F0]',
             )}
           >
             {canAct ? (isArrival ? 'Check In' : 'Check Out') : 'View Folio'}
@@ -430,9 +430,9 @@ export default function ReceptionistDashboardPage() {
 
   if (!propertyId) {
     return (
-      <div className="min-h-screen bg-[#080c18] flex flex-col items-center justify-center gap-6">
-        <div className="w-20 h-20 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
-          <Hotel className="w-10 h-10 text-indigo-400" />
+      <div className="min-h-screen bg-[#09090B] flex flex-col items-center justify-center gap-6">
+        <div className="w-20 h-20 rounded-2xl bg-[#E5C17B]/12 border border-[#E5C17B]/30 flex items-center justify-center shadow-[0_0_40px_rgba(229,193,123,0.12)]">
+          <Hotel className="w-10 h-10 text-[#E5C17B]" />
         </div>
         <div className="text-center">
           <h2 className="text-2xl font-bold text-white mb-2">No Property Selected</h2>
@@ -446,9 +446,9 @@ export default function ReceptionistDashboardPage() {
 
   if (isLoading || !dashboardData?.kpis) {
     return (
-      <div className="min-h-screen bg-[#080c18] flex items-center justify-center">
+      <div className="min-h-screen bg-[#09090B] flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+          <div className="w-12 h-12 rounded-full border-2 border-[#E5C17B] border-t-transparent animate-spin" />
           <p className="text-slate-400 text-sm font-medium">Loading operational dashboard…</p>
         </div>
       </div>
@@ -487,10 +487,10 @@ export default function ReceptionistDashboardPage() {
   const roomsNeedingAttention = Math.max(0, Number(kpis.roomsTotal || 0) - Number(kpis.roomsAvailable || 0) - Number(kpis.inHouse || 0));
 
   return (
-    <div className="min-h-screen bg-[#080c18] text-slate-200">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0]">
       {/* ── Background decorative glows ───────────────────────────────── */}
       <div className="fixed pointer-events-none inset-0 overflow-hidden">
-        <div className="absolute -top-1/3 -left-1/4 w-[700px] h-[700px] bg-indigo-600/8 rounded-full blur-[120px]" />
+        <div className="absolute -top-1/3 -left-1/4 w-[700px] h-[700px] bg-[#E5C17B]/[0.045] rounded-full blur-[130px]" />
         <div className="absolute -bottom-1/4 -right-1/4 w-[500px] h-[500px] bg-violet-600/6 rounded-full blur-[100px]" />
       </div>
 
@@ -539,7 +539,7 @@ export default function ReceptionistDashboardPage() {
               />
             </FrontDeskModalField>
           </div>
-          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#111216] px-6 py-4">
             <button
               type="button"
               onClick={() => setShowStartShift(false)}
@@ -552,7 +552,7 @@ export default function ReceptionistDashboardPage() {
               type="button"
               onClick={startShift}
               disabled={startingShift || !cashAccountId}
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-[#E5C17B] px-5 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.3)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
             >
               {startingShift ? 'Starting…' : 'Start Shift'}
             </button>
@@ -582,7 +582,7 @@ export default function ReceptionistDashboardPage() {
               Review the guest folio, post or settle the remaining balance, and retry checkout once verified.
             </p>
           </div>
-          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#111216] px-6 py-4">
             <button
               type="button"
               onClick={() => setRestoredCheckout(null)}
@@ -619,8 +619,9 @@ export default function ReceptionistDashboardPage() {
         )}
 
         {/* ── Command hero ──────────────────────────────────────────────── */}
-        <section className="relative overflow-hidden rounded-[28px] border border-white/10 bg-gradient-to-br from-[#172348] via-[#10182d] to-[#0c1221] p-6 md:p-8 shadow-[0_24px_80px_-36px_rgba(99,102,241,0.55)]">
-          <div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-indigo-500/15 blur-[70px]" />
+        <section className="relative overflow-hidden rounded-[28px] border border-white/[0.09] bg-gradient-to-br from-[#16171F] via-[#111216] to-[#0B0C10] p-6 md:p-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_28px_80px_-32px_rgba(0,0,0,0.85)]">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#E5C17B]/55 to-transparent" />
+          <div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-[#E5C17B]/10 blur-[80px]" />
           <div className="pointer-events-none absolute bottom-[-140px] left-1/3 h-72 w-72 rounded-full bg-violet-500/10 blur-[80px]" />
           <div className="relative flex flex-col gap-8 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex items-center gap-5">
@@ -635,35 +636,35 @@ export default function ReceptionistDashboardPage() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:w-[560px]">
-              <ActionBtn icon={UserPlus} label="Walk-In" sub="Instant stay" onClick={() => router.push('/frontdesk/reservations/walk-in')} color="bg-emerald-500/10 border-emerald-500/20 text-emerald-300 hover:bg-emerald-500/15 hover:border-emerald-500/40" />
-              <ActionBtn icon={CalendarPlus} label="New booking" sub="Reservation" onClick={() => router.push('/frontdesk/reservations/new')} color="bg-indigo-500/10 border-indigo-500/20 text-indigo-300 hover:bg-indigo-500/15 hover:border-indigo-500/40" />
-              <ActionBtn icon={Search} label="Find guest" sub="Search desk" onClick={() => router.push('/frontdesk/reservations')} color="bg-white/5 border-white/10 text-slate-300 hover:bg-white/8 hover:border-white/20" />
-              <ActionBtn icon={CreditCard} label="Read key" sub="Card tools" onClick={() => setReadCardOpen(true)} color="bg-violet-500/10 border-violet-500/20 text-violet-300 hover:bg-violet-500/15 hover:border-violet-500/40" />
+              <ActionBtn icon={UserPlus} label="Walk-In" sub="Instant stay" onClick={() => router.push('/frontdesk/reservations/walk-in')} color="bg-emerald-500/10 border-emerald-400/25 text-emerald-300 hover:bg-emerald-500/15 hover:border-emerald-400/45" />
+              <ActionBtn icon={CalendarPlus} label="New booking" sub="Reservation" onClick={() => router.push('/frontdesk/reservations/new')} color="bg-[#E5C17B]/12 border-[#E5C17B]/30 text-[#F6DFB0] hover:bg-[#E5C17B]/18 hover:border-[#E5C17B]/50" />
+              <ActionBtn icon={Search} label="Find guest" sub="Search desk" onClick={() => router.push('/frontdesk/reservations')} color="bg-white/[0.04] border-white/10 text-zinc-200 hover:bg-white/[0.08] hover:border-[#E5C17B]/25" />
+              <ActionBtn icon={CreditCard} label="Read key" sub="Card tools" onClick={() => setReadCardOpen(true)} color="bg-sky-500/10 border-sky-400/25 text-sky-300 hover:bg-sky-500/15 hover:border-sky-400/45" />
             </div>
           </div>
         </section>
 
         {/* ── KPI Stats ─────────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Arrivals Today"  value={kpis.arrivals}       icon={LogIn}     accent="bg-indigo-500/10 border-indigo-500/20 text-indigo-300"  glowColor="bg-indigo-500" />
-          <StatCard label="Departures"      value={kpis.departures}     icon={LogOut}    accent="bg-amber-500/10 border-amber-500/20 text-amber-300"    glowColor="bg-amber-500" />
-          <StatCard label="In-House Guests" value={kpis.inHouse}        icon={Users}     accent="bg-emerald-500/10 border-emerald-500/20 text-emerald-300" glowColor="bg-emerald-500" />
-          <StatCard label="Rooms Available" value={kpis.roomsAvailable} icon={BedDouble} accent="bg-slate-500/10 border-slate-500/20 text-slate-300"      glowColor="bg-slate-400" sub={`of ${kpis.roomsTotal} sellable`} />
+          <StatCard label="Arrivals Today"  value={kpis.arrivals}       icon={LogIn}     accent="bg-[#E5C17B]/12 border-[#E5C17B]/25 text-[#F3DDA8]"  glowColor="bg-[#E5C17B]" />
+          <StatCard label="Departures"      value={kpis.departures}     icon={LogOut}    accent="bg-amber-500/10 border-amber-400/25 text-amber-300"    glowColor="bg-amber-400" />
+          <StatCard label="In-House Guests" value={kpis.inHouse}        icon={Users}     accent="bg-emerald-500/10 border-emerald-400/25 text-emerald-300" glowColor="bg-emerald-400" />
+          <StatCard label="Rooms Available" value={kpis.roomsAvailable} icon={BedDouble} accent="bg-sky-500/10 border-sky-400/25 text-sky-300"      glowColor="bg-sky-400" sub={`of ${kpis.roomsTotal} sellable`} />
         </div>
 
         {/* ── Main workspace ────────────────────────────────────────────── */}
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
-        <div className="rounded-3xl border border-white/8 bg-white/[0.025] backdrop-blur-xl overflow-hidden">
+        <div className="rounded-3xl border border-white/[0.08] bg-[#111216]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_24px_60px_rgba(0,0,0,0.45)] overflow-hidden">
           {/* Tabs + Search */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-6 pt-5 pb-4 border-b border-white/8">
-            <div className="w-full overflow-x-auto rounded-2xl scrollbar-none sm:w-auto">
-            <div className="flex min-w-max items-center gap-1 bg-white/5 p-1 rounded-2xl border border-white/8">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-6 pt-5 pb-4 border-b border-white/[0.07]">
+            <div className="w-full overflow-x-auto rounded-full scrollbar-none sm:w-auto">
+            <div className="flex min-w-max items-center gap-1 bg-[#09090B] p-1 rounded-full border border-white/[0.08]">
               <button
                 onClick={() => setActiveTab('arrivals')}
                 className={cn(
                   'flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 sm:gap-2 sm:px-5 sm:text-sm',
                   activeTab === 'arrivals'
-                    ? 'bg-indigo-600 text-white shadow-[0_0_20px_-5px_rgba(99,102,241,0.6)]'
+                    ? 'bg-[#E5C17B] text-[#09090B] shadow-[0_4px_16px_-4px_rgba(229,193,123,0.6)]'
                     : 'text-slate-400 hover:text-slate-300',
                 )}
               >
@@ -728,7 +729,7 @@ export default function ReceptionistDashboardPage() {
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Search guest or room…"
-                className="w-full h-10 pl-10 pr-4 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-200 placeholder:text-slate-600 outline-none focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/10 transition-all"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#09090B] border border-white/[0.09] text-sm text-[#F8F6F0] placeholder:text-zinc-500 outline-none focus:border-[#E5C17B]/50 focus:ring-2 focus:ring-[#E5C17B]/15 transition-all"
               />
             </div>
           </div>
@@ -772,10 +773,10 @@ export default function ReceptionistDashboardPage() {
         </div>
 
         <aside className="space-y-5">
-          <div className="rounded-3xl border border-white/8 bg-white/[0.025] p-5 backdrop-blur-xl">
+          <div className="rounded-3xl border border-white/[0.08] bg-[#111216] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
             <div className="mb-4 flex items-start justify-between">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-300">Property pulse</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Property pulse</p>
                 <h2 className="mt-1 text-lg font-bold text-white">Today at a glance</h2>
               </div>
               <Wifi className="h-4 w-4 text-emerald-400" />
@@ -788,7 +789,7 @@ export default function ReceptionistDashboardPage() {
             </div>
           </div>
 
-          <div className="rounded-3xl border border-white/8 bg-gradient-to-br from-white/[0.06] to-white/[0.02] p-5">
+          <div className="rounded-3xl border border-white/[0.08] bg-[#111216] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Room readiness</p>
@@ -807,10 +808,10 @@ export default function ReceptionistDashboardPage() {
             </div>
           </div>
 
-          <button onClick={() => router.push('/frontdesk/cashier')} className="group flex w-full items-center gap-3 rounded-3xl border border-indigo-400/15 bg-indigo-500/10 p-5 text-left transition-all hover:border-indigo-400/30 hover:bg-indigo-500/15">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-400/15 text-indigo-200"><TrendingUp className="h-5 w-5" /></span>
-            <span className="flex-1"><span className="block text-sm font-bold text-white">Keep the desk moving</span><span className="mt-1 block text-xs text-indigo-200/60">Review your cashier shift</span></span>
-            <ArrowRight className="h-4 w-4 text-indigo-300 transition-transform group-hover:translate-x-1" />
+          <button onClick={() => router.push('/frontdesk/cashier')} className="group flex w-full items-center gap-3 rounded-3xl border border-[#E5C17B]/25 bg-gradient-to-br from-[#E5C17B]/12 via-[#15171F] to-[#111216] p-5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-all hover:border-[#E5C17B]/45 hover:from-[#E5C17B]/18">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#E5C17B]/30 bg-[#E5C17B]/15 text-[#E5C17B]"><TrendingUp className="h-5 w-5" /></span>
+            <span className="flex-1"><span className="block text-sm font-bold text-[#F8F6F0]">Keep the desk moving</span><span className="mt-1 block text-xs text-[#F3DDA8]/70">Review your cashier shift</span></span>
+            <ArrowRight className="h-4 w-4 text-[#E5C17B] transition-transform group-hover:translate-x-1" />
           </button>
         </aside>
         </div>
@@ -818,7 +819,7 @@ export default function ReceptionistDashboardPage() {
         {/* ── Bottom quick links strip ───────────────────────────────────── */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
-            { label: 'Room Status',    icon: Key,         action: () => router.push('/frontdesk/rooms'),        color: 'text-indigo-400' },
+            { label: 'Room Status',    icon: Key,         action: () => router.push('/frontdesk/rooms'),        color: 'text-[#E5C17B]' },
             { label: 'City Ledger',    icon: Landmark,    action: () => router.push('/frontdesk/city-ledger'), color: 'text-emerald-400' },
             { label: 'Guest Credit',   icon: Wallet,      action: () => router.push('/frontdesk/guest-credits'), color: 'text-amber-400' },
             { label: 'Re-Encode Card', icon: KeySquare,   action: () => setReencodeCardOpen(true),             color: 'text-rose-400' },
@@ -830,7 +831,7 @@ export default function ReceptionistDashboardPage() {
             <button
               key={label}
               onClick={action}
-              className="flex items-center gap-3 px-5 py-4 rounded-2xl bg-white/[0.03] border border-white/8 hover:bg-white/[0.06] hover:border-white/15 transition-all group"
+              className="flex items-center gap-3 px-5 py-4 rounded-2xl bg-[#111216] border border-white/[0.07] hover:bg-[#171922] hover:border-[#E5C17B]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-all group"
             >
               <Icon className={cn('w-5 h-5 shrink-0', color)} />
               <span className="text-sm font-semibold text-slate-300 group-hover:text-white transition-colors">{label}</span>

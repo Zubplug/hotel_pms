@@ -63,15 +63,15 @@ export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: Fron
         
         {/* Ambient */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl">
-          <div className="absolute -top-20 -right-20 w-60 h-60 bg-indigo-600/10 rounded-full blur-3xl" />
+          <div className="absolute -top-20 -right-20 w-60 h-60 bg-[#E5C17B]/10 rounded-full blur-3xl" />
           <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
         </div>
 
         {/* Header */}
         <div className="relative z-10 flex items-center justify-between px-7 pt-7 pb-5 border-b border-white/8">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center">
-              <CreditCard className="w-5 h-5 text-indigo-400" />
+            <div className="w-10 h-10 rounded-xl bg-[#E5C17B]/12 border border-[#E5C17B]/30 flex items-center justify-center">
+              <CreditCard className="w-5 h-5 text-[#E5C17B]" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-white leading-tight">Key Card Diagnostic</h2>
@@ -103,7 +103,7 @@ export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: Fron
               <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
                 Open LodgeCore Desktop on the computer connected to the keycard encoder, then choose Read Key there.
               </div>
-              <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] transition-all">
+              <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] transition-all">
                 Close
               </button>
             </div>
@@ -112,16 +112,16 @@ export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: Fron
           {step === 'IDLE' && (
             <div className="py-10 flex flex-col items-center justify-center gap-6 text-center animate-in zoom-in-95 duration-300">
               <div className="relative">
-                <div className="absolute -inset-4 bg-indigo-500/10 rounded-full animate-ping opacity-60" />
-                <div className="relative w-24 h-24 bg-indigo-500/10 border border-indigo-500/25 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(99,102,241,0.4)]">
-                  <Key className="h-10 w-10 text-indigo-400" />
+                <div className="absolute -inset-4 bg-[#E5C17B]/10 rounded-full animate-ping opacity-60" />
+                <div className="relative w-24 h-24 bg-[#E5C17B]/10 border border-[#E5C17B]/30 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(229,193,123,0.35)]">
+                  <Key className="h-10 w-10 text-[#E5C17B]" />
                 </div>
               </div>
               <div className="max-w-[260px]">
                 <h3 className="text-lg font-bold text-white mb-2">Ready to Scan</h3>
                 <p className="text-sm text-slate-400 leading-relaxed">Place the card flat on the hardware encoder then press the button below.</p>
               </div>
-              <button onClick={handleReadCard} className="h-12 px-8 rounded-2xl font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-500 border border-indigo-500 shadow-[0_0_20px_-5px_rgba(99,102,241,0.5)] hover:shadow-[0_0_28px_-5px_rgba(99,102,241,0.7)] transition-all hover:-translate-y-0.5">
+              <button onClick={handleReadCard} className="h-12 px-8 rounded-2xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] hover:shadow-[0_16px_34px_-6px_rgba(229,193,123,0.6)] transition-all hover:-translate-y-0.5">
                 Scan Card Now
               </button>
             </div>
@@ -130,9 +130,9 @@ export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: Fron
           {step === 'READING' && (
             <div className="py-14 flex flex-col items-center justify-center gap-5 text-center animate-in fade-in duration-300">
               <div className="relative w-20 h-20">
-                <div className="absolute inset-0 bg-indigo-500/15 rounded-full animate-ping" />
-                <div className="relative w-full h-full bg-indigo-500/10 border border-indigo-500/25 rounded-full flex items-center justify-center">
-                  <Loader2 className="h-9 w-9 text-indigo-400 animate-spin" />
+                <div className="absolute inset-0 bg-[#E5C17B]/15 rounded-full animate-ping" />
+                <div className="relative w-full h-full bg-[#E5C17B]/10 border border-[#E5C17B]/30 rounded-full flex items-center justify-center">
+                  <Loader2 className="h-9 w-9 text-[#E5C17B] animate-spin" />
                 </div>
               </div>
               <div>
@@ -147,7 +147,7 @@ export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: Fron
               {/* Card data */}
               <div className="rounded-2xl bg-white/[0.04] border border-white/8 overflow-hidden">
                 <div className="flex items-center gap-2 px-5 py-3.5 border-b border-white/8">
-                  <Key className="w-4 h-4 text-indigo-400" />
+                  <Key className="w-4 h-4 text-[#E5C17B]" />
                   <h4 className="font-bold text-white text-sm">Encoded Card Data</h4>
                 </div>
                 <div className="p-5 grid grid-cols-2 gap-5">

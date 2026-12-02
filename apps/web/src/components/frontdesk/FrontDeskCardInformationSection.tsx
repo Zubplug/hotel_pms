@@ -166,7 +166,7 @@ function CredentialCard({ cred, reservation }: { cred: any; reservation: any }) 
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mb-1">
                 <Fingerprint className="w-3.5 h-3.5 text-indigo-300" /> Card Serial Number
               </p>
-              <p className="font-mono text-xs sm:text-sm font-bold text-indigo-200 tracking-wider bg-white/[0.06] border border-white/[0.08] px-2.5 py-1 rounded inline-block">{cred.cardSerialNumber}</p>
+              <p className="font-mono text-xs sm:text-sm font-bold text-[#F3DDA8] tracking-wider bg-white/[0.05] border border-[#E5C17B]/25 px-2.5 py-1 rounded inline-block">{cred.cardSerialNumber}</p>
             </div>
           )}
         </div>
@@ -205,7 +205,7 @@ function OperationRow({ op }: { op: any }) {
           )}
         </div>
         {responseData && op.operation === 'READ_CARD' && (
-          <div className="mt-2.5 flex flex-wrap gap-3 text-xs font-medium text-slate-400 bg-[#0b1324] border border-white/[0.08] rounded-xl p-2.5">
+          <div className="mt-2.5 flex flex-wrap gap-3 text-xs font-medium text-zinc-400 bg-[#14161D] border border-white/[0.08] rounded-xl p-2.5">
             {responseData.roomNo && <span className="flex items-center gap-1.5"><KeySquare className="w-3.5 h-3.5 text-slate-500" /> Room: <span className="font-bold text-white">{responseData.roomNo}</span></span>}
             {responseData.cardSnr && <span className="flex items-center gap-1.5"><Fingerprint className="w-3.5 h-3.5 text-slate-500" /> SNR: <span className="font-mono font-bold text-white">{responseData.cardSnr}</span></span>}
             {responseData.guestName && <span className="flex items-center gap-1.5"><CreditCard className="w-3.5 h-3.5 text-slate-500" /> Guest: <span className="font-bold text-white">{responseData.guestName}</span></span>}
@@ -227,7 +227,7 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
 
   if (credentials.length === 0 && operations.length === 0) {
     return (
-      <Card className="rounded-2xl border border-white/[0.08] shadow-lg shadow-black/20 bg-[#0b1324] overflow-hidden mt-6 text-slate-100">
+      <Card className="rounded-2xl border border-white/[0.08] shadow-lg shadow-black/25 bg-[#111216] overflow-hidden mt-6 text-[#F8F6F0]">
         <div className="p-5 border-b border-white/[0.08] bg-white/[0.02] flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="bg-white/[0.05] border border-white/[0.08] p-2 rounded-xl">
@@ -256,7 +256,7 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
 
   return (
     <div className="space-y-6 mt-6">
-      <Card className="rounded-2xl border border-white/[0.08] shadow-lg shadow-black/20 bg-[#0b1324] overflow-hidden text-slate-100">
+      <Card className="rounded-2xl border border-white/[0.08] shadow-lg shadow-black/25 bg-[#111216] overflow-hidden text-[#F8F6F0]">
         <div className="p-5 border-b border-white/[0.08] bg-white/[0.02] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="bg-cyan-500/15 border border-cyan-400/25 p-2 rounded-xl">
@@ -285,11 +285,11 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
       </Card>
 
       {operations.length > 0 && (
-        <Card className="rounded-2xl border border-white/[0.08] shadow-lg shadow-black/20 bg-[#0b1324] overflow-hidden text-slate-100">
+        <Card className="rounded-2xl border border-white/[0.08] shadow-lg shadow-black/25 bg-[#111216] overflow-hidden text-[#F8F6F0]">
           <div className="p-5 border-b border-white/[0.08] bg-white/[0.02] flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="bg-white/[0.05] border border-white/[0.08] p-2 rounded-xl">
-                <Clock className="w-5 h-5 text-indigo-300" />
+                <Clock className="w-5 h-5 text-[#E5C17B]" />
               </div>
               <h3 className="text-lg font-bold text-white tracking-tight">Hardware Activity Log</h3>
             </div>
@@ -298,7 +298,7 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
             </Badge>
           </div>
           <CardContent className="p-5">
-            <div className="bg-[#060b16] rounded-xl border border-white/[0.06] p-2">
+            <div className="bg-[#09090B] rounded-xl border border-white/[0.06] p-2">
               {visibleOps.map((op: any) => (
                 <OperationRow key={op.id} op={op} />
               ))}

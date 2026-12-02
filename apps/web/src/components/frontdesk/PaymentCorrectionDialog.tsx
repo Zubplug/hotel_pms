@@ -111,7 +111,7 @@ export function PaymentCorrectionDialog({ open, onOpenChange, payment, onSubmitt
             <div className="py-8 text-center text-sm text-slate-400">Checking correction status...</div>
           ) : existing ? (
             <div className="space-y-5">
-              <div className="rounded-xl border border-white/[0.08] bg-[#060b16] p-4 text-sm space-y-1.5">
+              <div className="rounded-xl border border-white/[0.08] bg-[#14161D] p-4 text-sm space-y-1.5">
                 <p className="font-semibold text-white">Correction request: {existing.status.replaceAll('_', ' ')}</p>
                 <p className="text-slate-300">Requested method: {existing.originalMethod} -&gt; {existing.correctedMethod}</p>
                 <p className="text-slate-300 tabular-nums">Requested amount: {existing.amount} {existing.currency} -&gt; {existing.correctedAmount} {existing.currency}</p>
@@ -151,7 +151,7 @@ export function PaymentCorrectionDialog({ open, onOpenChange, payment, onSubmitt
                 <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Correct amount</Label>
                 <Input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required className={`${FRONTDESK_INPUT_CLASS} tabular-nums`} />
               </div>
-              <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#060b16] p-3 text-sm">
+              <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#14161D] p-3 text-sm">
                 <span className="font-mono font-semibold text-slate-200 shrink-0">{payment.method}</span>
                 <ArrowRight className="h-4 w-4 text-slate-500 shrink-0" />
                 <Select value={method || '__KEEP__'} onValueChange={(val) => setMethod(!val || val === '__KEEP__' ? '' : val)}>
@@ -178,7 +178,7 @@ export function PaymentCorrectionDialog({ open, onOpenChange, payment, onSubmitt
               </div>
               <Button
                 type="submit"
-                className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                className="w-full h-11 rounded-xl bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] font-bold"
                 disabled={submitting || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || (!method && Math.abs(Number(amount) - Number(payment.amount)) < 0.005) || reason.trim().length < 10}
               >
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit for approval

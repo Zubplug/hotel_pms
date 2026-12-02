@@ -195,7 +195,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
 
           <div className="space-y-2">
             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Current Room</p>
-            <div className="flex items-center gap-2.5 p-3.5 bg-[#060b16] rounded-xl border border-white/[0.08]">
+            <div className="flex items-center gap-2.5 p-3.5 bg-[#14161D] rounded-xl border border-white/[0.08]">
               <MapPin className="w-4 h-4 text-cyan-400 shrink-0" />
               <span className="text-base font-bold text-white">Room {currentRoom?.number || 'Unassigned'}</span>
               <span className="text-xs text-slate-400 font-medium">· {currentRoom?.roomType?.name || 'Unknown'}</span>
@@ -208,7 +208,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
               <span className="font-mono text-slate-500">{checkIn} to {checkOut}</span>
             </p>
 
-            <div className="h-64 overflow-y-auto border border-white/[0.08] rounded-xl bg-[#060b16] divide-y divide-white/[0.06] p-1.5">
+            <div className="h-64 overflow-y-auto border border-white/[0.08] rounded-xl bg-[#14161D] divide-y divide-white/[0.06] p-1.5">
               {isLoadingRooms ? (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-2">
                   <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
@@ -282,7 +282,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
 
         <DialogFooter className="bg-[#080e1c] px-6 py-4 border-t border-white/[0.08] shrink-0 gap-2">
           {requiresDesktop ? (
-            <Button onClick={() => handleOpenChange(false)} className="w-full h-10 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">Close</Button>
+            <Button onClick={() => handleOpenChange(false)} className="w-full h-10 rounded-xl font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B]">Close</Button>
           ) : (
             <>
               <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={reassignMutation.isPending} className="h-10 rounded-xl font-medium border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Cancel</Button>

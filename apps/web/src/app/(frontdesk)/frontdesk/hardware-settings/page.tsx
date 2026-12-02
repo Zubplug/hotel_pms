@@ -338,7 +338,7 @@ function PrinterCard({ printer, onEdit, onDelete }: {
     : printer.devicePath || '—';
 
   return (
-    <div className="group relative bg-[#0b1324] border border-white/[0.08] rounded-2xl overflow-hidden shadow-lg shadow-black/20 hover:border-white/[0.18] transition-all duration-200">
+    <div className="group relative bg-[#111216] border border-white/[0.08] rounded-2xl overflow-hidden shadow-lg shadow-black/25 hover:border-[#E5C17B]/30 transition-all duration-200">
       {/* Top accent */}
       <div className={`h-1 w-full ${role.color}`} />
 
@@ -676,7 +676,7 @@ export default function HardwareSettingsPage() {
   // ── Not desktop ─────────────────────────────────────────────────────────
   if (!isDesktopMode) {
     return (
-      <div className="min-h-screen bg-[#060b16] text-slate-100">
+      <div className="min-h-screen bg-[#09090B] text-[#F8F6F0]">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-12">
           <FrontDeskEmptyState
             icon={<Monitor className="h-7 w-7 text-indigo-300" />}
@@ -699,7 +699,7 @@ export default function HardwareSettingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0]">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Front Desk · Terminal Hardware"

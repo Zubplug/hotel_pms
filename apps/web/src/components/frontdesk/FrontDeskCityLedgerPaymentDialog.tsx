@@ -66,7 +66,7 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm" className={isCorporate ? 'rounded-xl bg-cyan-600 font-bold text-white hover:bg-cyan-500' : 'rounded-xl bg-indigo-600 font-bold text-white hover:bg-indigo-500'} />}>
+      <DialogTrigger render={<Button size="sm" className={isCorporate ? 'rounded-xl bg-sky-600 font-bold text-white hover:bg-sky-500' : 'rounded-xl bg-[#E5C17B] font-bold text-[#09090B] hover:bg-[#F3DDA8]'} />}>
         <ReceiptText className="mr-1.5 h-4 w-4" />{isAdvance ? 'Receive corporate advance' : isCorporate ? 'Post corporate payment' : 'Settle invoice'}
       </DialogTrigger>
       <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} max-h-[90vh] overflow-y-auto sm:max-w-lg`}>
@@ -80,14 +80,14 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
             onClose={() => setOpen(false)}
           />
           <div className="space-y-4 px-6 py-5">
-            <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#060b16] px-4 py-3">
+            <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#14161D] px-4 py-3">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{isCorporate ? 'Corporate account' : 'Invoice reference'}</p>
                 <p className="mt-1 font-semibold text-white">{isCorporate ? entry.accountName : (entry.invoiceNumber || String(entry.entryId || '').slice(0, 8) || 'Unreferenced invoice')}</p>
               </div>
               <div className="text-right">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{isAdvance ? 'Current balance' : 'Outstanding'}</p>
-                <p className={`mt-1 text-lg font-extrabold tabular-nums ${isCorporate ? 'text-cyan-300' : 'text-indigo-300'}`}>{entry.currency || 'NGN'} {Number(entry.outstandingAmount).toLocaleString()}</p>
+                <p className={`mt-1 text-lg font-extrabold tabular-nums ${isCorporate ? 'text-sky-300' : 'text-[#F3DDA8]'}`}>{entry.currency || 'NGN'} {Number(entry.outstandingAmount).toLocaleString()}</p>
               </div>
             </div>
 
@@ -126,7 +126,7 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
           </div>
           <DialogFooter className="border-t border-white/[0.08] bg-[#080e1c] px-6 py-4 gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-10 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Cancel</Button>
-            <Button type="submit" disabled={busy} className={isCorporate ? 'h-10 rounded-xl bg-cyan-600 font-bold text-white hover:bg-cyan-500' : 'h-10 rounded-xl bg-indigo-600 font-bold text-white hover:bg-indigo-500'}>
+            <Button type="submit" disabled={busy} className={isCorporate ? 'h-10 rounded-xl bg-sky-600 font-bold text-white hover:bg-sky-500' : 'h-10 rounded-xl bg-[#E5C17B] font-bold text-[#09090B] hover:bg-[#F3DDA8]'}>
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Post payment
             </Button>
           </DialogFooter>

@@ -160,18 +160,18 @@ export function FrontDeskApplyCreditDialog({
             ) : (
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-[#060b16] p-4 rounded-xl border border-white/[0.08]">
+                  <div className="bg-[#14161D] p-4 rounded-xl border border-white/[0.08]">
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Available credit</p>
                     <p className="text-lg font-bold text-cyan-300 tabular-nums">{fmt(availableAmount)}</p>
                   </div>
-                  <div className="bg-[#060b16] p-4 rounded-xl border border-white/[0.08]">
+                  <div className="bg-[#14161D] p-4 rounded-xl border border-white/[0.08]">
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Remaining after</p>
                     <p className="text-lg font-bold text-white tabular-nums">{fmt(remainingCredit)}</p>
                   </div>
                 </div>
 
                 {/* Amount input */}
-                <div className="space-y-2.5 bg-[#060b16] p-5 rounded-2xl border border-white/[0.08]">
+                <div className="space-y-2.5 bg-[#14161D] p-5 rounded-2xl border border-white/[0.08]">
                   <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Amount to apply ({currency})</Label>
                   <AmountInput
                     decimals={2}
@@ -197,7 +197,7 @@ export function FrontDeskApplyCreditDialog({
                   <Button
                     type="submit"
                     disabled={isSubmitting || !amount || Number(amount) <= 0 || Number(amount) > availableAmount || availableAmount <= 0}
-                    className="h-11 px-6 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
+                    className="h-11 px-6 rounded-xl font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B]"
                   >
                     {isSubmitting ? (
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />

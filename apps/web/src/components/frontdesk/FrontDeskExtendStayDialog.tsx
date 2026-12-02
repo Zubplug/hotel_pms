@@ -148,7 +148,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
             </div>
           ) : phase === 'SELECT' && (
             <div className="space-y-5">
-              <div className="flex items-center justify-between p-4 bg-[#060b16] rounded-2xl border border-white/[0.08]">
+              <div className="flex items-center justify-between p-4 bg-[#14161D] rounded-2xl border border-white/[0.08]">
                 <div>
                   <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Current Check-Out</p>
                   <p className="font-semibold text-white text-sm sm:text-base">{format(currentCheckOut, 'EEEE, MMM do, yyyy')}</p>
@@ -170,7 +170,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                     onChange={setNewCheckoutDate}
                     placeholder="Pick a date..."
                     disabledDays={(date) => date <= minDate}
-                    className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white hover:bg-[#091224]"
+                    className="h-11 rounded-xl border-white/[0.1] bg-[#14161D] text-[#F8F6F0] hover:bg-[#191C26]"
                   />
                 </div>
                 <p className="text-xs text-slate-400">Must be after the current check-out date.</p>
@@ -180,7 +180,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
 
           {phase === 'PREVIEW' && previewData && (
             <div className="space-y-5">
-              <div className="border border-white/[0.08] bg-[#060b16] rounded-2xl overflow-hidden">
+              <div className="border border-white/[0.08] bg-[#14161D] rounded-2xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/[0.08] bg-white/[0.02] flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-cyan-300" />
                   <span className="font-semibold text-sm text-white">Financial Summary</span>
@@ -260,7 +260,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
         <div className="bg-[#080e1c] px-6 py-4 border-t border-white/[0.08] shrink-0">
           <DialogFooter className="flex w-full sm:justify-between gap-2">
             {phase === 'CARD_UPDATE_REQUIRED' && (
-              <Button onClick={() => onOpenChange(false)} className="w-full rounded-xl h-11 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">
+              <Button onClick={() => onOpenChange(false)} className="w-full rounded-xl h-11 font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B]">
                 Close
               </Button>
             )}
@@ -272,7 +272,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                 <Button
                   onClick={handlePreview}
                   disabled={!newCheckoutDate || newCheckoutDate <= minDate}
-                  className="rounded-xl h-11 px-6 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white ml-auto"
+                  className="rounded-xl h-11 px-6 font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] ml-auto"
                 >
                   Calculate Charges
                 </Button>
@@ -291,7 +291,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                 <DialogClose render={
                   <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Skip / Do Later</Button>
                 } />
-                <Button onClick={handleEncodeCard} className="rounded-xl h-11 px-6 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white ml-auto">
+                <Button onClick={handleEncodeCard} className="rounded-xl h-11 px-6 font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] ml-auto">
                   Encode Key Card
                 </Button>
               </>
@@ -301,7 +301,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                 <DialogClose render={
                   <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Close</Button>
                 } />
-                <Button onClick={extensionApplied ? handleEncodeCard : handlePreview} className="rounded-xl h-11 px-6 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white ml-auto">
+                <Button onClick={extensionApplied ? handleEncodeCard : handlePreview} className="rounded-xl h-11 px-6 font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] ml-auto">
                   {extensionApplied ? 'Retry Keycard' : 'Try Again'}
                 </Button>
               </>

@@ -1,16 +1,16 @@
 export default function Loading() {
   return (
-    <div className="min-h-screen bg-[#080c18] flex items-center justify-center relative overflow-hidden">
+    <div className="min-h-screen bg-[#09090B] flex items-center justify-center relative overflow-hidden">
       {/* Ambient Glows */}
       <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[100px] animate-pulse" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-[#E5C17B]/10 rounded-full blur-[110px] animate-pulse" />
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-emerald-600/10 rounded-full blur-[80px] animate-pulse delay-75" />
       </div>
 
       <div className="relative z-10 flex flex-col items-center gap-6 animate-in fade-in zoom-in-95 duration-700">
         <div className="relative">
-          <div className="absolute -inset-4 bg-indigo-500/20 rounded-full animate-ping opacity-50" />
-          <div className="relative w-20 h-20 bg-indigo-500/10 border border-indigo-500/20 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(99,102,241,0.5)]">
+          <div className="absolute -inset-4 bg-[#E5C17B]/18 rounded-full animate-ping opacity-50" />
+          <div className="relative w-20 h-20 bg-[#E5C17B]/10 border border-[#E5C17B]/30 rounded-full flex items-center justify-center shadow-[0_0_30px_-8px_rgba(229,193,123,0.4)]">
             <svg
               className="w-10 h-10 text-indigo-400 animate-spin"
               xmlns="http://www.w3.org/2000/svg"

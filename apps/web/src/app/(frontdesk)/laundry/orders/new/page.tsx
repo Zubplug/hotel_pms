@@ -207,7 +207,7 @@ export default function NewLaundryOrderPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-20">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-20">
       <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Guest Services · Ticket Intake"
@@ -233,7 +233,7 @@ export default function NewLaundryOrderPage() {
           tone="cyan"
         >
           <form onSubmit={handleSubmit} className="space-y-7">
-            <div className="flex gap-1 p-1 bg-[#060b16] border border-white/[0.08] rounded-xl w-full max-w-sm">
+            <div className="flex gap-1 p-1 bg-[#09090B] border border-white/[0.08] rounded-xl w-full max-w-sm">
               <button
                 type="button"
                 onClick={() => setCustomerType('IN_HOUSE')}
@@ -279,7 +279,7 @@ export default function NewLaundryOrderPage() {
                   </div>
 
                   {showDropdown && filteredReservations.length > 0 && (
-                    <div className="absolute z-20 w-full mt-1 bg-[#0b1324] border border-white/[0.12] rounded-xl shadow-2xl shadow-black/75 max-h-60 overflow-y-auto divide-y divide-white/[0.06]">
+                    <div className="absolute z-20 w-full mt-1 bg-[#111216] border border-white/[0.12] rounded-xl shadow-2xl shadow-black/80 max-h-60 overflow-y-auto divide-y divide-white/[0.06]">
                       {filteredReservations.map(res => (
                         <div
                           key={res.id}
@@ -383,7 +383,7 @@ export default function NewLaundryOrderPage() {
                       className={`border p-4 rounded-2xl flex justify-between items-center transition-colors ${
                         isSelected
                           ? 'border-cyan-400/45 bg-cyan-500/10'
-                          : 'border-white/[0.08] bg-[#060b16]'
+                          : 'border-white/[0.08] bg-[#09090B]'
                       }`}
                     >
                       <div>

@@ -62,10 +62,10 @@ export function LaundryCatalogClient({ managementMode = false }: { managementMod
     setNewItemPrice(String(item.basePrice));
   };
 
-  if (!propertyId) return <div className="min-h-screen bg-[#060b16] p-8 text-center text-slate-400">Select property</div>;
+  if (!propertyId) return <div className="min-h-screen bg-[#09090B] p-8 text-center text-zinc-400">Select property</div>;
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-20">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-20">
       <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Guest Services · Pricing"
@@ -124,7 +124,7 @@ export function LaundryCatalogClient({ managementMode = false }: { managementMod
         >
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="bg-[#060b16] border-b border-white/[0.08] text-slate-400 uppercase text-[11px] font-semibold tracking-wider">
+              <thead className="bg-[#09090B] border-b border-white/[0.08] text-zinc-400 uppercase text-[11px] font-semibold tracking-wider">
                 <tr>
                   <th className="px-6 py-3.5">Item Name</th>
                   <th className="px-6 py-3.5">Base Price</th>

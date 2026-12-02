@@ -32,7 +32,7 @@ export default function FrontDeskGuestCreditsPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-24">
+    <div className="min-h-screen bg-[#09090B] text-[#F8F6F0] pb-24">
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
         <FrontDeskHeroHeader
           eyebrow="Guest Accounts"
@@ -67,7 +67,7 @@ export default function FrontDeskGuestCreditsPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {credits.map((credit: any) => (
-                <div key={credit.guestId} className="relative group bg-[#0b1324] rounded-2xl p-6 border border-white/[0.08] hover:border-emerald-400/35 transition-all flex flex-col h-full shadow-lg shadow-black/20 overflow-hidden">
+                <div key={credit.guestId} className="relative group bg-[#111216] rounded-2xl p-6 border border-white/[0.08] hover:border-emerald-400/35 transition-all flex flex-col h-full shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_18px_40px_rgba(0,0,0,0.45)] overflow-hidden">
                   <div className="absolute top-0 left-0 w-full h-1 bg-emerald-400" />
 
                   <div className="flex justify-between items-start gap-3 mb-4 pt-1">

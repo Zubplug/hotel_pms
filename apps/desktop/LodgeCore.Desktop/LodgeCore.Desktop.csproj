@@ -20,8 +20,8 @@
 		<!-- App Identifier -->
 		<ApplicationId>com.lodgecore.frontdesk</ApplicationId>
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.2.107</ApplicationDisplayVersion>
-		<ApplicationVersion>106</ApplicationVersion>
+		<ApplicationDisplayVersion>1.2.108</ApplicationDisplayVersion>
+		<ApplicationVersion>107</ApplicationVersion>
 
 		<!-- MSIX Auto Update & Signing Configuration -->
 		<GenerateAppInstallerFile>True</GenerateAppInstallerFile>

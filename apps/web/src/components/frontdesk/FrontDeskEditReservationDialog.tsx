@@ -165,7 +165,7 @@ export function FrontDeskEditReservationDialog({ reservation, open, onOpenChange
           <Button
             onClick={() => editMutation.mutate()}
             disabled={editMutation.isPending || !checkIn || !checkOut}
-            className="h-10 rounded-xl font-bold px-6 bg-indigo-600 hover:bg-indigo-500 text-white"
+            className="h-10 rounded-xl font-bold px-6 bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B]"
           >
             {editMutation.isPending ? (
               <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...</>

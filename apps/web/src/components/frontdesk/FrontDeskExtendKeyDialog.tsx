@@ -193,7 +193,7 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
 
           {phase === 'IDLE' && (
             <div className="w-full max-w-sm mx-auto space-y-6">
-              <div className="bg-[#060b16] rounded-2xl border border-white/[0.08] p-5 text-center">
+              <div className="bg-[#14161D] rounded-2xl border border-white/[0.08] p-5 text-center">
                 <div className="w-12 h-12 bg-cyan-500/15 border border-cyan-400/25 rounded-full flex items-center justify-center text-base font-bold text-cyan-200 mx-auto mb-3">
                   {reservation?.primaryGuest?.firstName?.[0]}{reservation?.primaryGuest?.lastName?.[0]}
                 </div>
@@ -214,7 +214,7 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
                 <Button variant="outline" className="flex-1 h-11 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white font-semibold" onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>
-                <Button onClick={handleStartExtension} className="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-lg shadow-indigo-950/40">
+                <Button onClick={handleStartExtension} className="flex-1 h-11 rounded-xl bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] text-sm font-bold shadow-[0_10px_24px_rgba(229,193,123,0.28)]">
                   Update Key <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
               </div>
@@ -225,7 +225,7 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
             <div className="text-center space-y-5 py-4">
               <div className="relative w-20 h-20 mx-auto">
                 <div className="absolute inset-0 bg-cyan-500/20 rounded-full animate-ping" />
-                <div className="relative w-full h-full bg-[#060b16] rounded-full border-2 border-cyan-400/50 flex items-center justify-center shadow-lg">
+                <div className="relative w-full h-full bg-[#14161D] rounded-full border-2 border-sky-400/50 flex items-center justify-center shadow-lg">
                   <Loader2 className="h-8 w-8 text-cyan-300 animate-spin" />
                 </div>
               </div>
@@ -268,7 +268,7 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
                 <Button onClick={() => onOpenChange(false)} variant="outline" className="flex-1 h-11 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] font-semibold">
                   Cancel
                 </Button>
-                <Button onClick={handleStartExtension} className="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold">
+                <Button onClick={handleStartExtension} className="flex-1 h-11 rounded-xl bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] font-bold">
                   Try Again
                 </Button>
               </div>

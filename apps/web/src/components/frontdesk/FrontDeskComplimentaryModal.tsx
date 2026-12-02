@@ -139,8 +139,8 @@ export function FrontDeskComplimentaryModal({ isOpen, targetType, targetId, targ
                   onClick={() => { setBeneficiaryType(type); if (type === 'GUEST') { setBeneficiaryStaffId(''); setSettlementType('DUTY_MANAGER'); } }}
                   className={`rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-semibold transition ${
                     beneficiaryType === type
-                      ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-100'
-                      : 'border-white/[0.08] bg-[#060b16] text-slate-400 hover:border-white/[0.2] hover:text-white'
+                      ? 'border-[#E5C17B]/50 bg-[#E5C17B]/15 text-[#F6DFB0]'
+                      : 'border-white/[0.08] bg-[#14161D] text-zinc-400 hover:border-white/[0.2] hover:text-[#F8F6F0]'
                   }`}
                 >
                   {type === 'GUEST' ? 'Guest / customer' : 'Staff member'}
@@ -203,7 +203,7 @@ export function FrontDeskComplimentaryModal({ isOpen, targetType, targetId, targ
             type="button"
             onClick={handleSubmit}
             disabled={isLoading || !reason || !acknowledgedByStaffId}
-            className="flex-1 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+            className="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] disabled:opacity-50 transition-colors"
           >
             {isLoading ? 'Submitting...' : 'Submit for Night Audit'}
           </button>

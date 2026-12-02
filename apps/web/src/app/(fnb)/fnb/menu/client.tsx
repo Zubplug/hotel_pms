@@ -50,7 +50,7 @@ export function FnbMenuClient() {
   const [priceProduct, setPriceProduct] = useState<AnyRecord | null>(null);
   const [modifierProduct, setModifierProduct] = useState<AnyRecord | null>(null);
   const [modifierEditing, setModifierEditing] = useState<AnyRecord | null>(null);
-  const [item, setItem] = useState({ name: '', price: '', staffPricePercent: '100', taxRate: '0', categoryId: '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' });
+  const [item, setItem] = useState({ name: '', price: '', staffPricePercent: '100', taxRate: '0', taxTreatment: 'STANDARD', categoryId: '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' });
   const [imageUploading, setImageUploading] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [newPrice, setNewPrice] = useState('');
@@ -130,8 +130,8 @@ export function FnbMenuClient() {
   };
   const productIds = (product: AnyRecord) => (product.locations || [{ id: product.id }]).map((location: AnyRecord) => location.id);
 
-  const openAdd = () => { setEditing(null); setItem({ name: '', price: '', staffPricePercent: '100', taxRate: '0', categoryId: categoryOptions[0]?.id || '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' }); setDialog('item'); };
-  const openEdit = (product: AnyRecord) => { const productCategory = categories.find((category) => category.id === product.categoryId); const groupedCategory = productCategory ? categoryOptions.find((category) => categoryKey(category.name) === categoryKey(productCategory.name)) : null; const linkedStock = (product.stockItems || []).find((stock: AnyRecord) => stock.warehouse?.posOutletId == null) || product.stockItems?.[0]; setEditing(product); setItem({ name: product.name, price: String(product.price), staffPricePercent: String(product.staffPricePercent ?? 100), taxRate: String(product.taxRate || 0), categoryId: groupedCategory?.id || product.categoryId, inventoryMode: product.inventoryMode, stockItemId: linkedStock?.id || '', image: String(product.image || '') }); setDialog('item'); };
+  const openAdd = () => { setEditing(null); setItem({ name: '', price: '', staffPricePercent: '100', taxRate: '0', taxTreatment: 'STANDARD', categoryId: categoryOptions[0]?.id || '', inventoryMode: 'NON_STOCK', stockItemId: '', image: '' }); setDialog('item'); };
+  const openEdit = (product: AnyRecord) => { const productCategory = categories.find((category) => category.id === product.categoryId); const groupedCategory = productCategory ? categoryOptions.find((category) => categoryKey(category.name) === categoryKey(productCategory.name)) : null; const linkedStock = (product.stockItems || []).find((stock: AnyRecord) => stock.warehouse?.posOutletId == null) || product.stockItems?.[0]; setEditing(product); setItem({ name: product.name, price: String(product.price), staffPricePercent: String(product.staffPricePercent ?? 100), taxRate: String(product.taxRate || 0), taxTreatment: String(product.taxTreatment || 'STANDARD'), categoryId: groupedCategory?.id || product.categoryId, inventoryMode: product.inventoryMode, stockItemId: linkedStock?.id || '', image: String(product.image || '') }); setDialog('item'); };
   const uploadMenuImage = async (file: File) => {
     setImageUploading(true); setMessage('');
     try {
@@ -156,14 +156,14 @@ export function FnbMenuClient() {
           const targetCategory = selectedCategory?.categoryIds
             .map((categoryId: string) => categories.find((category) => category.id === categoryId))
             .find((category: AnyRecord | undefined) => !location.outletId || category?.outletId === location.outletId);
-          await request(`/api/v1/pos/products/${location.id}`, 'PATCH', { name: item.name, staffPricePercent: Number(item.staffPricePercent), categoryId: targetCategory?.id || item.categoryId, taxRate: Number(item.taxRate), inventoryMode: item.inventoryMode, image: item.image || null });
+          await request(`/api/v1/pos/products/${location.id}`, 'PATCH', { name: item.name, staffPricePercent: Number(item.staffPricePercent), categoryId: targetCategory?.id || item.categoryId, taxRate: Number(item.taxRate), taxTreatment: item.taxTreatment, inventoryMode: item.inventoryMode, image: item.image || null });
         }
         if (Number(item.price) !== Number(editing.price)) await request(`/api/v1/pos/products/${editing.id}/price-request`, 'POST', { price: Number(item.price), reason: 'Price change submitted from menu management' });
         setMessage(Number(item.price) !== Number(editing.price) ? 'Details saved; price is awaiting approval.' : 'Menu item updated.');
       } else {
         const selectedCategory = categories.find((category) => category.id === item.categoryId);
         const categoryIds = selectedCategory?.categoryIds || [item.categoryId];
-        await request('/api/v1/pos/products/menu-request', 'POST', { propertyId, name: item.name, price: Number(item.price), staffPricePercent: Number(item.staffPricePercent), taxRate: Number(item.taxRate), categoryId: item.categoryId, categoryIds, inventoryMode: item.inventoryMode, stockItemId: item.stockItemId || undefined, image: item.image || null });
+        await request('/api/v1/pos/products/menu-request', 'POST', { propertyId, name: item.name, price: Number(item.price), staffPricePercent: Number(item.staffPricePercent), taxRate: Number(item.taxRate), taxTreatment: item.taxTreatment, categoryId: item.categoryId, categoryIds, inventoryMode: item.inventoryMode, stockItemId: item.stockItemId || undefined, image: item.image || null });
         setMessage('New item submitted for approval.');
       }
       setDialog(null); await load();
@@ -526,6 +526,14 @@ export function FnbMenuClient() {
                           value={item.taxRate} 
                           onChange={(e) => setItem({ ...item, taxRate: e.target.value })} 
                         />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-sm font-medium text-slate-700">Tax treatment</label>
+                        <select value={item.taxTreatment} onChange={(e) => setItem({ ...item, taxTreatment: e.target.value })} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                          <option value="STANDARD">Standard taxable</option>
+                          <option value="ZERO_RATED">Zero-rated</option>
+                          <option value="EXEMPT">Exempt</option>
+                        </select>
                       </div>
                     </div>
 
