@@ -228,8 +228,8 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
     }
   }, [selectedShift, shiftVariance]);
 
-  const closePosShift = async () => {
-    if (!selectedShift || selectedShift.type !== 'POS' || !shiftId) return;
+  const closeSelectedShift = async () => {
+    if (!selectedShift || !shiftId || !['POS', 'FRONT_DESK'].includes(selectedShift.type)) return;
     if (declaredCash.trim() === '' || !Number.isFinite(Number(declaredCash)) || Number(declaredCash) < 0) {
       setCloseState('Enter the counted cash amount before closing this shift.');
       return;
@@ -237,17 +237,23 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
     setClosingShift(true);
     setCloseState('');
     try {
-      const response = await fetch(`/api/v1/pos/sessions/${encodeURIComponent(shiftId)}/settle`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `shift-report-close-${shiftId}-${Date.now()}`,
-        },
-        body: JSON.stringify({ actualCash: Number(declaredCash) }),
-      });
+      const isFrontDesk = selectedShift.type === 'FRONT_DESK';
+      const response = await fetch(
+        isFrontDesk
+          ? `/api/v1/frontdesk/sessions/${encodeURIComponent(shiftId)}/close`
+          : `/api/v1/pos/sessions/${encodeURIComponent(shiftId)}/settle`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(isFrontDesk ? {} : { 'Idempotency-Key': `shift-report-close-${shiftId}-${Date.now()}` }),
+          },
+          body: JSON.stringify(isFrontDesk ? { declaredCash: Number(declaredCash) } : { actualCash: Number(declaredCash) }),
+        }
+      );
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'Unable to close shift');
-      setCloseState('Shift closed and submitted for control review.');
+      setCloseState(`${isFrontDesk ? 'Front Desk' : 'POS'} shift closed and submitted for control review.`);
       setCloseDialogOpen(false);
       await Promise.all([refetch(), refetchOverview()]);
     } catch (err) {
@@ -586,11 +592,11 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                     );
                   })}
                 </div>
-                {selectedShift.type === 'POS' && (['OPEN', 'RETURNED'].includes(selectedShift.status) || ['OPEN', 'RETURNED'].includes(selectedShift.controlStatus)) && !readOnly && (
+                {['POS', 'FRONT_DESK'].includes(selectedShift.type) && (['OPEN', 'RETURNED'].includes(selectedShift.status) || ['OPEN', 'RETURNED'].includes(selectedShift.controlStatus)) && !readOnly && (
                   <div className="border-t border-blue-100 bg-blue-50/60 px-6 py-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-800">Close POS shift</p>
+                        <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-800">Close {selectedShift.type === 'FRONT_DESK' ? 'Front Desk' : 'POS'} shift</p>
                         <p className="mt-1 text-xs leading-5 text-blue-700/80">Count the physical cash and submit this shift for control review.</p>
                       </div>
                       <Button onClick={() => setCloseDialogOpen(true)} className="h-10 rounded-xl bg-blue-600 px-5 text-white shadow-sm hover:bg-blue-700">
@@ -598,7 +604,7 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                         Close shift
                       </Button>
                     </div>
-                    {closeState && <p className={`mt-3 text-xs font-medium ${closeState.startsWith('Shift closed') ? 'text-emerald-700' : 'text-rose-700'}`}>{closeState}</p>}
+                    {closeState && <p className={`mt-3 text-xs font-medium ${closeState.toLowerCase().includes('shift closed') ? 'text-emerald-700' : 'text-rose-700'}`}>{closeState}</p>}
                   </div>
                 )}
                 <Dialog open={closeDialogOpen} onOpenChange={(open) => !closingShift && setCloseDialogOpen(open)}>
@@ -606,7 +612,7 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                     <CashModalHeader
                       icon={<Banknote className="h-5 w-5" />}
                       eyebrow="Till Close & Declaration"
-                      title="Close POS Shift?"
+                      title={`Close ${selectedShift?.type === 'FRONT_DESK' ? 'Front Desk' : 'POS'} Shift?`}
                       subtitle="Confirm counted physical cash in the drawer to route this shift for General Cashier review."
                       tone="indigo"
                       onClose={() => !closingShift && setCloseDialogOpen(false)}
@@ -649,7 +655,7 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                           Enter physical cash counted in the till. Enter 0 if cash balance is zero.
                         </span>
                       </label>
-                      {closeState && !closeState.startsWith('Shift closed') && (
+                      {closeState && !closeState.toLowerCase().includes('shift closed') && (
                         <CashModalCallout tone="danger">{closeState}</CashModalCallout>
                       )}
                     </div>
@@ -664,7 +670,7 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                       </button>
                       <button
                         type="button"
-                        onClick={() => void closePosShift()}
+                        onClick={() => void closeSelectedShift()}
                         disabled={closingShift || declaredCash.trim() === ''}
                         className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
                       >
