@@ -42,7 +42,7 @@ export async function GET() {
         prisma.posOutlet.findMany({
           where: { propertyId: property.id, isActive: true },
           orderBy: { name: "asc" },
-          select: { id: true, name: true, type: true, posType: true },
+          select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true },
         }),
         prisma.posTerminal.findMany({
           where: { propertyId: property.id, organisationId: organizationId },
@@ -58,7 +58,7 @@ export async function GET() {
             lastSeenAt: true,
             registeredAt: true,
             revokedAt: true,
-            outlet: { select: { id: true, name: true, type: true, posType: true } },
+            outlet: { select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } },
           },
         }),
       ]);

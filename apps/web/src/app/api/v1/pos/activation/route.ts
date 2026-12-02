@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
       await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${verified.property.id}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${verified.property.organizationId}::uuid FOR UPDATE`;
 
-      const outlet = await tx.posOutlet.findFirst({ where: { id: outletId, propertyId: verified.property.id, isActive: true }, select: { id: true, name: true, type: true, posType: true } });
+      const outlet = await tx.posOutlet.findFirst({ where: { id: outletId, propertyId: verified.property.id, isActive: true, desktopTerminalEnabled: true }, select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } });
       if (!outlet) throw new Error('Outlet is inactive or does not belong to this property');
       if (outlet.posType !== 'FRONT_DESK') {
         await requirePropertyOperationsLicense(tx, verified.property.id, verified.property.organizationId);

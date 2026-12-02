@@ -16,6 +16,7 @@ type OutletItem = {
   name: string;
   type: string;
   posType: string;
+  desktopTerminalEnabled: boolean;
 };
 
 type TerminalItem = {

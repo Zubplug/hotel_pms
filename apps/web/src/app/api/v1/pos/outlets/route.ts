@@ -58,7 +58,14 @@ export async function POST(req: NextRequest) {
     const propertyId = data.propertyId || (session.user as any).propertyId;
     const { name, isActive } = data;
     const allowedPosTypes = ['RESTAURANT_POS', 'BAR_POS', 'POOL_POS', 'CLUB_POS', 'FRONT_DESK', 'KITCHEN_DISPLAY', 'BACK_OFFICE'];
-    const posType = data.posType ? String(data.posType) : 'RESTAURANT_POS';
+    const requestedType = data.type ? String(data.type).toUpperCase() : 'RESTAURANT';
+    const requestedPosType = data.posType ? String(data.posType) : 'RESTAURANT_POS';
+    const desktopTerminalEnabled = data.desktopTerminalEnabled !== undefined
+      ? Boolean(data.desktopTerminalEnabled)
+      : !['KITCHEN_DISPLAY', 'BACK_OFFICE'].includes(requestedPosType);
+    const posType = requestedType === 'FRONT_DESK'
+      ? 'FRONT_DESK'
+      : desktopTerminalEnabled ? requestedPosType : 'BACK_OFFICE';
 
     if (!propertyId || !name) {
       return NextResponse.json({ error: 'propertyId and name are required' }, { status: 400 });
@@ -75,8 +82,9 @@ export async function POST(req: NextRequest) {
       data: {
         propertyId: String(propertyId),
         name: String(name),
-        type: data.type ? String(data.type) : 'RESTAURANT',
+        type: requestedType,
         posType: posType as any,
+        desktopTerminalEnabled,
         isActive: isActive !== undefined ? Boolean(isActive) : true
       }
     });

@@ -20,6 +20,8 @@ export default function PosSettingsPage() {
   const [showForm, setShowForm] = useState(false);
   const [newOutletName, setNewOutletName] = useState('');
   const [newOutletPosType, setNewOutletPosType] = useState('RESTAURANT_POS');
+  const [newOutletPurpose, setNewOutletPurpose] = useState<'TERMINAL' | 'OPERATIONS'>('TERMINAL');
+  const [newOutletType, setNewOutletType] = useState('RESTAURANT');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -67,7 +69,13 @@ export default function PosSettingsPage() {
       const res = await fetch('/api/v1/pos/outlets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ propertyId, name: newOutletName, posType: newOutletPosType })
+        body: JSON.stringify({
+          propertyId,
+          name: newOutletName,
+          type: newOutletType,
+          posType: newOutletPurpose === 'TERMINAL' ? newOutletPosType : 'BACK_OFFICE',
+          desktopTerminalEnabled: newOutletPurpose === 'TERMINAL',
+        })
       });
       
       const json = await res.json();
@@ -77,6 +85,8 @@ export default function PosSettingsPage() {
       setShowForm(false);
       setNewOutletName('');
       setNewOutletPosType('RESTAURANT_POS');
+      setNewOutletPurpose('TERMINAL');
+      setNewOutletType('RESTAURANT');
       toast.success('Outlet created successfully');
     } catch (err: any) {
       setError(err.message);
@@ -232,8 +242,38 @@ export default function PosSettingsPage() {
                         autoFocus
                       />
                     </div>
+                    <div className="w-52 space-y-2">
+                      <label className="text-sm font-medium">Outlet purpose</label>
+                      <Select value={newOutletPurpose} onValueChange={(value) => setNewOutletPurpose((value || 'TERMINAL') as 'TERMINAL' | 'OPERATIONS')}>
+                        <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="TERMINAL">Desktop terminal</SelectItem>
+                          <SelectItem value="OPERATIONS">Operations only</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="w-48 space-y-2">
+                      <label className="text-sm font-medium">Operational type</label>
+                      <Select value={newOutletType} onValueChange={(value) => {
+                        const next = value || 'RESTAURANT';
+                        setNewOutletType(next);
+                        if (next === 'FRONT_DESK') setNewOutletPosType('FRONT_DESK');
+                        else if (next === 'BAR') setNewOutletPosType('BAR_POS');
+                        else if (next === 'RECREATION') setNewOutletPosType('POOL_POS');
+                        else if (newOutletPosType === 'FRONT_DESK' || newOutletPosType === 'BAR_POS' || newOutletPosType === 'POOL_POS') setNewOutletPosType('RESTAURANT_POS');
+                      }}>
+                        <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="RESTAURANT">Restaurant</SelectItem>
+                          <SelectItem value="BAR">Bar</SelectItem>
+                          <SelectItem value="FRONT_DESK">Front Desk</SelectItem>
+                          <SelectItem value="HOUSEKEEPING">Housekeeping</SelectItem>
+                          <SelectItem value="RECREATION">Recreation</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="w-56 space-y-2">
-                      <label className="text-sm font-medium">POS type</label>
+                      <label className="text-sm font-medium">Terminal family</label>
                       <Select value={newOutletPosType} onValueChange={(value) => setNewOutletPosType(value || 'RESTAURANT_POS')}>
                         <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
                         <SelectContent>

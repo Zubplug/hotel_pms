@@ -26,6 +26,7 @@ type Outlet = {
   name: string;
   type: string;
   posType: string;
+  desktopTerminalEnabled: boolean;
 };
 
 type VerifiedProperty = {

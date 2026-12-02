@@ -3936,6 +3936,10 @@ model PosOutlet {
   /// The terminal family used when provisioning a desktop terminal for this outlet.
   /// `type` remains the operational outlet classification used by reporting.
   posType         PosTerminalType @default(RESTAURANT_POS)
+  /// Whether this outlet may receive an offline Front Desk/POS desktop terminal.
+  /// Operational outlets can still use the outlet for reporting and workflows
+  /// without becoming a terminal provisioning target.
+  desktopTerminalEnabled Boolean @default(false)
   /// Optional outlet override. When null, the property's POS banking model is used.
   bankingModel    String?
   isActive        Boolean         @default(true)

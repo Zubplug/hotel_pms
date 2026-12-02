@@ -17,26 +17,17 @@ export async function POST(request: NextRequest) {
 
     const verified = await verifyPropertyEnrollmentKey(prisma, enrollmentKey);
     const outlets = await prisma.posOutlet.findMany({
-      where: { propertyId: verified.property.id, isActive: true },
-      select: { id: true, name: true, type: true, posType: true },
+      where: { propertyId: verified.property.id, isActive: true, desktopTerminalEnabled: true },
+      select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true },
       orderBy: { name: 'asc' },
     });
 
     // Front Desk is included with MODULE_PMS. Restaurant/POS outlets require
     // the additional operations entitlement and are omitted when unavailable.
-    const eligibleOutlets = [] as typeof outlets;
-    for (const outlet of outlets) {
-      if (outlet.posType === 'FRONT_DESK') {
-        eligibleOutlets.push(outlet);
-        continue;
-      }
-      try {
-        await requirePropertyOperationsLicense(prisma, verified.property.id, verified.property.organizationId);
-        eligibleOutlets.push(outlet);
-      } catch {
-        // Do not expose ineligible POS outlets in the provisioning selector.
-      }
-    }
+    const hasOperationsLicense = outlets.some((outlet) => outlet.posType !== 'FRONT_DESK')
+      ? await requirePropertyOperationsLicense(prisma, verified.property.id, verified.property.organizationId)
+      : null;
+    const eligibleOutlets = outlets.filter((outlet) => outlet.posType === 'FRONT_DESK' || hasOperationsLicense);
 
     return NextResponse.json({
       data: {

@@ -322,16 +322,17 @@ jobs:
         body: |
           ## Highlights
 
-          - Hardened the new desktop enrollment flow with typed validation and safer error handling.
-          - Improved first-sync readiness checks so the terminal waits for its exact provisioned property to be hydrated locally.
-          - Preserved the property and outlet selection experience introduced in v1.2.102 while improving setup reliability.
+          - Added explicit outlet eligibility for offline Front Desk and POS desktop provisioning.
+          - Corrected Pool and Pool Bar outlets to use the Pool POS terminal family.
+          - Preserved existing registered terminals while excluding Laundry, Housekeeping, and Kitchen Store outlets from provisioning.
 
           ## Fixes
 
-          - Prevented ambiguous local property data from allowing setup to finish before synchronization is complete.
-          - Kept enrollment keys out of URLs and browser history by validating them through a secure POST request.
+          - Fixed legacy outlets that were incorrectly classified as Restaurant POS because of the historical default.
+          - Added explicit Desktop terminal versus Operations-only choices when creating outlets.
+          - Prevented disabled operational outlets from appearing in the desktop provisioning outlet selector.
 
-          ## Installation
+          ## Operational notes
 
           - Close LodgeCore Desktop.
           - Download and open the latest Desktop MSIX from this release.
