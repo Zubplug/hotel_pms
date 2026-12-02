@@ -47,6 +47,22 @@ const isUuid = (value: unknown): value is string =>
     value,
   );
 
+// Recovery sessions are created before the enclosing HotelEvent transaction
+// because older offline events may arrive without a cashier session ID. Use a
+// stable UUID for that recovery record so retrying the same event cannot create
+// another temporary session after the first one has already been submitted.
+function recoverySessionIdForEvent(idempotencyKey: string, eventId: string): string {
+  const digest = createHash("sha256")
+    .update(`frontdesk-recovery:${idempotencyKey || eventId}`)
+    .digest("hex");
+  const bytes = Buffer.from(digest.slice(0, 32), "hex");
+  // UUID v5 shape: deterministic, while still valid for Prisma's UUID type.
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 async function resolveBeneficiaryStaff(tx: any, value: unknown, propertyId: string) {
   if (!isUuid(value)) throw new Error("INVALID_BENEFICIARY_STAFF");
   const staff = await tx.staff.findFirst({
@@ -547,7 +563,12 @@ export async function POST(req: NextRequest) {
             select: { id: true },
           });
           if (!recoveryStaff) throw new Error("FRONTDESK_STAFF_REQUIRED: Cannot recover financial event without the original staff member.");
-          const existingRecoveryShift = await prisma.frontdeskSession.findFirst({
+          const recoveryId = recoverySessionIdForEvent(String(idempotencyKey || ""), String(id));
+          const retryRecoveryShift = await prisma.frontdeskSession.findUnique({
+            where: { id: recoveryId },
+            select: { id: true, shiftReference: true },
+          });
+          const existingRecoveryShift = retryRecoveryShift || await prisma.frontdeskSession.findFirst({
             where: { propertyId, staffId: recoveryStaff.id, status: "OPEN", controlStatus: "OPEN" },
             select: { id: true, shiftReference: true },
           });
@@ -558,9 +579,10 @@ export async function POST(req: NextRequest) {
             const till = await prisma.cashAccount.findFirst({ where: { propertyId, type: "FRONTDESK_TILL", isActive: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
             if (!till) throw new Error("FRONTDESK_TILL_REQUIRED: No active Front Desk Till is available for financial event recovery.");
             const recoveryDate = parseLocalDateString(payload.businessDate) || authoritativeBusinessDate;
-            const recoveryId = randomUUID();
-            await prisma.frontdeskSession.create({
-              data: {
+            await prisma.frontdeskSession.upsert({
+              where: { id: recoveryId },
+              update: {},
+              create: {
                 id: recoveryId,
                 propertyId,
                 staffId: recoveryStaff.id,
