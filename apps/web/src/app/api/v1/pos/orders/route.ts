@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     // Fetch products with their categories to resolve productionStation
     const outletPolicy = await prisma.posOutlet.findUnique({
       where: { id: outletId },
-      select: { propertyId: true, taxMode: true, serviceChargeRate: true },
+      select: { propertyId: true, taxMode: true, serviceChargeRate: true, roomServiceFee: true },
     });
     if (!outletPolicy || outletPolicy.propertyId !== propertyId) {
       return NextResponse.json({ error: 'POS outlet is not available for this property.' }, { status: 409 });
@@ -122,6 +122,7 @@ export async function POST(req: NextRequest) {
       })),
       String((outletPolicy as any).taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
       Number((outletPolicy as any).serviceChargeRate || 0),
+      String(orderType || '').toUpperCase() === 'ROOM_SERVICE' ? Number((outletPolicy as any).roomServiceFee || 0) : 0,
     );
 
     const confirmedInitialPayments = payments.filter((payment: any) =>
@@ -164,6 +165,7 @@ export async function POST(req: NextRequest) {
           taxAmount: serverTotals.taxAmount,
           total: serverTotals.total,
           serviceCharge: serverTotals.serviceCharge,
+          roomServiceFee: String(orderType || '').toUpperCase() === 'ROOM_SERVICE' ? Number((outletPolicy as any).roomServiceFee || 0) : 0,
           items: {
             create: normalizedItems.map((item: any, index: number) => ({
               productId:    item.productId ?? null,

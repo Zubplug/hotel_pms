@@ -908,10 +908,17 @@ export async function POST(req: NextRequest) {
                  const cloudOutletId = linkedSession?.outletId || payload.OutletId || terminal.outletId;
                  const outletPolicy = await tx.posOutlet.findUnique({
                    where: { id: cloudOutletId },
-                   select: { propertyId: true, taxMode: true, serviceChargeRate: true },
+                   select: { propertyId: true, taxMode: true, serviceChargeRate: true, roomServiceFee: true },
                  });
                  if (!outletPolicy || outletPolicy.propertyId !== propertyId) throw new Error('POS_OUTLET_NOT_FOUND');
                  const syncTaxMode = String((outletPolicy as any).taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE';
+                 const requestedOrderType = String(payload.OrderType || payload.orderType || 'TABLE').toUpperCase();
+                 const cloudOrderType: PosOrderType = ['TABLE', 'WALK_IN', 'ROOM_SERVICE', 'TAKEAWAY', 'BAR', 'ONLINE_WEB'].includes(requestedOrderType)
+                   ? requestedOrderType as PosOrderType
+                   : 'TAKEAWAY';
+                 const roomServiceFee = cloudOrderType === 'ROOM_SERVICE'
+                   ? Number((outletPolicy as any).roomServiceFee || 0)
+                   : 0;
                  const serverTotals = calculatePosTotals(
                    normalizedOrderItems.map((item: any) => {
                      const product: any = orderProductMap.get(item.ProductId || item.productId);
@@ -924,11 +931,8 @@ export async function POST(req: NextRequest) {
                    }),
                    syncTaxMode,
                    Number((outletPolicy as any).serviceChargeRate || 0),
+                   roomServiceFee,
                  );
-                 const requestedOrderType = String(payload.OrderType || payload.orderType || 'TABLE').toUpperCase();
-                 const cloudOrderType: PosOrderType = ['TABLE', 'WALK_IN', 'ROOM_SERVICE', 'TAKEAWAY', 'BAR', 'ONLINE_WEB'].includes(requestedOrderType)
-                   ? requestedOrderType as PosOrderType
-                   : 'TAKEAWAY';
                  const createdOrder = await tx.posOrder.create({
                      data: {
                          id: event.aggregateId,
@@ -943,6 +947,7 @@ export async function POST(req: NextRequest) {
                          subtotal: serverTotals.subtotal,
                          taxAmount: serverTotals.taxAmount,
                          serviceCharge: serverTotals.serviceCharge,
+                         roomServiceFee,
                          total: serverTotals.total,
                          // ONLINE_WEB is a first-class cloud type as well as the
                          // local desktop marker, so reconciliation and reporting
@@ -1256,12 +1261,15 @@ export async function POST(req: NextRequest) {
                   throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${orderId} has not reached the cloud yet`);
               }
               const paymentAmount = Number(payload.Amount ?? payload.amount);
+              if (!Number.isFinite(paymentAmount) || paymentAmount < 0) {
+                  throw new Error('INVALID_PAYMENT_AMOUNT: POS payment amount must be a finite non-negative number');
+              }
               if (String(method).toUpperCase() === 'COMPLIMENTARY' && paymentAmount > Number(order.total) + 0.01) {
-                  throw new Error('INVALID_COMPLIMENTARY_AMOUNT: Complimentary payment exceeds the POS order total');
+                  throw new Error(`INVALID_COMPLIMENTARY_AMOUNT: Complimentary payment exceeds the POS order total (received ${paymentAmount.toFixed(2)}, expected ${Number(order.total).toFixed(2)})`);
               }
               const isBreakfastRedemption = Boolean(payload.breakfastRedemption || payload.BreakfastRedemption) || String(payload.Reference || payload.reference || '').startsWith('BREAKFAST_ENTITLEMENT');
               if (String(method).toUpperCase() === 'COMPLIMENTARY' && !isBreakfastRedemption && Math.abs(paymentAmount - Number(order.total)) > 0.01) {
-                  throw new Error('INVALID_COMPLIMENTARY_AMOUNT: POS complimentary settlement must cover the full order total');
+                  throw new Error(`INVALID_COMPLIMENTARY_AMOUNT: POS complimentary settlement must cover the full order total (received ${paymentAmount.toFixed(2)}, expected ${Number(order.total).toFixed(2)})`);
               }
               const paymentPendingApproval = event.eventType === 'PAYMENT_PENDING_APPROVAL' || String(payload.Status || payload.status || '').toUpperCase() === 'PENDING';
               const payment = await tx.posPayment.create({
@@ -1559,7 +1567,7 @@ export async function POST(req: NextRequest) {
           }
           else if (event.eventType === 'ORDER_ITEMS_ADDED') {
               const parentOrderId = event.aggregateId;
-              const parentOrder = await tx.posOrder.findUnique({ where: { id: parentOrderId }, select: { id: true, outlet: { select: { taxMode: true, serviceChargeRate: true } } } });
+              const parentOrder = await tx.posOrder.findUnique({ where: { id: parentOrderId }, select: { id: true, orderType: true, roomServiceFee: true, outlet: { select: { taxMode: true, serviceChargeRate: true, roomServiceFee: true } } } });
               if (!parentOrder) {
                   throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${parentOrderId} has not reached the cloud yet`);
               }
@@ -1669,7 +1677,7 @@ export async function POST(req: NextRequest) {
                   const currentOrder = await tx.posOrder.findUnique({
                     where: { id: orderId },
                     include: {
-                      outlet: { select: { taxMode: true, serviceChargeRate: true } },
+                      outlet: { select: { taxMode: true, serviceChargeRate: true, roomServiceFee: true } },
                       items: { where: { voidReason: null }, select: { quantity: true, unitPrice: true, productId: true, taxRate: true, taxAmount: true, subtotal: true, total: true, discount: true } },
                     },
                   });
@@ -1691,6 +1699,9 @@ export async function POST(req: NextRequest) {
                         }),
                         String(currentOrder.outlet.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
                         Number(currentOrder.outlet.serviceChargeRate || 0),
+                        String(currentOrder.orderType || '').toUpperCase() === 'ROOM_SERVICE'
+                          ? Number(currentOrder.outlet.roomServiceFee || currentOrder.roomServiceFee || 0)
+                          : 0,
                       );
                       const effectiveDiscount = Number(currentOrder.discount || 0);
                       await tx.posOrder.update({

@@ -36,4 +36,16 @@ describe('POS tax calculation', () => {
     expect(result.serviceCharge).toBe(30);
     expect(result.total).toBe(330);
   });
+
+  it('includes a room-service fee exactly once in the authoritative total', () => {
+    const result = calculatePosTotals(
+      [{ quantity: 1, unitPrice: 1000, taxRate: 7.5 }],
+      'EXCLUSIVE',
+      10,
+      500,
+    );
+
+    expect(result.serviceCharge).toBe(100);
+    expect(result.total).toBe(1675);
+  });
 });

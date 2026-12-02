@@ -31,6 +31,7 @@ export function calculatePosTotals(
   lines: PosTaxableLine[],
   mode: PosTaxMode,
   serviceChargeRate = 0,
+  additionalFee = 0,
 ): PosTotals {
   const calculated = lines.map((line) => {
     const quantity = Math.max(0, Number(line.quantity) || 0);
@@ -52,10 +53,11 @@ export function calculatePosTotals(
   const taxAmount = round2(calculated.reduce((sum, line) => sum + line.taxAmount, 0));
   const normalizedServiceChargeRate = Math.max(0, Number(serviceChargeRate) || 0);
   const serviceCharge = round2(subtotal * normalizedServiceChargeRate / 100);
+  const normalizedAdditionalFee = round2(Math.max(0, Number(additionalFee) || 0));
   return {
     subtotal,
     taxAmount,
-    total: round2(calculated.reduce((sum, line) => sum + line.total, 0) + serviceCharge),
+    total: round2(calculated.reduce((sum, line) => sum + line.total, 0) + serviceCharge + normalizedAdditionalFee),
     serviceCharge,
     serviceChargeRate: normalizedServiceChargeRate,
     lines: calculated,
