@@ -137,7 +137,7 @@ jobs:
         $restoreSucceeded = $false
         for ($attempt = 1; $attempt -le 3; $attempt++) {
           Write-Host "Restoring desktop dependencies (attempt $attempt of 3)..."
-          dotnet restore apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj --runtime win-x86 --disable-parallel
+          dotnet restore apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj --runtime win-x86 -p:PublishReadyToRun=true --disable-parallel
           if ($LASTEXITCODE -eq 0) {
             $restoreSucceeded = $true
             break
@@ -156,6 +156,7 @@ jobs:
           -c Release `
           -f net10.0-windows10.0.19041.0 `
           --no-restore `
+          /p:PublishReadyToRun=true `
           /p:RuntimeIdentifierOverride=win10-x86 `
           /p:GenerateAppxPackageOnBuild=true `
           /p:AppxPackageSigningEnabled=true `
@@ -366,6 +367,7 @@ jobs:
           - Added the approved Stanzel room-service fee accounting mapping and explicit VAT/service-charge liability mappings.
           - Made Windows dependency restore resilient to transient NuGet network failures with caching and bounded retries.
           - Restored the x86 runtime pack explicitly so the signed Windows package can be published reliably.
+          - Matched ReadyToRun restore settings with the publish step so the x86 MSIX includes its required runtime optimization package.
           - Fixed offline room-rate compilation so configured breakfast VAT and service-charge rates build correctly.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
           - Preserved approved breakfast redemption and zero-value redemption behaviour without duplicate guest charges.
