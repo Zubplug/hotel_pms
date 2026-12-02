@@ -1256,7 +1256,7 @@ export async function POST(req: NextRequest) {
               const order = await tx.posOrder.findUnique({ 
                 where: { id: orderId },
                 select: {
-                  id: true, total: true, subtotal: true, taxAmount: true, serviceCharge: true, roomServiceFee: true,
+                  id: true, total: true, subtotal: true, taxAmount: true, serviceCharge: true, roomServiceFee: true, discount: true,
                   status: true, orderType: true, businessDate: true, sessionId: true, folioId: true, reservationId: true,
                   propertyId: true, property: { select: { organizationId: true } },
                   outlet: { select: { taxMode: true, serviceChargeRate: true, roomServiceFee: true } },
@@ -1274,43 +1274,49 @@ export async function POST(req: NextRequest) {
                   throw new Error('INVALID_PAYMENT_AMOUNT: POS payment amount must be a finite non-negative number');
               }
               let paymentAmount = submittedPaymentAmount;
-              let authoritativeOrderTotal = Number(order.total);
-              if (String(method).toUpperCase() === 'COMPLIMENTARY') {
-                const orderType = String(order.orderType || '').toUpperCase();
-                const roomServiceFee = orderType === 'ROOM_SERVICE'
-                  ? Number(order.outlet.roomServiceFee || 0)
-                  : 0;
-                const authoritativeTotals = calculatePosTotals(
-                  order.items.map((item: any) => ({
-                    quantity: Number(item.quantity),
-                    unitPrice: Number(item.unitPrice),
-                    taxRate: Number(item.product?.taxRate ?? item.taxRate ?? 0),
-                    taxTreatment: item.product?.taxTreatment,
-                  })),
-                  String(order.outlet.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
-                  Number(order.outlet.serviceChargeRate || 0),
+              const orderType = String(order.orderType || '').toUpperCase();
+              const roomServiceFee = orderType === 'ROOM_SERVICE'
+                ? Number(order.outlet.roomServiceFee || 0)
+                : 0;
+              const authoritativeTotals = calculatePosTotals(
+                order.items.map((item: any) => ({
+                  quantity: Number(item.quantity),
+                  unitPrice: Number(item.unitPrice),
+                  taxRate: Number(item.product?.taxRate ?? item.taxRate ?? 0),
+                  taxTreatment: item.product?.taxTreatment,
+                })),
+                String(order.outlet.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
+                Number(order.outlet.serviceChargeRate || 0),
+                roomServiceFee,
+              );
+              const authoritativeOrderTotal = Math.max(
+                0,
+                authoritativeTotals.total - Number(order.discount || 0),
+              );
+
+              // Every offline payment must use the same authoritative gross
+              // total as online POS. Item prices already contain VAT and the
+              // F&B service charge; only room-service delivery is additive.
+              // This also repairs older orders whose header total included the
+              // embedded F&B service charge a second time, without changing
+              // the payment amount or creating a fictitious collection.
+              await tx.posOrder.update({
+                where: { id: order.id },
+                data: {
+                  subtotal: authoritativeTotals.subtotal,
+                  taxAmount: authoritativeTotals.taxAmount,
+                  serviceCharge: authoritativeTotals.serviceCharge,
                   roomServiceFee,
-                );
-                {
-                  // Older orders can persist stale tax/service metadata or the
-                  // embedded F&B service charge a second time in the header
-                  // total. Normalize the authoritative order header before
-                  // settling; line prices remain unchanged.
-                  await tx.posOrder.update({
-                    where: { id: order.id },
-                    data: {
-                      subtotal: authoritativeTotals.subtotal,
-                      taxAmount: authoritativeTotals.taxAmount,
-                      serviceCharge: authoritativeTotals.serviceCharge,
-                      roomServiceFee,
-                      total: authoritativeTotals.total,
-                      updatedAt: new Date(event.occurredAt),
-                    },
-                  });
-                  authoritativeOrderTotal = authoritativeTotals.total;
-                  (order as any).total = authoritativeTotals.total;
-                }
-              }
+                  total: authoritativeOrderTotal,
+                  updatedAt: new Date(event.occurredAt),
+                },
+              });
+              (order as any).subtotal = authoritativeTotals.subtotal;
+              (order as any).taxAmount = authoritativeTotals.taxAmount;
+              (order as any).serviceCharge = authoritativeTotals.serviceCharge;
+              (order as any).roomServiceFee = roomServiceFee;
+              (order as any).total = authoritativeOrderTotal;
+
               const isBreakfastRedemption = Boolean(payload.breakfastRedemption || payload.BreakfastRedemption) || String(payload.Reference || payload.reference || '').startsWith('BREAKFAST_ENTITLEMENT');
               if (String(method).toUpperCase() === 'COMPLIMENTARY' && !isBreakfastRedemption) {
                   // Keep the cloud's correction for the full complimentary
