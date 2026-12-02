@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Store, Plus, Loader2, CheckCircle2, XCircle, HandCoins } from 'lucide-react';
+import { Store, Plus, Loader2, CheckCircle2, XCircle, HandCoins, Calculator, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -161,6 +161,10 @@ export default function PosSettingsPage() {
   };
 
   const currentBankingModel = property?.settings?.pos?.bankingModel || 'CENTRAL_CASHIER';
+  const isCustomerFacingOutlet = (outlet: any) =>
+    Boolean(outlet.desktopTerminalEnabled) && String(outlet.posType || '').toUpperCase() !== 'BACK_OFFICE';
+  const customerFacingOutlets = outlets.filter(isCustomerFacingOutlet);
+  const operationalOutlets = outlets.filter((outlet) => !isCustomerFacingOutlet(outlet));
 
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-8">
@@ -290,7 +294,7 @@ export default function PosSettingsPage() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="w-56 space-y-2">
+                    {newOutletPurpose === 'TERMINAL' && <div className="w-56 space-y-2">
                       <label className="text-sm font-medium">Terminal family</label>
                       <Select value={newOutletPosType} onValueChange={(value) => setNewOutletPosType(value || 'RESTAURANT_POS')}>
                         <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
@@ -303,7 +307,7 @@ export default function PosSettingsPage() {
                           <SelectItem value="KITCHEN_DISPLAY">Kitchen Display</SelectItem>
                         </SelectContent>
                       </Select>
-                    </div>
+                    </div>}
                     <Button type="submit" disabled={isSubmitting || !newOutletName.trim()} className="bg-indigo-600 hover:bg-indigo-700 text-white">
                       {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save Outlet'}
                     </Button>
@@ -319,9 +323,28 @@ export default function PosSettingsPage() {
                 <p className="text-slate-500 mt-1">Create your first POS outlet to get started.</p>
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {outlets.map((outlet) => (
-                  <Card key={outlet.id} className="hover:border-indigo-500/30 transition-colors shadow-sm">
+              <>
+              <div className="mb-5 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-indigo-950"><Calculator className="h-4 w-4 text-indigo-600" /> Customer-facing outlets</div>
+                  <p className="mt-1 text-xs text-indigo-800/70">POS terminals that sell products, collect payment, or accept room-service orders.</p>
+                  <p className="mt-3 text-2xl font-bold text-indigo-950">{customerFacingOutlets.length}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Wrench className="h-4 w-4 text-slate-600" /> Operational outlets</div>
+                  <p className="mt-1 text-xs text-slate-600">Back-office locations for stock, housekeeping, laundry, and kitchen operations.</p>
+                  <p className="mt-3 text-2xl font-bold text-slate-800">{operationalOutlets.length}</p>
+                </div>
+              </div>
+              <div className="space-y-6">
+                {[{ title: 'Customer-facing outlets', description: 'Configure pricing, tax, service charge, banking, and optional room-service fees.', items: customerFacingOutlets, customer: true }, { title: 'Operational outlets', description: 'These outlets do not sell to guests and do not calculate POS tax, service charge, or room-service fees.', items: operationalOutlets, customer: false }].map((section) => section.items.length > 0 && <section key={section.title}>
+                  <div className="mb-3 flex items-center gap-2">
+                    {section.customer ? <Calculator className="h-4 w-4 text-indigo-600" /> : <Wrench className="h-4 w-4 text-slate-500" />}
+                    <div><h3 className="font-semibold text-slate-900">{section.title}</h3><p className="text-xs text-slate-500">{section.description}</p></div>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {section.items.map((outlet) => (
+                  <Card key={outlet.id} className={`${section.customer ? 'hover:border-indigo-500/30' : 'border-slate-200 bg-slate-50/60'} transition-colors shadow-sm`}>
                     <CardContent className="p-6">
                       <div className="flex justify-between items-start">
                         <div className="flex items-center gap-3">
@@ -341,6 +364,7 @@ export default function PosSettingsPage() {
                         )}
                       </div>
                       <div className="mt-5 pt-4 border-t border-slate-100">
+                        {section.customer ? <>
                         <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2 block">
                           Outlet banking model
                         </label>
@@ -361,7 +385,8 @@ export default function PosSettingsPage() {
                         <p className="text-[11px] text-slate-400 mt-2">
                           This applies to every terminal registered to this outlet.
                         </p>
-                        <div className="mt-4 grid grid-cols-2 gap-3">
+                        </> : null}
+                        {section.customer ? <div className="mt-4 grid grid-cols-2 gap-3">
                           <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             Price tax mode
                             <Select value={outlet.taxMode || 'INCLUSIVE'} onValueChange={(value) => handleUpdateOutletPolicy(outlet.id, { taxMode: value })}>
@@ -378,13 +403,16 @@ export default function PosSettingsPage() {
                             <input type="number" min="0" step="0.01" defaultValue={Number(outlet.roomServiceFee || 0)} onBlur={(event) => handleUpdateOutletPolicy(outlet.id, { roomServiceFee: Number(event.target.value || 0) })} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-normal tracking-normal text-slate-700" />
                             <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-slate-400">Optional. Applied once only when this outlet accepts a room-service order, and kept separate from F&amp;B service charge.</span>
                           </label>
-                        </div>
-                        <p className="mt-2 text-[11px] text-slate-400">These settings apply to new POS, room-service, pool, and offline-sync calculations.</p>
+                        </div> : <div className="mt-4 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-600"><span className="font-semibold text-slate-800">Operational outlet</span><br />Tax, service charge, room-service fee, and guest POS pricing are not applicable. Use this outlet for internal stock or department operations.</div>}
+                        <p className="mt-2 text-[11px] text-slate-400">{section.customer ? 'These settings apply to new POS, room-service, pool, and offline-sync calculations.' : 'Operational outlets are excluded from customer-facing POS calculations.'}</p>
                       </div>
                     </CardContent>
                   </Card>
                 ))}
+                  </div>
+                </section>)}
               </div>
+              </>
             )}
           </div>
         </div>
