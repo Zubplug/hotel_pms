@@ -490,9 +490,9 @@ public class EscPosService
             builder.AddDivider('-');
 
             string cur = receipt.Currency;
-            builder.AddRow("Subtotal", $"{cur} {receipt.Subtotal:N2}");
-            if (receipt.TaxAmount > 0) builder.AddRow("Tax", $"{cur} {receipt.TaxAmount:N2}");
-            if (receipt.ServiceCharge > 0) builder.AddRow("Service Charge", $"{cur} {receipt.ServiceCharge:N2}");
+            builder.AddRow("Items total (incl.)", $"{cur} {receipt.Subtotal:N2}");
+            if (receipt.TaxAmount > 0) builder.AddRow("VAT included", $"{cur} {receipt.TaxAmount:N2}");
+            if (receipt.ServiceCharge > 0) builder.AddRow("F&B service included", $"{cur} {receipt.ServiceCharge:N2}");
             if (receipt.RoomServiceFee > 0) builder.AddRow("Room Service Fee", $"{cur} {receipt.RoomServiceFee:N2}");
             if (receipt.TipAmount > 0) builder.AddRow("Tip", $"{cur} {receipt.TipAmount:N2}");
 

@@ -1196,7 +1196,10 @@ export async function POST(req: NextRequest) {
                   where: { id: orderId },
                   data: {
                       discount: effectiveDiscount,
-                      total: newTotal || (subtotal + Number(order.tax) + Number(order.serviceCharge) - effectiveDiscount),
+                      // POS item prices are gross and already include VAT and
+                      // F&B service charge. Only the separate room-service
+                      // fee is added to the discounted order total.
+                      total: Math.max(0, subtotal + Number(order.roomServiceFee || 0) - effectiveDiscount),
                       updatedAt: new Date()
                   }
               });
@@ -1251,8 +1254,14 @@ export async function POST(req: NextRequest) {
               const method = payload.Method || payload.method || 'CASH';
               const orderId = payload.OrderId || payload.orderId || event.aggregateId;
               const order = await tx.posOrder.findUnique({ 
-                where: { id: orderId }, 
-                select: { id: true, total: true, status: true, businessDate: true, sessionId: true, folioId: true, reservationId: true, propertyId: true, property: { select: { organizationId: true } } }
+                where: { id: orderId },
+                select: {
+                  id: true, total: true, subtotal: true, taxAmount: true, serviceCharge: true, roomServiceFee: true,
+                  status: true, orderType: true, businessDate: true, sessionId: true, folioId: true, reservationId: true,
+                  propertyId: true, property: { select: { organizationId: true } },
+                  outlet: { select: { taxMode: true, serviceChargeRate: true, roomServiceFee: true } },
+                  items: { select: { quantity: true, unitPrice: true, taxRate: true, product: { select: { taxTreatment: true, taxRate: true } } } },
+                }
               });
               if (!order) {
                   // A payment cannot be applied safely until ORDER_CREATED has
@@ -1260,16 +1269,54 @@ export async function POST(req: NextRequest) {
                   // it with a misleading foreign-key error.
                   throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${orderId} has not reached the cloud yet`);
               }
-              const paymentAmount = Number(payload.Amount ?? payload.amount);
-              if (!Number.isFinite(paymentAmount) || paymentAmount < 0) {
+              const submittedPaymentAmount = Number(payload.Amount ?? payload.amount);
+              if (!Number.isFinite(submittedPaymentAmount) || submittedPaymentAmount < 0) {
                   throw new Error('INVALID_PAYMENT_AMOUNT: POS payment amount must be a finite non-negative number');
               }
-              if (String(method).toUpperCase() === 'COMPLIMENTARY' && paymentAmount > Number(order.total) + 0.01) {
-                  throw new Error(`INVALID_COMPLIMENTARY_AMOUNT: Complimentary payment exceeds the POS order total (received ${paymentAmount.toFixed(2)}, expected ${Number(order.total).toFixed(2)})`);
+              let paymentAmount = submittedPaymentAmount;
+              let authoritativeOrderTotal = Number(order.total);
+              if (String(method).toUpperCase() === 'COMPLIMENTARY') {
+                const orderType = String(order.orderType || '').toUpperCase();
+                const roomServiceFee = orderType === 'ROOM_SERVICE'
+                  ? Number(order.outlet.roomServiceFee || 0)
+                  : 0;
+                const authoritativeTotals = calculatePosTotals(
+                  order.items.map((item: any) => ({
+                    quantity: Number(item.quantity),
+                    unitPrice: Number(item.unitPrice),
+                    taxRate: Number(item.product?.taxRate ?? item.taxRate ?? 0),
+                    taxTreatment: item.product?.taxTreatment,
+                  })),
+                  String(order.outlet.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
+                  Number(order.outlet.serviceChargeRate || 0),
+                  roomServiceFee,
+                );
+                {
+                  // Older orders can persist stale tax/service metadata or the
+                  // embedded F&B service charge a second time in the header
+                  // total. Normalize the authoritative order header before
+                  // settling; line prices remain unchanged.
+                  await tx.posOrder.update({
+                    where: { id: order.id },
+                    data: {
+                      subtotal: authoritativeTotals.subtotal,
+                      taxAmount: authoritativeTotals.taxAmount,
+                      serviceCharge: authoritativeTotals.serviceCharge,
+                      roomServiceFee,
+                      total: authoritativeTotals.total,
+                      updatedAt: new Date(event.occurredAt),
+                    },
+                  });
+                  authoritativeOrderTotal = authoritativeTotals.total;
+                  (order as any).total = authoritativeTotals.total;
+                }
               }
               const isBreakfastRedemption = Boolean(payload.breakfastRedemption || payload.BreakfastRedemption) || String(payload.Reference || payload.reference || '').startsWith('BREAKFAST_ENTITLEMENT');
-              if (String(method).toUpperCase() === 'COMPLIMENTARY' && !isBreakfastRedemption && Math.abs(paymentAmount - Number(order.total)) > 0.01) {
-                  throw new Error(`INVALID_COMPLIMENTARY_AMOUNT: POS complimentary settlement must cover the full order total (received ${paymentAmount.toFixed(2)}, expected ${Number(order.total).toFixed(2)})`);
+              if (String(method).toUpperCase() === 'COMPLIMENTARY' && !isBreakfastRedemption) {
+                  // Keep the cloud's correction for the full complimentary
+                  // settlement, including when the order total was already
+                  // current and only the submitted offline amount was stale.
+                  paymentAmount = authoritativeOrderTotal;
               }
               const paymentPendingApproval = event.eventType === 'PAYMENT_PENDING_APPROVAL' || String(payload.Status || payload.status || '').toUpperCase() === 'PENDING';
               const payment = await tx.posPayment.create({
@@ -1459,6 +1506,7 @@ export async function POST(req: NextRequest) {
                     method: payload.Method || payload.method || 'POS_TICKET',
                     menuItemId: payload.MenuItemId || payload.menuItemId || undefined,
                     menuItemName: payload.MenuItemName || payload.menuItemName || undefined,
+                    allowCheckedOutFromAuditSnapshot: true,
                   },
                   tx,
                 );

@@ -70,8 +70,12 @@ export function ReceiptVerificationModal({ isOpen, onClose, order }: ReceiptVeri
   // Safely coerce amounts — some list-order fallbacks lack subtotal/taxAmount
   const items: any[] = order.items ?? [];
   const calculatedItemTotal = items.reduce((s: number, i: any) => s + Number(i.total ?? (Number(i.unitPrice ?? 0) * Number(i.quantity ?? 1))), 0);
-  const safeTotal = Number(order.total ?? 0) || calculatedItemTotal;
-  const safeSubtotal = Number(order.subtotal ?? 0) || safeTotal;
+  const roomServiceFee = Number(order.roomServiceFee ?? order.RoomServiceFee ?? 0);
+  const discount = Number(order.discount ?? order.Discount ?? 0);
+  const safeTotal = items.length > 0
+    ? Math.max(0, calculatedItemTotal + roomServiceFee - discount)
+    : Number(order.total ?? 0);
+  const safeSubtotal = items.length > 0 ? calculatedItemTotal : Number(order.subtotal ?? 0) || safeTotal;
   const safeTaxAmount = Number(order.taxAmount ?? 0);
   const orderDate = order.businessDate ?? order.createdAt ?? order.updatedAt;
 
@@ -151,31 +155,31 @@ export function ReceiptVerificationModal({ isOpen, onClose, order }: ReceiptVeri
             {/* Totals */}
             <div className="space-y-1 mb-6 text-sm">
               <div className="flex justify-between text-slate-500">
-                <span>Subtotal</span>
+                <span>Items total <span className="text-[10px]">(VAT & service included)</span></span>
                 <span>{formatCurrency(safeSubtotal)}</span>
               </div>
               {safeTaxAmount > 0 && (
                 <div className="flex justify-between text-slate-500">
-                  <span>Tax</span>
+                  <span>VAT included</span>
                   <span>{formatCurrency(safeTaxAmount)}</span>
                 </div>
               )}
               {Number(order.serviceCharge ?? 0) > 0 && (
                 <div className="flex justify-between text-slate-500">
-                  <span>Service Charge</span>
+                  <span>F&amp;B service included</span>
                   <span>{formatCurrency(order.serviceCharge)}</span>
                 </div>
               )}
-              {Number(order.roomServiceFee ?? 0) > 0 && (
+              {roomServiceFee > 0 && (
                 <div className="flex justify-between text-slate-500">
                   <span>Room Service Fee</span>
-                  <span>{formatCurrency(order.roomServiceFee)}</span>
+                  <span>{formatCurrency(roomServiceFee)}</span>
                 </div>
               )}
-              {Number(order.discount ?? 0) > 0 && (
+              {discount > 0 && (
                 <div className="flex justify-between text-slate-500">
                   <span>Discount</span>
-                  <span>-{formatCurrency(order.discount)}</span>
+                  <span>-{formatCurrency(discount)}</span>
                 </div>
               )}
               <div className="flex justify-between font-bold text-lg text-slate-900 pt-2 mt-2 border-t border-slate-200">

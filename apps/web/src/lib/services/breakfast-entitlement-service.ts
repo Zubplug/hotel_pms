@@ -19,6 +19,7 @@ export interface BreakfastEntitlementResult {
   maxCoversAllowed: number;
   coversAlreadyRedeemed: number;
   remainingCovers: number;
+  recoveredAfterCheckout?: boolean;
 }
 
 export interface CheckEntitlementParams {
@@ -28,6 +29,8 @@ export interface CheckEntitlementParams {
   businessDate?: Date | string;
   /** Redemption must use the immutable Night Audit snapshot, never live policy data. */
   requireAuditSnapshot?: boolean;
+  /** Only offline sync recovery may use an audited entitlement after checkout. */
+  allowCheckedOutFromAuditSnapshot?: boolean;
 }
 
 export interface RecordRedemptionParams {
@@ -42,6 +45,8 @@ export interface RecordRedemptionParams {
   operationId: string;
   menuItemId?: string;
   menuItemName?: string;
+  /** Marks a delayed offline redemption for explicit post-checkout audit handling. */
+  allowCheckedOutFromAuditSnapshot?: boolean;
 }
 
 export class BreakfastEntitlementService {
@@ -67,7 +72,7 @@ export class BreakfastEntitlementService {
 
     const property = await db.property.findUnique({
       where: { id: propertyId },
-      select: { id: true, businessDate: true, breakfastEligibilitySnapshotDate: true, settings: true, timezone: true },
+      select: { id: true, organizationId: true, businessDate: true, breakfastEligibilitySnapshotDate: true, settings: true, timezone: true },
     });
 
     if (!property) {
@@ -131,8 +136,13 @@ export class BreakfastEntitlementService {
       }
     }
 
-    // 1. Verify In-House status
-    if (!reservation || reservation.status !== 'CHECKED_IN') {
+    const recoveredAfterCheckout = reservation?.status === 'CHECKED_OUT'
+      && params.allowCheckedOutFromAuditSnapshot === true;
+
+    // 1. Verify in-house status. A delayed offline redemption may use the
+    // immutable Night Audit entitlement snapshot after Front Desk has checked
+    // the guest out, but only through the explicitly marked recovery path.
+    if (!reservation || (reservation.status !== 'CHECKED_IN' && !recoveredAfterCheckout)) {
       return {
         eligible: false,
         reason: 'NOT_IN_HOUSE',
@@ -144,6 +154,7 @@ export class BreakfastEntitlementService {
         maxCoversAllowed: 0,
         coversAlreadyRedeemed: 0,
         remainingCovers: 0,
+        recoveredAfterCheckout: false,
       };
     }
 
@@ -210,6 +221,7 @@ export class BreakfastEntitlementService {
         maxCoversAllowed,
         coversAlreadyRedeemed,
         remainingCovers,
+        recoveredAfterCheckout,
         reasonMessage: remainingCovers > 0 ? undefined : `All ${maxCoversAllowed} complimentary breakfast cover(s) for today have already been redeemed.`,
       };
     }
@@ -348,6 +360,7 @@ export class BreakfastEntitlementService {
           reservationId: params.reservationId,
           businessDate: targetDate,
           requireAuditSnapshot: true,
+          allowCheckedOutFromAuditSnapshot: params.allowCheckedOutFromAuditSnapshot === true,
         },
         tx,
       );
@@ -377,6 +390,37 @@ export class BreakfastEntitlementService {
           operationId: params.operationId,
         },
       });
+
+      if (check.recoveredAfterCheckout) {
+        const auditProperty = await tx.property.findUnique({
+          where: { id: params.propertyId },
+          select: { organizationId: true },
+        });
+        if (!auditProperty) throw new Error('PROPERTY_NOT_FOUND: Breakfast redemption audit property is unavailable.');
+        await tx.auditLog.create({
+          data: {
+            organizationId: auditProperty.organizationId,
+            propertyId: params.propertyId,
+            userId: params.serverStaffId || null,
+            userEmail: 'offline-pos-sync',
+            userRole: 'POS_OPERATOR',
+            action: 'BREAKFAST_REDEMPTION_AFTER_CHECKOUT',
+            resource: 'BreakfastRedemption',
+            resourceId: redemption.id,
+            previousValue: { reservationStatus: 'CHECKED_OUT', recovery: true },
+            newValue: {
+              reservationId: params.reservationId,
+              roomNumber: params.roomNumber,
+              businessDate: targetDate.toISOString().slice(0, 10),
+              coversRedeemed: params.coversRedeemed,
+              operationId: params.operationId,
+              posOrderId: params.posOrderId || null,
+              reason: 'Offline redemption was recorded after Front Desk checkout against the Night Audit entitlement snapshot.',
+            },
+            requestId: params.operationId,
+          },
+        });
+      }
 
       return redemption;
     };

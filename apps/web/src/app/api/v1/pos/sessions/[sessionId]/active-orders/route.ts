@@ -63,6 +63,8 @@ export async function GET(
         status: true,
         paymentStatus: true,
         total: true,
+        roomServiceFee: true,
+        items: { select: { quantity: true, unitPrice: true, total: true } },
         createdAt: true,
         serverStaff: {
           select: {
@@ -88,7 +90,14 @@ export async function GET(
       status: order.status,
       paymentStatus: order.paymentStatus,
       itemCount: order._count.items,
-      total: Number(order.total),
+      // POS item prices are gross customer prices: VAT and F&B service
+      // charge are already embedded. Only room-service delivery/convenience
+      // fee is added separately to the displayed order amount.
+      total: (order.items || []).length > 0
+        ? Number((order.items || []).reduce((sum: number, item: any) =>
+          sum + Number(item.total || (Number(item.unitPrice || 0) * Number(item.quantity || 0))), 0))
+          + Number(order.roomServiceFee || 0)
+        : Number(order.total || 0),
       waiterName: order.serverStaff ? `${order.serverStaff.firstName} ${order.serverStaff.lastName}`.trim() : 'Unknown',
       createdAt: order.createdAt
     }));

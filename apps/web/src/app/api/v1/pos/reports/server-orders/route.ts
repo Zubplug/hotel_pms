@@ -100,6 +100,12 @@ export async function GET(req: NextRequest) {
 
     const formattedOrders = orders.map((order: any) => ({
       ...order,
+      // Item prices are gross and already include VAT/F&B service charge.
+      // Keep room-service delivery/convenience fee as the only separate
+      // amount included in the order total shown to staff.
+      total: order.items.reduce((sum: number, item: any) =>
+        sum + Number(item.total || (Number(item.unitPrice || 0) * Number(item.quantity || 0))), 0)
+        + Number(order.roomServiceFee || 0),
       sessionOwnerName: order.session?.openedBy ?? 'Unknown',
       verificationToken: `${order.orderNumber}-${Math.random().toString(36).substring(2, 10).toUpperCase()}`
     }));

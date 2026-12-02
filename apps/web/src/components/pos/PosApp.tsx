@@ -1135,7 +1135,12 @@ export default function PosApp() {
           quantity: item.pendingQty ?? item.quantity, // only fire pending qty
           unitPrice: item.price,
           taxRate: item.taxRate,
-          taxAmount: item.price * (item.pendingQty ?? item.quantity) - (item.price * (item.pendingQty ?? item.quantity) / (1 + item.taxRate / 100)),
+          taxAmount: (() => {
+            const lineTotal = item.price * (item.pendingQty ?? item.quantity);
+            const taxRate = Number(item.taxRate || 0) / 100;
+            const serviceRate = Number(sessionContext?.outlet?.serviceChargeRate || 0) / 100;
+            return lineTotal - (lineTotal / (1 + taxRate + serviceRate));
+          })(),
           total: item.price * (item.pendingQty ?? item.quantity),
           kitchenStatus: item.kitchenStatus,
           modifiers: item.modifiers ?? [],
@@ -1182,7 +1187,12 @@ export default function PosApp() {
         quantity: item.pendingQty!, // only fire the pending delta
         unitPrice: item.price,
         taxRate: item.taxRate,
-        taxAmount: item.price * item.pendingQty! - (item.price * item.pendingQty! / (1 + item.taxRate / 100)),
+        taxAmount: (() => {
+          const lineTotal = item.price * item.pendingQty!;
+          const taxRate = Number(item.taxRate || 0) / 100;
+          const serviceRate = Number(sessionContext?.outlet?.serviceChargeRate || 0) / 100;
+          return lineTotal - (lineTotal / (1 + taxRate + serviceRate));
+        })(),
         total: item.price * item.pendingQty!,
         modifiers: item.modifiers ?? [],
       })), operatorToken);
@@ -1464,11 +1474,12 @@ export default function PosApp() {
   // Totals
   // ─────────────────────────────────────────────────────────────────
   const subtotal = cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
+  const embeddedServiceRate = Number(sessionContext?.outlet?.serviceChargeRate || 0) / 100;
   const tax = cart.reduce(
     (sum, item) => {
       const lineTotal = Number(item.price || 0) * Number(item.quantity || 0);
       const rate = Number(item.taxRate || 0) / 100;
-      return sum + (lineTotal - (lineTotal / (1 + rate)));
+      return sum + (lineTotal - (lineTotal / (1 + rate + embeddedServiceRate)));
     },
     0
   );
@@ -2112,10 +2123,10 @@ export default function PosApp() {
           <div className="px-3 py-3 border-t border-slate-200 bg-slate-50 shrink-0">
             <div className="flex flex-col gap-1 mb-3">
               <div className="flex justify-between text-xs font-medium text-slate-500">
-                <span>Subtotal</span><span>{formatCurrency(subtotal)}</span>
+                <span>Items total <span className="text-[10px]">(VAT &amp; service included)</span></span><span>{formatCurrency(subtotal)}</span>
               </div>
               <div className="flex justify-between text-xs font-medium text-slate-500">
-                <span>Tax</span><span>{formatCurrency(tax)}</span>
+                <span>VAT included</span><span>{formatCurrency(tax)}</span>
               </div>
               <div className="flex justify-between items-center pt-2 border-t border-slate-200 mt-1">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total</span>

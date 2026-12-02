@@ -25,7 +25,17 @@ export async function GET(
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ data: order, error: null });
+    const itemTotal = order.items.reduce((sum: number, item: any) =>
+      sum + Number(item.total || (Number(item.unitPrice || 0) * Number(item.quantity || 0))), 0);
+    return NextResponse.json({
+      data: {
+        ...order,
+        // VAT and F&B service charge are embedded in item prices. The
+        // room-service fee is the only separate amount added to the total.
+        total: itemTotal + Number((order as any).roomServiceFee || 0) - Number((order as any).discount || 0),
+      },
+      error: null,
+    });
   } catch (err: any) {
     return NextResponse.json({ data: null, error: err.message }, { status: 500 });
   }

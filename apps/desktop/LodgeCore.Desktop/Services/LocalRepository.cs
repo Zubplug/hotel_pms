@@ -5799,7 +5799,32 @@ public class LocalRepository
         order.RoomServiceFee = order.OrderType.Contains("ROOM_SERVICE", StringComparison.OrdinalIgnoreCase)
             ? Math.Max(0m, outlet.RoomServiceFee)
             : 0m;
-        order.Total = Round2(order.Items.Sum(item => item.Total) + order.ServiceCharge + order.RoomServiceFee - Math.Max(0m, order.Discount));
+        // Item prices are customer-facing gross prices: VAT and the outlet F&B
+        // service charge are already embedded in them. Keep the extracted
+        // service-charge value for reporting, but do not add it to the order
+        // total a second time. Room-service delivery/convenience fee is the
+        // only separate charge and is added once here.
+        order.Total = Round2(order.Items.Sum(item => item.Total) + order.RoomServiceFee - Math.Max(0m, order.Discount));
+    }
+
+    // Tax and F&B service-charge policy is cloud-authoritative.  While offline,
+    // payment guards must use the customer-facing item amounts already stored on
+    // the order.  Recalculating tax locally here can make a valid offline sale
+    // appear overpaid when the outlet policy has changed since the last sync.
+    private static decimal GetOfflineGrossOrderTotal(LocalPosOrder order)
+    {
+        static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+        var itemTotal = order.Items
+            .Where(item => string.IsNullOrWhiteSpace(item.VoidReason))
+            .Sum(item => item.Total != 0m
+                ? item.Total
+                : Math.Max(0m, item.Quantity) * Math.Max(0m, item.UnitPrice));
+        var roomServiceFee = order.OrderType.Contains("ROOM_SERVICE", StringComparison.OrdinalIgnoreCase)
+            ? Math.Max(0m, order.RoomServiceFee)
+            : 0m;
+
+        return Math.Max(0m, Round2(itemTotal + roomServiceFee - Math.Max(0m, order.Discount)));
     }
 
     public async Task<object> RequestItemModificationAsync(string payloadJson, string userId, string deviceId, string sessionId)
@@ -6017,7 +6042,7 @@ public class LocalRepository
             // Recalculate Order Totals
             order.Subtotal = order.Items.Sum(i => i.Subtotal);
             order.TaxAmount = order.Items.Sum(i => i.TaxAmount);
-            order.Total = order.Items.Sum(i => i.Total);
+            order.Total = order.Items.Sum(i => i.Total) + order.RoomServiceFee;
             order.UpdatedAt = DateTime.UtcNow;
 
             // Auto-void the whole order if every item is now voided
@@ -7216,7 +7241,9 @@ public class LocalRepository
                 fulfillmentStatus = o.FulfillmentStatus,
                 paymentStatus = o.PaymentStatus,
                 itemCount,
-                total = o.Total != 0m ? o.Total : calculatedTotal,
+                // Item prices already include VAT and F&B service charge.
+                // Only the separate room-service fee belongs on top.
+                total = calculatedTotal + o.RoomServiceFee,
                 waiterName = !string.IsNullOrEmpty(o.ServerStaffId) && staffDict.ContainsKey(o.ServerStaffId) ? staffDict[o.ServerStaffId] : "Unknown",
                 createdAt = o.CreatedAt == default ? o.UpdatedAt : o.CreatedAt,
                 items = (o.Items ?? new List<LocalPosOrderItem>()).Select(item => new {
@@ -7512,7 +7539,9 @@ public class LocalRepository
 
         // Build the verification token deterministically from immutable order data
         // This must match the algorithm used by the cloud for cross-verification
-        var rawToken = $"{order.Id}:{order.OrderNumber}:{order.Total}:{order.BusinessDate:yyyyMMdd}:{order.PropertyId}:{order.SessionId}";
+        var receiptTotal = order.Items.Sum(i => i.Total != 0m ? i.Total : i.UnitPrice * i.Quantity)
+            + order.RoomServiceFee - order.Discount;
+        var rawToken = $"{order.Id}:{order.OrderNumber}:{receiptTotal}:{order.BusinessDate:yyyyMMdd}:{order.PropertyId}:{order.SessionId}";
         var tokenBytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawToken));
         var verificationToken = $"LOC-{BitConverter.ToString(tokenBytes).Replace("-", "")[..24]}";
 
@@ -7529,16 +7558,17 @@ public class LocalRepository
             notes = order.Notes,
 
             // Financials — compute from items as fallback when order-level totals were not persisted
-            subtotal = order.Subtotal != 0m ? order.Subtotal
-                : order.Items.Sum(i => i.UnitPrice * i.Quantity),
+            subtotal = order.Items.Sum(i => i.UnitPrice * i.Quantity),
             taxAmount = order.TaxAmount != 0m ? order.TaxAmount
                 : order.Items.Sum(i => i.TaxAmount),
             serviceCharge = order.ServiceCharge,
             roomServiceFee = order.RoomServiceFee,
             tipAmount = order.TipAmount,
             discount = order.Discount,
-            total = order.Total != 0m ? order.Total
-                : order.Items.Sum(i => i.Total != 0m ? i.Total : i.UnitPrice * i.Quantity),
+            // Item prices are gross; do not add extracted tax/service charge
+            // again. Room-service fee is the only separate charge.
+            total = order.Items.Sum(i => i.Total != 0m ? i.Total : i.UnitPrice * i.Quantity)
+                + order.RoomServiceFee,
 
             // Server / session identity — flat fields for ReceiptVerificationModal
             serverStaff = serverStaff == null ? null : new
@@ -7643,6 +7673,17 @@ public class LocalRepository
             .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order == null) throw new Exception("Order not found");
         await AssertPosSessionOpenAsync(order.SessionId);
+
+        // Do not recalculate tax or service charge at the offline payment gate.
+        // Those values are policy data and the cloud is authoritative. Use the
+        // gross amounts already visible to the cashier, plus only the separate
+        // room-service fee, so stale tax policy cannot block a sale.
+        var offlineGrossTotal = GetOfflineGrossOrderTotal(order);
+        if (Math.Abs(order.Total - offlineGrossTotal) > 0.01m)
+        {
+            order.Total = offlineGrossTotal;
+            order.PaymentStatus = order.Payments.Any(p => p.Amount > 0m) ? "PARTIALLY_PAID" : "UNPAID";
+        }
         if (amount <= 0m) throw new InvalidOperationException("Payment amount must be greater than zero.");
         var activePayments = order.Payments
             .Where(p => p.Amount > 0m && !new[] { "REFUNDED", "CANCELLED", "VOIDED" }
@@ -7652,7 +7693,7 @@ public class LocalRepository
             .Where(p => new[] { "CONFIRMED", "PAID", "COMPLETED", "SETTLED" }
                 .Contains((p.Status ?? string.Empty).ToUpperInvariant()))
             .Sum(p => p.Amount);
-        if (confirmedOrderPaid + amount > order.Total + 0.01m)
+        if (confirmedOrderPaid + amount > offlineGrossTotal + 0.01m)
             throw new InvalidOperationException("Payment cannot exceed the outstanding order balance.");
         if (activePayments.Any(p => new[] { "PENDING", "PENDING_APPROVAL", "PENDING_NIGHT_AUDIT" }
             .Contains((p.Status ?? string.Empty).ToUpperInvariant())))
@@ -7676,14 +7717,14 @@ public class LocalRepository
         // A payment below the full order total is valid only against an open
         // split check. This keeps partial settlement intentional and prevents
         // an accidental underpayment from closing or corrupting the order.
-        var leavesOrderPartiallyPaid = confirmedOrderPaid + amount < order.Total - 0.01m;
+        var leavesOrderPartiallyPaid = confirmedOrderPaid + amount < offlineGrossTotal - 0.01m;
         if (leavesOrderPartiallyPaid)
         {
             if (string.IsNullOrWhiteSpace(checkId))
                 throw new InvalidOperationException("Partial payment is available only through an open split check.");
         }
         var isBreakfastRedemption = reference != null && reference.StartsWith("BREAKFAST_ENTITLEMENT", StringComparison.OrdinalIgnoreCase);
-        if (string.Equals(method, "COMPLIMENTARY", StringComparison.OrdinalIgnoreCase) && !isBreakfastRedemption && Math.Abs(amount - order.Total) > 0.01m)
+        if (string.Equals(method, "COMPLIMENTARY", StringComparison.OrdinalIgnoreCase) && !isBreakfastRedemption && Math.Abs(amount - offlineGrossTotal) > 0.01m)
             throw new InvalidOperationException("POS complimentary settlement must cover the full order total.");
 
         // Validate the complete complimentary accountability package locally
@@ -8696,7 +8737,7 @@ public class LocalRepository
         item.UnitPrice = 0;
         order.Subtotal = order.Items.Sum(i => i.Subtotal);
         order.TaxAmount = order.Items.Sum(i => i.TaxAmount);
-        order.Total = order.Items.Sum(i => i.Total);
+        order.Total = order.Items.Sum(i => i.Total) + order.RoomServiceFee;
         order.UpdatedAt = DateTime.UtcNow;
 
         // Auto-void the whole order if every item is now voided

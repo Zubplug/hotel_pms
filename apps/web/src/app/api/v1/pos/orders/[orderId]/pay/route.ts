@@ -12,6 +12,7 @@ import { BreakfastEntitlementService } from '@/lib/services/breakfast-entitlemen
 import { applyAvailableFolioCredit } from '@/lib/finance/apply-folio-credit';
 import { applyAvailableGuestLedgerCredit } from '@/lib/finance/apply-guest-ledger-credit';
 import { reconcileFolioBalanceFromCounters } from '@/lib/finance/reconcile-folio-balance';
+import { calculatePosTotals } from '@/lib/finance/pos-tax';
 
 const PaymentSchema = z.object({
   method: z.string(),
@@ -85,7 +86,7 @@ export async function POST(
       where: { id: orderId },
       include: {
         property: true,
-        outlet: { select: { type: true } },
+        outlet: { select: { type: true, taxMode: true, serviceChargeRate: true, roomServiceFee: true } },
         items: { include: { product: { include: { category: true } } } },
         checks: true,
         payments: true,
@@ -98,13 +99,42 @@ export async function POST(
     if (amount <= 0) {
       return NextResponse.json({ error: 'Payment amount must be greater than zero.' }, { status: 400 });
     }
+    const effectiveRoomServiceFee = String(order.orderType || '').toUpperCase() === 'ROOM_SERVICE'
+      ? Number(order.outlet?.roomServiceFee || order.roomServiceFee || 0)
+      : 0;
+    const authoritativeTotals = calculatePosTotals(
+      order.items.map((item: any) => ({
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        taxRate: Number(item.product?.taxRate ?? item.taxRate ?? 0),
+        taxTreatment: item.product?.taxTreatment,
+      })),
+      String(order.outlet?.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
+      Number(order.outlet?.serviceChargeRate || 0),
+      effectiveRoomServiceFee,
+    );
+    const effectiveOrderTotal = Math.max(0, authoritativeTotals.total - Number((order as any).discount || 0));
+    if (Math.abs(effectiveOrderTotal - Number(order.total)) > 0.01) {
+      await prisma.posOrder.update({
+        where: { id: order.id },
+        data: {
+          subtotal: authoritativeTotals.subtotal,
+          taxAmount: authoritativeTotals.taxAmount,
+          serviceCharge: authoritativeTotals.serviceCharge,
+          roomServiceFee: effectiveRoomServiceFee,
+          total: effectiveOrderTotal,
+          updatedAt: new Date(),
+        },
+      });
+      (order as any).total = effectiveOrderTotal;
+    }
     const activePayments = order.payments.filter((payment: any) =>
       Number(payment.amount) > 0 && !['REFUNDED', 'CANCELLED', 'VOIDED'].includes(String(payment.status).toUpperCase())
     );
     const confirmedPaid = activePayments
       .filter((payment: any) => ['CONFIRMED', 'PAID', 'COMPLETED', 'SETTLED'].includes(String(payment.status).toUpperCase()))
       .reduce((sum: number, payment: any) => sum + Number(payment.amount), 0);
-    if (confirmedPaid + amount > Number(order.total) + 0.01) {
+    if (confirmedPaid + amount > effectiveOrderTotal + 0.01) {
       return NextResponse.json({ error: 'Payment cannot exceed the outstanding order balance.' }, { status: 400 });
     }
     if (activePayments.some((payment: any) => ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(String(payment.status).toUpperCase()))) {
@@ -117,13 +147,13 @@ export async function POST(
     if (paymentCheck && amount > Number(paymentCheck.total) + 0.01) {
       return NextResponse.json({ error: 'Payment exceeds the outstanding balance of this split check.' }, { status: 400 });
     }
-    if (confirmedPaid + amount < Number(order.total) - 0.01 && !paymentCheck) {
+    if (confirmedPaid + amount < effectiveOrderTotal - 0.01 && !paymentCheck) {
       return NextResponse.json({ error: 'Partial payment is available only through an open split check.' }, { status: 400 });
     }
-    if (method.toUpperCase() === 'COMPLIMENTARY' && amount > Number(order.total) + 0.01) {
+    if (method.toUpperCase() === 'COMPLIMENTARY' && amount > effectiveOrderTotal + 0.01) {
       return NextResponse.json({ error: 'Complimentary payment cannot exceed the POS order total.' }, { status: 400 });
     }
-    if (method.toUpperCase() === 'COMPLIMENTARY' && !parsed.data.breakfastRedemption && Math.abs(amount - Number(order.total)) > 0.01) {
+    if (method.toUpperCase() === 'COMPLIMENTARY' && !parsed.data.breakfastRedemption && Math.abs(amount - effectiveOrderTotal) > 0.01) {
       return NextResponse.json({ error: 'POS complimentary settlement must cover the full order total.' }, { status: 400 });
     }
     if (await isNightAuditTransactionLocked(order.propertyId, order.businessDate)) {
@@ -323,7 +353,7 @@ export async function POST(
           complAmount: amount,
           netAmount: 0,
           staffLiability: complimentary.beneficiaryType === 'STAFF' && complimentary.settlementType === 'STAFF_PAY_LATER' ? amount : 0,
-          complType: amount >= Number(order.total) ? 'FULL' : 'PARTIAL',
+          complType: amount >= effectiveOrderTotal ? 'FULL' : 'PARTIAL',
           reason: complimentary.reason,
         } });
       }
@@ -382,7 +412,7 @@ export async function POST(
       const orderPaidSoFar = Number(allOrderPayments._sum.amount || 0);
       
       let updatedOrder: typeof order = order;
-      if (!requiresStaffPayLaterApproval && orderPaidSoFar >= Number(order.total)) {
+      if (!requiresStaffPayLaterApproval && orderPaidSoFar >= effectiveOrderTotal) {
         await InventoryService.commitSaleInTransaction(tx, orderId, staffId || 'system', `op_sale_${orderId}_${payment.id}`, inventoryOverrideApprovalId || undefined);
         updatedOrder = await tx.posOrder.update({
           where: { id: orderId },

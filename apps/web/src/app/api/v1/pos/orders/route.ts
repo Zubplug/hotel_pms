@@ -286,7 +286,15 @@ export async function GET(req: NextRequest) {
       take: 100,
     });
 
-    return NextResponse.json({ data: orders, error: null });
+    const normalizedOrders = orders.map((order: any) => ({
+      ...order,
+      // The item prices are gross customer prices. VAT and F&B service
+      // charge are already embedded; only room-service fee is additive.
+      total: order.items.reduce((sum: number, item: any) =>
+        sum + Number(item.total || (Number(item.unitPrice || 0) * Number(item.quantity || 0))), 0)
+        + Number(order.roomServiceFee || 0),
+    }));
+    return NextResponse.json({ data: normalizedOrders, error: null });
   } catch (err: any) {
     return NextResponse.json({ data: [], error: err.message }, { status: 500 });
   }

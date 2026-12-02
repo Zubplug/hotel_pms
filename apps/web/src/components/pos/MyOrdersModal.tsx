@@ -130,15 +130,22 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
         const status = String(order.status ?? order.Status ?? '').toUpperCase();
         const payments = order.payments ?? order.Payments ?? [];
         const paymentStatus = String(order.paymentStatus ?? order.PaymentStatus ?? '').toUpperCase();
-        const lineTotal = Array.isArray(order.items)
-          ? order.items.reduce((sum: number, item: any) => {
+        const orderItems = order.items ?? order.Items;
+        const lineTotal = Array.isArray(orderItems)
+          ? orderItems.reduce((sum: number, item: any) => {
               const explicit = Number(item.total ?? item.Total ?? 0);
               const quantity = Number(item.quantity ?? item.Quantity ?? 0);
               const unitPrice = Number(item.unitPrice ?? item.UnitPrice ?? 0);
               return sum + (explicit || unitPrice * quantity);
             }, 0)
           : 0;
-        const total = Number(order.total ?? order.Total ?? 0) || lineTotal;
+        // Item prices are gross customer prices. Tax and F&B service charge
+        // are reporting components already embedded in each item amount; the
+        // room-service fee is the only separate amount added to the display.
+        const roomServiceFee = Number(order.roomServiceFee ?? order.RoomServiceFee ?? 0);
+        const total = Array.isArray(orderItems)
+          ? lineTotal + roomServiceFee
+          : Number(order.total ?? order.Total ?? 0);
         const confirmedPayments = payments.filter((payment: any) =>
           ['CONFIRMED', 'PAID', 'COMPLETED', 'SETTLED'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
         );
