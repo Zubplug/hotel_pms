@@ -17,10 +17,6 @@ import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import {
@@ -57,6 +53,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useProperty } from '@/components/PropertyProvider';
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  CASH_DIALOG_CLASS,
+  CASH_FIELD_INPUT_CLASS,
+  CASH_SELECT_CONTENT_CLASS,
+  CASH_SELECT_TRIGGER_CLASS,
+  CashModalCallout,
+  CashModalHeader,
+} from '@/components/cash-management/cash-modal-shell';
 
 const fmt = (amount: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
@@ -392,8 +396,27 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-10 w-full rounded-xl sm:w-40" aria-label="Business date for detail report" />
                 <Select value={userId} onValueChange={(value) => setUserId(value || 'ALL')}>
-                  <SelectTrigger className="h-10 w-full rounded-xl sm:w-48"><SelectValue placeholder="All cashiers" /></SelectTrigger>
-                  <SelectContent><SelectItem value="ALL">All cashiers</SelectItem>{operatorOptions.map((operator: any) => <SelectItem key={operator.id} value={operator.id}>{operator.firstName} {operator.lastName}</SelectItem>)}</SelectContent>
+                  <SelectTrigger className={cn(CASH_SELECT_TRIGGER_CLASS, 'sm:w-48')}>
+                    <SelectValue placeholder="All cashiers" />
+                  </SelectTrigger>
+                  <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
+                    <SelectItem value="ALL" className="focus:bg-white/[0.08] focus:text-white">
+                      All cashiers
+                    </SelectItem>
+                    {operatorOptions.map((item) => {
+                      const operator = item as { id?: string; firstName?: string; lastName?: string };
+                      if (!operator.id) return null;
+                      return (
+                        <SelectItem
+                          key={operator.id}
+                          value={operator.id}
+                          className="focus:bg-white/[0.08] focus:text-white"
+                        >
+                          {operator.firstName || ''} {operator.lastName || ''}
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
                 </Select>
                 <Button variant="outline" className="h-10 rounded-xl" onClick={refreshReports} disabled={pageLoading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
               </div>
@@ -579,43 +602,80 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                   </div>
                 )}
                 <Dialog open={closeDialogOpen} onOpenChange={(open) => !closingShift && setCloseDialogOpen(open)}>
-                  <DialogContent className="max-w-md overflow-hidden rounded-2xl border-0 p-0 shadow-2xl">
-                    <div className="bg-gradient-to-br from-blue-700 to-indigo-700 px-6 py-6 text-white">
-                      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
-                        <Banknote className="h-5 w-5" />
-                      </div>
-                      <DialogHeader>
-                        <DialogTitle className="text-xl font-bold text-white">Close this POS shift?</DialogTitle>
-                        <DialogDescription className="mt-1 text-sm leading-5 text-blue-100">
-                          Confirm the physical cash counted in the till. The shift will be submitted for control review.
-                        </DialogDescription>
-                      </DialogHeader>
-                    </div>
-                    <div className="space-y-5 bg-white px-6 py-6">
-                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-md')}>
+                    <CashModalHeader
+                      icon={<Banknote className="h-5 w-5" />}
+                      eyebrow="Till Close & Declaration"
+                      title="Close POS Shift?"
+                      subtitle="Confirm counted physical cash in the drawer to route this shift for General Cashier review."
+                      tone="indigo"
+                      onClose={() => !closingShift && setCloseDialogOpen(false)}
+                    />
+                    <div className="space-y-4 px-6 py-5">
+                      <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3.5 text-xs">
                         <div className="flex items-center justify-between gap-4">
-                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Expected cash</span>
-                          <span className="text-sm font-bold text-slate-800">{fmt(Number(selectedShift.expectedCash ?? 0))}</span>
+                          <span className="font-semibold uppercase tracking-wider text-slate-400">
+                            Expected Cash
+                          </span>
+                          <span className="text-sm font-black text-white tabular-nums">
+                            {fmt(Number(selectedShift.expectedCash ?? 0))}
+                          </span>
                         </div>
-                        <div className="mt-2 flex items-center justify-between gap-4 border-t border-slate-200 pt-2">
-                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Shift reference</span>
-                          <span className="max-w-[12rem] truncate font-mono text-xs font-semibold text-slate-700">{selectedShift.shiftReference || selectedShift.id?.slice(0, 12).toUpperCase()}</span>
+                        <div className="mt-2.5 flex items-center justify-between gap-4 border-t border-white/[0.07] pt-2.5">
+                          <span className="font-semibold uppercase tracking-wider text-slate-400">
+                            Shift Reference
+                          </span>
+                          <span className="max-w-[12rem] truncate font-mono font-semibold text-indigo-200">
+                            {selectedShift.shiftReference || selectedShift.id?.slice(0, 12).toUpperCase()}
+                          </span>
                         </div>
                       </div>
-                      <label className="block">
-                        <span className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-700">Actual cash counted (NGN)</span>
-                        <Input autoFocus type="number" min="0" step="0.01" value={declaredCash} onChange={(event) => setDeclaredCash(event.target.value)} disabled={closingShift} className="h-12 rounded-xl border-slate-300 text-lg font-semibold shadow-sm" placeholder="0.00" />
-                        <span className="mt-2 block text-xs leading-5 text-slate-500">Enter the amount physically counted. If there is no cash in the till, enter 0.</span>
+                      <label className="block space-y-1.5">
+                        <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
+                          Actual Cash Counted (NGN) <span className="text-rose-400">*</span>
+                        </span>
+                        <Input
+                          autoFocus
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={declaredCash}
+                          onChange={(event) => setDeclaredCash(event.target.value)}
+                          disabled={closingShift}
+                          className={cn(CASH_FIELD_INPUT_CLASS, 'h-12 text-lg font-bold tabular-nums')}
+                          placeholder="0.00"
+                        />
+                        <span className="block text-[11px] leading-5 text-slate-400">
+                          Enter physical cash counted in the till. Enter 0 if cash balance is zero.
+                        </span>
                       </label>
-                      {closeState && !closeState.startsWith('Shift closed') && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{closeState}</p>}
+                      {closeState && !closeState.startsWith('Shift closed') && (
+                        <CashModalCallout tone="danger">{closeState}</CashModalCallout>
+                      )}
                     </div>
-                    <DialogFooter className="border-t border-slate-100 bg-slate-50 px-6 py-4 sm:justify-end">
-                      <Button type="button" variant="outline" onClick={() => setCloseDialogOpen(false)} disabled={closingShift} className="rounded-xl">Cancel</Button>
-                      <Button type="button" onClick={() => void closePosShift()} disabled={closingShift || declaredCash.trim() === ''} className="rounded-xl bg-blue-600 px-5 text-white hover:bg-blue-700">
-                        {closingShift ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-                        {closingShift ? 'Submitting…' : 'Confirm close shift'}
-                      </Button>
-                    </DialogFooter>
+                    <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+                      <button
+                        type="button"
+                        onClick={() => setCloseDialogOpen(false)}
+                        disabled={closingShift}
+                        className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void closePosShift()}
+                        disabled={closingShift || declaredCash.trim() === ''}
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+                      >
+                        {closingShift ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="h-4 w-4" />
+                        )}
+                        {closingShift ? 'Submitting…' : 'Confirm Close Shift'}
+                      </button>
+                    </div>
                   </DialogContent>
                 </Dialog>
                 <div className="border-t border-slate-100 px-6 py-5">
@@ -1055,39 +1115,62 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
         open={reviewDialog !== null}
         onOpenChange={(open) => !open && !approving && setReviewDialog(null)}
       >
-        <DialogContent className="rounded-2xl">
+        <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-md')}>
           {reviewDialog === 'success' ? (
             <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2 text-emerald-700">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" /> Review Completed
-                </DialogTitle>
-                <DialogDescription className="pt-1">
-                  {approvalState} The shift is now available for the next handover step.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl"
-                  onClick={() => { setReviewDialog(null); router.refresh(); }}
+              <CashModalHeader
+                icon={<CheckCircle2 className="h-5 w-5" />}
+                eyebrow="Shift Verification"
+                title="Review Completed"
+                subtitle="The shift is now available for the next custody handover step."
+                tone="emerald"
+                onClose={() => {
+                  setReviewDialog(null);
+                  router.refresh();
+                }}
+              />
+              <div className="px-6 py-5">
+                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-300" />}>
+                  {approvalState}
+                </CashModalCallout>
+              </div>
+              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+                <button
+                  type="button"
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                  onClick={() => {
+                    setReviewDialog(null);
+                    router.refresh();
+                  }}
                 >
                   Continue
-                </Button>
-              </DialogFooter>
+                </button>
+              </div>
             </>
           ) : (
             <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2 text-red-700">
-                  <XCircle className="h-5 w-5 text-red-600" /> Review Could Not Be Completed
-                </DialogTitle>
-                <DialogDescription className="pt-1">{approvalState}</DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button variant="outline" className="rounded-xl" onClick={() => setReviewDialog(null)}>
+              <CashModalHeader
+                icon={<XCircle className="h-5 w-5" />}
+                eyebrow="Shift Verification"
+                title="Review Could Not Be Completed"
+                subtitle="Inspect the validation response below and retry."
+                tone="rose"
+                onClose={() => setReviewDialog(null)}
+              />
+              <div className="px-6 py-5">
+                <CashModalCallout tone="danger" icon={<XCircle className="h-4 w-4 text-rose-300" />}>
+                  {approvalState}
+                </CashModalCallout>
+              </div>
+              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+                <button
+                  type="button"
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+                  onClick={() => setReviewDialog(null)}
+                >
                   Close
-                </Button>
-              </DialogFooter>
+                </button>
+              </div>
             </>
           )}
         </DialogContent>

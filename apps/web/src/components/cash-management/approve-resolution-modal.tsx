@@ -2,28 +2,40 @@
 
 import { useState } from 'react';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { AlertTriangle, CheckCircle2, FileCheck2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileCheck2, Loader2, XCircle } from 'lucide-react';
+import {
+  CASH_DIALOG_CLASS,
+  CASH_FIELD_TEXTAREA_CLASS,
+  CashModalCallout,
+  CashModalField,
+  CashModalHeader,
+} from '@/components/cash-management/cash-modal-shell';
+import type { TransactionExceptionItem } from './request-resolution-modal';
 
 interface ApproveResolutionModalProps {
-  exception: any;
+  exception: TransactionExceptionItem;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export function ApproveResolutionModal({ exception, isOpen, onClose, onSuccess }: ApproveResolutionModalProps) {
+export function ApproveResolutionModal({
+  exception,
+  isOpen,
+  onClose,
+  onSuccess,
+}: ApproveResolutionModalProps) {
   const { data: session } = useLodgeCoreSession();
-  const user = session?.user as any;
+  const userId = session?.user?.id;
   const [rejectionNotes, setRejectionNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const tx = exception.payment || exception.posPayment;
-  const amount = tx?.amount || 0;
+  const amount = Number(tx?.amount || 0);
   const currency = tx?.currency || 'NGN';
   const source = exception.payment ? 'Front Desk' : 'POS';
 
@@ -35,18 +47,20 @@ export function ApproveResolutionModal({ exception, isOpen, onClose, onSuccess }
 
     setIsSubmitting(true);
     try {
-      const endpoint = action === 'approve' 
-        ? `/api/v1/cash-management/transaction-exceptions/${exception.id}/approve`
-        : `/api/v1/cash-management/transaction-exceptions/${exception.id}/reject`;
+      const endpoint =
+        action === 'approve'
+          ? `/api/v1/cash-management/transaction-exceptions/${exception.id}/approve`
+          : `/api/v1/cash-management/transaction-exceptions/${exception.id}/reject`;
 
-      const body = action === 'approve' 
-        ? { approvedById: user?.id }
-        : { rejectedById: user?.id, rejectionReason: rejectionNotes };
+      const body =
+        action === 'approve'
+          ? { approvedById: userId }
+          : { rejectedById: userId, rejectionReason: rejectionNotes };
 
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
       });
 
       if (!res.ok) throw new Error(`Failed to ${action} resolution`);
@@ -62,70 +76,123 @@ export function ApproveResolutionModal({ exception, isOpen, onClose, onSuccess }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="rounded-2xl border-white/10 bg-[#101b2f] text-slate-100 sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg text-white"><FileCheck2 className="h-5 w-5 text-indigo-300" />Review resolution request</DialogTitle>
-          <DialogDescription className="text-slate-400">
-            Validate the transaction context and the cashier’s evidence before closing this audit exception.
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && onClose()}>
+      <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-2xl')}>
+        <CashModalHeader
+          icon={<FileCheck2 className="h-5 w-5" />}
+          eyebrow="Exception Authorization"
+          title="Review Resolution Request"
+          subtitle="Validate transaction evidence and cashier explanation before closing or returning."
+          tone="indigo"
+          onClose={() => !isSubmitting && onClose()}
+        />
 
-        <div className="my-2 max-h-[62vh] space-y-5 overflow-y-auto pr-2">
-          
-          {/* Transaction Context */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Transaction details</h4>
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-white/[.035] p-4 text-sm sm:grid-cols-4">
-              <div><span className="block text-xs text-slate-500">Amount</span><span className="mt-1 block font-bold text-white">{formatCurrency(amount, currency)}</span></div>
-              <div><span className="block text-xs text-slate-500">Source</span><span className="mt-1 block font-semibold text-slate-200">{source}</span></div>
-              <div><span className="block text-xs text-slate-500">Method</span><span className="mt-1 block font-semibold text-slate-200">{tx?.method || '—'}</span></div>
-              <div><span className="block text-xs text-slate-500">Reference</span><span className="mt-1 block truncate font-semibold text-slate-200" title={tx?.reference || ''}>{tx?.reference || '—'}</span></div>
-            </div>
-          </div>
-
-          {/* Question Context */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Night audit flag</h4>
-            <div className="rounded-xl border border-rose-400/20 bg-rose-400/10 p-4 text-sm"><div className="flex gap-3"><AlertTriangle className="h-5 w-5 shrink-0 text-rose-300" /><div><span className="block font-semibold text-rose-300">Reason for questioning</span><span className="mt-1 block leading-5 text-rose-100">{exception.questionReason}</span></div></div>
-            </div>
-          </div>
-
-          {/* Resolution Context */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Proposed resolution</h4>
-            <div className="rounded-xl border border-indigo-400/20 bg-indigo-400/10 p-4 text-sm">
-              <div className="mb-2">
-                <span className="block font-medium text-indigo-300">Proposed action</span>
-                <span className="font-semibold capitalize text-indigo-100">{exception.proposedResolution?.replace(/_/g, ' ')}</span>
+        <div className="max-h-[65vh] space-y-5 overflow-y-auto px-6 py-5">
+          <div>
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
+              Transaction Context
+            </p>
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 text-xs sm:grid-cols-4">
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Amount
+                </span>
+                <span className="mt-1 block text-sm font-black text-white tabular-nums">
+                  {formatCurrency(amount, currency)}
+                </span>
               </div>
               <div>
-                <span className="block font-medium text-indigo-300">Cashier notes</span>
-                <span className="text-indigo-100">{exception.resolutionNotes || 'No additional notes provided.'}</span>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Source
+                </span>
+                <span className="mt-1 block font-semibold text-slate-200">{source}</span>
+              </div>
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Method
+                </span>
+                <span className="mt-1 block font-semibold text-slate-200">
+                  {tx?.method ? tx.method.replace(/_/g, ' ') : '—'}
+                </span>
+              </div>
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Reference
+                </span>
+                <span
+                  className="mt-1 block truncate font-mono font-semibold text-indigo-200"
+                  title={tx?.reference || ''}
+                >
+                  {tx?.reference || tx?.providerRef || '—'}
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Rejection Input */}
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-slate-200">Rejection reason <span className="font-normal text-slate-500">(required when rejecting)</span></label>
-            <Textarea 
-              value={rejectionNotes} 
-              onChange={(e) => setRejectionNotes(e.target.value)}
-              placeholder="Explain why this resolution is not acceptable..."
-              className="h-24 resize-none rounded-xl border-white/10 bg-white/[.05] text-white placeholder:text-slate-500"
-            />
-          </div>
+          <CashModalCallout
+            tone="danger"
+            icon={<AlertTriangle className="h-4 w-4 text-rose-300" />}
+            title="Night Audit Flag"
+          >
+            {exception.questionReason || 'Questioned during Night Audit reconciliation.'}
+          </CashModalCallout>
 
+          <CashModalCallout
+            tone="info"
+            icon={<FileCheck2 className="h-4 w-4 text-indigo-300" />}
+            title={`Proposed Treatment: ${exception.proposedResolution?.replace(/_/g, ' ') || 'Unassigned'}`}
+          >
+            {exception.resolutionNotes || 'No additional cashier notes provided.'}
+          </CashModalCallout>
+
+          <CashModalField
+            label="Rejection Feedback"
+            hint="Required only if returning"
+          >
+            <Textarea
+              value={rejectionNotes}
+              onChange={(e) => setRejectionNotes(e.target.value)}
+              placeholder="Explain why this resolution is insufficient or requires further verification..."
+              rows={3}
+              className={CASH_FIELD_TEXTAREA_CLASS}
+            />
+          </CashModalField>
         </div>
 
-        <DialogFooter className="w-full gap-2 sm:justify-between">
-          <Button variant="outline" onClick={onClose} disabled={isSubmitting}>Cancel</Button>
-          <div className="space-x-2">
-            <Button variant="destructive" onClick={() => handleAction('reject')} disabled={isSubmitting} className="gap-2"><AlertTriangle className="h-4 w-4" />Reject</Button>
-            <Button onClick={() => handleAction('approve')} disabled={isSubmitting} className="gap-2 bg-emerald-600 hover:bg-emerald-700"><CheckCircle2 className="h-4 w-4" />Approve resolution</Button>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleAction('reject')}
+              disabled={isSubmitting}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/15 px-4 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 hover:text-white disabled:opacity-50"
+            >
+              <XCircle className="h-4 w-4" />
+              Return / Reject
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAction('approve')}
+              disabled={isSubmitting}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition hover:bg-emerald-500 disabled:opacity-50"
+            >
+              {isSubmitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
+              Approve Resolution
+            </button>
           </div>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

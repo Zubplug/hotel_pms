@@ -214,23 +214,35 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
       </div>
 
       {/* Main */}
-      <main className="relative flex-1 flex flex-col h-screen overflow-hidden min-w-0">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0a0c22]/95 px-3 shadow-sm backdrop-blur sm:px-4 lg:justify-end">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-10 w-10 border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.1] lg:hidden"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open cash management navigation"
-          >
-            <Menu className="h-4 w-4" />
-          </Button>
-          <div className="flex items-center gap-2 lg:hidden">
+      <main className="relative flex-1 flex flex-col h-screen overflow-hidden min-w-0 bg-[#060b16]">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#070b14]/95 px-3 shadow-[0_6px_24px_rgba(2,6,23,0.45)] backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-9 w-9 border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.1] lg:hidden"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open cash management navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </Button>
+            <div className="hidden lg:flex items-center gap-2.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.14)]" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-300">
+                General Cashier Treasury
+              </span>
+              <span className="rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
+                Custody & Control
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-300">Cash operations</span>
             {hasMultipleProperties && <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />}
           </div>
           {hasMultipleProperties && (
-            <div className="hidden lg:block">
+            <div className="hidden lg:flex items-center gap-3">
               <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />
             </div>
           )}

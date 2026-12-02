@@ -1,22 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import {
-  AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
   BedDouble,
   CalendarCheck,
   CheckCircle2,
   Clock3,
-  Gauge,
   Eye,
+  Gauge,
   Loader2,
   LockKeyhole,
   Search,
   TrendingUp,
-  X,
 } from 'lucide-react';
 import {
   Area,
@@ -28,6 +25,28 @@ import {
   YAxis,
 } from 'recharts';
 import { useProperty } from '@/components/PropertyProvider';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  CashEmptyState,
+  CashHeroHeader,
+  CashMetricTile,
+  CashPanel,
+  CashStatusBadge,
+} from '@/components/cash-management/cash-treasury-ui';
+import {
+  CASH_DIALOG_CLASS,
+  CASH_SELECT_CONTENT_CLASS,
+  CASH_SELECT_TRIGGER_CLASS,
+  CashModalHeader,
+} from '@/components/cash-management/cash-modal-shell';
+import { cn } from '@/lib/utils';
 
 type Room = {
   id: string;
@@ -46,7 +65,7 @@ type Room = {
       id: string;
       status: string;
       folios: Array<{ balance: string | number }>;
-    }
+    };
   }>;
 };
 
@@ -66,21 +85,18 @@ type Analytics = {
 };
 
 const money = (value: unknown) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(Number(value || 0));
+  new Intl.NumberFormat('en-NG', {
+    style: 'currency',
+    currency: 'NGN',
+    maximumFractionDigits: 0,
+  }).format(Number(value || 0));
 
-const label = (value: string) => value.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+const label = (value: string) =>
+  value.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+
 const displayRoomNumber = (value: string) => value.split('.').filter(Boolean).pop() || value;
 
-function Metric({ label: title, value, detail, icon: Icon, tone }: { label: string; value: string; detail: string; icon: typeof BedDouble; tone: string }) {
-  return <div className="rounded-2xl border border-[#dfe5ef] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.045)]"><div className="flex items-start justify-between gap-3"><div><p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{title}</p><p className="mt-3 text-2xl font-bold tracking-tight text-slate-900">{value}</p><p className="mt-1 text-xs text-slate-500">{detail}</p></div><span className={`rounded-xl p-3 ${tone}`}><Icon className="h-5 w-5" /></span></div></div>;
-}
-
-function Panel({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return <section className="rounded-2xl border border-[#dfe5ef] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.045)]"><div className="mb-5"><h2 className="text-base font-bold text-slate-900">{title}</h2><p className="mt-1 text-xs text-slate-500">{subtitle}</p></div>{children}</section>;
-}
-
 export function RoomAnalysisClient() {
-  const router = useRouter();
   const { propertyId } = useProperty();
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -93,35 +109,57 @@ export function RoomAnalysisClient() {
   useEffect(() => {
     if (!propertyId) return;
     let active = true;
-    setLoading(true);
     Promise.all([
-      fetch(`/api/v1/dashboard/analytics?propertyId=${encodeURIComponent(propertyId)}`, { cache: 'no-store' }).then(async (response) => {
+      fetch(`/api/v1/dashboard/analytics?propertyId=${encodeURIComponent(propertyId)}`, {
+        cache: 'no-store',
+      }).then(async (response) => {
         const payload = await response.json();
-        if (!response.ok || payload?.success === false) throw new Error(payload?.error?.message || 'Unable to load room analytics');
+        if (!response.ok || payload?.success === false) {
+          throw new Error(payload?.error?.message || 'Unable to load room analytics');
+        }
         return payload?.data ?? payload;
       }),
-      // The room endpoint caps pageSize at 100; this is sufficient for the
-      // read-only operating snapshot and keeps the request within its schema.
-      fetch(`/api/v1/rooms?propertyId=${encodeURIComponent(propertyId)}&pageSize=100&sortBy=number&sortOrder=asc`, { cache: 'no-store' }).then(async (response) => {
+      fetch(
+        `/api/v1/rooms?propertyId=${encodeURIComponent(propertyId)}&pageSize=100&sortBy=number&sortOrder=asc`,
+        { cache: 'no-store' }
+      ).then(async (response) => {
         const payload = await response.json();
-        if (!response.ok || payload?.success === false) throw new Error(payload?.error?.message || 'Unable to load room status');
+        if (!response.ok || payload?.success === false) {
+          throw new Error(payload?.error?.message || 'Unable to load room status');
+        }
         return payload?.data ?? [];
       }),
-    ]).then(([summary, roomList]) => {
-      if (!active) return;
-      setAnalytics(summary as Analytics);
-      setRooms((roomList as Room[]).map((room) => ({ ...room, number: displayRoomNumber(room.number) })));
-      setError(null);
-    }).catch((cause) => {
-      if (active) setError(cause instanceof Error ? cause.message : 'Unable to load room analysis');
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    ])
+      .then(([summary, roomList]) => {
+        if (!active) return;
+        setAnalytics(summary as Analytics);
+        setRooms(
+          (roomList as Room[]).map((room) => ({
+            ...room,
+            number: displayRoomNumber(room.number),
+          }))
+        );
+        setError(null);
+      })
+      .catch((cause) => {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : 'Unable to load room analysis');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [propertyId]);
 
   const statusGroups = useMemo(() => {
     const groups = new Map<string, number>();
     rooms.forEach((room) => groups.set(room.status, (groups.get(room.status) || 0) + 1));
-    return [...groups.entries()].sort((a, b) => b[1] - a[1]).map(([status, count]) => ({ status, count }));
+    return [...groups.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([status, count]) => ({ status, count }));
   }, [rooms]);
 
   const roomTypeGroups = useMemo(() => {
@@ -133,55 +171,529 @@ export function RoomAnalysisClient() {
     return [...groups.entries()].sort((a, b) => b[1] - a[1]);
   }, [rooms]);
 
-  const outOfOrder = rooms.filter((room) => ['OUT_OF_ORDER', 'OUT_OF_SERVICE', 'MAINTENANCE', 'BLOCKED'].includes(room.status)).length;
-  const cleanReady = rooms.filter((room) => ['CLEAN', 'INSPECTED', 'AVAILABLE'].includes(room.status)).length;
+  const outOfOrder = rooms.filter((room) =>
+    ['OUT_OF_ORDER', 'OUT_OF_SERVICE', 'MAINTENANCE', 'BLOCKED'].includes(room.status)
+  ).length;
+  const cleanReady = rooms.filter((room) =>
+    ['CLEAN', 'INSPECTED', 'AVAILABLE'].includes(room.status)
+  ).length;
   const turnover = rooms.filter((room) => ['DIRTY', 'CLEANING'].includes(room.status)).length;
 
-  const visibleRooms = useMemo(() => rooms.filter((room) => {
-    const query = roomSearch.trim().toLowerCase();
-    const matchesSearch = !query || [room.number, displayRoomNumber(room.number), room.displayName || '', room.roomType?.name || '', room.building?.name || ''].some((value) => value.toLowerCase().includes(query));
-    return matchesSearch && (roomStatusFilter === 'ALL' || room.status === roomStatusFilter);
-  }), [rooms, roomSearch, roomStatusFilter]);
+  const visibleRooms = useMemo(
+    () =>
+      rooms.filter((room) => {
+        const query = roomSearch.trim().toLowerCase();
+        const matchesSearch =
+          !query ||
+          [
+            room.number,
+            displayRoomNumber(room.number),
+            room.displayName || '',
+            room.roomType?.name || '',
+            room.building?.name || '',
+          ].some((value) => value.toLowerCase().includes(query));
+        return matchesSearch && (roomStatusFilter === 'ALL' || room.status === roomStatusFilter);
+      }),
+    [rooms, roomSearch, roomStatusFilter]
+  );
 
-  if (loading) return <div className="flex min-h-[520px] items-center justify-center bg-[#f7f9fc]"><div className="flex items-center gap-3 text-sm font-semibold text-indigo-700"><Loader2 className="h-5 w-5 animate-spin" /> Loading room analysis…</div></div>;
-  if (error || !analytics) return <div className="m-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">{error || 'Room analysis is unavailable.'}<button onClick={() => window.location.reload()} className="ml-3 font-bold underline">Try again</button></div>;
+  if (loading) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center bg-[#060b16]">
+        <div className="flex items-center gap-3 text-sm font-semibold text-indigo-300">
+          <Loader2 className="h-5 w-5 animate-spin" /> Loading room treasury intelligence…
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !analytics) {
+    return (
+      <div className="min-h-[70vh] bg-[#060b16] p-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-rose-400/25 bg-rose-500/10 p-5 text-sm text-rose-200">
+          {error || 'Room analysis is unavailable.'}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="ml-3 font-bold underline"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const kpis = analytics.kpis;
   const availableRooms = Math.max(0, Number(kpis.availableRooms || 0) - Number(kpis.occupiedRooms || 0));
 
-  return <div className="min-h-full bg-[#f7f9fc] text-slate-900"><header className="border-b border-[#17233d] bg-[#0a1020] text-white"><div className="mx-auto max-w-[1600px] px-4 py-7 sm:px-6 lg:px-8"><div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end"><div><div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-indigo-300"><BedDouble className="h-4 w-4" /> Cash operations · read only</div><h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Room analysis</h1><p className="mt-2 max-w-2xl text-sm text-slate-300">A read-only view of occupancy, room revenue, availability, and room readiness for informed cashier and finance decisions.</p></div><div className="flex flex-wrap items-center gap-3"><button onClick={() => setShowRooms(true)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-indigo-950/30 transition hover:bg-indigo-400"><Eye className="h-4 w-4" /> View rooms</button><div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3"><LockKeyhole className="h-4 w-4 text-indigo-300" /><div><p className="text-xs font-bold text-white">Read-only workspace</p><p className="text-[11px] text-slate-400">No room status or reservation actions are available here</p></div></div></div></div></div></header>
-    <main className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 sm:px-6 lg:px-8"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Occupancy" value={`${Number(kpis.occupancy || 0).toFixed(1)}%`} detail={`${kpis.occupiedRooms} of ${kpis.availableRooms} sellable rooms`} icon={Gauge} tone="bg-indigo-50 text-indigo-600" /><Metric label="Room revenue" value={money(kpis.roomRevenue)} detail="Current business-date revenue" icon={TrendingUp} tone="bg-emerald-50 text-emerald-600" /><Metric label="ADR" value={money(kpis.adr)} detail={`RevPAR ${money(kpis.revpar)}`} icon={CalendarCheck} tone="bg-violet-50 text-violet-600" /><Metric label="Sellable availability" value={String(availableRooms)} detail={`${outOfOrder} rooms unavailable`} icon={BedDouble} tone="bg-amber-50 text-amber-600" /></div>
-      <div className="grid gap-6 xl:grid-cols-[1.55fr_1fr]"><Panel title="Revenue and occupancy trend" subtitle="Authoritative business-date performance over the last 14 days"><div className="h-[300px] w-full"><ResponsiveContainer width="100%" height="100%"><AreaChart data={analytics.trend || []} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><defs><linearGradient id="roomRevenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6366f1" stopOpacity={0.28} /><stop offset="100%" stopColor="#6366f1" stopOpacity={0.03} /></linearGradient></defs><CartesianGrid stroke="#e8edf5" vertical={false} /><XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(value) => new Date(String(value)).toLocaleDateString('en-NG', { month: 'short', day: 'numeric' })} /><YAxis yAxisId="revenue" tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(value) => Number(value) > 1000 ? `₦${Math.round(Number(value) / 1000)}k` : `₦${value}`} /><YAxis yAxisId="occupancy" orientation="right" tick={{ fill: '#64748b', fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}%`} /><Tooltip formatter={(value: any, name: any) => name === 'Occupancy' ? [`${value}%`, name] : [money(value), 'Room revenue']} contentStyle={{ borderRadius: 12, borderColor: '#dfe5ef' }} /><Area yAxisId="revenue" type="monotone" dataKey="revenue" name="Room revenue" stroke="#6366f1" strokeWidth={2.5} fill="url(#roomRevenueFill)" /><Area yAxisId="occupancy" type="monotone" dataKey="occupancyPct" name="Occupancy" stroke="#10b981" strokeWidth={2.5} fill="none" /></AreaChart></ResponsiveContainer></div></Panel><Panel title="Today’s room movement" subtitle="Workload that impacts cash and front-desk readiness"><div className="space-y-3"><div className="flex items-center justify-between rounded-xl bg-blue-50 p-4"><span className="flex items-center gap-2 text-sm font-semibold text-blue-900"><ArrowDownToLine className="h-4 w-4" /> Arrivals</span><strong className="text-xl text-blue-900">{kpis.arrivals}</strong></div><div className="flex items-center justify-between rounded-xl bg-violet-50 p-4"><span className="flex items-center gap-2 text-sm font-semibold text-violet-900"><ArrowUpFromLine className="h-4 w-4" /> Departures</span><strong className="text-xl text-violet-900">{kpis.departures}</strong></div><div className="flex items-center justify-between rounded-xl bg-emerald-50 p-4"><span className="flex items-center gap-2 text-sm font-semibold text-emerald-900"><CheckCircle2 className="h-4 w-4" /> Ready / available</span><strong className="text-xl text-emerald-900">{cleanReady}</strong></div><div className="flex items-center justify-between rounded-xl bg-amber-50 p-4"><span className="flex items-center gap-2 text-sm font-semibold text-amber-900"><Clock3 className="h-4 w-4" /> Turnover queue</span><strong className="text-xl text-amber-900">{turnover}</strong></div></div></Panel></div>
-      <div className="grid gap-6 lg:grid-cols-2"><Panel title="Room status distribution" subtitle="Current room state, presented without action controls"><div className="space-y-4">{statusGroups.length ? statusGroups.map(({ status, count }) => { const percentage = rooms.length ? Math.round((count / rooms.length) * 100) : 0; const danger = ['OUT_OF_ORDER', 'OUT_OF_SERVICE', 'MAINTENANCE', 'BLOCKED'].includes(status); return <div key={status}><div className="mb-1.5 flex justify-between text-xs"><span className={`font-bold ${danger ? 'text-red-700' : 'text-slate-700'}`}>{label(status)}</span><span className="font-semibold text-slate-500">{count} · {percentage}%</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${danger ? 'bg-red-500' : status === 'OCCUPIED' ? 'bg-indigo-500' : 'bg-emerald-500'}`} style={{ width: `${percentage}%` }} /></div></div>; }) : <p className="py-8 text-center text-sm text-slate-500">No room status data available.</p>}</div></Panel><Panel title="Room type mix" subtitle="Inventory composition for revenue context"><div className="space-y-3">{roomTypeGroups.length ? roomTypeGroups.map(([name, count]) => <div key={name} className="flex items-center justify-between rounded-xl border border-slate-100 p-3"><div className="flex items-center gap-3"><span className="rounded-lg bg-indigo-50 p-2 text-indigo-600"><BedDouble className="h-4 w-4" /></span><span className="text-sm font-semibold text-slate-700">{name}</span></div><span className="text-sm font-bold text-slate-900">{count} rooms</span></div>) : <p className="py-8 text-center text-sm text-slate-500">No room type data available.</p>}</div></Panel></div>
-      <Panel title="Finance and operations readout" subtitle="Signals for reconciliation, cash forecasting, and manager escalation"><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4"><p className="text-xs font-semibold text-indigo-700">Occupancy signal</p><p className="mt-2 text-sm font-bold text-indigo-950">{Number(kpis.occupancy || 0) >= 70 ? 'Strong room utilisation' : 'Capacity remains available'}</p><p className="mt-1 text-xs text-indigo-700/80">Use occupancy with ADR and RevPAR when reviewing room cash performance.</p></div><div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-semibold text-emerald-700">Revenue signal</p><p className="mt-2 text-sm font-bold text-emerald-950">{money(kpis.roomRevenue)} room revenue recorded</p><p className="mt-1 text-xs text-emerald-700/80">ADR reflects the average occupied-room value for this business date.</p></div><div className="rounded-xl border border-amber-100 bg-amber-50 p-4"><p className="text-xs font-semibold text-amber-700">Attention signal</p><p className="mt-2 text-sm font-bold text-amber-950">{outOfOrder ? `${outOfOrder} room${outOfOrder === 1 ? '' : 's'} unavailable` : 'No unavailable rooms reported'}</p><p className="mt-1 text-xs text-amber-700/80">Escalate inventory constraints through the rooms or maintenance team.</p></div></div></Panel>
-      <p className="text-right text-xs text-slate-400">Read-only snapshot generated {new Date(analytics.generatedAt).toLocaleString('en-NG')}</p></main>
-      {showRooms ? <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm" onClick={() => setShowRooms(false)}><div className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}><div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-[#0a1020] px-6 py-5 text-white"><div><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-indigo-300"><Eye className="h-4 w-4" /> Room directory</div><h2 className="mt-2 text-xl font-bold">Current room status</h2><p className="mt-1 text-xs text-slate-400">View · {visibleRooms.length} of {rooms.length} rooms shown</p></div><button onClick={() => setShowRooms(false)} className="rounded-xl border border-white/10 bg-white/10 p-2 text-slate-300 hover:bg-white/15 hover:text-white" aria-label="Close room directory"><X className="h-5 w-5" /></button></div><div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:flex-row"><div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Search room, type, or building…" className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" /></div><select value={roomStatusFilter} onChange={(event) => setRoomStatusFilter(event.target.value)} className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"><option value="ALL">All statuses</option>{statusGroups.map(({ status }) => <option key={status} value={status}>{label(status)}</option>)}</select></div><div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleRooms.map((room) => { 
-        const unavailable = ['OUT_OF_ORDER', 'OUT_OF_SERVICE', 'MAINTENANCE', 'BLOCKED'].includes(room.status); 
-        
-        // The API returns only active assignments for checked-in reservations,
-        // but keep the guard here as a second line of defence for stale data.
-        const activeAssignment = room.reservationRooms?.find((assignment) =>
-          assignment.status === 'ACTIVE' &&
-          assignment.roomId === room.id &&
-          assignment.reservation.status === 'CHECKED_IN'
-        );
-        const activeRes = activeAssignment?.reservation;
-        let debitBalance = 0;
-        if (activeRes) {
-          debitBalance = activeRes.folios?.reduce((acc: number, folio: any) => acc + Number(folio.balance || 0), 0) || 0;
+  return (
+    <div className="min-h-full bg-[#060b16] text-slate-100">
+      <CashHeroHeader
+        eyebrow="Cash Operations · Read Only"
+        title="Room Revenue & Occupancy Analysis"
+        description="Read-only occupancy, ADR, RevPAR, and room readiness telemetry supporting cash forecasting and reconciliation."
+        pulseTone="indigo"
+        statusBadge={
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-200">
+            <LockKeyhole className="h-3 w-3" /> Read-Only Ledger
+          </span>
         }
-        
-        return <div key={room.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3"><div><p className="text-lg font-bold text-slate-900">Room {room.number}</p><p className="mt-1 text-xs text-slate-500">{room.roomType?.name || 'Unassigned type'}{room.floor?.number !== null && room.floor?.number !== undefined ? ` · Floor ${room.floor.number}` : ''}</p></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.06em] ${unavailable ? 'bg-red-50 text-red-700' : room.status === 'OCCUPIED' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'}`}>{label(room.status)}</span></div><div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-xs"><div><p className="text-slate-400">Housekeeping</p><p className="mt-1 font-semibold text-slate-700">{room.housekeepingStatus ? label(room.housekeepingStatus) : 'Not recorded'}</p></div><div><p className="text-slate-400">Maintenance</p><p className="mt-1 font-semibold text-slate-700">{room.maintenanceStatus ? label(room.maintenanceStatus) : 'Clear'}</p></div></div>
-        
-        {activeRes && debitBalance > 0 && (
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">Debit: {money(debitBalance)}</span>
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowRooms(true)}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500"
+          >
+            <Eye className="h-4 w-4" />
+            Inspect Room Directory ({rooms.length})
+          </button>
+        }
+      />
+
+      <div className="mx-auto max-w-[1520px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <CashMetricTile
+            label="Occupancy"
+            value={`${Number(kpis.occupancy || 0).toFixed(1)}%`}
+            helper={`${kpis.occupiedRooms} of ${kpis.availableRooms} sellable rooms`}
+            icon={<Gauge className="h-5 w-5" />}
+            tone="indigo"
+          />
+          <CashMetricTile
+            label="Room Revenue"
+            value={money(kpis.roomRevenue)}
+            helper="Current business-date total"
+            icon={<TrendingUp className="h-5 w-5" />}
+            tone="emerald"
+          />
+          <CashMetricTile
+            label="ADR"
+            value={money(kpis.adr)}
+            helper={`RevPAR ${money(kpis.revpar)}`}
+            icon={<CalendarCheck className="h-5 w-5" />}
+            tone="violet"
+          />
+          <CashMetricTile
+            label="Sellable Availability"
+            value={availableRooms}
+            helper={`${outOfOrder} room${outOfOrder === 1 ? '' : 's'} out of inventory`}
+            icon={<BedDouble className="h-5 w-5" />}
+            tone="amber"
+          />
+        </div>
+
+        <div className="grid gap-6 xl:grid-cols-[1.55fr_1fr]">
+          <CashPanel
+            eyebrow="14-Day Telemetry"
+            title="Revenue & Occupancy Trend"
+            subtitle="Authoritative business-date room revenue paired with occupancy %. "
+            icon={<TrendingUp className="h-4 w-4" />}
+            tone="indigo"
+            bodyClassName="p-5 sm:p-6"
+          >
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={analytics.trend || []}
+                  margin={{ top: 8, right: 8, left: -14, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="roomRevenueDarkFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fill: '#64748b', fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(value) =>
+                      new Date(String(value)).toLocaleDateString('en-NG', {
+                        month: 'short',
+                        day: 'numeric',
+                      })
+                    }
+                  />
+                  <YAxis
+                    yAxisId="revenue"
+                    tick={{ fill: '#64748b', fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(value) =>
+                      Number(value) > 1000 ? `₦${Math.round(Number(value) / 1000)}k` : `₦${value}`
+                    }
+                  />
+                  <YAxis
+                    yAxisId="occupancy"
+                    orientation="right"
+                    tick={{ fill: '#64748b', fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(value) => `${value}%`}
+                  />
+                  <Tooltip
+                    formatter={(value, name) =>
+                      name === 'Occupancy'
+                        ? [`${value ?? 0}%`, String(name ?? '')]
+                        : [money(value), 'Room Revenue']
+                    }
+                    contentStyle={{
+                      backgroundColor: '#070b14',
+                      borderRadius: 12,
+                      borderColor: 'rgba(255,255,255,0.12)',
+                      color: '#f8fafc',
+                    }}
+                    labelStyle={{ color: '#94a3b8' }}
+                  />
+                  <Area
+                    yAxisId="revenue"
+                    type="monotone"
+                    dataKey="revenue"
+                    name="Room Revenue"
+                    stroke="#818cf8"
+                    strokeWidth={2.5}
+                    fill="url(#roomRevenueDarkFill)"
+                  />
+                  <Area
+                    yAxisId="occupancy"
+                    type="monotone"
+                    dataKey="occupancyPct"
+                    name="Occupancy"
+                    stroke="#34d399"
+                    strokeWidth={2.5}
+                    fill="none"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </CashPanel>
+
+          <CashPanel
+            eyebrow="Operational Movement"
+            title="Today's Room Flow"
+            subtitle="Front-desk volume driving expected cash & settlement workload."
+            icon={<BedDouble className="h-4 w-4" />}
+            tone="emerald"
+            bodyClassName="p-5 sm:p-6 space-y-3"
+          >
+            <div className="flex items-center justify-between rounded-xl border border-sky-400/20 bg-sky-500/[0.08] p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-sky-200">
+                <ArrowDownToLine className="h-4 w-4 text-sky-300" /> Arrivals Expected
+              </span>
+              <strong className="text-xl font-black text-white tabular-nums">
+                {kpis.arrivals}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-violet-400/20 bg-violet-500/[0.08] p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-violet-200">
+                <ArrowUpFromLine className="h-4 w-4 text-violet-300" /> Departures Due
+              </span>
+              <strong className="text-xl font-black text-white tabular-nums">
+                {kpis.departures}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 text-emerald-300" /> Clean & Available
+              </span>
+              <strong className="text-xl font-black text-white tabular-nums">
+                {cleanReady}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-amber-200">
+                <Clock3 className="h-4 w-4 text-amber-300" /> Turnover Queue
+              </span>
+              <strong className="text-xl font-black text-white tabular-nums">{turnover}</strong>
+            </div>
+          </CashPanel>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <CashPanel
+            eyebrow="Inventory State"
+            title="Room Status Distribution"
+            subtitle="Read-only breakdown across current operational statuses."
+            icon={<Gauge className="h-4 w-4" />}
+            tone="indigo"
+            bodyClassName="p-5 sm:p-6 space-y-4"
+          >
+            {statusGroups.length ? (
+              statusGroups.map(({ status, count }) => {
+                const percentage = rooms.length ? Math.round((count / rooms.length) * 100) : 0;
+                const danger = [
+                  'OUT_OF_ORDER',
+                  'OUT_OF_SERVICE',
+                  'MAINTENANCE',
+                  'BLOCKED',
+                ].includes(status);
+                return (
+                  <div key={status}>
+                    <div className="mb-1.5 flex justify-between text-xs">
+                      <span className={cn('font-semibold', danger ? 'text-rose-300' : 'text-slate-200')}>
+                        {label(status)}
+                      </span>
+                      <span className="font-semibold text-slate-400 tabular-nums">
+                        {count} · {percentage}%
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-white/[0.07]">
+                      <div
+                        className={cn(
+                          'h-full rounded-full',
+                          danger
+                            ? 'bg-rose-500'
+                            : status === 'OCCUPIED'
+                            ? 'bg-indigo-500'
+                            : 'bg-emerald-500'
+                        )}
+                        style={{ width: `${percentage}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="py-8 text-center text-xs text-slate-500">
+                No room status data available.
+              </p>
+            )}
+          </CashPanel>
+
+          <CashPanel
+            eyebrow="Product Mix"
+            title="Room Type Inventory"
+            subtitle="Sellable stock composition for revenue context."
+            icon={<BedDouble className="h-4 w-4" />}
+            tone="violet"
+            bodyClassName="p-5 sm:p-6 space-y-2.5"
+          >
+            {roomTypeGroups.length ? (
+              roomTypeGroups.map(([name, count]) => (
+                <div
+                  key={name}
+                  className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-4 py-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="rounded-lg border border-indigo-400/20 bg-indigo-500/10 p-2 text-indigo-300">
+                      <BedDouble className="h-4 w-4" />
+                    </span>
+                    <span className="text-xs font-semibold text-slate-200">{name}</span>
+                  </div>
+                  <span className="text-xs font-bold text-white tabular-nums">
+                    {count} room{count === 1 ? '' : 's'}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p className="py-8 text-center text-xs text-slate-500">No room type data available.</p>
+            )}
+          </CashPanel>
+        </div>
+
+        <CashPanel
+          eyebrow="Treasury Readout"
+          title="Finance & Forecasting Signals"
+          subtitle="High-level reconciliation context from property room inventory."
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          tone="emerald"
+          bodyClassName="p-5 sm:p-6"
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] p-4">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                Occupancy Signal
+              </p>
+              <p className="mt-1.5 text-sm font-bold text-white">
+                {Number(kpis.occupancy || 0) >= 70
+                  ? 'Strong room utilization'
+                  : 'Capacity remains available'}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Pair occupancy with ADR and RevPAR when auditing cash collection forecasts.
+              </p>
+            </div>
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] p-4">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                Revenue Signal
+              </p>
+              <p className="mt-1.5 text-sm font-bold text-white tabular-nums">
+                {money(kpis.roomRevenue)} room revenue
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                ADR reflects average occupied-room yield for this active business date.
+              </p>
+            </div>
+            <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-4">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                Inventory Signal
+              </p>
+              <p className="mt-1.5 text-sm font-bold text-white">
+                {outOfOrder
+                  ? `${outOfOrder} room${outOfOrder === 1 ? '' : 's'} unavailable`
+                  : 'All rooms sellable'}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Inventory constraints are managed through maintenance and rooms teams.
+              </p>
             </div>
           </div>
-        )}
-        
-        </div>; })}</div>{!visibleRooms.length ? <div className="py-16 text-center text-sm text-slate-500">No rooms match the selected search and status.</div> : null}</div><div className="flex justify-end border-t border-slate-200 bg-slate-50 px-6 py-4"><button onClick={() => setShowRooms(false)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-100">Close directory</button></div></div></div> : null}
-      
-    </div>;
+        </CashPanel>
+
+        <p className="text-right text-xs text-slate-500">
+          Read-only snapshot generated {new Date(analytics.generatedAt).toLocaleString('en-NG')}
+        </p>
+      </div>
+
+      {/* Read-only Room Directory Modal */}
+      <Dialog open={showRooms} onOpenChange={(open) => !open && setShowRooms(false)}>
+        <DialogContent
+          showCloseButton={false}
+          className={cn(CASH_DIALOG_CLASS, 'flex max-h-[88vh] flex-col sm:max-w-5xl')}
+        >
+          <CashModalHeader
+            icon={<Eye className="h-5 w-5" />}
+            eyebrow="Read-Only Room Directory"
+            title="Current Property Room Status"
+            subtitle={`Showing ${visibleRooms.length} of ${rooms.length} rooms · Ledger debit inspection only`}
+            tone="indigo"
+            onClose={() => setShowRooms(false)}
+          />
+
+          <div className="flex flex-col gap-3 border-b border-white/[0.08] bg-[#0a101d] px-6 py-4 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                value={roomSearch}
+                onChange={(event) => setRoomSearch(event.target.value)}
+                placeholder="Search room number, room type, or building…"
+                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#0d1628] pl-10 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none"
+              />
+            </div>
+            <div className="sm:w-52">
+              <Select
+                value={roomStatusFilter}
+                onValueChange={(value) => setRoomStatusFilter(value ?? 'ALL')}
+              >
+                <SelectTrigger className={CASH_SELECT_TRIGGER_CLASS}>
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
+                  <SelectItem value="ALL" className="focus:bg-white/[0.08] focus:text-white">
+                    All statuses
+                  </SelectItem>
+                  {statusGroups.map(({ status }) => (
+                    <SelectItem
+                      key={status}
+                      value={status}
+                      className="focus:bg-white/[0.08] focus:text-white"
+                    >
+                      {label(status)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            {visibleRooms.length === 0 ? (
+              <CashEmptyState
+                icon={<BedDouble className="h-6 w-6" />}
+                title="No matching rooms"
+                description="Try clearing your search or status filter."
+              />
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleRooms.map((room) => {
+                  const unavailable = [
+                    'OUT_OF_ORDER',
+                    'OUT_OF_SERVICE',
+                    'MAINTENANCE',
+                    'BLOCKED',
+                  ].includes(room.status);
+                  const activeAssignment = room.reservationRooms?.find(
+                    (assignment) =>
+                      assignment.status === 'ACTIVE' &&
+                      assignment.roomId === room.id &&
+                      assignment.reservation.status === 'CHECKED_IN'
+                  );
+                  const activeRes = activeAssignment?.reservation;
+                  const debitBalance = activeRes
+                    ? activeRes.folios?.reduce((acc, folio) => acc + Number(folio.balance || 0), 0) ||
+                      0
+                    : 0;
+
+                  return (
+                    <div
+                      key={room.id}
+                      className="rounded-xl border border-white/[0.08] bg-[#0b1324] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-base font-bold text-white">Room {room.number}</p>
+                          <p className="mt-0.5 text-xs text-slate-400">
+                            {room.roomType?.name || 'Unassigned type'}
+                            {room.floor?.number !== null && room.floor?.number !== undefined
+                              ? ` · Floor ${room.floor.number}`
+                              : ''}
+                          </p>
+                        </div>
+                        <CashStatusBadge
+                          status={
+                            unavailable ? 'EXCEPTION' : room.status === 'OCCUPIED' ? 'OPEN' : 'APPROVED'
+                          }
+                          label={label(room.status)}
+                        />
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/[0.07] pt-3 text-xs">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                            Housekeeping
+                          </p>
+                          <p className="mt-0.5 font-medium text-slate-200">
+                            {room.housekeepingStatus ? label(room.housekeepingStatus) : '—'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                            Maintenance
+                          </p>
+                          <p className="mt-0.5 font-medium text-slate-200">
+                            {room.maintenanceStatus ? label(room.maintenanceStatus) : 'Clear'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {activeRes && debitBalance > 0 && (
+                        <div className="mt-3 border-t border-white/[0.07] pt-2.5">
+                          <span className="inline-flex items-center rounded-full border border-rose-400/25 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-rose-200 tabular-nums">
+                            Open Folio Debit: {money(debitBalance)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+            <button
+              type="button"
+              onClick={() => setShowRooms(false)}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+            >
+              Close Directory
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }

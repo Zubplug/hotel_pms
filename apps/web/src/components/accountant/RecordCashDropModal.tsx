@@ -1,22 +1,15 @@
-"use client";
+'use client';
 
-import React, { useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import React, { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { ArrowDownToLine, Loader2, Plus } from 'lucide-react';
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import {
   Form,
   FormControl,
@@ -24,20 +17,30 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  CASH_DIALOG_CLASS,
+  CASH_FIELD_INPUT_CLASS,
+  CASH_FIELD_TEXTAREA_CLASS,
+  CASH_SELECT_CONTENT_CLASS,
+  CASH_SELECT_TRIGGER_CLASS,
+  CashModalCallout,
+  CashModalHeader,
+} from '@/components/cash-management/cash-modal-shell';
+import { cn } from '@/lib/utils';
 
 const formSchema = z.object({
-  amount: z.coerce.number().positive({ message: "Amount must be a positive number" }),
-  drawerId: z.string().min(1, { message: "Drawer is required" }),
+  amount: z.coerce.number().positive({ message: 'Amount must be a positive number' }),
+  drawerId: z.string().min(1, { message: 'Drawer is required' }),
   notes: z.string().optional(),
 });
 
@@ -60,7 +63,10 @@ interface RecordCashDropModalProps {
   frontdeskSessions: FrontdeskSession[];
 }
 
-export function RecordCashDropModal({ posSessions, frontdeskSessions }: RecordCashDropModalProps) {
+export function RecordCashDropModal({
+  posSessions,
+  frontdeskSessions,
+}: RecordCashDropModalProps) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -68,134 +74,168 @@ export function RecordCashDropModal({ posSessions, frontdeskSessions }: RecordCa
     resolver: zodResolver(formSchema),
     defaultValues: {
       amount: 0,
-      drawerId: "",
-      notes: "",
+      drawerId: '',
+      notes: '',
     },
   });
 
   const onSubmit = async (values: FormValues) => {
     try {
-      const operationId = typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `cash-drop-${Date.now()}`;
-      const response = await fetch("/api/v1/accountant/cash-bank/drop", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const operationId = crypto.randomUUID();
+      const response = await fetch('/api/v1/accountant/cash-bank/drop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...values, operationId }),
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => null);
-        throw new Error(errorData?.error || "Failed to record cash drop");
+        throw new Error(errorData?.error || 'Failed to record cash drop');
       }
 
-      toast.success("Cash drop recorded successfully");
+      toast.success('Cash drop recorded successfully');
       setOpen(false);
       form.reset();
       router.refresh();
-    } catch (error: any) {
-      toast.error(error.message || "An unexpected error occurred");
+    } catch (error: unknown) {
+      toast.error(
+        error instanceof Error ? error.message : 'An unexpected error occurred'
+      );
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger >
-        <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
-          <Plus className="w-4 h-4 mr-2" />
+    <Dialog open={open} onOpenChange={(next) => !form.formState.isSubmitting && setOpen(next)}>
+      <DialogTrigger>
+        <Button
+          size="sm"
+          className="h-9 gap-2 rounded-xl border border-emerald-400/30 bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(16,185,129,0.28)] hover:bg-emerald-500"
+        >
+          <Plus className="h-4 w-4" />
           Record Cash Drop
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px] bg-slate-900 border-white/10 text-white">
-        <DialogHeader>
-          <DialogTitle>Record Cash Drop</DialogTitle>
-            <DialogDescription className="text-slate-400">
-            Transfer counted cash from an open POS or front-desk session into the General Cashier Safe. The drop is posted to the session business date and remains available for the live deposit workflow.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-[460px]')}>
+        <CashModalHeader
+          icon={<ArrowDownToLine className="h-5 w-5" />}
+          eyebrow="Safe Custody Sweep"
+          title="Record Cash Drop"
+          subtitle="Move counted cash from an open POS or Front Desk till into the General Cashier Safe."
+          tone="emerald"
+          onClose={() => !form.formState.isSubmitting && setOpen(false)}
+        />
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="drawerId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-slate-300">Drawer</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+          <form onSubmit={form.handleSubmit(onSubmit)}>
+            <div className="space-y-4 px-6 py-5">
+              <CashModalCallout tone="info">
+                Posts directly to the drawer&apos;s active business date and feeds into the bank deposit pipeline.
+              </CashModalCallout>
+
+              <FormField
+                control={form.control}
+                name="drawerId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
+                      Source Drawer <span className="text-rose-400">*</span>
+                    </FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger className={CASH_SELECT_TRIGGER_CLASS}>
+                          <SelectValue placeholder="Select an active drawer" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
+                        {posSessions.map((session) => (
+                          <SelectItem
+                            key={`POS:${session.id}`}
+                            value={`POS:${session.id}`}
+                            className="focus:bg-white/[0.08] focus:text-white"
+                          >
+                            POS · {session.outlet?.name || 'Unknown'} ·{' '}
+                            {session.id.substring(0, 8)}
+                          </SelectItem>
+                        ))}
+                        {frontdeskSessions.map((session) => (
+                          <SelectItem
+                            key={`FRONT_DESK:${session.id}`}
+                            value={`FRONT_DESK:${session.id}`}
+                            className="focus:bg-white/[0.08] focus:text-white"
+                          >
+                            Front Desk · {session.shiftReference} ·{' '}
+                            {session.staff
+                              ? `${session.staff.firstName} ${session.staff.lastName}`
+                              : 'Unassigned'}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage className="text-xs text-rose-300" />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="amount"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
+                      Counted Cash Amount (₦) <span className="text-rose-400">*</span>
+                    </FormLabel>
                     <FormControl>
-                      <SelectTrigger className="bg-slate-950 border-white/10 text-white">
-                        <SelectValue placeholder="Select a drawer" />
-                      </SelectTrigger>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        className={cn(CASH_FIELD_INPUT_CLASS, 'font-bold tabular-nums')}
+                        placeholder="0.00"
+                        {...field}
+                      />
                     </FormControl>
-                    <SelectContent className="bg-slate-900 border-white/10 text-white">
-                          {posSessions.map((session) => (
-                        <SelectItem key={`POS:${session.id}`} value={`POS:${session.id}`} className="focus:bg-slate-800 focus:text-white">
-                          POS · {session.outlet?.name || 'Unknown'} · {session.id.substring(0, 8)}
-                        </SelectItem>
-                      ))}
-                      {frontdeskSessions.map((session) => (
-                        <SelectItem key={`FRONT_DESK:${session.id}`} value={`FRONT_DESK:${session.id}`} className="focus:bg-slate-800 focus:text-white">
-                          Front desk · {session.shiftReference} · {session.staff ? `${session.staff.firstName} ${session.staff.lastName}` : 'Unassigned'}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage className="text-red-400" />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="amount"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-slate-300">Amount (₦)</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      className="bg-slate-950 border-white/10 text-white"
-                      placeholder="0.00"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="text-red-400" />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="notes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-slate-300">Notes (Optional)</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      className="bg-slate-950 border-white/10 text-white"
-                      placeholder="Add any notes..."
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="text-red-400" />
-                </FormItem>
-              )}
-            />
-            <div className="flex justify-end gap-3 pt-4">
-              <Button
+                    <FormMessage className="text-xs text-rose-300" />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="notes"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
+                      Custody Notes <span className="font-normal text-slate-500">(Optional)</span>
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea
+                        className={CASH_FIELD_TEXTAREA_CLASS}
+                        placeholder="Bag seal reference or denomination count notes..."
+                        rows={2}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage className="text-xs text-rose-300" />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <button
                 type="button"
-                variant="outline"
-                className="bg-transparent border-white/10 text-white hover:bg-white/10"
                 onClick={() => setOpen(false)}
+                disabled={form.formState.isSubmitting}
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
               >
                 Cancel
-              </Button>
-              <Button
+              </button>
+              <button
                 type="submit"
                 disabled={form.formState.isSubmitting}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition hover:bg-emerald-500 disabled:opacity-50"
               >
-                {form.formState.isSubmitting ? "Saving..." : "Record Drop"}
-              </Button>
+                {form.formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {form.formState.isSubmitting ? 'Recording…' : 'Record Drop'}
+              </button>
             </div>
           </form>
         </Form>

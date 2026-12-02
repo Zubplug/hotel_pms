@@ -4,15 +4,16 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { CheckCircle2, Loader2, Plus } from 'lucide-react';
+  CASH_DIALOG_CLASS,
+  CASH_FIELD_INPUT_CLASS,
+  CashModalCallout,
+  CashModalField,
+  CashModalHeader,
+} from '@/components/cash-management/cash-modal-shell';
+import { cn } from '@/lib/utils';
+import { AlertTriangle, CheckCircle2, Landmark, Loader2, Plus } from 'lucide-react';
 
 export function CreateDepositButton({
   propertyId,
@@ -30,8 +31,17 @@ export function CreateDepositButton({
   const [error, setError] = useState('');
   const router = useRouter();
 
+  const totalSessions = posSessionIds.length + frontdeskSessionIds.length;
+
+  const openModal = () => {
+    setError('');
+    setState('idle');
+    setOpen(true);
+  };
+
   const create = async () => {
     setState('loading');
+    setError('');
     try {
       const res = await fetch('/api/v1/financial-control/deposits', {
         method: 'POST',
@@ -53,106 +63,149 @@ export function CreateDepositButton({
     }
   };
 
-  const totalSessions = posSessionIds.length + frontdeskSessionIds.length;
-
   return (
     <>
       <Button
         size="sm"
-        onClick={() => setOpen(true)}
-        className="bg-white text-slate-800 border border-white/20 hover:bg-white/90 gap-2 font-semibold shadow-sm"
+        onClick={openModal}
+        className="h-10 gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500"
       >
         <Plus className="h-4 w-4" />
         Create Bank Deposit
         {totalSessions > 0 && (
-          <span className="ml-1 inline-flex items-center justify-center h-5 w-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">
+          <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[10px] font-bold text-white tabular-nums">
             {totalSessions}
           </span>
         )}
       </Button>
 
       <Dialog open={open} onOpenChange={(v) => (state !== 'loading' ? setOpen(v) : undefined)}>
-        <DialogContent className="rounded-2xl border-slate-200 sm:max-w-lg">
+        <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-lg')}>
           {(state === 'idle' || state === 'loading') && (
             <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2 text-lg"><Plus className="h-5 w-5 text-indigo-600" />Create bank deposit</DialogTitle>
-                <DialogDescription>
-                  Bundle {totalSessions} received handover{totalSessions !== 1 ? 's' : ''} into one deposit record. You can then submit it to the bank.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4 py-2">
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4"><p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">Deposit batch</p><p className="mt-1 text-sm font-semibold text-slate-800">{totalSessions} received handover{totalSessions !== 1 ? 's' : ''} selected</p><p className="mt-1 text-xs text-slate-500">This creates a controlled banking record ready for bank submission.</p></div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">Bank name <span className="font-normal normal-case text-slate-400">(optional)</span><Input
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  placeholder="Enter receiving bank"
-                  disabled={state === 'loading'}
-                  className="mt-1.5 rounded-xl"
-                /></label>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">Bank account <span className="font-normal normal-case text-slate-400">(optional)</span><Input
-                  value={bankAccount}
-                  onChange={(e) => setBankAccount(e.target.value)}
-                  placeholder="Enter destination account number"
-                  disabled={state === 'loading'}
-                  className="mt-1.5 rounded-xl"
-                /></label>
+              <CashModalHeader
+                icon={<Landmark className="h-5 w-5" />}
+                eyebrow="Banking Batch"
+                title="Create Bank Deposit"
+                subtitle="Bundle received handovers into a traceable bank submission record."
+                tone="indigo"
+                onClose={() => state !== 'loading' && setOpen(false)}
+              />
+              <div className="space-y-4 px-6 py-5">
+                <CashModalCallout
+                  tone="info"
+                  icon={<Landmark className="h-4 w-4 text-indigo-300" />}
+                  title={`${totalSessions} received handover${totalSessions === 1 ? '' : 's'} selected`}
+                >
+                  Creates a controlled bank batch awaiting slip reference and reconciliation sign-off.
+                </CashModalCallout>
+
+                <CashModalField label="Destination Bank Name" hint="Optional">
+                  <Input
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                    placeholder="e.g. Zenith Bank, GTBank, Access Bank"
+                    disabled={state === 'loading'}
+                    className={CASH_FIELD_INPUT_CLASS}
+                  />
+                </CashModalField>
+
+                <CashModalField label="Destination Account Number" hint="Optional">
+                  <Input
+                    value={bankAccount}
+                    onChange={(e) => setBankAccount(e.target.value)}
+                    placeholder="Enter destination NUBAN / account number"
+                    disabled={state === 'loading'}
+                    className={CASH_FIELD_INPUT_CLASS}
+                  />
+                </CashModalField>
               </div>
-              <DialogFooter>
-                <Button
-                  variant="outline"
+              <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+                <button
+                  type="button"
                   onClick={() => setOpen(false)}
                   disabled={state === 'loading'}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
                 >
                   Cancel
-                </Button>
-                <Button
+                </button>
+                <button
+                  type="button"
                   onClick={create}
                   disabled={state === 'loading'}
-                  className="gap-2"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
                 >
-                  {state === 'loading' ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : null}
-                  {state === 'loading' ? 'Creating…' : 'Create Deposit'}
-                </Button>
-              </DialogFooter>
+                  {state === 'loading' && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {state === 'loading' ? 'Creating Batch…' : 'Create Deposit Batch'}
+                </button>
+              </div>
             </>
           )}
 
           {state === 'success' && (
             <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                  Deposit Created
-                </DialogTitle>
-                <DialogDescription>
+              <CashModalHeader
+                icon={<CheckCircle2 className="h-5 w-5" />}
+                eyebrow="Banking Batch"
+                title="Deposit Batch Created"
+                subtitle="Ready for bank lodgement and slip submission."
+                tone="emerald"
+                onClose={() => {
+                  setOpen(false);
+                  router.refresh();
+                }}
+              />
+              <div className="px-6 py-5">
+                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-300" />}>
                   The selected handovers are now grouped into a pending bank deposit ready for submission.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button
+                </CashModalCallout>
+              </div>
+              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+                <button
+                  type="button"
                   onClick={() => {
                     setOpen(false);
                     router.refresh();
                   }}
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
                 >
                   Continue
-                </Button>
-              </DialogFooter>
+                </button>
+              </div>
             </>
           )}
 
           {state === 'error' && (
             <>
-              <DialogHeader>
-                <DialogTitle>Unable to Create Deposit</DialogTitle>
-                <DialogDescription>{error}</DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button onClick={() => setState('idle')}>Try Again</Button>
-              </DialogFooter>
+              <CashModalHeader
+                icon={<AlertTriangle className="h-5 w-5" />}
+                eyebrow="Deposit Error"
+                title="Unable to Create Deposit"
+                subtitle="Review the response message below and retry."
+                tone="rose"
+                onClose={() => setOpen(false)}
+              />
+              <div className="px-6 py-5">
+                <CashModalCallout tone="danger" icon={<AlertTriangle className="h-4 w-4 text-rose-300" />}>
+                  {error}
+                </CashModalCallout>
+              </div>
+              <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setState('idle')}
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Try Again
+                </button>
+              </div>
             </>
           )}
         </DialogContent>

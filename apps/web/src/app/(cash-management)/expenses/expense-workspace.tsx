@@ -6,119 +6,1029 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AmountInput } from '@/components/ui/amount-input';
 import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Plus, ReceiptText, CheckCircle2, XCircle, WalletCards, Loader2, BarChart3, Clock3, CircleDollarSign, ListChecks, Search, ShieldCheck } from 'lucide-react';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  CASH_DIALOG_CLASS,
+  CASH_FIELD_INPUT_CLASS,
+  CASH_FIELD_TEXTAREA_CLASS,
+  CASH_SELECT_CONTENT_CLASS,
+  CASH_SELECT_TRIGGER_CLASS,
+  CashModalCallout,
+  CashModalField,
+  CashModalHeader,
+} from '@/components/cash-management/cash-modal-shell';
+import {
+  CashEmptyState,
+  CashMetricTile,
+  CashPanel,
+  CashStatusBadge,
+  formatTreasuryMoney,
+} from '@/components/cash-management/cash-treasury-ui';
+import { cn } from '@/lib/utils';
+import {
+  AlertTriangle,
+  Banknote,
+  BarChart3,
+  CheckCircle2,
+  CircleDollarSign,
+  Clock3,
+  Eye,
+  Landmark,
+  ListChecks,
+  Loader2,
+  Plus,
+  ReceiptText,
+  Search,
+  ShieldCheck,
+  WalletCards,
+  XCircle,
+} from 'lucide-react';
 
-type ExpenseLine = { description: string; unit?: string | null; quantity: number; unitPrice: number; total: number };
-type Expense = { id: string; expenseReference: string; status: string; amount: number; currency: string; category: string; description: string; payee: string; receiptUrl?: string | null; costCenter?: string | null; createdAt: string; lineItems?: ExpenseLine[] };
+type ExpenseLine = {
+  description: string;
+  unit?: string | null;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+};
+
+type Expense = {
+  id: string;
+  expenseReference: string;
+  status: string;
+  amount: number;
+  currency: string;
+  category: string;
+  description: string;
+  payee: string;
+  receiptUrl?: string | null;
+  costCenter?: string | null;
+  createdAt: string;
+  lineItems?: ExpenseLine[];
+};
+
 type Option = { id: string; code: string; name: string };
-type BankAccount = { id: string; name: string; bankName?: string | null; accountNumber?: string | null; balance: number };
+type BankAccount = {
+  id: string;
+  name: string;
+  bankName?: string | null;
+  accountNumber?: string | null;
+  balance: number;
+};
 
-const statusStyles: Record<string, string> = { PENDING_APPROVAL: 'bg-amber-400/10 text-amber-300 border-amber-400/20', APPROVED: 'bg-cyan-400/10 text-cyan-300 border-cyan-400/20', PAID: 'bg-emerald-400/10 text-emerald-300 border-emerald-400/20', REJECTED: 'bg-rose-400/10 text-rose-300 border-rose-400/20' };
+const NO_COST_CENTER = '__NONE__';
 
-export function ExpenseWorkspace({ propertyId, expenses, categories, costCenters, bankAccounts, role }: { propertyId: string; expenses: Expense[]; categories: Option[]; costCenters: Option[]; bankAccounts: BankAccount[]; role: string }) {
+export function ExpenseWorkspace({
+  propertyId,
+  expenses,
+  categories,
+  costCenters,
+  bankAccounts,
+  role,
+}: {
+  propertyId: string;
+  expenses: Expense[];
+  categories: Option[];
+  costCenters: Option[];
+  bankAccounts: BankAccount[];
+  role: string;
+}) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [feedback, setFeedback] = useState<'success' | 'error' | ''>('');
-  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<Expense | null>(null);
   const [releasing, setReleasing] = useState<Expense | null>(null);
   const [reviewing, setReviewing] = useState<Expense | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH');
   const [bankAccountId, setBankAccountId] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
-  const [form, setForm] = useState({ amount: '', categoryId: '', description: '', payee: '', receiptUrl: '', costCenterId: '' });
-  const canCreate = Boolean(propertyId) && (role === 'GENERAL_CASHIER' || role === 'SUPER_ADMIN');
-  const canApprove = ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'CEO', 'SUPER_ADMIN'].includes(role);
+  const [form, setForm] = useState({
+    amount: '',
+    categoryId: '',
+    description: '',
+    payee: '',
+    receiptUrl: '',
+    costCenterId: '',
+  });
+  const canCreate =
+    Boolean(propertyId) && (role === 'GENERAL_CASHIER' || role === 'SUPER_ADMIN');
+  const canApprove = [
+    'GENERAL_CASHIER',
+    'ACCOUNTANT',
+    'FINANCE_MANAGER',
+    'GENERAL_MANAGER',
+    'HOTEL_MANAGER',
+    'CEO',
+    'SUPER_ADMIN',
+  ].includes(role);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const pendingExpenses = expenses.filter(expense => expense.status === 'PENDING_APPROVAL');
-  const approvedExpenses = expenses.filter(expense => expense.status === 'APPROVED');
-  const paidExpenses = expenses.filter(expense => expense.status === 'PAID');
-  const pendingAmount = pendingExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-  const paidAmount = paidExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-  const categoryTotals = expenses.reduce<Record<string, number>>((totals, expense) => {
-    totals[expense.category] = (totals[expense.category] || 0) + expense.amount;
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | 'PENDING_APPROVAL' | 'APPROVED' | 'PAID' | 'REJECTED'
+  >('ALL');
+
+  const pendingExpenses = expenses.filter((e) => e.status === 'PENDING_APPROVAL');
+  const approvedExpenses = expenses.filter((e) => e.status === 'APPROVED');
+  const paidExpenses = expenses.filter((e) => e.status === 'PAID');
+  const rejectedExpenses = expenses.filter((e) => e.status === 'REJECTED');
+
+  const pendingAmount = pendingExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const approvedAmount = approvedExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const paidAmount = paidExpenses.reduce((sum, e) => sum + e.amount, 0);
+
+  const categoryTotals = expenses.reduce<Record<string, number>>((totals, e) => {
+    totals[e.category] = (totals[e.category] || 0) + e.amount;
     return totals;
   }, {});
-  const topCategories = Object.entries(categoryTotals).sort(([, amountA], [, amountB]) => amountB - amountA).slice(0, 4);
+  const topCategories = Object.entries(categoryTotals)
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 4);
   const categoryMax = Math.max(...topCategories.map(([, amount]) => amount), 1);
-  const averageExpense = expenses.length ? expenses.reduce((sum, expense) => sum + expense.amount, 0) / expenses.length : 0;
-  const approvalRate = expenses.length ? Math.round(((approvedExpenses.length + paidExpenses.length) / expenses.length) * 100) : 0;
-  const visibleExpenses = expenses.filter(expense => {
-    const haystack = `${expense.expenseReference} ${expense.payee} ${expense.description} ${expense.category}`.toLowerCase();
-    return (statusFilter === 'ALL' || expense.status === statusFilter) && (!search.trim() || haystack.includes(search.trim().toLowerCase()));
+  const averageExpense = expenses.length
+    ? expenses.reduce((sum, e) => sum + e.amount, 0) / expenses.length
+    : 0;
+  const approvalRate = expenses.length
+    ? Math.round(((approvedExpenses.length + paidExpenses.length) / expenses.length) * 100)
+    : 0;
+
+  const visibleExpenses = expenses.filter((expense) => {
+    const haystack =
+      `${expense.expenseReference} ${expense.payee} ${expense.description} ${expense.category}`.toLowerCase();
+    return (
+      (statusFilter === 'ALL' || expense.status === statusFilter) &&
+      (!search.trim() || haystack.includes(search.trim().toLowerCase()))
+    );
   });
 
   const create = async () => {
-    setBusy(true); setMessage(''); setFeedback('');
+    setBusy(true);
+    setMessage('');
+    setFeedback('');
     try {
-      const response = await fetch('/api/v1/financial-control/expenses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ propertyId, ...form }) });
+      const response = await fetch('/api/v1/financial-control/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ propertyId, ...form }),
+      });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'Unable to create expense');
-      setForm({ amount: '', categoryId: '', description: '', payee: '', receiptUrl: '', costCenterId: '' }); setShowForm(false); setMessage('Expense submitted for approval.'); setFeedback('success'); router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to create expense'); setFeedback('error'); } finally { setBusy(false); }
+      setForm({
+        amount: '',
+        categoryId: '',
+        description: '',
+        payee: '',
+        receiptUrl: '',
+        costCenterId: '',
+      });
+      setShowForm(false);
+      setMessage('Expense requisition submitted for approval.');
+      setFeedback('success');
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to create expense');
+      setFeedback('error');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const action = async (id: string, actionName: string, reason?: string, payment?: { method: 'CASH' | 'BANK_TRANSFER'; bankAccountId?: string; paymentReference?: string }) => {
-    setBusy(true); setMessage(''); setFeedback('');
+  const action = async (
+    id: string,
+    actionName: string,
+    reason?: string,
+    payment?: { method: 'CASH' | 'BANK_TRANSFER'; bankAccountId?: string; paymentReference?: string }
+  ) => {
+    setBusy(true);
+    setMessage('');
+    setFeedback('');
     try {
-      const response = await fetch(`/api/v1/financial-control/expenses/${id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: actionName, reason, ...(actionName === 'pay' ? { method: payment?.method || 'CASH', bankAccountId: payment?.bankAccountId, paymentReference: payment?.paymentReference } : {}) }) });
+      const response = await fetch(`/api/v1/financial-control/expenses/${id}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: actionName,
+          reason,
+          ...(actionName === 'pay'
+            ? {
+                method: payment?.method || 'CASH',
+                bankAccountId: payment?.bankAccountId,
+                paymentReference: payment?.paymentReference,
+              }
+            : {}),
+        }),
+      });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'Unable to update expense');
-      setMessage(actionName === 'approve' ? 'Expense approval recorded.' : actionName === 'pay' ? 'Expense released and posted to accounting.' : 'Expense rejected.'); setFeedback('success'); setRejecting(null); setReleasing(null); setRejectionReason(''); router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to update expense'); setFeedback('error'); } finally { setBusy(false); }
+      setMessage(
+        actionName === 'approve'
+          ? 'Expense approval recorded.'
+          : actionName === 'pay'
+          ? 'Expense released and posted to accounting.'
+          : 'Expense rejected and returned.'
+      );
+      setFeedback('success');
+      setRejecting(null);
+      setReleasing(null);
+      setRejectionReason('');
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to update expense');
+      setFeedback('error');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  return <>
-    <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-indigo-400/20 bg-indigo-400/[.08] p-5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-400/15 text-indigo-300"><WalletCards className="h-5 w-5" /></div><div><p className="text-sm font-semibold text-white">Controlled cash expenses</p><p className="mt-1 text-xs text-slate-400">Every payout is approved, documented, and paid from the General Cashier Safe.</p></div></div>
-      {canCreate && <Button onClick={() => setShowForm(true)} className="gap-2 rounded-xl"><Plus className="h-4 w-4" />New expense</Button>}
-    </div>
-    <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {[
-        { label: 'Pending approval', value: pendingExpenses.length, detail: `₦${pendingAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} awaiting decision`, icon: Clock3, tone: 'bg-amber-400/10 text-amber-300' },
-        { label: 'Approved to pay', value: approvedExpenses.length, detail: 'Ready for cashier payment', icon: ShieldCheck, tone: 'bg-cyan-400/10 text-cyan-300' },
-        { label: 'Paid expenses', value: paidExpenses.length, detail: `₦${paidAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} disbursed`, icon: CircleDollarSign, tone: 'bg-emerald-400/10 text-emerald-300' },
-        { label: 'Total register', value: expenses.length, detail: 'Controlled expense records', icon: ListChecks, tone: 'bg-indigo-400/10 text-indigo-300' },
-      ].map((card) => { const Icon = card.icon; return <div key={card.label} className="rounded-2xl border border-white/10 bg-white/[.045] p-5 shadow-sm"><div className="flex items-start justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">{card.label}</p><p className="mt-2 text-2xl font-black text-white">{card.value}</p><p className="mt-1 text-xs text-slate-500">{card.detail}</p></div><span className={`flex h-10 w-10 items-center justify-center rounded-xl ${card.tone}`}><Icon className="h-5 w-5" /></span></div></div>; })}
-    </div>
-    <div className="mb-6 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-      <section className="rounded-2xl border border-white/10 bg-white/[.045] p-6 shadow-sm">
-        <div className="flex items-start justify-between"><div><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-indigo-300"><BarChart3 className="h-4 w-4" />Disbursement intelligence</div><h2 className="mt-1 text-lg font-semibold text-white">Where safe cash is going</h2><p className="mt-1 text-sm text-slate-400">Live expense value by configured category.</p></div><CircleDollarSign className="h-5 w-5 text-emerald-300" /></div>
-        {topCategories.length === 0 ? <div className="flex h-32 items-center justify-center text-sm text-slate-500">No expense activity recorded.</div> : <div className="mt-6 space-y-4">{topCategories.map(([category, amount], index) => <div key={category}><div className="mb-2 flex items-center justify-between gap-3 text-sm"><span className="truncate font-medium text-slate-300">{category}</span><span className="font-semibold text-slate-200">₦{amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div><div className="h-2 overflow-hidden rounded-full bg-white/[.08]"><div className={`h-full rounded-full ${index === 0 ? 'bg-indigo-400' : index === 1 ? 'bg-cyan-400' : index === 2 ? 'bg-amber-400' : 'bg-slate-400'}`} style={{ width: `${Math.min((amount / categoryMax) * 100, 100)}%` }} /></div></div>)}</div>}
-      </section>
-      <section className="rounded-2xl border border-white/10 bg-[#101b2f] p-6 text-white shadow-sm"><div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-emerald-300"><ShieldCheck className="h-4 w-4" />Control posture</div><h2 className="mt-2 text-lg font-semibold">Approval and payout health</h2><div className="mt-5 space-y-3"><div className="flex items-center justify-between rounded-xl bg-white/[.06] px-4 py-3"><span className="text-sm text-slate-300">Average expense</span><span className="font-bold text-white">₦{averageExpense.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div><div className="flex items-center justify-between rounded-xl bg-white/[.06] px-4 py-3"><span className="text-sm text-slate-300">Approved or paid</span><span className="font-bold text-emerald-300">{approvalRate}%</span></div><div className="flex items-center justify-between rounded-xl bg-white/[.06] px-4 py-3"><span className="text-sm text-slate-300">Cash awaiting decision</span><span className="font-bold text-amber-300">₦{pendingAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span></div></div></section>
-    </div>
-    {message && <div className={`mb-4 rounded-xl border px-4 py-3 text-sm ${feedback === 'success' ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300' : 'border-rose-400/20 bg-rose-400/10 text-rose-300'}`}>{message}</div>}
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 rounded-2xl border border-indigo-400/20 bg-gradient-to-r from-indigo-500/[0.1] via-[#0c1528] to-[#0b1324] p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15 text-indigo-300">
+            <WalletCards className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-white">Controlled Safe & Bank Disbursements</p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Maker-checker expenditure control: every payout is reviewed, approved, and posted before funds move.
+            </p>
+          </div>
+        </div>
+        {canCreate && (
+          <Button
+            onClick={() => setShowForm(true)}
+            className="h-10 gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500"
+          >
+            <Plus className="h-4 w-4" />
+            New Expense
+          </Button>
+        )}
+      </div>
 
-    <Dialog open={showForm} onOpenChange={(open) => !busy && setShowForm(open)}>
-        <DialogContent className="border-white/10 bg-[#101b2f] text-slate-100 sm:max-w-2xl">
-        <DialogHeader><DialogTitle className="flex items-center gap-2 text-white"><ReceiptText className="h-5 w-5 text-indigo-300" />New cash expense</DialogTitle><DialogDescription className="text-slate-400">Submit a controlled expense for approval. No cash leaves the General Cashier Safe until it is approved.</DialogDescription></DialogHeader>
-        {categories.length === 0 ? <div className="rounded-xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">No active expense categories are configured for this property. Ask an accountant or super admin to configure them first.</div> : <div className="grid gap-4 py-2 md:grid-cols-2">
-          <div className="space-y-1.5"><label className="text-sm font-medium text-slate-300">Amount</label><AmountInput autoFocus min="0.01" placeholder="0.00" value={form.amount} onValueChange={amount => setForm({ ...form, amount })} className="border-white/10 bg-white/[.05] text-white placeholder:text-slate-500" /></div>
-          <div className="space-y-1.5"><label className="text-sm font-medium text-slate-300">Expense category</label><select required value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })} className="h-10 w-full rounded-lg border border-white/10 bg-[#101b2f] px-3 text-sm text-white"><option value="">Select configured category</option>{categories.map(item => <option key={item.id} value={item.id}>{item.name} · {item.code}</option>)}</select></div>
-          <div className="space-y-1.5"><label className="text-sm font-medium text-slate-300">Payee / vendor</label><Input placeholder="Who was paid?" value={form.payee} onChange={e => setForm({ ...form, payee: e.target.value })} className="border-white/10 bg-white/[.05] text-white placeholder:text-slate-500" /></div>
-          <div className="space-y-1.5"><label className="text-sm font-medium text-slate-300">Cost centre <span className="font-normal text-slate-500">(optional)</span></label><select value={form.costCenterId} onChange={e => setForm({ ...form, costCenterId: e.target.value })} className="h-10 w-full rounded-lg border border-white/10 bg-[#101b2f] px-3 text-sm text-white"><option value="">No cost centre</option>{costCenters.map(item => <option key={item.id} value={item.id}>{item.name} · {item.code}</option>)}</select></div>
-          <div className="space-y-1.5 md:col-span-2"><label className="text-sm font-medium text-slate-300">Business purpose</label><Textarea placeholder="Explain why this expense is required" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className="border-white/10 bg-white/[.05] text-white placeholder:text-slate-500" /></div>
-          <div className="space-y-1.5 md:col-span-2"><label className="text-sm font-medium text-slate-300">Receipt reference <span className="font-normal text-slate-500">(optional)</span></label><Input placeholder="Receipt number or secure receipt URL" value={form.receiptUrl} onChange={e => setForm({ ...form, receiptUrl: e.target.value })} className="border-white/10 bg-white/[.05] text-white placeholder:text-slate-500" /></div>
-        </div>}
-        <DialogFooter><Button variant="outline" onClick={() => setShowForm(false)} disabled={busy}>Cancel</Button><Button disabled={busy || categories.length === 0 || !form.amount || !form.categoryId || !form.description || !form.payee} onClick={create}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{busy ? 'Submitting…' : 'Submit for approval'}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <CashMetricTile
+          label="Pending Approval"
+          value={pendingExpenses.length}
+          helper={`${formatTreasuryMoney(pendingAmount)} awaiting decision`}
+          icon={<Clock3 className="h-5 w-5" />}
+          tone="amber"
+        />
+        <CashMetricTile
+          label="Approved to Release"
+          value={approvedExpenses.length}
+          helper={`${formatTreasuryMoney(approvedAmount)} ready for payout`}
+          icon={<ShieldCheck className="h-5 w-5" />}
+          tone="cyan"
+        />
+        <CashMetricTile
+          label="Disbursed / Paid"
+          value={paidExpenses.length}
+          helper={`${formatTreasuryMoney(paidAmount)} posted`}
+          icon={<CircleDollarSign className="h-5 w-5" />}
+          tone="emerald"
+        />
+        <CashMetricTile
+          label="Total Register"
+          value={expenses.length}
+          helper={`${rejectedExpenses.length} returned or rejected`}
+          icon={<ListChecks className="h-5 w-5" />}
+          tone="indigo"
+        />
+      </div>
 
-    <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[.045] shadow-sm"><div className="flex flex-col gap-4 border-b border-white/10 bg-white/[.03] px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-2"><ReceiptText className="h-4 w-4 text-slate-400" /><span className="text-sm font-semibold text-slate-200">Expense register</span><span className="rounded-full bg-white/10 px-2 py-0.5 text-xs font-bold text-slate-300">{visibleExpenses.length}</span></div><div className="flex flex-col gap-2 sm:flex-row"><div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search expenses" className="h-9 rounded-xl border-white/10 bg-white/[.05] pl-9 text-xs text-white placeholder:text-slate-500" /></div><select value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="h-9 rounded-xl border border-white/10 bg-[#101b2f] px-3 text-xs font-medium text-slate-300"><option value="ALL">All statuses</option><option value="PENDING_APPROVAL">Pending approval</option><option value="APPROVED">Approved</option><option value="PAID">Paid</option><option value="REJECTED">Rejected</option></select></div></div>{visibleExpenses.length === 0 ? <div className="px-6 py-16 text-center text-sm text-slate-400">No expenses match the current view.</div> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="border-b border-white/10 bg-white/[.03]"><tr>{['Reference', 'Payee / purpose', 'Category', 'Amount', 'Status', 'Action'].map(header => <th key={header} className="whitespace-nowrap px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-400">{header}</th>)}</tr></thead><tbody className="divide-y divide-white/[.06]">{visibleExpenses.map(expense => <tr key={expense.id} className="hover:bg-white/[.04]"><td className="px-5 py-4"><p className="font-mono text-xs font-semibold text-slate-200">{expense.expenseReference}</p><p className="mt-1 text-xs text-slate-500">{new Date(expense.createdAt).toLocaleDateString('en-GB')}</p></td><td className="px-5 py-4"><p className="font-semibold text-slate-200">{expense.payee}</p><p className="max-w-xs truncate text-xs text-slate-500">{expense.description}</p></td><td className="px-5 py-4 text-slate-300">{expense.category}{expense.costCenter ? <span className="block text-xs text-slate-500">{expense.costCenter}</span> : null}</td><td className="px-5 py-4 font-semibold text-slate-200">₦{expense.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td><td className="px-5 py-4"><span className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${statusStyles[expense.status] || 'border-white/10 bg-white/10 text-slate-300'}`}>{expense.status.replace(/_/g, ' ')}</span></td><td className="px-5 py-4"><div className="flex items-center gap-2">{canApprove && expense.status === 'PENDING_APPROVAL' && <><Button size="sm" variant="outline" disabled={busy} onClick={() => action(expense.id, 'approve')}><CheckCircle2 className="mr-1 h-3.5 w-3.5 text-emerald-400" />Approve</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => { setRejecting(expense.id); setRejectionReason(''); }}><XCircle className="mr-1 h-3.5 w-3.5 text-rose-400" />Reject</Button></>}{canCreate && expense.status === 'APPROVED' && <Button size="sm" disabled={busy} onClick={() => action(expense.id, 'pay')}>Pay expense</Button>}</div></td></tr>)}</tbody></table></div>}</div>
-    <Dialog open={Boolean(rejecting)} onOpenChange={(open) => !open && !busy && setRejecting(null)}><DialogContent className="border-white/10 bg-[#101b2f] text-slate-100"><DialogHeader><DialogTitle className="text-white">Reject expense</DialogTitle><DialogDescription className="text-slate-400">Provide a reason for returning this expense.</DialogDescription></DialogHeader><Textarea className="border-white/10 bg-white/[.05] text-white placeholder:text-slate-500" value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} placeholder="Rejection reason" /><DialogFooter><Button variant="outline" onClick={() => setRejecting(null)}>Cancel</Button><Button variant="destructive" disabled={busy || !rejectionReason.trim()} onClick={() => rejecting && action(rejecting, 'reject', rejectionReason)}>Reject expense</Button></DialogFooter></DialogContent></Dialog>
-    {canCreate && approvedExpenses.length > 0 && <div className="mt-5 rounded-2xl border border-cyan-300/15 bg-cyan-300/[.05] p-5"><p className="text-sm font-semibold text-white">Approved releases</p><p className="mt-1 text-xs text-slate-500">Choose cash or bank transfer before releasing each approved expense.</p><div className="mt-4 flex flex-wrap gap-2">{approvedExpenses.map(expense => <Button key={expense.id} size="sm" onClick={() => { setReleasing(expense); setPaymentMethod('CASH'); setBankAccountId(''); setPaymentReference(''); }}>Release {expense.expenseReference}</Button>)}</div></div>}
-    <Dialog open={Boolean(releasing)} onOpenChange={(open) => !open && !busy && setReleasing(null)}><DialogContent className="border-white/10 bg-[#101b2f] text-slate-100"><DialogHeader><DialogTitle className="text-white">Release approved expense</DialogTitle><DialogDescription className="text-slate-400">Select cash or bank transfer. The release creates the cash movement and accounting journal.</DialogDescription></DialogHeader><div className="space-y-4"><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setPaymentMethod('CASH')} className={`rounded-xl border p-3 text-left text-sm ${paymentMethod === 'CASH' ? 'border-cyan-300/40 bg-cyan-300/10 text-cyan-200' : 'border-white/10 text-slate-400'}`}>Cash<span className="mt-1 block text-[11px] text-slate-500">General Cashier Safe</span></button><button type="button" onClick={() => setPaymentMethod('BANK_TRANSFER')} className={`rounded-xl border p-3 text-left text-sm ${paymentMethod === 'BANK_TRANSFER' ? 'border-cyan-300/40 bg-cyan-300/10 text-cyan-200' : 'border-white/10 text-slate-400'}`}>Bank transfer<span className="mt-1 block text-[11px] text-slate-500">Configured bank account</span></button></div>{paymentMethod === 'BANK_TRANSFER' && <><select value={bankAccountId} onChange={event => setBankAccountId(event.target.value)} className="h-10 w-full rounded-lg border border-white/10 bg-[#101b2f] px-3 text-sm text-white"><option value="">Select bank account</option>{bankAccounts.map(account => <option key={account.id} value={account.id}>{account.name} · balance {account.balance.toLocaleString()}</option>)}</select><Input value={paymentReference} onChange={event => setPaymentReference(event.target.value)} placeholder="Bank transfer reference" className="border-white/10 bg-white/[.05] text-white placeholder:text-slate-500" /></>}</div><DialogFooter><Button variant="outline" disabled={busy} onClick={() => setReleasing(null)}>Cancel</Button><Button disabled={busy || !releasing || (paymentMethod === 'BANK_TRANSFER' && (!bankAccountId || !paymentReference.trim()))} onClick={() => releasing && action(releasing.id, 'pay', undefined, { method: paymentMethod, bankAccountId: paymentMethod === 'BANK_TRANSFER' ? bankAccountId : undefined, paymentReference: paymentReference || undefined })}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Release and post</Button></DialogFooter></DialogContent></Dialog>
-    <div className="mt-5 rounded-2xl border border-white/10 bg-white/[.025] p-5"><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-white">Invoice review</p><p className="mt-1 text-xs text-slate-500">Open the complete requisition before approving or releasing funds.</p></div><span className="text-xs text-slate-500">{expenses.length} records</span></div><div className="mt-4 flex flex-wrap gap-2">{expenses.slice(0, 12).map(expense => <Button key={expense.id} size="sm" variant="outline" onClick={() => setReviewing(expense)}><ReceiptText className="mr-1.5 h-3.5 w-3.5" />{expense.expenseReference}</Button>)}</div></div>
-    <InvoiceReviewDialog expense={reviewing} onClose={() => setReviewing(null)} currency={reviewing?.currency || 'NGN'} />
-  </>;
+      <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+        <CashPanel
+          eyebrow="Disbursement Intelligence"
+          title="Spend by Expense Category"
+          subtitle="Distribution across configured hotel expense categories."
+          icon={<BarChart3 className="h-4 w-4" />}
+          tone="indigo"
+          action={<CircleDollarSign className="h-4 w-4 text-emerald-300" />}
+          bodyClassName="p-5 sm:p-6"
+        >
+          {topCategories.length === 0 ? (
+            <div className="flex h-32 items-center justify-center text-xs text-slate-500">
+              No expense activity recorded yet.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {topCategories.map(([category, amount], index) => (
+                <div key={category}>
+                  <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                    <span className="truncate font-semibold text-slate-200">{category}</span>
+                    <span className="font-bold text-white tabular-nums">
+                      {formatTreasuryMoney(amount)}
+                    </span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-white/[0.07]">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all',
+                        index === 0
+                          ? 'bg-indigo-400'
+                          : index === 1
+                          ? 'bg-cyan-400'
+                          : index === 2
+                          ? 'bg-amber-400'
+                          : 'bg-slate-400'
+                      )}
+                      style={{ width: `${Math.min((amount / categoryMax) * 100, 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CashPanel>
+
+        <CashPanel
+          eyebrow="Control Posture"
+          title="Approval & Payout Health"
+          subtitle="Disbursement velocity and exception governance."
+          icon={<ShieldCheck className="h-4 w-4" />}
+          tone="emerald"
+          bodyClassName="p-5 sm:p-6 space-y-3"
+        >
+          <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3">
+            <span className="text-xs text-slate-300">Average expense ticket</span>
+            <span className="text-sm font-bold text-white tabular-nums">
+              {formatTreasuryMoney(averageExpense)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] px-4 py-3">
+            <span className="text-xs text-emerald-200">Approved or paid ratio</span>
+            <span className="text-sm font-bold text-emerald-300 tabular-nums">{approvalRate}%</span>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-amber-400/20 bg-amber-500/[0.08] px-4 py-3">
+            <span className="text-xs text-amber-200">Cash awaiting approval</span>
+            <span className="text-sm font-bold text-amber-300 tabular-nums">
+              {formatTreasuryMoney(pendingAmount)}
+            </span>
+          </div>
+        </CashPanel>
+      </div>
+
+      {message && (
+        <div
+          className={cn(
+            'flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium',
+            feedback === 'success'
+              ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+              : 'border-rose-400/25 bg-rose-500/10 text-rose-200'
+          )}
+        >
+          {feedback === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+          ) : (
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" />
+          )}
+          <span>{message}</span>
+        </div>
+      )}
+
+      <CashPanel
+        eyebrow="Disbursement Register"
+        title="Expense Requisitions"
+        subtitle="Filter, audit line items, approve requisitions, and release payments."
+        icon={<ReceiptText className="h-4 w-4" />}
+        tone="indigo"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-[#070d1b] p-1">
+              {(
+                [
+                  { id: 'ALL', label: 'All', count: expenses.length },
+                  { id: 'PENDING_APPROVAL', label: 'Pending', count: pendingExpenses.length },
+                  { id: 'APPROVED', label: 'Approved', count: approvedExpenses.length },
+                  { id: 'PAID', label: 'Paid', count: paidExpenses.length },
+                  { id: 'REJECTED', label: 'Rejected', count: rejectedExpenses.length },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
+                    statusFilter === tab.id
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                  )}
+                >
+                  {tab.label}
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 text-[10px] tabular-nums',
+                      statusFilter === tab.id
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white/[0.07] text-slate-400'
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search payee, ref…"
+                className="h-9 w-48 rounded-xl border border-white/[0.1] bg-[#070d1b] pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none"
+              />
+            </div>
+          </div>
+        }
+      >
+        {visibleExpenses.length === 0 ? (
+          <CashEmptyState
+            icon={<ReceiptText className="h-6 w-6" />}
+            title="No expenses match this view"
+            description="Adjust your status tab or search term, or submit a new controlled cash expense requisition."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/[0.07] bg-white/[0.02]">
+                  <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Reference
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Payee & Purpose
+                  </th>
+                  <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Category
+                  </th>
+                  <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Amount
+                  </th>
+                  <th className="px-6 py-3.5 text-center text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Status
+                  </th>
+                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {visibleExpenses.map((expense) => (
+                  <tr key={expense.id} className="group transition-colors hover:bg-white/[0.03]">
+                    <td className="px-6 py-4">
+                      <p className="font-mono text-xs font-semibold text-indigo-200">
+                        {expense.expenseReference}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                        {new Date(expense.createdAt).toLocaleDateString('en-GB', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4">
+                      <p className="font-semibold text-white">{expense.payee}</p>
+                      <p className="mt-0.5 max-w-xs truncate text-xs text-slate-400">
+                        {expense.description}
+                      </p>
+                    </td>
+                    <td className="px-6 py-4 text-xs text-slate-300">
+                      <p className="font-medium text-slate-200">{expense.category}</p>
+                      {expense.costCenter && (
+                        <p className="mt-0.5 text-[11px] text-slate-500">{expense.costCenter}</p>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-right font-bold text-white tabular-nums">
+                      {formatTreasuryMoney(expense.amount, expense.currency)}
+                    </td>
+                    <td className="px-6 py-4 text-center">
+                      <CashStatusBadge
+                        status={
+                          expense.status === 'PENDING_APPROVAL' ? 'PENDING' : expense.status
+                        }
+                        label={
+                          expense.status === 'PENDING_APPROVAL'
+                            ? 'Pending Approval'
+                            : undefined
+                        }
+                      />
+                    </td>
+                    <td className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(2,6,23,0.45)] group-hover:bg-[#0f192d]">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setReviewing(expense)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.1] hover:text-white"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Invoice
+                        </button>
+                        {canApprove && expense.status === 'PENDING_APPROVAL' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => action(expense.id, 'approve')}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 hover:text-white disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setRejecting(expense);
+                                setRejectionReason('');
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/15 px-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 hover:text-white disabled:opacity-50"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        {canCreate && expense.status === 'APPROVED' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setReleasing(expense);
+                              setPaymentMethod('CASH');
+                              setBankAccountId(bankAccounts[0]?.id || '');
+                              setPaymentReference('');
+                            }}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 hover:text-white disabled:opacity-50"
+                          >
+                            <Banknote className="h-3.5 w-3.5" />
+                            Release Funds
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CashPanel>
+
+      {/* New Expense Modal */}
+      <Dialog open={showForm} onOpenChange={(open) => !busy && setShowForm(open)}>
+        <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-2xl')}>
+          <CashModalHeader
+            icon={<ReceiptText className="h-5 w-5" />}
+            eyebrow="Disbursement Requisition"
+            title="New Cash Expense"
+            subtitle="Submit a controlled expense for approval. No cash leaves the safe until approved."
+            tone="indigo"
+            onClose={() => !busy && setShowForm(false)}
+          />
+          <div className="px-6 py-5">
+            {categories.length === 0 ? (
+              <CashModalCallout
+                tone="warning"
+                icon={<AlertTriangle className="h-4 w-4 text-amber-300" />}
+                title="No Active Categories Configured"
+              >
+                Ask an accountant or super admin to configure active expense categories before creating cash expenses.
+              </CashModalCallout>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                <CashModalField label="Amount" required>
+                  <AmountInput
+                    autoFocus
+                    min="0.01"
+                    placeholder="0.00"
+                    value={form.amount}
+                    onValueChange={(amount) => setForm({ ...form, amount })}
+                    className={cn(CASH_FIELD_INPUT_CLASS, 'font-bold tabular-nums')}
+                  />
+                </CashModalField>
+
+                <CashModalField label="Expense Category" required>
+                  <Select
+                    value={form.categoryId}
+                    onValueChange={(categoryId) => setForm({ ...form, categoryId: categoryId ?? '' })}
+                  >
+                    <SelectTrigger className={CASH_SELECT_TRIGGER_CLASS}>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
+                      {categories.map((item) => (
+                        <SelectItem
+                          key={item.id}
+                          value={item.id}
+                          className="focus:bg-white/[0.08] focus:text-white"
+                        >
+                          {item.name} · {item.code}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </CashModalField>
+
+                <CashModalField label="Payee / Vendor" required>
+                  <Input
+                    placeholder="Who is being paid?"
+                    value={form.payee}
+                    onChange={(e) => setForm({ ...form, payee: e.target.value })}
+                    className={CASH_FIELD_INPUT_CLASS}
+                  />
+                </CashModalField>
+
+                <CashModalField label="Cost Center" hint="Optional">
+                  <Select
+                    value={form.costCenterId || NO_COST_CENTER}
+                    onValueChange={(value) =>
+                      setForm({
+                        ...form,
+                        costCenterId: !value || value === NO_COST_CENTER ? '' : value,
+                      })
+                    }
+                  >
+                    <SelectTrigger className={CASH_SELECT_TRIGGER_CLASS}>
+                      <SelectValue placeholder="No cost center" />
+                    </SelectTrigger>
+                    <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
+                      <SelectItem
+                        value={NO_COST_CENTER}
+                        className="focus:bg-white/[0.08] focus:text-white"
+                      >
+                        No cost center
+                      </SelectItem>
+                      {costCenters.map((item) => (
+                        <SelectItem
+                          key={item.id}
+                          value={item.id}
+                          className="focus:bg-white/[0.08] focus:text-white"
+                        >
+                          {item.name} · {item.code}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </CashModalField>
+
+                <CashModalField label="Business Purpose" required className="md:col-span-2">
+                  <Textarea
+                    placeholder="Describe the operational reason for this disbursement"
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    rows={3}
+                    className={CASH_FIELD_TEXTAREA_CLASS}
+                  />
+                </CashModalField>
+
+                <CashModalField label="Receipt Reference / URL" hint="Optional" className="md:col-span-2">
+                  <Input
+                    placeholder="Voucher number or secure receipt URL"
+                    value={form.receiptUrl}
+                    onChange={(e) => setForm({ ...form, receiptUrl: e.target.value })}
+                    className={CASH_FIELD_INPUT_CLASS}
+                  />
+                </CashModalField>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              disabled={busy}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={
+                busy ||
+                categories.length === 0 ||
+                !form.amount ||
+                !form.categoryId ||
+                !form.description ||
+                !form.payee
+              }
+              onClick={create}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {busy ? 'Submitting…' : 'Submit for Approval'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject Expense Modal */}
+      <Dialog open={Boolean(rejecting)} onOpenChange={(open) => !open && !busy && setRejecting(null)}>
+        <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-md')}>
+          <CashModalHeader
+            icon={<XCircle className="h-5 w-5" />}
+            eyebrow="Requisition Decision"
+            title={`Reject ${rejecting?.expenseReference || 'Expense'}`}
+            subtitle="Provide a clear reason before returning this requisition."
+            tone="rose"
+            onClose={() => !busy && setRejecting(null)}
+          />
+          <div className="space-y-4 px-6 py-5">
+            {rejecting && (
+              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-xs">
+                <span className="font-medium text-slate-300">{rejecting.payee}</span>
+                <span className="font-bold text-white tabular-nums">
+                  {formatTreasuryMoney(rejecting.amount, rejecting.currency)}
+                </span>
+              </div>
+            )}
+            <CashModalField label="Rejection Reason" required>
+              <Textarea
+                value={rejectionReason}
+                onChange={(event) => setRejectionReason(event.target.value)}
+                placeholder="Explain missing documentation, pricing issue, or policy mismatch"
+                rows={3}
+                className={CASH_FIELD_TEXTAREA_CLASS}
+              />
+            </CashModalField>
+          </div>
+          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+            <button
+              type="button"
+              onClick={() => setRejecting(null)}
+              disabled={busy}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy || !rejectionReason.trim()}
+              onClick={() => rejecting && action(rejecting.id, 'reject', rejectionReason)}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Confirm Rejection
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Release Approved Expense Modal */}
+      <Dialog open={Boolean(releasing)} onOpenChange={(open) => !open && !busy && setReleasing(null)}>
+        <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-lg')}>
+          <CashModalHeader
+            icon={<Banknote className="h-5 w-5" />}
+            eyebrow="Treasury Payout"
+            title={`Release ${releasing?.expenseReference || 'Expense'}`}
+            subtitle="Choose payment source before posting the accounting journal."
+            tone="emerald"
+            onClose={() => !busy && setReleasing(null)}
+          />
+          <div className="space-y-4 px-6 py-5">
+            {releasing && (
+              <div className="flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] px-4 py-3.5">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-300">
+                    Payee · {releasing.category}
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-white">{releasing.payee}</p>
+                </div>
+                <p className="text-lg font-black text-emerald-300 tabular-nums">
+                  {formatTreasuryMoney(releasing.amount, releasing.currency)}
+                </p>
+              </div>
+            )}
+
+            <CashModalField label="Settlement Channel" required>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('CASH')}
+                  className={cn(
+                    'flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition',
+                    paymentMethod === 'CASH'
+                      ? 'border-emerald-400/40 bg-emerald-500/12 text-white'
+                      : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
+                  )}
+                >
+                  <Banknote className="mt-0.5 h-4 w-4 text-emerald-300" />
+                  <div>
+                    <p className="text-xs font-bold">Physical Cash</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">General Cashier Safe</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('BANK_TRANSFER')}
+                  className={cn(
+                    'flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition',
+                    paymentMethod === 'BANK_TRANSFER'
+                      ? 'border-indigo-400/40 bg-indigo-500/12 text-white'
+                      : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
+                  )}
+                >
+                  <Landmark className="mt-0.5 h-4 w-4 text-indigo-300" />
+                  <div>
+                    <p className="text-xs font-bold">Bank Transfer</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">Configured bank account</p>
+                  </div>
+                </button>
+              </div>
+            </CashModalField>
+
+            {paymentMethod === 'BANK_TRANSFER' && (
+              <>
+                <CashModalField label="Source Bank Account" required>
+                  <Select
+                    value={bankAccountId}
+                    onValueChange={(value) => setBankAccountId(value ?? '')}
+                  >
+                    <SelectTrigger className={CASH_SELECT_TRIGGER_CLASS}>
+                      <SelectValue placeholder="Select bank account" />
+                    </SelectTrigger>
+                    <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
+                      {bankAccounts.map((account) => (
+                        <SelectItem
+                          key={account.id}
+                          value={account.id}
+                          className="focus:bg-white/[0.08] focus:text-white"
+                        >
+                          {account.name} · balance {formatTreasuryMoney(account.balance)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </CashModalField>
+                <CashModalField label="Bank Transfer Reference" required>
+                  <Input
+                    value={paymentReference}
+                    onChange={(event) => setPaymentReference(event.target.value)}
+                    placeholder="NIP session or bank transfer reference"
+                    className={CASH_FIELD_INPUT_CLASS}
+                  />
+                </CashModalField>
+              </>
+            )}
+          </div>
+          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setReleasing(null)}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={
+                busy ||
+                !releasing ||
+                (paymentMethod === 'BANK_TRANSFER' &&
+                  (!bankAccountId || !paymentReference.trim()))
+              }
+              onClick={() =>
+                releasing &&
+                action(releasing.id, 'pay', undefined, {
+                  method: paymentMethod,
+                  bankAccountId: paymentMethod === 'BANK_TRANSFER' ? bankAccountId : undefined,
+                  paymentReference: paymentReference || undefined,
+                })
+              }
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition hover:bg-emerald-500 disabled:opacity-50"
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              Release & Post
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <InvoiceReviewDialog expense={reviewing} onClose={() => setReviewing(null)} />
+    </div>
+  );
 }
 
-function InvoiceReviewDialog({ expense, onClose, currency }: { expense: Expense | null; onClose: () => void; currency: string }) {
-  const money = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
-  return <Dialog open={Boolean(expense)} onOpenChange={open => !open && onClose()}><DialogContent className="border-white/10 bg-[#101b2f] text-slate-100 sm:max-w-3xl"><DialogHeader><DialogTitle className="text-white">Expense invoice {expense?.expenseReference}</DialogTitle><DialogDescription className="text-slate-400">Review the submitted invoice lines before taking a control action.</DialogDescription></DialogHeader>{expense && <div className="space-y-5"><div className="grid gap-3 rounded-xl border border-white/10 bg-white/[.03] p-4 sm:grid-cols-3"><div><p className="text-[10px] uppercase tracking-wider text-slate-500">Payee</p><p className="mt-1 font-semibold text-white">{expense.payee}</p></div><div><p className="text-[10px] uppercase tracking-wider text-slate-500">Category</p><p className="mt-1 text-sm text-slate-300">{expense.category}</p></div><div><p className="text-[10px] uppercase tracking-wider text-slate-500">Total</p><p className="mt-1 font-bold text-cyan-200">{money(expense.amount)}</p></div></div><p className="text-sm text-slate-300">{expense.description}</p><div className="overflow-hidden rounded-xl border border-white/10"><div className="grid grid-cols-[1fr_80px_100px_110px] gap-2 border-b border-white/10 px-4 py-2 text-[10px] uppercase tracking-wider text-slate-500"><span>Item / service</span><span>Qty</span><span>Unit price</span><span className="text-right">Total</span></div>{(expense.lineItems || []).length ? expense.lineItems?.map((line, index) => <div key={`${line.description}-${index}`} className="grid grid-cols-[1fr_80px_100px_110px] gap-2 border-b border-white/[.06] px-4 py-3 text-sm"><span className="text-slate-200">{line.description}<small className="ml-2 text-slate-600">{line.unit || ''}</small></span><span className="text-slate-400">{line.quantity}</span><span className="text-slate-400">{money(line.unitPrice)}</span><span className="text-right font-semibold text-white">{money(line.total)}</span></div>) : <div className="p-5 text-sm text-slate-500">No line-item detail was recorded for this legacy expense.</div>}<div className="flex justify-between bg-white/[.03] px-4 py-3 text-sm font-bold text-white"><span>Invoice total</span><span>{money(expense.amount)}</span></div></div></div>}<DialogFooter><Button variant="outline" onClick={onClose}>Close invoice</Button></DialogFooter></DialogContent></Dialog>;
+function InvoiceReviewDialog({
+  expense,
+  onClose,
+}: {
+  expense: Expense | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={Boolean(expense)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent showCloseButton={false} className={cn(CASH_DIALOG_CLASS, 'sm:max-w-3xl')}>
+        {expense && (
+          <>
+            <CashModalHeader
+              icon={<ReceiptText className="h-5 w-5" />}
+              eyebrow="Requisition Audit"
+              title={`Expense Invoice ${expense.expenseReference}`}
+              subtitle={`${expense.payee} · Submitted ${new Date(expense.createdAt).toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })}`}
+              tone="indigo"
+              onClose={onClose}
+            />
+            <div className="space-y-5 px-6 py-5">
+              <div className="grid gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 sm:grid-cols-3">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                    Payee
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-white">{expense.payee}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                    Category
+                  </p>
+                  <p className="mt-1 text-sm text-slate-200">{expense.category}</p>
+                </div>
+                <div className="sm:text-right">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                    Total Amount
+                  </p>
+                  <p className="mt-1 text-lg font-black text-cyan-300 tabular-nums">
+                    {formatTreasuryMoney(expense.amount, expense.currency)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                  Business Purpose
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                  {expense.description}
+                </p>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-white/[0.08]">
+                <div className="grid grid-cols-[1fr_70px_110px_120px] gap-2 border-b border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <span>Item / Service</span>
+                  <span>Qty</span>
+                  <span className="text-right">Unit Price</span>
+                  <span className="text-right">Total</span>
+                </div>
+                {(expense.lineItems || []).length > 0 ? (
+                  expense.lineItems?.map((line, index) => (
+                    <div
+                      key={`${line.description}-${index}`}
+                      className="grid grid-cols-[1fr_70px_110px_120px] gap-2 border-b border-white/[0.05] px-4 py-3 text-xs"
+                    >
+                      <span className="font-medium text-slate-200">
+                        {line.description}
+                        {line.unit ? (
+                          <small className="ml-2 text-slate-500">({line.unit})</small>
+                        ) : null}
+                      </span>
+                      <span className="text-slate-400 tabular-nums">{line.quantity}</span>
+                      <span className="text-right text-slate-400 tabular-nums">
+                        {formatTreasuryMoney(line.unitPrice, expense.currency)}
+                      </span>
+                      <span className="text-right font-semibold text-white tabular-nums">
+                        {formatTreasuryMoney(line.total, expense.currency)}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-5 text-xs text-slate-500">
+                    No itemized breakdown lines were recorded on this expense requisition.
+                  </div>
+                )}
+                <div className="flex items-center justify-between bg-white/[0.03] px-4 py-3 text-xs font-bold text-white">
+                  <span>Invoice Total</span>
+                  <span className="text-sm text-cyan-300 tabular-nums">
+                    {formatTreasuryMoney(expense.amount, expense.currency)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+              >
+                Close Invoice
+              </button>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
