@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useProperty } from '@/components/PropertyProvider';
-import { Wallet, ChevronRight, FileText, CheckCircle2, Loader2 } from 'lucide-react';
+import { Wallet, ChevronRight, FileText, CheckCircle2, Loader2, Search } from 'lucide-react';
 import { getAccountsReceivable } from '@/lib/night-audit-actions';
 import { formatCurrency } from '@/lib/utils';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -11,9 +11,20 @@ import { FolioDetailView } from '@/components/finance/FolioDetailView';
 
 const PAGE_BG = { background: 'linear-gradient(160deg, #060b18 0%, #080e1f 60%, #0a0c22 100%)' };
 
+interface ArFolioItem {
+  id: string;
+  folioNumber?: string;
+  type?: string;
+  balance?: number | string;
+  guest?: { firstName?: string; lastName?: string };
+  corporateAccount?: { name?: string };
+  reservation?: { reservationRooms?: Array<{ room?: { number?: string } }> };
+}
+
 export default function AccountsReceivableLedgerPage() {
   const { propertyId } = useProperty();
   const [viewingFolioId, setViewingFolioId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['night-audit', 'ar-ledger', propertyId],
@@ -36,9 +47,23 @@ export default function AccountsReceivableLedgerPage() {
     </div>
   );
 
-  const folios = data?.folios || [];
+  const folios: ArFolioItem[] = (data?.folios || []) as ArFolioItem[];
   const currency = data?.currency || 'NGN';
-  const totalOutstanding = folios.reduce((sum: number, f: any) => sum + Number(f.balance || 0), 0);
+  const totalOutstanding = folios.reduce((sum: number, f) => sum + Number(f.balance || 0), 0);
+  const q = searchQuery.trim().toLowerCase();
+  const filteredFolios = !q
+    ? folios
+    : folios.filter((folio) => {
+        const name = folio.guest
+          ? `${folio.guest.firstName} ${folio.guest.lastName}`
+          : folio.corporateAccount?.name || 'Master Folio';
+        const roomNumber = folio.reservation?.reservationRooms?.[0]?.room?.number || '';
+        return (
+          String(folio.folioNumber || '').toLowerCase().includes(q) ||
+          name.toLowerCase().includes(q) ||
+          String(roomNumber).toLowerCase().includes(q)
+        );
+      });
 
   return (
     <div className="min-h-full px-4 pb-16 pt-6 sm:px-6 sm:pt-8 md:px-8" style={PAGE_BG}>
@@ -77,20 +102,36 @@ export default function AccountsReceivableLedgerPage() {
 
         {/* ── Table card ── */}
         <div className="overflow-hidden rounded-[20px] border border-white/[0.06]" style={{ background: 'rgba(255,255,255,0.025)' }}>
-          <div className="flex items-center gap-2 border-b border-white/[0.06] px-5 py-4">
-            <FileText className="h-4 w-4 text-slate-500" />
-            <h2 className="text-sm font-bold text-white">
-              {folios.length} Outstanding Folio{folios.length !== 1 ? 's' : ''}
-            </h2>
+          <div className="flex flex-col justify-between gap-3 border-b border-white/[0.06] px-5 py-4 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2">
+              <FileText className="h-4 w-4 text-slate-500" />
+              <h2 className="text-sm font-bold text-white">
+                {filteredFolios.length} Outstanding Folio{filteredFolios.length !== 1 ? 's' : ''}
+              </h2>
+            </div>
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search folio, guest, room..."
+                className="w-full rounded-xl border border-white/[0.08] bg-[#04070f] py-2 pl-10 pr-4 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-400/50"
+              />
+            </div>
           </div>
 
-          {folios.length === 0 ? (
+          {filteredFolios.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/20 bg-emerald-400/10 text-emerald-400">
                 <CheckCircle2 className="h-7 w-7" />
               </div>
-              <h3 className="text-sm font-bold text-white">No Outstanding Balances</h3>
-              <p className="mt-1 text-xs text-slate-500">All guests have settled their accounts.</p>
+              <h3 className="text-sm font-bold text-white">
+                {folios.length === 0 ? 'No Outstanding Balances' : 'No Matching Folios'}
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                {folios.length === 0 ? 'All guests have settled their accounts.' : `No receivable folios match "${searchQuery}".`}
+              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -108,7 +149,7 @@ export default function AccountsReceivableLedgerPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.04]">
-                  {folios.map((folio: any) => {
+                  {filteredFolios.map((folio) => {
                     const name = folio.guest
                       ? `${folio.guest.firstName} ${folio.guest.lastName}`
                       : folio.corporateAccount?.name || 'Master Folio';
@@ -117,7 +158,7 @@ export default function AccountsReceivableLedgerPage() {
                       <tr key={folio.id} className="group transition-colors hover:bg-white/[0.03]">
                         <td className="px-5 py-4">
                           <p className="text-sm font-bold text-white">{folio.folioNumber}</p>
-                          <p className="mt-0.5 text-[10px] text-slate-600">{folio.type}</p>
+                          <p className="mt-0.5 text-[10px] text-slate-500">{folio.type}</p>
                         </td>
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-2.5">
@@ -142,8 +183,9 @@ export default function AccountsReceivableLedgerPage() {
                         </td>
                         <td className="px-5 py-4 text-right">
                           <button
+                            type="button"
                             onClick={() => setViewingFolioId(folio.id)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 text-[11px] font-bold text-indigo-300 opacity-0 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/10 group-hover:opacity-100"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/15 hover:text-indigo-200"
                           >
                             View Folio
                             <ChevronRight className="h-3 w-3" />
@@ -160,7 +202,7 @@ export default function AccountsReceivableLedgerPage() {
       </div>
 
       <Dialog open={!!viewingFolioId} onOpenChange={(open) => !open && setViewingFolioId(null)}>
-        <DialogContent className="w-[95vw] sm:max-w-[1400px] max-w-[1400px] h-[90vh] p-0 overflow-y-auto">
+        <DialogContent className="h-[90vh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-white/[0.08] bg-[#070b14] p-0 text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-[1400px]">
           {viewingFolioId && <FolioDetailView folioId={viewingFolioId} onBack={() => setViewingFolioId(null)} readOnly={true} darkMode />}
         </DialogContent>
       </Dialog>

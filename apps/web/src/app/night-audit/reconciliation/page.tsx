@@ -1,13 +1,54 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useProperty } from '@/components/PropertyProvider';
 import {
-  AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck,
-  Loader2, Scale, WalletCards, RefreshCw,
+  AlertTriangle, BarChart3, Calendar, CheckCircle2, ClipboardCheck,
+  Download, FileText, Loader2, RefreshCw, Scale, WalletCards,
 } from 'lucide-react';
 
-type Reconciliation = any;
+interface ReconciliationPaymentRow {
+  method: string;
+  count: number;
+  amount: number;
+}
+
+interface ReconciliationProofRow {
+  ledgerType: string;
+  accountKey: string;
+  resolution?: string;
+  openingBalance: number;
+  activityDebit: number;
+  activityCredit: number;
+  expectedClosing: number;
+  actualClosing: number | null;
+  variance: number | null;
+  status: string;
+}
+
+interface ReconciliationPayload {
+  property?: { name?: string; baseCurrency?: string };
+  audit?: { status?: string };
+  coverage?: { folioItems?: number; paidPosOrders?: number };
+  sourceTotals?: Record<string, number>;
+  snapshot?: Record<string, number> | null;
+  variance?: { status?: string };
+  ledger?: { status?: string; debit?: number; credit?: number; entryCount?: number };
+  payments?: ReconciliationPaymentRow[];
+  balanceProof?: ReconciliationProofRow[];
+  guestAmenity?: {
+    transactionCount?: number;
+    fulfillmentCount?: number;
+    issuedQuantity?: number;
+    requiredQuantity?: number;
+    shortageQuantity?: number;
+    cost?: number;
+  };
+}
+
+type Reconciliation = ReconciliationPayload | null;
 
 const money = (value: number, currency = 'NGN') =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value || 0));
@@ -39,40 +80,65 @@ function VarianceBadge({ variance, currency }: { variance: number | null; curren
 
 export default function ReconciliationPage() {
   const { propertyId } = useProperty();
+  const pathname = usePathname();
   const [date, setDate] = useState('');
+  const [activeBusinessDate, setActiveBusinessDate] = useState('');
   const [data, setData] = useState<Reconciliation>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const activeKey = propertyId && date ? `${propertyId}:${date}:${refreshToken}` : '';
+  const loading = Boolean(activeKey) && loadedKey !== activeKey;
 
   useEffect(() => {
     if (!propertyId) return;
     fetch(`/api/v1/night-audit/status?propertyId=${propertyId}`)
       .then((res) => res.json())
-      .then((res) => setDate(String(res.data?.businessDate || new Date().toISOString().slice(0, 10))))
-      .catch(() => setDate(new Date().toISOString().slice(0, 10)));
+      .then((res) => {
+        const bd = String(res.data?.businessDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+        setDate(bd);
+        setActiveBusinessDate(bd);
+      })
+      .catch(() => {
+        const fallback = new Date().toISOString().slice(0, 10);
+        setDate(fallback);
+        setActiveBusinessDate(fallback);
+      });
   }, [propertyId]);
 
   useEffect(() => {
-    if (!propertyId || !date) return;
-    setLoading(true);
-    setError(null);
+    if (!activeKey) return;
+    let cancelled = false;
     fetch(`/api/v1/night-audit/reconciliation?propertyId=${propertyId}&businessDate=${date}`)
-      .then(async (res) => { const body = await res.json(); if (!res.ok) throw new Error(body.error?.message || 'Unable to load reconciliation'); return body.data; })
-      .then(setData)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [propertyId, date, refreshToken]);
+      .then(async (res) => { const body = await res.json(); if (!res.ok) throw new Error(body.error?.message || 'Unable to load reconciliation'); return body.data as ReconciliationPayload; })
+      .then((payload) => {
+        if (!cancelled) {
+          setData(payload);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Unable to load reconciliation');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedKey(activeKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeKey, propertyId, date]);
 
   const currency = data?.property?.baseCurrency || 'NGN';
   const source = data?.sourceTotals;
   const snapshot = data?.snapshot;
-  const proofRows = data?.balanceProof || [];
+  const proofRows = useMemo(() => data?.balanceProof || [], [data]);
   const isBalanced = data?.variance?.status === 'BALANCED'
     && data?.ledger?.status === 'BALANCED'
     && proofRows.length > 0
-    && proofRows.every((row: any) => row.status === 'PROVEN');
-  const paymentTotal = useMemo(() => (data?.payments || []).reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0), [data]);
+    && proofRows.every((row) => row.status === 'PROVEN');
+  const paymentTotal = useMemo(() => (data?.payments || []).reduce((sum: number, item) => sum + Number(item.amount || 0), 0), [data]);
 
 
   if (loading && !data) return (
@@ -101,6 +167,43 @@ export default function ReconciliationPage() {
     ['Net Revenue', 'netRevenue'],
   ];
 
+  const printBase = pathname.includes('/management')
+    ? '/management/night-audit/reports/print'
+    : '/night-audit/reports/print';
+
+  const exportCsv = () => {
+    if (!data) return;
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines: string[][] = [
+      ['Section', 'Control / Ledger', 'Source / Opening', 'Snapshot / Expected', 'Actual Closing', 'Variance', 'Status'],
+    ];
+    for (const [label, key] of TABLE_ROWS) {
+      const sVal = Number(source?.[key] || 0);
+      const snapVal = snapshot ? Number(snapshot?.[key] || 0) : '';
+      const diff = snapshot ? sVal - Number(snapshot?.[key] || 0) : '';
+      lines.push(['Source vs Snapshot', label, String(sVal), String(snapVal), '', String(diff), snapshot ? 'SNAPSHOT' : 'PENDING']);
+    }
+    for (const row of proofRows) {
+      lines.push([
+        'Subledger Balance Proof',
+        String(row.accountKey || '').replace(/_/g, ' '),
+        String(row.openingBalance ?? 0),
+        String(row.expectedClosing ?? 0),
+        String(row.actualClosing ?? ''),
+        String(row.variance ?? ''),
+        String(row.status || ''),
+      ]);
+    }
+    const csv = lines.map((r) => r.map(esc).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `night-audit-reconciliation-${date || 'export'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="min-h-full px-3 pb-16 pt-4 sm:px-6 sm:pt-8 md:px-8" style={PAGE_BG}>
       <div className="mx-auto max-w-[1540px] space-y-6">
@@ -121,20 +224,58 @@ export default function ReconciliationPage() {
               </span>
               Revenue Reconciliation
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
               Validate posted revenue, payments, and ledger integrity before the business date is closed.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {activeBusinessDate && date !== activeBusinessDate && (
+              <button
+                type="button"
+                onClick={() => setDate(activeBusinessDate)}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                <Calendar className="h-3.5 w-3.5 text-indigo-400" />
+                Business Date
+              </button>
+            )}
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="h-10 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-sm font-medium text-slate-200 outline-none focus:border-indigo-400/50"
+              className="h-10 rounded-xl border border-white/[0.08] bg-[#0b1326] px-3 text-sm font-medium text-slate-200 outline-none focus:border-indigo-400/50"
             />
+            {propertyId && date && (
+              <>
+                <Link
+                  href={`${printBase}/trial-balance?propertyId=${propertyId}&businessDate=${date}`}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.07] hover:text-white"
+                >
+                  <FileText className="h-3.5 w-3.5 text-violet-300" />
+                  Trial Balance
+                </Link>
+                <Link
+                  href={`${printBase}/payment-reconciliation?propertyId=${propertyId}&businessDate=${date}`}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.07] hover:text-white"
+                >
+                  <FileText className="h-3.5 w-3.5 text-emerald-300" />
+                  Payment Proof
+                </Link>
+              </>
+            )}
             <button
+              type="button"
+              onClick={exportCsv}
+              disabled={!data}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-3.5 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/20 disabled:opacity-40"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </button>
+            <button
+              type="button"
               onClick={() => setRefreshToken((v) => v + 1)}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 text-sm font-semibold text-slate-400 transition-all hover:bg-white/[0.06] hover:text-slate-200"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 text-sm font-semibold text-slate-300 transition-all hover:bg-white/[0.06] hover:text-white"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -243,7 +384,7 @@ export default function ReconciliationPage() {
                 Payment Mix
               </h3>
               <div className="mt-4 space-y-2">
-                {(data?.payments || []).length ? data.payments.map((p: any) => (
+                {(data?.payments || []).length ? data?.payments?.map((p) => (
                   <div key={p.method} className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-white/[0.03] px-3 py-2.5">
                     <div>
                       <p className="text-sm font-semibold text-slate-200">{p.method.replace(/_/g, ' ')}</p>
@@ -317,7 +458,7 @@ export default function ReconciliationPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
-                {data?.balanceProof?.length ? data.balanceProof.map((row: any) => {
+                {data?.balanceProof?.length ? data.balanceProof.map((row) => {
                   const isProven = row.status === 'PROVEN';
                   const isUnavail = row.status === 'UNAVAILABLE';
                   return (

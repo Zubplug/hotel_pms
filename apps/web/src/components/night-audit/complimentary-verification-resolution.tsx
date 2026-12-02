@@ -1,27 +1,44 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Loader2, CheckCircle, HelpCircle, Receipt } from 'lucide-react';
+import { CheckCircle, HelpCircle, Loader2, Receipt } from 'lucide-react';
 import { toast } from 'sonner';
+import { AuditModalCallout, AuditModalField, AuditModalHeader } from './audit-modal-shell';
+
+interface ComplimentaryRecord {
+  id?: string;
+  reservationRoomId?: string;
+  status?: string;
+  isMissingApproval?: boolean;
+  complType?: string;
+  sourceModule?: string;
+  complAmount?: number | string;
+  grossAmount?: number | string;
+  reference?: string;
+  reason?: string;
+  beneficiaryType?: string;
+  guestId?: string;
+  settlementType?: string;
+  operator?: { firstName?: string; lastName?: string };
+  staff?: { firstName?: string; lastName?: string };
+  guest?: { firstName?: string; lastName?: string };
+  acknowledgedBy?: { firstName?: string; lastName?: string };
+  reservationRoom?: {
+    room?: { number?: string };
+    reservation?: { confirmationNumber?: string };
+  };
+}
 
 interface ComplimentaryVerificationResolutionProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  records: any[]; // Combined unverified complimentary records
+  records: ComplimentaryRecord[];
   propertyId: string;
   onSuccess: () => void;
+  embedded?: boolean;
 }
 
 export function ComplimentaryVerificationResolution({
@@ -29,21 +46,30 @@ export function ComplimentaryVerificationResolution({
   onOpenChange,
   records,
   propertyId,
-  onSuccess
+  onSuccess,
+  embedded = false,
 }: ComplimentaryVerificationResolutionProps) {
-  const router = useRouter();
-  
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<'VIEW' | 'QUESTION' | 'SUCCESS'>('VIEW');
   const [successType, setSuccessType] = useState<'VERIFIED' | 'REVERSED' | null>(null);
+  const [resolvedKeys, setResolvedKeys] = useState<Set<string>>(new Set());
 
-  // Filter transactions to only those that are PENDING
-  const unverifiedRecords = records?.filter(t => t.status === 'PENDING_NIGHT_AUDIT' || t.status === 'UNRESOLVED') || [];
-  
+  const getRecordKey = (item: ComplimentaryRecord) =>
+    item.id || item.reservationRoomId || item.reference || '';
+
+  const unverifiedRecords =
+    records?.filter(
+      (t) =>
+        (t.status === 'PENDING_NIGHT_AUDIT' || t.status === 'UNRESOLVED') &&
+        !resolvedKeys.has(getRecordKey(t)),
+    ) || [];
+
   const handleClose = () => {
     setNotes('');
+    setError(null);
     setMode('VIEW');
     setSuccessType(null);
     setCurrentIndex(0);
@@ -52,6 +78,7 @@ export function ComplimentaryVerificationResolution({
 
   const handleContinue = () => {
     setNotes('');
+    setError(null);
     setSuccessType(null);
     setMode('VIEW');
     setCurrentIndex(0);
@@ -63,255 +90,312 @@ export function ComplimentaryVerificationResolution({
 
   const record = unverifiedRecords[currentIndex];
 
-  const formatCurrency = (amount: number, currency: string = 'NGN') => {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: currency,
-    }).format(amount);
-  };
+  const formatCurrency = (amount: number, currency: string = 'NGN') =>
+    new Intl.NumberFormat('en-NG', { style: 'currency', currency }).format(amount);
 
   const handleVerify = async (status: 'VERIFIED' | 'REVERSED') => {
+    if (!record) return;
     if (status === 'REVERSED' && !notes.trim()) {
-      alert('Please provide a reason for rejecting this complimentary transaction.');
+      setError('Please provide a reason for rejecting this complimentary transaction.');
       return;
     }
 
     setIsSubmitting(true);
+    setError(null);
     try {
       const isMissingApproval = Boolean(record.isMissingApproval);
-      const response = await fetch(isMissingApproval
-        ? '/api/v1/financial-control/complimentary/reconcile'
-        : '/api/v1/financial-control/complimentary', {
-        method: isMissingApproval ? 'POST' : 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: isMissingApproval
-          ? JSON.stringify({
-              propertyId,
-              reservationRoomId: record.reservationRoomId,
-              decision: status === 'VERIFIED' ? 'APPROVE' : 'REJECT',
-              rejectionReason: status === 'REVERSED' ? notes : undefined,
-            })
-          : JSON.stringify({
-              propertyId,
-              id: record.id,
-              status,
-              rejectionReason: status === 'REVERSED' ? notes : undefined,
-            }),
-      });
+      const response = await fetch(
+        isMissingApproval
+          ? '/api/v1/financial-control/complimentary/reconcile'
+          : '/api/v1/financial-control/complimentary',
+        {
+          method: isMissingApproval ? 'POST' : 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: isMissingApproval
+            ? JSON.stringify({
+                propertyId,
+                reservationRoomId: record.reservationRoomId,
+                decision: status === 'VERIFIED' ? 'APPROVE' : 'REJECT',
+                rejectionReason: status === 'REVERSED' ? notes.trim() : undefined,
+              })
+            : JSON.stringify({
+                propertyId,
+                id: record.id,
+                status,
+                rejectionReason: status === 'REVERSED' ? notes.trim() : undefined,
+              }),
+        }
+      );
 
       if (!response.ok) {
-        throw new Error(await response.text());
+        const txt = await response.text();
+        throw new Error(txt || 'Failed to update complimentary verification');
       }
 
+      const key = getRecordKey(record);
+      if (key) {
+        setResolvedKeys((prev) => new Set(prev).add(key));
+      }
       setSuccessType(status);
       setMode('SUCCESS');
-      
-      // Update local state without full reload
-      record.status = status;
-      toast.success(status === 'VERIFIED' ? 'Complimentary reservation approved' : 'Complimentary reservation rejected');
-      
-    } catch (error: any) {
-      console.error(error);
-      alert(error.message || 'Failed to update status');
+      toast.success(
+        status === 'VERIFIED'
+          ? 'Complimentary record verified'
+          : 'Complimentary record rejected and voided'
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to update status');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (unverifiedRecords.length === 0 && mode === 'VIEW') {
-    return (
-      <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="border-white/[0.08] shadow-2xl" style={{ background: '#07090f', color: 'white' }}>
-          <DialogHeader>
-            <DialogTitle>All Verified</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col items-center justify-center p-6 text-center space-y-4">
-            <div className="h-12 w-12 rounded-full border border-emerald-400/20 bg-emerald-400/10 flex items-center justify-center">
-              <CheckCircle className="h-6 w-6 text-emerald-400" />
+  const content = (
+    <div className="flex flex-col overflow-hidden bg-[#070b14] text-white">
+      {unverifiedRecords.length === 0 && mode === 'VIEW' ? (
+        <>
+          <AuditModalHeader
+            icon={CheckCircle}
+            kicker="Financial Controls"
+            title="All Complimentary Records Verified"
+            description="No pending complimentary approvals remain."
+            tone="emerald"
+            onClose={handleClose}
+          />
+          <div className="flex flex-col items-center justify-center space-y-4 px-6 py-10 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-400/25 bg-emerald-400/10">
+              <CheckCircle className="h-7 w-7 text-emerald-400" />
             </div>
-            <div>
-              <p className="font-medium text-lg">No pending verifications</p>
-              <p className="text-sm text-slate-400 mt-1">All complimentary records have been reviewed.</p>
-            </div>
-            <button 
-              onClick={() => { handleClose(); onSuccess(); }}
-              className="rounded-xl border border-white/[0.1] bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-white/[0.1]"
+            <p className="text-sm text-slate-300">All complimentary transactions have been audited.</p>
+            <button
+              type="button"
+              onClick={() => {
+                handleClose();
+                onSuccess();
+              }}
+              className="rounded-xl border border-white/[0.1] bg-white/[0.05] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.1]"
             >
               Return to Audit
             </button>
           </div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
+        </>
+      ) : (
+        <>
+          <AuditModalHeader
+            icon={Receipt}
+            kicker="Financial Controls"
+            title="Verify Complimentary Record"
+            description="Confirm authorization and beneficiary evidence before closing the business date."
+            tone="indigo"
+            badge={
+              unverifiedRecords.length > 0 ? (
+                <span className="rounded-full border border-indigo-400/30 bg-indigo-400/10 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                  {currentIndex + 1} of {unverifiedRecords.length + currentIndex}
+                </span>
+              ) : null
+            }
+            onClose={handleClose}
+          />
+
+          <div className="p-6">
+            {mode === 'SUCCESS' ? (
+              <div className="flex flex-col items-center justify-center space-y-4 py-6 text-center">
+                <div
+                  className={`flex h-16 w-16 items-center justify-center rounded-2xl border ${
+                    successType === 'VERIFIED'
+                      ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-400'
+                      : 'border-amber-400/30 bg-amber-400/10 text-amber-400'
+                  }`}
+                >
+                  {successType === 'VERIFIED' ? (
+                    <CheckCircle className="h-8 w-8" />
+                  ) : (
+                    <HelpCircle className="h-8 w-8" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white">
+                    {successType === 'VERIFIED' ? 'Verified Successfully' : 'Rejected and Voided'}
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-400">
+                    {unverifiedRecords.length > 0
+                      ? `${unverifiedRecords.length} remaining to review`
+                      : 'All complimentary records processed'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleContinue}
+                  className="mt-2 w-full max-w-xs rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-400"
+                >
+                  {unverifiedRecords.length > 0 ? 'Review Next Record' : 'Return to Audit'}
+                </button>
+              </div>
+            ) : (
+              record && (
+                <div className="space-y-5">
+                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-400/20 bg-indigo-400/[0.06] px-5 py-4">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-300/80">
+                        {record.complType} · {record.sourceModule}
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-white">
+                        {formatCurrency(Number(record.complAmount))}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500">Reference</p>
+                      <p className="mt-0.5 font-mono text-xs text-slate-200">{record.reference}</p>
+                    </div>
+                  </div>
+
+                  {record.isMissingApproval && (
+                    <AuditModalCallout tone="rose">
+                      This reservation is marked complimentary, but its original approval record is missing. Approving creates the missing audit record; rejecting restores the normal room charge.
+                    </AuditModalCallout>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {record.reservationRoom?.room?.number && (
+                      <AuditModalField
+                        label="Room / Confirmation"
+                        value={`${record.reservationRoom.room.number} · ${record.reservationRoom.reservation?.confirmationNumber || '—'}`}
+                      />
+                    )}
+                    <AuditModalField label="Gross Amount" value={formatCurrency(Number(record.grossAmount))} mono />
+                    <AuditModalField label="Reason" value={record.reason || '—'} />
+                    <AuditModalField
+                      label="Operator"
+                      value={record.operator?.firstName ? `${record.operator.firstName} ${record.operator.lastName}` : 'Unknown'}
+                    />
+                    <AuditModalField
+                      label="Beneficiary"
+                      value={
+                        record.beneficiaryType === 'STAFF'
+                          ? record.staff?.firstName
+                            ? `${record.staff.firstName} ${record.staff.lastName} · Staff`
+                            : 'Unknown staff beneficiary'
+                          : record.guest?.firstName
+                          ? `${record.guest.firstName} ${record.guest.lastName} · Guest`
+                          : record.guestId
+                          ? `Guest · ${record.guestId}`
+                          : 'Guest beneficiary'
+                      }
+                    />
+                    <AuditModalField
+                      label="Acknowledged By"
+                      value={
+                        record.acknowledgedBy?.firstName
+                          ? `${record.acknowledgedBy.firstName} ${record.acknowledgedBy.lastName}`
+                          : 'Not recorded'
+                      }
+                    />
+                    <AuditModalField
+                      label="Settlement"
+                      value={
+                        record.settlementType === 'STAFF_PAY_LATER'
+                          ? 'Staff receivable · Pay later'
+                          : 'Duty Manager · Free benefit'
+                      }
+                    />
+                  </div>
+
+                  {error && (
+                    <div className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-xs text-rose-200">
+                      {error}
+                    </div>
+                  )}
+
+                  {mode === 'VIEW' ? (
+                    <div className="flex gap-3 border-t border-white/[0.06] pt-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setMode('QUESTION');
+                        }}
+                        className="flex-1 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2.5 text-sm font-bold text-rose-300 transition hover:bg-rose-400/20"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleVerify('VERIFIED')}
+                        disabled={isSubmitting}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                      >
+                        {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                        Verify Record
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-4 border-t border-white/[0.08] pt-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="comp-notes" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-rose-300">
+                          <HelpCircle className="h-3.5 w-3.5" />
+                          Reason for Rejection
+                        </Label>
+                        <Textarea
+                          id="comp-notes"
+                          placeholder="Explain why this complimentary transaction is being rejected..."
+                          value={notes}
+                          onChange={(e) => {
+                            setNotes(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          className="resize-none border-rose-400/25 bg-rose-400/[0.03] text-white focus-visible:ring-rose-400/30"
+                          rows={3}
+                          autoFocus
+                        />
+                        <p className="text-[11px] text-slate-400">
+                          {record.isMissingApproval
+                            ? 'This restores the normal room charge and records the rejection for audit.'
+                            : 'This rejects the request and voids any linked pending POS order without creating accounting postings.'}
+                        </p>
+                      </div>
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setMode('VIEW');
+                          }}
+                          disabled={isSubmitting}
+                          className="flex-1 rounded-xl border border-white/[0.1] bg-white/[0.05] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.1]"
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleVerify('REVERSED')}
+                          disabled={isSubmitting || !notes.trim()}
+                          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-rose-400 disabled:opacity-50"
+                        >
+                          {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                          Reject Record
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  if (embedded) return content;
 
   return (
     <Dialog open={open} onOpenChange={(val) => !val && handleClose()}>
-      <DialogContent className="sm:max-w-[500px] border-white/[0.08] shadow-[0_40px_120px_rgba(0,0,0,0.8)] p-0 overflow-hidden" style={{ background: '#07090f', color: 'white' }}>
-        
-        {/* Header Section */}
-        <div className="relative px-6 py-6 border-b border-white/[0.08]" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.1) 0%, rgba(124,58,237,0.05) 100%)' }}>
-          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-500/15 blur-3xl" />
-          <DialogHeader>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                  <DialogTitle className="flex items-center gap-2 text-white">
-                  <Receipt className="w-5 h-5 text-indigo-400" />
-                  Verify Complimentary
-                </DialogTitle>
-                  <DialogDescription className="mt-1 text-slate-400">
-                  {currentIndex + 1} of {unverifiedRecords.length + currentIndex} pending review
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-        </div>
-
-        <div className="p-6">
-          {mode === 'SUCCESS' && (
-            <div className="flex flex-col items-center justify-center py-4 text-center space-y-4">
-              <div className={`h-16 w-16 rounded-full border flex items-center justify-center ${successType === 'VERIFIED' ? 'border-emerald-400/20 bg-emerald-400/10' : 'border-amber-400/20 bg-amber-400/10'}`}>
-                {successType === 'VERIFIED' ? (
-                  <CheckCircle className="h-8 w-8 text-emerald-400" />
-                ) : (
-                  <HelpCircle className="h-8 w-8 text-amber-400" />
-                )}
-              </div>
-              <div>
-                <h3 className="font-semibold text-lg text-white">{successType === 'VERIFIED' ? 'Verified Successfully' : 'Rejected and Voided'}</h3>
-                <p className="text-sm text-slate-400 mt-1">
-                  {unverifiedRecords.length > 0 ? `${unverifiedRecords.length} remaining to review` : 'All records processed'}
-                </p>
-              </div>
-              <button 
-                onClick={handleContinue} 
-                className="w-full mt-4 rounded-xl border border-indigo-400/30 bg-indigo-500/20 px-4 py-2 text-sm font-bold text-indigo-300 transition-all hover:bg-indigo-500/30"
-              >
-                {unverifiedRecords.length > 0 ? 'Review Next Record' : 'Return to Audit'}
-              </button>
-            </div>
-          )}
-
-          {mode !== 'SUCCESS' && record && (
-            <div className="space-y-6">
-              {/* Receipt Summary Card */}
-              <div className="bg-white/[0.02] border border-white/[0.06] rounded-xl p-5 space-y-4 relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
-                  <Receipt className="h-24 w-24 text-white" />
-                </div>
-                
-                <div className="flex justify-between items-start relative z-10">
-                  <div>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-[0.15em]">{record.complType}</p>
-                    <p className="text-2xl font-bold mt-1 text-white tabular-nums">{formatCurrency(Number(record.complAmount))}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-slate-300">Ref: {record.reference}</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">{record.sourceModule}</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-y-4 gap-x-6 text-sm relative z-10">
-                  {record.isMissingApproval && (
-                    <div className="col-span-2 rounded-lg border border-rose-400/25 bg-rose-400/[0.08] p-3 text-xs leading-5 text-rose-200">
-                      This reservation is marked complimentary, but its original approval record is missing. Approving here creates the missing audit record; rejecting restores the normal room charge.
-                    </div>
-                  )}
-                  {record.reservationRoom?.room?.number && <div><p className="text-slate-500 text-[11px] mb-1">Room / confirmation</p><p className="font-medium text-slate-200">{record.reservationRoom.room.number} · {record.reservationRoom.reservation?.confirmationNumber || '—'}</p></div>}
-                  <div>
-                    <p className="text-slate-500 text-[11px] mb-1">Reason</p>
-                    <p className="font-medium text-slate-200">{record.reason}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500 text-[11px] mb-1">Gross Amount</p>
-                    <p className="font-medium text-slate-200 tabular-nums">{formatCurrency(Number(record.grossAmount))}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500 text-[11px] mb-1">Operator</p>
-                    <p className="font-medium text-slate-200">
-                      {record.operator?.firstName ? `${record.operator.firstName} ${record.operator.lastName}` : 'Unknown'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500 text-[11px] mb-1">Beneficiary</p>
-                    <p className="font-medium text-slate-200">
-                      {record.beneficiaryType === 'STAFF'
-                        ? (record.staff?.firstName ? `${record.staff.firstName} ${record.staff.lastName} · Staff` : 'Unknown staff beneficiary')
-                        : (record.guest?.firstName ? `${record.guest.firstName} ${record.guest.lastName} · Guest` : record.guestId ? `Guest · ${record.guestId}` : 'Guest beneficiary')}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500 text-[11px] mb-1">Acknowledged by</p>
-                    <p className="font-medium text-slate-200">
-                      {record.acknowledgedBy?.firstName ? `${record.acknowledgedBy.firstName} ${record.acknowledgedBy.lastName}` : 'Not recorded'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-slate-500 text-[11px] mb-1">Settlement</p>
-                    <p className="font-medium text-slate-200">
-                      {record.settlementType === 'STAFF_PAY_LATER' ? 'Staff receivable · Pay later' : 'Duty Manager · Free benefit'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {mode === 'VIEW' ? (
-                <div className="flex gap-3 pt-2">
-                  <button 
-                    className="w-full rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-sm font-bold text-rose-300 transition-all hover:bg-rose-400/20"
-                    onClick={() => setMode('QUESTION')}
-                  >
-                    Reject
-                  </button>
-                  <button 
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-sm font-bold text-emerald-300 transition-all hover:bg-emerald-400/20 disabled:opacity-50"
-                    onClick={() => handleVerify('VERIFIED')}
-                    disabled={isSubmitting}
-                  >
-                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
-                    Verify Record
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-4 pt-2 border-t border-white/[0.08]">
-                  <div className="space-y-2">
-                    <Label htmlFor="notes" className="text-rose-400 flex items-center gap-2">
-                      <HelpCircle className="h-4 w-4" />
-                      Reason for Rejection
-                    </Label>
-                    <Textarea 
-                      id="notes" 
-                      placeholder="Explain why this complimentary transaction is being rejected..."
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      className="resize-none border-rose-400/20 bg-rose-400/[0.02] text-white focus-visible:ring-rose-400/30"
-                      rows={3}
-                      autoFocus
-                    />
-                    <p className="text-[11px] text-slate-400">{record.isMissingApproval ? 'This restores the normal room charge and records the rejection for audit.' : 'This rejects the request, voids any pending POS payment and voids the linked POS order. No accounting or inventory posting is created.'}</p>
-                  </div>
-                  <div className="flex gap-3">
-                    <button 
-                      className="w-full rounded-xl border border-white/[0.1] bg-white/[0.05] px-4 py-2 text-sm font-bold text-white transition-all hover:bg-white/[0.1]"
-                      onClick={() => setMode('VIEW')}
-                      disabled={isSubmitting}
-                    >
-                      Cancel
-                    </button>
-                    <button 
-                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-sm font-bold text-rose-300 transition-all hover:bg-rose-400/20 disabled:opacity-50"
-                      onClick={() => handleVerify('REVERSED')}
-                      disabled={isSubmitting || !notes.trim()}
-                    >
-                      {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                      Reject Record
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+      <DialogContent
+        showCloseButton={false}
+        className="overflow-hidden border-white/[0.08] p-0 shadow-[0_40px_120px_rgba(0,0,0,0.8)] sm:max-w-[540px]"
+        style={{ background: '#070b14', color: 'white' }}
+      >
+        {content}
       </DialogContent>
     </Dialog>
   );

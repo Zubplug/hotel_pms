@@ -1,14 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useProperty } from '@/components/PropertyProvider';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { AuditModalField, AuditModalHeader } from './audit-modal-shell';
 import type { NightAuditData } from '@/types/night-audit';
 import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, BarChart3, BedDouble,
   Banknote, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, FileCheck2,
   FileText, Loader2, MoonStar, RefreshCcw, ScanLine, ShieldCheck, Sparkles,
-  TriangleAlert, WalletCards, X,
+  TriangleAlert, WalletCards,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -68,35 +70,64 @@ function Sparkline({ points }: { points: Array<{ value: number }> }) {
 export default function GeneralManagerNightAudit() {
   const { propertyId, isLoading: propertyLoading } = useProperty();
   const [data, setData] = useState<NightAuditData | null>(null);
-  const [flash, setFlash] = useState<any>(null);
+  const [flash, setFlash] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedInsight, setSelectedInsight] = useState<{ severity: string; title: string; detail: string; metric: number } | null>(null);
 
+  const fetchAuditBundle = useCallback(async (pid: string) => {
+    const response = await fetch(`/api/v1/night-audit/status?propertyId=${pid}`, { cache: 'no-store' });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error?.message || 'Unable to load night audit controls');
+    let nextFlash: Record<string, unknown> | null = null;
+    if (body.data.currentAudit) {
+      const flashResponse = await fetch(`/api/v1/night-audit/reports/managers-flash?propertyId=${pid}&businessDate=${body.data.businessDate}`, { cache: 'no-store' });
+      if (flashResponse.ok) nextFlash = (await flashResponse.json()).data as Record<string, unknown>;
+    }
+    return { audit: body.data as NightAuditData, flashData: nextFlash };
+  }, []);
+
   const load = async (quiet = false) => {
     if (!propertyId) return;
-    quiet ? setRefreshing(true) : setLoading(true);
+    if (quiet) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/v1/night-audit/status?propertyId=${propertyId}`, { cache: 'no-store' });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error?.message || 'Unable to load night audit controls');
-      setData(body.data);
-      // A pending business date has no persisted NightAudit record yet. The
-      // report endpoint correctly returns 404 in that state, so wait until a
-      // run exists instead of treating expected pre-audit state as an error.
-      if (body.data.currentAudit) {
-        const flashResponse = await fetch(`/api/v1/night-audit/reports/managers-flash?propertyId=${propertyId}&businessDate=${body.data.businessDate}`, { cache: 'no-store' });
-        if (flashResponse.ok) setFlash((await flashResponse.json()).data);
-      } else {
-        setFlash(null);
-      }
-    } catch (cause: any) { setError(cause.message || 'Unable to load night audit controls'); }
-    finally { setLoading(false); setRefreshing(false); }
+      const { audit, flashData } = await fetchAuditBundle(propertyId);
+      setData(audit);
+      setFlash(flashData);
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load night audit controls');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   };
 
-  useEffect(() => { load(); }, [propertyId]);
+  useEffect(() => {
+    if (!propertyId) return;
+    let cancelled = false;
+    fetchAuditBundle(propertyId)
+      .then(({ audit, flashData }) => {
+        if (!cancelled) {
+          setData(audit);
+          setFlash(flashData);
+          setError(null);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : 'Unable to load night audit controls');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [propertyId, fetchAuditBundle]);
 
   const currency = data?.property.baseCurrency || 'NGN';
   const rooms = data?.analytics.rooms ?? { total: 0, occupied: 0, available: 0, outOfOrder: 0 };
@@ -129,7 +160,7 @@ export default function GeneralManagerNightAudit() {
     { label: 'F&B / outlet close', count: fnbCount, icon: WalletCards, href: '/management/fnb' },
   ];
 
-  return <main className="min-h-full bg-[radial-gradient(circle_at_80%_0%,#202052_0%,transparent_30%),radial-gradient(circle_at_0%_40%,#101d35_0%,transparent_25%),#070d19 px-3 pb-16 pt-4 sm:px-6 sm:pt-6 lg:px-8">
+  return <main className="min-h-full bg-[radial-gradient(circle_at_80%_0%,#202052_0%,transparent_30%),radial-gradient(circle_at_0%_40%,#101d35_0%,transparent_25%),#070d19] px-3 pb-16 pt-4 sm:px-6 sm:pt-6 lg:px-8">
     <div className="mx-auto max-w-[1580px] space-y-4 sm:space-y-5">
       <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div><div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.24em] text-indigo-300"><MoonStar className="h-3.5 w-3.5" /> General manager / Night audit</div><h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Close with confidence.</h1><p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">A live command centre for financial integrity, operational continuity, and the next business day.</p></div>
@@ -144,9 +175,51 @@ export default function GeneralManagerNightAudit() {
 
       <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]"><Panel title="Operating pulse" detail="Rooms, movement, and service continuity for this business date" icon={BedDouble}><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><MetricCard label="Occupied" value={String(rooms.occupied)} detail={`of ${rooms.total} rooms`} icon={BedDouble} /><MetricCard label="Available" value={String(rooms.available)} detail="Sellable inventory" icon={CheckCircle2} tone="green" /><MetricCard label="Arrivals" value={String(data.operational.arrivals.length)} detail="Expected today" icon={ArrowDownRight} tone="amber" /><MetricCard label="Departures" value={String(data.operational.departures.length)} detail="Expected today" icon={ArrowUpRight} tone="amber" /></div><div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"><p className="text-[10px] uppercase tracking-[0.15em] text-slate-500">Out of order</p><p className="mt-2 text-xl font-bold text-white">{rooms.outOfOrder}</p></div><div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"><p className="text-[10px] uppercase tracking-[0.15em] text-slate-500">Room checks</p><p className="mt-2 text-xl font-bold text-white">{data.operational.roomReconciliation.length}</p></div><div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"><p className="text-[10px] uppercase tracking-[0.15em] text-slate-500">Open POS orders</p><p className="mt-2 text-xl font-bold text-white">{data.system.openPosOrders.length}</p></div></div></Panel><Panel title="Evidence & ledger integrity" detail="Proof that the close can be trusted" icon={FileCheck2}><div className="space-y-3">{[['Close package', data.closeControl?.package ? 'Available' : 'Pending', Boolean(data.closeControl?.package)], ['Journal control', data.accounting?.journal?.status || 'Not run', data.accounting?.journal?.status === 'BALANCED'], ['Balance proof', data.closeControl?.balanceProofStatus || 'Pending', Boolean(data.closeControl?.hasOpeningClosingBalance)], ['Accounting period', data.accounting?.period?.status || 'Not configured', data.accounting?.period?.status === 'OPEN']].map(([label, value, ok]) => <div key={String(label)} className="flex items-center justify-between border-b border-white/[0.05] pb-3 text-sm"><span className="text-slate-400">{label}</span><span className={`flex items-center gap-2 font-semibold ${ok ? 'text-emerald-300' : 'text-amber-300'}`}>{ok ? <CheckCircle2 className="h-4 w-4" /> : <TriangleAlert className="h-4 w-4" />}{value}</span></div>)}</div><div className="mt-5 flex flex-wrap gap-2"><Link href="/management/night-audit/history" className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/[0.08]">Audit history <ArrowUpRight className="h-3.5 w-3.5" /></Link><Link href="/management/accounting" className="inline-flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/[0.08]">Open accounting <ArrowUpRight className="h-3.5 w-3.5" /></Link></div></Panel></div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]"><Panel title="Management insights" detail="Prioritised signals generated from the live audit controls" icon={Sparkles} action={<span className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-600">{data.insights?.length || 0} signals</span>}><div className="space-y-2">{data.insights?.length ? data.insights.map((insight) => <button key={`${insight.title}-${insight.metric}`} onClick={() => setSelectedInsight(insight)} className="flex w-full items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 text-left transition hover:border-indigo-400/20 hover:bg-white/[0.05]"><span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${insight.severity === 'HIGH' ? 'bg-rose-400/10 text-rose-300' : 'bg-amber-400/10 text-amber-300'}`}>{insight.severity === 'HIGH' ? <TriangleAlert className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}</span><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-white">{insight.title}</span><Pill tone={insight.severity === 'HIGH' ? 'red' : 'amber'}>{insight.severity}</Pill></span><span className="mt-1 block text-xs leading-5 text-slate-500">{insight.detail}</span></span><ChevronRight className="mt-1 h-4 w-4 shrink-0 text-slate-600" /></button>) : <div className="flex min-h-40 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.08] text-center"><CheckCircle2 className="h-8 w-8 text-emerald-400" /><p className="mt-3 text-sm font-semibold text-white">No priority signals</p><p className="mt-1 text-xs text-slate-500">Live control checks are clear for this business date.</p></div>}</div></Panel><Panel title="Activity stream" detail="Latest operational events and control evidence" icon={Activity} action={<Link href="/management/night-audit/history" className="text-xs font-semibold text-indigo-300">View history</Link>}><div className="space-y-1">{data.activityFeed?.slice(0, 6).map((event: any) => <div key={event.id} className="flex items-start gap-3 border-b border-white/[0.05] py-3 last:border-0"><span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${event.severity === 'CRITICAL' ? 'bg-rose-400' : event.severity === 'WARNING' ? 'bg-amber-400' : 'bg-slate-500'}`} /><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-200">{event.title}</p><p className="mt-1 truncate text-[11px] text-slate-600">{event.description || event.actorName || 'System event'}</p></div><time className="shrink-0 text-[10px] text-slate-600">{dateLabel(event.occurredAt, { hour: '2-digit', minute: '2-digit' })}</time></div>)}{!data.activityFeed?.length && <div className="flex min-h-40 items-center justify-center text-xs text-slate-600">No significant events recorded.</div>}</div></Panel></div>
+      <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]"><Panel title="Management insights" detail="Prioritised signals generated from the live audit controls" icon={Sparkles} action={<span className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-600">{data.insights?.length || 0} signals</span>}><div className="space-y-2">{data.insights?.length ? data.insights.map((insight) => <button key={`${insight.title}-${insight.metric}`} onClick={() => setSelectedInsight(insight)} className="flex w-full items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 text-left transition hover:border-indigo-400/20 hover:bg-white/[0.05]"><span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${insight.severity === 'HIGH' ? 'bg-rose-400/10 text-rose-300' : 'bg-amber-400/10 text-amber-300'}`}>{insight.severity === 'HIGH' ? <TriangleAlert className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}</span><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-white">{insight.title}</span><Pill tone={insight.severity === 'HIGH' ? 'red' : 'amber'}>{insight.severity}</Pill></span><span className="mt-1 block text-xs leading-5 text-slate-500">{insight.detail}</span></span><ChevronRight className="mt-1 h-4 w-4 shrink-0 text-slate-600" /></button>) : <div className="flex min-h-40 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.08] text-center"><CheckCircle2 className="h-8 w-8 text-emerald-400" /><p className="mt-3 text-sm font-semibold text-white">No priority signals</p><p className="mt-1 text-xs text-slate-500">Live control checks are clear for this business date.</p></div>}</div></Panel><Panel title="Activity stream" detail="Latest operational events and control evidence" icon={Activity} action={<Link href="/management/night-audit/history" className="text-xs font-semibold text-indigo-300">View history</Link>}><div className="space-y-1">{data.activityFeed?.slice(0, 6).map((event) => <div key={event.id} className="flex items-start gap-3 border-b border-white/[0.05] py-3 last:border-0"><span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${event.severity === 'CRITICAL' ? 'bg-rose-400' : event.severity === 'WARNING' ? 'bg-amber-400' : 'bg-slate-500'}`} /><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-200">{event.title}</p><p className="mt-1 truncate text-[11px] text-slate-600">{event.description || event.actorName || 'System event'}</p></div><time className="shrink-0 text-[10px] text-slate-600">{dateLabel(event.occurredAt, { hour: '2-digit', minute: '2-digit' })}</time></div>)}{!data.activityFeed?.length && <div className="flex min-h-40 items-center justify-center text-xs text-slate-600">No significant events recorded.</div>}</div></Panel></div>
     </div>
 
-    {selectedInsight && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" onClick={() => setSelectedInsight(null)}><div className="w-full max-w-lg rounded-3xl border border-white/10 bg-[#10182a] p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}><div className="flex items-start justify-between gap-4"><div><Pill tone={selectedInsight.severity === 'HIGH' ? 'red' : 'amber'}>{selectedInsight.severity} priority</Pill><h2 className="mt-4 text-xl font-bold text-white">{selectedInsight.title}</h2></div><button onClick={() => setSelectedInsight(null)} className="rounded-xl p-2 text-slate-500 hover:bg-white/[0.06] hover:text-white" aria-label="Close insight"><X className="h-5 w-5" /></button></div><p className="mt-4 text-sm leading-6 text-slate-400">{selectedInsight.detail}</p><div className="mt-6 flex items-center justify-between rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4"><span className="text-xs text-slate-500">Recorded metric</span><span className="text-lg font-bold text-white">{selectedInsight.metric}</span></div><div className="mt-6 flex justify-end"><Link href="/management/night-audit/reconciliation" onClick={() => setSelectedInsight(null)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-400">Open control centre <ChevronRight className="h-4 w-4" /></Link></div></div></div>}
+    <Dialog open={!!selectedInsight} onOpenChange={(open) => !open && setSelectedInsight(null)}>
+      <DialogContent
+        showCloseButton={false}
+        className="overflow-hidden rounded-2xl border-white/[0.08] bg-[#070b14] p-0 text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-lg"
+      >
+        {selectedInsight && (
+          <>
+            <AuditModalHeader
+              icon={TriangleAlert}
+              tone={selectedInsight.severity === 'HIGH' ? 'rose' : 'amber'}
+              kicker={`${selectedInsight.severity} PRIORITY SIGNAL`}
+              title={selectedInsight.title}
+              onClose={() => setSelectedInsight(null)}
+            />
+            <div className="space-y-4 p-6">
+              <p className="text-sm leading-6 text-slate-300">{selectedInsight.detail}</p>
+              <AuditModalField
+                label="Recorded Metric"
+                value={selectedInsight.metric}
+                mono
+                tone={selectedInsight.severity === 'HIGH' ? 'rose' : 'amber'}
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-white/[0.08] bg-white/[0.02] px-6 py-4">
+              <button
+                type="button"
+                onClick={() => setSelectedInsight(null)}
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+              >
+                Close
+              </button>
+              <Link
+                href="/management/night-audit/reconciliation"
+                onClick={() => setSelectedInsight(null)}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-400"
+              >
+                Open control centre <ChevronRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   </main>;
 }

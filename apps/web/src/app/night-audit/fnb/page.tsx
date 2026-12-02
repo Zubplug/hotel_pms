@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useProperty } from '@/components/PropertyProvider';
 import {
-  AlertTriangle, CheckCircle2, ChevronRight, Loader2, Utensils,
-  Receipt, Wallet, Store, MonitorSmartphone, RefreshCw
+  AlertTriangle, CheckCircle2, Loader2, Utensils,
+  Store, MonitorSmartphone, RefreshCw, Search
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -13,25 +14,67 @@ const PAGE_BG = { background: 'linear-gradient(160deg, #060b18 0%, #080e1f 60%, 
 const money = (value: number, currency = 'NGN') =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 
+import type { NightAuditData } from '@/types/night-audit';
+
+interface FnbOutletRow {
+  name?: string;
+  orders?: number;
+  gross?: number;
+  discounts?: number;
+  comps?: number;
+  net?: number;
+  payments?: number;
+  variance?: number;
+}
+
+interface FnbSessionRow {
+  id: string;
+  cashier?: string;
+  outlet?: string;
+  terminal?: string;
+  openedAt?: string | null;
+  closedAt?: string | null;
+  expectedCash?: number;
+  actualCash?: number | null;
+  variance?: number;
+  status?: string;
+}
+
 export default function FnbControlPage() {
   const { propertyId } = useProperty();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<NightAuditData | null>(null);
+  const [loadedToken, setLoadedToken] = useState(-1);
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const loading = Boolean(propertyId) && loadedToken !== refreshToken;
 
   useEffect(() => {
     if (!propertyId) return;
-    setLoading(true);
+    let cancelled = false;
     fetch(`/api/v1/night-audit/status?propertyId=${propertyId}`)
       .then(async (res) => {
         const body = await res.json();
         if (!res.ok) throw new Error(body.error?.message || 'Unable to load F&B audit data');
-        return body.data;
+        return body.data as NightAuditData;
       })
-      .then(setData)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .then((payload) => {
+        if (!cancelled) {
+          setData(payload);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Unable to load F&B audit data');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedToken(refreshToken);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [propertyId, refreshToken]);
 
   if (loading && !data) return (
@@ -64,6 +107,60 @@ export default function FnbControlPage() {
     exceptions.openSessions.length +
     exceptions.unreviewedVoids.length +
     exceptions.cashVarianceSessions.length;
+
+  const q = searchQuery.trim().toLowerCase();
+  const typedOutlets = outlets as FnbOutletRow[];
+  const typedSessions = sessions as FnbSessionRow[];
+  const filteredOutlets = !q
+    ? typedOutlets
+    : typedOutlets.filter((o) => String(o.name || '').toLowerCase().includes(q));
+  const filteredSessions = !q
+    ? typedSessions
+    : typedSessions.filter(
+        (s) =>
+          String(s.cashier || '').toLowerCase().includes(q) ||
+          String(s.outlet || '').toLowerCase().includes(q) ||
+          String(s.terminal || '').toLowerCase().includes(q),
+      );
+
+  const exceptionCards = [
+    {
+      label: `${exceptions.openOrders.length} Open Orders`,
+      count: exceptions.openOrders.length,
+      cta: 'Resolve',
+      activeCls: 'border-rose-400/25 bg-rose-400/[0.08] hover:border-rose-400/45',
+      iconCls: 'text-rose-400',
+      textCls: 'text-rose-200',
+      ctaCls: 'text-rose-300',
+    },
+    {
+      label: `${exceptions.openSessions.length} Open POS Session`,
+      count: exceptions.openSessions.length,
+      cta: 'Review',
+      activeCls: 'border-amber-400/25 bg-amber-400/[0.08] hover:border-amber-400/45',
+      iconCls: 'text-amber-400',
+      textCls: 'text-amber-200',
+      ctaCls: 'text-amber-300',
+    },
+    {
+      label: `${exceptions.unreviewedVoids.length} Unreviewed Voids`,
+      count: exceptions.unreviewedVoids.length,
+      cta: 'Review',
+      activeCls: 'border-amber-400/25 bg-amber-400/[0.08] hover:border-amber-400/45',
+      iconCls: 'text-amber-400',
+      textCls: 'text-amber-200',
+      ctaCls: 'text-amber-300',
+    },
+    {
+      label: `${exceptions.cashVarianceSessions.length} Cash Variance`,
+      count: exceptions.cashVarianceSessions.length,
+      cta: 'Review',
+      activeCls: 'border-amber-400/25 bg-amber-400/[0.08] hover:border-amber-400/45',
+      iconCls: 'text-amber-400',
+      textCls: 'text-amber-200',
+      ctaCls: 'text-amber-300',
+    },
+  ];
 
   return (
     <div className="min-h-full px-4 pb-16 pt-6 sm:px-6 sm:pt-8 md:px-8" style={PAGE_BG}>
@@ -135,57 +232,50 @@ export default function FnbControlPage() {
               <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.2em] text-white">Audit Exceptions</p>
               
               <div className="space-y-3">
-                {/* Open Orders */}
-                <div className={`flex items-center justify-between rounded-xl border p-3 ${exceptions.openOrders.length > 0 ? 'border-rose-400/25 bg-rose-400/[0.08]' : 'border-white/[0.05] bg-white/[0.02]'}`}>
-                  <div className="flex items-center gap-2.5">
-                    {exceptions.openOrders.length > 0 ? <AlertTriangle className="h-4 w-4 text-rose-400" /> : <CheckCircle2 className="h-4 w-4 text-emerald-500/50" />}
-                    <span className={`text-sm font-semibold ${exceptions.openOrders.length > 0 ? 'text-rose-200' : 'text-slate-500'}`}>
-                      {exceptions.openOrders.length} Open Orders
-                    </span>
-                  </div>
-                  {exceptions.openOrders.length > 0 && <span className="text-[10px] font-bold uppercase tracking-wider text-rose-400">Resolve &rarr;</span>}
-                </div>
-
-                {/* Open Sessions */}
-                <div className={`flex items-center justify-between rounded-xl border p-3 ${exceptions.openSessions.length > 0 ? 'border-amber-400/25 bg-amber-400/[0.08]' : 'border-white/[0.05] bg-white/[0.02]'}`}>
-                  <div className="flex items-center gap-2.5">
-                    {exceptions.openSessions.length > 0 ? <AlertTriangle className="h-4 w-4 text-amber-400" /> : <CheckCircle2 className="h-4 w-4 text-emerald-500/50" />}
-                    <span className={`text-sm font-semibold ${exceptions.openSessions.length > 0 ? 'text-amber-200' : 'text-slate-500'}`}>
-                      {exceptions.openSessions.length} Open POS Session
-                    </span>
-                  </div>
-                  {exceptions.openSessions.length > 0 && <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Review &rarr;</span>}
-                </div>
-
-                {/* Unreviewed Voids */}
-                <div className={`flex items-center justify-between rounded-xl border p-3 ${exceptions.unreviewedVoids.length > 0 ? 'border-amber-400/25 bg-amber-400/[0.08]' : 'border-white/[0.05] bg-white/[0.02]'}`}>
-                  <div className="flex items-center gap-2.5">
-                    {exceptions.unreviewedVoids.length > 0 ? <AlertTriangle className="h-4 w-4 text-amber-400" /> : <CheckCircle2 className="h-4 w-4 text-emerald-500/50" />}
-                    <span className={`text-sm font-semibold ${exceptions.unreviewedVoids.length > 0 ? 'text-amber-200' : 'text-slate-500'}`}>
-                      {exceptions.unreviewedVoids.length} Unreviewed Voids
-                    </span>
-                  </div>
-                  {exceptions.unreviewedVoids.length > 0 && <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Review &rarr;</span>}
-                </div>
-
-                {/* Cash Variance */}
-                <div className={`flex items-center justify-between rounded-xl border p-3 ${exceptions.cashVarianceSessions.length > 0 ? 'border-amber-400/25 bg-amber-400/[0.08]' : 'border-white/[0.05] bg-white/[0.02]'}`}>
-                  <div className="flex items-center gap-2.5">
-                    {exceptions.cashVarianceSessions.length > 0 ? <AlertTriangle className="h-4 w-4 text-amber-400" /> : <CheckCircle2 className="h-4 w-4 text-emerald-500/50" />}
-                    <span className={`text-sm font-semibold ${exceptions.cashVarianceSessions.length > 0 ? 'text-amber-200' : 'text-slate-500'}`}>
-                      {exceptions.cashVarianceSessions.length} Cash Variance
-                    </span>
-                  </div>
-                  {exceptions.cashVarianceSessions.length > 0 && <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Review &rarr;</span>}
-                </div>
-
+                {exceptionCards.map((card) =>
+                  card.count > 0 ? (
+                    <Link
+                      key={card.label}
+                      href="/night-audit/attention"
+                      className={`flex items-center justify-between rounded-xl border p-3 transition ${card.activeCls}`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <AlertTriangle className={`h-4 w-4 ${card.iconCls}`} />
+                        <span className={`text-sm font-semibold ${card.textCls}`}>{card.label}</span>
+                      </div>
+                      <span className={`text-[10px] font-bold uppercase tracking-wider ${card.ctaCls}`}>
+                        {card.cta} &rarr;
+                      </span>
+                    </Link>
+                  ) : (
+                    <div
+                      key={card.label}
+                      className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-white/[0.02] p-3"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-500/50" />
+                        <span className="text-sm font-semibold text-slate-500">{card.label}</span>
+                      </div>
+                    </div>
+                  ),
+                )}
               </div>
             </div>
           </div>
 
           {/* Right Column: Tables */}
           <div className="flex flex-col gap-5">
-            
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter outlets, cashiers, or POS terminals..."
+                className="w-full rounded-2xl border border-white/[0.07] bg-[#04070f] py-2.5 pl-10 pr-4 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-400/50"
+              />
+            </div>
+
             {/* OUTLET RECONCILIATION */}
             <div className="overflow-hidden rounded-[20px] border border-white/[0.06]" style={{ background: 'rgba(255,255,255,0.025)' }}>
               <div className="border-b border-white/[0.06] px-5 py-4">
@@ -204,22 +294,22 @@ export default function FnbControlPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.04]">
-                    {outlets.map((o: any, i: number) => (
+                    {filteredOutlets.map((o, i: number) => (
                       <tr key={i} className="transition-colors hover:bg-white/[0.02]">
                         <td className="px-4 py-3 text-sm font-semibold text-slate-200">{o.name}</td>
                         <td className="px-4 py-3 text-sm tabular-nums text-slate-400">{o.orders}</td>
-                        <td className="px-4 py-3 text-right text-sm tabular-nums text-slate-300">{money(o.gross, currency)}</td>
-                        <td className="px-4 py-3 text-right text-sm tabular-nums text-amber-400/80">{money(o.discounts, currency)}</td>
-                        <td className="px-4 py-3 text-right text-sm tabular-nums text-rose-400/80">{money(o.comps, currency)}</td>
-                        <td className="px-4 py-3 text-right text-sm font-bold tabular-nums text-white">{money(o.net, currency)}</td>
-                        <td className="px-4 py-3 text-right text-sm tabular-nums text-emerald-400/80">{money(o.payments, currency)}</td>
-                        <td className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${Math.abs(o.variance) > 0.01 ? 'text-rose-400' : 'text-slate-500'}`}>
-                          {money(o.variance, currency)}
+                        <td className="px-4 py-3 text-right text-sm tabular-nums text-slate-300">{money(Number(o.gross || 0), currency)}</td>
+                        <td className="px-4 py-3 text-right text-sm tabular-nums text-amber-400/80">{money(Number(o.discounts || 0), currency)}</td>
+                        <td className="px-4 py-3 text-right text-sm tabular-nums text-rose-400/80">{money(Number(o.comps || 0), currency)}</td>
+                        <td className="px-4 py-3 text-right text-sm font-bold tabular-nums text-white">{money(Number(o.net || 0), currency)}</td>
+                        <td className="px-4 py-3 text-right text-sm tabular-nums text-emerald-400/80">{money(Number(o.payments || 0), currency)}</td>
+                        <td className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${Math.abs(Number(o.variance || 0)) > 0.01 ? 'text-rose-400' : 'text-slate-500'}`}>
+                          {money(Number(o.variance || 0), currency)}
                         </td>
                       </tr>
                     ))}
-                    {outlets.length === 0 && (
-                      <tr><td colSpan={8} className="px-4 py-6 text-center text-sm text-slate-500">No outlet activity for this date.</td></tr>
+                    {filteredOutlets.length === 0 && (
+                      <tr><td colSpan={8} className="px-4 py-6 text-center text-sm text-slate-500">No matching outlet activity for this date.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -238,23 +328,23 @@ export default function FnbControlPage() {
                 <table className="w-full">
                   <thead>
                     <tr style={{ background: 'rgba(255,255,255,0.02)' }} className="border-b border-white/[0.06]">
-                      {['Cashier', 'Outlet', 'Terminal', 'Opened', 'Closed', 'Expected', 'Actual', 'Variance', 'Status'].map((h, i) => (
+                      {['Cashier', 'Outlet', 'Terminal', 'Opened', 'Closed', 'Expected', 'Actual', 'Variance', 'Status'].map((h) => (
                         <th key={h} className={`px-4 py-3 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500 ${['Expected', 'Actual', 'Variance'].includes(h) ? 'text-right' : 'text-left'}`}>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.04]">
-                    {sessions.map((s: any) => (
+                    {filteredSessions.map((s) => (
                       <tr key={s.id} className="transition-colors hover:bg-white/[0.02]">
                         <td className="px-4 py-3 text-sm font-semibold text-slate-200">{s.cashier}</td>
                         <td className="px-4 py-3 text-xs text-slate-400">{s.outlet}</td>
                         <td className="px-4 py-3 text-xs text-slate-500">{s.terminal}</td>
                         <td className="px-4 py-3 text-xs tabular-nums text-slate-400">{s.openedAt ? format(new Date(s.openedAt), 'HH:mm') : '—'}</td>
                         <td className="px-4 py-3 text-xs tabular-nums text-slate-400">{s.closedAt ? format(new Date(s.closedAt), 'HH:mm') : '—'}</td>
-                        <td className="px-4 py-3 text-right text-sm tabular-nums text-slate-300">{money(s.expectedCash, currency)}</td>
-                        <td className="px-4 py-3 text-right text-sm tabular-nums text-slate-300">{s.actualCash === null ? '—' : money(s.actualCash, currency)}</td>
-                        <td className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${Math.abs(s.variance) > 0.01 ? 'text-rose-400' : 'text-slate-500'}`}>
-                          {money(s.variance, currency)}
+                        <td className="px-4 py-3 text-right text-sm tabular-nums text-slate-300">{money(Number(s.expectedCash || 0), currency)}</td>
+                        <td className="px-4 py-3 text-right text-sm tabular-nums text-slate-300">{s.actualCash === null || s.actualCash === undefined ? '—' : money(Number(s.actualCash), currency)}</td>
+                        <td className={`px-4 py-3 text-right text-sm font-bold tabular-nums ${Math.abs(Number(s.variance || 0)) > 0.01 ? 'text-rose-400' : 'text-slate-500'}`}>
+                          {money(Number(s.variance || 0), currency)}
                         </td>
                         <td className="px-4 py-3 text-left">
                           <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
@@ -262,13 +352,13 @@ export default function FnbControlPage() {
                             s.status === 'CLOSED' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' :
                             'border-slate-500/30 bg-slate-500/10 text-slate-400'
                           }`}>
-                            {s.status.replace(/_/g, ' ')}
+                            {String(s.status || '').replace(/_/g, ' ')}
                           </span>
                         </td>
                       </tr>
                     ))}
-                    {sessions.length === 0 && (
-                      <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-slate-500">No POS sessions for this date.</td></tr>
+                    {filteredSessions.length === 0 && (
+                      <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-slate-500">No matching POS sessions for this date.</td></tr>
                     )}
                   </tbody>
                 </table>

@@ -8,6 +8,7 @@ import {
   MoonStar, Clock, FileText, LogOut, Activity,
   ShieldCheck, BedDouble, Scale, Wallet,
   X, ChevronRight, Utensils, PanelLeftClose, PanelLeftOpen,
+  CalendarDays, AlertTriangle, CheckCircle2,
 } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -69,6 +70,7 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
   const [shiftStart]           = useState(() => Date.now());
   const [propertyLabel,        setPropertyLabel]        = useState('');
   const [navBadges,            setNavBadges]            = useState<Record<string, number>>({});
+  const [auditMeta,            setAuditMeta]            = useState<{ businessDate?: string; auditState?: string; blockers: number } | null>(null);
   const pathname  = usePathname();
   const { data: session } = useSession();
   const logout    = useLogout();
@@ -76,7 +78,15 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
 
   /* Restore collapsed state */
   useEffect(() => {
-    try { const v = localStorage.getItem(SIDEBAR_EXPANDED_KEY); if (v !== null) setCollapsed(v === 'collapsed'); } catch { /* ignore */ }
+    const id = window.setTimeout(() => {
+      try {
+        const v = localStorage.getItem(SIDEBAR_EXPANDED_KEY);
+        if (v !== null) setCollapsed(v === 'collapsed');
+      } catch {
+        /* ignore */
+      }
+    }, 0);
+    return () => window.clearTimeout(id);
   }, []);
 
   const toggleCollapsed = useCallback(() => {
@@ -126,6 +136,11 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
           ...(d.cash?.cashHandovers || []),
         ].length;
         setNavBadges({ '/night-audit/attention': attn });
+        setAuditMeta({
+          businessDate: d.businessDate,
+          auditState: d.auditState,
+          blockers: d.summary?.blockers ?? 0,
+        });
       })
       .catch(() => { /* ignore */ });
   }, [propertyId]);
@@ -388,10 +403,37 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          {/* Center: property */}
-          <div className="hidden min-w-0 flex-1 justify-center md:flex">
+          {/* Center: property + live business date & readiness pill */}
+          <div className="hidden min-w-0 flex-1 items-center justify-center gap-2.5 md:flex">
             {propertyLabel && (
-              <span className="max-w-[360px] truncate text-xs font-semibold text-slate-400">{propertyLabel}</span>
+              <span className="max-w-[260px] truncate text-xs font-semibold text-slate-300">{propertyLabel}</span>
+            )}
+            {auditMeta?.businessDate && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                <CalendarDays className="h-3 w-3 text-indigo-400" />
+                {new Date(auditMeta.businessDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+              </span>
+            )}
+            {auditMeta && (
+              <Link
+                href={auditMeta.blockers > 0 ? '/night-audit/attention' : '/night-audit'}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition hover:brightness-110',
+                  auditMeta.auditState === 'COMPLETED'
+                    ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                    : auditMeta.blockers > 0
+                    ? 'border-rose-400/25 bg-rose-400/10 text-rose-300'
+                    : 'border-indigo-400/25 bg-indigo-400/10 text-indigo-300',
+                )}
+              >
+                {auditMeta.auditState === 'COMPLETED' ? (
+                  <><CheckCircle2 className="h-3 w-3" /> Closed</>
+                ) : auditMeta.blockers > 0 ? (
+                  <><AlertTriangle className="h-3 w-3" /> {auditMeta.blockers} blocker{auditMeta.blockers === 1 ? '' : 's'}</>
+                ) : (
+                  <><CheckCircle2 className="h-3 w-3" /> Controls clear</>
+                )}
+              </Link>
             )}
           </div>
 

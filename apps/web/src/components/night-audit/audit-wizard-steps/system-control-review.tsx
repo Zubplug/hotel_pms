@@ -1,28 +1,27 @@
 import React from 'react';
 import { NightAuditData } from '@/types/night-audit';
-import { CheckCircle2, ClipboardList, AlertTriangle, Info, ShieldCheck, Clock3 } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Clock3, Info, ShieldCheck } from 'lucide-react';
+import { ResolutionAction } from '../resolution-manager';
+import { ReviewSummaryStrip } from './review-step-header';
 
 interface SystemControlReviewProps {
   data: NightAuditData;
-  onResolve: (action: string, item: any) => void;
+  onResolve: (action: NonNullable<ResolutionAction>['type'], item: unknown) => void;
 }
-
-const GLASS = { background: 'rgba(255,255,255,0.025)' };
 
 export function SystemControlReview({ data, onResolve }: SystemControlReviewProps) {
   const { openPosSessions, openFrontdeskSessions, shiftReviews = [], financialSyncConflicts, openPosOrders } = data.system;
-  const systemOrderIds = new Set((openPosOrders || []).map((order: any) => order.id));
-  const systemSessionIds = new Set((openPosSessions || []).map((session: any) => session.id));
-  const fnbOpenOrders = (data.fnb?.exceptions?.openOrders || []).filter((order: any) => !systemOrderIds.has(order.id));
-  const fnbOpenSessions = (data.fnb?.exceptions?.openSessions || []).filter((session: any) => !systemSessionIds.has(session.id));
-  const hasIssues =
-    (openPosSessions?.length || 0) > 0 ||
-    (openFrontdeskSessions?.length || 0) > 0 ||
-    shiftReviews.length > 0 ||
-    (financialSyncConflicts?.length || 0) > 0 ||
-    (openPosOrders?.length || 0) > 0 ||
-    fnbOpenOrders.length > 0 ||
-    fnbOpenSessions.length > 0;
+  const systemOrderIds = new Set((openPosOrders || []).map((order) => order.id));
+  const systemSessionIds = new Set((openPosSessions || []).map((session) => session.id));
+  const fnbOpenOrders = (data.fnb?.exceptions?.openOrders || []).filter((order) => !systemOrderIds.has(order.id));
+  const fnbOpenSessions = (data.fnb?.exceptions?.openSessions || []).filter((session) => !systemSessionIds.has(session.id));
+  const openPosCount = (openPosSessions?.length || 0) + fnbOpenSessions.length;
+  const openOrderCount = (openPosOrders?.length || 0) + fnbOpenOrders.length;
+  const openFdCount = openFrontdeskSessions?.length || 0;
+  const shiftReviewCount = shiftReviews.length;
+  const syncConflictCount = financialSyncConflicts?.length || 0;
+  const totalBlockers = openPosCount + openOrderCount + openFdCount + shiftReviewCount + syncConflictCount;
+  const hasIssues = totalBlockers > 0;
 
   if (!hasIssues) {
     return (
@@ -37,6 +36,16 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
 
   return (
     <div className="space-y-6">
+      <ReviewSummaryStrip
+        blockers={totalBlockers}
+        pills={[
+          { label: 'Open Orders', count: openOrderCount, tone: 'rose' },
+          { label: 'POS Sessions', count: openPosCount, tone: 'rose' },
+          { label: 'Front Desk Shifts', count: openFdCount, tone: 'rose' },
+          { label: 'Shift Reviews', count: shiftReviewCount, tone: 'amber' },
+          { label: 'Sync Conflicts', count: syncConflictCount, tone: 'rose' },
+        ]}
+      />
 
       {/* ── Open POS Orders (Waiter Action Required) ───────────────────── */}
       {openPosOrders?.length > 0 && (
@@ -60,7 +69,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
           </div>
 
           <div className="space-y-2">
-            {openPosOrders.map((order: any) => (
+            {openPosOrders.map((order) => (
               <div
                 key={order.id}
                 className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm shadow-sm transition-colors hover:border-rose-400/30 sm:flex-row sm:items-center"
@@ -115,7 +124,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
             <p className="mt-0.5 text-xs text-rose-400/70">Food and beverage orders must be settled or voided by the responsible waiter before close.</p>
           </div>
           <div className="space-y-2">
-            {fnbOpenOrders.map((order: any) => (
+            {fnbOpenOrders.map((order) => (
               <div key={order.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-rose-200">Order #{order.orderNumber || order.id}</p>
@@ -138,7 +147,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
             <p className="mt-0.5 text-xs text-rose-400/70">F&amp;B cashier sessions must be closed and reconciled before the business day can end.</p>
           </div>
           <div className="space-y-2">
-            {fnbOpenSessions.map((session: any) => (
+            {fnbOpenSessions.map((session) => (
               <div key={session.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-rose-200">{session.outlet?.name || session.outlet || 'F&amp;B outlet'}</p>
@@ -164,7 +173,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
             </span>
           </div>
           <div className="space-y-3">
-            {shiftReviews.map((shift: any) => {
+            {shiftReviews.map((shift) => {
               const variance = Number(shift.variance || 0);
               const hasVariance = Math.abs(variance) > 0.01;
               return (
@@ -202,7 +211,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
             <p className="mt-0.5 text-xs text-rose-400/70">Each open session must be closed and reconciled before the business day can end.</p>
           </div>
           <div className="space-y-2">
-            {openPosSessions.map((pos: any) => (
+            {openPosSessions.map((pos) => (
               <div key={pos.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm transition-all hover:bg-rose-400/[0.06] sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-rose-200">{pos.outlet?.name || 'Register'}</p>
@@ -233,7 +242,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
             <p className="mt-0.5 text-xs text-rose-400/70">The Front Desk operator who opened each shift must close and reconcile it to prevent cross-day posting conflicts.</p>
           </div>
           <div className="space-y-2">
-            {openFrontdeskSessions.map((fd: any) => (
+            {openFrontdeskSessions.map((fd) => (
               <div key={fd.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm transition-all hover:bg-rose-400/[0.06] sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-rose-200">Shift Reference: {fd.shiftReference}</p>
@@ -258,7 +267,7 @@ export function SystemControlReview({ data, onResolve }: SystemControlReviewProp
             <p className="mt-0.5 text-xs text-rose-400/70">Payments or charges failed to sync. The Night Auditor must review them; this does not stop offline Front Desk work or shift submission.</p>
           </div>
           <div className="space-y-2">
-            {financialSyncConflicts.map((sc: any) => (
+            {financialSyncConflicts.map((sc) => (
               <div key={sc.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-400/20 bg-rose-400/[0.04] p-4 text-sm transition-all hover:bg-rose-400/[0.06] sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-rose-200">Type: <span className="capitalize">{sc.aggregateType.toLowerCase()}</span></p>

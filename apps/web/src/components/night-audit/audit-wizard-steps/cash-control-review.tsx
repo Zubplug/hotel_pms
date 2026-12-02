@@ -1,10 +1,12 @@
 import React from 'react';
 import { NightAuditData } from '@/types/night-audit';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
+import { ResolutionAction } from '../resolution-manager';
+import { ReviewSummaryStrip } from './review-step-header';
 
 interface CashControlReviewProps {
   data: NightAuditData;
-  onResolve: (action: string, item: any) => void;
+  onResolve: (action: NonNullable<ResolutionAction>['type'], item: unknown) => void;
 }
 
 const formatMoney = (amount: number, currency: string = 'NGN') => {
@@ -21,7 +23,7 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
   const currency = data.property.baseCurrency || 'NGN';
 
   // Only consider transactions that actually need verification
-  const pendingTransactions = unverifiedTransactions?.filter((t: any) => t.verificationStatus === 'UNVERIFIED') || [];
+  const pendingTransactions = unverifiedTransactions?.filter((t) => t.verificationStatus === 'UNVERIFIED') || [];
   
   const hasIssues = (cashHandovers?.length || 0) > 0 || pendingTransactions.length > 0 || (pendingCashDrops?.length || 0) > 0;
 
@@ -36,8 +38,20 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
     );
   }
 
+  const handoverCount = cashHandovers?.length || 0;
+  const dropCount = pendingCashDrops?.length || 0;
+
   return (
     <div className="space-y-6">
+      <ReviewSummaryStrip
+        blockers={pendingTransactions.length}
+        notices={handoverCount + dropCount}
+        pills={[
+          { label: 'Unverified Payments', count: pendingTransactions.length, tone: 'emerald' },
+          { label: 'Cash Handovers', count: handoverCount, tone: 'amber' },
+          { label: 'Cash Drops', count: dropCount, tone: 'amber' },
+        ]}
+      />
 
       {/* ── Pending Cash Handovers ──────────────────────────────────────── */}
       {cashHandovers?.length > 0 && (
@@ -52,7 +66,7 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
             </span>
           </div>
           <div className="space-y-2">
-            {cashHandovers.map((handover: any) => (
+            {cashHandovers.map((handover) => (
               <div key={handover.id} className="flex flex-col justify-between gap-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.03] p-4 text-sm sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-amber-200">{handover.drawerName || handover.location || 'Cash drawer'}</p>
@@ -85,7 +99,7 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
                 {pendingTransactions.length} <span className="text-base font-normal text-slate-400">pending receipts</span>
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Totaling <span className="font-bold text-slate-300">{formatMoney(pendingTransactions.reduce((acc: number, val: any) => acc + Number(val.amount || 0), 0), currency)}</span>
+                Totaling <span className="font-bold text-slate-300">{formatMoney(pendingTransactions.reduce((acc: number, val) => acc + Number(val.amount || 0), 0), currency)}</span>
               </p>
             </div>
             <button
@@ -107,7 +121,7 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
             <p className="mt-0.5 text-xs text-amber-400/70">Unverified physical cash drops from POS/Front Desk shifts.</p>
           </div>
           <div className="space-y-2">
-            {pendingCashDrops.map((drop: any) => (
+            {pendingCashDrops.map((drop) => (
               <div key={drop.id} className="flex flex-col justify-between gap-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.03] p-4 text-sm transition-all hover:border-amber-400/25 sm:flex-row sm:items-center">
                 <div>
                   <p className="font-bold text-white">

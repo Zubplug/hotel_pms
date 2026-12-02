@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useProperty } from '@/components/PropertyProvider';
-import { Banknote, ChevronRight, FileText, CheckCircle2, Loader2, CreditCard } from 'lucide-react';
+import { Banknote, ChevronRight, FileText, CheckCircle2, Loader2, CreditCard, Search } from 'lucide-react';
 import { getAccountsPayable } from '@/lib/night-audit-actions';
 import { formatCurrency } from '@/lib/utils';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -24,9 +25,58 @@ function EmptyState({ title, sub }: { title: string; sub: string }) {
   );
 }
 
+interface ApNegativeFolio {
+  id: string;
+  folioNumber?: string;
+  balance?: number | string;
+  guest?: { firstName?: string; lastName?: string };
+  corporateAccount?: { name?: string };
+}
+
+interface ApCreditItem {
+  id: string;
+  method?: string;
+  businessDate: string | Date;
+  remainingAmount?: number | string;
+  folio?: {
+    id?: string;
+    folioNumber?: string;
+    guest?: { firstName?: string; lastName?: string };
+    corporateAccount?: { name?: string };
+  };
+}
+
+interface ApCorporateAdvance {
+  id: string;
+  createdAt: string | Date;
+  remainingAmount?: number | string;
+  reference?: string;
+  reason?: string;
+  account: { id: string; name: string; currency?: string };
+}
+
+interface ApGatewayRefund {
+  id: string;
+  requestedAmount?: number | string;
+  currency?: string;
+  status?: string;
+  createdAt: string | Date;
+  reservation?: { primaryGuest?: { firstName?: string; lastName?: string } };
+  payment?: { provider?: string };
+}
+
+interface ApLedgerPayload {
+  negativeFolios?: ApNegativeFolio[];
+  credits?: ApCreditItem[];
+  corporateAdvances?: ApCorporateAdvance[];
+  gatewayRefunds?: ApGatewayRefund[];
+  currency?: string;
+}
+
 export default function AccountsPayableLedgerPage() {
   const { propertyId } = useProperty();
   const [viewingFolioId, setViewingFolioId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['night-audit', 'ap-ledger', propertyId],
@@ -49,11 +99,38 @@ export default function AccountsPayableLedgerPage() {
     </div>
   );
 
-  const { negativeFolios, credits, corporateAdvances = [], gatewayRefunds = [], currency = 'NGN' } = data as any;
-  const totalRefundsOwed = negativeFolios.reduce((sum: number, f: any) => sum + Math.abs(Number(f.balance || 0)), 0);
-  const totalUnappliedCredits = credits.reduce((sum: number, c: any) => sum + Number(c.remainingAmount || 0), 0)
-    + corporateAdvances.reduce((sum: number, c: any) => sum + Number(c.remainingAmount || 0), 0);
+  const { negativeFolios = [], credits = [], corporateAdvances = [], gatewayRefunds = [], currency = 'NGN' } = data as ApLedgerPayload;
+  const totalRefundsOwed = negativeFolios.reduce((sum: number, f) => sum + Math.abs(Number(f.balance || 0)), 0);
+  const totalUnappliedCredits = credits.reduce((sum: number, c) => sum + Number(c.remainingAmount || 0), 0)
+    + corporateAdvances.reduce((sum: number, c) => sum + Number(c.remainingAmount || 0), 0);
   const totalLiability = totalRefundsOwed + totalUnappliedCredits;
+  const q = searchQuery.trim().toLowerCase();
+  const filteredNegativeFolios = !q
+    ? negativeFolios
+    : negativeFolios.filter((folio) => {
+        const name = folio.guest
+          ? `${folio.guest.firstName} ${folio.guest.lastName}`
+          : folio.corporateAccount?.name || 'Master Folio';
+        return String(folio.folioNumber || '').toLowerCase().includes(q) || name.toLowerCase().includes(q);
+      });
+  const filteredCredits = !q
+    ? credits
+    : credits.filter((credit) => {
+        const name = credit.folio?.guest
+          ? `${credit.folio.guest.firstName} ${credit.folio.guest.lastName}`
+          : credit.folio?.corporateAccount?.name || 'Master Folio';
+        return (
+          String(credit.method || '').toLowerCase().includes(q) ||
+          String(credit.folio?.folioNumber || '').toLowerCase().includes(q) ||
+          name.toLowerCase().includes(q)
+        );
+      });
+  const filteredAdvances = !q
+    ? corporateAdvances
+    : corporateAdvances.filter((adv) =>
+        String(adv.account?.name || '').toLowerCase().includes(q) ||
+        String(adv.reference || adv.reason || '').toLowerCase().includes(q),
+      );
 
   return (
     <div className="min-h-full px-4 pb-16 pt-6 sm:px-6 sm:pt-8 md:px-8" style={PAGE_BG}>
@@ -136,7 +213,7 @@ export default function AccountsPayableLedgerPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.04]">
-                  {gatewayRefunds.map((refund: any) => (
+                  {gatewayRefunds.map((refund) => (
                     <tr key={refund.id}>
                       <td className="px-4 py-3 text-sm font-semibold text-slate-200">
                         {refund.reservation?.primaryGuest ? `${refund.reservation.primaryGuest.firstName} ${refund.reservation.primaryGuest.lastName}` : 'Guest refund'}
@@ -151,6 +228,17 @@ export default function AccountsPayableLedgerPage() {
               </table>
             </div>
           )}
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search folio credit, guest, corporate account, or payment method..."
+            className="w-full rounded-2xl border border-white/[0.07] bg-[#04070f] py-2.5 pl-10 pr-4 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-400/50"
+          />
         </div>
 
         {/* ── Two-panel grid ── */}
@@ -168,8 +256,8 @@ export default function AccountsPayableLedgerPage() {
               </span>
             </div>
 
-            {negativeFolios.length === 0 ? (
-              <EmptyState title="No Credit Folios" sub="No folios have negative balances." />
+            {filteredNegativeFolios.length === 0 ? (
+              <EmptyState title="No Credit Folios" sub={negativeFolios.length === 0 ? 'No folios have negative balances.' : `No credit folios match "${searchQuery}".`} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -181,7 +269,7 @@ export default function AccountsPayableLedgerPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.04]">
-                    {negativeFolios.map((folio: any) => {
+                    {filteredNegativeFolios.map((folio) => {
                       const name = folio.guest
                         ? `${folio.guest.firstName} ${folio.guest.lastName}`
                         : folio.corporateAccount?.name || 'Master Folio';
@@ -194,8 +282,9 @@ export default function AccountsPayableLedgerPage() {
                           </td>
                           <td className="px-5 py-3.5 text-right">
                             <button
+                              type="button"
                               onClick={() => setViewingFolioId(folio.id)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 text-[11px] font-bold text-indigo-300 opacity-0 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/10 group-hover:opacity-100"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/15 hover:text-indigo-200"
                             >
                               View <ChevronRight className="h-3 w-3" />
                             </button>
@@ -221,8 +310,8 @@ export default function AccountsPayableLedgerPage() {
               </span>
             </div>
 
-            {credits.length === 0 && corporateAdvances.length === 0 ? (
-              <EmptyState title="No Unused Deposits" sub="All deposits have been applied to folios." />
+            {filteredCredits.length === 0 && filteredAdvances.length === 0 ? (
+              <EmptyState title="No Unused Deposits" sub={credits.length === 0 && corporateAdvances.length === 0 ? 'All deposits have been applied to folios.' : `No advance deposits match "${searchQuery}".`} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full">
@@ -234,54 +323,58 @@ export default function AccountsPayableLedgerPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.04]">
-                    {credits.map((credit: any) => {
+                    {filteredCredits.map((credit) => {
                       const name = credit.folio?.guest
                         ? `${credit.folio.guest.firstName} ${credit.folio.guest.lastName}`
                         : credit.folio?.corporateAccount?.name || 'Master Folio';
+                      const folioId = credit.folio?.id;
                       return (
                         <tr key={credit.id} className="group transition-colors hover:bg-white/[0.03]">
                           <td className="px-5 py-3.5">
                             <p className="text-sm font-bold text-white">{credit.method}</p>
-                            <p className="text-[10px] text-slate-600">{format(new Date(credit.businessDate), 'dd MMM yyyy')}</p>
+                            <p className="text-[10px] text-slate-500">{format(new Date(credit.businessDate), 'dd MMM yyyy')}</p>
                           </td>
                           <td className="px-5 py-3.5">
                             <p className="text-sm font-semibold text-slate-300">{name}</p>
-                            <p className="text-[10px] text-slate-600">{credit.folio?.folioNumber}</p>
+                            <p className="text-[10px] text-slate-500">{credit.folio?.folioNumber}</p>
                           </td>
                           <td className="px-5 py-3.5 text-right text-sm font-bold tabular-nums text-emerald-300">
                             {formatCurrency(Number(credit.remainingAmount), currency)}
                           </td>
                           <td className="px-5 py-3.5 text-right">
-                            <button
-                              onClick={() => setViewingFolioId(credit.folio?.id)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 text-[11px] font-bold text-indigo-300 opacity-0 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/10 group-hover:opacity-100"
-                            >
-                              View Folio <ChevronRight className="h-3 w-3" />
-                            </button>
+                            {folioId ? (
+                              <button
+                                type="button"
+                                onClick={() => setViewingFolioId(folioId)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/15 hover:text-indigo-200"
+                              >
+                                View Folio <ChevronRight className="h-3 w-3" />
+                              </button>
+                            ) : null}
                           </td>
                         </tr>
                       );
                     })}
-                    {corporateAdvances.map((advance: any) => (
+                    {filteredAdvances.map((advance) => (
                       <tr key={advance.id} className="group transition-colors hover:bg-white/[0.03]">
                         <td className="px-5 py-3.5">
                           <p className="text-sm font-bold text-white">Corporate advance</p>
-                          <p className="text-[10px] text-slate-600">{format(new Date(advance.createdAt), 'dd MMM yyyy')}</p>
+                          <p className="text-[10px] text-slate-500">{format(new Date(advance.createdAt), 'dd MMM yyyy')}</p>
                         </td>
                         <td className="px-5 py-3.5">
                           <p className="text-sm font-semibold text-slate-300">{advance.account.name}</p>
-                          <p className="text-[10px] text-slate-600">{advance.reference || advance.reason || 'Unapplied corporate advance'}</p>
+                          <p className="text-[10px] text-slate-500">{advance.reference || advance.reason || 'Unapplied corporate advance'}</p>
                         </td>
                         <td className="px-5 py-3.5 text-right text-sm font-bold tabular-nums text-emerald-300">
                           {formatCurrency(Number(advance.remainingAmount), advance.account.currency || 'NGN')}
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          <a
-                            href={`/accountant/city-ledger/${advance.account.id}`}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 text-[11px] font-bold text-indigo-300 opacity-0 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/10 group-hover:opacity-100"
+                          <Link
+                            href={`/night-audit/city-ledger/${advance.account.id}`}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/15 hover:text-indigo-200"
                           >
                             View Ledger <ChevronRight className="h-3 w-3" />
-                          </a>
+                          </Link>
                         </td>
                       </tr>
                     ))}
@@ -294,7 +387,7 @@ export default function AccountsPayableLedgerPage() {
       </div>
 
       <Dialog open={!!viewingFolioId} onOpenChange={(open) => !open && setViewingFolioId(null)}>
-        <DialogContent className="w-[95vw] sm:max-w-[1400px] max-w-[1400px] h-[90vh] p-0 overflow-y-auto">
+        <DialogContent className="h-[90vh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-white/[0.08] bg-[#070b14] p-0 text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-[1400px]">
           {viewingFolioId && <FolioDetailView folioId={viewingFolioId} onBack={() => setViewingFolioId(null)} readOnly={true} darkMode />}
         </DialogContent>
       </Dialog>
