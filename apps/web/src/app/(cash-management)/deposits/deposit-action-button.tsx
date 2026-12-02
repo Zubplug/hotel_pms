@@ -189,7 +189,7 @@ export function DepositActionButton({
                 onClose={() => !loading && setDialog(null)}
               />
               <div className="space-y-4 px-6 py-5">
-                <CashModalCallout tone="info" icon={<Upload className="h-4 w-4 text-indigo-300" />}>
+                <CashModalCallout tone="info" icon={<Upload className="h-4 w-4 text-[#E5C17B]" />}>
                   Confirm physical bank lodgement details before moving this batch into{' '}
                   <strong className="text-white">Deposited</strong> status.
                 </CashModalCallout>
@@ -249,7 +249,7 @@ export function DepositActionButton({
                   type="button"
                   onClick={submit}
                   disabled={loading || !bankAccountId}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                   {loading ? 'Submitting…' : 'Confirm Submission'}

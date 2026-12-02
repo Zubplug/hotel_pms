@@ -86,10 +86,10 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
 
   if (status === 'loading') {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-slate-950">
+      <div className="flex items-center justify-center min-h-screen bg-[#09090B]">
         <div className="flex flex-col items-center gap-4">
-          <div className="h-10 w-10 rounded-full border-[3px] border-indigo-500 border-t-transparent animate-spin" />
-          <p className="text-sm text-slate-400 tracking-wide">Loading workspace…</p>
+          <div className="h-10 w-10 rounded-full border-[3px] border-[#E5C17B] border-t-transparent animate-spin" />
+          <p className="text-sm text-zinc-400 tracking-wide">Loading workspace…</p>
         </div>
       </div>
     );
@@ -98,15 +98,15 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
   if (status === 'unauthenticated' || !session?.user) return null;
 
   const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => (
-    <div className="flex h-full flex-col bg-gradient-to-b from-[#0a1020] via-[#0d172b] to-[#080d18]">
+    <div className="flex h-full flex-col border-r border-white/[0.07] bg-gradient-to-b from-[#0D0E12] via-[#0B0C0F] to-[#09090B]">
       {/* Logo */}
       <div className="flex h-[76px] shrink-0 items-center gap-3 border-b border-white/[0.07] px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-400 via-indigo-600 to-violet-700 shadow-lg shadow-indigo-950/60 ring-1 ring-white/15">
-          <Hotel className="h-4 w-4 text-white" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E5C17B] via-[#D4AF37] to-[#9A742B] text-[#09090B] shadow-[0_0_20px_-4px_rgba(229,193,123,0.45)] ring-1 ring-white/15">
+          <Hotel className="h-4 w-4 text-[#09090B]" />
         </div>
         <div className="flex flex-col leading-tight">
-          <span className="text-[13px] font-bold tracking-tight text-white">LodgeCore PMS</span>
-          <span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-indigo-300">Cash operations</span>
+          <span className="text-[13px] font-bold tracking-tight text-[#F8F6F0]">LodgeCore PMS</span>
+          <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Cash operations</span>
         </div>
       </div>
 
@@ -122,8 +122,8 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
           return (
           <div key={section.name} className="flex flex-col gap-1">
             <div className="mb-2 flex items-center gap-2 px-3">
-              <span className="flex h-5 w-5 items-center justify-center rounded-md bg-white/[0.06]"><section.icon className="h-3 w-3 text-indigo-300" /></span>
-              <h3 className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
+              <span className="flex h-5 w-5 items-center justify-center rounded-md border border-[#E5C17B]/25 bg-[#E5C17B]/10"><section.icon className="h-3 w-3 text-[#E5C17B]" /></span>
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
                 {section.name}
               </h3>
             </div>
@@ -140,13 +140,13 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
                   className={cn(
                     'group relative flex items-center rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
                     isActive
-                      ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-lg shadow-indigo-950/40 ring-1 ring-indigo-300/20'
-                      : 'text-slate-400 hover:bg-white/[0.07] hover:text-slate-100'
+                      ? 'border border-[#E5C17B]/35 bg-[#E5C17B]/12 text-[#F6DFB0] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_20px_-8px_rgba(229,193,123,0.45)]'
+                      : 'border border-transparent text-zinc-400 hover:bg-white/[0.05] hover:text-[#F8F6F0]'
                   )}
                 >
-                  <span className={cn('mr-3 h-1.5 w-1.5 rounded-full transition-colors', isActive ? 'bg-white' : 'bg-slate-700 group-hover:bg-indigo-300')} />
+                  <span className={cn('mr-3 h-1.5 w-1.5 rounded-full transition-colors', isActive ? 'bg-[#E5C17B]' : 'bg-zinc-700 group-hover:bg-[#E5C17B]/70')} />
                   {item.name}
-                  {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-indigo-200 shadow-[0_0_8px_rgba(199,210,254,0.9)]" />}
+                  {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#E5C17B] shadow-[0_0_8px_rgba(229,193,123,0.9)]" />}
                 </Link>
               );
             })}
@@ -159,18 +159,18 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
       <div className="shrink-0 border-t border-white/[0.07] p-3">
         <DropdownMenu>
           <DropdownMenuTrigger className="group flex w-full items-center gap-3 rounded-xl px-2 py-2.5 outline-none transition-colors hover:bg-white/[0.07]">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-semibold text-white ring-1 ring-white/15">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#E5C17B]/30 via-[#D4AF37]/20 to-[#9A742B]/30 border border-[#E5C17B]/35 text-xs font-semibold text-[#F8F6F0]">
                 {userInitials}
               </div>
               <div className="flex flex-1 flex-col items-start overflow-hidden">
-                <span className="truncate text-sm font-medium text-slate-200 w-full text-left">
+                <span className="truncate text-sm font-medium text-[#F8F6F0] w-full text-left">
                   {userFullName}
                 </span>
-                <span className="truncate text-xs text-slate-500 w-full text-left">
+                <span className="truncate text-xs text-zinc-500 w-full text-left">
                   {(session.user as any)?.role?.replace(/_/g, ' ') || 'Staff'}
                 </span>
               </div>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0 group-hover:text-slate-300 transition-colors" />
+              <ChevronDown className="h-3.5 w-3.5 text-zinc-500 shrink-0 group-hover:text-zinc-300 transition-colors" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56" sideOffset={8}>
             <DropdownMenuItem
@@ -187,11 +187,11 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
   );
 
   return (
-    <div className="flex h-screen bg-[#080e1f] cashier-dark-surface font-sans overflow-hidden">
+    <div className="flex h-screen bg-[#09090B] cashier-dark-surface font-sans overflow-hidden">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
+          className="fixed inset-0 bg-black/65 backdrop-blur-sm z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -205,7 +205,7 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
       >
         {/* Mobile close */}
         <button
-          className="absolute top-4 right-4 text-slate-400 hover:text-white lg:hidden z-10"
+          className="absolute top-4 right-4 text-zinc-400 hover:text-white lg:hidden z-10"
           onClick={() => setSidebarOpen(false)}
         >
           <X className="h-5 w-5" />
@@ -214,13 +214,13 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
       </div>
 
       {/* Main */}
-      <main className="relative flex-1 flex flex-col h-screen overflow-hidden min-w-0 bg-[#060b16]">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#070b14]/95 px-3 shadow-[0_6px_24px_rgba(2,6,23,0.45)] backdrop-blur-md sm:px-6">
+      <main className="relative flex-1 flex flex-col h-screen overflow-hidden min-w-0 bg-[#09090B]">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#09090B]/95 px-3 shadow-[0_6px_24px_rgba(0,0,0,0.45)] backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
               size="icon"
-              className="h-9 w-9 border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.1] lg:hidden"
+              className="h-9 w-9 border-white/[0.1] bg-[#14161D] text-[#F8F6F0] hover:bg-white/[0.08] lg:hidden"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open cash management navigation"
             >
@@ -228,17 +228,17 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
             </Button>
             <div className="hidden lg:flex items-center gap-2.5">
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.14)]" />
-              <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-300">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-300">
                 General Cashier Treasury
               </span>
-              <span className="rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
+              <span className="rounded-full border border-[#E5C17B]/25 bg-[#E5C17B]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]">
                 Custody & Control
               </span>
             </div>
           </div>
           <div className="flex items-center gap-2.5 lg:hidden">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-300">Cash operations</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E5C17B]">Cash operations</span>
             {hasMultipleProperties && <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />}
           </div>
           {hasMultipleProperties && (

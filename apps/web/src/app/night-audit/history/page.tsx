@@ -259,10 +259,10 @@ export default function AuditHistoryPage() {
                 className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
                 style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.18), rgba(139,92,246,0.12))', border: '1px solid rgba(99,102,241,0.25)', boxShadow: '0 0 32px -8px rgba(99,102,241,0.35)' }}
               >
-                <CalendarClock className="h-6 w-6 text-indigo-300" />
+                <CalendarClock className="h-6 w-6 text-[#E5C17B]" />
               </div>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/60">Night Audit · Records</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Night Audit · Records</p>
                 <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-white">Audit History</h1>
                 <p className="mt-1 text-sm text-slate-500">Review close accountability, exceptions and financial performance before sign-off.</p>
               </div>
@@ -279,7 +279,7 @@ export default function AuditHistoryPage() {
           {latestAudit?.businessDate && (
             <button
               onClick={() => openManagerAuditReport(latestAudit)}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-5 py-2.5 text-xs font-semibold text-indigo-200 transition-all hover:bg-indigo-400/20"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-5 py-2.5 text-xs font-semibold text-[#F6DFB0] transition-all hover:bg-[#E5C17B]/20"
             >
               <FileText className="h-3.5 w-3.5" /> Latest manager PDF
             </button>
@@ -287,17 +287,17 @@ export default function AuditHistoryPage() {
         </div>
 
         <div
-          className="flex flex-col gap-3 rounded-2xl border border-indigo-400/15 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-          style={{ background: 'linear-gradient(110deg, rgba(99,102,241,0.09), rgba(255,255,255,0.02))' }}
+          className="flex flex-col gap-3 rounded-2xl border border-[#E5C17B]/25 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+          style={{ background: 'linear-gradient(110deg, rgba(229,193,123,0.08), rgba(255,255,255,0.02))' }}
         >
           <div className="flex items-start gap-3">
-            <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-indigo-300" />
+            <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#E5C17B]" />
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-200">Manager review pack</p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">Open any completed audit as a formatted A4 report. From the report view, choose Download PDF in the browser print dialog.</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F3DDA8]">Manager review pack</p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400">Open any completed audit as a formatted A4 report. From the report view, choose Download PDF in the browser print dialog.</p>
             </div>
           </div>
-          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-300/70">A4 · PDF-ready</span>
+          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#E5C17B]/80">A4 · PDF-ready</span>
         </div>
 
         {/* ── Insight cards ───────────────────────────────────────── */}
@@ -314,7 +314,7 @@ export default function AuditHistoryPage() {
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search by auditor or date…"
-              className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] py-2.5 pl-9 pr-4 text-sm text-slate-200 placeholder-slate-600 outline-none transition-all focus:border-indigo-500/40 focus:bg-white/[0.05] focus:ring-1 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#14161D] py-2.5 pl-9 pr-4 text-sm text-[#F8F6F0] placeholder-zinc-500 outline-none transition-all focus:border-[#E5C17B]/50 focus:bg-[#171922] focus:ring-1 focus:ring-[#E5C17B]/20"
             />
           </div>
 
@@ -416,7 +416,7 @@ export default function AuditHistoryPage() {
                     {/* Date */}
                     <div className="flex items-center gap-2.5 min-w-0">
                       {isLatest && (
-                        <span className="shrink-0 inline-flex items-center gap-1 rounded-md border border-indigo-400/25 bg-indigo-400/10 px-1.5 py-px text-[8px] font-bold uppercase tracking-wide text-indigo-300">
+                        <span className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[#E5C17B]/30 bg-[#E5C17B]/12 px-1.5 py-px text-[8px] font-bold uppercase tracking-wide text-[#F3DDA8]">
                           Latest
                         </span>
                       )}
@@ -470,7 +470,7 @@ export default function AuditHistoryPage() {
                       {audit.closePackage && (
                         <button
                           onClick={() => setSelectedChargesAudit(audit)}
-                          className="rounded-lg border border-indigo-400/20 bg-indigo-400/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-indigo-300 transition-all hover:bg-indigo-400/[0.1]"
+                          className="rounded-lg border border-[#E5C17B]/25 bg-[#E5C17B]/[0.08] px-2.5 py-1.5 text-[11px] font-semibold text-[#F3DDA8] transition-all hover:bg-[#E5C17B]/15"
                         >
                           <ListTree className="h-3 w-3" />
                         </button>
@@ -480,7 +480,7 @@ export default function AuditHistoryPage() {
                           onClick={() => openManagerAuditReport(audit)}
                           title="Open manager audit report and download as PDF"
                           aria-label="Open manager audit report and download as PDF"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/20 bg-indigo-400/[0.06] px-2.5 py-1.5 text-[11px] font-semibold text-indigo-300 transition-all hover:bg-indigo-400/[0.12]"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5C17B]/25 bg-[#E5C17B]/[0.08] px-2.5 py-1.5 text-[11px] font-semibold text-[#F3DDA8] transition-all hover:bg-[#E5C17B]/15"
                         >
                           <FileText className="h-3 w-3" /> PDF
                         </button>
@@ -518,10 +518,10 @@ export default function AuditHistoryPage() {
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 items-center justify-center rounded-xl"
                         style={{ background: 'rgba(99,102,241,0.15)', border: '1px solid rgba(99,102,241,0.25)' }}>
-                        <CalendarClock className="h-5 w-5 text-indigo-300" />
+                        <CalendarClock className="h-5 w-5 text-[#E5C17B]" />
                       </div>
                       <div>
-                        <p className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-indigo-400/60">Audit Summary</p>
+                        <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#E5C17B]">Audit Summary</p>
                         <h2 className="text-lg font-bold text-white">
                           {new Date(selectedAudit.businessDate).toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                         </h2>
@@ -623,7 +623,7 @@ export default function AuditHistoryPage() {
                 {selectedAudit.acknowledgements?.length > 0 && (
                   <div className="rounded-2xl border border-white/[0.07] p-5" style={{ background: 'rgba(255,255,255,0.025)' }}>
                     <div className="mb-4 flex items-center gap-2">
-                      <FileCheck2 className="h-4 w-4 text-indigo-400" />
+                      <FileCheck2 className="h-4 w-4 text-[#E5C17B]" />
                       <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Override Acknowledgements</h3>
                     </div>
                     <div className="relative ml-3 space-y-5 border-l border-white/[0.07] pb-2 pl-5">
@@ -648,7 +648,7 @@ export default function AuditHistoryPage() {
                   {selectedAudit.closePackage && (
                     <button
                       onClick={() => openManagerAuditReport(selectedAudit)}
-                      className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 px-5 py-2.5 text-xs font-semibold text-indigo-200 transition-all hover:bg-indigo-400/20"
+                      className="inline-flex items-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-5 py-2.5 text-xs font-semibold text-[#F6DFB0] transition-all hover:bg-[#E5C17B]/20"
                     >
                       <FileText className="h-3.5 w-3.5" /> Open manager PDF
                     </button>

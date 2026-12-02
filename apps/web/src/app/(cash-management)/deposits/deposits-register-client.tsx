@@ -170,7 +170,7 @@ export function DepositsRegisterClient({
                   <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
                     Created
                   </th>
-                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-400">
                     Actions
                   </th>
                 </tr>
@@ -246,7 +246,7 @@ export function DepositsRegisterClient({
                           minute: '2-digit',
                         })}
                       </td>
-                      <td className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(2,6,23,0.45)] group-hover:bg-[#0f192d]">
+                      <td className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(0,0,0,0.45)] group-hover:bg-[#171922]">
                         <div className="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"

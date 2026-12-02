@@ -73,7 +73,7 @@ export function CreateHandoverButton({
       <Button
         size="sm"
         onClick={openModal}
-        className="h-10 gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(79,70,229,0.32)] transition hover:bg-indigo-500"
+        className="h-10 gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_10px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8]"
       >
         <ArrowLeftRight className="h-4 w-4" />
         Create Handover
@@ -99,7 +99,7 @@ export function CreateHandoverButton({
               <div className="space-y-4 px-6 py-5">
                 <CashModalCallout
                   tone="info"
-                  icon={<ShieldCheck className="h-4 w-4 text-indigo-300" />}
+                  icon={<ShieldCheck className="h-4 w-4 text-[#E5C17B]" />}
                   title={`${totalSessions} approved shift${totalSessions === 1 ? '' : 's'} queued for custody transfer`}
                 >
                   <p className="text-slate-300">
@@ -142,7 +142,7 @@ export function CreateHandoverButton({
                   type="button"
                   onClick={create}
                   disabled={state === 'loading'}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
                 >
                   {state === 'loading' && <Loader2 className="h-4 w-4 animate-spin" />}
                   {state === 'loading' ? 'Creating Handover…' : 'Confirm Handover'}
@@ -210,7 +210,7 @@ export function CreateHandoverButton({
                 <button
                   type="button"
                   onClick={() => setState('idle')}
-                  className="inline-flex h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-500"
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] hover:bg-[#F3DDA8]"
                 >
                   Try Again
                 </button>

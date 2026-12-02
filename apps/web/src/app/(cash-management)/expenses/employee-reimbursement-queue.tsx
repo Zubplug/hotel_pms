@@ -233,11 +233,11 @@ export function EmployeeReimbursementQueue() {
                       className={cn(
                         'flex items-start gap-2 rounded-xl border p-3 text-left transition',
                         method === 'BANK_TRANSFER'
-                          ? 'border-indigo-400/40 bg-indigo-500/12 text-white'
+                          ? 'border-[#E5C17B]/45 bg-[#E5C17B]/12 text-[#F8F6F0]'
                           : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
                       )}
                     >
-                      <Landmark className="mt-0.5 h-4 w-4 text-indigo-300" />
+                      <Landmark className="mt-0.5 h-4 w-4 text-[#E5C17B]" />
                       <div>
                         <p className="text-xs font-bold">Bank Transfer</p>
                         <p className="mt-0.5 text-[10px] text-slate-400">Manual bank payout</p>

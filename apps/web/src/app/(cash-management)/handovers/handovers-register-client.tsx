@@ -93,7 +93,7 @@ export function HandoversRegisterClient({
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
                     statusFilter === tab.id
-                      ? 'bg-indigo-600 text-white shadow-sm'
+                      ? 'bg-[#E5C17B] text-[#09090B] font-bold shadow-sm'
                       : 'text-slate-400 hover:text-white'
                   )}
                 >
@@ -116,7 +116,7 @@ export function HandoversRegisterClient({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search reference, staff…"
-                className="h-9 w-52 rounded-xl border border-white/[0.1] bg-[#070d1b] pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none"
+                className="h-9 w-52 rounded-xl border border-white/[0.1] bg-[#09090B] pl-8 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/55 focus:outline-none"
               />
             </div>
           </div>
@@ -161,7 +161,7 @@ export function HandoversRegisterClient({
                   <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
                     Date
                   </th>
-                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-400">
                     Actions
                   </th>
                 </tr>
@@ -175,7 +175,7 @@ export function HandoversRegisterClient({
                       className="group transition-colors hover:bg-white/[0.03]"
                     >
                       <td className="px-6 py-4">
-                        <span className="font-mono text-xs font-semibold text-indigo-200">
+                        <span className="font-mono text-xs font-semibold text-[#F3DDA8]">
                           {h.handoverReference}
                         </span>
                       </td>
@@ -232,7 +232,7 @@ export function HandoversRegisterClient({
                           minute: '2-digit',
                         })}
                       </td>
-                      <td className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(2,6,23,0.45)] group-hover:bg-[#0f192d]">
+                      <td className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(0,0,0,0.45)] group-hover:bg-[#171922]">
                         <div className="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"
@@ -325,7 +325,7 @@ export function HandoversRegisterClient({
 
                 {Object.keys(selected.paymentBreakdown).length > 0 && (
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-                    <div className="mb-2.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-300">
+                    <div className="mb-2.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]">
                       <WalletCards className="h-3.5 w-3.5" />
                       Tender Breakdown
                     </div>

@@ -130,7 +130,7 @@ export default function TransactionExceptionsPage() {
   };
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
       <CashHeroHeader
         eyebrow="Audit Exception Control"
         title="Transaction Exceptions"
@@ -284,7 +284,7 @@ export default function TransactionExceptionsPage() {
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
                       activeTab === tab.id
-                        ? 'bg-indigo-600 text-white shadow-sm'
+                        ? 'bg-[#E5C17B] text-[#09090B] font-bold shadow-sm'
                         : 'text-slate-400 hover:text-white'
                     )}
                   >
@@ -309,7 +309,7 @@ export default function TransactionExceptionsPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search reference, reason…"
-                  className="h-9 w-48 rounded-xl border border-white/[0.1] bg-[#070d1b] pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none"
+                  className="h-9 w-48 rounded-xl border border-white/[0.1] bg-[#09090B] pl-8 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/55 focus:outline-none"
                 />
               </div>
             </div>
@@ -317,7 +317,7 @@ export default function TransactionExceptionsPage() {
         >
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
+              <Loader2 className="h-6 w-6 animate-spin text-[#E5C17B]" />
             </div>
           ) : error ? (
             <div className="flex flex-col items-center gap-2 py-20 text-xs text-rose-300">
@@ -381,7 +381,7 @@ export default function TransactionExceptionsPage() {
                           <p className="font-bold text-white tabular-nums">
                             {formatCurrency(Number(tx?.amount || 0), tx?.currency || 'NGN')}
                           </p>
-                          <p className="mt-0.5 font-mono text-[11px] text-indigo-200/80">
+                          <p className="mt-0.5 font-mono text-[11px] text-[#F3DDA8]/85">
                             {tx?.reference ||
                               tx?.providerRef ||
                               tx?.gatewayTransactionId ||
@@ -426,7 +426,7 @@ export default function TransactionExceptionsPage() {
                             <button
                               type="button"
                               onClick={() => openModal(exc, 'approve')}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-400/30 bg-indigo-500/15 px-3 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/25 hover:text-white"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-3 text-xs font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 hover:text-[#F8F6F0]"
                             >
                               Review
                               <ArrowUpRight className="h-3.5 w-3.5" />

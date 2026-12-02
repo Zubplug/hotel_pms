@@ -77,7 +77,7 @@ function AuditChartTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-white/[0.12] bg-[#070b14] px-3 py-2 shadow-2xl">
+    <div className="rounded-xl border border-white/[0.12] bg-[#0D0E12] px-3 py-2 shadow-2xl">
       <p className="mb-1 text-[10px] font-semibold text-slate-400">{label}</p>
       {payload.map((entry) => (
         <p key={entry.dataKey} className="text-xs font-semibold tabular-nums" style={{ color: entry.color }}>
@@ -266,13 +266,13 @@ export default function CashierNightAuditPage() {
 
   if (propertyLoading || loading) {
     return (
-      <div className="flex min-h-[75vh] items-center justify-center bg-[#060b16]">
+      <div className="flex min-h-[75vh] items-center justify-center bg-[#09090B]">
         <div className="flex flex-col items-center gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-indigo-400/25 bg-indigo-500/12 shadow-[0_0_32px_rgba(99,102,241,0.28)]">
-            <MoonStar className="h-6 w-6 text-indigo-300" />
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E5C17B]/30 bg-[#E5C17B]/12 shadow-[0_0_32px_rgba(229,193,123,0.22)]">
+            <MoonStar className="h-6 w-6 text-[#E5C17B]" />
           </div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-400">
+            <Loader2 className="h-4 w-4 animate-spin text-[#E5C17B]" />
             Loading Night Audit Control Room…
           </div>
         </div>
@@ -282,7 +282,7 @@ export default function CashierNightAuditPage() {
 
   if (!data) {
     return (
-      <div className="flex min-h-[75vh] items-center justify-center bg-[#060b16] p-6">
+      <div className="flex min-h-[75vh] items-center justify-center bg-[#09090B] p-6">
         <div className="max-w-md rounded-2xl border border-rose-400/25 bg-rose-500/10 p-6 text-center text-sm text-rose-200">
           {error || 'Select a property to view the Night Audit control room.'}
         </div>
@@ -357,7 +357,7 @@ export default function CashierNightAuditPage() {
       : 'Controls Active';
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
       <CashHeroHeader
         eyebrow="Cash Management · Night Audit Oversight"
         title="Night Audit Control Room"
@@ -367,7 +367,7 @@ export default function CashierNightAuditPage() {
         metaStrip={
           <>
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300">
-              <CalendarDays className="h-3.5 w-3.5 text-indigo-300" />
+              <CalendarDays className="h-3.5 w-3.5 text-[#E5C17B]" />
               {data.property.name} ·{' '}
               <strong className="text-white">
                 {format(new Date(data.businessDate), 'EEEE, dd MMM yyyy')}
@@ -404,7 +404,7 @@ export default function CashierNightAuditPage() {
               }}
               disabled={!canStart || refreshing || inProgress}
               title={data.auditStartBlockedReason || undefined}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(79,70,229,0.32)] transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_10px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:cursor-not-allowed disabled:opacity-45"
             >
               {inProgress ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -485,7 +485,7 @@ export default function CashierNightAuditPage() {
         </div>
 
         {/* Mode / Tabs Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#0b1324]/90 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] px-4 py-3">
           <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-[#070d1b] p-1">
             {(
               [
@@ -507,7 +507,7 @@ export default function CashierNightAuditPage() {
                   className={cn(
                     'inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition',
                     activeTab === tab.id
-                      ? 'bg-indigo-600 text-white shadow-sm'
+                      ? 'bg-[#E5C17B] text-[#09090B] font-bold shadow-sm'
                       : 'text-slate-400 hover:text-white'
                   )}
                 >
@@ -584,7 +584,7 @@ export default function CashierNightAuditPage() {
                           stroke="#818cf8"
                           strokeWidth={2.5}
                           fill="url(#cashAuditRevenueFill)"
-                          activeDot={{ r: 4, fill: '#818cf8', stroke: '#070b14', strokeWidth: 2 }}
+                          activeDot={{ r: 4, fill: '#E5C17B', stroke: '#0D0E12', strokeWidth: 2 }}
                         />
                         <Area
                           yAxisId="occupancy"
@@ -606,7 +606,7 @@ export default function CashierNightAuditPage() {
                 </div>
                 <div className="mt-4 flex items-center gap-5 border-t border-white/[0.07] pt-3 text-[11px] text-slate-400">
                   <span className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-indigo-400" /> Revenue
+                    <span className="h-2 w-2 rounded-full bg-[#E5C17B]" /> Revenue
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-sky-400" /> Occupancy %
@@ -653,7 +653,7 @@ export default function CashierNightAuditPage() {
                               return money(Number(scalar ?? 0), currency);
                             }}
                             contentStyle={{
-                              background: '#070b14',
+                              background: '#0D0E12',
                               borderColor: 'rgba(255,255,255,0.12)',
                               borderRadius: 10,
                               fontSize: 11,
@@ -790,7 +790,7 @@ export default function CashierNightAuditPage() {
                         label: 'Arrivals',
                         value: data.operational.arrivals.length,
                         icon: LogIn,
-                        color: 'text-indigo-300',
+                        color: 'text-[#E5C17B]',
                       },
                       {
                         label: 'Departures',
@@ -839,7 +839,7 @@ export default function CashierNightAuditPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('READINESS')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-300 hover:text-indigo-200"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#E5C17B] hover:text-[#F6DFB0]"
                   >
                     Inspect Checklist <ChevronRight className="h-3.5 w-3.5" />
                   </button>
@@ -937,9 +937,9 @@ export default function CashierNightAuditPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-5 py-3 text-xs text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-5 py-3 text-xs text-zinc-400">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
+            <Sparkles className="h-3.5 w-3.5 text-[#E5C17B]" />
             <span>
               {completed
                 ? 'Business date is closed. Detailed reports remain accessible under Audit Reports.'
@@ -948,7 +948,7 @@ export default function CashierNightAuditPage() {
           </div>
           <Link
             href="/cash-management/night-audit/reports"
-            className="font-semibold text-indigo-300 hover:text-indigo-200"
+            className="font-semibold text-[#E5C17B] hover:text-[#F6DFB0]"
           >
             Open Night Audit Reports →
           </Link>

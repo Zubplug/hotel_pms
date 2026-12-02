@@ -6,42 +6,45 @@ import React from 'react';
  * Premium glassmorphism, neon accents, animated micro-interactions
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export type Tone = 'neutral' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet' | 'cyan' | 'neonViolet';
+export type Tone = 'neutral' | 'gold' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet' | 'cyan' | 'neonViolet';
 
 export const TONE_HEX: Record<Tone, string> = {
-  neutral:    '#94a3b8',
-  indigo:     '#818cf8',
+  neutral:    '#a1a1aa',
+  gold:       '#E5C17B',
+  indigo:     '#E5C17B',
   emerald:    '#34d399',
   amber:      '#fbbf24',
   rose:       '#fb7185',
   sky:        '#38bdf8',
   violet:     '#a78bfa',
   cyan:       '#06B6D4',
-  neonViolet: '#7C3AED',
+  neonViolet: '#E5C17B',
 };
 
 export const TONE_TEXT: Record<Tone, string> = {
-  neutral:    'text-slate-300',
-  indigo:     'text-indigo-300',
+  neutral:    'text-zinc-300',
+  gold:       'text-[#F3DDA8]',
+  indigo:     'text-[#E5C17B]',
   emerald:    'text-emerald-300',
   amber:      'text-amber-300',
   rose:       'text-rose-300',
   sky:        'text-sky-300',
   violet:     'text-violet-300',
-  cyan:       'text-cyan-300',
-  neonViolet: 'text-violet-400',
+  cyan:       'text-sky-300',
+  neonViolet: 'text-[#F3DDA8]',
 };
 
 const BADGE: Record<Tone, string> = {
-  neutral:    'border-white/[0.08]  bg-white/[0.04]           text-slate-300',
-  indigo:     'border-indigo-400/25  bg-indigo-400/[0.09]      text-indigo-200',
+  neutral:    'border-white/[0.08]  bg-white/[0.04]           text-zinc-300',
+  gold:       'border-[#E5C17B]/30   bg-[#E5C17B]/[0.12]      text-[#F3DDA8]',
+  indigo:     'border-[#E5C17B]/28   bg-[#E5C17B]/[0.10]      text-[#F3DDA8]',
   emerald:    'border-emerald-400/25 bg-emerald-400/[0.09]     text-emerald-200',
   amber:      'border-amber-400/25   bg-amber-400/[0.09]       text-amber-200',
   rose:       'border-rose-400/25    bg-rose-400/[0.09]        text-rose-200',
   sky:        'border-sky-400/25     bg-sky-400/[0.09]         text-sky-200',
   violet:     'border-violet-400/25  bg-violet-400/[0.09]      text-violet-200',
-  cyan:       'border-cyan-400/25    bg-cyan-400/[0.09]        text-cyan-200',
-  neonViolet: 'border-violet-500/30  bg-violet-500/[0.10]      text-violet-300',
+  cyan:       'border-sky-400/25     bg-sky-400/[0.09]         text-sky-200',
+  neonViolet: 'border-[#E5C17B]/30   bg-[#E5C17B]/[0.12]      text-[#F3DDA8]',
 };
 
 /* ── Utilities ──────────────────────────────────────────────────────────────── */
@@ -64,7 +67,7 @@ export function Panel({
     <As
       className={cx(SURFACE, 'flex flex-col overflow-hidden', className)}
       style={{
-        background: 'rgba(7,15,30,0.88)',
+        background: 'rgba(17,18,22,0.94)',
         backdropFilter: 'blur(20px)',
         ...style,
       }}
@@ -98,7 +101,7 @@ export function GlassPanel({
         className,
       )}
       style={{
-        background: 'rgba(7,15,30,0.88)',
+        background: 'rgba(17,18,22,0.94)',
         backdropFilter: 'blur(20px)',
         borderColor: glow !== 'none' ? `${col}30` : 'rgba(255,255,255,0.08)',
         boxShadow: glow !== 'none'
@@ -376,9 +379,9 @@ export function GlowButton({
 }) {
   const styles: Record<string, { bg: string; glow: string; text: string }> = {
     primary: {
-      bg: 'linear-gradient(135deg, #6366f1 0%, #7C3AED 100%)',
-      glow: '#7C3AED',
-      text: 'text-white',
+      bg: 'linear-gradient(135deg, #E5C17B 0%, #D4AF37 100%)',
+      glow: '#E5C17B',
+      text: 'text-[#09090B] font-bold',
     },
     danger: {
       bg: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
@@ -450,7 +453,7 @@ export function CommandCard({
     <div
       className="relative overflow-hidden rounded-2xl border p-4 flex flex-col gap-2 transition-all hover:scale-[1.015]"
       style={{
-        background: 'rgba(7,15,30,0.88)',
+        background: 'rgba(17,18,22,0.94)',
         backdropFilter: 'blur(20px)',
         borderColor: `${glow}25`,
         boxShadow: `0 0 0 1px rgba(255,255,255,0.03) inset, 0 20px 48px -12px rgba(0,0,0,0.65), 0 0 60px -20px ${glow}30`,

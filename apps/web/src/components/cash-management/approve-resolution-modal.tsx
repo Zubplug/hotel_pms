@@ -120,7 +120,7 @@ export function ApproveResolutionModal({
                   Reference
                 </span>
                 <span
-                  className="mt-1 block truncate font-mono font-semibold text-indigo-200"
+                  className="mt-1 block truncate font-mono font-semibold text-[#F3DDA8]"
                   title={tx?.reference || ''}
                 >
                   {tx?.reference || tx?.providerRef || '—'}
@@ -139,7 +139,7 @@ export function ApproveResolutionModal({
 
           <CashModalCallout
             tone="info"
-            icon={<FileCheck2 className="h-4 w-4 text-indigo-300" />}
+            icon={<FileCheck2 className="h-4 w-4 text-[#E5C17B]" />}
             title={`Proposed Treatment: ${exception.proposedResolution?.replace(/_/g, ' ') || 'Unassigned'}`}
           >
             {exception.resolutionNotes || 'No additional cashier notes provided.'}

@@ -76,7 +76,7 @@ export function ActivityFeed({ data }: { data: NightAuditData }) {
             />
             <Link
               href="/night-audit/activity"
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-semibold text-slate-400 transition-colors hover:border-indigo-400/30 hover:text-indigo-300"
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-semibold text-zinc-400 transition-colors hover:border-[#E5C17B]/35 hover:text-[#E5C17B]"
               style={{ borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.025)' }}
             >
               View all
@@ -123,7 +123,7 @@ export function ActivityFeed({ data }: { data: NightAuditData }) {
             <p className="text-[12px] text-slate-400">No events match filters</p>
             <button
               onClick={() => { setSevFilter('ALL'); setCatFilter('ALL'); }}
-              className="text-[11px] font-medium text-indigo-400 hover:text-indigo-300"
+              className="text-[11px] font-medium text-[#E5C17B] hover:text-[#F6DFB0]"
             >
               Clear filters
             </button>
@@ -232,7 +232,7 @@ export function ActivityFeed({ data }: { data: NightAuditData }) {
       {events.length > 0 && (
         <Link
           href="/night-audit/activity"
-          className="flex w-full items-center justify-center gap-1.5 border-t py-2.5 text-[11.5px] font-semibold text-indigo-400 transition-all hover:bg-indigo-500/[0.06] hover:text-indigo-300"
+          className="flex w-full items-center justify-center gap-1.5 border-t py-2.5 text-[11.5px] font-semibold text-[#E5C17B] transition-all hover:bg-[#E5C17B]/[0.06] hover:text-[#F6DFB0]"
           style={{ borderColor: 'rgba(129,140,248,0.12)' }}
         >
           View full audit intelligence

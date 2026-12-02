@@ -199,8 +199,8 @@ export function RoomAnalysisClient() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[70vh] items-center justify-center bg-[#060b16]">
-        <div className="flex items-center gap-3 text-sm font-semibold text-indigo-300">
+      <div className="flex min-h-[70vh] items-center justify-center bg-[#09090B]">
+        <div className="flex items-center gap-3 text-sm font-semibold text-[#E5C17B]">
           <Loader2 className="h-5 w-5 animate-spin" /> Loading room treasury intelligence…
         </div>
       </div>
@@ -209,7 +209,7 @@ export function RoomAnalysisClient() {
 
   if (error || !analytics) {
     return (
-      <div className="min-h-[70vh] bg-[#060b16] p-8">
+      <div className="min-h-[70vh] bg-[#09090B] p-8">
         <div className="mx-auto max-w-2xl rounded-2xl border border-rose-400/25 bg-rose-500/10 p-5 text-sm text-rose-200">
           {error || 'Room analysis is unavailable.'}
           <button
@@ -228,14 +228,14 @@ export function RoomAnalysisClient() {
   const availableRooms = Math.max(0, Number(kpis.availableRooms || 0) - Number(kpis.occupiedRooms || 0));
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
       <CashHeroHeader
         eyebrow="Cash Operations · Read Only"
         title="Room Revenue & Occupancy Analysis"
         description="Read-only occupancy, ADR, RevPAR, and room readiness telemetry supporting cash forecasting and reconciliation."
         pulseTone="indigo"
         statusBadge={
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-200">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C17B]/30 bg-[#E5C17B]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#F3DDA8]">
             <LockKeyhole className="h-3 w-3" /> Read-Only Ledger
           </span>
         }
@@ -243,7 +243,7 @@ export function RoomAnalysisClient() {
           <button
             type="button"
             onClick={() => setShowRooms(true)}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_10px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8]"
           >
             <Eye className="h-4 w-4" />
             Inspect Room Directory ({rooms.length})
@@ -341,7 +341,7 @@ export function RoomAnalysisClient() {
                         : [money(value), 'Room Revenue']
                     }
                     contentStyle={{
-                      backgroundColor: '#070b14',
+                      backgroundColor: '#0D0E12',
                       borderRadius: 12,
                       borderColor: 'rgba(255,255,255,0.12)',
                       color: '#f8fafc',
@@ -447,7 +447,7 @@ export function RoomAnalysisClient() {
                           danger
                             ? 'bg-rose-500'
                             : status === 'OCCUPIED'
-                            ? 'bg-indigo-500'
+                            ? 'bg-[#E5C17B]'
                             : 'bg-emerald-500'
                         )}
                         style={{ width: `${percentage}%` }}
@@ -478,7 +478,7 @@ export function RoomAnalysisClient() {
                   className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-4 py-3"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="rounded-lg border border-indigo-400/20 bg-indigo-500/10 p-2 text-indigo-300">
+                    <span className="rounded-lg border border-[#E5C17B]/25 bg-[#E5C17B]/12 p-2 text-[#E5C17B]">
                       <BedDouble className="h-4 w-4" />
                     </span>
                     <span className="text-xs font-semibold text-slate-200">{name}</span>
@@ -503,8 +503,8 @@ export function RoomAnalysisClient() {
           bodyClassName="p-5 sm:p-6"
         >
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+            <div className="rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#E5C17B]">
                 Occupancy Signal
               </p>
               <p className="mt-1.5 text-sm font-bold text-white">
@@ -570,7 +570,7 @@ export function RoomAnalysisClient() {
                 value={roomSearch}
                 onChange={(event) => setRoomSearch(event.target.value)}
                 placeholder="Search room number, room type, or building…"
-                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#0d1628] pl-10 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none"
+                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#14161D] pl-10 pr-3 text-sm text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/55 focus:outline-none"
               />
             </div>
             <div className="sm:w-52">
@@ -630,7 +630,7 @@ export function RoomAnalysisClient() {
                   return (
                     <div
                       key={room.id}
-                      className="rounded-xl border border-white/[0.08] bg-[#0b1324] p-4"
+                      className="rounded-xl border border-white/[0.08] bg-[#111216] p-4"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>

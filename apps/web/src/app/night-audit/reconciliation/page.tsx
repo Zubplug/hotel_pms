@@ -143,7 +143,7 @@ export default function ReconciliationPage() {
 
   if (loading && !data) return (
     <div className="flex min-h-[60vh] items-center justify-center" style={PAGE_BG}>
-      <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+      <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
     </div>
   );
 
@@ -211,16 +211,16 @@ export default function ReconciliationPage() {
         {/* ── Header ── */}
         <header className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+            <div className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E5C17B]" />
               Night Audit / Controls
             </div>
             <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
               <span
-                className="flex h-10 w-10 items-center justify-center rounded-2xl border border-indigo-400/25"
+                className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#E5C17B]/30"
                 style={{ background: 'linear-gradient(135deg,rgba(99,102,241,0.2),rgba(124,58,237,0.15))', boxShadow: '0 0 24px rgba(99,102,241,0.2)' }}
               >
-                <Scale className="h-5 w-5 text-indigo-300" />
+                <Scale className="h-5 w-5 text-[#E5C17B]" />
               </span>
               Revenue Reconciliation
             </h1>
@@ -235,7 +235,7 @@ export default function ReconciliationPage() {
                 onClick={() => setDate(activeBusinessDate)}
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
               >
-                <Calendar className="h-3.5 w-3.5 text-indigo-400" />
+                <Calendar className="h-3.5 w-3.5 text-[#E5C17B]" />
                 Business Date
               </button>
             )}
@@ -243,7 +243,7 @@ export default function ReconciliationPage() {
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="h-10 rounded-xl border border-white/[0.08] bg-[#0b1326] px-3 text-sm font-medium text-slate-200 outline-none focus:border-indigo-400/50"
+              className="h-10 rounded-xl border border-white/[0.09] bg-[#14161D] px-3 text-sm font-medium text-[#F8F6F0] outline-none focus:border-[#E5C17B]/55"
             />
             {propertyId && date && (
               <>
@@ -267,7 +267,7 @@ export default function ReconciliationPage() {
               type="button"
               onClick={exportCsv}
               disabled={!data}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-3.5 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/20 disabled:opacity-40"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-3.5 text-xs font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 disabled:opacity-40"
             >
               <Download className="h-3.5 w-3.5" />
               Export CSV
@@ -288,15 +288,15 @@ export default function ReconciliationPage() {
           className="relative overflow-hidden rounded-[24px] border border-white/[0.07] p-6 sm:p-8"
           style={{ background: 'linear-gradient(135deg,rgba(99,102,241,0.14) 0%,rgba(124,58,237,0.09) 100%)' }}
         >
-          <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
+          <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#E5C17B]/10 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 left-1/3 h-40 w-40 rounded-full bg-violet-600/10 blur-2xl" />
           <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">Close Control</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Close Control</p>
               <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">
                 {data?.property?.name || 'Property'}
                 <span className="mx-2 text-slate-600">·</span>
-                <span className="font-mono text-indigo-300">{date}</span>
+                <span className="font-mono text-[#E5C17B]">{date}</span>
               </h2>
               <p className="mt-1.5 text-sm text-slate-500">
                 {data?.audit?.status || 'PENDING'} audit snapshot
@@ -321,7 +321,7 @@ export default function ReconciliationPage() {
 
         {/* ── Stat cards ── */}
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-8">
-          <StatCard label="Room Revenue" value={money(source?.roomRevenue, currency)} detail="Posted accommodation charges" accent="border-indigo-400/20 bg-indigo-400/[0.07] text-indigo-300" />
+          <StatCard label="Room Revenue" value={money(source?.roomRevenue, currency)} detail="Posted accommodation charges" accent="border-[#E5C17B]/25 bg-[#E5C17B]/[0.08] text-[#F3DDA8]" />
           <StatCard label="Amenity COGS" value={money(source?.guestAmenityCost, currency)} detail={`${data?.guestAmenity?.transactionCount || 0} stock issues · GL5000`} accent="border-rose-400/20 bg-rose-400/[0.07] text-rose-300" />
           <StatCard label="Room Contribution" value={money(source?.netRoomContribution, currency)} detail="Room revenue less amenity COGS" accent="border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300" />
           <StatCard label="F&B / POS" value={money(source?.fnbRevenue, currency)} detail="Includes direct paid POS orders" accent="border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300" />
@@ -339,7 +339,7 @@ export default function ReconciliationPage() {
             <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-                  <ClipboardCheck className="h-4 w-4 text-indigo-400" />
+                  <ClipboardCheck className="h-4 w-4 text-[#E5C17B]" />
                   Source vs Snapshot
                 </h3>
                 <p className="mt-0.5 text-[11px] text-slate-500">Live source vs completed audit snapshot.</p>
@@ -380,7 +380,7 @@ export default function ReconciliationPage() {
             {/* Payment mix */}
             <div className="rounded-[20px] border border-white/[0.06] p-5" style={{ background: 'rgba(255,255,255,0.025)' }}>
               <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-                <WalletCards className="h-4 w-4 text-indigo-400" />
+                <WalletCards className="h-4 w-4 text-[#E5C17B]" />
                 Payment Mix
               </h3>
               <div className="mt-4 space-y-2">
@@ -399,7 +399,7 @@ export default function ReconciliationPage() {
             {/* Ledger control */}
             <div className="rounded-[20px] border border-white/[0.06] p-5" style={{ background: 'rgba(255,255,255,0.025)' }}>
               <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-                <BarChart3 className="h-4 w-4 text-indigo-400" />
+                <BarChart3 className="h-4 w-4 text-[#E5C17B]" />
                 Ledger Control
               </h3>
               <div className="mt-4 grid grid-cols-2 gap-3">
@@ -443,7 +443,7 @@ export default function ReconciliationPage() {
         <section className="overflow-hidden rounded-[20px] border border-white/[0.06]" style={{ background: 'rgba(255,255,255,0.025)' }}>
           <div className="border-b border-white/[0.06] px-5 py-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Scale className="h-4 w-4 text-indigo-400" />
+              <Scale className="h-4 w-4 text-[#E5C17B]" />
               Subledger Balance Proof
             </h3>
             <p className="mt-0.5 text-[11px] text-slate-500">Industry-standard proof: Opening balance + daily activity = closing balance.</p>

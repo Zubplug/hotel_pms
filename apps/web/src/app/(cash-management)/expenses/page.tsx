@@ -65,7 +65,7 @@ export default async function CashExpensesPage() {
   const approvedCount = expenses.filter((e) => e.status === 'APPROVED').length;
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
       <CashHeroHeader
         eyebrow="Cash Disbursement Control"
         title="Cash Expenses & Reimbursements"

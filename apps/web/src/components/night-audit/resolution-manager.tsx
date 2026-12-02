@@ -178,10 +178,10 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
     action.type === 'FOLIO_PREVIEW'
       ? 'sm:max-w-4xl max-h-[90vh] overflow-y-auto p-0 border-0 bg-transparent shadow-none'
       : action.type === 'ROOM_CHARGES_PREVIEW'
-        ? 'sm:max-w-5xl max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.08] bg-[#070b14] text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl'
+        ? 'sm:max-w-5xl max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.09] bg-[#0D0E12] text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl'
         : isVerification
-          ? 'sm:max-w-[600px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.08] bg-[#070b14] text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl'
-          : 'sm:max-w-[540px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.08] bg-[#070b14] text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl';
+          ? 'sm:max-w-[600px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.09] bg-[#0D0E12] text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl'
+          : 'sm:max-w-[540px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.09] bg-[#0D0E12] text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl';
 
   return (
     <Dialog open={!!action} onOpenChange={(open) => !open && onClose()}>
@@ -1725,7 +1725,7 @@ function RoomDiscrepancyResolution({ item, onSuccess, onClose }: SubModalProps) 
           Cancel
         </Button>
         <Button
-          className="bg-indigo-600 text-white hover:bg-indigo-500"
+          className="bg-[#E5C17B] font-bold text-[#09090B] hover:bg-[#F3DDA8]"
           onClick={() => void handleFix()}
           disabled={loading}
         >
@@ -1955,28 +1955,28 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
         </div>
 
         {totalNetAccommodation > 0 && (
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-indigo-400/20 bg-indigo-500/[0.06] p-3.5 text-xs sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.06] p-3.5 text-xs sm:grid-cols-4">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300/70">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#E5C17B]/80">
                 Net Accom (GL 4050)
               </p>
-              <p className="mt-1 font-mono font-semibold text-indigo-100 tabular-nums">
+              <p className="mt-1 font-mono font-semibold text-[#F8F6F0] tabular-nums">
                 {formatMoney(totalNetAccommodation, currency, 0)}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300/70">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#E5C17B]/80">
                 VAT 7.5% (GL 2200)
               </p>
-              <p className="mt-1 font-mono font-semibold text-indigo-100 tabular-nums">
+              <p className="mt-1 font-mono font-semibold text-[#F8F6F0] tabular-nums">
                 {formatMoney(totalVat, currency, 0)}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-300/70">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#E5C17B]/80">
                 Service Chg 10% (2210)
               </p>
-              <p className="mt-1 font-mono font-semibold text-indigo-100 tabular-nums">
+              <p className="mt-1 font-mono font-semibold text-[#F8F6F0] tabular-nums">
                 {formatMoney(totalServiceCharge, currency, 0)}
               </p>
             </div>
@@ -1998,7 +1998,7 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Filter by room number, guest name, or confirmation..."
-            className="w-full rounded-xl border border-white/[0.1] bg-[#04070f] py-2 pl-10 pr-4 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-400/50"
+            className="w-full rounded-xl border border-white/[0.1] bg-[#14161D] py-2 pl-10 pr-4 text-xs text-[#F8F6F0] outline-none placeholder:text-zinc-500 focus:border-[#E5C17B]/55"
           />
         </div>
 
@@ -2011,9 +2011,9 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
                 <th className="px-3 py-3 text-right">Gross</th>
                 <th className="px-3 py-3 text-right">Discount</th>
                 <th className="px-3 py-3 text-right">Net Folio</th>
-                <th className="px-3 py-3 text-right text-indigo-300">Net Accom</th>
-                <th className="px-3 py-3 text-right text-indigo-300">VAT</th>
-                <th className="px-3 py-3 text-right text-indigo-300">Service</th>
+                <th className="px-3 py-3 text-right text-[#E5C17B]">Net Accom</th>
+                <th className="px-3 py-3 text-right text-[#E5C17B]">VAT</th>
+                <th className="px-3 py-3 text-right text-[#E5C17B]">Service</th>
                 <th className="px-3 py-3 text-right text-amber-300">Food Alloc</th>
               </tr>
             </thead>
@@ -2245,7 +2245,7 @@ function DiscountApprovalResolution({ item, onSuccess, onClose }: SubModalProps)
               {format(new Date(str(resRoom.checkOut)), 'MMM d, yyyy')}
             </p>
           )}
-          <p className="mt-2 border-t border-indigo-400/20 pt-2 text-slate-200">
+          <p className="mt-2 border-t border-[#E5C17B]/20 pt-2 text-zinc-200">
             Reason: {str(item.reason) || str(d.reason, 'No reason provided')}
           </p>
         </AuditModalCallout>
@@ -2279,7 +2279,7 @@ function DiscountApprovalResolution({ item, onSuccess, onClose }: SubModalProps)
           Reject Discount
         </Button>
         <Button
-          className="bg-indigo-600 text-white hover:bg-indigo-500"
+          className="bg-[#E5C17B] font-bold text-[#09090B] hover:bg-[#F3DDA8]"
           onClick={() => void handleAction('approve')}
           disabled={!!loading || str(item.roomStatus) !== 'READY'}
         >
@@ -2368,7 +2368,7 @@ export function CheckinBypassResolution({
           </label>
           <input
             type="text"
-            className="w-full rounded-xl border border-white/[0.1] bg-[#04070f] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400/50"
+            className="w-full rounded-xl border border-white/[0.1] bg-[#14161D] px-3.5 py-2.5 text-sm text-[#F8F6F0] outline-none placeholder:text-zinc-600 focus:border-[#E5C17B]/55"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             placeholder="Add audit verification notes..."

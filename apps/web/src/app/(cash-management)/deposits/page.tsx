@@ -109,7 +109,7 @@ export default async function DepositsPage() {
   }));
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
       <CashHeroHeader
         eyebrow="Banking Control"
         title="Bank Deposits"
@@ -198,7 +198,7 @@ export default async function DepositsPage() {
                     className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
                   >
                     <div className="relative flex h-full w-full items-end justify-center">
-                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#070b14] px-2.5 py-1 text-[10px] font-semibold text-white shadow-xl tabular-nums group-hover:block">
+                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#0D0E12] px-2.5 py-1 text-[10px] font-semibold text-[#F8F6F0] shadow-xl tabular-nums group-hover:block">
                         {formatTreasuryMoney(day.amount, 'NGN', 0)} · {day.count}
                       </span>
                       <div
@@ -243,8 +243,8 @@ export default async function DepositsPage() {
           >
             {allowedProperties.length === 1 && generalCashierSafe && cashInTransit ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-indigo-300">
+                <div className="rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]">
                     General Cashier Safe
                   </p>
                   <p className="mt-1.5 text-lg font-black text-white tabular-nums">

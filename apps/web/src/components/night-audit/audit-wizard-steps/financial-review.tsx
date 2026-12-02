@@ -358,7 +358,7 @@ function EventInvoiceReviewDialog({ invoice, currency, onClose }: { invoice: Eve
   const money = (value: unknown) => formatMoney(Number(value || 0), invoice.currency || currency);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false} className="flex max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl border-white/10 bg-[#070b14] p-0 text-slate-100 shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-4xl">
+      <DialogContent showCloseButton={false} className="flex max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl border-white/10 bg-[#0D0E12] p-0 text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-4xl">
         <AuditModalHeader
           icon={FileText}
           tone="cyan"

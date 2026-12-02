@@ -250,9 +250,9 @@ export function ExpenseWorkspace({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-indigo-400/20 bg-gradient-to-r from-indigo-500/[0.1] via-[#0c1528] to-[#0b1324] p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-[#E5C17B]/25 bg-gradient-to-r from-[#E5C17B]/[0.1] via-[#13141B] to-[#111216] p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15 text-indigo-300">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]">
             <WalletCards className="h-5 w-5" />
           </div>
           <div>
@@ -265,7 +265,7 @@ export function ExpenseWorkspace({
         {canCreate && (
           <Button
             onClick={() => setShowForm(true)}
-            className="h-10 gap-2 rounded-xl border border-indigo-400/30 bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_10px_24px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500"
+            className="h-10 gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_10px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8]"
           >
             <Plus className="h-4 w-4" />
             New Expense
@@ -333,7 +333,7 @@ export function ExpenseWorkspace({
                       className={cn(
                         'h-full rounded-full transition-all',
                         index === 0
-                          ? 'bg-indigo-400'
+                          ? 'bg-[#E5C17B]'
                           : index === 1
                           ? 'bg-cyan-400'
                           : index === 2
@@ -419,7 +419,7 @@ export function ExpenseWorkspace({
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
                     statusFilter === tab.id
-                      ? 'bg-indigo-600 text-white shadow-sm'
+                      ? 'bg-[#E5C17B] text-[#09090B] font-bold shadow-sm'
                       : 'text-slate-400 hover:text-white'
                   )}
                 >
@@ -444,7 +444,7 @@ export function ExpenseWorkspace({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search payee, ref…"
-                className="h-9 w-48 rounded-xl border border-white/[0.1] bg-[#070d1b] pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none"
+                className="h-9 w-48 rounded-xl border border-white/[0.1] bg-[#09090B] pl-8 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/55 focus:outline-none"
               />
             </div>
           </div>
@@ -476,7 +476,7 @@ export function ExpenseWorkspace({
                   <th className="px-6 py-3.5 text-center text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
                     Status
                   </th>
-                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-400">
                     Actions
                   </th>
                 </tr>
@@ -485,7 +485,7 @@ export function ExpenseWorkspace({
                 {visibleExpenses.map((expense) => (
                   <tr key={expense.id} className="group transition-colors hover:bg-white/[0.03]">
                     <td className="px-6 py-4">
-                      <p className="font-mono text-xs font-semibold text-indigo-200">
+                      <p className="font-mono text-xs font-semibold text-[#F3DDA8]">
                         {expense.expenseReference}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
@@ -523,7 +523,7 @@ export function ExpenseWorkspace({
                         }
                       />
                     </td>
-                    <td className="sticky right-0 border-l border-white/[0.07] bg-[#0b1324] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(2,6,23,0.45)] group-hover:bg-[#0f192d]">
+                    <td className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(0,0,0,0.45)] group-hover:bg-[#171922]">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
@@ -722,7 +722,7 @@ export function ExpenseWorkspace({
                 !form.payee
               }
               onClick={create}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {busy ? 'Submitting…' : 'Submit for Approval'}
@@ -833,11 +833,11 @@ export function ExpenseWorkspace({
                   className={cn(
                     'flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition',
                     paymentMethod === 'BANK_TRANSFER'
-                      ? 'border-indigo-400/40 bg-indigo-500/12 text-white'
+                      ? 'border-[#E5C17B]/45 bg-[#E5C17B]/12 text-[#F8F6F0]'
                       : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
                   )}
                 >
-                  <Landmark className="mt-0.5 h-4 w-4 text-indigo-300" />
+                  <Landmark className="mt-0.5 h-4 w-4 text-[#E5C17B]" />
                   <div>
                     <p className="text-xs font-bold">Bank Transfer</p>
                     <p className="mt-0.5 text-[11px] text-slate-400">Configured bank account</p>

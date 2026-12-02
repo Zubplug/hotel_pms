@@ -151,7 +151,7 @@ export function ComplimentaryVerificationResolution({
   };
 
   const content = (
-    <div className="flex flex-col overflow-hidden bg-[#070b14] text-white">
+    <div className="flex flex-col overflow-hidden bg-[#0D0E12] text-[#F8F6F0]">
       {unverifiedRecords.length === 0 && mode === 'VIEW' ? (
         <>
           <AuditModalHeader
@@ -189,7 +189,7 @@ export function ComplimentaryVerificationResolution({
             tone="indigo"
             badge={
               unverifiedRecords.length > 0 ? (
-                <span className="rounded-full border border-indigo-400/30 bg-indigo-400/10 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                <span className="rounded-full border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#F3DDA8]">
                   {currentIndex + 1} of {unverifiedRecords.length + currentIndex}
                 </span>
               ) : null
@@ -226,7 +226,7 @@ export function ComplimentaryVerificationResolution({
                 <button
                   type="button"
                   onClick={handleContinue}
-                  className="mt-2 w-full max-w-xs rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-400"
+                  className="mt-2 w-full max-w-xs rounded-xl bg-[#E5C17B] px-5 py-2.5 text-sm font-bold text-[#09090B] transition hover:bg-[#F3DDA8]"
                 >
                   {unverifiedRecords.length > 0 ? 'Review Next Record' : 'Return to Audit'}
                 </button>
@@ -234,9 +234,9 @@ export function ComplimentaryVerificationResolution({
             ) : (
               record && (
                 <div className="space-y-5">
-                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-400/20 bg-indigo-400/[0.06] px-5 py-4">
+                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] px-5 py-4">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-300/80">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]">
                         {record.complType} · {record.sourceModule}
                       </p>
                       <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-white">
@@ -393,7 +393,7 @@ export function ComplimentaryVerificationResolution({
       <DialogContent
         showCloseButton={false}
         className="overflow-hidden border-white/[0.08] p-0 shadow-[0_40px_120px_rgba(0,0,0,0.8)] sm:max-w-[540px]"
-        style={{ background: '#070b14', color: 'white' }}
+        style={{ background: '#0D0E12', color: '#F8F6F0' }}
       >
         {content}
       </DialogContent>

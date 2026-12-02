@@ -106,7 +106,7 @@ export default async function HandoversPage() {
   }));
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
       <CashHeroHeader
         eyebrow="Cash Custody Operations"
         title="Payment Handovers"
@@ -188,7 +188,7 @@ export default async function HandoversPage() {
                     className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
                   >
                     <div className="relative flex h-full w-full items-end justify-center">
-                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#070b14] px-2.5 py-1 text-[10px] font-semibold text-white shadow-xl tabular-nums group-hover:block">
+                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#0D0E12] px-2.5 py-1 text-[10px] font-semibold text-[#F8F6F0] shadow-xl tabular-nums group-hover:block">
                         {formatTreasuryMoney(day.amount, 'NGN', 0)} · {day.count}
                       </span>
                       <div

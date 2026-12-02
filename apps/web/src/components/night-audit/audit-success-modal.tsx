@@ -29,7 +29,7 @@ export function AuditSuccessModal({ open, onOpenChange, result, businessDate }: 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="!max-w-lg overflow-hidden rounded-[24px] border border-white/[0.08] !bg-[#070b14] !p-0 shadow-[0_32px_96px_rgba(0,0,0,0.75)]"
+        className="!max-w-lg overflow-hidden rounded-[24px] border border-white/[0.09] !bg-[#0D0E12] !p-0 shadow-[0_32px_96px_rgba(0,0,0,0.85)]"
       >
         <div
           className={`pointer-events-none absolute left-1/2 top-0 h-[260px] w-[260px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[90px] ${
@@ -79,7 +79,7 @@ export function AuditSuccessModal({ open, onOpenChange, result, businessDate }: 
 
             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
               <div className="mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <Activity className="h-3.5 w-3.5 text-indigo-400" />
+                <Activity className="h-3.5 w-3.5 text-[#E5C17B]" />
                 Housekeeping
               </div>
               <div className="font-mono text-2xl font-bold tabular-nums text-white">
@@ -97,11 +97,11 @@ export function AuditSuccessModal({ open, onOpenChange, result, businessDate }: 
               </span>
             </div>
             <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04]">
-              <ArrowRight className="h-4 w-4 text-indigo-300" />
+              <ArrowRight className="h-4 w-4 text-[#E5C17B]" />
             </div>
             <div className="flex flex-col text-right">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Active date</span>
-              <span className="mt-1 font-mono text-sm font-bold text-indigo-300">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#E5C17B]">Active date</span>
+              <span className="mt-1 font-mono text-sm font-bold text-[#F3DDA8]">
                 {nextDate ? format(nextDate, 'MMM d, yyyy') : '—'}
               </span>
             </div>
@@ -122,7 +122,7 @@ export function AuditSuccessModal({ open, onOpenChange, result, businessDate }: 
                 onOpenChange(false);
                 router.push('/night-audit/history');
               }}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-400/10 py-3 text-xs font-bold text-indigo-200 transition hover:bg-indigo-400/20"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 py-3 text-xs font-bold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20"
             >
               <Clock className="h-4 w-4" />
               Audit History

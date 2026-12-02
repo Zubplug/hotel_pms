@@ -32,7 +32,7 @@ export function AuditFailureModal({ open, onOpenChange, message, onRetry }: Audi
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="!max-w-lg overflow-hidden rounded-[24px] border border-white/[0.08] !bg-[#070b14] !p-0 shadow-[0_32px_96px_rgba(0,0,0,0.75)]"
+        className="!max-w-lg overflow-hidden rounded-[24px] border border-white/[0.09] !bg-[#0D0E12] !p-0 shadow-[0_32px_96px_rgba(0,0,0,0.85)]"
       >
         <div className="pointer-events-none absolute left-1/2 top-0 h-[250px] w-[250px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500/20 blur-[80px]" />
 

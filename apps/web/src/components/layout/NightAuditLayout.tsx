@@ -39,9 +39,9 @@ const NIGHT_AUDIT_NAV = [
 const GROUPS = ['Workspace', 'Controls', 'Insights'] as const;
 
 const GROUP_CFG: Record<string, { accentHex: string; label: string }> = {
-  Workspace: { accentHex: '#f59e0b', label: 'Command Centre' },
-  Controls:  { accentHex: '#6366f1', label: 'Control Surfaces' },
-  Insights:  { accentHex: '#a78bfa', label: 'Evidence & Insight' },
+  Workspace: { accentHex: '#E5C17B', label: 'Command Centre' },
+  Controls:  { accentHex: '#38BDF8', label: 'Control Surfaces' },
+  Insights:  { accentHex: '#F3DDA8', label: 'Evidence & Insight' },
 };
 
 const SIDEBAR_EXPANDED_KEY = 'na_sidebar_expanded';
@@ -161,27 +161,25 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
   const renderSidebarContent = ({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) => (
     <div
       className="flex h-full flex-col"
-      style={{ background: 'linear-gradient(180deg, #060c1a 0%, #04080f 100%)', borderRight: '1px solid rgba(255,255,255,0.05)' }}
+      style={{ background: 'linear-gradient(180deg, #0D0E12 0%, #09090B 100%)', borderRight: '1px solid rgba(255,255,255,0.07)' }}
     >
       {/* Logo area */}
-      <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-white/[0.05] px-4">
+      <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
         {!collapsed || mobile ? (
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-8 w-8 items-center justify-center rounded-xl"
-              style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.3), rgba(139,92,246,0.2))', border: '1px solid rgba(99,102,241,0.3)', boxShadow: '0 0 16px rgba(99,102,241,0.25)' }}
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#E5C17B] via-[#D4AF37] to-[#9A742B] text-[#09090B] shadow-[0_0_18px_-4px_rgba(229,193,123,0.45)]"
             >
-              <MoonStar className="h-4 w-4 text-indigo-300" />
+              <MoonStar className="h-4 w-4 text-[#09090B]" />
             </div>
             <div>
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.2em] text-indigo-400/60">Hotel PMS</p>
-              <p className="text-[12px] font-bold tracking-tight text-white">Night Audit</p>
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Hotel PMS</p>
+              <p className="text-[12px] font-bold tracking-tight text-[#F8F6F0]">Night Audit</p>
             </div>
           </div>
         ) : (
-          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-xl"
-            style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.3), rgba(139,92,246,0.2))', border: '1px solid rgba(99,102,241,0.3)', boxShadow: '0 0 16px rgba(99,102,241,0.25)' }}>
-            <MoonStar className="h-4 w-4 text-indigo-300" />
+          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#E5C17B] via-[#D4AF37] to-[#9A742B] text-[#09090B] shadow-[0_0_18px_-4px_rgba(229,193,123,0.45)]">
+            <MoonStar className="h-4 w-4 text-[#09090B]" />
           </div>
         )}
       </div>
@@ -241,20 +239,20 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
                     style={
                       isActive
                         ? {
-                            background:  'linear-gradient(135deg, rgba(99,102,241,0.14), rgba(139,92,246,0.08))',
-                            border:      '1px solid rgba(99,102,241,0.2)',
-                            boxShadow:   '0 0 24px -8px rgba(99,102,241,0.25)',
-                            color:       '#c7d2fe',
+                            background:  'linear-gradient(135deg, rgba(229,193,123,0.14), rgba(212,175,55,0.06))',
+                            border:      '1px solid rgba(229,193,123,0.32)',
+                            boxShadow:   '0 0 24px -8px rgba(229,193,123,0.28)',
+                            color:       '#F6DFB0',
                           }
                         : {
                             border:  '1px solid transparent',
-                            color:   '#475569',
+                            color:   '#71717A',
                           }
                     }
                   >
                     {/* Active left accent */}
                     {isActive && (
-                      <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] rounded-l-xl bg-indigo-400" style={{ boxShadow: '0 0 8px rgba(99,102,241,0.6)' }} />
+                      <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] rounded-l-xl bg-[#E5C17B]" style={{ boxShadow: '0 0 8px rgba(229,193,123,0.65)' }} />
                     )}
 
                     {/* Icon */}
@@ -262,8 +260,8 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-all"
                       style={
                         isActive
-                          ? { background: 'rgba(99,102,241,0.2)', color: '#a5b4fc' }
-                          : { color: '#475569' }
+                          ? { background: 'rgba(229,193,123,0.18)', color: '#E5C17B' }
+                          : { color: '#71717A' }
                       }
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -271,7 +269,7 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
 
                     {/* Label */}
                     {(!collapsed || mobile) && (
-                      <span className={cn('flex-1 truncate text-xs font-semibold', isActive ? 'text-indigo-200' : 'text-slate-500 group-hover:text-slate-300')}>
+                      <span className={cn('flex-1 truncate text-xs font-semibold', isActive ? 'text-[#F6DFB0]' : 'text-zinc-400 group-hover:text-zinc-200')}>
                         {item.name}
                       </span>
                     )}
@@ -303,21 +301,21 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
             )}
           >
             <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
-              style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)' }}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-[#09090B]"
+              style={{ background: 'linear-gradient(135deg, #E5C17B, #9A742B)' }}
             >
               {userInitials}
             </div>
             {(!collapsed || mobile) && (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-slate-300">{userDisplay}</p>
-                <p className="text-[9px] text-slate-600">Night Auditor</p>
+                <p className="truncate text-xs font-semibold text-zinc-200">{userDisplay}</p>
+                <p className="text-[9px] text-zinc-500">Night Auditor</p>
               </div>
             )}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={8}
             className="w-48 border-white/[0.1] shadow-2xl"
-            style={{ background: 'rgba(8,14,28,0.98)', backdropFilter: 'blur(20px)' }}>
+            style={{ background: 'rgba(17,18,22,0.98)', backdropFilter: 'blur(20px)' }}>
             <div className="px-3 py-2">
               <p className="text-xs font-semibold text-white">{userDisplay}</p>
               <p className="text-[10px] text-slate-500">{session?.user?.email || ''}</p>
@@ -335,7 +333,7 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
   return (
     <div
       className="flex h-screen overflow-hidden font-sans print:block print:h-auto print:overflow-visible print:bg-white"
-      style={{ background: '#04080f' }}
+      style={{ background: '#09090B' }}
     >
       {/* Mobile overlay */}
       {sidebarOpen && (
@@ -344,8 +342,8 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
           <div className="absolute inset-y-0 left-0 z-50 flex w-[264px] flex-col shadow-2xl">
             <button
               onClick={() => setSidebarOpen(false)}
-              className="absolute right-3 top-3.5 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white"
-              style={{ background: '#07090f' }}
+              className="absolute right-3 top-3.5 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+              style={{ background: '#111216' }}
             >
               <X className="h-4 w-4" />
             </button>
@@ -369,8 +367,8 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
       >
         {/* Top bar */}
         <header
-          className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-white/[0.05] px-4 sm:px-6 print:hidden"
-          style={{ background: 'rgba(4,8,15,0.96)', backdropFilter: 'blur(20px)' }}
+          className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-white/[0.07] px-4 sm:px-6 print:hidden"
+          style={{ background: 'rgba(9,9,11,0.95)', backdropFilter: 'blur(20px)' }}
         >
           {/* Left */}
           <div className="flex items-center gap-3">
@@ -409,8 +407,8 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
               <span className="max-w-[260px] truncate text-xs font-semibold text-slate-300">{propertyLabel}</span>
             )}
             {auditMeta?.businessDate && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-slate-300">
-                <CalendarDays className="h-3 w-3 text-indigo-400" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#14161D] px-2.5 py-1 text-[11px] font-medium text-zinc-200">
+                <CalendarDays className="h-3 w-3 text-[#E5C17B]" />
                 {new Date(auditMeta.businessDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
               </span>
             )}
@@ -423,7 +421,7 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
                     ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
                     : auditMeta.blockers > 0
                     ? 'border-rose-400/25 bg-rose-400/10 text-rose-300'
-                    : 'border-indigo-400/25 bg-indigo-400/10 text-indigo-300',
+                    : 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#F3DDA8]',
                 )}
               >
                 {auditMeta.auditState === 'COMPLETED' ? (
@@ -446,8 +444,8 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
               />
             )}
             <div
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[11px] font-bold text-white ring-1 ring-white/10"
-              style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)' }}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[11px] font-bold text-[#09090B] ring-1 ring-[#E5C17B]/30"
+              style={{ background: 'linear-gradient(135deg, #E5C17B, #9A742B)' }}
               title={userDisplay}
             >
               {userInitials}
@@ -458,7 +456,7 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
         {/* Page content */}
         <main
           className="flex-1 overflow-y-auto print:overflow-visible print:h-auto print:flex-none"
-          style={{ background: '#04080f' }}
+          style={{ background: '#09090B' }}
         >
           <div className="mx-auto max-w-screen-2xl print:max-w-none print:mx-0 print:w-full">
             {children}

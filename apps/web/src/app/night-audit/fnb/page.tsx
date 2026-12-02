@@ -79,7 +79,7 @@ export default function FnbControlPage() {
 
   if (loading && !data) return (
     <div className="flex min-h-[60vh] items-center justify-center" style={PAGE_BG}>
-      <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+      <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
     </div>
   );
 
@@ -169,8 +169,8 @@ export default function FnbControlPage() {
         {/* ── Header ── */}
         <header className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+            <div className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E5C17B]" />
               Night Audit / Controls
             </div>
             <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
@@ -211,7 +211,7 @@ export default function FnbControlPage() {
           {[
             { label: 'POS Net Revenue', value: money(metrics.netRevenue, currency), accent: 'border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300' },
             { label: 'POS Gross Sales', value: money(metrics.grossSales, currency), accent: 'border-slate-600/40 bg-slate-600/10 text-slate-300' },
-            { label: 'Payments', value: money(metrics.payments, currency), accent: 'border-indigo-400/20 bg-indigo-400/[0.07] text-indigo-300' },
+            { label: 'Payments', value: money(metrics.payments, currency), accent: 'border-[#E5C17B]/25 bg-[#E5C17B]/[0.08] text-[#F3DDA8]' },
             { label: 'Discounts', value: money(metrics.discounts, currency), accent: 'border-amber-400/20 bg-amber-400/[0.07] text-amber-300' },
             { label: 'Comps', value: money(metrics.comps, currency), accent: 'border-rose-400/20 bg-rose-400/[0.07] text-rose-300' },
             { label: 'Variance', value: money(metrics.variance, currency), accent: 'border-orange-400/20 bg-orange-400/[0.07] text-orange-300' },
@@ -272,7 +272,7 @@ export default function FnbControlPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter outlets, cashiers, or POS terminals..."
-                className="w-full rounded-2xl border border-white/[0.07] bg-[#04070f] py-2.5 pl-10 pr-4 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-400/50"
+                className="w-full rounded-2xl border border-white/[0.08] bg-[#14161D] py-2.5 pl-10 pr-4 text-xs text-[#F8F6F0] outline-none placeholder:text-zinc-500 focus:border-[#E5C17B]/55"
               />
             </div>
 
@@ -280,7 +280,7 @@ export default function FnbControlPage() {
             <div className="overflow-hidden rounded-[20px] border border-white/[0.06]" style={{ background: 'rgba(255,255,255,0.025)' }}>
               <div className="border-b border-white/[0.06] px-5 py-4">
                 <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Store className="h-4 w-4 text-indigo-400" />
+                  <Store className="h-4 w-4 text-[#E5C17B]" />
                   Outlet Reconciliation
                 </h3>
               </div>

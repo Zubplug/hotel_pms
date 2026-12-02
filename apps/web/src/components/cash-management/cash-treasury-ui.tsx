@@ -2,26 +2,28 @@ import React from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
-export type TreasuryTone = 'emerald' | 'indigo' | 'amber' | 'rose' | 'violet' | 'cyan' | 'slate';
+export type TreasuryTone = 'gold' | 'emerald' | 'indigo' | 'amber' | 'rose' | 'violet' | 'cyan' | 'slate';
 
 const TONE_ICON_STYLES: Record<TreasuryTone, string> = {
-  emerald: 'border-emerald-400/25 bg-emerald-500/12 text-emerald-300',
-  indigo: 'border-indigo-400/25 bg-indigo-500/12 text-indigo-300',
-  amber: 'border-amber-400/25 bg-amber-500/12 text-amber-300',
-  rose: 'border-rose-400/25 bg-rose-500/12 text-rose-300',
-  violet: 'border-violet-400/25 bg-violet-500/12 text-violet-300',
-  cyan: 'border-cyan-400/25 bg-cyan-500/12 text-cyan-300',
-  slate: 'border-white/10 bg-white/[0.06] text-slate-300',
+  gold: 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#F3DDA8]',
+  emerald: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300',
+  indigo: 'border-[#E5C17B]/25 bg-[#E5C17B]/10 text-[#E5C17B]',
+  amber: 'border-amber-400/25 bg-amber-500/10 text-amber-300',
+  rose: 'border-rose-400/25 bg-rose-500/10 text-rose-300',
+  violet: 'border-violet-400/25 bg-violet-500/10 text-violet-300',
+  cyan: 'border-sky-400/25 bg-sky-500/10 text-sky-300',
+  slate: 'border-white/12 bg-white/[0.05] text-zinc-300',
 };
 
 const TONE_GLOW_STYLES: Record<TreasuryTone, string> = {
-  emerald: 'from-emerald-400/50 via-emerald-400/10 to-transparent',
-  indigo: 'from-indigo-400/50 via-indigo-400/10 to-transparent',
-  amber: 'from-amber-400/50 via-amber-400/10 to-transparent',
-  rose: 'from-rose-400/50 via-rose-400/10 to-transparent',
-  violet: 'from-violet-400/50 via-violet-400/10 to-transparent',
-  cyan: 'from-cyan-400/50 via-cyan-400/10 to-transparent',
-  slate: 'from-white/25 via-white/5 to-transparent',
+  gold: 'from-[#E5C17B]/75 via-[#E5C17B]/20 to-transparent',
+  emerald: 'from-emerald-400/65 via-emerald-400/15 to-transparent',
+  indigo: 'from-[#E5C17B]/65 via-[#E5C17B]/15 to-transparent',
+  amber: 'from-amber-400/65 via-amber-400/15 to-transparent',
+  rose: 'from-rose-400/65 via-rose-400/15 to-transparent',
+  violet: 'from-violet-400/65 via-violet-400/15 to-transparent',
+  cyan: 'from-sky-400/65 via-sky-400/15 to-transparent',
+  slate: 'from-white/30 via-white/10 to-transparent',
 };
 
 const STATUS_META: Record<string, { label: string; dot: string; classes: string }> = {
@@ -67,8 +69,8 @@ const STATUS_META: Record<string, { label: string; dot: string; classes: string 
   },
   DEPOSITED: {
     label: 'Deposited',
-    dot: 'bg-indigo-400',
-    classes: 'border-indigo-400/25 bg-indigo-500/10 text-indigo-200',
+    dot: 'bg-[#E5C17B]',
+    classes: 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#F3DDA8]',
   },
   APPROVED: {
     label: 'Approved',
@@ -102,8 +104,8 @@ const STATUS_META: Record<string, { label: string; dot: string; classes: string 
   },
   OPEN: {
     label: 'Open',
-    dot: 'bg-indigo-400',
-    classes: 'border-indigo-400/25 bg-indigo-500/10 text-indigo-200',
+    dot: 'bg-[#E5C17B]',
+    classes: 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#F3DDA8]',
   },
   VOID: {
     label: 'Voided',
@@ -154,26 +156,27 @@ export function CashHeroHeader({
       ? 'bg-amber-400 shadow-[0_0_0_4px_rgba(251,191,36,0.14)]'
       : pulseTone === 'rose'
       ? 'bg-rose-400 shadow-[0_0_0_4px_rgba(251,113,133,0.14)]'
-      : pulseTone === 'indigo'
-      ? 'bg-indigo-400 shadow-[0_0_0_4px_rgba(129,140,248,0.14)]'
+      : pulseTone === 'indigo' || pulseTone === 'gold'
+      ? 'bg-[#E5C17B] shadow-[0_0_0_4px_rgba(229,193,123,0.16)]'
       : 'bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.14)]';
 
   return (
-    <header className="relative overflow-hidden border-b border-white/[0.07] bg-[#070c1a]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_88%_0%,rgba(16,185,129,0.14),transparent_36%),radial-gradient(circle_at_12%_0%,rgba(99,102,241,0.16),transparent_34%)]" />
+    <header className="relative overflow-hidden border-b border-white/[0.08] bg-[#09090B]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_88%_0%,rgba(229,193,123,0.12),transparent_38%),radial-gradient(circle_at_12%_0%,rgba(52,211,153,0.08),transparent_36%)]" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#E5C17B]/45 to-transparent" />
       <div className="relative mx-auto flex max-w-[1520px] flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-300">
+            <span className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
               <span className={cn('h-1.5 w-1.5 rounded-full', pulseDot)} />
               {eyebrow}
             </span>
             {statusBadge}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-[32px] sm:leading-tight">
+          <h1 className="text-2xl font-semibold tracking-[-0.03em] text-[#F8F6F0] sm:text-[32px] sm:leading-tight">
             {title}
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">{description}</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-400">{description}</p>
           {metaStrip && <div className="mt-4 flex flex-wrap items-center gap-2.5">{metaStrip}</div>}
         </div>
         {actions && (
@@ -189,7 +192,7 @@ export function CashMetricTile({
   value,
   helper,
   icon,
-  tone = 'indigo',
+  tone = 'gold',
   badge,
   href,
 }: {
@@ -204,8 +207,8 @@ export function CashMetricTile({
   const card = (
     <div
       className={cn(
-        'group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c1426]/90 p-5 shadow-[0_14px_34px_rgba(2,6,23,0.4)] transition duration-200',
-        href && 'hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-[#101a30]'
+        'group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_18px_40px_rgba(0,0,0,0.45)] transition duration-200',
+        href && 'hover:-translate-y-0.5 hover:border-[#E5C17B]/30 hover:bg-[#15171D]'
       )}
     >
       <div
@@ -226,13 +229,13 @@ export function CashMetricTile({
         {badge}
       </div>
       <div className="mt-4 min-w-0">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
           {label}
         </p>
-        <p className="mt-1.5 text-2xl font-black tracking-tight text-white tabular-nums">
+        <p className="mt-1.5 text-2xl font-bold tracking-tight text-[#F8F6F0] tabular-nums">
           {value}
         </p>
-        {helper && <p className="mt-1.5 truncate text-xs text-slate-500">{helper}</p>}
+        {helper && <p className="mt-1.5 truncate text-xs text-zinc-500">{helper}</p>}
       </div>
     </div>
   );
@@ -245,7 +248,7 @@ export function CashPanel({
   subtitle,
   eyebrow,
   icon,
-  tone = 'indigo',
+  tone = 'gold',
   action,
   children,
   className,
@@ -264,12 +267,12 @@ export function CashPanel({
   return (
     <section
       className={cn(
-        'overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 shadow-[0_18px_46px_rgba(2,6,23,0.42)]',
+        'overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)]',
         className
       )}
     >
       {(title || action) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-white/[0.02] px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-white/[0.015] px-5 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             {icon && (
               <span
@@ -283,16 +286,16 @@ export function CashPanel({
             )}
             <div className="min-w-0">
               {eyebrow && (
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-300">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E5C17B]">
                   {eyebrow}
                 </p>
               )}
               {title && (
-                <h2 className="truncate text-sm font-semibold text-white sm:text-base">
+                <h2 className="truncate text-sm font-semibold tracking-tight text-[#F8F6F0] sm:text-base">
                   {title}
                 </h2>
               )}
-              {subtitle && <p className="mt-0.5 text-xs text-slate-400">{subtitle}</p>}
+              {subtitle && <p className="mt-0.5 text-xs text-zinc-400">{subtitle}</p>}
             </div>
           </div>
           {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}

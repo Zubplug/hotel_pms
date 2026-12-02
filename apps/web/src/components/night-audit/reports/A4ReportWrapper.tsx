@@ -299,7 +299,7 @@ export function A4ReportWrapper({
             </button>
             <button
               onClick={handlePrint}
-              className="flex items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-400/10 px-6 py-2.5 text-sm font-bold text-indigo-300 shadow-[0_0_20px_rgba(99,102,241,0.2)] transition-all hover:bg-indigo-400/20"
+              className="flex items-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-6 py-2.5 text-sm font-bold text-[#F6DFB0] shadow-[0_0_20px_rgba(229,193,123,0.16)] transition-all hover:bg-[#E5C17B]/20"
             >
               <Printer className="h-4 w-4" /> Print Report
             </button>

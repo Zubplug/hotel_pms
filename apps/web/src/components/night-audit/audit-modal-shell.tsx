@@ -4,18 +4,25 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-export type AuditModalTone = 'indigo' | 'emerald' | 'amber' | 'rose' | 'cyan' | 'violet';
+export type AuditModalTone = 'gold' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'cyan' | 'violet';
 
 const TONE_MAP: Record<
   AuditModalTone,
   { hex: string; border: string; bg: string; glow: string; kicker: string }
 > = {
+  gold: {
+    hex: '#E5C17B',
+    border: 'rgba(229,193,123,0.3)',
+    bg: 'rgba(229,193,123,0.12)',
+    glow: 'rgba(229,193,123,0.16)',
+    kicker: 'text-[#E5C17B]',
+  },
   indigo: {
-    hex: '#818cf8',
-    border: 'rgba(129,140,248,0.28)',
-    bg: 'rgba(129,140,248,0.12)',
-    glow: 'rgba(99,102,241,0.18)',
-    kicker: 'text-indigo-300/80',
+    hex: '#E5C17B',
+    border: 'rgba(229,193,123,0.28)',
+    bg: 'rgba(229,193,123,0.1)',
+    glow: 'rgba(229,193,123,0.14)',
+    kicker: 'text-[#E5C17B]',
   },
   emerald: {
     hex: '#34d399',
@@ -59,7 +66,7 @@ export function AuditModalHeader({
   kicker,
   title,
   description,
-  tone = 'indigo',
+  tone = 'gold',
   badge,
   onClose,
 }: {
@@ -76,9 +83,10 @@ export function AuditModalHeader({
     <div
       className="relative shrink-0 overflow-hidden border-b border-white/[0.08] px-6 py-5"
       style={{
-        background: `linear-gradient(135deg, ${t.glow} 0%, rgba(7,12,24,0.96) 72%)`,
+        background: `linear-gradient(135deg, ${t.glow} 0%, rgba(17,18,22,0.98) 72%)`,
       }}
     >
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#E5C17B]/45 to-transparent" />
       <div
         className="pointer-events-none absolute -right-14 -top-14 h-40 w-40 rounded-full blur-3xl"
         style={{ background: t.glow }}
@@ -159,7 +167,7 @@ export function AuditModalField({
   tone?: AuditModalTone;
 }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5">
+    <div className="rounded-xl border border-white/[0.08] bg-[#14161D] px-3.5 py-2.5">
       <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500">
         {label}
       </p>

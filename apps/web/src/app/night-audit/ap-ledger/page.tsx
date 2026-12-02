@@ -89,7 +89,7 @@ export default function AccountsPayableLedgerPage() {
 
   if (isLoading) return (
     <div className="flex min-h-[60vh] items-center justify-center" style={PAGE_BG}>
-      <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+      <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
     </div>
   );
 
@@ -141,8 +141,8 @@ export default function AccountsPayableLedgerPage() {
         {/* ── Header ── */}
         <header className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+            <div className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E5C17B]" />
               Night Audit / Ledgers
             </div>
             <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
@@ -239,7 +239,7 @@ export default function AccountsPayableLedgerPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search folio credit, guest, corporate account, or payment method..."
-            className="w-full rounded-2xl border border-white/[0.07] bg-[#04070f] py-2.5 pl-10 pr-4 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-400/50"
+            className="w-full rounded-2xl border border-white/[0.08] bg-[#14161D] py-2.5 pl-10 pr-4 text-xs text-[#F8F6F0] outline-none placeholder:text-zinc-500 focus:border-[#E5C17B]/55"
           />
         </div>
 
@@ -286,7 +286,7 @@ export default function AccountsPayableLedgerPage() {
                             <button
                               type="button"
                               onClick={() => setViewingFolioId(folio.id)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/15 hover:text-indigo-200"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-[#E5C17B] transition-all hover:border-[#E5C17B]/40 hover:bg-[#E5C17B]/12 hover:text-[#F6DFB0]"
                             >
                               View <ChevronRight className="h-3 w-3" />
                             </button>
@@ -348,7 +348,7 @@ export default function AccountsPayableLedgerPage() {
                               <button
                                 type="button"
                                 onClick={() => setViewingFolioId(folioId)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/15 hover:text-indigo-200"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-[#E5C17B] transition-all hover:border-[#E5C17B]/40 hover:bg-[#E5C17B]/12 hover:text-[#F6DFB0]"
                               >
                                 View Folio <ChevronRight className="h-3 w-3" />
                               </button>
@@ -373,7 +373,7 @@ export default function AccountsPayableLedgerPage() {
                         <td className="px-5 py-3.5 text-right">
                           <Link
                             href={`/night-audit/city-ledger/${advance.account.id}`}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/15 hover:text-indigo-200"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-[#E5C17B] transition-all hover:border-[#E5C17B]/40 hover:bg-[#E5C17B]/12 hover:text-[#F6DFB0]"
                           >
                             View Ledger <ChevronRight className="h-3 w-3" />
                           </Link>
@@ -389,7 +389,7 @@ export default function AccountsPayableLedgerPage() {
       </div>
 
       <Dialog open={!!viewingFolioId} onOpenChange={(open) => !open && setViewingFolioId(null)}>
-        <DialogContent className="h-[90vh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-white/[0.08] bg-[#070b14] p-0 text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-[1400px]">
+        <DialogContent className="h-[90vh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-white/[0.08] bg-[#0D0E12] p-0 text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-[1400px]">
           {viewingFolioId && <FolioDetailView folioId={viewingFolioId} onBack={() => setViewingFolioId(null)} readOnly={true} darkMode />}
         </DialogContent>
       </Dialog>

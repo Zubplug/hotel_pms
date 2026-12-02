@@ -112,8 +112,8 @@ export function RoomChargesDialog({
       value: loading ? '—' : String(roomCount),
       sub: 'Unique occupied rooms',
       icon: BedDouble,
-      accent: 'border-indigo-400/25 bg-indigo-400/10 text-indigo-300',
-      iconBg: 'border-indigo-400/20 bg-indigo-400/10 text-indigo-400',
+      accent: 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#F3DDA8]',
+      iconBg: 'border-[#E5C17B]/25 bg-[#E5C17B]/12 text-[#E5C17B]',
     },
     {
       label: 'Average Charge',
@@ -136,7 +136,7 @@ export function RoomChargesDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {showTrigger && (
-        <DialogTrigger className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-indigo-300 transition-all hover:border-indigo-400/30 hover:bg-indigo-400/10">
+        <DialogTrigger className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-[#E5C17B] transition-all hover:border-[#E5C17B]/35 hover:bg-[#E5C17B]/12">
           <ListTree className="h-3 w-3" />
           View Analysis
         </DialogTrigger>
@@ -155,19 +155,19 @@ export function RoomChargesDialog({
               borderBottom: '1px solid rgba(255,255,255,0.07)',
             }}
           >
-            <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-indigo-500/15 blur-3xl" />
+            <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#E5C17B]/12 blur-3xl" />
 
             <DialogHeader className="relative">
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                 <div className="flex items-center gap-4">
                   <div
-                    className="flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-400/25 text-indigo-300"
+                    className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5C17B]/30 text-[#E5C17B]"
                     style={{ background: 'rgba(99,102,241,0.12)', boxShadow: '0 0 24px rgba(99,102,241,0.2)' }}
                   >
                     <ReceiptText className="h-6 w-6" />
                   </div>
                   <div>
-                    <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-indigo-400/70">Audit Analysis</p>
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Audit Analysis</p>
                     <DialogTitle className="mt-0.5 text-xl font-bold tracking-tight text-white">
                       Room Charges Billed
                     </DialogTitle>
@@ -223,7 +223,7 @@ export function RoomChargesDialog({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search room, guest, or description…"
-                className="h-9 w-full rounded-xl border border-white/[0.08] bg-white/[0.03] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-indigo-400/50"
+                className="h-9 w-full rounded-xl border border-white/[0.09] bg-[#14161D] pl-9 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 outline-none focus:border-[#E5C17B]/55"
               />
             </div>
             <span className="text-xs text-slate-500">
@@ -246,7 +246,7 @@ export function RoomChargesDialog({
                   {loading ? (
                     <TableRow className="border-white/[0.05] hover:bg-white/[0.02]">
                       <TableCell colSpan={4} className="h-32 text-center">
-                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-400" />
+                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#E5C17B]" />
                       </TableCell>
                     </TableRow>
                   ) : filteredCharges.length === 0 ? (
@@ -259,7 +259,7 @@ export function RoomChargesDialog({
                     filteredCharges.map((charge) => (
                       <TableRow key={charge.id} className="border-white/[0.05] transition-colors hover:bg-white/[0.03]">
                         <TableCell>
-                          <span className="inline-flex items-center rounded-lg border border-indigo-400/20 bg-indigo-400/10 px-2 py-0.5 text-xs font-bold text-indigo-300">
+                          <span className="inline-flex items-center rounded-lg border border-[#E5C17B]/25 bg-[#E5C17B]/12 px-2 py-0.5 text-xs font-bold text-[#F3DDA8]">
                             {charge.roomNumber}
                           </span>
                         </TableCell>
@@ -275,7 +275,7 @@ export function RoomChargesDialog({
                 {!loading && filteredCharges.length > 0 && (
                   <TableFooter>
                     <TableRow className="border-white/[0.07]" style={{ background: 'rgba(99,102,241,0.08)' }}>
-                      <TableCell colSpan={3} className="text-right text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-300">
+                      <TableCell colSpan={3} className="text-right text-[10px] font-bold uppercase tracking-[0.18em] text-[#E5C17B]">
                         {search ? 'Filtered Total' : 'Total Billed'}
                       </TableCell>
                       <TableCell className="text-right text-base font-bold text-white tabular-nums">

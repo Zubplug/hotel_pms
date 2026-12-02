@@ -68,7 +68,7 @@ const TONE: Record<Tone, {
     aura: 'radial-gradient(ellipse 55% 80% at 15% 50%, rgba(244,63,94,0.12) 0%, transparent 65%)',
   },
   indigo: {
-    pill: 'border-indigo-400/25 bg-indigo-400/[0.08] text-indigo-200',
+    pill: 'border-[#E5C17B]/30 bg-[#E5C17B]/[0.1] text-[#F3DDA8]',
     dot: '#818cf8',
     accent: '#818cf8',
     btnVariant: 'primary',

@@ -33,7 +33,7 @@ const ReservationDetailModalContent = ({
   });
   if (isLoading) return (
     <div className="flex items-center justify-center p-12">
-      <Loader2 className="h-7 w-7 animate-spin text-indigo-400" />
+      <Loader2 className="h-7 w-7 animate-spin text-[#E5C17B]" />
     </div>
   );
   if (!res) return <div className="p-8 text-center text-sm text-rose-400">Failed to load reservation details.</div>;
@@ -59,7 +59,7 @@ const ReservationDetailModalContent = ({
         <button
           type="button"
           onClick={onClose}
-          className="flex items-center gap-2 text-sm font-semibold text-indigo-400 transition-colors hover:text-indigo-300"
+          className="flex items-center gap-2 text-sm font-semibold text-[#E5C17B] transition-colors hover:text-[#F6DFB0]"
         >
           <ArrowLeft className="h-4 w-4" /> Back
         </button>
@@ -71,14 +71,14 @@ const ReservationDetailModalContent = ({
         className="relative overflow-hidden rounded-[24px] border border-white/[0.07] p-6 sm:p-8"
         style={{ background: 'linear-gradient(135deg,rgba(99,102,241,0.16) 0%,rgba(124,58,237,0.10) 100%)' }}
       >
-        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">Reservation Record</p>
+        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Reservation Record</p>
         <h2 className="mt-2 text-3xl font-bold tracking-tight text-white">{guestName}</h2>
         <p className="mt-2 text-sm text-slate-400">
           Conf #{reservation?.confirmationNumber || reservation?.id?.slice(0, 8).toUpperCase() || 'N/A'}
           <span className="mx-1.5 text-slate-600">·</span>
           Room {roomNumber}
           <span className="mx-1.5 text-slate-600">·</span>
-          <span className="font-semibold text-indigo-300">{String(reservation?.status || 'UNKNOWN').replace(/_/g, ' ')}</span>
+          <span className="font-semibold text-[#F3DDA8]">{String(reservation?.status || 'UNKNOWN').replace(/_/g, ' ')}</span>
         </p>
       </section>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -203,7 +203,7 @@ export default function NightAuditRoomsControlPage() {
 
   if (isLoading) return (
     <div className="flex min-h-[60vh] items-center justify-center" style={PAGE_BG}>
-      <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+      <Loader2 className="h-8 w-8 animate-spin text-[#E5C17B]" />
     </div>
   );
 
@@ -311,7 +311,7 @@ export default function NightAuditRoomsControlPage() {
   ];
 
   const SUMMARY_STATS = [
-    { label: 'In-House Guests',       value: inHouseGuestCount,           icon: Users,    accent: 'border-indigo-400/20 bg-indigo-400/[0.09]', iconCls: 'border-indigo-400/20 bg-indigo-400/10 text-indigo-400' },
+    { label: 'In-House Guests',       value: inHouseGuestCount,           icon: Users,    accent: 'border-[#E5C17B]/25 bg-[#E5C17B]/[0.09]', iconCls: 'border-[#E5C17B]/25 bg-[#E5C17B]/12 text-[#E5C17B]' },
     { label: 'Arrivals Pending',      value: pendingArrivals.length,       icon: DoorOpen, accent: 'border-sky-400/20 bg-sky-400/[0.07]',    iconCls: 'border-sky-400/20 bg-sky-400/10 text-sky-400' },
     { label: 'Departures Pending',    value: pendingDepartures.length,     icon: LogOut,   accent: 'border-amber-400/20 bg-amber-400/[0.07]', iconCls: 'border-amber-400/20 bg-amber-400/10 text-amber-400' },
     { label: 'Unposted Room Charges', value: missingRoomCharges.length,    icon: FileText, accent: missingRoomCharges.length > 0 ? 'border-rose-400/25 bg-rose-400/[0.07]' : 'border-white/[0.06] bg-white/[0.025]', iconCls: missingRoomCharges.length > 0 ? 'border-rose-400/20 bg-rose-400/10 text-rose-400' : 'border-white/[0.07] bg-white/[0.04] text-slate-500' },
@@ -339,8 +339,8 @@ export default function NightAuditRoomsControlPage() {
         {/* ── Header ── */}
         <header className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+            <div className="mb-3 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#E5C17B]" />
               Night Audit / Controls
             </div>
             <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
@@ -449,13 +449,13 @@ export default function NightAuditRoomsControlPage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`relative px-4 py-4 text-xs font-bold transition-colors ${
                     activeTab === tab.id
-                      ? 'text-indigo-300'
+                      ? 'text-[#F3DDA8]'
                       : 'text-slate-500 hover:text-slate-300'
                   }`}
                 >
                   {tab.label}
                   {activeTab === tab.id && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-indigo-400" />
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-[#E5C17B]" />
                   )}
                 </button>
               ))}
@@ -499,7 +499,7 @@ export default function NightAuditRoomsControlPage() {
                       {exc.onAction && (
                         <button
                           onClick={exc.onAction}
-                          className="ml-4 inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-indigo-300 transition-all hover:border-indigo-400/40 hover:bg-indigo-400/10"
+                          className="ml-4 inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-[#E5C17B] transition-all hover:border-[#E5C17B]/40 hover:bg-[#E5C17B]/12"
                         >
                           {exc.actionLabel}
                           <ChevronRight className="h-3 w-3" />
@@ -578,7 +578,7 @@ export default function NightAuditRoomsControlPage() {
       />
 
       <Dialog open={!!selectedRoom && selectedRoom.status !== 'OCCUPIED'} onOpenChange={(open) => !open && setSelectedRoom(null)}>
-        <DialogContent className="rounded-2xl border-white/[0.08] bg-[#070b14] text-white shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-[440px]">
+        <DialogContent className="rounded-2xl border-white/[0.09] bg-[#0D0E12] text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-[440px]">
           {selectedRoom && (
             <>
               <DialogHeader>

@@ -46,10 +46,10 @@ function Spinner({ label }: { label: string }) {
             boxShadow: '0 0 32px -8px rgba(129,140,248,0.4)',
           }}
         >
-          <MoonStar className="h-6 w-6 text-indigo-300" />
+          <MoonStar className="h-6 w-6 text-[#E5C17B]" />
         </span>
         <div className="flex items-center gap-2.5 text-sm font-medium text-slate-400">
-          <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+          <Loader2 className="h-4 w-4 animate-spin text-[#E5C17B]" />
           {label}
         </div>
       </div>
@@ -183,7 +183,7 @@ function ManagersFlash({ flashData, data }: { flashData: any; data: NightAuditDa
           className="flex items-center gap-2.5 border-b px-4 py-3"
           style={{ borderColor: 'rgba(255,255,255,0.05)' }}
         >
-          <Users className="h-4 w-4 text-indigo-400" />
+          <Users className="h-4 w-4 text-[#E5C17B]" />
           <p className="text-[13px] font-semibold text-white">Operational Movement</p>
         </div>
         <div className="grid grid-cols-2 gap-px flex-1" style={{ background: 'rgba(255,255,255,0.03)' }}>
@@ -340,7 +340,7 @@ export default function NightAuditDashboard({ managerMode = false }: { managerMo
             boxShadow: '0 0 40px -12px rgba(129,140,248,0.5)',
           }}
         >
-          <Hotel className="h-7 w-7 text-indigo-300" />
+          <Hotel className="h-7 w-7 text-[#E5C17B]" />
         </span>
         <div>
           <h2 className="text-xl font-bold text-white">Select a Property</h2>

@@ -79,8 +79,8 @@ const STEPS = [
     title: 'Final Sign-off',
     desc: 'Confirm readiness and roll the date',
     Icon: ShieldCheck,
-    iconColor: 'text-indigo-300',
-    iconBorder: 'border-indigo-400/30',
+    iconColor: 'text-[#E5C17B]',
+    iconBorder: 'border-[#E5C17B]/35',
     iconBg: 'rgba(99,102,241,0.16)',
     activeBg: 'linear-gradient(135deg, rgba(99,102,241,0.18), rgba(124,58,237,0.1))',
     activeBorder: 'rgba(129,140,248,0.34)',
@@ -272,13 +272,13 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
         return (
           <div className="flex flex-col items-center py-6 text-center">
             <div
-              className="mb-6 flex h-20 w-20 items-center justify-center rounded-[24px] border border-indigo-400/30"
+              className="mb-6 flex h-20 w-20 items-center justify-center rounded-[24px] border border-[#E5C17B]/35"
               style={{
                 background: 'linear-gradient(135deg,rgba(99,102,241,0.22),rgba(124,58,237,0.14))',
                 boxShadow: '0 0 48px rgba(99,102,241,0.28)',
               }}
             >
-              <ShieldCheck className="h-10 w-10 text-indigo-300" />
+              <ShieldCheck className="h-10 w-10 text-[#E5C17B]" />
             </div>
 
             <h3 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
@@ -287,7 +287,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
             <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-slate-400">
               {confirmExecution
                 ? 'Review the complete posting proposal below. No room charge has been posted yet.'
-                : <>You are closing <span className="font-semibold text-indigo-300">{format(businessDate, 'dd MMM yyyy')}</span> for <span className="font-semibold text-white">{data.property.name}</span>. This posts nightly room charges and advances the business calendar.</>}
+                : <>You are closing <span className="font-semibold text-[#E5C17B]">{format(businessDate, 'dd MMM yyyy')}</span> for <span className="font-semibold text-[#F8F6F0]">{data.property.name}</span>. This posts nightly room charges and advances the business calendar.</>}
             </p>
 
             {blockers > 0 ? (
@@ -357,7 +357,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                         onClick={() => setChargeFilter(tab.key)}
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           chargeFilter === tab.key
-                            ? 'border-indigo-400/40 bg-indigo-400/15 text-indigo-200'
+                            ? 'border-[#E5C17B]/45 bg-[#E5C17B]/15 text-[#F6DFB0]'
                             : 'border-white/[0.08] bg-white/[0.03] text-slate-400 hover:text-white'
                         }`}
                       >
@@ -372,7 +372,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                       value={chargeSearch}
                       onChange={(e) => setChargeSearch(e.target.value)}
                       placeholder="Filter room, guest, conf…"
-                      className="h-9 w-full rounded-xl border border-white/[0.08] bg-black/30 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-indigo-400/50"
+                      className="h-9 w-full rounded-xl border border-white/[0.09] bg-[#14161D] pl-9 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 outline-none focus:border-[#E5C17B]/55"
                     />
                   </div>
                 </div>
@@ -386,9 +386,9 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                         <th className="px-3 py-3 text-right">Gross</th>
                         <th className="px-3 py-3 text-right">Discount</th>
                         <th className="px-3 py-3 text-right">Net Folio</th>
-                        <th className="px-3 py-3 text-right text-indigo-300">Net Accom (4050)</th>
-                        <th className="px-3 py-3 text-right text-indigo-300">VAT (2200)</th>
-                        <th className="px-3 py-3 text-right text-indigo-300">SC (2210)</th>
+                        <th className="px-3 py-3 text-right text-[#E5C17B]">Net Accom (4050)</th>
+                        <th className="px-3 py-3 text-right text-[#E5C17B]">VAT (2200)</th>
+                        <th className="px-3 py-3 text-right text-[#E5C17B]">SC (2210)</th>
                         <th className="px-3 py-3 text-right text-amber-300">Food Alloc (4250)</th>
                         <th className="px-3 py-3 text-right text-rose-300">Amenity COGS</th>
                         <th className="px-3 py-3 text-right text-emerald-300">Contribution</th>
@@ -521,17 +521,17 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                 </div>
 
                 {/* Proposed Posting Snapshot */}
-                <div className="grid grid-cols-3 gap-3 rounded-2xl border border-indigo-400/20 bg-indigo-400/[0.06] p-4 text-left">
+                <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.06] p-4 text-left">
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-indigo-300/70">Rooms to post</p>
-                    <p className="mt-1 font-mono text-lg font-bold text-white">{proposedCharges.length}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-[#E5C17B]/80">Rooms to post</p>
+                    <p className="mt-1 font-mono text-lg font-bold text-[#F8F6F0]">{proposedCharges.length}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-indigo-300/70">Net folio posting</p>
+                    <p className="text-[10px] uppercase tracking-wider text-[#E5C17B]/80">Net folio posting</p>
                     <p className="mt-1 font-mono text-lg font-bold text-emerald-300">{formatMoney(proposedNet)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-indigo-300/70">Discounts applied</p>
+                    <p className="text-[10px] uppercase tracking-wider text-[#E5C17B]/80">Discounts applied</p>
                     <p className="mt-1 font-mono text-lg font-bold text-amber-300">-{formatMoney(proposedDiscount)}</p>
                   </div>
                 </div>
@@ -583,23 +583,23 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
             className="relative shrink-0 overflow-hidden px-4 py-4 sm:px-7 sm:py-5"
             style={{ background: '#07090f', borderBottom: '1px solid rgba(255,255,255,0.06)' }}
           >
-            <div className="pointer-events-none absolute -left-10 -top-10 h-48 w-48 rounded-full bg-indigo-500/10 blur-3xl" />
+            <div className="pointer-events-none absolute -left-10 -top-10 h-48 w-48 rounded-full bg-[#E5C17B]/10 blur-3xl" />
             <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-violet-600/10 blur-2xl" />
 
             <DialogHeader className="relative">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
                   <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-indigo-400/25"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5C17B]/30"
                     style={{
                       background: 'linear-gradient(135deg,rgba(99,102,241,0.22),rgba(124,58,237,0.16))',
                       boxShadow: '0 0 28px rgba(99,102,241,0.28)',
                     }}
                   >
-                    <MoonStar className="h-5 w-5 text-indigo-300" />
+                    <MoonStar className="h-5 w-5 text-[#E5C17B]" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/75">
+                    <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
                       <span>Night Audit</span>
                       <span className="text-slate-700">/</span>
                       <span>Control Flow</span>
@@ -624,7 +624,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                   )}
                   <div className="hidden rounded-xl border border-white/[0.07] bg-white/[0.03] px-4 py-2 text-right sm:block">
                     <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">Business Date</p>
-                    <p className="mt-0.5 font-mono text-xs font-bold text-indigo-300">{format(businessDate, 'dd MMM yyyy')}</p>
+                    <p className="mt-0.5 font-mono text-xs font-bold text-[#E5C17B]">{format(businessDate, 'dd MMM yyyy')}</p>
                   </div>
                   <button
                     type="button"
@@ -661,21 +661,21 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
               aria-labelledby="night-audit-execution-title"
               aria-describedby="night-audit-execution-description"
             >
-              <div className="w-full max-w-2xl rounded-3xl border border-indigo-400/20 bg-[#0b1222] p-6 shadow-[0_24px_90px_rgba(0,0,0,0.6)] ring-1 ring-white/[0.04] sm:p-9">
+              <div className="w-full max-w-2xl rounded-3xl border border-[#E5C17B]/25 bg-[#111216] p-6 shadow-[0_24px_90px_rgba(0,0,0,0.75)] ring-1 ring-white/[0.04] sm:p-9">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-indigo-400/25 bg-indigo-500/15 text-indigo-300">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]">
                       <Loader2 className="h-6 w-6 animate-spin" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-300/70">Night Audit in progress</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Night Audit in progress</p>
                       <h3 id="night-audit-execution-title" className="mt-1 text-2xl font-bold tracking-tight text-white">Night Audit is being completed</h3>
                       <p id="night-audit-execution-description" className="mt-1.5 text-sm leading-relaxed text-slate-400">
                         The close transaction is running atomically. Keep this window open until complete.
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 font-mono text-xs font-bold text-indigo-300">
+                  <span className="shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 font-mono text-xs font-bold text-[#E5C17B]">
                     {String(Math.floor(executionElapsed / 60)).padStart(2, '0')}:{String(executionElapsed % 60).padStart(2, '0')}
                   </span>
                 </div>
@@ -690,7 +690,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                         key={stage.title}
                         className={`flex items-center gap-3 rounded-2xl border px-4 py-3 transition-colors ${
                           active
-                            ? 'border-indigo-400/30 bg-indigo-400/[0.08]'
+                            ? 'border-[#E5C17B]/35 bg-[#E5C17B]/[0.08]'
                             : complete
                             ? 'border-emerald-400/15 bg-emerald-400/[0.04]'
                             : 'border-white/[0.06] bg-white/[0.02]'
@@ -703,7 +703,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                             complete
                               ? 'bg-emerald-400/15 text-emerald-300'
                               : active
-                              ? 'bg-indigo-400/15 text-indigo-300'
+                              ? 'bg-[#E5C17B]/15 text-[#E5C17B]'
                               : 'bg-white/[0.04] text-slate-600'
                           }`}
                         >
@@ -914,7 +914,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                   {!isLastStep && (
                     <button
                       onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-indigo-400/30 px-5 text-sm font-bold text-white transition-all hover:opacity-90"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5C17B]/40 px-5 text-sm font-bold text-[#09090B] bg-[#E5C17B] transition-all hover:bg-[#F3DDA8]"
                       style={{ background: 'linear-gradient(135deg,#6366f1,#7c3aed)' }}
                     >
                       Continue <ChevronRight className="h-4 w-4" />

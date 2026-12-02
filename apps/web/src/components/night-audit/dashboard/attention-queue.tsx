@@ -195,7 +195,7 @@ export function AttentionQueue({
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search items…"
-            className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] py-2.5 pl-9 pr-4 text-sm text-slate-200 placeholder-slate-600 outline-none transition-all focus:border-indigo-500/40 focus:bg-white/[0.05] focus:ring-1 focus:ring-indigo-500/20"
+            className="w-full rounded-xl border border-white/[0.09] bg-[#14161D] py-2.5 pl-9 pr-4 text-sm text-[#F8F6F0] placeholder-zinc-500 outline-none transition-all focus:border-[#E5C17B]/50 focus:bg-[#171922] focus:ring-1 focus:ring-[#E5C17B]/20"
           />
         </div>
         <div className="flex gap-1.5 flex-wrap">

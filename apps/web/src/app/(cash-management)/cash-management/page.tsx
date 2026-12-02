@@ -306,7 +306,7 @@ export default async function GeneralCashierDashboardPage() {
       value: formatCurrency(cashInDrawer, currency),
       helper: 'Current physical vault balance',
       icon: Wallet,
-      iconTone: 'border-indigo-400/25 bg-indigo-500/12 text-indigo-300',
+      iconTone: 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]',
       topLine: 'from-indigo-400/50 via-indigo-400/10 to-transparent',
       valueColor: 'text-white',
     },
@@ -363,7 +363,7 @@ export default async function GeneralCashierDashboardPage() {
       detail: `${queueItems.length} awaiting attention`,
       href: '/reports/shift',
       icon: ShieldCheck,
-      tone: 'border-indigo-400/25 bg-indigo-500/12 text-indigo-300',
+      tone: 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]',
     },
     {
       label: 'Receive handovers',
@@ -430,14 +430,15 @@ export default async function GeneralCashierDashboardPage() {
   ];
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
-      {/* Executive Obsidian Header */}
-      <header className="relative overflow-hidden border-b border-white/[0.07] bg-[#070c1a] px-4 py-6 sm:px-8 sm:py-9">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_88%_0%,rgba(16,185,129,0.14),transparent_36%),radial-gradient(circle_at_10%_0%,rgba(99,102,241,0.16),transparent_34%)]" />
+    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
+      {/* Treasury Hero */}
+      <header className="relative overflow-hidden border-b border-white/[0.08] bg-[#09090B] px-4 py-6 sm:px-8 sm:py-9">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_88%_0%,rgba(229,193,123,0.12),transparent_38%),radial-gradient(circle_at_10%_0%,rgba(52,211,153,0.08),transparent_34%)]" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#E5C17B]/45 to-transparent" />
         <div className="relative mx-auto flex max-w-[1520px] flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-300">
+              <span className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.14)]" />
                 General Cashier Control Center
               </span>
@@ -463,11 +464,11 @@ export default async function GeneralCashierDashboardPage() {
 
           <div className="flex flex-col items-start gap-2.5 lg:items-end">
             <div className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 py-2 backdrop-blur-sm">
-              <CalendarDays className="h-4 w-4 shrink-0 text-indigo-300" />
+              <CalendarDays className="h-4 w-4 shrink-0 text-[#E5C17B]" />
               <span className="text-xs font-semibold text-slate-200">{businessDateLabel}</span>
             </div>
             <div className="flex items-center gap-2 text-xs text-slate-400">
-              <Building2 className="h-3.5 w-3.5 text-indigo-300" />
+              <Building2 className="h-3.5 w-3.5 text-[#E5C17B]" />
               <span className="font-medium text-slate-200">{property.name}</span>
               <span className="text-slate-600">•</span>
               <span className="text-emerald-300">{closeReadiness === 'READY' ? 'Ready for Close' : 'Controls Active'}</span>
@@ -484,7 +485,7 @@ export default async function GeneralCashierDashboardPage() {
             return (
               <div
                 key={card.label}
-                className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c1426]/90 p-5 shadow-[0_14px_34px_rgba(2,6,23,0.4)] transition hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-[#101a30]"
+                className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_18px_40px_rgba(0,0,0,0.45)] transition hover:-translate-y-0.5 hover:border-[#E5C17B]/30 hover:bg-[#15171F]"
               >
                 <div className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${card.topLine}`} />
                 <div className="flex items-start justify-between gap-3">
@@ -509,7 +510,7 @@ export default async function GeneralCashierDashboardPage() {
 
         {/* Revenue Intelligence & Safe Position */}
         <div className="grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
-          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-6 shadow-[0_18px_46px_rgba(2,6,23,0.42)]">
+          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216]/95 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)]">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300">
@@ -542,7 +543,7 @@ export default async function GeneralCashierDashboardPage() {
                   >
                     <div className="relative flex h-full w-full items-end justify-center">
                       <div
-                        className="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#070b14] px-2.5 py-1 text-[10px] font-semibold text-white shadow-xl tabular-nums group-hover:block"
+                        className="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#0D0E12] px-2.5 py-1 text-[10px] font-semibold text-[#F8F6F0] shadow-xl tabular-nums group-hover:block"
                         style={{ bottom: `calc(${height}% + 0.5rem)` }}
                       >
                         {formatCurrency(day.amount, currency)}
@@ -551,7 +552,7 @@ export default async function GeneralCashierDashboardPage() {
                         className={`w-full max-w-12 rounded-t-lg transition-all ${
                           isToday
                             ? 'bg-gradient-to-t from-indigo-600 to-cyan-300 shadow-[0_0_24px_rgba(99,102,241,0.35)]'
-                            : 'bg-indigo-400/25 group-hover:bg-indigo-400/55'
+                            : 'bg-[#E5C17B]/28 group-hover:bg-[#E5C17B]/60'
                         }`}
                         style={{ height: `${height}%` }}
                       />
@@ -585,10 +586,10 @@ export default async function GeneralCashierDashboardPage() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-6 shadow-[0_18px_46px_rgba(2,6,23,0.42)]">
+          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216]/95 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-300">
+                <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E5C17B]">
                   <Wallet className="h-4 w-4" />
                   Cash Position
                 </div>
@@ -596,14 +597,14 @@ export default async function GeneralCashierDashboardPage() {
               </div>
               <Link
                 href="/handovers"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-300 transition hover:text-indigo-200"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#E5C17B] transition hover:text-[#F6DFB0]"
               >
                 Open custody <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
 
-            <div className="mt-5 rounded-2xl border border-indigo-400/20 bg-gradient-to-br from-indigo-500/[0.12] via-[#0e1930] to-[#08101f] p-5">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-indigo-200">
+            <div className="mt-5 rounded-2xl border border-[#E5C17B]/25 bg-gradient-to-br from-[#E5C17B]/[0.1] via-[#15171F] to-[#0D0E12] p-5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E5C17B]">
                 Controlled Safe Balance
               </p>
               <p className="mt-2 text-2xl font-black tracking-tight text-white tabular-nums">
@@ -641,7 +642,7 @@ export default async function GeneralCashierDashboardPage() {
         </div>
 
         {/* Control Pulse */}
-        <section className="rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-5 shadow-[0_18px_46px_rgba(2,6,23,0.42)] sm:p-6">
+        <section className="rounded-2xl border border-white/[0.08] bg-[#111216]/95 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)] sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
@@ -666,7 +667,7 @@ export default async function GeneralCashierDashboardPage() {
             </div>
             <Link
               href="/reports/shift"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-300 hover:text-indigo-200"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#E5C17B] hover:text-[#F6DFB0]"
             >
               View controls <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -692,7 +693,7 @@ export default async function GeneralCashierDashboardPage() {
         </section>
 
         {/* Close Readiness Strip */}
-        <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1324] text-white shadow-[0_18px_50px_rgba(2,6,23,0.45)]">
+        <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216] text-[#F8F6F0] shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)]">
           <div className="flex flex-col gap-3 border-b border-white/[0.07] bg-white/[0.02] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
               <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-300">
@@ -717,22 +718,22 @@ export default async function GeneralCashierDashboardPage() {
             </span>
           </div>
           <div className="grid gap-px bg-white/[0.07] sm:grid-cols-3">
-            <Link href="/reports/shift" className="bg-[#0b1324] p-5 transition hover:bg-white/[0.03]">
+            <Link href="/reports/shift" className="bg-[#111216] p-5 transition hover:bg-[#171922]">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                   Till Reconciliation
                 </span>
-                <ClipboardCheck className="h-4 w-4 text-indigo-300" />
+                <ClipboardCheck className="h-4 w-4 text-[#E5C17B]" />
               </div>
               <p className="mt-3 text-2xl font-black text-white tabular-nums">{queueItems.length}</p>
               <p className="mt-1 text-xs text-slate-400">
                 shift{queueItems.length === 1 ? '' : 's'} awaiting cashier review
               </p>
-              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-300">
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#E5C17B]">
                 Open review queue <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
-            <Link href="/handovers" className="bg-[#0b1324] p-5 transition hover:bg-white/[0.03]">
+            <Link href="/handovers" className="bg-[#111216] p-5 transition hover:bg-[#171922]">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Cash Custody
@@ -749,7 +750,7 @@ export default async function GeneralCashierDashboardPage() {
                 Receive custody <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
-            <Link href="/deposits" className="bg-[#0b1324] p-5 transition hover:bg-white/[0.03]">
+            <Link href="/deposits" className="bg-[#111216] p-5 transition hover:bg-[#171922]">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Bank Pipeline
@@ -771,10 +772,10 @@ export default async function GeneralCashierDashboardPage() {
 
         {/* Control Snapshot & Collection Mix */}
         <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-6 shadow-[0_18px_46px_rgba(2,6,23,0.42)]">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111216]/95 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)]">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-300">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E5C17B]">
                   Control Snapshot
                 </p>
                 <h2 className="mt-1 text-lg font-semibold text-white">Actionable Workflows</h2>
@@ -784,7 +785,7 @@ export default async function GeneralCashierDashboardPage() {
               </div>
               <Link
                 href="/reports/shift"
-                className="hidden items-center gap-1 text-xs font-semibold text-indigo-300 hover:text-indigo-200 sm:flex"
+                className="hidden items-center gap-1 text-xs font-semibold text-[#E5C17B] hover:text-[#F6DFB0] sm:flex"
               >
                 Open controls <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -841,7 +842,7 @@ export default async function GeneralCashierDashboardPage() {
                   <Link
                     key={action.label}
                     href={action.href}
-                    className="group flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5 transition hover:border-indigo-400/30 hover:bg-white/[0.05]"
+                    className="group flex items-center gap-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5 transition hover:border-[#E5C17B]/35 hover:bg-white/[0.05]"
                   >
                     <span
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${action.tone}`}
@@ -852,14 +853,14 @@ export default async function GeneralCashierDashboardPage() {
                       <span className="block text-xs font-semibold text-white">{action.label}</span>
                       <span className="block text-[11px] text-slate-400">{action.detail}</span>
                     </span>
-                    <ArrowRight className="h-4 w-4 text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-indigo-300" />
+                    <ArrowRight className="h-4 w-4 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-[#E5C17B]" />
                   </Link>
                 );
               })}
             </div>
           </section>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-6 shadow-[0_18px_46px_rgba(2,6,23,0.42)]">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111216]/95 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)]">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300">
@@ -895,7 +896,7 @@ export default async function GeneralCashierDashboardPage() {
                         <div
                           className={`h-full rounded-full ${
                             index === 0
-                              ? 'bg-indigo-400'
+                              ? 'bg-[#E5C17B]'
                               : index === 1
                               ? 'bg-emerald-400'
                               : index === 2
@@ -926,7 +927,7 @@ export default async function GeneralCashierDashboardPage() {
         </div>
 
         {/* Pending Review Queue */}
-        <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 shadow-[0_18px_46px_rgba(2,6,23,0.42)]">
+        <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111216]/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_50px_rgba(0,0,0,0.48)]">
           <div className="flex items-center justify-between border-b border-white/[0.07] bg-white/[0.02] px-6 py-5">
             <div>
               <h2 className="text-base font-semibold text-white">Pending Review Queue</h2>
@@ -935,7 +936,7 @@ export default async function GeneralCashierDashboardPage() {
               </p>
             </div>
             {queueItems.length > 0 && (
-              <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-500/20 px-2 text-xs font-bold text-indigo-200 tabular-nums">
+              <span className="inline-flex h-6 min-w-[26px] items-center justify-center rounded-full border border-[#E5C17B]/35 bg-[#E5C17B]/15 px-2 text-xs font-bold text-[#F3DDA8] tabular-nums">
                 {queueItems.length}
               </span>
             )}
@@ -1042,7 +1043,7 @@ export default async function GeneralCashierDashboardPage() {
                         <td className="px-6 py-4 text-right">
                           <Link
                             href={`/reports/shift?shiftId=${encodeURIComponent(item.id)}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-400/30 bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/25 hover:text-white"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-3 py-1.5 text-xs font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 hover:text-[#F8F6F0]"
                           >
                             Review
                             <ArrowRight className="h-3 w-3" />

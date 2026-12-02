@@ -259,10 +259,10 @@ function ActivityClient() {
       <div className="flex min-h-screen items-center justify-center" style={{ background: BG }}>
         <div className="flex flex-col items-center gap-4">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: 'rgba(129,140,248,0.10)', border: '1px solid rgba(129,140,248,0.25)' }}>
-            <MoonStar className="h-6 w-6 text-indigo-300" />
+            <MoonStar className="h-6 w-6 text-[#E5C17B]" />
           </span>
           <div className="flex items-center gap-2 text-sm text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+            <Loader2 className="h-4 w-4 animate-spin text-[#E5C17B]" />
             Loading activity…
           </div>
         </div>
@@ -280,7 +280,7 @@ function ActivityClient() {
           <button
             type="button"
             onClick={() => void load()}
-            className="mt-5 rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-500/25"
+            className="mt-5 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-5 py-2.5 text-sm font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20"
           >
             Try again
           </button>
@@ -314,7 +314,7 @@ function ActivityClient() {
                   className="flex h-9 w-9 items-center justify-center rounded-xl border"
                   style={{ borderColor: 'rgba(129,140,248,0.25)', background: 'rgba(129,140,248,0.10)', boxShadow: '0 0 20px -6px rgba(129,140,248,0.4)' }}
                 >
-                  <Activity className="h-4.5 w-4.5 h-[18px] w-[18px] text-indigo-300" />
+                  <Activity className="h-4.5 w-4.5 h-[18px] w-[18px] text-[#E5C17B]" />
                 </span>
                 <div>
                   <h1 className="text-[20px] font-bold tracking-tight text-white">
@@ -473,7 +473,7 @@ function ActivityClient() {
               <p className="text-[13px] font-semibold text-slate-300">No events match your filters</p>
               <button
                 onClick={() => { setSearch(''); setSevFilter('ALL'); setCatFilter('ALL'); }}
-                className="mt-2 text-[11px] font-medium text-indigo-400 hover:text-indigo-300"
+                className="mt-2 text-[11px] font-medium text-[#E5C17B] hover:text-[#F6DFB0]"
               >
                 Clear all filters
               </button>
