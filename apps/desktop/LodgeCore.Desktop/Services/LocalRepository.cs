@@ -6898,8 +6898,15 @@ public class LocalRepository
 
     public async Task<string?> GetPendingPosShiftStatusAsync(string propertyId, string outletId, string bankType, string userId, string? deviceId = null)
     {
+        var property = await _dbContext.Properties.FindAsync(propertyId);
+        var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+        var nextBusinessDate = businessDate.AddDays(1);
+
         var query = _dbContext.PosSessions
-            .Where(s => s.PropertyId == propertyId && s.OutletId == outletId);
+            .Where(s => s.PropertyId == propertyId
+                && s.OutletId == outletId
+                && s.BusinessDate >= businessDate
+                && s.BusinessDate < nextBusinessDate);
 
         if (bankType == "SERVER")
         {
@@ -6915,20 +6922,31 @@ public class LocalRepository
             query = query.Where(s => s.BankType == "CENTRAL" && s.BankingModel == "CENTRAL_CASHIER");
         }
 
-        var pending = await query
-            .Where(s => s.ControlStatus == "SUBMITTED"
-                || s.ControlStatus == "UNDER_REVIEW"
-                || s.ControlStatus == "RETURNED"
-                || s.ControlStatus == "HANDOVER_PENDING"
-                || (string.IsNullOrEmpty(s.ControlStatus)
-                    && (s.Status == "RECONCILIATION_REQUIRED" || s.Status == "CLOSING")))
-            // Defensive repair for partially-applied historical sync payloads:
-            // approval metadata is terminal even if an older controlStatus was
-            // left behind locally.
-            .Where(s => s.ApprovalDecision == null
-                || (s.ApprovalDecision != "APPROVED" && s.ApprovalDecision != "APPROVED_WITH_VARIANCE"))
+        // Evaluate the current local view before looking for a blocking row.
+        // A stale historical SUBMITTED row must not block a terminal after the
+        // cloud has approved the current shift or moved it to deposit pending.
+        var sessions = await query
             .OrderByDescending(s => s.UpdatedAt)
-            .FirstOrDefaultAsync();
+            .ThenByDescending(s => s.OpenedAt)
+            .ToListAsync();
+
+        if (sessions.Count == 0)
+            return null;
+
+        // An already-open current session is resumable and must take priority
+        // over old submitted/review rows in the same local database.
+        if (sessions.Any(IsOpenPosSession))
+            return null;
+
+        var current = sessions[0];
+
+        // ApprovalDecision is authoritative when present. ControlStatus is
+        // also accepted because cloud control-state sync may arrive before all
+        // approval metadata is persisted locally.
+        if (IsAuthoritativeFinalPosSession(current))
+            return null;
+
+        var pending = sessions.FirstOrDefault(IsPendingPosShift);
 
         return pending == null ? null : (pending.ControlStatus ?? pending.Status);
     }
@@ -9960,15 +9978,33 @@ public class LocalRepository
                 || string.Equals(session.ControlStatus, "OPEN", StringComparison.OrdinalIgnoreCase));
     }
 
+    private static bool IsPendingPosShift(LodgeCore.Desktop.Data.Entities.LocalPosSession session)
+    {
+        return string.Equals(session.ControlStatus, "SUBMITTED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "UNDER_REVIEW", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "RETURNED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "HANDOVER_PENDING", StringComparison.OrdinalIgnoreCase)
+            || (string.IsNullOrWhiteSpace(session.ControlStatus)
+                && (string.Equals(session.Status, "RECONCILIATION_REQUIRED", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(session.Status, "CLOSING", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static bool IsAuthoritativeFinalPosSession(LodgeCore.Desktop.Data.Entities.LocalPosSession session)
+    {
+        return string.Equals(session.ApprovalDecision, "APPROVED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ApprovalDecision, "APPROVED_WITH_VARIANCE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "APPROVED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "APPROVED_WITH_VARIANCE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "DEPOSIT_PENDING", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "DEPOSITED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "HANDED_OVER", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(session.ControlStatus, "RECONCILED", StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<string> EnsureActiveServerBankAsync(string staffId, string propertyId, string outletId, string deviceId, string bankingModel = "SERVER_BANKING", string bankType = "SERVER")
     {
-        var pendingReview = await _dbContext.PosSessions.FirstOrDefaultAsync(s =>
-            s.PropertyId == propertyId && s.OutletId == outletId &&
-            (s.PrimaryOperatorId == staffId || s.StaffId == staffId || s.UserId == staffId) &&
-            s.BankType == "SERVER" &&
-            ((s.ControlStatus != null && new[] { "SUBMITTED", "UNDER_REVIEW", "RETURNED", "HANDOVER_PENDING" }.Contains(s.ControlStatus)) ||
-             (string.IsNullOrEmpty(s.ControlStatus) && (s.Status == "RECONCILIATION_REQUIRED" || s.Status == "CLOSING"))));
-        if (pendingReview != null)
+        var pendingStatus = await GetPendingPosShiftStatusAsync(propertyId, outletId, bankType, staffId, deviceId);
+        if (!string.IsNullOrWhiteSpace(pendingStatus))
             throw new InvalidOperationException("The previous shift must be approved before a new shift can be opened.");
 
         var activeSession = await GetActiveServerBankAsync(staffId, propertyId, outletId);

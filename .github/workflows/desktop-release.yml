@@ -322,15 +322,14 @@ jobs:
         body: |
           ## Highlights
 
-          - Added explicit outlet eligibility for offline Front Desk and POS desktop provisioning.
-          - Corrected Pool and Pool Bar outlets to use the Pool POS terminal family.
-          - Preserved existing registered terminals while excluding Laundry, Housekeeping, and Kitchen Store outlets from provisioning.
+          - Fixed offline POS login after a submitted shift is approved with a variance or moved to deposit pending.
+          - Current cloud approval now takes precedence over stale local shift history.
 
           ## Fixes
 
-          - Fixed legacy outlets that were incorrectly classified as Restaurant POS because of the historical default.
-          - Added explicit Desktop terminal versus Operations-only choices when creating outlets.
-          - Prevented disabled operational outlets from appearing in the desktop provisioning outlet selector.
+          - Prevented historical pending sessions from blocking a valid current business-date shift.
+          - Preserved existing terminal identity, credentials, offline queues, and local POS data.
+          - Kept genuinely pending shifts protected while allowing approved shifts to resume normally.
 
           ## Operational notes
 
