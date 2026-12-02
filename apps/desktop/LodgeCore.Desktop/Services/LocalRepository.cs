@@ -2185,8 +2185,8 @@ public class LocalRepository
                 if (root.TryGetProperty("vatRate", out var vatEl) && vatEl.TryGetDecimal(out var v)) vatRate = v;
                 if (root.TryGetProperty("serviceChargeRate", out var scEl) && scEl.TryGetDecimal(out var s)) scRate = s;
                 if (root.TryGetProperty("breakfastTaxable", out var breakfastTaxableEl)) breakfastTaxable = breakfastTaxableEl.GetBoolean();
-                if (root.TryGetProperty("breakfastVatRate", out var breakfastVatEl) && breakfastVatEl.TryGetDecimal(out var breakfastVat)) breakfastVatRate = breakfastVat;
-                if (root.TryGetProperty("breakfastServiceChargeRate", out var breakfastScEl) && breakfastScEl.TryGetDecimal(out var breakfastSc)) breakfastScRate = breakfastSc;
+                if (root.TryGetProperty("breakfastVatRate", out var breakfastVatEl) && breakfastVatEl.TryGetDecimal(out var parsedBreakfastVat)) breakfastVatRate = parsedBreakfastVat;
+                if (root.TryGetProperty("breakfastServiceChargeRate", out var breakfastScEl) && breakfastScEl.TryGetDecimal(out var parsedBreakfastSc)) breakfastScRate = parsedBreakfastSc;
                 if (root.TryGetProperty("vatIncludesServiceCharge", out var vatBaseEl)) vatIncludesServiceCharge = vatBaseEl.GetBoolean();
                 if (root.TryGetProperty("allowComplimentaryFoodOnDiscountedRooms", out var allowEl)) allowOnDiscounted = allowEl.GetBoolean();
             }

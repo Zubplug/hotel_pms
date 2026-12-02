@@ -366,6 +366,7 @@ jobs:
           - Added the approved Stanzel room-service fee accounting mapping and explicit VAT/service-charge liability mappings.
           - Made Windows dependency restore resilient to transient NuGet network failures with caching and bounded retries.
           - Restored the x86 runtime pack explicitly so the signed Windows package can be published reliably.
+          - Fixed offline room-rate compilation so configured breakfast VAT and service-charge rates build correctly.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
           - Preserved approved breakfast redemption and zero-value redemption behaviour without duplicate guest charges.
 
