@@ -4,7 +4,7 @@ import { resolveUser } from '@/lib/resolve-user';
 
 export const dynamic = 'force-dynamic';
 
-const ACCESS_ROLES = new Set(['ACCOUNTANT', 'GENERAL_MANAGER', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'FRONT_DESK_CASHIER', 'MANAGER', 'DIRECTOR', 'HOTEL_MANAGER', 'CEO', 'SUPER_ADMIN', 'ADMIN']);
+const ACCESS_ROLES = new Set(['ACCOUNTANT', 'GENERAL_MANAGER', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'CASHIER', 'FRONT_DESK_CASHIER', 'NIGHT_AUDITOR', 'MANAGER', 'DIRECTOR', 'HOTEL_MANAGER', 'CEO', 'SUPER_ADMIN', 'ADMIN']);
 
 export async function GET(req: NextRequest) {
   const user = await resolveUser(req);
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!user.isSuperAdmin && !ACCESS_ROLES.has(user.role)) return NextResponse.json({ error: 'Approval center access required' }, { status: 403 });
 
   const propertyFilter = { propertyId: { in: user.allowedProperties } };
-  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals, guestFolioTransferApprovals, guestCreditApplicationApprovals] = await Promise.all([
+  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals, guestFolioTransferApprovals, guestCreditApplicationApprovals, staffComplimentaryRecords] = await Promise.all([
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: { in: ['POS_PRICE_CHANGE', 'POS_MENU_CREATE', 'POS_MODIFIER_CREATE', 'POS_MODIFIER_UPDATE'] }, status: { not: 'CANCELLED' } },
       orderBy: { createdAt: 'desc' }, take: 200,
@@ -115,6 +115,15 @@ export async function GET(req: NextRequest) {
       where: { ...propertyFilter, type: 'GUEST_CREDIT_APPLICATION', OR: [{ status: 'PENDING' }, { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } }] },
       orderBy: { createdAt: 'desc' }, take: 200,
     }),
+    prisma.complimentaryRecord.findMany({
+      where: { ...propertyFilter, sourceModule: 'POS', beneficiaryType: 'STAFF', status: 'PENDING_NIGHT_AUDIT' },
+      include: {
+        operator: { select: { firstName: true, lastName: true } },
+        staff: { select: { firstName: true, lastName: true } },
+        acknowledgedBy: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { createdAt: 'desc' }, take: 200,
+    }),
   ]);
 
   const correctionPaymentIds = paymentCorrectionsRaw.map((correction) => correction.originalPaymentId);
@@ -171,6 +180,20 @@ export async function GET(req: NextRequest) {
     ...purchaseOrder,
     items: purchaseOrder.items.map((item) => ({ ...item, stockItem: item.stockItemId ? stockItemById.get(item.stockItemId) || null : null })),
   }));
+  const complimentaryOrderIds = staffComplimentaryRecords.map((record) => record.posOrderId).filter((id): id is string => Boolean(id));
+  const complimentaryOrders = complimentaryOrderIds.length ? await prisma.posOrder.findMany({
+    where: { id: { in: complimentaryOrderIds } },
+    select: { id: true, orderNumber: true, total: true, businessDate: true, outlet: { select: { name: true, type: true } } },
+  }) : [];
+  const complimentaryOrderById = new Map(complimentaryOrders.map((order) => [order.id, order]));
+  const staffComplimentaryApprovals = staffComplimentaryRecords.map((record) => ({
+    ...record,
+    grossAmount: Number(record.grossAmount),
+    complAmount: Number(record.complAmount),
+    netAmount: Number(record.netAmount),
+    staffLiability: Number(record.staffLiability),
+    posOrder: record.posOrderId ? complimentaryOrderById.get(record.posOrderId) || null : null,
+  }));
   const refundApprovalByRequest = new Map<string, (typeof refundApprovals)[number]>();
   for (const approval of refundApprovals.sort((a, b) => Number(b.status === 'PENDING') - Number(a.status === 'PENDING') || b.createdAt.getTime() - a.createdAt.getTime())) {
     const refundRequestId = String((approval.details as { refundRequestId?: string } | null)?.refundRequestId || '');
@@ -220,6 +243,7 @@ export async function GET(req: NextRequest) {
       reinstatementApprovals: reinstatementApprovals.map((approval) => ({ ...approval, approval: approval, approvalStage: 'ANY_APPROVED' })),
       guestFolioTransfers: guestFolioTransferApprovals.map((approval) => ({ ...approval, approvalStage: 'ANY_APPROVED' })),
       guestCreditApplications: guestCreditApplicationApprovals.map((approval) => ({ ...approval, approvalStage: 'ANY_APPROVED' })),
+      staffComplimentaryApprovals,
       paymentCorrections,
       role: user.role,
     },

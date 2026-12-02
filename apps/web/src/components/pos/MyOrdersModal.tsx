@@ -149,6 +149,10 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
           Number(payment.amount ?? payment.Amount ?? 0) > 0
           && ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
         ) || ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(paymentStatus);
+        const isPendingComplimentary = payments.some((payment: any) =>
+          String(payment.method ?? payment.Method ?? '').toUpperCase() === 'COMPLIMENTARY'
+          && ['PENDING', 'PENDING_APPROVAL', 'PENDING_NIGHT_AUDIT'].includes(String(payment.status ?? payment.Status ?? '').toUpperCase())
+        );
         const rawOrderNumber = order.orderNumber ?? order.OrderNumber ?? order.number ?? order.Number;
 
         return {
@@ -167,11 +171,12 @@ export function MyOrdersModal({ isOpen, onClose, operatorToken, sessionId, staff
             && !isPaid
             && !hasPendingPayment,
           payments,
+          isPendingComplimentary,
           total,
           itemCount: Number(order.itemCount ?? order.ItemCount ?? order.items?.reduce((sum: number, item: any) => sum + Number(item.quantity ?? item.Quantity ?? 0), 0) ?? 0),
           createdAt: order.createdAt ?? order.CreatedAt ?? order.updatedAt ?? order.UpdatedAt ?? order.businessDate ?? order.BusinessDate,
         };
-      }));
+      }).filter((order: any) => !order.isPendingComplimentary));
     } catch (error: any) {
       toast.error(error.message || 'Failed to load orders');
     } finally {

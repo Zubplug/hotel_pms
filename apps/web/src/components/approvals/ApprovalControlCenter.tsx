@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner';
 
 type ApprovalCenterProps = { audience: 'ACCOUNTING' | 'CASHIER' | 'MANAGEMENT' };
-type Item = { kind: 'EVENT_INVOICE' | 'REFUND' | 'POS' | 'STOCK_TRANSFER' | 'PURCHASE_ORDER' | 'CORPORATE_CONTRACT' | 'ACCOUNT_DELETION' | 'PAYMENT_CORRECTION' | 'EXPENSE' | 'EMPLOYEE_REIMBURSEMENT' | 'EMPLOYEE_BENEFIT' | 'EMPLOYEE_PROFILE_CHANGE' | 'EMERGENCY_CHECKOUT' | 'SKIPPER_CHECKOUT' | 'REINSTATEMENT' | 'GUEST_FOLIO_TRANSFER' | 'GUEST_CREDIT_APPLICATION'; value: any };
+type Item = { kind: 'EVENT_INVOICE' | 'REFUND' | 'POS' | 'COMPLIMENTARY' | 'STOCK_TRANSFER' | 'PURCHASE_ORDER' | 'CORPORATE_CONTRACT' | 'ACCOUNT_DELETION' | 'PAYMENT_CORRECTION' | 'EXPENSE' | 'EMPLOYEE_REIMBURSEMENT' | 'EMPLOYEE_BENEFIT' | 'EMPLOYEE_PROFILE_CHANGE' | 'EMERGENCY_CHECKOUT' | 'SKIPPER_CHECKOUT' | 'REINSTATEMENT' | 'GUEST_FOLIO_TRANSFER' | 'GUEST_CREDIT_APPLICATION'; value: any };
 
 const money = (value: unknown, currency = 'NGN') => new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 const label = (value: string) => value.replaceAll('_', ' ');
@@ -27,7 +27,7 @@ function hasDiscountRequest(invoice: any) {
 }
 
 export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
-  const [data, setData] = useState<any>({ priceApprovals: [], refunds: [], eventInvoices: [], stockTransfers: [], purchaseOrders: [], corporateContracts: [], accountDeletions: [], emergencyCheckouts: [], skipperCheckouts: [], reinstatementApprovals: [], guestFolioTransfers: [], guestCreditApplications: [], paymentCorrections: [], expenses: [], employeeReimbursements: [], employeeBenefits: [] });
+  const [data, setData] = useState<any>({ priceApprovals: [], refunds: [], eventInvoices: [], stockTransfers: [], purchaseOrders: [], corporateContracts: [], accountDeletions: [], emergencyCheckouts: [], skipperCheckouts: [], reinstatementApprovals: [], guestFolioTransfers: [], guestCreditApplications: [], staffComplimentaryApprovals: [], paymentCorrections: [], expenses: [], employeeReimbursements: [], employeeBenefits: [] });
   const [tab, setTab] = useState<'ALL' | Item['kind']>('ALL');
   const [search, setSearch] = useState('');
   const [selected, setSelectedState] = useState<Item | null>(null);
@@ -84,6 +84,16 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
     ...data.eventInvoices.map((value: any) => ({ kind: 'EVENT_INVOICE' as const, value })),
     ...data.refunds.map((value: any) => ({ kind: 'REFUND' as const, value })),
     ...data.priceApprovals.map((value: any) => ({ kind: 'POS' as const, value })),
+    ...(data.staffComplimentaryApprovals || []).map((value: any) => ({
+      kind: 'COMPLIMENTARY' as const,
+      value: {
+        ...value,
+        // Reuse the register's common display contract while keeping the
+        // complete complimentary record available to the review dialog.
+        details: { name: `Staff complimentary · ${fullName(value.staff) || 'POS staff'}`, price: value.complAmount },
+        description: `${value.posOrder?.orderNumber || 'POS order'} · ${value.reason || 'No reason provided'}`,
+      },
+    })),
     ...(data.stockTransfers || []).map((value: any) => ({ kind: 'STOCK_TRANSFER' as const, value })),
     ...(data.purchaseOrders || []).map((value: any) => ({ kind: 'PURCHASE_ORDER' as const, value })),
     ...(data.corporateContracts || []).map((value: any) => ({ kind: 'CORPORATE_CONTRACT' as const, value })),
@@ -108,7 +118,7 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
     return !query || JSON.stringify(item.value).toLowerCase().includes(query);
   }), [data, search, tab]);
 
-  const pending = items.filter((item) => item.kind === 'REINSTATEMENT' ? item.value.status === 'PENDING' : item.kind === 'SKIPPER_CHECKOUT' ? ['PENDING', 'APPROVED'].includes(item.value.status) : item.kind === 'GUEST_FOLIO_TRANSFER' || item.kind === 'GUEST_CREDIT_APPLICATION' ? item.value.status === 'PENDING' || ['NOT_APPLIED', 'APPLYING', 'FAILED'].includes(item.value.executionStatus) : item.kind === 'PAYMENT_CORRECTION' ? item.value.status === 'REQUESTED' : item.kind === 'CORPORATE_CONTRACT' || item.kind === 'ACCOUNT_DELETION' ? item.value.status === 'PENDING' : item.kind === 'EXPENSE' ? Boolean(item.value.currentApprovalStage) : item.kind === 'EMPLOYEE_REIMBURSEMENT' ? item.value.status === 'GENERAL_MANAGER_REVIEW' : item.kind === 'EMPLOYEE_BENEFIT' ? item.value.status === 'MANAGER_REVIEW' : item.kind === 'EMPLOYEE_PROFILE_CHANGE' ? ['PENDING', 'CLARIFICATION'].includes(item.value.status) : item.value.status === 'PENDING' || ['SUBMITTED', 'IN_REVIEW', 'APPROVED'].includes(item.value.workflowStatus) || ['PENDING_APPROVAL', 'ISSUED'].includes(item.value.status));
+  const pending = items.filter((item) => item.kind === 'COMPLIMENTARY' ? item.value.status === 'PENDING_NIGHT_AUDIT' : item.kind === 'REINSTATEMENT' ? item.value.status === 'PENDING' : item.kind === 'SKIPPER_CHECKOUT' ? ['PENDING', 'APPROVED'].includes(item.value.status) : item.kind === 'GUEST_FOLIO_TRANSFER' || item.kind === 'GUEST_CREDIT_APPLICATION' ? item.value.status === 'PENDING' || ['NOT_APPLIED', 'APPLYING', 'FAILED'].includes(item.value.executionStatus) : item.kind === 'PAYMENT_CORRECTION' ? item.value.status === 'REQUESTED' : item.kind === 'CORPORATE_CONTRACT' || item.kind === 'ACCOUNT_DELETION' ? item.value.status === 'PENDING' : item.kind === 'EXPENSE' ? Boolean(item.value.currentApprovalStage) : item.kind === 'EMPLOYEE_REIMBURSEMENT' ? item.value.status === 'GENERAL_MANAGER_REVIEW' : item.kind === 'EMPLOYEE_BENEFIT' ? item.value.status === 'MANAGER_REVIEW' : item.kind === 'EMPLOYEE_PROFILE_CHANGE' ? ['PENDING', 'CLARIFICATION'].includes(item.value.status) : item.value.status === 'PENDING' || ['SUBMITTED', 'IN_REVIEW', 'APPROVED'].includes(item.value.workflowStatus) || ['PENDING_APPROVAL', 'ISSUED'].includes(item.value.status));
   const workflowOwner = (item: Item) => {
     if (item.kind === 'EVENT_INVOICE') return ['SUBMITTED', 'IN_REVIEW'].includes(item.value.workflowStatus) ? 'ACCOUNTING' : item.value.workflowStatus === 'APPROVED' ? 'GENERAL CASHIER' : 'WORKFLOW COMPLETE';
     if (item.kind === 'REFUND') return item.value.approvalStage === 'GENERAL_CASHIER_REVIEW' ? 'GENERAL CASHIER' : item.value.approvalStage === 'ACCOUNTANT_REVIEW' ? 'ACCOUNTING' : 'MANAGEMENT';
@@ -118,6 +128,7 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
     if (item.kind === 'GUEST_FOLIO_TRANSFER') return 'ANY AUTHORIZED REVIEWER';
     if (item.kind === 'GUEST_CREDIT_APPLICATION') return 'ANY AUTHORIZED REVIEWER';
     if (item.kind === 'POS') return item.value.approvalStage === 'GENERAL_CASHIER_REVIEW' ? 'GENERAL CASHIER' : 'ACCOUNTING';
+    if (item.kind === 'COMPLIMENTARY') return 'MANAGEMENT / NIGHT AUDIT';
     if (item.kind === 'STOCK_TRANSFER') return 'MANAGEMENT / ACCOUNTING';
     if (item.kind === 'EXPENSE') return item.value.currentApprovalStage || 'WORKFLOW';
     if (item.kind === 'EMPLOYEE_REIMBURSEMENT' || item.kind === 'EMPLOYEE_BENEFIT' || item.kind === 'EMPLOYEE_PROFILE_CHANGE') return 'MANAGEMENT';
@@ -125,6 +136,7 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
     return 'WORKFLOW';
   };
   const canAct = (item: Item) => {
+    if (item.kind === 'COMPLIMENTARY') return item.value.status === 'PENDING_NIGHT_AUDIT' && ['ACCOUNTING', 'CASHIER', 'MANAGEMENT'].includes(audience);
     if (item.kind === 'EVENT_INVOICE') return audience === 'ACCOUNTING' ? ['SUBMITTED', 'IN_REVIEW'].includes(item.value.workflowStatus) : audience === 'CASHIER' && item.value.workflowStatus === 'APPROVED';
     if (item.kind === 'REFUND') {
       const stageAudience = item.value.approvalStage === 'GENERAL_CASHIER_REVIEW' ? 'CASHIER' : item.value.approvalStage === 'ACCOUNTANT_REVIEW' ? 'ACCOUNTING' : 'MANAGEMENT';
@@ -156,6 +168,10 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
       toast.error('A rejection reason of at least 5 characters is required');
       return;
     }
+    if (action === 'reject' && selected.kind === 'COMPLIMENTARY' && reason.trim().length < 5) {
+      toast.error('A rejection reason of at least 5 characters is required');
+      return;
+    }
     setBusy(true);
     try {
       let url = ''; let body: Record<string, unknown> = {};
@@ -166,6 +182,9 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
         const stage = selected.value.details?.stage;
         url = stage === 'GENERAL_CASHIER_REVIEW' ? `/api/v1/pos/price-approvals/${selected.value.id}/cashier` : `/api/v1/pos/price-approvals/${selected.value.id}/accountant`;
         body = { notes: reason };
+      } else if (selected.kind === 'COMPLIMENTARY') {
+        url = '/api/v1/financial-control/complimentary';
+        body = { id: selected.value.id, propertyId: selected.value.propertyId, status: action === 'approve' ? 'VERIFIED' : 'REVERSED', rejectionReason: action === 'reject' ? reason : undefined };
       } else if (selected.kind === 'STOCK_TRANSFER') {
         if (action === 'approve') {
           url = selected.value.status === 'ISSUED' 
@@ -231,7 +250,7 @@ export function ApprovalControlCenter({ audience }: ApprovalCenterProps) {
         body = action === 'reject' ? { comment: reason } : { refundMethod: selected.value.requestedMethod || 'ORIGINAL_PAYMENT' };
       }
       if (url) {
-        const response = await fetch(url, { method: selected.kind === 'EMPLOYEE_REIMBURSEMENT' || selected.kind === 'EMPLOYEE_BENEFIT' || selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const response = await fetch(url, { method: selected.kind === 'COMPLIMENTARY' || selected.kind === 'EMPLOYEE_REIMBURSEMENT' || selected.kind === 'EMPLOYEE_BENEFIT' || selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Approval action failed');
       }
@@ -398,6 +417,24 @@ function ApprovalReviewDialog({ selected, audience, busy, reason, setReason, lin
   const dialogDescription = selected.kind === 'GUEST_FOLIO_TRANSFER' ? 'Approval creates matching source and target folio entries atomically and posts a balanced internal guest-ledger journal. No cash or cashier balance is moved.' : selected.kind === 'REINSTATEMENT' ? 'Any one authorized Manager, General Cashier, or Accountant can approve. Approval applies the new arrival date atomically; Front Desk cannot reinstate it directly.' : selected.kind === 'SKIPPER_CHECKOUT' ? 'Review the outstanding folio and reason. One authorized Management, Accountant, or General Cashier approval authorizes the cloud financial transfer.' : selected.kind === 'EMERGENCY_CHECKOUT' ? 'The cloud checkout is financially preserved. Confirming releases the pending physical-card revocation. Rejecting this manager request sends the operation to authorised reopen review; it does not reverse accounting.' : selected.kind === 'PAYMENT_CORRECTION' ? 'The original receipt and journal remain preserved. Approval reverses the original accounting and posts a replacement payment using the corrected method.' : selected.kind === 'ACCOUNT_DELETION' ? 'Confirm or reject the staff member’s request. Approval records manager authorization only; it does not delete the account or any data.' : selected.kind === 'CORPORATE_CONTRACT' ? 'The accountant submitted this default contract. Final approval activates it for Corporate API pricing.' : selected.kind === 'EMPLOYEE_PROFILE_CHANGE' ? 'Compare the current and proposed employee information, then record the General Manager decision.' : selected.kind === 'EMPLOYEE_BENEFIT' ? 'Review the employee, amount, repayment terms, HR review, and reason before recording the final management decision.' : selected.kind === 'EVENT_INVOICE' ? 'Review the complete invoice before recording the controlled decision.' : selected.kind === 'STOCK_TRANSFER' ? 'Review the transfer request before approving or rejecting.' : selected.kind === 'EXPENSE' ? 'Review the expense line items before approving or rejecting.' : selected.kind === 'EMPLOYEE_REIMBURSEMENT' ? 'HR and Accounting have reviewed this claim. Record the final management decision.' : selected.kind === 'PURCHASE_ORDER' ? 'Review the purchase order details before making a decision.' : 'Review the evidence, then record the decision for this control stage.';
   return <Dialog open onOpenChange={(open) => !open && !busy && onClose()}><DialogContent className="flex max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden border-white/10 bg-[#101a2d] p-0 text-slate-100 sm:max-w-4xl"><DialogHeader className="shrink-0 border-b border-white/10 px-6 py-5 pr-14"><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-xl font-semibold text-white">{dialogTitle}</DialogTitle><DialogDescription className="mt-2 text-slate-400">{dialogDescription}</DialogDescription></div>{selected.kind === 'EVENT_INVOICE' && <Badge variant="outline" className="shrink-0 border-cyan-300/30 bg-cyan-300/10 text-cyan-200">{label(invoice.workflowStatus)}</Badge>}</div></DialogHeader>
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+      {selected.kind === 'COMPLIMENTARY' && <div className="mb-5 space-y-5">
+        <section className="grid gap-4 rounded-xl border border-amber-300/20 bg-amber-300/[.06] p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <Detail label="Beneficiary" value={fullName(selected.value.staff) || 'POS staff'} />
+          <Detail label="POS order" value={selected.value.posOrder?.orderNumber || '—'} />
+          <Detail label="Amount" value={money(selected.value.complAmount, 'NGN')} />
+          <Detail label="Settlement" value={label(selected.value.settlementType || 'STAFF_PAY_LATER')} />
+          <Detail label="Outlet" value={selected.value.posOrder?.outlet?.name || '—'} />
+          <Detail label="Operator" value={fullName(selected.value.operator) || '—'} />
+          <Detail label="Acknowledged by" value={fullName(selected.value.acknowledgedBy) || '—'} />
+          <Detail label="Submitted" value={dateTime(selected.value.createdAt)} />
+        </section>
+        <section className="rounded-xl border border-white/10 bg-white/[.03] p-5">
+          <h3 className="font-semibold text-white">Complimentary control review</h3>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-300">{selected.value.reason || 'No reason provided.'}</p>
+          <p className="mt-4 text-xs leading-5 text-slate-500">Verification confirms the pending complimentary payment, posts the approved POS accounting and inventory effects, and closes the order. Rejection leaves the order unpaid for correction; it does not create a sale.</p>
+        </section>
+        {canAct && <label className="block text-sm text-slate-300">Decision note or rejection reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} className="mt-2 min-h-24 w-full rounded-lg border border-white/10 bg-white/[.05] p-3 text-white" placeholder="A reason of at least 5 characters is required when rejecting." /></label>}
+      </div>}
       {selected.kind === 'GUEST_FOLIO_TRANSFER' && <div className="space-y-5">
         <section className="grid gap-4 rounded-xl border border-cyan-400/20 bg-cyan-400/[.06] p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <Detail label="Source guest" value={selected.value.details?.sourceGuestName || selected.value.snapshot?.sourceGuestName || '—'} />

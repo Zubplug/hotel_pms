@@ -353,6 +353,8 @@ jobs:
         body: |
           ## Highlights
 
+          - Added a shared POS staff complimentary approval queue in the Approval Control Center for management, finance/cashier control, and Night Audit review.
+          - Pending complimentary POS orders remain out of offline All Orders until they are verified or rejected, preventing misleading drafts and duplicate processing.
           - Refined Front Desk, F&B, laundry, room-service, reservation, folio, and cashier workflows with a more consistent operator experience.
           - Added offline-authoritative POS pricing using the terminal's synced outlet and product tax policies, with F&B tax and service charge treated as embedded in item prices.
           - Applied the approved room-package breakdown offline, including accommodation VAT, service charge, and taxable breakfast allocation.
@@ -361,6 +363,8 @@ jobs:
 
           ## Fixes
 
+          - Approval now verifies the pending complimentary payment, posts the approved POS accounting and inventory effects, and closes the order atomically; rejection requires a reason and voids the pending payment.
+          - Added review details for staff beneficiary, POS order, outlet, amount, operator, acknowledgement, settlement type, and reason.
           - Cached outlet tax mode, product tax treatment, outlet service charge, and room-service fee policies for offline use.
           - Improved Front Desk navigation, dialogs, forms, reservation actions, and room-service presentation.
           - Recalculated offline order totals from local policy instead of trusting client-supplied tax or service-charge amounts.
