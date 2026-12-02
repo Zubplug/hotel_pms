@@ -12,6 +12,8 @@ interface TransactionRecord {
   id: string;
   verificationStatus?: string;
   amount?: number | string;
+  currency?: string;
+  createdAt?: string | Date;
   method?: string;
   reference?: string;
   providerRef?: string;
@@ -243,7 +245,10 @@ export function TransactionVerificationResolution({
 
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 <AuditModalField label="Reference" value={reference} mono />
-                <AuditModalField label="Date / Time" value={new Date(transaction.createdAt).toLocaleString()} />
+                <AuditModalField
+                  label="Date / Time"
+                  value={transaction.createdAt ? new Date(transaction.createdAt).toLocaleString() : '—'}
+                />
                 <AuditModalField label="Location" value={location || '—'} />
                 <AuditModalField label="Cashier" value={cashierName} />
                 <AuditModalField label="Shift Ref" value={shiftRef || 'N/A'} mono />

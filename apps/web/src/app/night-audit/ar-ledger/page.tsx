@@ -15,10 +15,10 @@ interface ArFolioItem {
   id: string;
   folioNumber?: string;
   type?: string;
-  balance?: number | string;
-  guest?: { firstName?: string; lastName?: string };
-  corporateAccount?: { name?: string };
-  reservation?: { reservationRooms?: Array<{ room?: { number?: string } }> };
+  balance?: number | string | { toString(): string };
+  guest?: { firstName?: string; lastName?: string } | null;
+  corporateAccount?: { name?: string } | null;
+  reservation?: { reservationRooms?: Array<{ room?: { number?: string } }> } | null;
 }
 
 export default function AccountsReceivableLedgerPage() {
@@ -47,7 +47,7 @@ export default function AccountsReceivableLedgerPage() {
     </div>
   );
 
-  const folios: ArFolioItem[] = (data?.folios || []) as ArFolioItem[];
+  const folios: ArFolioItem[] = (data?.folios || []) as unknown as ArFolioItem[];
   const currency = data?.currency || 'NGN';
   const totalOutstanding = folios.reduce((sum: number, f) => sum + Number(f.balance || 0), 0);
   const q = searchQuery.trim().toLowerCase();

@@ -50,6 +50,7 @@ export type ResolutionAction =
   | { type: 'COMPLIMENTARY_VERIFICATION'; item: unknown }
   | { type: 'CHECKIN_BYPASS'; item: unknown }
   | { type: 'CASH_HANDOVER'; item: unknown }
+  | { type: 'CASH_DROP'; item: unknown }
   | { type: 'PAYMENT_CORRECTION'; item: unknown }
   | { type: 'CITY_LEDGER_APPROVAL'; item: unknown }
   | { type: 'GUEST_FOLIO_TRANSFER_APPROVAL'; item: unknown }
@@ -247,6 +248,7 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
           {action.type === 'CASH_HANDOVER' && (
             <CashHandoverResolution item={item} onSuccess={onSuccess} onClose={onClose} />
           )}
+          {action.type === 'CASH_DROP' && <CashDropNotice item={item} onClose={onClose} />}
           {action.type === 'PAYMENT_CORRECTION' && (
             <PaymentCorrectionResolution item={item} onSuccess={onSuccess} onClose={onClose} />
           )}
@@ -1527,6 +1529,42 @@ function CashHandoverResolution({ item, onSuccess, onClose }: SubModalProps) {
             <CheckCircle2 className="mr-2 h-4 w-4" />
           )}
           {loading ? 'Receiving…' : 'Confirm receipt'}
+        </Button>
+      </ModalFooterBar>
+    </>
+  );
+}
+
+function CashDropNotice({ item, onClose }: { item: DataRecord; onClose: () => void }) {
+  return (
+    <>
+      <AuditModalHeader
+        icon={Banknote}
+        tone="amber"
+        kicker="Cashier Custody Control"
+        title="Unverified Cash Drop Notice"
+        description="Cash drops from POS or Front Desk shifts should be physically confirmed by the General Cashier."
+        onClose={onClose}
+      />
+      <div className="space-y-4 p-6">
+        <div className="grid grid-cols-2 gap-3">
+          <AuditModalField label="Drop Amount" value={formatMoney(item.amount)} mono tone="amber" />
+          <AuditModalField label="Location" value={str(item.location, 'POS / Front Desk')} />
+          <AuditModalField label="Dropped By" value={str(item.cashierName, 'Assigned cashier')} />
+          <AuditModalField label="Reference" value={str(item.id, '—').slice(0, 12)} mono />
+        </div>
+        <AuditModalCallout tone="amber">
+          Confirm the sealed drop envelope in the Cash &amp; Bank custody register with the General
+          Cashier. This notice does not block Night Audit execution.
+        </AuditModalCallout>
+      </div>
+      <ModalFooterBar>
+        <Button
+          variant="ghost"
+          onClick={onClose}
+          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+        >
+          Close notice
         </Button>
       </ModalFooterBar>
     </>

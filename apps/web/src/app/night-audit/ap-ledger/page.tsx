@@ -25,44 +25,46 @@ function EmptyState({ title, sub }: { title: string; sub: string }) {
   );
 }
 
+type DecimalLike = number | string | { toString(): string };
+
 interface ApNegativeFolio {
   id: string;
   folioNumber?: string;
-  balance?: number | string;
-  guest?: { firstName?: string; lastName?: string };
-  corporateAccount?: { name?: string };
+  balance?: DecimalLike;
+  guest?: { firstName?: string; lastName?: string } | null;
+  corporateAccount?: { name?: string } | null;
 }
 
 interface ApCreditItem {
   id: string;
   method?: string;
   businessDate: string | Date;
-  remainingAmount?: number | string;
+  remainingAmount?: DecimalLike;
   folio?: {
     id?: string;
     folioNumber?: string;
-    guest?: { firstName?: string; lastName?: string };
-    corporateAccount?: { name?: string };
-  };
+    guest?: { firstName?: string; lastName?: string } | null;
+    corporateAccount?: { name?: string } | null;
+  } | null;
 }
 
 interface ApCorporateAdvance {
   id: string;
   createdAt: string | Date;
-  remainingAmount?: number | string;
-  reference?: string;
-  reason?: string;
+  remainingAmount?: DecimalLike;
+  reference?: string | null;
+  reason?: string | null;
   account: { id: string; name: string; currency?: string };
 }
 
 interface ApGatewayRefund {
   id: string;
-  requestedAmount?: number | string;
+  requestedAmount?: DecimalLike;
   currency?: string;
   status?: string;
   createdAt: string | Date;
-  reservation?: { primaryGuest?: { firstName?: string; lastName?: string } };
-  payment?: { provider?: string };
+  reservation?: { primaryGuest?: { firstName?: string; lastName?: string } | null } | null;
+  payment?: { provider?: string } | null;
 }
 
 interface ApLedgerPayload {
@@ -99,7 +101,7 @@ export default function AccountsPayableLedgerPage() {
     </div>
   );
 
-  const { negativeFolios = [], credits = [], corporateAdvances = [], gatewayRefunds = [], currency = 'NGN' } = data as ApLedgerPayload;
+  const { negativeFolios = [], credits = [], corporateAdvances = [], gatewayRefunds = [], currency = 'NGN' } = data as unknown as ApLedgerPayload;
   const totalRefundsOwed = negativeFolios.reduce((sum: number, f) => sum + Math.abs(Number(f.balance || 0)), 0);
   const totalUnappliedCredits = credits.reduce((sum: number, c) => sum + Number(c.remainingAmount || 0), 0)
     + corporateAdvances.reduce((sum: number, c) => sum + Number(c.remainingAmount || 0), 0);

@@ -266,7 +266,7 @@ export function RoomChargesDialog({
                         <TableCell className="text-sm font-medium text-slate-200">{charge.guestName}</TableCell>
                         <TableCell className="text-sm text-slate-400">{charge.description}</TableCell>
                         <TableCell className="text-right text-sm font-bold text-white tabular-nums">
-                          {formatCurrency(charge.amount, currency)}
+                          {formatCurrency(Number(charge.amount || 0), currency)}
                         </TableCell>
                       </TableRow>
                     ))

@@ -50,7 +50,7 @@ interface ReconciliationPayload {
 
 type Reconciliation = ReconciliationPayload | null;
 
-const money = (value: number, currency = 'NGN') =>
+const money = (value: number | undefined | null, currency = 'NGN') =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value || 0));
 
 const PAGE_BG = { background: 'linear-gradient(160deg, #060b18 0%, #080e1f 60%, #0a0c22 100%)' };
