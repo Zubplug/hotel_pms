@@ -247,6 +247,24 @@ public class LocalDbContext : DbContext
             when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
     }
 
+    public async Task ApplyPosTaxPolicySchemaAsync()
+    {
+        var columns = new[]
+        {
+            "ALTER TABLE PosOutlets ADD COLUMN TaxMode TEXT NOT NULL DEFAULT 'INCLUSIVE'",
+            "ALTER TABLE PosOutlets ADD COLUMN ServiceChargeRate TEXT NOT NULL DEFAULT '0'",
+            "ALTER TABLE PosOutlets ADD COLUMN RoomServiceFee TEXT NOT NULL DEFAULT '0'",
+            "ALTER TABLE PosProducts ADD COLUMN TaxTreatment TEXT NOT NULL DEFAULT 'STANDARD'",
+            "ALTER TABLE PosOrders ADD COLUMN RoomServiceFee TEXT NOT NULL DEFAULT '0'",
+        };
+        foreach (var sql in columns)
+        {
+            try { await Database.ExecuteSqlRawAsync(sql); }
+            catch (Microsoft.Data.Sqlite.SqliteException ex)
+                when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+        }
+    }
+
     public async Task ApplyEntitlementSchemaAsync()
     {
         var columns = new[]

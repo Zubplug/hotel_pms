@@ -14,11 +14,20 @@ export type CanonicalRoomRateBreakdownConfig = {
   complimentaryFoodAmount: number;
   vatRate: number;
   serviceChargeRate: number;
+  /** Breakfast/F&B policy. These are deliberately independent of room policy. */
+  breakfastTaxable: boolean;
+  breakfastVatRate: number;
+  breakfastServiceChargeRate: number;
+  /** When true, VAT is calculated on accommodation plus mandatory service charge. */
+  vatIncludesServiceCharge: boolean;
   allowComplimentaryFoodOnDiscountedRooms: boolean;
   roomTypeOverrides?: Record<string, {
     complimentaryFoodAmount?: number;
     vatRate?: number;
     serviceChargeRate?: number;
+    breakfastTaxable?: boolean;
+    breakfastVatRate?: number;
+    breakfastServiceChargeRate?: number;
   }>;
 };
 
@@ -27,6 +36,9 @@ export type CanonicalRoomRateBreakdown = {
   netAccommodation: number;
   vatAmount: number;
   serviceChargeAmount: number;
+  complimentaryFoodNetRevenue: number;
+  complimentaryFoodVatAmount: number;
+  complimentaryFoodServiceChargeAmount: number;
   complimentaryFoodAmount: number;
   complimentaryAllocationName: string;
   foodAllocationSuppressed: boolean;
@@ -40,6 +52,10 @@ export const DEFAULT_CANONICAL_ROOM_RATE_BREAKDOWN_CONFIG: CanonicalRoomRateBrea
   complimentaryFoodAmount: 3000,
   vatRate: 0.075,
   serviceChargeRate: 0.10,
+  breakfastTaxable: true,
+  breakfastVatRate: 0.075,
+  breakfastServiceChargeRate: 0.10,
+  vatIncludesServiceCharge: true,
   allowComplimentaryFoodOnDiscountedRooms: false,
   roomTypeOverrides: {},
 };
@@ -61,6 +77,9 @@ export function computeCanonicalRoomRateBreakdown(input: {
       netAccommodation: grossRate,
       vatAmount: 0,
       serviceChargeAmount: 0,
+      complimentaryFoodNetRevenue: 0,
+      complimentaryFoodVatAmount: 0,
+      complimentaryFoodServiceChargeAmount: 0,
       complimentaryFoodAmount: 0,
       complimentaryAllocationName: config.complimentaryAllocationName,
       foodAllocationSuppressed: false,
@@ -89,13 +108,34 @@ export function computeCanonicalRoomRateBreakdown(input: {
   }
 
   const food = foodAllocationSuppressed ? 0 : Math.max(0, foodAmount);
-  const net = Math.max(0, grossRate - food) / (1 + vatRate + serviceChargeRate);
-  const vat = net * vatRate;
+  // The approved provisional policy treats a mandatory service charge as part
+  // of the taxable consideration. Keep the switch for accountant-approved
+  // legacy or contract-specific policies.
+  const denominator = config.vatIncludesServiceCharge
+    ? 1 + serviceChargeRate + vatRate * (1 + serviceChargeRate)
+    : 1 + vatRate + serviceChargeRate;
+  const net = Math.max(0, grossRate - food) / denominator;
+  const vat = net * vatRate * (config.vatIncludesServiceCharge ? (1 + serviceChargeRate) : 1);
   const serviceCharge = net * serviceChargeRate;
   const roundedVat = round2(vat);
   const roundedServiceCharge = round2(serviceCharge);
   const roundedFood = round2(food);
   const roundedNet = round2(net);
+  const breakfastVatRate = override?.breakfastVatRate ?? config.breakfastVatRate ?? vatRate;
+  const breakfastServiceChargeRate = override?.breakfastServiceChargeRate ?? config.breakfastServiceChargeRate ?? serviceChargeRate;
+  const breakfastTaxable = override?.breakfastTaxable ?? config.breakfastTaxable;
+  const breakfastDenominator = 1 + breakfastServiceChargeRate + breakfastVatRate * (1 + breakfastServiceChargeRate);
+  const breakfastNet = breakfastTaxable && roundedFood > 0
+    ? round2(roundedFood / breakfastDenominator)
+    : roundedFood;
+  const breakfastServiceCharge = breakfastTaxable
+    ? round2(breakfastNet * breakfastServiceChargeRate)
+    : 0;
+  const breakfastVat = breakfastTaxable
+    ? round2(breakfastNet * breakfastVatRate * (1 + breakfastServiceChargeRate))
+    : 0;
+  // The food allocation is a gross F&B component. Its tax and service charge
+  // are carved out of that amount, not added to the guest's package total.
   const delta = round2(grossRate - (roundedNet + roundedVat + roundedServiceCharge + roundedFood));
   const finalNet = round2(roundedNet + delta);
 
@@ -104,6 +144,9 @@ export function computeCanonicalRoomRateBreakdown(input: {
     netAccommodation: finalNet,
     vatAmount: roundedVat,
     serviceChargeAmount: roundedServiceCharge,
+    complimentaryFoodNetRevenue: breakfastNet,
+    complimentaryFoodVatAmount: breakfastVat,
+    complimentaryFoodServiceChargeAmount: breakfastServiceCharge,
     complimentaryFoodAmount: roundedFood,
     complimentaryAllocationName: config.complimentaryAllocationName,
     foodAllocationSuppressed,

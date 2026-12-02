@@ -38,6 +38,11 @@ export interface RoomRateBreakdownConfig {
   vatRate: number;
   /** Service charge rate as a fraction, e.g. 0.10 for 10% */
   serviceChargeRate: number;
+  breakfastTaxable: boolean;
+  breakfastVatRate: number;
+  breakfastServiceChargeRate: number;
+  /** When true, VAT is calculated on accommodation plus mandatory service charge. */
+  vatIncludesServiceCharge: boolean;
   /**
    * When true, rooms that received an approved discount ALSO receive the
    * complimentary breakfast allocation.
@@ -54,17 +59,21 @@ export interface RoomRateBreakdownConfig {
   /** Optional per-room-type overrides; key = room type name (upper) or ID */
   roomTypeOverrides?: Record<
     string,
-    { complimentaryFoodAmount?: number; vatRate?: number; serviceChargeRate?: number }
+    { complimentaryFoodAmount?: number; vatRate?: number; serviceChargeRate?: number; breakfastTaxable?: boolean; breakfastVatRate?: number; breakfastServiceChargeRate?: number }
   >;
 }
 
 export const DEFAULT_BREAKDOWN_CONFIG: RoomRateBreakdownConfig = {
-  version: 1,
+  version: 3,
   enabled: true,
   complimentaryAllocationName: 'Complimentary Breakfast Allocation',
   complimentaryFoodAmount: 3000,
   vatRate: 0.075,
   serviceChargeRate: 0.10,
+  breakfastTaxable: true,
+  breakfastVatRate: 0.075,
+  breakfastServiceChargeRate: 0.10,
+  vatIncludesServiceCharge: true,
   allowComplimentaryFoodOnDiscountedRooms: false,
   glCodes: {
     netAccommodation: '4050',
@@ -88,6 +97,9 @@ export interface RateBreakdownResult {
    * Zero when food allocation is suppressed (due to discount or corporate contract).
    */
   complimentaryFoodAmount: number;
+  complimentaryFoodNetRevenue: number;
+  complimentaryFoodVatAmount: number;
+  complimentaryFoodServiceChargeAmount: number;
   /** Professional name for the food component as configured by accountant */
   complimentaryAllocationName: string;
   /** True when the food allocation was suppressed (due to discount or corporate contract) */
@@ -130,7 +142,7 @@ export function resolveBreakdownConfig(
   return {
     version:
       typeof saved.version === 'number' && Number.isInteger(saved.version) && saved.version > 0
-        ? saved.version
+        ? Math.max(DEFAULT_BREAKDOWN_CONFIG.version, saved.version)
         : DEFAULT_BREAKDOWN_CONFIG.version,
     enabled: saved.enabled ?? DEFAULT_BREAKDOWN_CONFIG.enabled,
     complimentaryAllocationName:
@@ -146,6 +158,22 @@ export function resolveBreakdownConfig(
       typeof saved.serviceChargeRate === 'number'
         ? saved.serviceChargeRate
         : DEFAULT_BREAKDOWN_CONFIG.serviceChargeRate,
+    breakfastTaxable:
+      typeof saved.breakfastTaxable === 'boolean'
+        ? saved.breakfastTaxable
+        : DEFAULT_BREAKDOWN_CONFIG.breakfastTaxable,
+    breakfastVatRate:
+      typeof saved.breakfastVatRate === 'number'
+        ? saved.breakfastVatRate
+        : DEFAULT_BREAKDOWN_CONFIG.breakfastVatRate,
+    breakfastServiceChargeRate:
+      typeof saved.breakfastServiceChargeRate === 'number'
+        ? saved.breakfastServiceChargeRate
+        : DEFAULT_BREAKDOWN_CONFIG.breakfastServiceChargeRate,
+    vatIncludesServiceCharge:
+      typeof saved.vatIncludesServiceCharge === 'boolean'
+        ? saved.vatIncludesServiceCharge
+        : DEFAULT_BREAKDOWN_CONFIG.vatIncludesServiceCharge,
     allowComplimentaryFoodOnDiscountedRooms:
       saved.allowComplimentaryFoodOnDiscountedRooms ??
       DEFAULT_BREAKDOWN_CONFIG.allowComplimentaryFoodOnDiscountedRooms,
@@ -230,6 +258,9 @@ export function computeRateBreakdown(
       vatAmount: 0,
       serviceChargeAmount: 0,
       complimentaryFoodAmount: 0,
+      complimentaryFoodNetRevenue: 0,
+      complimentaryFoodVatAmount: 0,
+      complimentaryFoodServiceChargeAmount: 0,
       complimentaryAllocationName: resolvedConfig.complimentaryAllocationName,
       foodAllocationSuppressed: false,
       corporateOverrideApplied: false,
@@ -303,6 +334,9 @@ export function computeRateBreakdown(
     vatAmount: vatRounded,
     serviceChargeAmount: scRounded,
     complimentaryFoodAmount: foodRounded,
+    complimentaryFoodNetRevenue: foodRounded,
+    complimentaryFoodVatAmount: 0,
+    complimentaryFoodServiceChargeAmount: 0,
     complimentaryAllocationName: resolvedConfig.complimentaryAllocationName,
     foodAllocationSuppressed,
     corporateOverrideApplied,
@@ -322,11 +356,11 @@ export function computeRateBreakdown(
  * Used for display and for quick validation of live computations.
  */
 export const REFERENCE_RATE_TABLE = [
-  { roomType: 'STANDARD',    gross: 30000, net: 21750, vat: 2250,  sc: 3000,  food: 3000 },
-  { roomType: 'SUPERIOR',    gross: 33000, net: 24225, vat: 2475,  sc: 3300,  food: 3000 },
-  { roomType: 'DELUXE',      gross: 35000, net: 25875, vat: 2625,  sc: 3500,  food: 3000 },
-  { roomType: 'EXECUTIVE',   gross: 48000, net: 36600, vat: 3600,  sc: 4800,  food: 3000 },
-  { roomType: 'STANZELSUITE',gross: 70000, net: 54750, vat: 5250,  sc: 7000,  food: 3000 },
+  { roomType: 'STANDARD',    gross: 30000, net: 22832.98, vat: 1883.72, sc: 2283.30, food: 3000 },
+  { roomType: 'SUPERIOR',    gross: 33000, net: 25369.98, vat: 2093.02, sc: 2537.00, food: 3000 },
+  { roomType: 'DELUXE',      gross: 35000, net: 27061.31, vat: 2232.56, sc: 2706.13, food: 3000 },
+  { roomType: 'EXECUTIVE',   gross: 48000, net: 38054.97, vat: 3139.53, sc: 3805.50, food: 3000 },
+  { roomType: 'STANZELSUITE',gross: 70000, net: 56659.62, vat: 4674.42, sc: 5665.96, food: 3000 },
 ] as const;
 
 /**

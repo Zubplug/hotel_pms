@@ -198,6 +198,7 @@ export async function POST(
             if (amount <= 0) continue;
             const operationId = `${auditKeyPrefix}${reservation.checkIn.toISOString().slice(0, 10)}:DAY_USE:${room.id}`;
             const breakdownConfig = resolveBreakdownConfig((checkoutProperty.settings as any) || {});
+            const refreshedBreakdown = computeRateBreakdown(amount, breakdownConfig, discount > 0, room.roomTypeId, null);
             const breakdown = lockedCorporateNight && discount <= 0
               ? {
                   ...lockedCorporateNight,
@@ -208,6 +209,9 @@ export async function POST(
                   serviceCharge: Number(lockedCorporateNight.serviceChargeAmount || 0),
                   complimentaryFoodAllocation: Number(lockedCorporateNight.complimentaryFoodAmount || 0),
                   isComplimentaryFoodAllocated: Number(lockedCorporateNight.complimentaryFoodAmount || 0) > 0,
+                  complimentaryFoodNetRevenue: Number(lockedCorporateNight.complimentaryFoodNetRevenue ?? refreshedBreakdown.complimentaryFoodNetRevenue),
+                  complimentaryFoodVatAmount: Number(lockedCorporateNight.complimentaryFoodVatAmount ?? refreshedBreakdown.complimentaryFoodVatAmount),
+                  complimentaryFoodServiceChargeAmount: Number(lockedCorporateNight.complimentaryFoodServiceChargeAmount ?? refreshedBreakdown.complimentaryFoodServiceChargeAmount),
                   corporateOverrideApplied: true,
                 }
               : computeRateBreakdown(
@@ -233,9 +237,19 @@ export async function POST(
                 type: 'CHARGE',
                 revenueCategory: 'FNB',
                 revenueClass: 'FOOD',
-                amount: breakdown.complimentaryFoodAmount,
+                amount: breakdown.complimentaryFoodNetRevenue,
                 description: `${breakdown.complimentaryAllocationName} for ${operationalDate.toISOString().slice(0, 10)}`,
                 operationId: `${operationId}:FNB`,
+              }] : []),
+              ...(breakdown.complimentaryFoodVatAmount > 0 ? [{
+                type: 'TAX', revenueCategory: 'TAX', revenueClass: 'VAT', amount: breakdown.complimentaryFoodVatAmount,
+                description: `Breakfast VAT (${(breakdownConfig.breakfastVatRate * 100).toFixed(1)}%) for ${operationalDate.toISOString().slice(0, 10)}`,
+                operationId: `${operationId}:FNB:VAT`,
+              }] : []),
+              ...(breakdown.complimentaryFoodServiceChargeAmount > 0 ? [{
+                type: 'CHARGE', revenueCategory: 'OTHER', revenueClass: 'SERVICE_CHARGE', amount: breakdown.complimentaryFoodServiceChargeAmount,
+                description: `Breakfast Service Charge (${(breakdownConfig.breakfastServiceChargeRate * 100).toFixed(0)}%) for ${operationalDate.toISOString().slice(0, 10)}`,
+                operationId: `${operationId}:FNB:SC`,
               }] : []),
               ...(breakdown.vatAmount > 0 ? [{
                 type: 'TAX',

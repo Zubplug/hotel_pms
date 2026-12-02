@@ -12,6 +12,7 @@ import { getPropertyBusinessDate } from "@/lib/date-utils";
 import { hasEntitlement } from "@/lib/auth/entitlement";
 import { verifyDeviceCredential } from "@/lib/pos/device-credential";
 import { resolveSelectedModifiers } from "@/lib/pos/modifier-validation";
+import { calculatePosTotals } from "@/lib/finance/pos-tax";
 import { sendOrderNotification, type CommerceNotificationEvent } from "@/lib/commerce/notifications";
 
 function isOnlineCommerceOrder(order: { orderType?: unknown; notes?: string | null } | null | undefined) {
@@ -869,8 +870,10 @@ export async function POST(req: NextRequest) {
                    ? await tx.posProduct.findMany({
                        where: { id: { in: orderProductIds }, propertyId },
                        select: {
-                         id: true,
-                         name: true,
+                       id: true,
+                       name: true,
+                       taxRate: true,
+                       taxTreatment: true,
                          modifiers: {
                            select: { id: true, name: true, price: true, isActive: true, stockItemId: true, quantity: true, unitOfMeasure: true, groupName: true, groupRequired: true, groupMaxSelect: true },
                          },
@@ -902,6 +905,26 @@ export async function POST(req: NextRequest) {
                    select: { businessDate: true }
                  });
                  const authoritativeBusinessDate = linkedSession?.businessDate ?? propertyDate?.businessDate ?? new Date();
+                 const cloudOutletId = linkedSession?.outletId || payload.OutletId || terminal.outletId;
+                 const outletPolicy = await tx.posOutlet.findUnique({
+                   where: { id: cloudOutletId },
+                   select: { propertyId: true, taxMode: true, serviceChargeRate: true },
+                 });
+                 if (!outletPolicy || outletPolicy.propertyId !== propertyId) throw new Error('POS_OUTLET_NOT_FOUND');
+                 const syncTaxMode = String((outletPolicy as any).taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE';
+                 const serverTotals = calculatePosTotals(
+                   normalizedOrderItems.map((item: any) => {
+                     const product: any = orderProductMap.get(item.ProductId || item.productId);
+                     return {
+                       quantity: Number(item.Quantity ?? item.quantity ?? 0),
+                       unitPrice: Number(item.UnitPrice ?? item.unitPrice ?? 0),
+                       taxRate: Number(product?.taxRate || 0),
+                       taxTreatment: product?.taxTreatment,
+                     };
+                   }),
+                   syncTaxMode,
+                   Number((outletPolicy as any).serviceChargeRate || 0),
+                 );
                  const requestedOrderType = String(payload.OrderType || payload.orderType || 'TABLE').toUpperCase();
                  const cloudOrderType: PosOrderType = ['TABLE', 'WALK_IN', 'ROOM_SERVICE', 'TAKEAWAY', 'BAR', 'ONLINE_WEB'].includes(requestedOrderType)
                    ? requestedOrderType as PosOrderType
@@ -910,16 +933,17 @@ export async function POST(req: NextRequest) {
                      data: {
                          id: event.aggregateId,
                          propertyId: propertyId,
-                         outletId: linkedSession?.outletId || payload.OutletId || terminal.outletId,
+                         outletId: cloudOutletId,
                          sessionId: linkedSession?.id || sessionId,
                          orderNumber: payload.OrderNumber || `ORD-${event.aggregateId.split('-')[0].toUpperCase()}`,
                          status: payload.Status || 'SUBMITTED',
                          paymentStatus: ['UNPAID', 'PARTIALLY_PAID', 'PAID', 'REFUNDED'].includes(String(payload.PaymentStatus || payload.paymentStatus || '').toUpperCase())
                            ? String(payload.PaymentStatus || payload.paymentStatus).toUpperCase()
                            : 'UNPAID',
-                         subtotal: payload.Subtotal || 0,
-                         taxAmount: payload.TaxAmount || 0,
-                         total: payload.Total || 0,
+                         subtotal: serverTotals.subtotal,
+                         taxAmount: serverTotals.taxAmount,
+                         serviceCharge: serverTotals.serviceCharge,
+                         total: serverTotals.total,
                          // ONLINE_WEB is a first-class cloud type as well as the
                          // local desktop marker, so reconciliation and reporting
                          // can identify online orders without overloading TAKEAWAY.
@@ -930,16 +954,16 @@ export async function POST(req: NextRequest) {
                          serverStaffId: operatorId,
                          createdAt: new Date(event.occurredAt),
                          items: {
-                           create: normalizedOrderItems.map((item: any) => ({
+                           create: normalizedOrderItems.map((item: any, index: number) => ({
                              id: item.Id || item.id || crypto.randomUUID(),
                              productId: item.ProductId || item.productId || null,
                              productName: item.ProductName || item.productName || 'POS item',
                              quantity: Number(item.Quantity ?? item.quantity ?? 0),
                              unitPrice: Number(item.UnitPrice ?? item.unitPrice ?? 0),
-                             subtotal: Number(item.Subtotal ?? item.subtotal ?? item.Total ?? item.total ?? 0),
-                             taxRate: Number(item.TaxRate ?? item.taxRate ?? 0),
-                             taxAmount: Number(item.TaxAmount ?? item.taxAmount ?? 0),
-                             total: Number(item.Total ?? item.total ?? 0),
+                             subtotal: serverTotals.lines[index].subtotal,
+                             taxRate: serverTotals.lines[index].taxRate,
+                             taxAmount: serverTotals.lines[index].taxAmount,
+                             total: serverTotals.lines[index].total,
                              course: item.Course ?? item.course ?? null,
                              kitchenStatus: item.KitchenStatus || item.kitchenStatus || 'PENDING',
                              modifiers: item.resolvedModifiers.length
@@ -1535,7 +1559,7 @@ export async function POST(req: NextRequest) {
           }
           else if (event.eventType === 'ORDER_ITEMS_ADDED') {
               const parentOrderId = event.aggregateId;
-              const parentOrder = await tx.posOrder.findUnique({ where: { id: parentOrderId }, select: { id: true } });
+              const parentOrder = await tx.posOrder.findUnique({ where: { id: parentOrderId }, select: { id: true, outlet: { select: { taxMode: true, serviceChargeRate: true } } } });
               if (!parentOrder) {
                   throw new Error(`RETRYABLE_ORDER_NOT_FOUND: POS order ${parentOrderId} has not reached the cloud yet`);
               }
@@ -1569,6 +1593,8 @@ export async function POST(req: NextRequest) {
                     select: {
                       id: true,
                       name: true,
+                      taxRate: true,
+                      taxTreatment: true,
                       modifiers: {
                     select: { id: true, name: true, price: true, isActive: true, stockItemId: true, quantity: true, unitOfMeasure: true, groupName: true, groupRequired: true, groupMaxSelect: true },
                       },
@@ -1583,6 +1609,13 @@ export async function POST(req: NextRequest) {
                   : { ...item, resolvedModifiers: [] };
               });
               for (const item of normalizedAddedItems) {
+                  const product = addedProductMap.get(item.ProductId || item.productId) as any;
+                  const lineTotals = calculatePosTotals([{
+                    quantity: Number(item.Quantity ?? item.quantity ?? 0),
+                    unitPrice: Number(item.UnitPrice ?? item.unitPrice ?? 0),
+                    taxRate: Number(product?.taxRate ?? 0),
+                    taxTreatment: product?.taxTreatment || 'STANDARD',
+                  }], String(parentOrder.outlet.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE', Number(parentOrder.outlet.serviceChargeRate || 0)).lines[0];
                   const discountAmount = Number(item.Discount ?? item.discount ?? 0);
                   
                   if (discountAmount > 0) {
@@ -1618,11 +1651,11 @@ export async function POST(req: NextRequest) {
                           productName: item.ProductName || item.productName || 'POS item',
                           quantity: Number(item.Quantity ?? item.quantity ?? 0),
                           unitPrice: Number(item.UnitPrice ?? item.unitPrice ?? 0),
-                          subtotal: Number(item.Subtotal ?? item.subtotal ?? item.Total ?? item.total ?? 0),
+                          subtotal: lineTotals.subtotal,
                           discount: discountAmount,
-                          taxRate: Number(item.TaxRate ?? item.taxRate ?? 0),
-                          taxAmount: Number(item.TaxAmount ?? item.taxAmount ?? 0),
-                          total: Number(item.Total ?? item.total ?? 0),
+                          taxRate: lineTotals.taxRate,
+                          taxAmount: lineTotals.taxAmount,
+                          total: Math.max(0, lineTotals.total - discountAmount),
                           notes: item.Notes || item.notes,
                           course: item.Course ?? item.course ?? null,
                           modifiers: item.resolvedModifiers.length
@@ -1633,23 +1666,40 @@ export async function POST(req: NextRequest) {
               }
               if (items.length > 0) {
                   const orderId = items[0].OrderId || items[0].orderId || event.aggregateId;
-                  const currentOrder = await tx.posOrder.findUnique({ where: { id: orderId } });
+                  const currentOrder = await tx.posOrder.findUnique({
+                    where: { id: orderId },
+                    include: {
+                      outlet: { select: { taxMode: true, serviceChargeRate: true } },
+                      items: { where: { voidReason: null }, select: { quantity: true, unitPrice: true, productId: true, taxRate: true, taxAmount: true, subtotal: true, total: true, discount: true } },
+                    },
+                  });
                   if (currentOrder) {
-                      const snapshotSubtotal = nestedOrder?.Subtotal ?? nestedOrder?.subtotal;
-                      const snapshotTaxAmount = nestedOrder?.TaxAmount ?? nestedOrder?.taxAmount;
-                      const snapshotTotal = nestedOrder?.Total ?? nestedOrder?.total;
+                      const productIds = currentOrder.items.map((item: any) => item.productId).filter(Boolean);
+                      const products = productIds.length
+                        ? await tx.posProduct.findMany({ where: { id: { in: productIds } }, select: { id: true, taxRate: true, taxTreatment: true } })
+                        : [];
+                      const productsById = new Map<string, any>(products.map((product: any) => [product.id, product] as [string, any]));
+                      const authoritativeTotals = calculatePosTotals(
+                        currentOrder.items.map((item: any) => {
+                          const product = item.productId ? productsById.get(item.productId) : null;
+                          return {
+                            quantity: Number(item.quantity),
+                            unitPrice: Number(item.unitPrice),
+                            taxRate: Number(product?.taxRate ?? item.taxRate ?? 0),
+                            taxTreatment: product?.taxTreatment || 'STANDARD',
+                          };
+                        }),
+                        String(currentOrder.outlet.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
+                        Number(currentOrder.outlet.serviceChargeRate || 0),
+                      );
+                      const effectiveDiscount = Number(currentOrder.discount || 0);
                       await tx.posOrder.update({
                           where: { id: orderId },
                           data: {
-                            subtotal: snapshotSubtotal != null
-                              ? Number(snapshotSubtotal)
-                              : Number(currentOrder.subtotal) + items.reduce((sum: number, i: any) => sum + Number(i.Subtotal ?? i.subtotal ?? i.Total ?? i.total ?? 0), 0),
-                            taxAmount: snapshotTaxAmount != null
-                              ? Number(snapshotTaxAmount)
-                              : Number(currentOrder.taxAmount) + items.reduce((sum: number, i: any) => sum + Number(i.TaxAmount ?? i.taxAmount ?? 0), 0),
-                            total: snapshotTotal != null
-                              ? Number(snapshotTotal)
-                              : Number(currentOrder.total) + items.reduce((sum: number, i: any) => sum + Number(i.Total ?? i.total ?? 0), 0),
+                            subtotal: authoritativeTotals.subtotal,
+                            taxAmount: authoritativeTotals.taxAmount,
+                            serviceCharge: authoritativeTotals.serviceCharge,
+                            total: Math.max(0, authoritativeTotals.total - effectiveDiscount),
                             ...(nestedOrder?.Status || nestedOrder?.status
                               ? { status: nestedOrder.Status || nestedOrder.status }
                               : {}),

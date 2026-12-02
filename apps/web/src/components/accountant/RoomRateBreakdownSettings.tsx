@@ -320,6 +320,38 @@ export function RoomRateBreakdownSettings({ propertyId }: Props) {
               />
             </div>
           </div>
+          <label className="mt-4 flex items-start gap-3 rounded-xl border border-amber-400/20 bg-amber-500/10 p-3 text-sm text-amber-100">
+            <input
+              type="checkbox"
+              checked={config.vatIncludesServiceCharge}
+              onChange={(e) => setConfig({ ...config, vatIncludesServiceCharge: e.target.checked })}
+              className="mt-1 accent-amber-500"
+            />
+            <span>
+              <span className="block font-medium">Include mandatory service charge in VAT base</span>
+              <span className="mt-1 block text-xs text-amber-100/70">Approved provisional policy for Stanzel. Disable only with accountant-approved tax guidance.</span>
+            </span>
+          </label>
+          <div className="mt-4 rounded-xl border border-cyan-400/20 bg-cyan-500/10 p-4">
+            <div className="mb-3">
+              <p className="text-sm font-medium text-cyan-100">Breakfast / F&amp;B tax policy</p>
+              <p className="mt-1 text-xs text-cyan-100/70">Breakfast is allocated from the package as F&amp;B revenue. Its VAT and F&amp;B service charge are carved out of the allocation and are not added again to the guest total.</p>
+            </div>
+            <label className="flex items-start gap-3 text-sm text-cyan-50">
+              <input type="checkbox" checked={config.breakfastTaxable} onChange={(e) => setConfig({ ...config, breakfastTaxable: e.target.checked })} className="mt-1 accent-cyan-500" />
+              <span>Breakfast allocation is taxable</span>
+            </label>
+            <div className="mt-3 grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-300">Breakfast VAT (%)</label>
+                <input type="number" step="0.001" value={config.breakfastVatRate * 100} onChange={(e) => setConfig({ ...config, breakfastVatRate: Number(e.target.value || 0) / 100 })} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-300">F&amp;B Service Charge (%)</label>
+                <input type="number" step="0.001" value={config.breakfastServiceChargeRate * 100} onChange={(e) => setConfig({ ...config, breakfastServiceChargeRate: Number(e.target.value || 0) / 100 })} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none" />
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Card 2: General Ledger Mapping */}

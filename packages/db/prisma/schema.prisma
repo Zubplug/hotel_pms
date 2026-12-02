@@ -3936,6 +3936,14 @@ model PosOutlet {
   /// The terminal family used when provisioning a desktop terminal for this outlet.
   /// `type` remains the operational outlet classification used by reporting.
   posType         PosTerminalType @default(RESTAURANT_POS)
+  /// Tax treatment for prices posted through this outlet. Existing POS prices
+  /// are inclusive; room-service/pool legacy flows remain exclusive until
+  /// their outlet policy is explicitly changed.
+  taxMode         String          @default("INCLUSIVE")
+  /// Outlet-specific service charge percentage. Zero preserves current policy.
+  serviceChargeRate Decimal       @default(0) @db.Decimal(5, 2)
+  /// Fixed room-service delivery/convenience fee. Separate from F&B service charge.
+  roomServiceFee  Decimal         @default(0) @db.Decimal(18, 4)
   /// Whether this outlet may receive an offline Front Desk/POS desktop terminal.
   /// Operational outlets can still use the outlet for reporting and workflows
   /// without becoming a terminal provisioning target.
@@ -4028,6 +4036,8 @@ model PosProduct {
   /// 100 = normal price, 0 = fully complimentary. This never changes the public menu price.
   staffPricePercent Decimal            @default(100) @db.Decimal(5, 2)
   taxRate           Decimal            @default(0) @db.Decimal(5, 2)
+  /// STANDARD uses taxRate; ZERO_RATED and EXEMPT force zero tax.
+  taxTreatment      String             @default("STANDARD")
   isActive          Boolean            @default(true)
   inventoryMode     String             @default("NON_STOCK") // NON_STOCK | STOCK
   image             String?
@@ -4684,6 +4694,8 @@ model PosOrder {
 
   guestCount    Int     @default(1)
   serviceCharge Decimal @default(0) @db.Decimal(18, 4)
+  /// Delivery/convenience fee for room service, not an F&B service charge.
+  roomServiceFee Decimal @default(0) @db.Decimal(18, 4)
   tipAmount     Decimal @default(0) @db.Decimal(18, 4)
 
   operationId String?   @unique

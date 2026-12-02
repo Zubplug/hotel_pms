@@ -2034,9 +2034,19 @@ export async function POST(req: NextRequest) {
                       type: "CHARGE",
                       revenueCategory: "FNB",
                       revenueClass: "FOOD",
-                      amount: breakdown.complimentaryFoodAmount,
+                      amount: breakdown.complimentaryFoodNetRevenue,
                       description: `${breakdown.complimentaryAllocationName} for ${postingBusinessDate.toISOString().slice(0, 10)}`,
                       operationId: `${operationId}:FNB`,
+                    }] : []),
+                    ...(breakdown.complimentaryFoodVatAmount > 0 ? [{
+                      type: "TAX", revenueCategory: "TAX", revenueClass: "VAT", amount: breakdown.complimentaryFoodVatAmount,
+                      description: `Breakfast VAT (${(breakdownConfig.breakfastVatRate * 100).toFixed(1)}%) for ${postingBusinessDate.toISOString().slice(0, 10)}`,
+                      operationId: `${operationId}:FNB:VAT`,
+                    }] : []),
+                    ...(breakdown.complimentaryFoodServiceChargeAmount > 0 ? [{
+                      type: "CHARGE", revenueCategory: "OTHER", revenueClass: "SERVICE_CHARGE", amount: breakdown.complimentaryFoodServiceChargeAmount,
+                      description: `Breakfast Service Charge (${(breakdownConfig.breakfastServiceChargeRate * 100).toFixed(0)}%) for ${postingBusinessDate.toISOString().slice(0, 10)}`,
+                      operationId: `${operationId}:FNB:SC`,
                     }] : []),
                     ...(breakdown.vatAmount > 0 ? [{
                       type: "TAX",

@@ -22,9 +22,9 @@ describe('Production Certification: Rate Breakdown, Offline Parity & Breakfast L
 
       expect(breakdown.grossRate).toBe(50000);
       expect(breakdown.complimentaryFoodAllocation).toBe(3000); // GL 4250
-      expect(breakdown.netAccommodation).toBe(40000); // GL 4000
-      expect(breakdown.vat).toBe(3000); // GL 2200
-      expect(breakdown.serviceCharge).toBe(4000); // GL 2210
+      expect(breakdown.netAccommodation).toBe(39746.3); // GL 4050
+      expect(breakdown.vat).toBe(3279.07); // GL 2200
+      expect(breakdown.serviceCharge).toBe(3974.63); // GL 2210
       expect(breakdown.totalReconciled).toBe(50000);
       expect(breakdown.isComplimentaryFoodAllocated).toBe(true);
       expect(breakdown.suppressionReason).toBeNull();
@@ -523,6 +523,7 @@ describe('Production Certification: Rate Breakdown, Offline Parity & Breakfast L
       let vatRate = 0.075;
       let scRate = 0.10;
       let allowOnDiscounted = false;
+      let vatIncludesServiceCharge = true;
 
       if (configJson) {
         try {
@@ -531,6 +532,7 @@ describe('Production Certification: Rate Breakdown, Offline Parity & Breakfast L
           if (cfg.complimentaryFoodAmount !== undefined) foodAmount = cfg.complimentaryFoodAmount;
           if (cfg.vatRate !== undefined) vatRate = cfg.vatRate;
           if (cfg.serviceChargeRate !== undefined) scRate = cfg.serviceChargeRate;
+          if (cfg.vatIncludesServiceCharge !== undefined) vatIncludesServiceCharge = cfg.vatIncludesServiceCharge;
           if (cfg.allowComplimentaryFoodOnDiscountedRooms !== undefined)
             allowOnDiscounted = cfg.allowComplimentaryFoodOnDiscountedRooms;
         } catch {}
@@ -546,7 +548,9 @@ describe('Production Certification: Rate Breakdown, Offline Parity & Breakfast L
       }
 
       const effectiveFood = foodSuppressed ? 0 : foodAmount;
-      const denominator = 1 + vatRate + scRate;
+      const denominator = vatIncludesServiceCharge
+        ? 1 + scRate + vatRate * (1 + scRate)
+        : 1 + vatRate + scRate;
       const grossMinusFood = Math.max(0, grossRate - effectiveFood);
       const netAccommodation = denominator > 0 ? grossMinusFood / denominator : grossMinusFood;
       const vatAmount = netAccommodation * vatRate;
@@ -674,6 +678,7 @@ describe('Production Certification: Rate Breakdown, Offline Parity & Breakfast L
         complimentaryFoodAmount: 4500,
         vatRate: 0.075,
         serviceChargeRate: 0.10,
+        vatIncludesServiceCharge: true,
         allowComplimentaryFoodOnDiscountedRooms: true,
         glCodes: {
           netAccommodation: '4050',

@@ -6,6 +6,7 @@ import { successResponse, errorResponse } from '@/lib/api-response';
 import { verifyOperatorToken } from '@/lib/pos/operatorAuth';
 import { verifyRoomQrToken } from '@/lib/room-service/qrToken';
 import { resolveSelectedModifiers } from '@/lib/pos/modifier-validation';
+import { calculatePosTotals } from '@/lib/finance/pos-tax';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/v1/room-service/orders
@@ -236,8 +237,22 @@ export async function POST(req: NextRequest) {
     }
 
     // 6. Server-Authoritative Pricing & Line Items Calculation
+    const outletPolicy = await prisma.posOutlet.findUnique({
+      where: { id: targetOutletId },
+      select: { propertyId: true, taxMode: true, serviceChargeRate: true, roomServiceFee: true, type: true },
+    });
+    if (!outletPolicy || outletPolicy.propertyId !== propertyId) {
+      return errorResponse('OUTLET_UNAVAILABLE', 'The selected room-service outlet is not available for this property', 409);
+    }
+    const roomServiceTaxMode = String((outletPolicy as any).taxMode || 'EXCLUSIVE').toUpperCase() === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE';
+    // A dedicated ROOM_SERVICE outlet is optional. Hotels may accept room
+    // orders from a restaurant, bar, pool, or front-desk POS terminal. The
+    // optional fee belongs to the selected outlet policy and applies only to
+    // this ROOM_SERVICE order, never to ordinary outlet sales.
+    const roomServiceFee = Math.max(0, Number((outletPolicy as any).roomServiceFee || 0));
     let calculatedSubtotal = 0;
     let calculatedTaxAmount = 0;
+    let calculatedServiceCharge = 0;
     const preparedOrderItems: Array<{
       productId: string | null;
       productName: string;
@@ -283,12 +298,19 @@ export async function POST(req: NextRequest) {
         }
 
         const effectiveUnitPrice = baseUnitPrice + modifiersExtra;
-        const lineSubtotal = effectiveUnitPrice * qty;
-        const lineTax = (lineSubtotal * taxRate) / 100;
-        const lineTotal = lineSubtotal + lineTax;
+        const totals = calculatePosTotals(
+          [{ quantity: qty, unitPrice: effectiveUnitPrice, taxRate, taxTreatment: (dbProduct as any).taxTreatment }],
+          roomServiceTaxMode,
+          Number((outletPolicy as any).serviceChargeRate || 0),
+        );
+        const lineTotals = totals.lines[0];
+        const lineSubtotal = lineTotals.subtotal;
+        const lineTax = lineTotals.taxAmount;
+        const lineTotal = lineTotals.total;
 
         calculatedSubtotal += lineSubtotal;
         calculatedTaxAmount += lineTax;
+        calculatedServiceCharge += totals.serviceCharge;
 
         preparedOrderItems.push({
           productId: dbProduct.id,
@@ -305,7 +327,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const calculatedTotal = calculatedSubtotal + calculatedTaxAmount;
+    calculatedServiceCharge = Math.round(calculatedServiceCharge * 100) / 100;
+    const calculatedTotal = calculatedSubtotal + calculatedTaxAmount + calculatedServiceCharge + roomServiceFee;
     const effectiveBusinessDate = property.businessDate || getPropertyBusinessDate(property.timezone);
 
     // 7. Atomic Order Creation
@@ -339,6 +362,8 @@ export async function POST(req: NextRequest) {
             businessDate: effectiveBusinessDate,
             subtotal: calculatedSubtotal,
             taxAmount: calculatedTaxAmount,
+            serviceCharge: calculatedServiceCharge,
+            roomServiceFee,
             discount: 0,
             total: calculatedTotal,
             notes: notes ? `[Room ${room.number} Service]: ${notes}` : `[Room ${room.number} Service]`,

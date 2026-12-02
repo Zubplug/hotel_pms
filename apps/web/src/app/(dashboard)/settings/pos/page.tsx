@@ -142,6 +142,24 @@ export default function PosSettingsPage() {
     }
   };
 
+  const handleUpdateOutletPolicy = async (outletId: string, policy: { taxMode?: string; serviceChargeRate?: number; roomServiceFee?: number }) => {
+    const previous = outlets;
+    setOutlets(items => items.map(item => item.id === outletId ? { ...item, ...policy } : item));
+    try {
+      const res = await fetch('/api/v1/pos/outlets', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outletId, ...policy }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to update outlet tax policy');
+      setOutlets(items => items.map(item => item.id === outletId ? json.data : item));
+      toast.success('Outlet tax policy updated');
+    } catch (err: any) {
+      setOutlets(previous);
+      toast.error(err.message || 'Failed to update outlet tax policy');
+    }
+  };
+
   const currentBankingModel = property?.settings?.pos?.bankingModel || 'CENTRAL_CASHIER';
 
   return (
@@ -343,6 +361,25 @@ export default function PosSettingsPage() {
                         <p className="text-[11px] text-slate-400 mt-2">
                           This applies to every terminal registered to this outlet.
                         </p>
+                        <div className="mt-4 grid grid-cols-2 gap-3">
+                          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Price tax mode
+                            <Select value={outlet.taxMode || 'INCLUSIVE'} onValueChange={(value) => handleUpdateOutletPolicy(outlet.id, { taxMode: value })}>
+                              <SelectTrigger className="mt-2 bg-white normal-case tracking-normal"><SelectValue /></SelectTrigger>
+                              <SelectContent><SelectItem value="INCLUSIVE">Tax included</SelectItem><SelectItem value="EXCLUSIVE">Tax added</SelectItem></SelectContent>
+                            </Select>
+                          </label>
+                          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Service charge %
+                            <input type="number" min="0" max="100" step="0.01" defaultValue={Number(outlet.serviceChargeRate || 0)} onBlur={(event) => handleUpdateOutletPolicy(outlet.id, { serviceChargeRate: Number(event.target.value || 0) })} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm font-normal tracking-normal text-slate-700" />
+                          </label>
+                          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Optional room-service delivery / convenience fee
+                            <input type="number" min="0" step="0.01" defaultValue={Number(outlet.roomServiceFee || 0)} onBlur={(event) => handleUpdateOutletPolicy(outlet.id, { roomServiceFee: Number(event.target.value || 0) })} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-normal tracking-normal text-slate-700" />
+                            <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-slate-400">Optional. Applied once only when this outlet accepts a room-service order, and kept separate from F&amp;B service charge.</span>
+                          </label>
+                        </div>
+                        <p className="mt-2 text-[11px] text-slate-400">These settings apply to new POS, room-service, pool, and offline-sync calculations.</p>
                       </div>
                     </CardContent>
                   </Card>

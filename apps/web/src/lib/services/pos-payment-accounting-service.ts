@@ -21,7 +21,8 @@ export class PosPaymentAccountingService {
     const amount = Number(payment.amount);
     
     // Authoritative totals from the transaction, NOT reverse-engineered from payment.
-    const orderTotalGross = Number(order.subtotal);
+    const orderTotalRoomServiceFee = Number((order as any).roomServiceFee || 0);
+    const orderTotalGross = Number(order.subtotal) + orderTotalRoomServiceFee;
     const orderTotalDiscount = Number(order.discount);
     const orderTotalTax = Number(order.taxAmount);
     const orderTotalServiceCharge = Number(order.serviceCharge);
@@ -184,8 +185,12 @@ export class PosPaymentAccountingService {
 
       // Fallback if no items but subtotal exists
       if (orderTotalFromItems === 0) {
-        orderTotalFromItems = orderTotalGross > 0 ? orderTotalGross : amount;
+        orderTotalFromItems = Number(order.subtotal) > 0 ? Number(order.subtotal) : amount;
         classTotals.set(isRecreationOutlet ? 'POOL' : 'OTHER', orderTotalFromItems);
+      }
+      if (orderTotalRoomServiceFee > 0) {
+        classTotals.set('ROOM_SERVICE_FEE', orderTotalRoomServiceFee);
+        orderTotalFromItems += orderTotalRoomServiceFee;
       }
 
       let totalRevenueCredited = 0;

@@ -102,6 +102,9 @@ export async function PUT(
     const updatedBreakdown: RoomRateBreakdownConfig = {
       ...existingBreakdown,
       ...incomingConfig,
+      vatIncludesServiceCharge: typeof incomingConfig.vatIncludesServiceCharge === 'boolean'
+        ? incomingConfig.vatIncludesServiceCharge
+        : existingBreakdown.vatIncludesServiceCharge,
       version: nextVersion,
       glCodes: {
         ...existingBreakdown.glCodes,

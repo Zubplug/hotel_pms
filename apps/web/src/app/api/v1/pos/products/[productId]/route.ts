@@ -33,6 +33,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ pr
     data.image = image || null;
   }
   if (body.taxRate !== undefined && Number.isFinite(Number(body.taxRate)) && Number(body.taxRate) >= 0 && Number(body.taxRate) <= 100) data.taxRate = Number(body.taxRate);
+  if (body.taxTreatment !== undefined) {
+    const taxTreatment = String(body.taxTreatment).toUpperCase();
+    if (!['STANDARD', 'ZERO_RATED', 'EXEMPT'].includes(taxTreatment)) {
+      return errorResponse('BAD_REQUEST', 'Invalid tax treatment', 400);
+    }
+    data.taxTreatment = taxTreatment;
+  }
   if (body.inventoryMode !== undefined && ['NON_STOCK', 'STOCK', 'PREPARED_RECIPE'].includes(String(body.inventoryMode))) data.inventoryMode = String(body.inventoryMode);
   if (body.categoryId !== undefined) {
     const category = await prisma.productCategory.findFirst({ where: { id: String(body.categoryId), outlet: { propertyId: product.propertyId, isActive: true }, isActive: true } });

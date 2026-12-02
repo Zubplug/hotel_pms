@@ -12,16 +12,17 @@ describe('Room Rate Breakdown Engine (Hotel Stanzel)', () => {
     // Gross = 50,000
     // Complimentary Food (GL 4250) = 3,000
     // Gross room without food = 47,000
-    // Divisor = 1 + 0.075 + 0.10 = 1.175
-    // Net accommodation = 47,000 / 1.175 = 40,000
-    // VAT (7.5%) = 40,000 * 0.075 = 3,000
-    // Service Charge (10%) = 40,000 * 0.10 = 4,000
+    // VAT is calculated on accommodation plus mandatory service charge.
+    // Net ≈ 39,746.30; VAT ≈ 3,279.07; service charge ≈ 3,974.63.
     // Total sum = 40,000 + 3,000 + 4,000 + 3,000 = 50,000 (reconciled exactly to gross)
     expect(result.grossRate).toBe(50000);
     expect(result.complimentaryFoodAllocation).toBe(3000);
-    expect(result.netAccommodation).toBe(40000);
-    expect(result.vat).toBe(3000);
-    expect(result.serviceCharge).toBe(4000);
+    expect(result.complimentaryFoodNetRevenue).toBe(2537);
+    expect(result.complimentaryFoodVatAmount).toBe(209.3);
+    expect(result.complimentaryFoodServiceChargeAmount).toBe(253.7);
+    expect(result.netAccommodation).toBe(39746.3);
+    expect(result.vat).toBe(3279.07);
+    expect(result.serviceCharge).toBe(3974.63);
     expect(result.totalReconciled).toBe(50000);
     expect(result.isComplimentaryFoodAllocated).toBe(true);
     expect(result.suppressionReason).toBeNull();

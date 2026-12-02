@@ -2410,6 +2410,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     outlet.BankingModel = el.TryGetProperty("bankingModel", out var outletBankingModel) && outletBankingModel.ValueKind != JsonValueKind.Null
                         ? outletBankingModel.GetString()
                         : null;
+                    outlet.TaxMode = el.TryGetProperty("taxMode", out var outletTaxMode) && outletTaxMode.ValueKind != JsonValueKind.Null
+                        ? (outletTaxMode.GetString() ?? "INCLUSIVE").ToUpperInvariant() : "INCLUSIVE";
+                    outlet.ServiceChargeRate = el.TryGetProperty("serviceChargeRate", out var outletSc) ? ReadDecimal(el, "serviceChargeRate") : 0m;
+                    outlet.RoomServiceFee = el.TryGetProperty("roomServiceFee", out var outletRoomFee) ? ReadDecimal(el, "roomServiceFee") : 0m;
                 }
                 
                 if (posOutletsArray.GetArrayLength() > 0)
@@ -2501,6 +2505,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     prod.TaxRate = el.TryGetProperty("taxRate", out var tr) 
                         ? (tr.ValueKind == System.Text.Json.JsonValueKind.Number ? tr.GetDecimal() : (tr.ValueKind == System.Text.Json.JsonValueKind.String && decimal.TryParse(tr.GetString(), out var dt) ? dt : 0m)) 
                         : 0m;
+                    prod.TaxTreatment = el.TryGetProperty("taxTreatment", out var treatment) && treatment.ValueKind != JsonValueKind.Null
+                        ? (treatment.GetString() ?? "STANDARD").ToUpperInvariant() : "STANDARD";
                     prod.IsActive = el.TryGetProperty("isActive", out var ia) && ia.GetBoolean();
                     prod.InventoryMode = el.TryGetProperty("inventoryMode", out var im) && im.ValueKind != System.Text.Json.JsonValueKind.Null
                         ? im.GetString() ?? "NON_STOCK" : "NON_STOCK";
@@ -3092,6 +3098,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     order.TableId = el.TryGetProperty("tableId", out var ti) && ti.ValueKind != System.Text.Json.JsonValueKind.Null ? ti.GetString() : null;
                     order.GuestCount = el.TryGetProperty("guestCount", out var gc) && gc.ValueKind == System.Text.Json.JsonValueKind.Number ? gc.GetInt32() : 1;
                     order.ServiceCharge = ReadDecimal(el, "serviceCharge");
+                    order.RoomServiceFee = ReadDecimal(el, "roomServiceFee");
                     order.TipAmount = ReadDecimal(el, "tipAmount");
                     order.ServerStaffId = el.TryGetProperty("serverStaffId", out var ssi) && ssi.ValueKind != System.Text.Json.JsonValueKind.Null ? ssi.GetString() : null;
                     order.Version = el.TryGetProperty("version", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt32() : 1;

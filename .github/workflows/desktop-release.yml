@@ -322,15 +322,16 @@ jobs:
         body: |
           ## Highlights
 
-          - Front Desk transactions now require an active cashier shift before local data is changed or a sync event is queued.
-          - Consolidated legacy offline recovery so repeated historical events reuse one bounded recovery session.
+          - Added offline-authoritative POS pricing using the terminal's synced outlet and product tax policies.
+          - Applied the approved room-package breakdown offline, including accommodation VAT, service charge, and taxable breakfast allocation.
+          - Complimentary guest amenities now deduct only stock actually issued and record their cost separately from room revenue.
 
           ## Fixes
 
-          - Blocked stay extensions, financial transfers, guest-credit operations, payments, deposits, corrections, charges, and city-ledger settlements when no valid Front Desk shift is open.
-          - Prevented submitted, returned, deposited, reconciled, and closed-control shifts from being treated as active.
+          - Cached outlet tax mode, product tax treatment, outlet service charge, and room-service fee policies for offline use.
+          - Recalculated offline order totals from local policy instead of trusting client-supplied tax or service-charge amounts.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
-          - Kept genuinely pending historical events protected while allowing approved shifts to resume normally.
+          - Preserved approved breakfast redemption and zero-value redemption behaviour without duplicate guest charges.
 
           ## Operational notes
 

@@ -9,6 +9,7 @@ import { PosPaymentAccountingService } from '@/lib/services/pos-payment-accounti
 import { InventoryService } from '@/lib/inventory/InventoryService';
 import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { verifyOperatorToken } from '@/lib/pos/operatorAuth';
+import { calculatePosTotals } from '@/lib/finance/pos-tax';
 
 function error(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -132,13 +133,16 @@ export async function POST(req: NextRequest) {
       const paymentActorId = operator?.staffId || (session.user as any).staffId || actorId;
       const quantity = Math.max(1, Number(body.guestCount || 1));
       const unitPrice = Number(product.price);
-      const subtotal = unitPrice * quantity;
-      const taxAmount = subtotal * Number(product.taxRate || 0) / 100;
-      const total = subtotal + taxAmount;
+      const outlet = product.category.outlet as any;
+      const taxMode = String(outlet.taxMode || 'EXCLUSIVE').toUpperCase() === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE';
+      const totals = calculatePosTotals([{ quantity, unitPrice, taxRate: Number(product.taxRate || 0), taxTreatment: (product as any).taxTreatment }], taxMode, Number(outlet.serviceChargeRate || 0));
+      const subtotal = totals.subtotal;
+      const taxAmount = totals.taxAmount;
+      const total = totals.total;
       const operationId = String(body.operationId || `POOL-SALE-${crypto.randomUUID()}`);
       const existingPayment = await prisma.posPayment.findFirst({ where: { operationId } });
       if (existingPayment) return NextResponse.json({ data: { payment: existingPayment, orderId: existingPayment.orderId }, alreadyApplied: true });
-      const order = await prisma.$transaction(async (tx: any) => tx.posOrder.create({ data: { propertyId, outletId: product.category.outlet.id, sessionId: sessionRow.id, serverStaffId: operator?.staffId || (session.user as any).staffId || undefined, folioId: method === 'ROOM_CHARGE' ? String(body.folioId) : undefined, reservationId: body.reservationId || undefined, roomId: body.roomId || undefined, orderNumber: `POOL-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`, orderType: 'WALK_IN', status: 'SUBMITTED', paymentStatus: 'UNPAID', businessDate, subtotal, taxAmount, total, guestCount: quantity, displayName: body.displayName || 'Pool admission', items: { create: { productId: product.id, productName: product.name, quantity, unitPrice, subtotal, taxRate: product.taxRate, taxAmount, total, kitchenStatus: 'COMPLETED' } } } }));
+      const order = await prisma.$transaction(async (tx: any) => tx.posOrder.create({ data: { propertyId, outletId: product.category.outlet.id, sessionId: sessionRow.id, serverStaffId: operator?.staffId || (session.user as any).staffId || undefined, folioId: method === 'ROOM_CHARGE' ? String(body.folioId) : undefined, reservationId: body.reservationId || undefined, roomId: body.roomId || undefined, orderNumber: `POOL-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`, orderType: 'WALK_IN', status: 'SUBMITTED', paymentStatus: 'UNPAID', businessDate, subtotal, taxAmount, serviceCharge: totals.serviceCharge, total, guestCount: quantity, displayName: body.displayName || 'Pool admission', items: { create: { productId: product.id, productName: product.name, quantity, unitPrice, subtotal, taxRate: totals.lines[0].taxRate, taxAmount, total: totals.lines[0].total, kitchenStatus: 'COMPLETED' } } } }));
       if (method === 'ROOM_CHARGE') {
         const settled = await PaymentService.settleOrder({ orderId: order.id, method: 'ROOM_CHARGE', amount: total, cashierId: paymentActorId, sessionId: sessionRow.id, folioId: String(body.folioId), idempotencyKey: operationId });
         return NextResponse.json({ data: { orderId: order.id, payment: settled.payment, total, operationId } }, { status: 201 });

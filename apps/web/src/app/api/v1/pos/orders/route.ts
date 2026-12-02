@@ -6,6 +6,7 @@ import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { requireOrganizationContext } from "@/lib/organization-access";
 import { resolveSelectedModifiers } from '@/lib/pos/modifier-validation';
+import { calculatePosTotals } from '@/lib/finance/pos-tax';
 
 // POST /api/v1/pos/orders
 export async function POST(req: NextRequest) {
@@ -70,6 +71,14 @@ export async function POST(req: NextRequest) {
     }
 
     // Fetch products with their categories to resolve productionStation
+    const outletPolicy = await prisma.posOutlet.findUnique({
+      where: { id: outletId },
+      select: { propertyId: true, taxMode: true, serviceChargeRate: true },
+    });
+    if (!outletPolicy || outletPolicy.propertyId !== propertyId) {
+      return NextResponse.json({ error: 'POS outlet is not available for this property.' }, { status: 409 });
+    }
+
     const productIds = items
       .filter((i: any) => i.productId)
       .map((i: any) => i.productId);
@@ -79,6 +88,8 @@ export async function POST(req: NextRequest) {
           where: { id: { in: productIds } },
           select: {
             id: true,
+            taxRate: true,
+            taxTreatment: true,
             productionStation: true,
             name: true,
             modifiers: {
@@ -94,14 +105,30 @@ export async function POST(req: NextRequest) {
     const normalizedItems = items.map((item: any) => {
       const product = item.productId ? productMap.get(item.productId) : null;
       if (!product) return item;
-      return { ...item, modifiers: resolveSelectedModifiers(product, item.modifiers) };
+      return {
+        ...item,
+        taxRate: Number((product as any).taxRate || 0),
+        taxTreatment: String((product as any).taxTreatment || 'STANDARD'),
+        modifiers: resolveSelectedModifiers(product, item.modifiers),
+      };
     });
+
+    const serverTotals = calculatePosTotals(
+      normalizedItems.map((item: any) => ({
+        quantity: Number(item.quantity || 0),
+        unitPrice: Number(item.unitPrice || 0),
+        taxRate: Number(item.taxRate || 0),
+        taxTreatment: item.taxTreatment,
+      })),
+      String((outletPolicy as any).taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
+      Number((outletPolicy as any).serviceChargeRate || 0),
+    );
 
     const confirmedInitialPayments = payments.filter((payment: any) =>
       ['CONFIRMED', 'PAID'].includes(String(payment.status ?? 'CONFIRMED').toUpperCase()),
     );
     const initialPaidTotal = confirmedInitialPayments.reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0);
-    const initialFullyPaid = confirmedInitialPayments.length > 0 && initialPaidTotal >= Number(total || 0) - 0.01;
+    const initialFullyPaid = confirmedInitialPayments.length > 0 && initialPaidTotal >= serverTotals.total - 0.01;
 
     // Resolve station per item
     function resolveStation(item: any): ProductionStation {
@@ -133,19 +160,20 @@ export async function POST(req: NextRequest) {
           paymentStatus: initialFullyPaid ? 'PAID' : (initialPaidTotal > 0 ? 'PARTIALLY_PAID' : 'UNPAID'),
           closedAt:      initialFullyPaid ? new Date() : null,
           businessDate:  activePosSession.businessDate || getPropertyBusinessDate(),
-          subtotal,
-          taxAmount,
-          total,
+          subtotal: serverTotals.subtotal,
+          taxAmount: serverTotals.taxAmount,
+          total: serverTotals.total,
+          serviceCharge: serverTotals.serviceCharge,
           items: {
-            create: normalizedItems.map((item: any) => ({
+            create: normalizedItems.map((item: any, index: number) => ({
               productId:    item.productId ?? null,
               productName:  item.productName,
               quantity:     item.quantity,
               unitPrice:    item.unitPrice,
-              subtotal:     item.unitPrice * item.quantity,
-              taxRate:      item.taxRate ?? 0,
-              taxAmount:    item.taxAmount ?? 0,
-              total:        item.total,
+              subtotal:     serverTotals.lines[index].subtotal,
+              taxRate:      serverTotals.lines[index].taxRate,
+              taxAmount:    serverTotals.lines[index].taxAmount,
+              total:        serverTotals.lines[index].total,
               course:       item.course ?? null,
               kitchenStatus: item.kitchenStatus ?? 'PENDING',
               modifiers: item.modifiers?.length

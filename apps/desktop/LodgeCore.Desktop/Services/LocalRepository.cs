@@ -2148,7 +2148,10 @@ public class LocalRepository
         decimal VatAmount,
         decimal ServiceChargeAmount,
         string ComplimentaryAllocationName,
-        bool IsFoodAllocated);
+        bool IsFoodAllocated,
+        decimal ComplimentaryFoodNetRevenue = 0m,
+        decimal ComplimentaryFoodVatAmount = 0m,
+        decimal ComplimentaryFoodServiceChargeAmount = 0m);
 
     public RoomRateBreakdownResult DecomposeRoomRate(
         decimal grossRate,
@@ -2164,6 +2167,10 @@ public class LocalRepository
         decimal foodAmount = 3000m;
         decimal vatRate = 0.075m;
         decimal scRate = 0.10m;
+        bool vatIncludesServiceCharge = true;
+        bool breakfastTaxable = true;
+        decimal breakfastVatRate = 0.075m;
+        decimal breakfastScRate = 0.10m;
         bool allowOnDiscounted = false;
 
         if (!string.IsNullOrWhiteSpace(rateBreakdownJson))
@@ -2177,6 +2184,10 @@ public class LocalRepository
                 if (root.TryGetProperty("complimentaryFoodAmount", out var foodEl) && foodEl.TryGetDecimal(out var f)) foodAmount = f;
                 if (root.TryGetProperty("vatRate", out var vatEl) && vatEl.TryGetDecimal(out var v)) vatRate = v;
                 if (root.TryGetProperty("serviceChargeRate", out var scEl) && scEl.TryGetDecimal(out var s)) scRate = s;
+                if (root.TryGetProperty("breakfastTaxable", out var breakfastTaxableEl)) breakfastTaxable = breakfastTaxableEl.GetBoolean();
+                if (root.TryGetProperty("breakfastVatRate", out var breakfastVatEl) && breakfastVatEl.TryGetDecimal(out var breakfastVat)) breakfastVatRate = breakfastVat;
+                if (root.TryGetProperty("breakfastServiceChargeRate", out var breakfastScEl) && breakfastScEl.TryGetDecimal(out var breakfastSc)) breakfastScRate = breakfastSc;
+                if (root.TryGetProperty("vatIncludesServiceCharge", out var vatBaseEl)) vatIncludesServiceCharge = vatBaseEl.GetBoolean();
                 if (root.TryGetProperty("allowComplimentaryFoodOnDiscountedRooms", out var allowEl)) allowOnDiscounted = allowEl.GetBoolean();
             }
             catch (JsonException ex)
@@ -2203,7 +2214,9 @@ public class LocalRepository
         }
 
         decimal effectiveFood = foodSuppressed ? 0m : foodAmount;
-        decimal denominator = 1m + vatRate + scRate;
+        decimal denominator = vatIncludesServiceCharge
+            ? 1m + scRate + vatRate * (1m + scRate)
+            : 1m + vatRate + scRate;
         decimal grossMinusFood = Math.Max(0m, grossRate - effectiveFood);
         decimal netAccommodation = denominator > 0m ? grossMinusFood / denominator : grossMinusFood;
         decimal vatAmount = netAccommodation * vatRate;
@@ -2220,8 +2233,12 @@ public class LocalRepository
         decimal componentTotal = r(netR + vatR + scR + foodR);
         decimal delta = r(grossRate - componentTotal);
         decimal finalNet = r(netR + delta);
+        decimal breakfastDenominator = 1m + breakfastScRate + breakfastVatRate * (1m + breakfastScRate);
+        decimal breakfastNet = breakfastTaxable && foodR > 0m && breakfastDenominator > 0m ? r(foodR / breakfastDenominator) : foodR;
+        decimal breakfastSc = breakfastTaxable ? r(breakfastNet * breakfastScRate) : 0m;
+        decimal breakfastVat = breakfastTaxable ? r(breakfastNet * breakfastVatRate * (1m + breakfastScRate)) : 0m;
 
-        return new RoomRateBreakdownResult(finalNet, foodR, vatR, scR, allocationName, foodR > 0m);
+        return new RoomRateBreakdownResult(finalNet, foodR, vatR, scR, allocationName, foodR > 0m, breakfastNet, breakfastVat, breakfastSc);
     }
 
     /// <summary>
@@ -2314,7 +2331,7 @@ public class LocalRepository
                     {
                         await RecordChargeAsync(
                             folio.Id,
-                            breakdown.ComplimentaryFoodAmount,
+                            breakdown.ComplimentaryFoodNetRevenue,
                             $"{breakdown.ComplimentaryAllocationName} for {businessDate:yyyy-MM-dd}",
                             userId,
                             deviceId,
@@ -2324,6 +2341,21 @@ public class LocalRepository
                             reservationId: reservation.Id,
                             revenueCategory: "FNB",
                             revenueClass: "FOOD");
+                    }
+
+                    if (breakdown.ComplimentaryFoodVatAmount > 0m)
+                    {
+                        await RecordChargeAsync(folio.Id, breakdown.ComplimentaryFoodVatAmount,
+                            $"Breakfast VAT for {businessDate:yyyy-MM-dd}", userId, deviceId, $"{operationKey}:FNB:VAT",
+                            requireFrontdeskSession: false, source: "ROOM_CHARGE", reservationId: reservation.Id,
+                            itemType: "TAX", revenueCategory: "TAX", revenueClass: "VAT");
+                    }
+                    if (breakdown.ComplimentaryFoodServiceChargeAmount > 0m)
+                    {
+                        await RecordChargeAsync(folio.Id, breakdown.ComplimentaryFoodServiceChargeAmount,
+                            $"Breakfast Service Charge for {businessDate:yyyy-MM-dd}", userId, deviceId, $"{operationKey}:FNB:SC",
+                            requireFrontdeskSession: false, source: "ROOM_CHARGE", reservationId: reservation.Id,
+                            revenueCategory: "OTHER", revenueClass: "SERVICE_CHARGE");
                     }
 
                     // 3. VAT (GL 2200 / TAX)
@@ -3778,7 +3810,11 @@ public class LocalRepository
                     var breakdownLines = new List<(decimal Amount, string Description, string Key, string ItemType, string Category, string RevenueClass, string TransactionType)>();
                     breakdownLines.Add((breakdown.NetAccommodation, $"Net Accommodation for {operationalDate:yyyy-MM-dd}", dayUseKey, "CHARGE", "ROOM", "ROOM", "CHARGE"));
                     if (breakdown.ComplimentaryFoodAmount > 0m)
-                        breakdownLines.Add((breakdown.ComplimentaryFoodAmount, $"{breakdown.ComplimentaryAllocationName} for {operationalDate:yyyy-MM-dd}", $"{dayUseKey}:FNB", "CHARGE", "FNB", "FOOD", "CHARGE"));
+                        breakdownLines.Add((breakdown.ComplimentaryFoodNetRevenue, $"{breakdown.ComplimentaryAllocationName} for {operationalDate:yyyy-MM-dd}", $"{dayUseKey}:FNB", "CHARGE", "FNB", "FOOD", "CHARGE"));
+                    if (breakdown.ComplimentaryFoodVatAmount > 0m)
+                        breakdownLines.Add((breakdown.ComplimentaryFoodVatAmount, $"Breakfast VAT for {operationalDate:yyyy-MM-dd}", $"{dayUseKey}:FNB:VAT", "TAX", "TAX", "VAT", "CHARGE"));
+                    if (breakdown.ComplimentaryFoodServiceChargeAmount > 0m)
+                        breakdownLines.Add((breakdown.ComplimentaryFoodServiceChargeAmount, $"Breakfast Service Charge for {operationalDate:yyyy-MM-dd}", $"{dayUseKey}:FNB:SC", "CHARGE", "OTHER", "SERVICE_CHARGE", "CHARGE"));
                     if (breakdown.VatAmount > 0m)
                         breakdownLines.Add((breakdown.VatAmount, $"VAT for {operationalDate:yyyy-MM-dd}", $"{dayUseKey}:VAT", "TAX", "TAX", "VAT", "CHARGE"));
                     if (breakdown.ServiceChargeAmount > 0m)
@@ -5569,6 +5605,9 @@ public class LocalRepository
         order.Id = Guid.NewGuid().ToString();
         var property = await _dbContext.Properties.FindAsync(order.PropertyId);
         if (property == null) throw new InvalidOperationException("Property is not available offline.");
+        var outlet = await _dbContext.PosOutlets.AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.Id == order.OutletId && candidate.PropertyId == order.PropertyId);
+        if (outlet == null) throw new InvalidOperationException("The selected POS outlet is not available offline.");
         // The local POS session is the source of truth for an order's
         // business date. Do not trust a stale date carried by an offline
         // payload; this is what keeps the order, payment, KOT and audit date
@@ -5611,6 +5650,11 @@ public class LocalRepository
                 .Where(category => categoryIds.Contains(category.Id))
                 .ToDictionaryAsync(category => category.Id);
             var productMap = products.ToDictionary(product => product.Id);
+
+            // Recalculate from the locally synced outlet/product policy. The
+            // embedded client is not authoritative for tax, service charge,
+            // or room-service convenience fees while offline.
+            ApplyOfflinePosPricing(order, outlet, productMap);
 
             string ResolveStation(LocalPosOrderItem item)
             {
@@ -5712,6 +5756,45 @@ public class LocalRepository
         
         await _dbContext.SaveChangesAsync();
         return order;
+    }
+
+    private static void ApplyOfflinePosPricing(
+        LocalPosOrder order,
+        LocalPosOutlet outlet,
+        IReadOnlyDictionary<string, LocalPosProduct> products)
+    {
+        static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+        var inclusive = !string.Equals(outlet.TaxMode, "EXCLUSIVE", StringComparison.OrdinalIgnoreCase);
+        decimal subtotal = 0m;
+        decimal tax = 0m;
+        foreach (var item in order.Items)
+        {
+            products.TryGetValue(item.ProductId ?? string.Empty, out var product);
+            var treatment = (product?.TaxTreatment ?? "STANDARD").ToUpperInvariant();
+            var taxRate = treatment is "ZERO_RATED" or "EXEMPT"
+                ? 0m
+                : Math.Clamp(product?.TaxRate ?? item.TaxRate, 0m, 100m);
+            var lineSubtotal = Round2(Math.Max(0m, item.Quantity) * Math.Max(0m, item.UnitPrice));
+            var rate = taxRate / 100m;
+            var lineTax = inclusive
+                ? Round2(rate > 0m ? lineSubtotal - lineSubtotal / (1m + rate) : 0m)
+                : Round2(lineSubtotal * rate);
+            item.TaxRate = taxRate;
+            item.TaxAmount = lineTax;
+            item.Subtotal = lineSubtotal;
+            item.Total = inclusive ? lineSubtotal : Round2(lineSubtotal + lineTax);
+            subtotal += lineSubtotal;
+            tax += lineTax;
+        }
+
+        order.Subtotal = Round2(subtotal);
+        order.TaxAmount = Round2(tax);
+        order.ServiceCharge = Round2(subtotal * Math.Max(0m, outlet.ServiceChargeRate) / 100m);
+        order.RoomServiceFee = order.OrderType.Contains("ROOM_SERVICE", StringComparison.OrdinalIgnoreCase)
+            ? Math.Max(0m, outlet.RoomServiceFee)
+            : 0m;
+        order.Total = Round2(order.Items.Sum(item => item.Total) + order.ServiceCharge + order.RoomServiceFee - Math.Max(0m, order.Discount));
     }
 
     public async Task<object> RequestItemModificationAsync(string payloadJson, string userId, string deviceId, string sessionId)
@@ -7320,11 +7403,15 @@ public class LocalRepository
         }
         order.UpdatedAt = DateTime.UtcNow;
 
-        var productIds = newItems.Where(i => !string.IsNullOrWhiteSpace(i.ProductId)).Select(i => i.ProductId!).Distinct().ToList();
+        var productIds = order.Items.Where(i => !string.IsNullOrWhiteSpace(i.ProductId)).Select(i => i.ProductId!)
+            .Concat(newItems.Where(i => !string.IsNullOrWhiteSpace(i.ProductId)).Select(i => i.ProductId!))
+            .Distinct().ToList();
         var products = await _dbContext.PosProducts.Where(p => productIds.Contains(p.Id)).ToListAsync();
         var categoryIds = products.Select(p => p.CategoryId).Distinct().ToList();
         var categories = await _dbContext.ProductCategories.Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
         var productMap = products.ToDictionary(p => p.Id);
+        var outlet = await _dbContext.PosOutlets.AsNoTracking().FirstOrDefaultAsync(o => o.Id == order.OutletId && o.PropertyId == order.PropertyId);
+        if (outlet != null) ApplyOfflinePosPricing(order, outlet, productMap);
 
         string ResolveStation(LocalPosOrderItem item)
         {

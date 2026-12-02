@@ -484,7 +484,7 @@ export async function executeNightAudit(
                 const breakdown = computeRateBreakdown(grossRate, breakdownConfig, false, activeRoom.room?.roomType?.name || activeRoom.roomTypeId, null);
                 const netMatches = Math.abs(Number(existingCharge.amount) - breakdown.netAccommodation) <= 0.02;
                 if (netMatches && breakdown.componentTotal > Number(existingCharge.amount) + 0.01) {
-                  const componentIds = [`${roomChargeKey}:FNB`, `${roomChargeKey}:VAT`, `${roomChargeKey}:SC`];
+                  const componentIds = [`${roomChargeKey}:FNB`, `${roomChargeKey}:FNB:VAT`, `${roomChargeKey}:FNB:SC`, `${roomChargeKey}:VAT`, `${roomChargeKey}:SC`];
                   const existingComponents = await tx.folioItem.findMany({
                     where: { folioId: mainFolio.id, operationId: { in: componentIds }, voidedAt: null },
                     select: { operationId: true },
@@ -492,8 +492,16 @@ export async function executeNightAudit(
                   const existingComponentIds = new Set(existingComponents.map((item: any) => item.operationId));
                   const missingComponents = [
                     breakdown.complimentaryFoodAmount > 0 ? {
-                      type: 'CHARGE', revenueCategory: 'FNB', revenueClass: 'FOOD', amount: breakdown.complimentaryFoodAmount,
+                      type: 'CHARGE', revenueCategory: 'FNB', revenueClass: 'FOOD', amount: breakdown.complimentaryFoodNetRevenue,
                       description: `${breakdown.complimentaryAllocationName} for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:FNB`,
+                    } : null,
+                    breakdown.complimentaryFoodVatAmount > 0 ? {
+                      type: 'TAX', revenueCategory: 'TAX', revenueClass: 'VAT', amount: breakdown.complimentaryFoodVatAmount,
+                      description: `Breakfast VAT (${(breakdownConfig.breakfastVatRate * 100).toFixed(1)}%) for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:FNB:VAT`,
+                    } : null,
+                    breakdown.complimentaryFoodServiceChargeAmount > 0 ? {
+                      type: 'CHARGE', revenueCategory: 'OTHER', revenueClass: 'SERVICE_CHARGE', amount: breakdown.complimentaryFoodServiceChargeAmount,
+                      description: `Breakfast Service Charge (${(breakdownConfig.breakfastServiceChargeRate * 100).toFixed(0)}%) for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:FNB:SC`,
                     } : null,
                     breakdown.vatAmount > 0 ? {
                       type: 'TAX', revenueCategory: 'TAX', revenueClass: 'VAT', amount: breakdown.vatAmount,
@@ -726,6 +734,7 @@ export async function executeNightAudit(
               // they must not lose their breakfast allocation.
               const corporateRatePlan = reservation.corporateAccount?.ratePlan || null;
               const corporateFoodAllocationOverride = corporateRatePlan ? Boolean(corporateRatePlan.includeFoodAllocation) : null;
+              const refreshedBreakdown = computeRateBreakdown(grossRoomCharge, breakdownConfig, isDiscountedStay, roomTypeName, corporateFoodAllocationOverride);
               const breakdown = lockedCorporateNight && discountDeduction <= 0
                 ? {
                     ...lockedCorporateNight,
@@ -736,6 +745,9 @@ export async function executeNightAudit(
                     serviceCharge: Number(lockedCorporateNight.serviceChargeAmount || 0),
                     complimentaryFoodAllocation: Number(lockedCorporateNight.complimentaryFoodAmount || 0),
                     isComplimentaryFoodAllocated: Number(lockedCorporateNight.complimentaryFoodAmount || 0) > 0,
+                    complimentaryFoodNetRevenue: Number(lockedCorporateNight.complimentaryFoodNetRevenue ?? refreshedBreakdown.complimentaryFoodNetRevenue),
+                    complimentaryFoodVatAmount: Number(lockedCorporateNight.complimentaryFoodVatAmount ?? refreshedBreakdown.complimentaryFoodVatAmount),
+                    complimentaryFoodServiceChargeAmount: Number(lockedCorporateNight.complimentaryFoodServiceChargeAmount ?? refreshedBreakdown.complimentaryFoodServiceChargeAmount),
                     corporateOverrideApplied: true,
                   }
                 : computeRateBreakdown(
@@ -783,9 +795,9 @@ export async function executeNightAudit(
                     revenueClass: 'FOOD',
                     description: `${breakdown.complimentaryAllocationName} for ${auditDateLabel}`,
                     quantity: 1,
-                    unitAmount: breakdown.complimentaryFoodAmount,
-                    amount: breakdown.complimentaryFoodAmount,
-                    baseAmount: breakdown.complimentaryFoodAmount,
+                    unitAmount: breakdown.complimentaryFoodNetRevenue,
+                    amount: breakdown.complimentaryFoodNetRevenue,
+                    baseAmount: breakdown.complimentaryFoodNetRevenue,
                     currency: chargeCurrency,
                     postedBy: actorId!,
                     nightAuditRunId: auditRun.id,
@@ -795,6 +807,13 @@ export async function executeNightAudit(
                     guestId: reservation.primaryGuestId,
                   }
                 });
+              }
+
+              for (const fnbTaxLine of [
+                breakdown.complimentaryFoodVatAmount > 0 ? { type: 'TAX', revenueCategory: 'TAX', revenueClass: 'VAT', amount: breakdown.complimentaryFoodVatAmount, description: `Breakfast VAT (${(breakdownConfig.breakfastVatRate * 100).toFixed(1)}%) for ${auditDateLabel}`, operationId: `${roomChargeKey}:FNB:VAT` } : null,
+                breakdown.complimentaryFoodServiceChargeAmount > 0 ? { type: 'CHARGE', revenueCategory: 'OTHER', revenueClass: 'SERVICE_CHARGE', amount: breakdown.complimentaryFoodServiceChargeAmount, description: `Breakfast Service Charge (${(breakdownConfig.breakfastServiceChargeRate * 100).toFixed(0)}%) for ${auditDateLabel}`, operationId: `${roomChargeKey}:FNB:SC` } : null,
+              ].filter(Boolean) as any[]) {
+                await tx.folioItem.create({ data: { folioId: mainFolio.id, businessDate, type: fnbTaxLine.type, source: 'ROOM_CHARGE', revenueCategory: fnbTaxLine.revenueCategory, revenueClass: fnbTaxLine.revenueClass, description: fnbTaxLine.description, quantity: 1, unitAmount: fnbTaxLine.amount, amount: fnbTaxLine.amount, baseAmount: fnbTaxLine.amount, currency: chargeCurrency, postedBy: actorId!, nightAuditRunId: auditRun.id, operationId: fnbTaxLine.operationId, discountApprovalId: null, reservationId: reservation.id, guestId: reservation.primaryGuestId } });
               }
 
               // 3. VAT → GL 2200 (TAX type)

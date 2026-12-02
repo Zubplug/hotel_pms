@@ -120,6 +120,7 @@ public static class MauiProgram
             db.ApplySyncEventSchemaAsync().GetAwaiter().GetResult();
             db.ApplyReachRoomTypeSchemaAsync().GetAwaiter().GetResult();
             db.ApplyPosProductImageSchemaAsync().GetAwaiter().GetResult();
+            db.ApplyPosTaxPolicySchemaAsync().GetAwaiter().GetResult();
             db.ApplyEntitlementSchemaAsync().GetAwaiter().GetResult();
             db.ApplyFinancialControlSchemaAsync().GetAwaiter().GetResult();
             db.ApplyManagerOverrideSchemaAsync().GetAwaiter().GetResult();

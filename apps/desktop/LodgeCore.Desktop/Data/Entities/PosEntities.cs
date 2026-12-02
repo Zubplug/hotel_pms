@@ -12,6 +12,9 @@ public class LocalPosOutlet
     public string Type { get; set; } = string.Empty;
     public bool IsActive { get; set; }
     public string? BankingModel { get; set; }
+    public string TaxMode { get; set; } = "INCLUSIVE";
+    public decimal ServiceChargeRate { get; set; }
+    public decimal RoomServiceFee { get; set; }
     public string InventoryMode { get; set; } = "NON_STOCK";
     public int? AutoLockSeconds { get; set; }
     public string? WarehouseId { get; set; }
@@ -47,6 +50,7 @@ public class LocalPosProduct
     // POS price remains authoritative for orders and complimentary audit value.
     public decimal StaffPricePercent { get; set; } = 100m;
     public decimal TaxRate { get; set; }
+    public string TaxTreatment { get; set; } = "STANDARD";
     public bool IsActive { get; set; }
     public bool HasModifiers { get; set; }
     public string InventoryMode { get; set; } = "NON_STOCK";
@@ -206,6 +210,7 @@ public class LocalPosOrder
     public string? TableId { get; set; }
     public int GuestCount { get; set; } = 1;
     public decimal ServiceCharge { get; set; }
+    public decimal RoomServiceFee { get; set; }
     public decimal TipAmount { get; set; }
     public string? ServerStaffId { get; set; }
     public string? CreatedBy { get; set; }
