@@ -2,14 +2,24 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { AlertTriangle, ArrowRight, Loader2 } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_INPUT_CLASS,
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+  FRONTDESK_TEXTAREA_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 const methods = [
   ['CASH', 'Cash'],
@@ -85,33 +95,98 @@ export function PaymentCorrectionDialog({ open, onOpenChange, payment, onSubmitt
     }
   };
 
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-w-lg">
-      <DialogHeader>
-        <DialogTitle>Correct payment</DialogTitle>
-        <DialogDescription>The original receipt remains in the audit history. You may correct the amount, payment method, or both. A manager must approve the correction.</DialogDescription>
-      </DialogHeader>
-      {loadingExisting ? <div className="py-8 text-center text-sm text-muted-foreground">Checking correction status…</div> : existing ? <div className="space-y-5">
-        <div className="rounded-xl border bg-muted/30 p-4 text-sm">
-          <p className="font-semibold">Correction request: {existing.status.replaceAll('_', ' ')}</p>
-          <p className="mt-1 text-muted-foreground">Requested method: {existing.originalMethod} → {existing.correctedMethod}</p>
-          <p className="mt-1 text-muted-foreground">Requested amount: {existing.amount} {existing.currency} → {existing.correctedAmount} {existing.currency}</p>
-          <p className="mt-1 text-muted-foreground">Reason: {existing.reason}</p>
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} max-w-lg`}>
+        <FrontDeskModalHeader
+          icon={<AlertTriangle className="h-5 w-5" />}
+          eyebrow="Payment Audit Control"
+          title="Correct payment"
+          subtitle="Original receipt stays in audit history. Manager approval required."
+          tone="amber"
+          onClose={() => onOpenChange(false)}
+        />
+        <div className="p-6">
+          {loadingExisting ? (
+            <div className="py-8 text-center text-sm text-slate-400">Checking correction status...</div>
+          ) : existing ? (
+            <div className="space-y-5">
+              <div className="rounded-xl border border-white/[0.08] bg-[#060b16] p-4 text-sm space-y-1.5">
+                <p className="font-semibold text-white">Correction request: {existing.status.replaceAll('_', ' ')}</p>
+                <p className="text-slate-300">Requested method: {existing.originalMethod} -&gt; {existing.correctedMethod}</p>
+                <p className="text-slate-300 tabular-nums">Requested amount: {existing.amount} {existing.currency} -&gt; {existing.correctedAmount} {existing.currency}</p>
+                <p className="text-slate-400">Reason: {existing.reason}</p>
+              </div>
+              {canApprove && existing.status === 'REQUESTED' && (
+                <>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Rejection reason <span className="text-slate-500 font-normal normal-case">(required only to reject)</span>
+                    </Label>
+                    <Textarea
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      minLength={10}
+                      placeholder="Explain why this correction should not be posted."
+                      className={FRONTDESK_TEXTAREA_CLASS}
+                    />
+                  </div>
+                  <div className="flex gap-3">
+                    <Button type="button" className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold" disabled={submitting} onClick={() => decide('APPROVE')}>
+                      {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Approve and post
+                    </Button>
+                    <Button type="button" variant="outline" className="flex-1 h-10 rounded-xl border-rose-400/30 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25 font-semibold" disabled={submitting || reason.trim().length < 10} onClick={() => decide('REJECT')}>
+                      Reject
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <form onSubmit={submit} className="space-y-4">
+              <FrontDeskModalCallout tone="amber" icon={<AlertTriangle className="h-4 w-4" />}>
+                {payment.amount} {payment.currency} recorded as <strong>{payment.method}</strong>.
+              </FrontDeskModalCallout>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Correct amount</Label>
+                <Input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required className={`${FRONTDESK_INPUT_CLASS} tabular-nums`} />
+              </div>
+              <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#060b16] p-3 text-sm">
+                <span className="font-mono font-semibold text-slate-200 shrink-0">{payment.method}</span>
+                <ArrowRight className="h-4 w-4 text-slate-500 shrink-0" />
+                <Select value={method || '__KEEP__'} onValueChange={(val) => setMethod(!val || val === '__KEEP__' ? '' : val)}>
+                  <SelectTrigger className={`${FRONTDESK_SELECT_TRIGGER_CLASS} h-9 flex-1`}>
+                    <SelectValue placeholder="Keep current method" />
+                  </SelectTrigger>
+                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                    <SelectItem value="__KEEP__" className="focus:bg-white/[0.08] focus:text-white">Keep current method</SelectItem>
+                    {methods.filter(([value]) => value !== payment.method).map(([value, label]) => (
+                      <SelectItem key={value} value={value} className="focus:bg-white/[0.08] focus:text-white">{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Reason</Label>
+                <Textarea value={reason} onChange={(event) => setReason(event.target.value)} minLength={10} placeholder="Explain why the original payment method was incorrect." required className={FRONTDESK_TEXTAREA_CLASS} />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Supporting reference <span className="text-slate-500 font-normal normal-case">(optional)</span>
+                </Label>
+                <Input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="POS approval code or bank transfer reference" className={FRONTDESK_INPUT_CLASS} />
+              </div>
+              <Button
+                type="submit"
+                className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                disabled={submitting || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || (!method && Math.abs(Number(amount) - Number(payment.amount)) < 0.005) || reason.trim().length < 10}
+              >
+                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit for approval
+              </Button>
+            </form>
+          )}
         </div>
-        {canApprove && existing.status === 'REQUESTED' && <>
-          <div className="space-y-2"><Label>Rejection reason <span className="text-muted-foreground">(required only to reject)</span></Label><Textarea value={reason} onChange={(event) => setReason(event.target.value)} minLength={10} placeholder="Explain why this correction should not be posted." /></div>
-          <div className="flex gap-3"><Button type="button" className="flex-1" disabled={submitting} onClick={() => decide('APPROVE')}>{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Approve and post</Button><Button type="button" variant="outline" className="flex-1" disabled={submitting || reason.trim().length < 10} onClick={() => decide('REJECT')}>Reject</Button></div>
-        </>}
-      </div> : <form onSubmit={submit} className="space-y-5">
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>{payment.amount} {payment.currency} recorded as <strong>{payment.method}</strong>.</span></div>
-        </div>
-        <div className="space-y-2"><Label>Correct amount</Label><Input type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required /></div>
-        <div className="flex items-center gap-3 rounded-xl border bg-muted/30 p-3 text-sm"><span className="font-medium">{payment.method}</span><ArrowRight className="h-4 w-4 text-muted-foreground" /><select value={method} onChange={(event) => setMethod(event.target.value)} className="h-9 flex-1 rounded-md border bg-background px-3"><option value="">Keep current method</option>{methods.filter(([value]) => value !== payment.method).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-        <div className="space-y-2"><Label>Reason</Label><Textarea value={reason} onChange={(event) => setReason(event.target.value)} minLength={10} placeholder="Explain why the original payment method was incorrect." required /></div>
-        <div className="space-y-2"><Label>Supporting reference <span className="text-muted-foreground">(optional)</span></Label><Input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="POS approval code or bank transfer reference" /></div>
-        <Button type="submit" className="w-full" disabled={submitting || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || (!method && Math.abs(Number(amount) - Number(payment.amount)) < 0.005) || reason.trim().length < 10}>{submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit for approval</Button>
-      </form>}
-    </DialogContent>
-  </Dialog>;
+      </DialogContent>
+    </Dialog>
+  );
 }

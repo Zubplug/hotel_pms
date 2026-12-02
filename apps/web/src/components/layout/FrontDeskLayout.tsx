@@ -440,16 +440,24 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
 
           {/* Nav links */}
           <nav className="hidden md:flex items-center gap-1">
-            {visibleNavLinks.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-400 hover:text-white hover:bg-white/5 transition-all"
-              >
-                {Icon && <Icon className="h-3.5 w-3.5" />}
-                {label}
-              </Link>
-            ))}
+            {visibleNavLinks.map(({ href, label, icon: Icon }) => {
+              const isActive = pathname === href || pathname?.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all',
+                    isActive
+                      ? 'border border-indigo-400/30 bg-indigo-500/15 text-indigo-200 shadow-[0_0_16px_-6px_rgba(99,102,241,0.5)]'
+                      : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                  )}
+                >
+                  {Icon && <Icon className={cn('h-3.5 w-3.5', isActive ? 'text-indigo-300' : 'text-slate-500')} />}
+                  {label}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* Mobile front-desk navigation */}

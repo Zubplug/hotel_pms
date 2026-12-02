@@ -1,20 +1,27 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ArrowRight, Loader2, Key, AlertTriangle, ShieldCheck, Sparkles, Wind } from 'lucide-react';
+  AlertTriangle,
+  ArrowRight,
+  Key,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Wind,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
 import { getAllowedTransitions, RoomStatus } from '@/lib/room-state-machine';
 import { formatRoomNumber } from '@/lib/format-room';
+import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from '@/components/frontdesk/frontdesk-modal-shell';
+import { cn } from '@/lib/utils';
 
 interface FrontDeskRoomStatusDialogProps {
   room: { id: string; number: string; status: string; roomType: { name: string } } | null;
@@ -22,8 +29,6 @@ interface FrontDeskRoomStatusDialogProps {
   onClose: () => void;
   onSuccess?: () => void;
 }
-
-import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 
 export function FrontDeskRoomStatusDialog({
   room,
@@ -38,32 +43,28 @@ export function FrontDeskRoomStatusDialog({
   if (!room) return null;
 
   const currentStatus = room.status as RoomStatus;
-  const allowedTransitions = getAllowedTransitions(currentStatus).filter((status) =>
-    !['CLEANING', 'CLEAN', 'INSPECTED'].includes(status)
+  const allowedTransitions = getAllowedTransitions(currentStatus).filter(
+    (status) => !['CLEANING', 'CLEAN', 'INSPECTED'].includes(status)
   );
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'AVAILABLE': return <Key className="w-5 h-5 text-emerald-500" />;
-      case 'OCCUPIED': return <Key className="w-5 h-5 text-blue-500" />;
-      case 'OUT_OF_ORDER': return <AlertTriangle className="w-5 h-5 text-red-500" />;
-      case 'MAINTENANCE': return <AlertTriangle className="w-5 h-5 text-amber-500" />;
-      case 'CLEAN': return <Sparkles className="w-5 h-5 text-emerald-500" />;
-      case 'DIRTY': return <Wind className="w-5 h-5 text-red-500" />;
-      case 'INSPECTED': return <ShieldCheck className="w-5 h-5 text-blue-500" />;
-      default: return <Key className="w-5 h-5 text-slate-400" />;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'AVAILABLE': return 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200';
-      case 'OCCUPIED': return 'bg-blue-100 text-blue-800 border-blue-200 hover:bg-blue-200';
-      case 'OUT_OF_ORDER': return 'bg-red-100 text-red-800 border-red-200 hover:bg-red-200';
-      case 'MAINTENANCE': return 'bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-200';
-      case 'CLEAN': return 'bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200';
-      case 'DIRTY': return 'bg-red-100 text-red-800 border-red-200 hover:bg-red-200';
-      default: return 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200';
+      case 'AVAILABLE':
+        return <Key className="h-4 w-4 text-emerald-300" />;
+      case 'OCCUPIED':
+        return <Key className="h-4 w-4 text-indigo-300" />;
+      case 'OUT_OF_ORDER':
+        return <AlertTriangle className="h-4 w-4 text-rose-300" />;
+      case 'MAINTENANCE':
+        return <AlertTriangle className="h-4 w-4 text-amber-300" />;
+      case 'CLEAN':
+        return <Sparkles className="h-4 w-4 text-emerald-300" />;
+      case 'DIRTY':
+        return <Wind className="h-4 w-4 text-rose-300" />;
+      case 'INSPECTED':
+        return <ShieldCheck className="h-4 w-4 text-cyan-300" />;
+      default:
+        return <Key className="h-4 w-4 text-slate-300" />;
     }
   };
 
@@ -77,7 +78,9 @@ export function FrontDeskRoomStatusDialog({
       }
       showActionSuccess({
         title: 'Room status updated',
-        description: `Room ${formatRoomNumber(room!.number)} is now ${selectedStatus.replaceAll('_', ' ').toLowerCase()}.`,
+        description: `Room ${formatRoomNumber(room!.number)} is now ${selectedStatus
+          .replaceAll('_', ' ')
+          .toLowerCase()}.`,
       });
       onSuccess?.();
       onClose();
@@ -90,99 +93,127 @@ export function FrontDeskRoomStatusDialog({
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => {
-      if (!open) {
-        setSelectedStatus(null);
-        onClose();
-      }
-    }}>
-      <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden rounded-[2rem] border-0 shadow-2xl flex flex-col max-h-[90vh]">
-        <div className="bg-gradient-to-br from-slate-900 to-slate-800 p-8 text-white shrink-0">
-          <DialogHeader>
-            <DialogTitle className="text-2xl font-bold flex items-center gap-2 text-white">
-              <Key className="w-6 h-6 text-blue-400" /> Room {formatRoomNumber(room.number)}
-            </DialogTitle>
-            <DialogDescription className="text-slate-300">
-              {room.roomType?.name ?? "Unknown Room Type"}
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="mt-6 flex items-center justify-between bg-slate-950/30 p-4 rounded-2xl border border-white/10">
-            <div className="flex flex-col">
-              <span className="text-xs uppercase tracking-wider text-slate-400 font-bold mb-1">Current Status</span>
-              <span className="font-extrabold text-lg flex items-center gap-2">
-                {getStatusIcon(currentStatus)} {currentStatus}
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !isSubmitting) {
+          setSelectedStatus(null);
+          onClose();
+        }
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className={cn(FRONTDESK_DIALOG_CLASS, 'flex max-h-[90vh] flex-col sm:max-w-[560px]')}
+      >
+        <FrontDeskModalHeader
+          icon={<Key className="h-5 w-5" />}
+          eyebrow="Room State Control"
+          title={`Room ${formatRoomNumber(room.number)}`}
+          subtitle={room.roomType?.name ?? 'Standard Room'}
+          tone="indigo"
+          onClose={() => {
+            if (!isSubmitting) {
+              setSelectedStatus(null);
+              onClose();
+            }
+          }}
+        />
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+            <div>
+              <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                Current Status
+              </span>
+              <span className="mt-1 flex items-center gap-2 text-sm font-bold text-white">
+                {getStatusIcon(currentStatus)}
+                {currentStatus.replaceAll('_', ' ')}
               </span>
             </div>
             {selectedStatus && (
               <>
-                <ArrowRight className="w-5 h-5 text-slate-500 animate-pulse" />
-                <div className="flex flex-col text-right">
-                  <span className="text-xs uppercase tracking-wider text-blue-400 font-bold mb-1">New Status</span>
-                  <span className="font-extrabold text-lg text-white">
-                    {selectedStatus}
+                <ArrowRight className="h-4 w-4 animate-pulse text-indigo-400" />
+                <div className="text-right">
+                  <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-indigo-300">
+                    Target Status
+                  </span>
+                  <span className="mt-1 flex items-center justify-end gap-2 text-sm font-bold text-white">
+                    {selectedStatus.replaceAll('_', ' ')}
+                    {getStatusIcon(selectedStatus)}
                   </span>
                 </div>
               </>
             )}
           </div>
-        </div>
 
-        <div className="p-6 bg-slate-50 overflow-y-auto flex-1">
-          <h4 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2">Operational Status</h4>
-          <p className="text-xs text-slate-500 mb-4">
-            Cleaning and inspection statuses are managed from the Housekeeping dashboard.
-          </p>
-          
-          <div className="grid grid-cols-2 gap-3 mb-6">
+          <FrontDeskModalCallout tone="info">
+            Cleaning and housekeeping inspections are coordinated directly on the Housekeeping workspace.
+          </FrontDeskModalCallout>
+
+          <div>
+            <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-300">
+              Select Target Status
+            </p>
             {allowedTransitions.length === 0 ? (
-              <p className="col-span-2 text-sm text-slate-400 text-center py-4 bg-white rounded-xl border border-slate-200 shadow-sm">
-                No valid transitions from this status.
-              </p>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-8 text-center text-xs text-slate-400">
+                No valid operational transitions from this room status.
+              </div>
             ) : (
-              allowedTransitions.map((status) => {
-                const isSelected = selectedStatus === status;
-                return (
-                  <button
-                    key={status}
-                    onClick={() => setSelectedStatus(status)}
-                    className={`flex items-center gap-3 p-4 rounded-2xl border-2 transition-all text-left ${
-                      isSelected 
-                        ? 'border-blue-500 bg-blue-50 shadow-md ring-4 ring-blue-500/10' 
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'
-                    }`}
-                  >
-                    <div className={`p-2 rounded-xl border ${getStatusColor(status)}`}>
-                      {getStatusIcon(status)}
-                    </div>
-                    <span className={`font-bold text-sm ${isSelected ? 'text-blue-900' : 'text-slate-700'}`}>
-                      {status}
-                    </span>
-                  </button>
-                )
-              })
+              <div className="grid grid-cols-2 gap-3">
+                {allowedTransitions.map((status) => {
+                  const isSelected = selectedStatus === status;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => setSelectedStatus(status)}
+                      className={cn(
+                        'flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all',
+                        isSelected
+                          ? 'border-indigo-400/60 bg-indigo-500/15 text-white ring-2 ring-indigo-500/20'
+                          : 'border-white/[0.08] bg-white/[0.025] text-slate-300 hover:border-white/[0.2] hover:bg-white/[0.05]'
+                      )}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.05]">
+                        {getStatusIcon(status)}
+                      </span>
+                      <span className="text-xs font-bold tracking-wide">
+                        {status.replaceAll('_', ' ')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>
 
-        <div className="p-6 bg-slate-50 border-t border-slate-200 shrink-0">
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={onClose} disabled={isSubmitting} className="rounded-xl h-12">
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleConfirm} 
-              disabled={!selectedStatus || isSubmitting}
-              className="rounded-xl h-12 bg-blue-600 hover:bg-blue-700 font-bold"
-            >
-              {isSubmitting ? (
-                <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-              ) : (
-                <ArrowRight className="mr-2 h-5 w-5" />
-              )}
-              Confirm Transition
-            </Button>
-          </DialogFooter>
+        <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedStatus(null);
+              onClose();
+            }}
+            disabled={isSubmitting}
+            className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={!selectedStatus || isSubmitting}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-45"
+          >
+            {isSubmitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ArrowRight className="h-4 w-4" />
+            )}
+            {isSubmitting ? 'Updating…' : 'Confirm Transition'}
+          </button>
         </div>
       </DialogContent>
     </Dialog>

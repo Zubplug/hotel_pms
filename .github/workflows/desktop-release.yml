@@ -322,14 +322,15 @@ jobs:
         body: |
           ## Highlights
 
-          - Fixed offline POS login after a submitted shift is approved with a variance or moved to deposit pending.
-          - Current cloud approval now takes precedence over stale local shift history.
+          - Front Desk transactions now require an active cashier shift before local data is changed or a sync event is queued.
+          - Consolidated legacy offline recovery so repeated historical events reuse one bounded recovery session.
 
           ## Fixes
 
-          - Prevented historical pending sessions from blocking a valid current business-date shift.
+          - Blocked stay extensions, financial transfers, guest-credit operations, payments, deposits, corrections, charges, and city-ledger settlements when no valid Front Desk shift is open.
+          - Prevented submitted, returned, deposited, reconciled, and closed-control shifts from being treated as active.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
-          - Kept genuinely pending shifts protected while allowing approved shifts to resume normally.
+          - Kept genuinely pending historical events protected while allowing approved shifts to resume normally.
 
           ## Operational notes
 

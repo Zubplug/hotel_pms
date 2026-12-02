@@ -5,11 +5,20 @@ import { Landmark, Loader2, ReceiptText } from 'lucide-react';
 import { toast } from 'sonner';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { AmountInput } from '@/components/ui/amount-input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_INPUT_CLASS,
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireActualAmount = false }: { entry: any; onComplete: () => Promise<any> | void; requireActualAmount?: boolean }) {
   const { provider, isOnline } = useLodgeCoreProvider();
@@ -55,33 +64,74 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
     }
   }
 
-  return <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm" className={isCorporate ? 'rounded-xl bg-blue-600 font-bold text-white shadow-sm hover:bg-blue-700' : 'rounded-xl bg-indigo-600 font-bold text-white shadow-sm hover:bg-indigo-700'} />}>
-      <ReceiptText className="mr-1.5 h-4 w-4" />{isAdvance ? 'Receive corporate advance' : isCorporate ? 'Post corporate payment' : 'Settle invoice'}
-    </DialogTrigger>
-    <DialogContent className="max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-slate-50 p-0 text-slate-900 shadow-2xl sm:max-w-lg">
-      <form onSubmit={submit}>
-        <DialogHeader className="border-b border-slate-200 bg-white px-6 pb-5 pt-6">
-          <div className="flex items-start gap-3">
-            <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${isCorporate ? 'bg-blue-100 text-blue-700' : 'bg-indigo-100 text-indigo-700'}`}><Landmark className="h-5 w-5" /></div>
-            <div>
-            <DialogTitle className="text-xl font-bold text-slate-900">{isAdvance ? 'Receive corporate advance' : isCorporate ? 'Post corporate account payment' : 'Settle walk-out invoice'}</DialogTitle>
-              <DialogDescription className="mt-1 text-sm leading-5 text-slate-500">{isAdvance ? 'Receive funds before an invoice exists. The amount remains as an unapplied corporate advance for later allocation.' : isCorporate ? 'Record a payment against this corporate account. The system applies it FIFO to open invoices.' : 'Record an individual payment against this walk-out invoice.'}</DialogDescription>
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button size="sm" className={isCorporate ? 'rounded-xl bg-cyan-600 font-bold text-white hover:bg-cyan-500' : 'rounded-xl bg-indigo-600 font-bold text-white hover:bg-indigo-500'} />}>
+        <ReceiptText className="mr-1.5 h-4 w-4" />{isAdvance ? 'Receive corporate advance' : isCorporate ? 'Post corporate payment' : 'Settle invoice'}
+      </DialogTrigger>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} max-h-[90vh] overflow-y-auto sm:max-w-lg`}>
+        <form onSubmit={submit}>
+          <FrontDeskModalHeader
+            icon={<Landmark className="h-5 w-5" />}
+            eyebrow={isCorporate ? 'Corporate City Ledger' : 'Walk-Out Settlement'}
+            title={isAdvance ? 'Receive corporate advance' : isCorporate ? 'Post corporate account payment' : 'Settle walk-out invoice'}
+            subtitle={isAdvance ? 'Receive unapplied corporate advance funds for future allocation.' : isCorporate ? 'Record payment allocated FIFO against open corporate invoices.' : 'Record an individual settlement payment against this walk-out invoice.'}
+            tone={isCorporate ? 'cyan' : 'indigo'}
+            onClose={() => setOpen(false)}
+          />
+          <div className="space-y-4 px-6 py-5">
+            <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#060b16] px-4 py-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{isCorporate ? 'Corporate account' : 'Invoice reference'}</p>
+                <p className="mt-1 font-semibold text-white">{isCorporate ? entry.accountName : (entry.invoiceNumber || String(entry.entryId || '').slice(0, 8) || 'Unreferenced invoice')}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{isAdvance ? 'Current balance' : 'Outstanding'}</p>
+                <p className={`mt-1 text-lg font-extrabold tabular-nums ${isCorporate ? 'text-cyan-300' : 'text-indigo-300'}`}>{entry.currency || 'NGN'} {Number(entry.outstandingAmount).toLocaleString()}</p>
+              </div>
             </div>
+
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                {isAdvance ? 'Advance amount' : 'Payment amount'} ({entry.currency || 'NGN'}){requireActualAmount ? ' — enter actual amount' : ''}
+              </Label>
+              <AmountInput min="0.01" max={isAdvance ? undefined : entry.outstandingAmount} value={amount} onValueChange={setAmount} required className={`${FRONTDESK_INPUT_CLASS} h-11 font-bold tabular-nums`} />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Payment method</Label>
+              <Select value={method} onValueChange={(val) => setMethod(val || 'BANK_TRANSFER')}>
+                <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                  <SelectItem value="BANK_TRANSFER" className="focus:bg-white/[0.08] focus:text-white">Bank transfer</SelectItem>
+                  <SelectItem value="CASH" className="focus:bg-white/[0.08] focus:text-white">Cash office</SelectItem>
+                  <SelectItem value="POS" className="focus:bg-white/[0.08] focus:text-white">POS</SelectItem>
+                  <SelectItem value="CARD" className="focus:bg-white/[0.08] focus:text-white">Card</SelectItem>
+                  <SelectItem value="CHEQUE" className="focus:bg-white/[0.08] focus:text-white">Cheque</SelectItem>
+                  <SelectItem value="OTHER" className="focus:bg-white/[0.08] focus:text-white">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Receipt / payment reference</Label>
+              <Input value={reference} onChange={event => setReference(event.target.value)} placeholder="Enter receipt or transfer reference" required className={FRONTDESK_INPUT_CLASS} />
+            </div>
+
+            <FrontDeskModalCallout tone="amber">
+              This payment is recorded against the active Front Desk shift. {isCorporate ? 'Corporate payments are automatically allocated to the oldest open invoices first.' : 'This payment settles only the selected invoice.'}
+            </FrontDeskModalCallout>
           </div>
-          <div className={`mt-5 flex items-center justify-between rounded-2xl border px-4 py-3 ${isCorporate ? 'border-blue-200 bg-blue-50' : 'border-indigo-200 bg-indigo-50'}`}>
-            <div><p className="text-xs font-bold uppercase tracking-wide text-slate-500">{isCorporate ? 'Corporate account' : 'Invoice reference'}</p><p className="mt-1 font-semibold text-slate-800">{isCorporate ? entry.accountName : (entry.invoiceNumber || String(entry.entryId || '').slice(0, 8) || 'Unreferenced invoice')}</p></div>
-            <div className="text-right"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">{isAdvance ? 'Current balance' : 'Outstanding'}</p><p className={`mt-1 text-lg font-extrabold ${isCorporate ? 'text-blue-700' : 'text-indigo-700'}`}>{entry.currency || 'NGN'} {Number(entry.outstandingAmount).toLocaleString()}</p></div>
-          </div>
-        </DialogHeader>
-        <div className="space-y-5 px-6 py-5">
-          <div className="grid gap-2"><Label className="font-semibold text-slate-700">{isAdvance ? 'Advance amount' : 'Payment amount'} ({entry.currency || 'NGN'}){requireActualAmount ? ' — enter actual amount' : ''}</Label><AmountInput min="0.01" max={isAdvance ? undefined : entry.outstandingAmount} value={amount} onValueChange={setAmount} required className="h-11 border-slate-200 bg-white text-slate-900 shadow-sm focus:border-indigo-500 focus:ring-indigo-500/20" /></div>
-          <div className="grid gap-2"><Label className="font-semibold text-slate-700">Payment method</Label><select value={method} onChange={event => setMethod(event.target.value)} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"><option value="BANK_TRANSFER">Bank transfer</option><option value="CASH">Cash office</option><option value="POS">POS</option><option value="CARD">Card</option><option value="CHEQUE">Cheque</option><option value="OTHER">Other</option></select></div>
-          <div className="grid gap-2"><Label className="font-semibold text-slate-700">Receipt / payment reference</Label><Input value={reference} onChange={event => setReference(event.target.value)} placeholder="Enter receipt or transfer reference" required className="h-11 border-slate-200 bg-white text-slate-900 shadow-sm focus:border-indigo-500 focus:ring-indigo-500/20" /></div>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">This payment is recorded against the active Front Desk shift. {isCorporate ? 'Corporate payments are automatically allocated to the oldest open invoices first.' : 'This payment settles only the selected invoice.'}</div>
-        </div>
-        <DialogFooter className="border-t border-slate-200 bg-white px-6 py-4"><Button type="button" variant="outline" onClick={() => setOpen(false)} className="rounded-xl border-slate-200 bg-white text-slate-700">Cancel</Button><Button type="submit" disabled={busy} className={isCorporate ? 'rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-700' : 'rounded-xl bg-indigo-600 font-bold text-white hover:bg-indigo-700'}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Post payment</Button></DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>;
+          <DialogFooter className="border-t border-white/[0.08] bg-[#080e1c] px-6 py-4 gap-2">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-10 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Cancel</Button>
+            <Button type="submit" disabled={busy} className={isCorporate ? 'h-10 rounded-xl bg-cyan-600 font-bold text-white hover:bg-cyan-500' : 'h-10 rounded-xl bg-indigo-600 font-bold text-white hover:bg-indigo-500'}>
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Post payment
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }

@@ -291,19 +291,19 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
      DARK MODE — Night Audit
   ══════════════════════════════════════════════════════════════════ */
   if (darkMode) {
-    const GLASS = { background: 'rgba(255,255,255,0.03)' };
-    const GLASS_BORDER = 'border border-white/[0.06]';
-    const statusCls = STATUS_DARK[reservation.status] ?? 'border-slate-600/30 bg-slate-600/10 text-slate-400';
+    const GLASS = { background: '#0b1324' };
+    const GLASS_BORDER = 'border border-white/[0.08] shadow-lg shadow-black/20';
+    const statusCls = STATUS_DARK[reservation.status] ?? 'border-white/[0.12] bg-white/[0.05] text-slate-300';
     return (
-      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8" style={{ background: '#060b18', minHeight: '100%' }}>
+      <div className="mx-auto max-w-[1440px] space-y-6 py-2">
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">Reservation Detail</p>
-            <h2 className="mt-1 text-3xl font-black tracking-tight text-white">#{reservation.id.slice(0, 8).toUpperCase()}</h2>
-            <p className="mt-1 text-sm text-slate-500">Created on {format(new Date(reservation.createdAt), 'PPP')}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-300">Reservation Detail</p>
+            <h2 className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-white tabular-nums">#{reservation.id.slice(0, 8).toUpperCase()}</h2>
+            <p className="mt-1 text-xs sm:text-sm text-slate-400">Created on {format(new Date(reservation.createdAt), 'PPP')}</p>
           </div>
-          <Badge variant="outline" className={`rounded-full border px-4 py-1.5 text-sm font-bold ${statusCls}`}>{reservation.status.replace(/_/g, ' ')}</Badge>
+          <Badge variant="outline" className={`rounded-full border px-4 py-1.5 text-xs sm:text-sm font-bold ${statusCls}`}>{reservation.status.replace(/_/g, ' ')}</Badge>
         </div>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left */}
@@ -426,17 +426,17 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
                 {latestPayment && <button onClick={handlePrintReceipt} disabled={isPrinting} className={`${canAddPayment || canExtendStay ? 'col-span-2' : ''} flex h-12 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] text-sm font-semibold text-slate-300 disabled:opacity-50`}>{isPrinting ? <><Loader2 className="h-4 w-4 animate-spin" /> Printing…</> : <><Receipt className="h-4 w-4" /> Print Receipt</>}</button>}
                 {canManageReservation && (
                   <DropdownMenu>
-                    <DropdownMenuTrigger className="col-span-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] text-sm font-semibold text-slate-300 transition-all hover:bg-white/[0.07]">Manage Reservation <ChevronDown className="h-4 w-4" /></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56 rounded-xl border-white/[0.08] p-2 shadow-2xl" style={{ background: '#0d1117' }}>
-                      {canEditReservation && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-300 hover:bg-white/[0.06] focus:bg-white/[0.06]" onClick={() => setIsEditDialogOpen(true)}><Edit3 className="mr-2 h-4 w-4 text-slate-500" /> Edit Details</DropdownMenuItem>}
-                      {canRequestDiscount && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-300 hover:bg-white/[0.06] focus:bg-white/[0.06]" onClick={() => setIsDiscountOpen(true)}><Percent className="mr-2 h-4 w-4 text-slate-500" /> {hasRoomAdjustment ? 'Replace Discount' : 'Apply Discount'}</DropdownMenuItem>}
+                    <DropdownMenuTrigger className="col-span-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-[#0b1324] text-sm font-semibold text-slate-200 transition-all hover:bg-white/[0.07] hover:text-white">Manage Reservation <ChevronDown className="h-4 w-4" /></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56 rounded-xl border border-white/[0.12] bg-[#0b1324] text-slate-100 p-2 shadow-2xl shadow-black/75">
+                      {canEditReservation && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsEditDialogOpen(true)}><Edit3 className="mr-2 h-4 w-4 text-slate-400" /> Edit Details</DropdownMenuItem>}
+                      {canRequestDiscount && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsDiscountOpen(true)}><Percent className="mr-2 h-4 w-4 text-slate-400" /> {hasRoomAdjustment ? 'Replace Discount' : 'Apply Discount'}</DropdownMenuItem>}
                       {canAddRoomAdjustment && <>
-                        <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-300 hover:bg-white/[0.06] focus:bg-white/[0.06]" onClick={() => setIsComplimentaryOpen(true)}><Gift className="mr-2 h-4 w-4 text-emerald-400" /> Set as Complimentary</DropdownMenuItem>
+                        <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsComplimentaryOpen(true)}><Gift className="mr-2 h-4 w-4 text-emerald-400" /> Set as Complimentary</DropdownMenuItem>
                       </>}
-                      {canReassignRoom && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-300 hover:bg-white/[0.06] focus:bg-white/[0.06]" onClick={() => setIsReassignDialogOpen(true)}><MapPin className="mr-2 h-4 w-4 text-slate-500" /> Reassign Room</DropdownMenuItem>}
+                      {canReassignRoom && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsReassignDialogOpen(true)}><MapPin className="mr-2 h-4 w-4 text-slate-400" /> Reassign Room</DropdownMenuItem>}
                       {canCancelReservation && <>
-                        <DropdownMenuSeparator className="my-2 border-white/[0.06]" />
-                        <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-semibold text-rose-400 hover:bg-rose-400/10 focus:bg-rose-400/10" onClick={() => setIsCancelDialogOpen(true)}><XCircle className="mr-2 h-4 w-4" /> Cancel Reservation</DropdownMenuItem>
+                        <DropdownMenuSeparator className="my-2 bg-white/[0.08]" />
+                        <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-semibold text-rose-300 hover:bg-rose-500/15 focus:bg-rose-500/15 focus:text-rose-200" onClick={() => setIsCancelDialogOpen(true)}><XCircle className="mr-2 h-4 w-4" /> Cancel Reservation</DropdownMenuItem>
                       </>}
                     </DropdownMenuContent>
                   </DropdownMenu>

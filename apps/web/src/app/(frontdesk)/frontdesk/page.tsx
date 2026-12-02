@@ -5,7 +5,23 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { AmountInput } from '@/components/ui/amount-input';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_INPUT_CLASS,
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalField,
+  FrontDeskModalHeader,
+} from '@/components/frontdesk/frontdesk-modal-shell';
 import { Button } from '@/components/ui/button';
 import { useProperty } from '@/components/PropertyProvider';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
@@ -479,56 +495,113 @@ export default function ReceptionistDashboardPage() {
       </div>
 
       {/* ── Start shift dialog ────────────────────────────────────────── */}
-      <Dialog open={showStartShift} onOpenChange={setShowStartShift}>
-        <DialogContent className="sm:max-w-md bg-[#0d1424] border border-white/10 text-slate-200 rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-white text-xl font-bold">Start Your Cashier Shift</DialogTitle>
-            <DialogDescription className="text-slate-400">
-              No active session found. Select your till and enter the opening float to begin.
-            </DialogDescription>
-          </DialogHeader>
-          {shiftError && <div className="rounded-xl bg-red-500/10 border border-red-500/20 p-3 text-sm text-red-400">{shiftError}</div>}
-          <div className="space-y-4">
-            <div>
-              <label className="text-sm font-semibold text-slate-300 mb-2 block">Cashier Till</label>
-              <select value={cashAccountId} onChange={e => setCashAccountId(e.target.value)} className="w-full h-11 rounded-xl bg-white/5 border border-white/10 px-3 text-sm text-slate-200 outline-none focus:border-indigo-500">
-                <option value="" className="bg-slate-900">Select a till</option>
-                {cashAccounts.map(a => <option key={a.id} value={a.id} className="bg-slate-900">{a.name} · {a.type}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-sm font-semibold text-slate-300 mb-2 block">Opening Float</label>
-              <AmountInput min="0" value={openingFloat} onValueChange={setOpeningFloat} placeholder="0.00" />
-            </div>
+      <Dialog open={showStartShift} onOpenChange={(next) => !startingShift && setShowStartShift(next)}>
+        <DialogContent showCloseButton={false} className={cn(FRONTDESK_DIALOG_CLASS, 'sm:max-w-md')}>
+          <FrontDeskModalHeader
+            icon={<Wallet className="h-5 w-5" />}
+            eyebrow="Cashier Shift Onboarding"
+            title="Start Your Cashier Shift"
+            subtitle="No active till session detected. Assign a till and opening float to begin operations."
+            tone="indigo"
+            onClose={() => !startingShift && setShowStartShift(false)}
+          />
+          <div className="space-y-4 px-6 py-5">
+            {shiftError && (
+              <FrontDeskModalCallout tone="danger" icon={<AlertCircle className="h-4 w-4 text-rose-300" />}>
+                {shiftError}
+              </FrontDeskModalCallout>
+            )}
+            <FrontDeskModalField label="Cashier Till" required>
+              <Select value={cashAccountId} onValueChange={(val) => setCashAccountId(val ?? '')}>
+                <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
+                  <SelectValue placeholder="Select a cashier till" />
+                </SelectTrigger>
+                <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                  {cashAccounts.map((a) => (
+                    <SelectItem
+                      key={a.id}
+                      value={a.id}
+                      className="focus:bg-white/[0.08] focus:text-white"
+                    >
+                      {a.name} · {a.type}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FrontDeskModalField>
+            <FrontDeskModalField label="Opening Float" hint="NGN">
+              <AmountInput
+                min="0"
+                value={openingFloat}
+                onValueChange={setOpeningFloat}
+                placeholder="0.00"
+                className={cn(FRONTDESK_INPUT_CLASS, 'font-bold tabular-nums')}
+              />
+            </FrontDeskModalField>
           </div>
-          <DialogFooter className="gap-3">
-            <Button variant="ghost" onClick={() => setShowStartShift(false)} className="text-slate-400 hover:text-white">Later</Button>
-            <Button onClick={startShift} disabled={startingShift || !cashAccountId} className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl">
+          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+            <button
+              type="button"
+              onClick={() => setShowStartShift(false)}
+              disabled={startingShift}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+            >
+              Later
+            </button>
+            <button
+              type="button"
+              onClick={startShift}
+              disabled={startingShift || !cashAccountId}
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+            >
               {startingShift ? 'Starting…' : 'Start Shift'}
-            </Button>
-          </DialogFooter>
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(restoredCheckout)} onOpenChange={open => !open && setRestoredCheckout(null)}>
-        <DialogContent className="sm:max-w-lg rounded-2xl border-amber-400/20 bg-[#0d1424] text-slate-200 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl text-amber-300">
-              <AlertCircle className="h-5 w-5" /> Checkout restored
-            </DialogTitle>
-            <DialogDescription className="pt-2 text-slate-300">
-              This reservation remains checked in because the cloud could not approve the checkout.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="rounded-xl border border-amber-400/20 bg-amber-400/[.07] p-4 text-sm leading-6 text-slate-300">
-            <p className="font-semibold text-amber-200">Reason</p>
-            <p className="mt-1">{restoredCheckout?.reason}</p>
-            <p className="mt-3 text-slate-400">Please review the guest folio, collect or post the outstanding payment, and retry checkout after the balance is settled.</p>
+      <Dialog open={Boolean(restoredCheckout)} onOpenChange={(open) => !open && setRestoredCheckout(null)}>
+        <DialogContent showCloseButton={false} className={cn(FRONTDESK_DIALOG_CLASS, 'sm:max-w-lg')}>
+          <FrontDeskModalHeader
+            icon={<AlertCircle className="h-5 w-5" />}
+            eyebrow="Sync Safeguard"
+            title="Checkout Restored to In-House"
+            subtitle="Reservation remains checked in because cloud settlement validation was not satisfied."
+            tone="amber"
+            onClose={() => setRestoredCheckout(null)}
+          />
+          <div className="space-y-3 px-6 py-5">
+            <FrontDeskModalCallout
+              tone="warning"
+              icon={<AlertCircle className="h-4 w-4 text-amber-300" />}
+              title="Restored Reason"
+            >
+              {restoredCheckout?.reason}
+            </FrontDeskModalCallout>
+            <p className="text-xs leading-relaxed text-slate-400">
+              Review the guest folio, post or settle the remaining balance, and retry checkout once verified.
+            </p>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRestoredCheckout(null)} className="border-white/10 bg-white/5 text-slate-200 hover:bg-white/10">Acknowledge</Button>
-            <Button onClick={() => { const id = restoredCheckout?.reservationId; setRestoredCheckout(null); if (id) router.push(`/frontdesk/reservations/detail?id=${id}`); }} className="bg-amber-600 text-white hover:bg-amber-500">Review folio</Button>
-          </DialogFooter>
+          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+            <button
+              type="button"
+              onClick={() => setRestoredCheckout(null)}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+            >
+              Acknowledge
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const id = restoredCheckout?.reservationId;
+                setRestoredCheckout(null);
+                if (id) router.push(`/frontdesk/reservations/detail?id=${id}`);
+              }}
+              className="inline-flex h-10 items-center justify-center rounded-xl bg-amber-600 px-5 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(217,119,6,0.3)] transition hover:bg-amber-500"
+            >
+              Review Folio
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
 

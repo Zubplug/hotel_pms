@@ -7,9 +7,22 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Loader2, Shirt, CheckCircle2, Clock, Truck, CreditCard, Banknote, Receipt, AlertTriangle, Printer } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { goBack } from '@/lib/frontdesk-navigation';
 import { toast } from 'sonner';
+import {
+  FrontDeskHeroHeader,
+  FrontDeskPanel,
+  FrontDeskStatusBadge,
+} from '@/components/frontdesk/frontdesk-ui';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from '@/components/frontdesk/frontdesk-modal-shell';
 
 export default function ManageLaundryOrderPage() {
   const searchParams = useSearchParams();
@@ -159,178 +172,214 @@ export default function ManageLaundryOrderPage() {
     }
   };
 
-  if (!propertyId) return <div className="p-8 text-center text-slate-500">Select property</div>;
-  
-  if (loading) return <div className="flex justify-center p-20"><Loader2 className="w-8 h-8 animate-spin text-cyan-600" /></div>;
-  if (!order) return <div className="p-20 text-center text-slate-500">Order not found</div>;
+  if (!propertyId) return <div className="min-h-screen bg-[#060b16] p-8 text-center text-slate-400">Select property</div>;
+
+  if (loading) return <div className="min-h-screen bg-[#060b16] flex justify-center items-center p-20"><Loader2 className="w-8 h-8 animate-spin text-cyan-400" /></div>;
+  if (!order) return <div className="min-h-screen bg-[#060b16] p-20 text-center text-slate-400">Order not found</div>;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] p-4 md:p-8 bg-slate-50/50 pb-20">
-      <div className="max-w-3xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-        
-        <div className="flex justify-between items-center bg-white p-6 rounded-3xl border border-slate-200/60 shadow-xl shadow-slate-200/40">
+    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-20">
+      <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
+        <FrontDeskHeroHeader
+          eyebrow="Guest Services · Ticket Control"
+          title="Manage Order"
+          description="Advance order preparation milestones, trigger delivery folio posting, or settle walk-in charges."
+          pulseTone="cyan"
+          statusBadge={formatCurrency(amountValue(order.totalAmount), order.currency)}
+          actions={
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => goBack(router, '/laundry')}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] hover:text-white transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back
+              </button>
+              {provider.hardware.printLaundryDocuments && (
+                <Button onClick={handlePrint} variant="outline" size="sm" className="h-9 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]">
+                  <Printer className="w-4 h-4 mr-2" /> Print ticket
+                </Button>
+              )}
+            </div>
+          }
+        />
+
+        <FrontDeskPanel
+          eyebrow="Ticket Status"
+          title="Fulfillment Workflow"
+          icon={<Shirt className="w-4 h-4" />}
+          tone="cyan"
+          bodyClassName="space-y-6"
+        >
+          <div className="flex flex-wrap justify-between items-center gap-4 pb-5 border-b border-white/[0.08]">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Status</span>
+              <FrontDeskStatusBadge status={order.status} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {order.status === 'PENDING' && (
+                <Button onClick={() => handleUpdateStatus('COLLECTED')} disabled={updating} className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl">
+                  {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <Clock className="w-4 h-4 mr-2"/>} Collect
+                </Button>
+              )}
+              {order.status === 'COLLECTED' && (
+                <Button onClick={() => handleUpdateStatus('WASHING')} disabled={updating} className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl">
+                  {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <Shirt className="w-4 h-4 mr-2"/>} Start Washing
+                </Button>
+              )}
+              {order.status === 'WASHING' && (
+                <Button onClick={() => handleUpdateStatus('READY')} disabled={updating} className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl">
+                  {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <CheckCircle2 className="w-4 h-4 mr-2"/>} Mark Ready
+                </Button>
+              )}
+              {order.status === 'READY' && (
+                <Button onClick={() => setDeliveryConfirmationOpen(true)} disabled={updating} className="bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl px-6 h-11 font-bold shadow-lg shadow-cyan-950/50">
+                  {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <Truck className="w-4 h-4 mr-2"/>} Deliver & Charge
+                </Button>
+              )}
+            </div>
+          </div>
+
           <div>
-            <Button onClick={() => goBack(router, '/laundry')} variant="ghost" size="sm" className="rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 h-8 flex items-center gap-2 mb-2">
-              <ArrowLeft className="w-4 h-4" /> Back
-            </Button>
-            <h1 className="text-3xl font-extrabold text-slate-900 flex items-center gap-3">
-              <Shirt className="w-8 h-8 text-cyan-600" /> Manage Order
-            </h1>
-          </div>
-          <div className="text-right">
-            {provider.hardware.printLaundryDocuments && (
-              <Button onClick={handlePrint} variant="outline" size="sm" className="mb-2 rounded-xl">
-                <Printer className="w-4 h-4 mr-2" /> Print ticket
-              </Button>
-            )}
-            <p className="text-sm font-bold text-slate-500">Total</p>
-            <p className="text-2xl font-black text-cyan-700">{formatCurrency(amountValue(order.totalAmount), order.currency)}</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-8 rounded-3xl border border-slate-200/60 shadow-xl shadow-slate-200/40 space-y-8">
-          <div className="flex justify-between items-center pb-6 border-b border-slate-100">
-             <div>
-               <p className="text-sm font-bold text-slate-500">Status</p>
-               <p className="text-2xl font-black text-slate-800">{order.status}</p>
-             </div>
-             <div className="flex gap-2">
-                {order.status === 'PENDING' && (
-                  <Button onClick={() => handleUpdateStatus('COLLECTED')} disabled={updating} className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl">
-                     {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <Clock className="w-4 h-4 mr-2"/>} Collect
-                  </Button>
-                )}
-                {order.status === 'COLLECTED' && (
-                  <Button onClick={() => handleUpdateStatus('WASHING')} disabled={updating} className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">
-                     {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <Shirt className="w-4 h-4 mr-2"/>} Start Washing
-                  </Button>
-                )}
-                {order.status === 'WASHING' && (
-                  <Button onClick={() => handleUpdateStatus('READY')} disabled={updating} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl">
-                     {updating ? <Loader2 className="w-4 h-4 animate-spin mr-2"/> : <CheckCircle2 className="w-4 h-4 mr-2"/>} Mark Ready
-                  </Button>
-                )}
-                {order.status === 'READY' && (
-                  <Button onClick={() => setDeliveryConfirmationOpen(true)} disabled={updating} className="bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl px-8 h-12 text-lg font-bold shadow-lg shadow-cyan-600/20">
-                     {updating ? <Loader2 className="w-5 h-5 animate-spin mr-2"/> : <Truck className="w-5 h-5 mr-2"/>} Deliver & Charge
-                  </Button>
-                )}
-             </div>
-          </div>
-
-           <div>
-             <h2 className="text-lg font-bold mb-4">Items</h2>
-             <div className="space-y-3">
-               {displayItems(order.items).map((item: any) => (
-                 <div key={item.id} className="flex justify-between items-center p-4 bg-slate-50 rounded-xl border border-slate-100">
-                    <span className="font-bold text-slate-800">{item.quantity}x {item.item?.name || item.itemName || 'Unnamed laundry item'}</span>
-                    <span className="font-semibold text-slate-600">{formatCurrency(itemUnitPrice(item), order.currency)}</span>
-                 </div>
-               ))}
-             </div>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Items</h2>
+            <div className="space-y-2.5">
+              {displayItems(order.items).map((item: any) => (
+                <div key={item.id} className="flex justify-between items-center p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                  <span className="font-semibold text-white">{item.quantity}x {item.item?.name || item.itemName || 'Unnamed laundry item'}</span>
+                  <span className="font-semibold text-cyan-200 tabular-nums">{formatCurrency(itemUnitPrice(item), order.currency)}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
           {order.customerType === 'WALK_IN' && order.status === 'DELIVERED' && order.folioItem?.folio && (
-            <div className="mt-8 p-6 bg-cyan-50/50 rounded-2xl border border-cyan-100">
-              <h2 className="text-lg font-bold text-cyan-900 mb-4 flex items-center gap-2">
-                <Receipt className="w-5 h-5" /> Walk-In Folio Settlement
+            <div className="p-5 bg-cyan-500/[0.06] rounded-2xl border border-cyan-400/25 space-y-5">
+              <h2 className="text-base font-bold text-cyan-200 flex items-center gap-2">
+                <Receipt className="w-4 h-4" /> Walk-In Folio Settlement
               </h2>
-              
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                <div className="p-4 bg-white rounded-xl shadow-sm border border-slate-100">
-                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Charges</p>
-                  <p className="text-xl font-black text-slate-900">{formatCurrency(amountValue(order.folioItem.folio.totalCharges), order.folioItem.folio.currency)}</p>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Charges</p>
+                  <p className="text-lg font-extrabold text-white mt-1 tabular-nums">{formatCurrency(amountValue(order.folioItem.folio.totalCharges), order.folioItem.folio.currency)}</p>
                 </div>
-                <div className="p-4 bg-white rounded-xl shadow-sm border border-slate-100">
-                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Paid</p>
-                  <p className="text-xl font-black text-emerald-600">{formatCurrency(amountValue(order.folioItem.folio.totalPayments), order.folioItem.folio.currency)}</p>
+                <div className="p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Paid</p>
+                  <p className="text-lg font-extrabold text-emerald-300 mt-1 tabular-nums">{formatCurrency(amountValue(order.folioItem.folio.totalPayments), order.folioItem.folio.currency)}</p>
                 </div>
-                <div className="p-4 bg-white rounded-xl shadow-sm border border-cyan-200 ring-2 ring-cyan-100 col-span-2">
-                  <p className="text-xs font-bold text-cyan-700 uppercase tracking-wider">Balance Due</p>
-                  <p className="text-2xl font-black text-cyan-700">{formatCurrency(amountValue(order.folioItem.folio.balance), order.folioItem.folio.currency)}</p>
+                <div className="p-4 bg-[#060b16] rounded-xl border border-cyan-400/35 col-span-2">
+                  <p className="text-[11px] font-bold text-cyan-300 uppercase tracking-wider">Balance Due</p>
+                  <p className="text-xl font-black text-cyan-200 mt-1 tabular-nums">{formatCurrency(amountValue(order.folioItem.folio.balance), order.folioItem.folio.currency)}</p>
                 </div>
               </div>
 
               {amountValue(order.folioItem.folio.balance) > 0 ? (
-                <div className="flex items-end gap-4 p-4 bg-white rounded-xl border border-slate-200">
-                  <div className="flex-1 space-y-2">
-                    <label className="text-sm font-bold text-slate-700">Payment Method</label>
-                    <select 
-                      className="w-full h-12 bg-slate-50 border border-slate-200 rounded-lg px-3 font-medium outline-none focus:ring-2 focus:ring-cyan-500"
-                      value={paymentMethod}
-                      onChange={e => setPaymentMethod(e.target.value)}
-                    >
-                      <option value="CASH">Cash</option>
-                      <option value="POS">POS / Card Terminal</option>
-                      <option value="CARD">Online Card</option>
-                      <option value="BANK_TRANSFER">Bank Transfer</option>
-                    </select>
+                <div className="flex flex-col sm:flex-row sm:items-end gap-4 p-4 bg-[#060b16] rounded-xl border border-white/[0.08]">
+                  <div className="flex-1 space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-300">Payment Method</label>
+                    <Select value={paymentMethod} onValueChange={(val) => setPaymentMethod(val || 'CASH')}>
+                      <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                        <SelectItem value="CASH" className="focus:bg-white/[0.08] focus:text-white">Cash</SelectItem>
+                        <SelectItem value="POS" className="focus:bg-white/[0.08] focus:text-white">POS / Card Terminal</SelectItem>
+                        <SelectItem value="CARD" className="focus:bg-white/[0.08] focus:text-white">Online Card</SelectItem>
+                        <SelectItem value="BANK_TRANSFER" className="focus:bg-white/[0.08] focus:text-white">Bank Transfer</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <Button 
+                  <Button
                     onClick={() => setPaymentConfirmationOpen(true)}
-                    disabled={processingPayment} 
-                    className="h-12 px-8 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-lg shadow-md"
+                    disabled={processingPayment}
+                    className="h-11 px-6 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-xl"
                   >
-                    {processingPayment ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Banknote className="w-5 h-5 mr-2" />}
+                    {processingPayment ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Banknote className="w-4 h-4 mr-2" />}
                     Record Payment
                   </Button>
                 </div>
               ) : (
-                <div className="p-4 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 flex items-center font-bold">
-                  <CheckCircle2 className="w-5 h-5 mr-2 text-emerald-600" /> Folio Fully Settled
-                </div>
+                <FrontDeskModalCallout tone="emerald" icon={<CheckCircle2 className="w-4 h-4" />}>
+                  Folio Fully Settled
+                </FrontDeskModalCallout>
               )}
             </div>
           )}
-        </div>
+        </FrontDeskPanel>
       </div>
 
       <Dialog open={deliveryConfirmationOpen} onOpenChange={setDeliveryConfirmationOpen}>
-        <DialogContent className="overflow-hidden rounded-3xl border-0 p-0 shadow-2xl sm:max-w-lg">
-          <div className="bg-gradient-to-br from-cyan-700 via-cyan-600 to-blue-700 px-6 py-7 text-white">
-            <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25"><Truck className="h-6 w-6" /></div>
-              <div><DialogTitle className="text-xl font-black text-white">Confirm laundry delivery</DialogTitle><DialogDescription className="mt-1 text-cyan-100">The order will be marked delivered and posted to the guest folio.</DialogDescription></div>
+        <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-lg`}>
+          <FrontDeskModalHeader
+            icon={<Truck className="h-5 w-5" />}
+            eyebrow="Folio Charge Posting"
+            title="Confirm laundry delivery"
+            subtitle="The order will be marked delivered and posted to the guest folio."
+            tone="cyan"
+            onClose={() => setDeliveryConfirmationOpen(false)}
+          />
+          <div className="space-y-4 p-6">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#060b16] p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Order summary</span>
+                <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">READY</span>
+              </div>
+              <div className="space-y-2">
+                {displayItems(order.items).map((item: any) => (
+                  <div key={String(item.itemId || item.id)} className="flex justify-between gap-3 text-sm">
+                    <span className="font-medium text-slate-200">{item.quantity}× {item.item?.name || item.itemName || 'Laundry item'}</span>
+                    <span className="font-semibold tabular-nums text-white">{formatCurrency(item.totalPrice || itemUnitPrice(item) * item.quantity, order.currency)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-white/[0.08] pt-3">
+                <span className="font-bold text-slate-300">Charge to folio</span>
+                <span className="text-xl font-black tabular-nums text-cyan-300">{formatCurrency(amountValue(order.totalAmount), order.currency)}</span>
+              </div>
             </div>
+            <FrontDeskModalCallout tone="amber" icon={<AlertTriangle className="h-4 w-4" />}>
+              This action records the delivery and creates the laundry charge. Confirm that the items have been handed to the guest.
+            </FrontDeskModalCallout>
           </div>
-          <div className="space-y-5 p-6">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <div className="mb-3 flex items-center justify-between"><span className="text-xs font-bold uppercase tracking-wider text-slate-500">Order summary</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700">READY</span></div>
-              <div className="space-y-2">{displayItems(order.items).map((item: any) => <div key={String(item.itemId || item.id)} className="flex justify-between gap-3 text-sm"><span className="font-medium text-slate-700">{item.quantity}× {item.item?.name || item.itemName || 'Laundry item'}</span><span className="font-semibold tabular-nums text-slate-900">{formatCurrency(item.totalPrice || itemUnitPrice(item) * item.quantity, order.currency)}</span></div>)}</div>
-              <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3"><span className="font-bold text-slate-700">Charge to folio</span><span className="text-xl font-black tabular-nums text-cyan-700">{formatCurrency(amountValue(order.totalAmount), order.currency)}</span></div>
-            </div>
-            <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" /><p>This action records the delivery and creates the laundry charge. Confirm that the items have been handed to the guest.</p></div>
-          </div>
-          <DialogFooter className="border-t bg-white px-6 py-4 sm:justify-end"><Button variant="outline" onClick={() => setDeliveryConfirmationOpen(false)} disabled={updating}>Cancel</Button><Button className="bg-cyan-600 text-white hover:bg-cyan-700" onClick={handleDeliver} disabled={updating}>{updating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Truck className="mr-2 h-4 w-4" />}Confirm delivery & charge</Button></DialogFooter>
+          <DialogFooter className="border-t border-white/[0.08] bg-[#080e1c] px-6 py-4 gap-2 sm:justify-end">
+            <Button variant="outline" onClick={() => setDeliveryConfirmationOpen(false)} disabled={updating} className="rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]">Cancel</Button>
+            <Button className="rounded-xl bg-cyan-600 text-white hover:bg-cyan-500 font-bold" onClick={handleDeliver} disabled={updating}>
+              {updating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Truck className="mr-2 h-4 w-4" />}Confirm delivery & charge
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={paymentConfirmationOpen} onOpenChange={setPaymentConfirmationOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Confirm payment</DialogTitle>
-            <DialogDescription>
-              Confirm that you received the laundry payment before recording it on the folio.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="rounded-xl border border-cyan-100 bg-cyan-50/70 p-4">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-600">Payment method</span>
-              <span className="font-bold text-slate-900">{paymentMethod.replace('_', ' ')}</span>
-            </div>
-            <div className="mt-3 flex items-center justify-between border-t border-cyan-100 pt-3">
-              <span className="font-semibold text-slate-700">Amount to record</span>
-              <span className="text-xl font-black text-cyan-700">
-                {formatCurrency(amountValue(order.folioItem?.folio?.balance), order.folioItem?.folio?.currency || order.currency)}
-              </span>
+        <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-md`}>
+          <FrontDeskModalHeader
+            icon={<CreditCard className="h-5 w-5" />}
+            eyebrow="Settlement Confirmation"
+            title="Confirm payment"
+            subtitle="Confirm you received the laundry payment before posting to folio."
+            tone="cyan"
+            onClose={() => setPaymentConfirmationOpen(false)}
+          />
+          <div className="p-6">
+            <div className="rounded-xl border border-cyan-400/25 bg-[#060b16] p-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-400">Payment method</span>
+                <span className="font-bold text-white">{paymentMethod.replace('_', ' ')}</span>
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-white/[0.08] pt-3">
+                <span className="font-semibold text-slate-300">Amount to record</span>
+                <span className="text-xl font-black text-cyan-300 tabular-nums">
+                  {formatCurrency(amountValue(order.folioItem?.folio?.balance), order.folioItem?.folio?.currency || order.currency)}
+                </span>
+              </div>
             </div>
           </div>
-          <DialogFooter className="gap-2 sm:justify-end">
-            <Button variant="outline" onClick={() => setPaymentConfirmationOpen(false)} disabled={processingPayment}>
+          <DialogFooter className="border-t border-white/[0.08] bg-[#080e1c] px-6 py-4 gap-2 sm:justify-end">
+            <Button variant="outline" onClick={() => setPaymentConfirmationOpen(false)} disabled={processingPayment} className="rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08]">
               Cancel
             </Button>
             <Button
-              className="bg-cyan-600 text-white hover:bg-cyan-700"
+              className="rounded-xl bg-cyan-600 text-white hover:bg-cyan-500 font-bold"
               onClick={async () => {
                 await handleSettlePayment();
               }}
@@ -347,22 +396,20 @@ export default function ManageLaundryOrderPage() {
         open={successDialog.open}
         onOpenChange={open => setSuccessDialog(current => ({ ...current, open }))}
       >
-        <DialogContent className="sm:max-w-md rounded-2xl text-center">
-          <DialogHeader className="items-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
-              <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+        <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-md text-center`}>
+          <div className="p-6 flex flex-col items-center space-y-4">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-500/15">
+              <CheckCircle2 className="h-8 w-8 text-emerald-300" />
             </div>
-            <DialogTitle className="text-xl">{successDialog.title}</DialogTitle>
-            <DialogDescription>{successDialog.description}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="sm:justify-center">
+            <h3 className="text-xl font-bold text-white">{successDialog.title}</h3>
+            <p className="text-sm text-slate-400">{successDialog.description}</p>
             <Button
-              className="min-w-28 bg-emerald-600 text-white hover:bg-emerald-700"
+              className="w-full h-11 rounded-xl bg-emerald-600 text-white hover:bg-emerald-500 font-bold"
               onClick={() => setSuccessDialog(current => ({ ...current, open: false }))}
             >
               Done
             </Button>
-          </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

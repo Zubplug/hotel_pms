@@ -15,7 +15,7 @@ export function FrontDeskReceiptDialog({ paymentId, open, onOpenChange, localDat
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[800px] p-0 overflow-y-auto max-h-[90vh] bg-slate-50">
+      <DialogContent className="sm:max-w-[820px] p-2 sm:p-4 overflow-y-auto max-h-[90vh] bg-[#0b1324] border border-white/[0.12] rounded-2xl shadow-2xl shadow-black/75">
         <PaymentReceipt 
           id={paymentId}
           localData={localData}

@@ -8,12 +8,16 @@ import {
   Dialog,
   DialogContent,
   DialogFooter,
-  DialogTitle,
 } from '@/components/ui/dialog';
 import { RefreshCw, MapPin, Loader2, Check, Monitor } from 'lucide-react';
 import { toast } from 'sonner';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
 import { FrontDeskConfirmDialog } from './FrontDeskActionDialog';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 interface RoomTypePreview {
   id?: string;
@@ -160,60 +164,58 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden border-0 shadow-2xl rounded-2xl flex flex-col max-h-[90vh]">
-        <div className="bg-slate-50 p-6 border-b border-slate-100 flex items-center gap-4 shrink-0">
-          <div className="bg-emerald-100 p-3 rounded-xl text-emerald-600 shadow-sm shrink-0">
-            <RefreshCw className="w-5 h-5" />
-          </div>
-          <div>
-            <DialogTitle className="text-xl font-bold text-slate-900">Reassign Room</DialogTitle>
-            <p className="text-sm text-slate-500 font-medium">Select a new room for this reservation</p>
-          </div>
-        </div>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[580px] flex flex-col max-h-[90vh]`}>
+        <FrontDeskModalHeader
+          icon={<RefreshCw className="w-5 h-5" />}
+          eyebrow="Room Assignment"
+          title="Reassign Room"
+          subtitle="Select an available room for this reservation"
+          tone="emerald"
+          onClose={() => handleOpenChange(false)}
+        />
 
-        <div className="p-6 space-y-6 overflow-y-auto flex-1">
+        <div className="p-6 space-y-5 overflow-y-auto flex-1">
           {requiresDesktop ? (
-            <div className="flex flex-col items-center justify-center h-full py-10 text-center animate-in zoom-in-95 duration-300">
-              <div className="relative w-24 h-24 mb-7">
-                <div className="absolute -inset-4 bg-amber-500/10 rounded-full" />
-                <div className="relative w-full h-full bg-amber-50 border border-amber-200 rounded-full flex items-center justify-center">
-                  <Monitor className="h-10 w-10 text-amber-600" />
-                </div>
+            <div className="flex flex-col items-center justify-center py-6 text-center space-y-5">
+              <div className="w-20 h-20 rounded-full bg-amber-500/15 border border-amber-400/25 flex items-center justify-center">
+                <Monitor className="h-9 w-9 text-amber-300" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">Use the LodgeCore Desktop terminal</h3>
-              <p className="text-sm text-slate-500 leading-relaxed max-w-[360px] mb-6">
-                This guest is already checked in. Changing the room requires encoding a new physical keycard, so complete the room move from the offline desktop terminal.
-              </p>
-              <div className="w-full max-w-[420px] rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-left text-xs text-amber-800 leading-relaxed">
+              <div className="space-y-2 max-w-[380px]">
+                <h3 className="text-xl font-bold text-white">Use the LodgeCore Desktop terminal</h3>
+                <p className="text-sm text-slate-400 leading-relaxed">
+                  This guest is already checked in. Changing the room requires encoding a new physical keycard, so complete the room move from the offline desktop terminal.
+                </p>
+              </div>
+              <FrontDeskModalCallout tone="amber" className="text-left max-w-[440px]">
                 Open LodgeCore Desktop on the encoder computer to reassign the room and issue the guest&apos;s new keycard together.
-              </div>
+              </FrontDeskModalCallout>
             </div>
           ) : (
           <>
-          
+
           <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Current Room</p>
-            <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-100">
-              <MapPin className="w-5 h-5 text-slate-400" />
-              <span className="text-lg font-bold text-slate-900">Room {currentRoom?.number || 'Unassigned'}</span>
-              <span className="text-sm text-slate-500 font-medium ml-1">· {currentRoom?.roomType?.name || 'Unknown'}</span>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Current Room</p>
+            <div className="flex items-center gap-2.5 p-3.5 bg-[#060b16] rounded-xl border border-white/[0.08]">
+              <MapPin className="w-4 h-4 text-cyan-400 shrink-0" />
+              <span className="text-base font-bold text-white">Room {currentRoom?.number || 'Unassigned'}</span>
+              <span className="text-xs text-slate-400 font-medium">· {currentRoom?.roomType?.name || 'Unknown'}</span>
             </div>
           </div>
 
-          <div className="space-y-3">
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider flex justify-between">
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex justify-between">
               <span>Available Rooms</span>
-              <span>{checkIn} to {checkOut}</span>
+              <span className="font-mono text-slate-500">{checkIn} to {checkOut}</span>
             </p>
-            
-            <div className="h-64 overflow-y-auto border border-slate-100 rounded-xl bg-white shadow-inner divide-y divide-slate-50 p-1">
+
+            <div className="h-64 overflow-y-auto border border-white/[0.08] rounded-xl bg-[#060b16] divide-y divide-white/[0.06] p-1.5">
               {isLoadingRooms ? (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-2">
-                  <Loader2 className="w-6 h-6 animate-spin" />
+                  <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
                   <span className="text-sm">Finding available rooms...</span>
                 </div>
               ) : availableRooms?.length === 0 ? (
-                <div className="flex items-center justify-center h-full text-slate-500 text-sm font-medium">
+                <div className="flex items-center justify-center h-full text-slate-400 text-sm font-medium">
                   No rooms available for these dates
                 </div>
               ) : (
@@ -223,28 +225,33 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
                   return (
                     <button
                       key={r.id}
+                      type="button"
                       disabled={isCurrent}
                       onClick={() => setSelectedRoomId(r.id)}
                       className={`w-full flex items-center justify-between p-3 rounded-lg text-left transition-all ${
-                        isCurrent 
-                          ? 'opacity-50 cursor-not-allowed bg-slate-50' 
-                          : isSelected 
-                            ? 'bg-emerald-50 border border-emerald-200' 
-                            : 'hover:bg-slate-50 border border-transparent'
+                        isCurrent
+                          ? 'opacity-45 cursor-not-allowed'
+                          : isSelected
+                            ? 'bg-emerald-500/15 border border-emerald-400/30'
+                            : 'hover:bg-white/[0.04] border border-transparent'
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                          isSelected ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300'
+                          isSelected ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-slate-500'
                         }`}>
                           {isSelected && <Check className="w-3 h-3" />}
                         </div>
                         <div>
-                          <p className={`font-bold ${isSelected ? 'text-emerald-900' : 'text-slate-900'}`}>Room {r.number}</p>
-                          <p className={`text-xs font-medium ${isSelected ? 'text-emerald-700' : 'text-slate-500'}`}>{r.roomType?.name}</p>
+                          <p className={`font-bold text-sm ${isSelected ? 'text-emerald-200' : 'text-white'}`}>Room {r.number}</p>
+                          <p className={`text-xs ${isSelected ? 'text-emerald-300/80' : 'text-slate-400'}`}>{r.roomType?.name}</p>
                         </div>
                       </div>
-                      <div className="text-xs font-bold px-2 py-1 bg-emerald-100 text-emerald-800 rounded-md uppercase">
+                      <div className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                        isCurrent
+                          ? 'bg-white/[0.06] text-slate-400'
+                          : 'bg-emerald-500/15 border border-emerald-400/25 text-emerald-300'
+                      }`}>
                         {isCurrent ? 'Current' : 'Available'}
                       </div>
                     </button>
@@ -255,48 +262,31 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
           </div>
 
           {selectedRoomPreview && upgradeAmount > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-              <div className="flex items-center justify-between gap-4">
-                <span className="font-semibold text-amber-900">Upgrade charge</span>
-                <span className="font-bold text-amber-900">
-                  {selectedRoomPreview.roomType?.currency || 'NGN'} {upgradeAmount.toLocaleString()}
-                </span>
-              </div>
-              <p className="mt-1 text-amber-800">
-                {selectedRoomPreview.roomType?.name} · {nights} remaining night{nights === 1 ? '' : 's'}
-              </p>
-              <p className="mt-1 text-amber-800">No transaction is posted now. Night Audit will price and post the remaining eligible night(s).</p>
-            </div>
+            <FrontDeskModalCallout tone="amber" title={`Upgrade charge · ${selectedRoomPreview.roomType?.currency || 'NGN'} ${upgradeAmount.toLocaleString()}`}>
+              {selectedRoomPreview.roomType?.name} · {nights} remaining night{nights === 1 ? '' : 's'}. No transaction is posted now — Night Audit calculates the eligible difference.
+            </FrontDeskModalCallout>
           )}
 
           {selectedRoomPreview && downgradeCredit > 0 && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm">
-              <div className="flex items-center justify-between gap-4">
-                <span className="font-semibold text-blue-900">Downgrade credit</span>
-                <span className="font-bold text-blue-900">
-                  {selectedRoomPreview.roomType?.currency || 'NGN'} {downgradeCredit.toLocaleString()}
-                </span>
-              </div>
-              <p className="mt-1 text-blue-800">No credit is posted now. Night Audit will calculate and post the remaining eligible night difference.</p>
-            </div>
+            <FrontDeskModalCallout tone="cyan" title={`Downgrade credit · ${selectedRoomPreview.roomType?.currency || 'NGN'} ${downgradeCredit.toLocaleString()}`}>
+              No credit is posted now. Night Audit calculates and posts the remaining eligible night difference.
+            </FrontDeskModalCallout>
           )}
 
           {error && (
-            <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm font-medium border border-red-100">
-              {error}
-            </div>
+            <FrontDeskModalCallout tone="rose">{error}</FrontDeskModalCallout>
           )}
           </>
           )}
         </div>
 
-        <DialogFooter className="bg-slate-50 p-4 border-t border-slate-100 shrink-0">
+        <DialogFooter className="bg-[#080e1c] px-6 py-4 border-t border-white/[0.08] shrink-0 gap-2">
           {requiresDesktop ? (
-            <Button onClick={() => handleOpenChange(false)} className="w-full rounded-xl font-semibold bg-slate-900 hover:bg-slate-800 text-white">Close</Button>
+            <Button onClick={() => handleOpenChange(false)} className="w-full h-10 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">Close</Button>
           ) : (
             <>
-              <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={reassignMutation.isPending} className="rounded-xl font-medium">Cancel</Button>
-              <Button onClick={handleReassign} disabled={reassignMutation.isPending || !selectedRoomId} className="rounded-xl font-bold px-6 shadow-sm shadow-emerald-200 bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={reassignMutation.isPending} className="h-10 rounded-xl font-medium border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Cancel</Button>
+              <Button onClick={handleReassign} disabled={reassignMutation.isPending || !selectedRoomId} className="h-10 rounded-xl font-bold px-6 bg-emerald-600 hover:bg-emerald-500 text-white">
                 {reassignMutation.isPending ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Assigning...</>) : ('Reassign Room')}
               </Button>
             </>

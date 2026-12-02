@@ -7,6 +7,13 @@ import { useQuery } from '@tanstack/react-query';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { COMPLIMENTARY_REASONS, complimentaryReasonLabel } from '@/lib/complimentary-reasons';
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_INPUT_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalField,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 type TargetType = 'RESERVATION_ROOM' | 'FOLIO_ITEM';
 
 type FrontDeskDiscountModalProps = {
@@ -52,8 +59,6 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
   useEffect(() => {
     if (isOpen) {
       setConfirmedReplacement(false);
@@ -82,7 +87,7 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
   );
   const existingDiscountIsPending = String(existingDiscount?.approvalId || '').startsWith('PENDING:');
 
-  if (!isOpen || !mounted) return null;
+  if (!isOpen) return null;
 
   const handleSubmit = async () => {
     const numValue = type === 'amount' ? numericAmount(value) : Number(value);
@@ -152,51 +157,55 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="sm:max-w-md p-0 overflow-hidden rounded-3xl border-0 shadow-2xl flex flex-col max-h-[90vh]">
-          <div className="flex items-center justify-between p-6 border-b border-slate-100 shrink-0">
-            <h2 className="text-xl font-bold text-slate-800">Request Discount</h2>
-          </div>
+        <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-md flex flex-col max-h-[90vh]`}>
+          <FrontDeskModalHeader
+            icon={<Percent className="w-5 h-5" />}
+            eyebrow="Rate Concession"
+            title="Request Discount"
+            subtitle="Submit a percentage or fixed discount for Night Audit approval"
+            tone="amber"
+            onClose={onClose}
+          />
 
-          <div className="p-6 space-y-6 overflow-y-auto">
+          <div className="p-6 space-y-5 overflow-y-auto">
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 text-red-600 text-sm font-medium border border-red-100">
-                {error}
-              </div>
+              <FrontDeskModalCallout tone="rose">{error}</FrontDeskModalCallout>
             )}
 
             {staffLoadError && (
-              <div className="p-3 rounded-lg bg-amber-50 text-amber-800 text-sm font-medium border border-amber-100">
+              <FrontDeskModalCallout tone="amber">
                 Staff list unavailable. Refresh the page and try again.
-              </div>
+              </FrontDeskModalCallout>
             )}
 
             {hasExistingDiscount && (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                <p className="font-bold">Replace existing discount?</p>
-                <p className="mt-1 leading-5">
+              <FrontDeskModalCallout tone="amber" title="Replace existing discount?">
+                <p className="leading-5">
                   {existingDiscountIsPending
                     ? 'A discount request is already pending approval for this stay. This new request will replace it.'
                     : 'An approved discount is already attached to this stay. This request will require approval again, but the current discount remains active until the replacement is approved.'}
                 </p>
-                <label className="mt-3 flex items-start gap-2 font-semibold">
-                  <input type="checkbox" checked={confirmedReplacement} onChange={(event) => setConfirmedReplacement(event.target.checked)} className="mt-0.5 h-4 w-4 accent-amber-600" />
+                <label className="mt-3 flex items-start gap-2 font-semibold text-amber-100 cursor-pointer">
+                  <input type="checkbox" checked={confirmedReplacement} onChange={(event) => setConfirmedReplacement(event.target.checked)} className="mt-0.5 h-4 w-4 accent-amber-400" />
                   <span>I understand this will replace the existing discount.</span>
                 </label>
-              </div>
+              </FrontDeskModalCallout>
             )}
 
-            <div className="flex bg-slate-100 p-1 rounded-xl">
+            <div className="flex bg-[#060b16] border border-white/[0.08] p-1 rounded-xl">
               <button
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                  type === 'percent' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'
+                type="button"
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                  type === 'percent' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                 }`}
                 onClick={() => { setType('percent'); setConfirmedHighValue(false); }}
               >
                 <Percent className="w-4 h-4" /> Percentage
               </button>
               <button
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                  type === 'amount' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500 hover:text-slate-700'
+                type="button"
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                  type === 'amount' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                 }`}
                 onClick={() => { setType('amount'); setConfirmedHighValue(false); }}
               >
@@ -204,80 +213,77 @@ export function FrontDeskDiscountModal({ isOpen, targetType, targetId, targetTot
               </button>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Discount {type === 'percent' ? 'Percentage' : 'Amount'}
-              </label>
+            <FrontDeskModalField label={`Discount ${type === 'percent' ? 'Percentage' : 'Amount'}`}>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 font-bold">
                   {type === 'percent' ? '%' : '₦'}
                 </div>
                 <input
                   type={type === 'amount' ? 'text' : 'number'}
                   inputMode={type === 'amount' ? 'decimal' : 'numeric'}
                   min="0"
-                  step={type === 'percent' ? "1" : "0.01"}
+                  step={type === 'percent' ? '1' : '0.01'}
                   value={type === 'amount' ? formatAmountInput(value) : value}
                   onChange={(e) => { setValue(type === 'amount' ? formatAmountInput(e.target.value) : e.target.value); setConfirmedHighValue(false); }}
-                  className="block w-full pl-10 pr-4 py-3 rounded-xl border-slate-200 bg-slate-50 text-lg font-semibold text-slate-900 focus:border-blue-500 focus:ring-blue-500 transition-colors"
+                  className={`${FRONTDESK_INPUT_CLASS} pl-10 text-base font-semibold tabular-nums`}
                   placeholder="0.00"
                 />
               </div>
-            </div>
+            </FrontDeskModalField>
 
             {type === 'amount' && targetTotal && numericAmount(value) >= Number(targetTotal) * 0.5 && (
-              <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <label className="flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3 text-xs sm:text-sm text-amber-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={confirmedHighValue}
                   onChange={(event) => setConfirmedHighValue(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-amber-600"
+                  className="mt-0.5 h-4 w-4 accent-amber-400"
                 />
                 <span>I confirm this discount is at least 50% of the room total and the amount is correct.</span>
               </label>
             )}
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Benefit recipient</label>
-              <div className="flex bg-slate-100 p-1 rounded-xl mb-3">
+            <FrontDeskModalField label="Benefit recipient">
+              <div className="flex bg-[#060b16] border border-white/[0.08] p-1 rounded-xl mb-3">
                 {(['GUEST', 'STAFF'] as const).map((kind) => (
-                  <button key={kind} type="button" onClick={() => { setBeneficiaryType(kind); if (kind === 'GUEST') setBeneficiaryStaffId(''); }} className={`flex-1 py-2 rounded-lg text-sm font-medium ${beneficiaryType === kind ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500'}`}>
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => { setBeneficiaryType(kind); if (kind === 'GUEST') setBeneficiaryStaffId(''); }}
+                    className={`flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${beneficiaryType === kind ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'}`}
+                  >
                     {kind === 'GUEST' ? 'Guest / customer' : 'Staff member'}
                   </button>
                 ))}
               </div>
               {beneficiaryType === 'STAFF' && (
-                <SearchableSelect value={beneficiaryStaffId} onChange={setBeneficiaryStaffId} placeholder="Select beneficiary staff" searchPlaceholder="Search active staff…" inputClassName="h-12 rounded-xl bg-slate-50 border-slate-200" options={activeStaff.map((staff: any) => ({ value: staff.id, label: `${staff.firstName} ${staff.lastName}`, searchText: `${staff.firstName} ${staff.lastName} ${staff.role || ''}` }))} />
+                <SearchableSelect dark value={beneficiaryStaffId} onChange={setBeneficiaryStaffId} placeholder="Select beneficiary staff" searchPlaceholder="Search active staff..." inputClassName="h-11 rounded-xl" options={activeStaff.map((staff: any) => ({ value: staff.id, label: `${staff.firstName} ${staff.lastName}`, searchText: `${staff.firstName} ${staff.lastName} ${staff.role || ''}` }))} />
               )}
-            </div>
+            </FrontDeskModalField>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Acknowledged By
-              </label>
-              <SearchableSelect value={acknowledgedByStaffId} onChange={setAcknowledgedByStaffId} placeholder="Select acknowledging staff" searchPlaceholder="Search management staff…" inputClassName="h-12 rounded-xl bg-slate-50 border-slate-200" options={managementStaff.map((staff: any) => ({ value: staff.id, label: `${staff.firstName} ${staff.lastName}`, searchText: `${staff.firstName} ${staff.lastName} ${staff.position || staff.role || ''}` }))} />
-            </div>
+            <FrontDeskModalField label="Acknowledged By" required>
+              <SearchableSelect dark value={acknowledgedByStaffId} onChange={setAcknowledgedByStaffId} placeholder="Select acknowledging staff" searchPlaceholder="Search management staff..." inputClassName="h-11 rounded-xl" options={managementStaff.map((staff: any) => ({ value: staff.id, label: `${staff.firstName} ${staff.lastName}`, searchText: `${staff.firstName} ${staff.lastName} ${staff.position || staff.role || ''}` }))} />
+            </FrontDeskModalField>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Reason
-              </label>
-              <SearchableSelect value={reason} onChange={setReason} placeholder="Select an approved reason" searchPlaceholder="Search approved reasons…" inputClassName="h-12 rounded-xl bg-slate-50 border-slate-200" options={COMPLIMENTARY_REASONS.map((option) => ({ value: option.value, label: option.label, searchText: option.label }))} />
-            </div>
+            <FrontDeskModalField label="Reason" required>
+              <SearchableSelect dark value={reason} onChange={setReason} placeholder="Select an approved reason" searchPlaceholder="Search approved reasons..." inputClassName="h-11 rounded-xl" options={COMPLIMENTARY_REASONS.map((option) => ({ value: option.value, label: option.label, searchText: option.label }))} />
+            </FrontDeskModalField>
 
           </div>
 
-          <div className="p-6 bg-slate-50 border-t border-slate-100 flex gap-3 shrink-0">
+          <div className="px-6 py-4 bg-[#080e1c] border-t border-white/[0.08] flex gap-3 shrink-0">
             <button
+              type="button"
               onClick={onClose}
-              className="flex-1 py-3 px-4 rounded-xl font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 transition-colors"
+              className="flex-1 py-2.5 px-4 rounded-xl text-sm font-semibold text-slate-300 bg-white/[0.04] border border-white/[0.12] hover:bg-white/[0.08] hover:text-white transition-colors"
             >
               Cancel
             </button>
             <button
+              type="button"
               onClick={() => handleSubmit()}
               disabled={isLoading || !value || !reason.trim() || !acknowledgedByStaffId}
-              className="flex-1 py-3 px-4 rounded-xl font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              className="flex-1 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 transition-colors"
             >
               {isLoading ? 'Submitting...' : 'Submit for Night Audit'}
             </button>

@@ -2,15 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogClose } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { AmountInput } from '@/components/ui/amount-input';
 import { Label } from '@/components/ui/label';
-import { toast } from 'sonner';
 import { Loader2, Wallet, CheckCircle2, AlertCircle, AlertTriangle, WifiOff } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useProperty } from '@/components/PropertyProvider';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_INPUT_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 export function FrontDeskApplyCreditDialog({
   open,
@@ -112,109 +116,80 @@ export function FrontDeskApplyCreditDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden bg-slate-50/50 rounded-2xl flex flex-col">
-        <div className="bg-white px-6 pt-6 pb-4 border-b border-slate-100 relative shrink-0">
-          <DialogHeader>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                <Wallet className="w-5 h-5" />
-              </div>
-              <div>
-                <DialogTitle className="text-xl">Apply Guest Credit</DialogTitle>
-                <DialogDescription className="text-slate-500 mt-1">
-                  Apply credit to Folio{' '}
-                  <span className="font-mono text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
-                    #{folio?.id?.slice(0, 8)?.toUpperCase()}
-                  </span>
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-        </div>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[500px] flex flex-col max-h-[90vh]`}>
+        <FrontDeskModalHeader
+          icon={<Wallet className="w-5 h-5" />}
+          eyebrow="Guest Credit Wallet"
+          title="Apply Guest Credit"
+          subtitle={`Apply credit to Folio #${folio?.id?.slice(0, 8)?.toUpperCase() || ''}`}
+          tone="cyan"
+          onClose={() => onOpenChange(false)}
+        />
 
-        <div className="px-6 py-6 bg-slate-50/50 relative overflow-y-auto flex-1">
-          {/* ── Offline badge ─────────────────────────────────────────────── */}
+        <div className="px-6 py-6 relative overflow-y-auto flex-1 space-y-4">
           {!isOnline && (
-            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2.5">
-              <WifiOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-              <p className="text-xs font-medium text-amber-800 leading-relaxed">
-                You are <strong>offline</strong>. The credit application will be queued and synced
-                to the cloud when connectivity is restored. If the credit is already consumed
-                elsewhere it will be flagged as a conflict.
-              </p>
-            </div>
+            <FrontDeskModalCallout tone="amber" icon={<WifiOff className="w-4 h-4" />}>
+              You are <strong>offline</strong>. The credit application will be queued and synced when connectivity returns. Conflicted credits will require manager review.
+            </FrontDeskModalCallout>
           )}
 
-          {/* ── Conflict warning ───────────────────────────────────────────── */}
           {hasConflicts && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-              <div>
-                <p className="text-xs font-bold text-red-800">Credit Conflict Detected</p>
-                <p className="text-xs text-red-700 leading-relaxed mt-0.5">
-                  A previous offline application ({conflictedAllocations.length} allocation
-                  {conflictedAllocations.length > 1 ? 's' : ''}) was rejected by the cloud because
-                  the credit had already been applied elsewhere. Please review with a manager before
-                  applying again.
-                </p>
-              </div>
-            </div>
+            <FrontDeskModalCallout tone="rose" icon={<AlertTriangle className="w-4 h-4" />} title="Credit Conflict Detected">
+              A previous offline application ({conflictedAllocations.length} allocation
+              {conflictedAllocations.length > 1 ? 's' : ''}) was rejected because the credit had already been used elsewhere. Review with a manager before applying again.
+            </FrontDeskModalCallout>
           )}
 
-          {/* ── Error banner ───────────────────────────────────────────────── */}
           {error && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-xl flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-500" />
-              <p className="text-sm font-medium leading-relaxed">{error}</p>
-            </div>
+            <FrontDeskModalCallout tone="rose" icon={<AlertCircle className="w-4 h-4" />}>
+              {error}
+            </FrontDeskModalCallout>
           )}
 
           {!success ? (
             isLoadingCredits ? (
-              <div className="py-8 flex flex-col items-center justify-center text-slate-500">
-                <Loader2 className="w-8 h-8 animate-spin mb-4" />
-                <p>Loading available credit...</p>
+              <div className="py-10 flex flex-col items-center justify-center text-slate-400">
+                <Loader2 className="w-8 h-8 animate-spin mb-3 text-cyan-400" />
+                <p className="text-sm">Loading available credit...</p>
               </div>
             ) : availableAmount <= 0 && !hasConflicts ? (
-              <div className="py-8 text-center text-slate-500">
-                <Wallet className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-                <p className="font-medium">No credit available for this guest.</p>
+              <div className="py-10 text-center text-slate-400">
+                <Wallet className="w-10 h-10 text-slate-500 mx-auto mb-3" />
+                <p className="font-semibold text-white">No credit available for this guest.</p>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Available credit</p>
-                    <p className="text-xl font-bold text-blue-600">{fmt(availableAmount)}</p>
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-[#060b16] p-4 rounded-xl border border-white/[0.08]">
+                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Available credit</p>
+                    <p className="text-lg font-bold text-cyan-300 tabular-nums">{fmt(availableAmount)}</p>
                   </div>
-                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Remaining after</p>
-                    <p className="text-xl font-bold text-slate-700">{fmt(remainingCredit)}</p>
+                  <div className="bg-[#060b16] p-4 rounded-xl border border-white/[0.08]">
+                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Remaining after</p>
+                    <p className="text-lg font-bold text-white tabular-nums">{fmt(remainingCredit)}</p>
                   </div>
                 </div>
 
                 {/* Amount input */}
-                <div className="space-y-3 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                  <Label className="text-sm font-bold text-slate-700">Amount to apply ({currency})</Label>
-                  <div>
-                    <AmountInput
-                      decimals={2}
-                      currency={currency === 'NGN' ? '₦' : currency}
-                      min={1}
-                      max={availableAmount}
-                      value={amount}
-                      onValueChange={setAmount}
-                      disabled={isSubmitting || availableAmount <= 0}
-                      required
-                      className="h-14 text-xl font-bold bg-slate-50 border-slate-200 rounded-xl focus-visible:ring-blue-500"
-                    />
-                  </div>
+                <div className="space-y-2.5 bg-[#060b16] p-5 rounded-2xl border border-white/[0.08]">
+                  <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Amount to apply ({currency})</Label>
+                  <AmountInput
+                    decimals={2}
+                    currency={currency === 'NGN' ? '₦' : currency}
+                    min={1}
+                    max={availableAmount}
+                    value={amount}
+                    onValueChange={setAmount}
+                    disabled={isSubmitting || availableAmount <= 0}
+                    required
+                    className={`${FRONTDESK_INPUT_CLASS} h-14 text-xl font-bold tabular-nums`}
+                  />
                 </div>
 
-                <div className="pt-4 border-t border-slate-200 flex justify-end gap-3">
+                <div className="pt-4 border-t border-white/[0.08] flex justify-end gap-3">
                   <DialogClose
                     render={
-                      <Button type="button" variant="outline" className="h-12 px-6 rounded-xl font-semibold border-slate-200" disabled={isSubmitting}>
+                      <Button type="button" variant="outline" className="h-11 px-5 rounded-xl font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white" disabled={isSubmitting}>
                         Cancel
                       </Button>
                     }
@@ -222,12 +197,12 @@ export function FrontDeskApplyCreditDialog({
                   <Button
                     type="submit"
                     disabled={isSubmitting || !amount || Number(amount) <= 0 || Number(amount) > availableAmount || availableAmount <= 0}
-                    className="h-12 px-8 rounded-xl font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
+                    className="h-11 px-6 rounded-xl font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
                   >
                     {isSubmitting ? (
-                      <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                     ) : (
-                      <Wallet className="w-5 h-5 mr-2" />
+                      <Wallet className="w-4 h-4 mr-2" />
                     )}
                     {isOnline ? 'Apply Credit' : 'Queue Credit (Offline)'}
                   </Button>
@@ -235,28 +210,24 @@ export function FrontDeskApplyCreditDialog({
               </form>
             )
           ) : (
-            <div className="flex flex-col items-center justify-center py-8 text-center space-y-6">
-              <div className="w-20 h-20 rounded-full bg-emerald-100 flex items-center justify-center shadow-inner relative">
-                <div className="absolute inset-0 rounded-full border-4 border-emerald-50 animate-ping"></div>
-                <CheckCircle2 className="w-10 h-10 text-emerald-600 relative z-10" />
+            <div className="flex flex-col items-center justify-center py-8 text-center space-y-5">
+              <div className="w-16 h-16 rounded-full bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center text-emerald-300">
+                <CheckCircle2 className="w-8 h-8" />
               </div>
               <div>
-                <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+                <h3 className="text-xl font-bold text-white tracking-tight">
                   {isOnline ? 'Credit Applied' : 'Credit Queued'}
                 </h3>
-                <p className="text-slate-500 mt-2 text-sm max-w-[280px] mx-auto">
+                <p className="text-slate-400 mt-2 text-sm max-w-[280px] mx-auto">
                   {fmt(Number(amount))} has been {isOnline ? 'applied to the folio.' : 'queued and will sync when online.'}
                 </p>
               </div>
-              <div className="w-full max-w-sm space-y-3 pt-4">
-                <Button
-                  onClick={() => { setSuccess(false); onOpenChange(false); }}
-                  variant="outline"
-                  className="w-full h-14 rounded-xl font-bold border-slate-200 text-slate-600"
-                >
-                  Return to Reservation
-                </Button>
-              </div>
+              <Button
+                onClick={() => { setSuccess(false); onOpenChange(false); }}
+                className="w-full max-w-sm h-11 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 text-white"
+              >
+                Return to Reservation
+              </Button>
             </div>
           )}
         </div>

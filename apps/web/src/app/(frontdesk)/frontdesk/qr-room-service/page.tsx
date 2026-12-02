@@ -385,38 +385,85 @@ export default function QrRoomServicePage() {
 
       {/* ── Toolbar */}
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-[24px] border border-white/70 bg-white/90 p-4 shadow-lg backdrop-blur">
+        <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0b1324]/92 p-4 shadow-[0_16px_40px_rgba(2,6,23,0.45)] sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
               type="text"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Search room number or type…"
-              className="w-full pl-10 pr-4 py-2.5 text-sm font-medium rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/10 transition placeholder:text-slate-400"
+              className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#070d1b] pl-10 pr-4 text-sm font-medium text-white placeholder:text-slate-500 focus:border-indigo-400/50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex rounded-xl border border-slate-200 overflow-hidden">
-              <button onClick={() => setViewMode('grid')} className={`px-3 py-2 transition ${viewMode === 'grid' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}><Grid3X3 className="w-4 h-4" /></button>
-              <button onClick={() => setViewMode('list')} className={`px-3 py-2 transition ${viewMode === 'list' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}><LayoutList className="w-4 h-4" /></button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex overflow-hidden rounded-xl border border-white/[0.1] bg-[#070d1b]">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`px-3 py-2 transition ${
+                  viewMode === 'grid'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                <Grid3X3 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={`px-3 py-2 transition ${
+                  viewMode === 'list'
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                <LayoutList className="h-4 w-4" />
+              </button>
             </div>
-            <button onClick={() => refetch()} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-medium transition">
-              <RefreshCw className="w-4 h-4" /><span className="hidden sm:inline">Refresh</span>
-            </button>
-            {selectedIds.size === 0
-              ? <button onClick={selectAll} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition">Select All</button>
-              : <button onClick={clearSelection} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 text-sm font-medium transition">Clear ({selectedIds.size})</button>
-            }
             <button
+              type="button"
+              onClick={() => refetch()}
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+            {selectedIds.size === 0 ? (
+              <button
+                type="button"
+                onClick={selectAll}
+                className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09]"
+              >
+                Select All
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={clearSelection}
+                className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09]"
+              >
+                Clear ({selectedIds.size})
+              </button>
+            )}
+            <button
+              type="button"
               onClick={() => handlePrint(selectedIds.size > 0 ? selectedRooms : filteredRooms)}
               disabled={isPrinting || filteredRooms.length === 0}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-slate-950 font-bold text-sm shadow-md shadow-amber-500/20 transition disabled:opacity-50"
+              className="flex h-10 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 disabled:opacity-50"
             >
-              {isPrinting
-                ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparing…</>
-                : <><Printer className="w-4 h-4" /> Print {selectedIds.size > 0 ? `${selectedIds.size} Selected` : `All (${filteredRooms.length})`}</>
-              }
+              {isPrinting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Preparing…
+                </>
+              ) : (
+                <>
+                  <Printer className="h-4 w-4" /> Print{' '}
+                  {selectedIds.size > 0
+                    ? `${selectedIds.size} Selected`
+                    : `All (${filteredRooms.length})`}
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -424,15 +471,16 @@ export default function QrRoomServicePage() {
 
       {/* ── Info Banner */}
       <div className="mx-auto max-w-[1440px] px-4 pt-4 sm:px-6 lg:px-8">
-        <div className="flex items-start gap-3 p-4 rounded-2xl bg-indigo-50 border border-indigo-100">
-          <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center shrink-0 mt-0.5">
-            <Star className="w-4 h-4 text-indigo-600" />
+        <div className="flex items-start gap-3 rounded-2xl border border-indigo-400/20 bg-indigo-500/[0.08] p-4">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15">
+            <Star className="h-4 w-4 text-indigo-300" />
           </div>
           <div>
-            <p className="text-sm font-bold text-indigo-900">How it works</p>
-            <p className="text-xs text-indigo-600/80 mt-0.5">
-              Each QR code is cryptographically signed and unique to the room. Print and place the tent card on the room desk.
-              Guests scan with any smartphone — no app needed. Orders arrive instantly in the POS with an audio chime.
+            <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-200">
+              How It Works
+            </p>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-300">
+              Each QR code is cryptographically signed and unique to the room. Print and place the tent card on the room desk. Guests scan with any smartphone — no app needed. Orders arrive instantly in the POS with an audio chime.
             </p>
           </div>
         </div>
@@ -441,88 +489,162 @@ export default function QrRoomServicePage() {
       {/* ── Room Grid / List */}
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8">
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
-            <p className="text-sm text-slate-500">Loading rooms…</p>
+          <div className="flex flex-col items-center justify-center gap-3 py-20">
+            <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Loading rooms…
+            </p>
           </div>
         ) : isError ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <QrCode className="w-12 h-12 text-rose-300" />
-            <h3 className="font-bold text-slate-700">Unable to load rooms</h3>
-            <p className="text-sm text-slate-400">Reconnect or refresh the desktop data, then try again.</p>
-            <button onClick={() => refetch()} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Retry</button>
+          <div className="flex flex-col items-center justify-center gap-3 py-20">
+            <QrCode className="h-12 w-12 text-rose-400" />
+            <h3 className="font-bold text-white">Unable to load rooms</h3>
+            <p className="text-xs text-slate-400">
+              Reconnect or refresh desktop data, then try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+            >
+              Retry
+            </button>
           </div>
         ) : filteredRooms.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <QrCode className="w-12 h-12 text-slate-300" />
-            <h3 className="font-bold text-slate-700">No rooms found</h3>
-            <p className="text-sm text-slate-400">Try adjusting your search.</p>
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#0b1324] py-20">
+            <QrCode className="h-10 w-10 text-slate-500" />
+            <h3 className="text-sm font-bold text-white">No matching rooms</h3>
+            <p className="text-xs text-slate-400">Adjust your search query.</p>
           </div>
         ) : viewMode === 'grid' ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-in fade-in duration-500">
-            {filteredRooms.map(room => {
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {filteredRooms.map((room) => {
               const isSelected = selectedIds.has(room.id);
               const token = tokenMap[room.id] || '';
               const url = token ? buildRoomServiceUrl(token, room.number) : '';
               const displayNo = formatRoomNo(room.number);
               return (
-                <div key={room.id} className={`group relative bg-white rounded-2xl border-2 shadow-sm hover:shadow-xl transition-all cursor-pointer hover:-translate-y-0.5 ${isSelected ? 'border-amber-400 shadow-amber-100' : 'border-slate-200 hover:border-indigo-300'}`}>
-                  <button onClick={() => toggleSelect(room.id)} className="absolute top-2 left-2 z-10">
-                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-amber-500 border-amber-500' : 'bg-white border-slate-300 group-hover:border-indigo-300'}`}>
-                      {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
+                <div
+                  key={room.id}
+                  className={`group relative flex flex-col rounded-2xl border bg-[#0b1324]/92 transition-all hover:-translate-y-0.5 ${
+                    isSelected
+                      ? 'border-amber-400/60 shadow-[0_12px_30px_rgba(245,158,11,0.16)]'
+                      : 'border-white/[0.08] hover:border-indigo-400/40'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSelect(room.id)}
+                    className="absolute left-2.5 top-2.5 z-10"
+                  >
+                    <div
+                      className={`flex h-5 w-5 items-center justify-center rounded-full border transition-all ${
+                        isSelected
+                          ? 'border-amber-400 bg-amber-500'
+                          : 'border-white/20 bg-white/[0.05] group-hover:border-indigo-300'
+                      }`}
+                    >
+                      {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-slate-950" />}
                     </div>
                   </button>
-                  <div className="p-4 pt-8 flex flex-col items-center gap-2 text-center">
-                    <div className={`w-14 h-14 rounded-xl overflow-hidden border flex items-center justify-center ${isSelected ? 'border-amber-300 bg-amber-50' : 'border-slate-100 bg-slate-50'}`}>
-                      {url ? <QRCodeSVG value={url} size={56} level="L" includeMargin={false} /> : <span className="text-[10px] text-slate-400">{isOnline ? 'Generating…' : 'Needs sync'}</span>}
+                  <div className="flex flex-col items-center gap-2 p-4 pt-8 text-center">
+                    <div
+                      className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border bg-white p-1.5 ${
+                        isSelected ? 'border-amber-400' : 'border-white/15'
+                      }`}
+                    >
+                      {url ? (
+                        <QRCodeSVG value={url} size={56} level="L" includeMargin={false} />
+                      ) : (
+                        <span className="text-[9px] text-slate-600">
+                          {isOnline ? 'Generating…' : 'Needs sync'}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-2xl font-black text-slate-900">{displayNo}</div>
-                    <div className="text-[10px] text-slate-400 font-medium leading-tight">{room.roomType?.name || 'Room'}</div>
-                    {room.floor?.number && <div className="text-[10px] text-slate-300">Floor {room.floor.number}</div>}
+                    <div className="text-2xl font-black text-white tabular-nums">{displayNo}</div>
+                    <div className="text-[11px] font-medium leading-tight text-slate-400">
+                      {room.roomType?.name || 'Room'}
+                    </div>
+                    {room.floor?.number && (
+                      <div className="text-[10px] text-slate-500">Floor {room.floor.number}</div>
+                    )}
                   </div>
-                  <div className={`absolute bottom-0 inset-x-0 flex gap-1 p-2 opacity-0 group-hover:opacity-100 transition-opacity ${isSelected ? 'opacity-100' : ''}`}>
-                    <button onClick={() => setPreviewRoom(room)} className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 text-[10px] font-semibold transition">
-                      <Eye className="w-3 h-3" /> Preview
+                  <div className="mt-auto flex gap-1.5 border-t border-white/[0.06] p-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewRoom(room)}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/[0.1]"
+                    >
+                      <Eye className="h-3 w-3" /> Preview
                     </button>
-                    <button onClick={() => handlePrint([room])} className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 text-[10px] font-semibold transition">
-                      <Printer className="w-3 h-3" /> Print
+                    <button
+                      type="button"
+                      onClick={() => handlePrint([room])}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-amber-400/25 bg-amber-500/15 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                    >
+                      <Printer className="h-3 w-3" /> Print
                     </button>
                   </div>
-                  <div className="h-8" />
                 </div>
               );
             })}
           </div>
         ) : (
-          <div className="space-y-2 animate-in fade-in duration-500">
-            {filteredRooms.map(room => {
+          <div className="space-y-2.5">
+            {filteredRooms.map((room) => {
               const isSelected = selectedIds.has(room.id);
               const token = tokenMap[room.id] || '';
               const url = token ? buildRoomServiceUrl(token, room.number) : '';
               const displayNo = formatRoomNo(room.number);
               return (
-                <div key={room.id} className={`flex items-center gap-4 bg-white rounded-2xl border-2 p-4 shadow-sm transition-all ${isSelected ? 'border-amber-400 shadow-amber-50' : 'border-slate-200 hover:border-indigo-200 hover:shadow-md'}`}>
-                  <button onClick={() => toggleSelect(room.id)}>
-                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-amber-500 border-amber-500' : 'border-slate-300'}`}>
-                      {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
+                <div
+                  key={room.id}
+                  className={`flex items-center gap-4 rounded-2xl border bg-[#0b1324]/92 p-4 transition-all ${
+                    isSelected
+                      ? 'border-amber-400/60'
+                      : 'border-white/[0.08] hover:border-indigo-400/35'
+                  }`}
+                >
+                  <button type="button" onClick={() => toggleSelect(room.id)}>
+                    <div
+                      className={`flex h-5 w-5 items-center justify-center rounded-full border transition-all ${
+                        isSelected ? 'border-amber-400 bg-amber-500' : 'border-white/20 bg-white/[0.04]'
+                      }`}
+                    >
+                      {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-slate-950" />}
                     </div>
                   </button>
-                  <div className="w-10 h-10 rounded-lg border border-slate-100 overflow-hidden shrink-0 flex items-center justify-center bg-slate-50">
-                    {url ? <QRCodeSVG value={url} size={40} level="L" includeMargin={false} /> : <span className="text-[10px] text-slate-400">{isOnline ? 'Generating…' : 'Needs sync'}</span>}
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-white p-1">
+                    {url ? (
+                      <QRCodeSVG value={url} size={38} level="L" includeMargin={false} />
+                    ) : (
+                      <span className="text-[9px] text-slate-600">
+                        {isOnline ? '…' : 'Sync'}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-bold text-slate-900">Room {displayNo}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-white tabular-nums">Room {displayNo}</div>
                     <div className="text-xs text-slate-400">
-                      {room.roomType?.name || 'Standard'}{room.floor?.number ? ` · Floor ${room.floor.number}` : ''}
+                      {room.roomType?.name || 'Standard'}
+                      {room.floor?.number ? ` · Floor ${room.floor.number}` : ''}
                       {room.building?.name ? ` · ${room.building.name}` : ''}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setPreviewRoom(room)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 text-xs font-semibold transition">
-                      <Eye className="w-3.5 h-3.5" /> Preview
+                    <button
+                      type="button"
+                      onClick={() => setPreviewRoom(room)}
+                      className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.1]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Preview
                     </button>
-                    <button onClick={() => handlePrint([room])} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 text-xs font-semibold transition">
-                      <Printer className="w-3.5 h-3.5" /> Print
+                    <button
+                      type="button"
+                      onClick={() => handlePrint([room])}
+                      className="flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Print
                     </button>
                   </div>
                 </div>
@@ -534,22 +656,42 @@ export default function QrRoomServicePage() {
 
       {/* ── Preview Modal */}
       {previewRoom && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl shadow-2xl overflow-hidden max-w-sm w-full">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setPreviewRoom(null)}
+        >
+          <div
+            className="w-full max-w-sm overflow-hidden rounded-2xl border border-white/[0.12] bg-[#070b14] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#0b1120] px-5 py-4">
               <div>
-                <h3 className="font-bold text-slate-900">Tent Card Preview</h3>
-                <p className="text-xs text-slate-500">Room {formatRoomNo(previewRoom.number)}</p>
+                <h3 className="text-sm font-bold text-white">Tent Card Preview</h3>
+                <p className="text-xs text-slate-400">Room {formatRoomNo(previewRoom.number)}</p>
               </div>
               <div className="flex items-center gap-2">
-                <button onClick={() => handlePrint([previewRoom])} className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">
-                  <Printer className="w-4 h-4" /> Print
+                <button
+                  type="button"
+                  onClick={() => handlePrint([previewRoom])}
+                  className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Print
                 </button>
-                <button onClick={() => setPreviewRoom(null)} className="w-9 h-9 rounded-xl border border-slate-200 flex items-center justify-center text-slate-400 hover:bg-slate-50 transition">✕</button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewRoom(null)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] text-slate-400 transition hover:bg-white/[0.1] hover:text-white"
+                >
+                  ✕
+                </button>
               </div>
             </div>
-            <div className="p-6 flex justify-center bg-slate-50">
-              <TentCard room={previewRoom} token={tokenMap[previewRoom.id] || ''} propertyName={propertyName} />
+            <div className="flex justify-center bg-[#090e1a] p-6">
+              <TentCard
+                room={previewRoom}
+                token={tokenMap[previewRoom.id] || ''}
+                propertyName={propertyName}
+              />
             </div>
           </div>
         </div>

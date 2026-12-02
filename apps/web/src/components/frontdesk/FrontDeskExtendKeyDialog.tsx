@@ -7,10 +7,14 @@ import {
   DialogContent,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Loader2, AlertCircle, CheckCircle2, Key, ArrowRight, KeySquare } from 'lucide-react';
-import { format } from 'date-fns';
+import { Loader2, AlertCircle, CheckCircle2, ArrowRight, KeySquare } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatRoomNumber } from '@/lib/format-room';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 interface FrontDeskExtendKeyDialogProps {
   open: boolean;
@@ -175,48 +179,42 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
       if ((phase === 'ENCODING' || phase === 'READING') && !val) return;
       onOpenChange(val);
     }}>
-      <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden rounded-3xl border-0 shadow-2xl flex flex-col max-h-[90vh]">
-        
-        {/* Header */}
-        <div className="bg-slate-900 px-8 py-6 text-white shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-blue-500/20 rounded-xl">
-              <KeySquare className="w-6 h-6 text-blue-400" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold">Extend Key Card</h2>
-              <p className="text-slate-400 text-sm font-medium">Update the physical access card expiration</p>
-            </div>
-          </div>
-        </div>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[540px] flex flex-col max-h-[90vh]`}>
+        <FrontDeskModalHeader
+          icon={<KeySquare className="w-5 h-5" />}
+          eyebrow="Hardware Keycard"
+          title="Extend Key Card"
+          subtitle="Update the physical access card expiration"
+          tone="cyan"
+          onClose={() => { if (phase !== 'ENCODING' && phase !== 'READING') onOpenChange(false); }}
+        />
 
-        <div className="p-8 bg-slate-50 min-h-[300px] flex flex-col justify-center overflow-y-auto flex-1">
-          
+        <div className="p-6 sm:p-7 min-h-[290px] flex flex-col justify-center overflow-y-auto flex-1">
+
           {phase === 'IDLE' && (
-            <div className="animate-in fade-in zoom-in-95 duration-500 w-full max-w-sm mx-auto">
-              
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm mb-6 text-center">
-                <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center text-xl font-bold text-slate-600 mx-auto mb-3">
+            <div className="w-full max-w-sm mx-auto space-y-6">
+              <div className="bg-[#060b16] rounded-2xl border border-white/[0.08] p-5 text-center">
+                <div className="w-12 h-12 bg-cyan-500/15 border border-cyan-400/25 rounded-full flex items-center justify-center text-base font-bold text-cyan-200 mx-auto mb-3">
                   {reservation?.primaryGuest?.firstName?.[0]}{reservation?.primaryGuest?.lastName?.[0]}
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-base font-bold text-white">
                   {reservation?.primaryGuest?.firstName} {reservation?.primaryGuest?.lastName}
                 </h3>
-                <p className="text-slate-500 font-medium">Room {roomName}</p>
+                <p className="text-slate-400 text-xs font-medium mt-0.5">Room {roomName}</p>
               </div>
 
-              <div className="text-center mb-8">
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Place Card on Encoder</h3>
-                <p className="text-slate-500 max-w-[280px] mx-auto text-sm">
+              <div className="text-center space-y-1.5">
+                <h3 className="text-base font-bold text-white">Place Card on Encoder</h3>
+                <p className="text-slate-400 max-w-[300px] mx-auto text-xs sm:text-sm leading-relaxed">
                   Place the current physical room key on the USB hardware encoder to verify and update it.
                 </p>
               </div>
 
               <div className="flex gap-3">
-                <Button variant="outline" className="flex-1 h-12 rounded-xl border-slate-200 font-bold" onClick={() => onOpenChange(false)}>
+                <Button variant="outline" className="flex-1 h-11 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white font-semibold" onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>
-                <Button onClick={handleStartExtension} className="flex-1 h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-base font-bold shadow-md">
+                <Button onClick={handleStartExtension} className="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-lg shadow-indigo-950/40">
                   Update Key <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
               </div>
@@ -224,51 +222,53 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
           )}
 
           {(phase === 'READING' || phase === 'ENCODING') && (
-            <div className="text-center space-y-6 animate-in fade-in duration-300">
-              <div className="relative w-24 h-24 mx-auto">
-                <div className="absolute inset-0 bg-blue-100 rounded-full animate-ping opacity-75"></div>
-                <div className="relative w-full h-full bg-white rounded-full border-4 border-blue-500 flex items-center justify-center shadow-lg">
-                  <Loader2 className="h-8 w-8 text-blue-600 animate-spin" />
+            <div className="text-center space-y-5 py-4">
+              <div className="relative w-20 h-20 mx-auto">
+                <div className="absolute inset-0 bg-cyan-500/20 rounded-full animate-ping" />
+                <div className="relative w-full h-full bg-[#060b16] rounded-full border-2 border-cyan-400/50 flex items-center justify-center shadow-lg">
+                  <Loader2 className="h-8 w-8 text-cyan-300 animate-spin" />
                 </div>
               </div>
               <div>
-                <h3 className="text-xl font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-white">
                   {phase === 'READING' ? 'Reading Card...' : 'Updating Card...'}
                 </h3>
-                <p className="text-slate-500 mt-2 font-medium">{getStatusText()}</p>
+                <p className="text-slate-400 mt-1.5 text-sm">{getStatusText()}</p>
               </div>
             </div>
           )}
 
           {phase === 'SUCCESS' && (
-            <div className="text-center animate-in zoom-in duration-500">
-              <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-5 shadow-inner">
-                <CheckCircle2 className="h-10 w-10 text-emerald-600" />
+            <div className="text-center space-y-5 py-4">
+              <div className="w-16 h-16 bg-emerald-500/15 border border-emerald-400/25 rounded-full flex items-center justify-center mx-auto">
+                <CheckCircle2 className="h-8 w-8 text-emerald-300" />
               </div>
-              <h3 className="text-2xl font-bold text-slate-900 mb-2">Card Updated Successfully</h3>
-              <p className="text-slate-500 mb-8 max-w-[280px] mx-auto">
-                The physical key card has been updated with the new check-out date and is ready to use.
-              </p>
-              <Button onClick={() => onOpenChange(false)} className="w-full h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 text-lg font-bold">
+              <div>
+                <h3 className="text-xl font-bold text-white mb-1.5">Card Updated Successfully</h3>
+                <p className="text-slate-400 text-sm max-w-[300px] mx-auto">
+                  The physical keycard has been updated with the new check-out date and is ready to use.
+                </p>
+              </div>
+              <Button onClick={() => onOpenChange(false)} className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
                 Done
               </Button>
             </div>
           )}
 
           {phase === 'FAILED' && (
-            <div className="text-center animate-in slide-in-from-bottom-4 duration-500">
-              <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-5 shadow-inner">
-                <AlertCircle className="h-10 w-10 text-red-600" />
+            <div className="text-center space-y-5 py-4">
+              <div className="w-16 h-16 bg-rose-500/15 border border-rose-400/25 rounded-full flex items-center justify-center mx-auto">
+                <AlertCircle className="h-8 w-8 text-rose-300" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">Hardware Error</h3>
-              <div className="bg-red-50 text-red-800 p-4 rounded-xl text-sm font-medium mb-8 text-left border border-red-100 break-words">
+              <h3 className="text-lg font-bold text-white">Hardware Error</h3>
+              <FrontDeskModalCallout tone="rose" className="text-left break-words">
                 {errorMsg}
-              </div>
+              </FrontDeskModalCallout>
               <div className="flex gap-3">
-                <Button onClick={() => onOpenChange(false)} variant="ghost" className="flex-1 h-12 text-slate-500 font-bold">
+                <Button onClick={() => onOpenChange(false)} variant="outline" className="flex-1 h-11 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] font-semibold">
                   Cancel
                 </Button>
-                <Button onClick={handleStartExtension} variant="outline" className="flex-1 h-12 rounded-xl border-slate-200 font-bold">
+                <Button onClick={handleStartExtension} className="flex-1 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold">
                   Try Again
                 </Button>
               </div>

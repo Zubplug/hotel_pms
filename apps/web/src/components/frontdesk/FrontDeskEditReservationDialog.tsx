@@ -10,11 +10,17 @@ import {
   Dialog,
   DialogContent,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
 import { Edit3, Loader2 } from 'lucide-react';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_INPUT_CLASS,
+  FRONTDESK_TEXTAREA_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalField,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 interface FrontDeskEditReservationDialogProps {
   reservation: any;
@@ -77,98 +83,89 @@ export function FrontDeskEditReservationDialog({ reservation, open, onOpenChange
         if (val) resetForm();
       }
     }}>
-      <DialogContent className="sm:max-w-[600px] p-0 overflow-y-auto max-h-[90vh] border-0 shadow-2xl rounded-2xl">
-        <div className="bg-slate-50 p-6 border-b border-slate-100 flex items-center gap-4">
-          <div className="bg-blue-100 p-3 rounded-xl text-blue-600 shadow-sm shrink-0">
-            <Edit3 className="w-5 h-5" />
-          </div>
-          <div>
-            <DialogTitle className="text-xl font-bold text-slate-900">Edit Details</DialogTitle>
-            <p className="text-sm text-slate-500 font-medium">Update reservation details for {reservation.primaryGuest?.firstName}</p>
-          </div>
-        </div>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[560px] flex flex-col max-h-[90vh]`}>
+        <FrontDeskModalHeader
+          icon={<Edit3 className="w-5 h-5" />}
+          eyebrow="Reservation Edit"
+          title="Edit Details"
+          subtitle={`Update reservation details for ${reservation.primaryGuest?.firstName || 'Guest'}`}
+          tone="indigo"
+          onClose={() => { if (!editMutation.isPending) onOpenChange(false); }}
+        />
 
-        <div className="p-6 space-y-4">
-          
+        <div className="p-6 space-y-4 overflow-y-auto flex-1">
           <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-700">Check-In</label>
-              <Input 
+            <FrontDeskModalField label="Check-In">
+              <Input
                 type="date"
                 value={checkIn}
                 onChange={(e) => setCheckIn(e.target.value)}
                 disabled={editMutation.isPending}
-                className="bg-slate-50"
+                className={FRONTDESK_INPUT_CLASS}
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-700">Check-Out</label>
-              <Input 
+            </FrontDeskModalField>
+            <FrontDeskModalField label="Check-Out">
+              <Input
                 type="date"
                 value={checkOut}
                 onChange={(e) => setCheckOut(e.target.value)}
                 disabled={editMutation.isPending}
-                className="bg-slate-50"
+                className={FRONTDESK_INPUT_CLASS}
               />
-            </div>
+            </FrontDeskModalField>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-700">Adults</label>
-              <Input 
+            <FrontDeskModalField label="Adults">
+              <Input
                 type="number"
                 min="1"
                 value={adults}
                 onChange={(e) => setAdults(e.target.value)}
                 disabled={editMutation.isPending}
-                className="bg-slate-50"
+                className={`${FRONTDESK_INPUT_CLASS} tabular-nums`}
               />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-700">Children</label>
-              <Input 
+            </FrontDeskModalField>
+            <FrontDeskModalField label="Children">
+              <Input
                 type="number"
                 min="0"
                 value={children}
                 onChange={(e) => setChildren(e.target.value)}
                 disabled={editMutation.isPending}
-                className="bg-slate-50"
+                className={`${FRONTDESK_INPUT_CLASS} tabular-nums`}
               />
-            </div>
+            </FrontDeskModalField>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-bold text-slate-700">Special Requests</label>
-            <Textarea 
-              placeholder="Any special requests or notes" 
-              className="resize-none h-24 bg-slate-50"
+          <FrontDeskModalField label="Special Requests">
+            <Textarea
+              placeholder="Any special requests or notes"
+              className={`${FRONTDESK_TEXTAREA_CLASS} resize-none h-24`}
               value={specialRequests}
               onChange={(e) => setSpecialRequests(e.target.value)}
               disabled={editMutation.isPending}
             />
-          </div>
+          </FrontDeskModalField>
 
           {error && (
-            <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm font-medium border border-red-100">
-              {error}
-            </div>
+            <FrontDeskModalCallout tone="rose">{error}</FrontDeskModalCallout>
           )}
         </div>
 
-        <DialogFooter className="bg-slate-50 p-4 border-t border-slate-100">
-          <Button 
-            variant="outline" 
+        <DialogFooter className="bg-[#080e1c] px-6 py-4 border-t border-white/[0.08] shrink-0 gap-2">
+          <Button
+            variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={editMutation.isPending}
-            className="rounded-xl font-medium"
+            className="h-10 rounded-xl font-medium border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white"
           >
             Cancel
           </Button>
-          <Button 
+          <Button
             onClick={() => editMutation.mutate()}
             disabled={editMutation.isPending || !checkIn || !checkOut}
-            className="rounded-xl font-bold px-6 shadow-sm shadow-blue-200"
+            className="h-10 rounded-xl font-bold px-6 bg-indigo-600 hover:bg-indigo-500 text-white"
           >
             {editMutation.isPending ? (
               <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...</>

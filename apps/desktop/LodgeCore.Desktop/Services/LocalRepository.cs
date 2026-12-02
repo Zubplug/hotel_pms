@@ -1724,7 +1724,8 @@ public class LocalRepository
 
         var previousCheckOut = res.CheckOutDate;
         var activeFrontdeskSession = await GetActiveFrontdeskSessionAsync(res.PropertyId, userId);
-        var localProperty = await _dbContext.Properties.FirstOrDefaultAsync(p => p.Id == res.PropertyId);
+        if (activeFrontdeskSession == null)
+            throw new InvalidOperationException("Open your front desk cashier session before extending a stay.");
         res.CheckOutDate = newCheckOut;
         var reservationRoom = res.Rooms.FirstOrDefault();
         if (reservationRoom != null) reservationRoom.CheckOutDate = newCheckOut;
@@ -1748,8 +1749,8 @@ public class LocalRepository
             {
                 previousCheckOutDate = previousCheckOut.ToString("o"),
                 newCheckOutDate = newCheckOut.ToString("o"),
-                frontdeskSessionId = activeFrontdeskSession?.Id,
-                businessDate = activeFrontdeskSession?.BusinessDate ?? localProperty?.BusinessDate ?? DateTime.UtcNow.Date,
+                frontdeskSessionId = activeFrontdeskSession.Id,
+                businessDate = activeFrontdeskSession.BusinessDate,
                 roomId = res.RoomId
             })
         });
@@ -2449,7 +2450,11 @@ public class LocalRepository
 
     public async Task<LocalFrontdeskSession?> GetActiveFrontdeskSessionAsync(string propertyId, string staffId)
     {
-        return await _dbContext.FrontdeskSessions.FirstOrDefaultAsync(session => session.PropertyId == propertyId && session.StaffId == staffId && session.Status == "OPEN");
+        return await _dbContext.FrontdeskSessions.FirstOrDefaultAsync(session =>
+            session.PropertyId == propertyId
+            && session.StaffId == staffId
+            && session.Status == "OPEN"
+            && (string.IsNullOrWhiteSpace(session.ControlStatus) || session.ControlStatus == "OPEN"));
     }
 
     public async Task<LocalFrontdeskSession?> GetLatestFrontdeskSessionAsync(string propertyId, string staffId)
@@ -3808,6 +3813,13 @@ public class LocalRepository
             ? GetReservationCorporateBalance(res.Folio, res.Id)
             : 0m;
 
+        if (res.CorporateAccountId != null
+            && corporateReservationBalance > 0.01m
+            && frontdeskSession == null)
+        {
+            throw new InvalidOperationException("Open your front desk cashier session before transferring a corporate balance at checkout.");
+        }
+
         if (res.CorporateAccountId != null && res.CorporateAccount != null && res.Folio != null && corporateReservationBalance > 0.01m)
         {
             if (string.IsNullOrEmpty(res.CorporateAccount.CityLedgerAccountId))
@@ -3916,6 +3928,9 @@ public class LocalRepository
 
         if (res.CorporateAccountId == null && res.Folio != null && checkoutBalance < -0.01m)
         {
+            if (frontdeskSession == null)
+                throw new InvalidOperationException("Open your front desk cashier session before transferring guest credit at checkout.");
+
             var creditAmount = Math.Abs(checkoutBalance);
             var idempotencyKey = $"checkout_cr_routing_{res.Id}_{DateTime.UtcNow.Ticks}";
             
@@ -3958,7 +3973,8 @@ public class LocalRepository
                         reservationId = res.Id,
                         folioId = res.Folio.Id,
                         propertyId = res.PropertyId,
-                        businessDate = frontdeskSession?.BusinessDate ?? operationalDate,
+                        frontdeskSessionId = frontdeskSession.Id,
+                        businessDate = frontdeskSession.BusinessDate,
                         offlineOperationId = idempotencyKey
                     })
                 });
@@ -10786,6 +10802,9 @@ public class LocalRepository
             var folio = await _dbContext.Folios.FirstOrDefaultAsync(f => f.Id == folioId);
             if (folio == null) return (false, "Folio not found.");
             if (folio.Status == "CLOSED") return (false, "Cannot apply credit to a closed folio.");
+            var frontdeskSession = await GetActiveFrontdeskSessionAsync(folio.PropertyId, appliedBy);
+            if (frontdeskSession == null)
+                return (false, "Open your front desk cashier session before applying guest credit.");
 
             // ── 3. Distribute amount across entries ───────────────────────────
             decimal remainingToApply = amount;
@@ -10858,6 +10877,7 @@ public class LocalRepository
                         currency = folio.Currency ?? "NGN",
                         appliedBy,
                         deviceId,
+                        frontdeskSessionId = frontdeskSession.Id,
                         businessDate = businessDate.ToString("yyyy-MM-dd"),
                         timestamp = DateTime.UtcNow.ToString("O")
                     }),

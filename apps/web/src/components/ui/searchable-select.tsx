@@ -19,6 +19,7 @@ type SearchableSelectProps = {
   className?: string;
   inputClassName?: string;
   emptyMessage?: string;
+  dark?: boolean;
 };
 
 export function SearchableSelect({
@@ -34,6 +35,7 @@ export function SearchableSelect({
   className,
   inputClassName,
   emptyMessage = 'No matching options',
+  dark = false,
 }: SearchableSelectProps) {
   const [internalValue, setInternalValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -79,15 +81,26 @@ export function SearchableSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className={cn('flex h-10 w-full items-center justify-between gap-3 rounded-lg border border-input bg-background px-3 text-left text-sm shadow-sm transition hover:border-orange-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/30 disabled:cursor-not-allowed disabled:opacity-50', inputClassName)}
+        className={cn(
+          'flex h-10 w-full items-center justify-between gap-3 rounded-lg border px-3 text-left text-sm shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50',
+          dark
+            ? 'border-white/[0.1] bg-[#060b16] text-white hover:border-indigo-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/20'
+            : 'border-input bg-background hover:border-orange-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/30',
+          inputClassName,
+        )}
       >
-        <span className={cn('truncate', !selected && 'text-muted-foreground')}>{selected?.label || placeholder}</span>
-        <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+        <span className={cn('truncate', !selected && (dark ? 'text-slate-500' : 'text-muted-foreground'))}>{selected?.label || placeholder}</span>
+        <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', dark ? 'text-slate-400' : 'text-muted-foreground', open && 'rotate-180')} />
       </button>
       {open && (
-        <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-[100] overflow-hidden rounded-xl border border-border/70 bg-popover p-1.5 text-popover-foreground shadow-2xl ring-1 ring-black/10">
-          <div className="flex items-center gap-2 rounded-lg border border-border/70 px-2.5">
-            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <div className={cn(
+          'absolute left-0 right-0 top-[calc(100%+0.35rem)] z-[100] overflow-hidden rounded-xl border p-1.5 shadow-2xl',
+          dark
+            ? 'border-white/[0.12] bg-[#0b1324] text-slate-100 shadow-black/75'
+            : 'border-border/70 bg-popover text-popover-foreground ring-1 ring-black/10',
+        )}>
+          <div className={cn('flex items-center gap-2 rounded-lg border px-2.5', dark ? 'border-white/[0.1] bg-[#060b16]' : 'border-border/70')}>
+            <Search className={cn('h-4 w-4 shrink-0', dark ? 'text-slate-400' : 'text-muted-foreground')} />
             <input
               ref={searchRef}
               value={query}
@@ -95,16 +108,28 @@ export function SearchableSelect({
               onMouseDown={(event) => event.stopPropagation()}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={searchPlaceholder}
-              className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              className={cn('h-9 min-w-0 flex-1 bg-transparent text-sm outline-none', dark ? 'text-white placeholder:text-slate-500' : 'placeholder:text-muted-foreground')}
             />
           </div>
           <div role="listbox" className="mt-1 max-h-56 overflow-y-auto">
             {filteredOptions.length ? filteredOptions.map((option) => (
-              <button key={option.value} type="button" role="option" aria-selected={option.value === value} onClick={() => choose(option.value)} className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-orange-50 focus:bg-orange-50 focus:outline-none">
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                onClick={() => choose(option.value)}
+                className={cn(
+                  'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition focus:outline-none',
+                  dark
+                    ? 'text-slate-200 hover:bg-indigo-500/15 focus:bg-indigo-500/15 hover:text-white'
+                    : 'hover:bg-orange-50 focus:bg-orange-50',
+                )}
+              >
                 <span className="truncate">{option.label}</span>
-                {option.value === value && <Check className="h-4 w-4 shrink-0 text-orange-600" />}
+                {option.value === value && <Check className={cn('h-4 w-4 shrink-0', dark ? 'text-indigo-300' : 'text-orange-600')} />}
               </button>
-            )) : <p className="px-3 py-4 text-center text-xs text-muted-foreground">{emptyMessage}</p>}
+            )) : <p className={cn('px-3 py-4 text-center text-xs', dark ? 'text-slate-500' : 'text-muted-foreground')}>{emptyMessage}</p>}
           </div>
         </div>
       )}

@@ -7,16 +7,20 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatRoomNumber } from '@/lib/format-room';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FRONTDESK_TEXTAREA_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalField,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 interface FrontDeskCancelReservationDialogProps {
   reservation: any;
@@ -65,61 +69,55 @@ export function FrontDeskCancelReservationDialog({ reservation, open, onOpenChan
         }
       }
     }}>
-      <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden border-0 shadow-2xl rounded-2xl flex flex-col max-h-[90vh]">
-        <div className="bg-red-50 p-6 border-b border-red-100 flex items-start gap-4 shrink-0">
-          <div className="bg-red-100 p-3 rounded-xl text-red-600 shadow-sm shrink-0 mt-1">
-            <AlertCircle className="w-6 h-6" />
-          </div>
-          <div>
-            <DialogTitle className="text-xl font-bold text-red-900">Cancel Reservation?</DialogTitle>
-            <DialogDescription className="text-red-700/80 mt-1 font-medium">
-              This action cannot be undone. The room will be immediately returned to inventory.
-            </DialogDescription>
-          </div>
-        </div>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[540px] flex flex-col max-h-[90vh]`}>
+        <FrontDeskModalHeader
+          icon={<AlertCircle className="w-5 h-5" />}
+          eyebrow="Destructive Action"
+          title="Cancel Reservation?"
+          subtitle="This cannot be undone. Room inventory will be released immediately."
+          tone="rose"
+          onClose={() => { if (!cancelMutation.isPending) onOpenChange(false); }}
+        />
 
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
-          <div className="bg-slate-50 rounded-xl p-4 border border-slate-100 space-y-2">
-            <p className="font-bold text-slate-900">{guest?.firstName} {guest?.lastName}</p>
-            <p className="text-sm text-slate-500 font-medium">Confirmation #{reservation.confirmationNumber}</p>
-            <p className="text-sm text-slate-500">Room {formatRoomNumber(room?.number) || 'Unassigned'} • {room?.roomType?.name}</p>
-            <p className="text-sm text-slate-500">
-              {resRoom?.checkIn ? format(new Date(resRoom.checkIn), 'MMM d, yyyy') : 'N/A'} → {resRoom?.checkOut ? format(new Date(resRoom.checkOut), 'MMM d, yyyy') : 'N/A'}
+          <div className="bg-[#060b16] rounded-xl p-4 border border-white/[0.08] space-y-1.5">
+            <p className="font-bold text-white">{guest?.firstName} {guest?.lastName}</p>
+            <p className="text-xs font-mono text-slate-400">Confirmation #{reservation.confirmationNumber}</p>
+            <p className="text-xs text-slate-300">Room {formatRoomNumber(room?.number) || 'Unassigned'} · {room?.roomType?.name || 'Standard'}</p>
+            <p className="text-xs text-slate-400">
+              {resRoom?.checkIn ? format(new Date(resRoom.checkIn), 'MMM d, yyyy') : 'N/A'} -&gt; {resRoom?.checkOut ? format(new Date(resRoom.checkOut), 'MMM d, yyyy') : 'N/A'}
             </p>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">Cancellation Reason <span className="text-red-500">*</span></label>
-            <Textarea 
-              placeholder="e.g. Guest requested cancellation over phone" 
-              className="resize-none h-24 bg-white"
+          <FrontDeskModalField label="Cancellation Reason" required>
+            <Textarea
+              placeholder="e.g. Guest requested cancellation over phone"
+              className={`${FRONTDESK_TEXTAREA_CLASS} resize-none h-24`}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={cancelMutation.isPending}
             />
-          </div>
+          </FrontDeskModalField>
 
           {error && (
-            <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm font-medium border border-red-100">
-              {error}
-            </div>
+            <FrontDeskModalCallout tone="rose">{error}</FrontDeskModalCallout>
           )}
         </div>
 
-        <DialogFooter className="bg-slate-50 p-4 border-t border-slate-100 shrink-0">
-          <Button 
-            variant="outline" 
+        <DialogFooter className="bg-[#080e1c] px-6 py-4 border-t border-white/[0.08] shrink-0 gap-2">
+          <Button
+            variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={cancelMutation.isPending}
-            className="rounded-xl font-medium"
+            className="h-10 rounded-xl font-medium border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white"
           >
             Keep Reservation
           </Button>
-          <Button 
-            variant="destructive" 
+          <Button
+            variant="destructive"
             onClick={() => cancelMutation.mutate()}
             disabled={cancelMutation.isPending || reason.trim().length < 3}
-            className="rounded-xl font-bold px-6 shadow-sm shadow-red-200"
+            className="h-10 rounded-xl font-bold px-6 bg-rose-600 hover:bg-rose-500 text-white"
           >
             {cancelMutation.isPending ? (
               <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Cancelling...</>

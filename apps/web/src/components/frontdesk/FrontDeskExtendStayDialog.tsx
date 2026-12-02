@@ -3,16 +3,19 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
-  DialogDescription, DialogFooter, DialogClose
+  Dialog, DialogContent, DialogFooter, DialogClose
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import { format, addDays, startOfDay } from 'date-fns';
+import { format, startOfDay } from 'date-fns';
 import { Loader2, CheckCircle2, AlertCircle, CalendarClock, ArrowRight, CreditCard, Monitor } from 'lucide-react';
-import { Card } from '@/components/ui/card';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatRoomNumber } from '@/lib/format-room';
+import {
+  FRONTDESK_DIALOG_CLASS,
+  FrontDeskModalCallout,
+  FrontDeskModalHeader,
+} from './frontdesk-modal-shell';
 
 interface FrontDeskExtendStayDialogProps {
   open: boolean;
@@ -115,110 +118,104 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
         onOpenChange(val);
       }}
     >
-      <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden bg-slate-50/50 rounded-2xl flex flex-col max-h-[90vh]">
-        <div className="bg-white px-6 pt-6 pb-4 border-b border-slate-100 shrink-0">
-          <DialogHeader>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                <CalendarClock className="w-5 h-5" />
-              </div>
-              <div>
-                <DialogTitle className="text-xl">Extend Stay</DialogTitle>
-                <DialogDescription className="text-slate-500 mt-1">
-                  Adjust check-out date for room {formatRoomNumber(reservation.reservationRooms?.[0]?.room?.number || reservation.roomNumber)}
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-        </div>
+      <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[580px] flex flex-col max-h-[90vh]`}>
+        <FrontDeskModalHeader
+          icon={<CalendarClock className="w-5 h-5" />}
+          eyebrow="Stay Extension"
+          title="Extend Stay"
+          subtitle={`Adjust check-out date for room ${formatRoomNumber(reservation.reservationRooms?.[0]?.room?.number || reservation.roomNumber)}`}
+          tone="cyan"
+          onClose={() => {
+            if (phase !== 'PROCESSING' && phase !== 'ENCODING') onOpenChange(false);
+          }}
+        />
 
-        <div className="px-6 py-6 bg-slate-50/50 overflow-y-auto flex-1">
+        <div className="px-6 py-6 overflow-y-auto flex-1">
           {phase === 'CARD_UPDATE_REQUIRED' ? (
-            <div className="flex flex-col items-center justify-center h-full py-10 text-center animate-in zoom-in-95 duration-300">
-              <div className="relative w-24 h-24 mb-7">
-                <div className="absolute -inset-4 bg-amber-500/10 rounded-full" />
-                <div className="relative w-full h-full bg-amber-50 border border-amber-200 rounded-full flex items-center justify-center">
-                  <Monitor className="h-10 w-10 text-amber-600" />
-                </div>
+            <div className="flex flex-col items-center justify-center py-6 text-center space-y-5">
+              <div className="w-20 h-20 rounded-full bg-amber-500/15 border border-amber-400/25 flex items-center justify-center">
+                <Monitor className="h-9 w-9 text-amber-300" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">Use the LodgeCore Desktop terminal</h3>
-              <p className="text-sm text-slate-500 leading-relaxed max-w-[360px] mb-6">
-                The stay dates and folio have been updated. The guest&apos;s physical keycard must now be updated from the offline desktop terminal at the front desk.
-              </p>
-              <div className="w-full max-w-[420px] rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-left text-xs text-amber-800 leading-relaxed">
+              <div className="space-y-2 max-w-[380px]">
+                <h3 className="text-xl font-bold text-white">Use the LodgeCore Desktop terminal</h3>
+                <p className="text-sm text-slate-400 leading-relaxed">
+                  The stay dates and folio have been updated. The guest&apos;s physical keycard must now be updated from the offline desktop terminal at the front desk.
+                </p>
+              </div>
+              <FrontDeskModalCallout tone="amber" className="text-left max-w-[440px]">
                 Open LodgeCore Desktop on the computer connected to the keycard encoder and use Extend Stay to update the guest&apos;s keycard.
-              </div>
+              </FrontDeskModalCallout>
             </div>
           ) : phase === 'SELECT' && (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between p-4 bg-[#060b16] rounded-2xl border border-white/[0.08]">
                 <div>
-                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Current Check-Out</p>
-                  <p className="font-semibold text-slate-900">{format(currentCheckOut, 'EEEE, MMM do, yyyy')}</p>
+                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Current Check-Out</p>
+                  <p className="font-semibold text-white text-sm sm:text-base">{format(currentCheckOut, 'EEEE, MMM do, yyyy')}</p>
                 </div>
-                <ArrowRight className="w-5 h-5 text-slate-300" />
+                <ArrowRight className="w-5 h-5 text-slate-500 shrink-0" />
                 <div className="text-right">
-                  <p className="text-xs font-semibold text-blue-500 uppercase tracking-wider mb-1">New Check-Out</p>
-                  <p className="font-semibold text-slate-900">
+                  <p className="text-[11px] font-bold text-cyan-300 uppercase tracking-wider mb-1">New Check-Out</p>
+                  <p className="font-semibold text-white text-sm sm:text-base">
                     {newCheckoutDate ? format(newCheckoutDate, 'EEEE, MMM do, yyyy') : 'Select date'}
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <label className="text-sm font-semibold text-slate-700">Select New Check-Out Date</label>
+              <div className="space-y-2.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-300">Select New Check-Out Date</label>
                 <div className="w-full">
                   <DatePicker
                     value={newCheckoutDate}
                     onChange={setNewCheckoutDate}
                     placeholder="Pick a date..."
                     disabledDays={(date) => date <= minDate}
+                    className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white hover:bg-[#091224]"
                   />
                 </div>
-                <p className="text-xs text-slate-500 font-medium">Must be after the current check-out date.</p>
+                <p className="text-xs text-slate-400">Must be after the current check-out date.</p>
               </div>
             </div>
           )}
 
           {phase === 'PREVIEW' && previewData && (
             <div className="space-y-5">
-              <Card className="border-0 shadow-md bg-white rounded-xl overflow-hidden">
-                <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-slate-500" />
-                  <span className="font-semibold text-slate-700">Financial Summary</span>
+              <div className="border border-white/[0.08] bg-[#060b16] rounded-2xl overflow-hidden">
+                <div className="px-4 py-3 border-b border-white/[0.08] bg-white/[0.02] flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-cyan-300" />
+                  <span className="font-semibold text-sm text-white">Financial Summary</span>
                 </div>
                 <div className="p-5 space-y-4">
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-slate-500 font-medium">Additional Nights</span>
-                    <span className="font-bold text-slate-800 bg-slate-100 px-2 py-1 rounded-md">{previewData.additionalNights}</span>
+                    <span className="text-slate-400 font-medium">Additional Nights</span>
+                    <span className="font-bold text-cyan-200 bg-cyan-500/15 border border-cyan-400/25 px-2.5 py-0.5 rounded-lg tabular-nums">{previewData.additionalNights}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-slate-500 font-medium">Rate per Night</span>
-                    <span className="font-semibold text-slate-800">{formatMoney(Number(previewData.ratePerNight), previewData.currency)}</span>
+                    <span className="text-slate-400 font-medium">Rate per Night</span>
+                    <span className="font-semibold text-white tabular-nums">{formatMoney(Number(previewData.ratePerNight), previewData.currency)}</span>
                   </div>
-                  <div className="border-t border-slate-100 pt-4 mt-2 flex justify-between items-center">
-                    <span className="font-bold text-slate-900">Total Additional Charge</span>
-                    <span className="font-black text-xl text-emerald-600">{formatMoney(previewData.additionalCharge, previewData.currency)}</span>
+                  <div className="border-t border-white/[0.08] pt-4 mt-2 flex justify-between items-center">
+                    <span className="font-bold text-slate-200">Total Additional Charge</span>
+                    <span className="font-black text-xl text-emerald-300 tabular-nums">{formatMoney(previewData.additionalCharge, previewData.currency)}</span>
                   </div>
                 </div>
-              </Card>
-
-              <div className="flex gap-3 p-4 rounded-xl text-sm border border-amber-200 bg-amber-50 text-amber-800 shadow-sm items-start">
-                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-500" />
-                <p className="font-medium leading-relaxed">This amount is an estimate. Room charges for the extended nights will be automatically posted to the guest&apos;s folio during the nightly audit. You will be prompted to encode their key card next.</p>
               </div>
+
+              <FrontDeskModalCallout tone="amber" icon={<AlertCircle className="w-4 h-4" />}>
+                This amount is an estimate. Room charges for the extended nights will be posted during Night Audit. You will encode the updated keycard next.
+              </FrontDeskModalCallout>
             </div>
           )}
 
           {isDesktopMode && phase === 'PROMPT_ENCODE' && (
-            <div className="flex flex-col items-center py-10 space-y-4 text-center">
-              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center shadow-inner">
-                <CreditCard className="w-8 h-8 text-blue-600" />
+            <div className="flex flex-col items-center py-8 space-y-4 text-center">
+              <div className="w-16 h-16 bg-cyan-500/15 border border-cyan-400/25 rounded-full flex items-center justify-center">
+                <CreditCard className="w-8 h-8 text-cyan-300" />
               </div>
               <div>
-                <p className="font-bold text-2xl text-slate-900 tracking-tight">Stay Extended</p>
-                <p className="text-slate-500 mt-2 max-w-[280px] mx-auto leading-relaxed">
-                  Please place the guest&apos;s key card on the encoder to update their check-out time.
+                <p className="font-bold text-xl text-white tracking-tight">Stay Extended</p>
+                <p className="text-slate-400 text-sm mt-2 max-w-[300px] mx-auto leading-relaxed">
+                  Please place the guest&apos;s keycard on the encoder to update their check-out time.
                 </p>
               </div>
             </div>
@@ -226,56 +223,56 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
 
           {(phase === 'PROCESSING' || phase === 'ENCODING') && (
             <div className="flex flex-col items-center justify-center py-12 space-y-4">
-              <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
-              <p className="text-sm font-medium text-slate-500">
+              <Loader2 className="w-10 h-10 text-cyan-400 animate-spin" />
+              <p className="text-sm font-medium text-slate-300">
                 {phase === 'ENCODING' ? 'Place the guest card on the encoder to update its checkout time...' : 'Processing extension...'}
               </p>
             </div>
           )}
 
           {phase === 'SUCCESS' && (
-            <div className="flex flex-col items-center py-10 space-y-4 text-center">
-              <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center shadow-inner">
-                <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+            <div className="flex flex-col items-center py-8 space-y-4 text-center">
+              <div className="w-16 h-16 bg-emerald-500/15 border border-emerald-400/25 rounded-full flex items-center justify-center">
+                <CheckCircle2 className="w-8 h-8 text-emerald-300" />
               </div>
               <div>
-                <p className="font-bold text-2xl text-slate-900 tracking-tight">Stay Extended!</p>
-                <p className="text-slate-500 mt-2 max-w-[280px] mx-auto leading-relaxed">
-                  The reservation has been successfully extended and the key card updated.
+                <p className="font-bold text-xl text-white tracking-tight">Stay Extended!</p>
+                <p className="text-slate-400 text-sm mt-2 max-w-[300px] mx-auto leading-relaxed">
+                  The reservation has been successfully extended and the keycard updated.
                 </p>
               </div>
             </div>
           )}
 
           {phase === 'FAILED' && (
-            <div className="flex flex-col items-center py-10 space-y-4 text-center">
-              <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center shadow-inner">
-                <AlertCircle className="w-8 h-8 text-red-600" />
+            <div className="flex flex-col items-center py-8 space-y-4 text-center">
+              <div className="w-16 h-16 bg-rose-500/15 border border-rose-400/25 rounded-full flex items-center justify-center">
+                <AlertCircle className="w-8 h-8 text-rose-300" />
               </div>
               <div>
-                <p className="font-bold text-2xl text-slate-900 tracking-tight">Extension Failed</p>
-                <p className="text-red-500 font-medium mt-2 max-w-[280px] mx-auto leading-relaxed">{errorMsg}</p>
+                <p className="font-bold text-xl text-white tracking-tight">Extension Failed</p>
+                <p className="text-rose-300 text-sm font-medium mt-2 max-w-[320px] mx-auto leading-relaxed">{errorMsg}</p>
               </div>
             </div>
           )}
         </div>
 
-        <div className="bg-white px-6 py-4 border-t border-slate-100 shrink-0">
+        <div className="bg-[#080e1c] px-6 py-4 border-t border-white/[0.08] shrink-0">
           <DialogFooter className="flex w-full sm:justify-between gap-2">
             {phase === 'CARD_UPDATE_REQUIRED' && (
-              <Button onClick={() => onOpenChange(false)} className="w-full rounded-xl h-12 font-semibold bg-slate-900 hover:bg-slate-800 text-white">
+              <Button onClick={() => onOpenChange(false)} className="w-full rounded-xl h-11 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white">
                 Close
               </Button>
             )}
             {phase === 'SELECT' && (
               <>
                 <DialogClose render={
-                  <Button variant="outline" className="rounded-xl h-12 px-6 font-semibold border-slate-200">Cancel</Button>
+                  <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Cancel</Button>
                 } />
-                <Button 
-                  onClick={handlePreview} 
+                <Button
+                  onClick={handlePreview}
                   disabled={!newCheckoutDate || newCheckoutDate <= minDate}
-                  className="rounded-xl h-12 px-8 font-semibold bg-blue-600 hover:bg-blue-700 ml-auto"
+                  className="rounded-xl h-11 px-6 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white ml-auto"
                 >
                   Calculate Charges
                 </Button>
@@ -283,8 +280,8 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
             )}
             {phase === 'PREVIEW' && (
               <>
-                <Button variant="outline" onClick={() => setPhase('SELECT')} className="rounded-xl h-12 px-6 font-semibold border-slate-200">Back</Button>
-                <Button onClick={handleConfirmExtend} className="rounded-xl h-12 px-8 font-semibold bg-emerald-600 hover:bg-emerald-700 ml-auto">
+                <Button variant="outline" onClick={() => setPhase('SELECT')} className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Back</Button>
+                <Button onClick={handleConfirmExtend} className="rounded-xl h-11 px-6 font-semibold bg-emerald-600 hover:bg-emerald-500 text-white ml-auto">
                   Confirm Extension
                 </Button>
               </>
@@ -292,9 +289,9 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
             {isDesktopMode && phase === 'PROMPT_ENCODE' && (
               <>
                 <DialogClose render={
-                  <Button variant="outline" className="rounded-xl h-12 px-6 font-semibold border-slate-200">Skip / Do Later</Button>
+                  <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Skip / Do Later</Button>
                 } />
-                <Button onClick={handleEncodeCard} className="rounded-xl h-12 px-8 font-semibold bg-blue-600 hover:bg-blue-700 ml-auto">
+                <Button onClick={handleEncodeCard} className="rounded-xl h-11 px-6 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white ml-auto">
                   Encode Key Card
                 </Button>
               </>
@@ -302,16 +299,16 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
             {phase === 'FAILED' && (
               <>
                 <DialogClose render={
-                  <Button variant="outline" className="rounded-xl h-12 px-6 font-semibold border-slate-200">Close</Button>
+                  <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Close</Button>
                 } />
-                <Button onClick={extensionApplied ? handleEncodeCard : handlePreview} className="rounded-xl h-12 px-8 font-semibold bg-blue-600 hover:bg-blue-700 ml-auto">
+                <Button onClick={extensionApplied ? handleEncodeCard : handlePreview} className="rounded-xl h-11 px-6 font-semibold bg-indigo-600 hover:bg-indigo-500 text-white ml-auto">
                   {extensionApplied ? 'Retry Keycard' : 'Try Again'}
                 </Button>
               </>
             )}
             {isDesktopMode && phase === 'SUCCESS' && (
               <DialogClose render={
-                <Button className="w-full rounded-xl h-12 font-semibold bg-slate-900 hover:bg-slate-800 text-lg">
+                <Button className="w-full rounded-xl h-11 font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">
                   Done
                 </Button>
               } />

@@ -4,12 +4,22 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useProperty } from '@/components/PropertyProvider';
 import { Button } from '@/components/ui/button';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Shirt, Loader2, Search, User, Phone, Mail } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Shirt, Loader2, Search, Phone } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatRoomNumber } from '@/lib/format-room';
 import { goBack } from '@/lib/frontdesk-navigation';
 import { toast } from 'sonner';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  FrontDeskHeroHeader,
+  FrontDeskPanel,
+} from '@/components/frontdesk/frontdesk-ui';
+import {
+  FRONTDESK_INPUT_CLASS,
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+} from '@/components/frontdesk/frontdesk-modal-shell';
 
 export default function NewLaundryOrderPage() {
   const { propertyId } = useProperty();
@@ -197,178 +207,213 @@ export default function NewLaundryOrderPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] p-4 md:p-8 bg-slate-50/50 pb-20">
-      <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-        
-        <div className="flex justify-between items-center bg-white p-6 rounded-3xl border border-slate-200/60 shadow-xl shadow-slate-200/40">
-          <div>
-            <Button onClick={() => goBack(router, '/laundry')} variant="ghost" size="sm" className="rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 h-8 flex items-center gap-2 mb-2">
+    <div className="min-h-screen bg-[#060b16] text-slate-100 pb-20">
+      <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 lg:px-8 space-y-6">
+        <FrontDeskHeroHeader
+          eyebrow="Guest Services · Ticket Intake"
+          title="New Laundry Order"
+          description="Attach garment pressing or dry-cleaning charges to an in-house room or walk-in customer folio."
+          pulseTone="cyan"
+          statusBadge={formatCurrency(currentTotal, 'NGN')}
+          actions={
+            <button
+              type="button"
+              onClick={() => goBack(router, '/laundry')}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] hover:text-white transition-colors"
+            >
               <ArrowLeft className="w-4 h-4" /> Back to Dashboard
-            </Button>
-            <h1 className="text-3xl font-extrabold text-slate-900 flex items-center gap-3">
-              <Shirt className="w-8 h-8 text-cyan-600" /> New Laundry Order
-            </h1>
-          </div>
-        </div>
+            </button>
+          }
+        />
 
-        <form onSubmit={handleSubmit} className="bg-white p-8 rounded-3xl border border-slate-200/60 shadow-xl shadow-slate-200/40 space-y-8">
-          
-          <div className="flex gap-4 p-1 bg-slate-100 rounded-xl overflow-hidden w-full max-w-sm">
-             <button type="button" onClick={() => setCustomerType('IN_HOUSE')} className={`flex-1 py-2 font-bold rounded-lg transition-all ${customerType === 'IN_HOUSE' ? 'bg-white text-cyan-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+        <FrontDeskPanel
+          eyebrow="Order Builder"
+          title="Customer & Garment Selection"
+          icon={<Shirt className="w-4 h-4" />}
+          tone="cyan"
+        >
+          <form onSubmit={handleSubmit} className="space-y-7">
+            <div className="flex gap-1 p-1 bg-[#060b16] border border-white/[0.08] rounded-xl w-full max-w-sm">
+              <button
+                type="button"
+                onClick={() => setCustomerType('IN_HOUSE')}
+                className={`flex-1 py-2 text-xs sm:text-sm font-bold rounded-lg transition-all ${
+                  customerType === 'IN_HOUSE' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
+              >
                 In-House Guest
-             </button>
-             <button type="button" onClick={() => setCustomerType('WALK_IN')} className={`flex-1 py-2 font-bold rounded-lg transition-all ${customerType === 'WALK_IN' ? 'bg-white text-cyan-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomerType('WALK_IN')}
+                className={`flex-1 py-2 text-xs sm:text-sm font-bold rounded-lg transition-all ${
+                  customerType === 'WALK_IN' ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
+              >
                 Walk-In
-             </button>
-          </div>
+              </button>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {customerType === 'IN_HOUSE' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {customerType === 'IN_HOUSE' ? (
                 <div className="space-y-2 relative">
-                <label className="block text-sm font-bold text-slate-700">Guest / Room Search</label>
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-                    <input 
-                    type="text"
-                    placeholder="Search room or guest name..."
-                    className="w-full h-12 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium outline-none focus:ring-2 focus:ring-cyan-500"
-                    value={searchQuery}
-                    onChange={(e) => {
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">Guest / Room Search</label>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+                    <input
+                      type="text"
+                      placeholder="Search room or guest name..."
+                      className={`${FRONTDESK_INPUT_CLASS} h-11 pl-10 pr-10`}
+                      value={searchQuery}
+                      onChange={(e) => {
                         setSearchQuery(e.target.value);
                         setSelectedReservation(null);
                         setShowDropdown(true);
-                    }}
-                    onFocus={() => setShowDropdown(true)}
-                    onBlur={() => setTimeout(() => setShowDropdown(false), 200)}
+                      }}
+                      onFocus={() => setShowDropdown(true)}
+                      onBlur={() => setTimeout(() => setShowDropdown(false), 200)}
                     />
                     {fetchingGuests && (
-                    <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 animate-spin" />
+                      <Loader2 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-cyan-400 w-4 h-4 animate-spin" />
                     )}
-                </div>
-                
-                {showDropdown && filteredReservations.length > 0 && (
-                    <div className="absolute z-10 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
-                    {filteredReservations.map(res => (
-                        <div 
-                        key={res.id} 
-                        className="px-4 py-3 hover:bg-cyan-50 cursor-pointer flex justify-between items-center border-b border-slate-50 last:border-0"
-                        onClick={() => handleSelectReservation(res)}
+                  </div>
+
+                  {showDropdown && filteredReservations.length > 0 && (
+                    <div className="absolute z-20 w-full mt-1 bg-[#0b1324] border border-white/[0.12] rounded-xl shadow-2xl shadow-black/75 max-h-60 overflow-y-auto divide-y divide-white/[0.06]">
+                      {filteredReservations.map(res => (
+                        <div
+                          key={res.id}
+                          className="px-4 py-3 hover:bg-cyan-500/15 cursor-pointer flex justify-between items-center transition-colors"
+                          onClick={() => handleSelectReservation(res)}
                         >
-                        <span className="font-bold text-slate-700">{res.primaryGuest?.firstName} {res.primaryGuest?.lastName}</span>
-                        <span className="font-mono text-sm bg-slate-100 px-2 py-1 rounded text-slate-600">{formatRoomNumber(res.reservationRooms?.[0]?.room?.number || res.roomNumber) || 'N/A'}</span>
+                          <span className="font-semibold text-white text-sm">{res.primaryGuest?.firstName} {res.primaryGuest?.lastName}</span>
+                          <span className="font-mono text-xs bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 rounded text-cyan-200">{formatRoomNumber(res.reservationRooms?.[0]?.room?.number || res.roomNumber) || 'N/A'}</span>
                         </div>
-                    ))}
+                      ))}
                     </div>
-                )}
+                  )}
                 </div>
-            ) : (
+              ) : (
                 <div className="space-y-4">
-                    <div className="space-y-2 relative">
-                        <label className="block text-sm font-bold text-slate-700 flex justify-between">
-                            Phone Number
-                            {matchingGuest && <span className="text-cyan-600 text-xs bg-cyan-50 px-2 py-0.5 rounded-full">Existing Guest Found</span>}
-                        </label>
-                        <div className="relative">
-                            <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-                            <input 
-                                type="tel"
-                                required
-                                placeholder="Enter phone number..."
-                                className="w-full h-12 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium outline-none focus:ring-2 focus:ring-cyan-500"
-                                value={walkInDetails.phone}
-                                onChange={(e) => handleWalkInPhoneChange(e.target.value)}
-                            />
-                            {searchingWalkIn && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 animate-spin" />}
-                        </div>
+                  <div className="space-y-1.5 relative">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 flex justify-between">
+                      <span>Phone Number</span>
+                      {matchingGuest && <span className="text-cyan-200 text-[11px] bg-cyan-500/15 border border-cyan-400/25 px-2 py-0.5 rounded-full">Existing Guest Found</span>}
+                    </label>
+                    <div className="relative">
+                      <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+                      <input
+                        type="tel"
+                        required
+                        placeholder="Enter phone number..."
+                        className={`${FRONTDESK_INPUT_CLASS} h-11 pl-10 pr-10`}
+                        value={walkInDetails.phone}
+                        onChange={(e) => handleWalkInPhoneChange(e.target.value)}
+                      />
+                      {searchingWalkIn && <Loader2 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-cyan-400 w-4 h-4 animate-spin" />}
                     </div>
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <label className="block text-sm font-bold text-slate-700">First Name</label>
-                            <input 
-                                type="text"
-                                required
-                                disabled={!!matchingGuest}
-                                className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60"
-                                value={walkInDetails.firstName}
-                                onChange={(e) => setWalkInDetails(prev => ({ ...prev, firstName: e.target.value }))}
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <label className="block text-sm font-bold text-slate-700">Last Name (Optional)</label>
-                            <input 
-                                type="text"
-                                disabled={!!matchingGuest}
-                                className="w-full h-12 px-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-medium outline-none focus:ring-2 focus:ring-cyan-500 disabled:opacity-60"
-                                value={walkInDetails.lastName}
-                                onChange={(e) => setWalkInDetails(prev => ({ ...prev, lastName: e.target.value }))}
-                            />
-                        </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">First Name</label>
+                      <input
+                        type="text"
+                        required
+                        disabled={!!matchingGuest}
+                        className={`${FRONTDESK_INPUT_CLASS} h-11 disabled:opacity-60`}
+                        value={walkInDetails.firstName}
+                        onChange={(e) => setWalkInDetails(prev => ({ ...prev, firstName: e.target.value }))}
+                      />
                     </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">Last Name (Optional)</label>
+                      <input
+                        type="text"
+                        disabled={!!matchingGuest}
+                        className={`${FRONTDESK_INPUT_CLASS} h-11 disabled:opacity-60`}
+                        value={walkInDetails.lastName}
+                        onChange={(e) => setWalkInDetails(prev => ({ ...prev, lastName: e.target.value }))}
+                      />
+                    </div>
+                  </div>
                 </div>
-            )}
+              )}
 
-            <div className="space-y-2">
-              <label className="block text-sm font-bold text-slate-700">Service Type</label>
-              <select 
-                className="w-full h-12 border border-slate-200 rounded-xl bg-slate-50 px-3 text-slate-700 font-medium outline-none focus:ring-2 focus:ring-cyan-500" 
-                value={serviceType} 
-                onChange={e => setServiceType(e.target.value)}
-              >
-                <option value="STANDARD">Standard (Regular Price)</option>
-                <option value="EXPRESS">Express (50% Surcharge)</option>
-                <option value="DRY_CLEAN">Dry Clean (100% Surcharge)</option>
-              </select>
+              <div className="space-y-2">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">Service Type</label>
+                <Select value={serviceType} onValueChange={(val) => setServiceType(val || 'STANDARD')}>
+                  <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                    <SelectItem value="STANDARD" className="focus:bg-white/[0.08] focus:text-white">Standard (Regular Price)</SelectItem>
+                    <SelectItem value="EXPRESS" className="focus:bg-white/[0.08] focus:text-white">Express (50% Surcharge)</SelectItem>
+                    <SelectItem value="DRY_CLEAN" className="focus:bg-white/[0.08] focus:text-white">Dry Clean (100% Surcharge)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-          </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
-              <label className="block text-lg font-bold text-slate-900">Laundry Items</label>
-              <span className="font-bold text-slate-500 text-xl">Total: <span className="text-cyan-700">{formatCurrency(currentTotal, 'NGN')}</span></span>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {items.map(item => {
-                const qty = selectedItems[item.id] || 0;
-                const isSelected = qty > 0;
-                
-                let displayPrice = Number(item.basePrice);
-                if (item.servicePricingRules && item.servicePricingRules[serviceType]) {
+            <div>
+              <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/[0.08]">
+                <label className="block text-base font-bold text-white">Laundry Items</label>
+                <span className="font-bold text-slate-400 text-base">
+                  Total: <span className="text-cyan-300 text-xl tabular-nums">{formatCurrency(currentTotal, 'NGN')}</span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {items.map(item => {
+                  const qty = selectedItems[item.id] || 0;
+                  const isSelected = qty > 0;
+
+                  let displayPrice = Number(item.basePrice);
+                  if (item.servicePricingRules && item.servicePricingRules[serviceType]) {
                     const rule = item.servicePricingRules[serviceType];
                     if (rule.type === 'FIXED') displayPrice = rule.amount;
                     else if (rule.type === 'MULTIPLIER') displayPrice = displayPrice * rule.value;
-                } else {
+                  } else {
                     displayPrice = displayPrice * getMultiplier(serviceType);
-                }
-                
-                return (
-                  <div key={item.id} className={`border p-4 rounded-2xl flex justify-between items-center transition-colors ${isSelected ? 'border-cyan-300 bg-cyan-50/30 shadow-sm' : 'border-slate-100 bg-slate-50/50'}`}>
-                    <div>
-                      <p className={`font-bold ${isSelected ? 'text-cyan-900' : 'text-slate-700'}`}>{item.name}</p>
-                      <p className="text-sm font-medium text-slate-500">
-                        {formatCurrency(displayPrice, item.currency)}
-                        {serviceType !== 'STANDARD' && <span className="text-xs text-amber-600 ml-2">({serviceType.replace('_', ' ')})</span>}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Button type="button" variant="outline" size="sm" className="h-8 w-8 p-0 rounded-full" onClick={() => setSelectedItems({ ...selectedItems, [item.id]: Math.max(0, qty - 1) })}>-</Button>
-                      <span className="font-bold w-6 text-center">{qty}</span>
-                      <Button type="button" variant="outline" size="sm" className="h-8 w-8 p-0 rounded-full border-cyan-200 text-cyan-700 hover:bg-cyan-100" onClick={() => setSelectedItems({ ...selectedItems, [item.id]: qty + 1 })}>+</Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                  }
 
-          <div className="pt-4 flex justify-end">
-            <Button type="submit" disabled={loading} className="h-14 px-8 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold shadow-lg shadow-cyan-600/20 text-lg">
-              {loading ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <CheckCircle2 className="w-5 h-5 mr-2" />}
-              Place Order ({formatCurrency(currentTotal, 'NGN')})
-            </Button>
-          </div>
-        </form>
+                  return (
+                    <div
+                      key={item.id}
+                      className={`border p-4 rounded-2xl flex justify-between items-center transition-colors ${
+                        isSelected
+                          ? 'border-cyan-400/45 bg-cyan-500/10'
+                          : 'border-white/[0.08] bg-[#060b16]'
+                      }`}
+                    >
+                      <div>
+                        <p className={`font-bold text-sm ${isSelected ? 'text-cyan-200' : 'text-white'}`}>{item.name}</p>
+                        <p className="text-xs font-medium text-slate-400 mt-0.5 tabular-nums">
+                          {formatCurrency(displayPrice, item.currency)}
+                          {serviceType !== 'STANDARD' && (
+                            <span className="text-[11px] text-amber-300 ml-2">({serviceType.replace('_', ' ')})</span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <Button type="button" variant="outline" size="sm" className="h-8 w-8 p-0 rounded-xl border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.1]" onClick={() => setSelectedItems({ ...selectedItems, [item.id]: Math.max(0, qty - 1) })}>-</Button>
+                        <span className="font-bold w-6 text-center text-white tabular-nums">{qty}</span>
+                        <Button type="button" variant="outline" size="sm" className="h-8 w-8 p-0 rounded-xl border-cyan-400/35 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/30" onClick={() => setSelectedItems({ ...selectedItems, [item.id]: qty + 1 })}>+</Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-white/[0.08] flex justify-end">
+              <Button type="submit" disabled={loading} className="h-12 px-8 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-lg shadow-cyan-950/50 text-base">
+                {loading ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <CheckCircle2 className="w-5 h-5 mr-2" />}
+                Place Order ({formatCurrency(currentTotal, 'NGN')})
+              </Button>
+            </div>
+          </form>
+        </FrontDeskPanel>
       </div>
     </div>
   );

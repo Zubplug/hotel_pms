@@ -121,7 +121,7 @@ function formatAmountInput(value: number | string) {
 /** Small pill badge for section steps */
 function StepBadge({ n }: { n: number }) {
   return (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 border border-indigo-400/35 text-[11px] font-bold text-indigo-200 tabular-nums">
       {n}
     </span>
   );
@@ -130,7 +130,7 @@ function StepBadge({ n }: { n: number }) {
 /** Section card wrapper */
 function SectionCard({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_32px_rgba(15,23,42,0.06)] ${className}`}>
+    <div className={`rounded-2xl border border-white/[0.08] bg-[#0b1324] shadow-lg shadow-black/20 text-slate-100 ${className}`}>
       {children}
     </div>
   );
@@ -139,14 +139,14 @@ function SectionCard({ children, className = '' }: { children: React.ReactNode; 
 /** Inline label + hint row for section headers */
 function SectionHeader({ step, title, hint, icon }: { step: number; title: string; hint?: string; icon: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-4 border-b border-slate-100 px-6 py-5">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+    <div className="flex items-start gap-3.5 border-b border-white/[0.08] bg-white/[0.02] px-6 py-4 rounded-t-2xl">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300">
         {icon}
       </span>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <StepBadge n={step} />
-          <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+          <h2 className="text-sm font-bold text-white tracking-tight">{title}</h2>
         </div>
         {hint && <p className="mt-0.5 text-xs text-slate-400">{hint}</p>}
       </div>
@@ -173,7 +173,7 @@ function PremiumDropdown({
   options,
   placeholder = 'Select…',
   disabled = false,
-  dark = false,
+  dark = true,
   emptyMessage = 'No options available',
   loading = false,
   inputClassName = '',
@@ -239,18 +239,16 @@ function PremiumDropdown({
   }, [open]);
 
   const triggerBase = dark
-    ? 'border-slate-700 bg-slate-800/70 text-white hover:bg-slate-800'
-    : 'border-slate-200 bg-slate-50 text-slate-900 hover:border-slate-300 hover:bg-white';
-  const triggerOpen = dark
-    ? 'border-indigo-400 bg-slate-800 ring-2 ring-indigo-400/20'
-    : 'border-indigo-400 bg-white ring-4 ring-indigo-100 shadow-md';
-  const placeholderColor = dark ? 'text-slate-500' : 'text-slate-400';
+    ? 'border-white/[0.1] bg-[#060b16] text-white hover:border-white/[0.2] hover:bg-[#091224]'
+    : 'border-white/[0.1] bg-[#060b16] text-white hover:border-white/[0.2] hover:bg-[#091224]';
+  const triggerOpen = 'border-indigo-400/60 bg-[#0b1324] ring-2 ring-indigo-500/20 shadow-lg';
+  const placeholderColor = 'text-slate-500';
 
   const panel = open && typeof window !== 'undefined' && (
     <div
       ref={panelRef}
       style={{ ...panelStyle, animation: 'pdDropIn 0.16s cubic-bezier(0.16,1,0.3,1) both' }}
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.22)] ring-1 ring-black/5"
+      className="overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0b1324] text-slate-100 shadow-2xl shadow-black/75 backdrop-blur-xl"
     >
       <style>{`@keyframes pdDropIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}`}</style>
       <div className="max-h-64 overflow-y-auto p-1.5">
@@ -267,30 +265,30 @@ function PremiumDropdown({
               onClick={() => { if (!opt.disabled) { onChange(opt.value); setOpen(false); } }}
               className={[
                 'group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-100',
-                isSel ? 'bg-indigo-50' : 'hover:bg-slate-50',
+                isSel ? 'bg-indigo-500/15 border border-indigo-400/25' : 'hover:bg-white/[0.05] border border-transparent',
                 opt.disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
               ].join(' ')}
             >
               {opt.icon && (
                 <span className={[
-                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors',
-                  isSel ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-indigo-100 group-hover:text-indigo-600',
+                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors border',
+                  isSel ? 'bg-indigo-500/25 border-indigo-400/35 text-indigo-200' : 'bg-white/[0.04] border-white/[0.08] text-slate-400 group-hover:bg-indigo-500/15 group-hover:text-indigo-200',
                 ].join(' ')}>{opt.icon}</span>
               )}
               <span className="min-w-0 flex-1">
-                <span className={`block truncate text-sm font-semibold ${isSel ? 'text-indigo-900' : 'text-slate-800'}`}>
+                <span className={`block truncate text-sm font-semibold ${isSel ? 'text-indigo-200' : 'text-slate-100'}`}>
                   {opt.label}
                 </span>
                 {opt.sublabel && (
-                  <span className="block truncate text-xs text-slate-500">{opt.sublabel}</span>
+                  <span className="block truncate text-xs text-slate-400">{opt.sublabel}</span>
                 )}
               </span>
               {opt.badge && (
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                  opt.badgeColor ?? 'bg-slate-100 text-slate-600'
+                  opt.badgeColor ?? 'bg-white/[0.06] text-slate-300'
                 }`}>{opt.badge}</span>
               )}
-              {isSel && <Check className="h-4 w-4 shrink-0 text-indigo-600" />}
+              {isSel && <Check className="h-4 w-4 shrink-0 text-indigo-300" />}
             </button>
           );
         })}
@@ -675,13 +673,13 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
               />
               <div className="p-6">
                 {/* Toggle */}
-                <div className="mb-6 flex items-center gap-1 rounded-2xl border border-slate-100 bg-slate-50 p-1">
+                <div className="mb-6 flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#060b16] p-1">
                   <button
                     type="button"
                     onClick={() => { form.setValue('isNewGuest', false); form.setValue('guestId', ''); setSelectedGuest(null); setGuestSearch(''); setGuestDropdownOpen(false); }}
                     className={[
-                      'flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200',
-                      !isNewGuest ? 'bg-white text-indigo-700 shadow-[0_2px_8px_rgba(15,23,42,0.10)]' : 'text-slate-500 hover:text-slate-700'
+                      'flex-1 rounded-lg px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200',
+                      !isNewGuest ? 'bg-indigo-600 text-white shadow-md shadow-indigo-950/50' : 'text-slate-400 hover:text-white'
                     ].join(' ')}
                   >
                     <Search className="mr-2 inline h-4 w-4" />Search Existing
@@ -690,8 +688,8 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                     type="button"
                     onClick={() => { form.setValue('isNewGuest', true); form.setValue('guestId', ''); setSelectedGuest(null); setGuestSearch(''); setGuestDropdownOpen(false); }}
                     className={[
-                      'flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all duration-200',
-                      isNewGuest ? 'bg-white text-indigo-700 shadow-[0_2px_8px_rgba(15,23,42,0.10)]' : 'text-slate-500 hover:text-slate-700'
+                      'flex-1 rounded-lg px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all duration-200',
+                      isNewGuest ? 'bg-indigo-600 text-white shadow-md shadow-indigo-950/50' : 'text-slate-400 hover:text-white'
                     ].join(' ')}
                   >
                     <Plus className="mr-2 inline h-4 w-4" />New Guest
@@ -707,22 +705,22 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                       <FormItem>
                         {selectedGuest || field.value ? (
                           /* Selected guest chip */
-                          <div className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-4">
+                          <div className="flex items-center justify-between gap-4 rounded-2xl border border-indigo-400/30 bg-indigo-500/10 px-4 py-4">
                             <div className="flex min-w-0 items-center gap-3">
-                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">
+                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-500/25 border border-indigo-400/35 text-sm font-bold text-indigo-100">
                                 {selectedGuest?.firstName?.[0]}{selectedGuest?.lastName?.[0]}
                               </div>
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-bold text-slate-900">
+                                <p className="truncate text-sm font-bold text-white">
                                   {selectedGuest ? `${selectedGuest.firstName} ${selectedGuest.lastName}` : 'Selected guest'}
                                 </p>
-                                <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                                <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-400">
                                   {selectedGuest?.phone && <span><Phone className="mr-1 inline h-3 w-3" />{selectedGuest.phone}</span>}
                                   {selectedGuest?.email && <span><Mail className="mr-1 inline h-3 w-3" />{selectedGuest.email}</span>}
                                   {!selectedGuest?.phone && !selectedGuest?.email && <span>Guest selected</span>}
                                 </div>
                                 {prefillGuestId && prefilledCredit && (
-                                  <p className="mt-1 text-xs font-semibold text-emerald-700">
+                                  <p className="mt-1 text-xs font-semibold text-emerald-300">
                                     <Wallet className="mr-1 inline h-3 w-3" />
                                     Available credit: {new Intl.NumberFormat('en-NG', {
                                       style: 'currency', currency: prefilledCredit.currency || 'NGN', maximumFractionDigits: 0
@@ -732,8 +730,8 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                               </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
-                              <CheckCircle2 className="h-5 w-5 text-indigo-600" />
-                              <Button type="button" variant="ghost" size="sm" className="text-xs text-slate-500 hover:text-indigo-700"
+                              <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                              <Button type="button" variant="ghost" size="sm" className="text-xs text-slate-300 hover:bg-white/[0.08] hover:text-white"
                                 onClick={() => { field.onChange(''); setSelectedGuest(null); setGuestSearch(''); setGuestDropdownOpen(true); }}>
                                 Change
                               </Button>
@@ -748,21 +746,21 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                               onChange={(e) => { setGuestSearch(e.target.value); setGuestDropdownOpen(true); }}
                               onFocus={() => setGuestDropdownOpen(true)}
                               onBlur={() => setTimeout(() => setGuestDropdownOpen(false), 150)}
-                              placeholder="Search by name, phone or email…"
+                              placeholder="Search by name, phone or email..."
                               autoComplete="off"
                               aria-busy={loadingGuests}
-                              className="h-13 h-[52px] rounded-2xl border-slate-200 bg-slate-50 pl-12 pr-12 text-sm shadow-sm transition-all focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100"
+                              className="h-12 rounded-xl border-white/[0.1] bg-[#060b16] pl-12 pr-12 text-sm text-white placeholder:text-slate-500 transition-all focus-visible:border-indigo-400/60 focus-visible:ring-indigo-500/20"
                             />
                             {loadingGuests
-                              ? <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-indigo-500" />
+                              ? <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-indigo-400" />
                               : guestSearch
-                                ? <button type="button" className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" onMouseDown={(e) => e.preventDefault()} onClick={() => setGuestSearch('')}><X className="h-4 w-4" /></button>
+                                ? <button type="button" className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" onMouseDown={(e) => e.preventDefault()} onClick={() => setGuestSearch('')}><X className="h-4 w-4" /></button>
                                 : null}
 
                             {/* Dropdown */}
                             {guestDropdownOpen && (
-                              <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.14)]">
-                                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                              <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0b1324] shadow-2xl shadow-black/75 backdrop-blur-xl">
+                                <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
                                   <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                                     {guestSearch ? 'Matching guests' : 'Recent guests'}
                                   </p>
@@ -777,16 +775,16 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                                     <button
                                       key={guest.id}
                                       type="button"
-                                      className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-indigo-50"
+                                      className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-indigo-500/15"
                                       onMouseDown={(e) => e.preventDefault()}
                                       onClick={() => { field.onChange(guest.id); setSelectedGuest(guest); setGuestSearch(''); setGuestDropdownOpen(false); }}
                                     >
-                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
+                                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] border border-white/[0.08] text-sm font-bold text-slate-200 transition-colors group-hover:bg-indigo-600 group-hover:border-indigo-400 group-hover:text-white">
                                         {guest.firstName?.[0]}{guest.lastName?.[0]}
                                       </div>
                                       <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-semibold text-slate-900">{guest.firstName} {guest.lastName}</p>
-                                        <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                                        <p className="truncate text-sm font-semibold text-white">{guest.firstName} {guest.lastName}</p>
+                                        <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-400">
                                           {guest.phone && <span className="flex items-center gap-1"><Phone className="h-3 w-3" />{guest.phone}</span>}
                                           {guest.email && <span className="flex items-center gap-1 truncate"><Mail className="h-3 w-3" />{guest.email}</span>}
                                         </div>
@@ -806,12 +804,12 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                   /* New guest fields */
                   <div className="space-y-4">
                     {duplicateGuests.length > 0 && (
-                      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                      <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4">
                         <div className="flex items-start gap-3">
-                          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-bold text-amber-900">Possible existing guest profile</p>
-                            <p className="mt-1 text-xs leading-5 text-amber-800">This match is based on phone or email. Use the existing profile to keep the guest&apos;s stay history together.</p>
+                            <p className="text-sm font-bold text-amber-200">Possible existing guest profile</p>
+                            <p className="mt-1 text-xs leading-5 text-amber-200/80">This match is based on phone or email. Use the existing profile to keep the guest&apos;s stay history together.</p>
                             <div className="mt-3 space-y-2">
                               {duplicateGuests.map((guest: any) => (
                                 <button
@@ -824,13 +822,13 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                                     setGuestSearch('');
                                     setGuestDropdownOpen(false);
                                   }}
-                                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50"
+                                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-[#060b16] px-3 py-2.5 text-left transition hover:border-indigo-400/50 hover:bg-indigo-500/10"
                                 >
                                   <span className="min-w-0">
-                                    <span className="block truncate text-sm font-semibold text-slate-900">{guest.firstName} {guest.lastName}</span>
-                                    <span className="mt-0.5 block truncate text-xs text-slate-500">{guest.phone || guest.email || 'Existing guest profile'}</span>
+                                    <span className="block truncate text-sm font-semibold text-white">{guest.firstName} {guest.lastName}</span>
+                                    <span className="mt-0.5 block truncate text-xs text-slate-400">{guest.phone || guest.email || 'Existing guest profile'}</span>
                                   </span>
-                                  <span className="shrink-0 text-xs font-bold text-indigo-600">Use profile</span>
+                                  <span className="shrink-0 text-xs font-bold text-indigo-300">Use profile</span>
                                 </button>
                               ))}
                             </div>
@@ -839,35 +837,35 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                       </div>
                     )}
                     {checkingGuestDuplicates && duplicateSearchTerms.length > 0 && (
-                      <p className="text-xs text-slate-400">Checking the offline guest directory…</p>
+                      <p className="text-xs text-slate-400">Checking the offline guest directory...</p>
                     )}
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <FormField control={form.control} name="guestDetails.firstName" render={({ field }) => (
-                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">First Name</FormLabel>
-                        <FormControl><Input className="h-12 rounded-xl border-slate-200 bg-slate-50 focus:bg-white" {...field} /></FormControl>
+                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">First Name</FormLabel>
+                        <FormControl><Input className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white placeholder:text-slate-500 focus-visible:border-indigo-400/60" {...field} /></FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
                     <FormField control={form.control} name="guestDetails.lastName" render={({ field }) => (
-                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Last Name</FormLabel>
-                        <FormControl><Input className="h-12 rounded-xl border-slate-200 bg-slate-50 focus:bg-white" {...field} /></FormControl>
+                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Last Name</FormLabel>
+                        <FormControl><Input className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white placeholder:text-slate-500 focus-visible:border-indigo-400/60" {...field} /></FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
                     <FormField control={form.control} name="guestDetails.email" render={({ field }) => (
-                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Email <span className="font-normal normal-case text-slate-400">(optional)</span></FormLabel>
-                        <FormControl><Input type="email" className="h-12 rounded-xl border-slate-200 bg-slate-50 focus:bg-white" {...field} /></FormControl>
+                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Email <span className="font-normal normal-case text-slate-500">(optional)</span></FormLabel>
+                        <FormControl><Input type="email" className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white placeholder:text-slate-500 focus-visible:border-indigo-400/60" {...field} /></FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
                     <FormField control={form.control} name="guestDetails.gender" render={({ field }) => (
-                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Gender <span className="font-normal normal-case text-slate-400">(optional)</span></FormLabel>
+                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Gender <span className="font-normal normal-case text-slate-500">(optional)</span></FormLabel>
                         <FormControl>
                           <PremiumDropdown
                             value={field.value || 'none'}
                             onChange={(value) => field.onChange(value === 'none' ? '' : value)}
                             placeholder="Not specified"
-                            inputClassName="h-12 rounded-xl border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-white"
+                            inputClassName="h-11 rounded-xl"
                             options={[
                               { value: 'none', label: 'Not specified', sublabel: 'Leave gender undisclosed' },
                               { value: 'MALE', label: 'Male' },
@@ -881,8 +879,8 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                       </FormItem>
                     )} />
                     <FormField control={form.control} name="guestDetails.phone" render={({ field }) => (
-                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Phone <span className="font-normal normal-case text-rose-500">(required)</span></FormLabel>
-                        <FormControl><Input type="tel" className="h-12 rounded-xl border-slate-200 bg-slate-50 focus:bg-white" {...field} /></FormControl>
+                      <FormItem><FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Phone <span className="font-normal normal-case text-rose-400">(required)</span></FormLabel>
+                        <FormControl><Input type="tel" className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white placeholder:text-slate-500 focus-visible:border-indigo-400/60" {...field} /></FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
@@ -898,14 +896,14 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
               <div className="grid grid-cols-2 gap-6 p-6">
                 <FormField control={form.control} name="adults" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Adults</FormLabel>
+                    <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Adults</FormLabel>
                     <FormControl>
                       <div className="flex items-center gap-3">
                         <button type="button" onClick={() => field.onChange(Math.max(1, Number(field.value) - 1))}
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold text-slate-600 transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">−</button>
-                        <div className="flex-1 rounded-xl border border-slate-200 bg-white text-center text-xl font-bold text-slate-900 py-2.5">{field.value}</div>
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#060b16] text-lg font-bold text-slate-300 transition-all hover:border-indigo-400/50 hover:bg-indigo-500/15 hover:text-white">−</button>
+                        <div className="flex-1 rounded-xl border border-white/[0.1] bg-[#060b16] text-center text-lg font-bold text-white py-2.5 tabular-nums">{field.value}</div>
                         <button type="button" onClick={() => field.onChange(Number(field.value) + 1)}
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold text-slate-600 transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">+</button>
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#060b16] text-lg font-bold text-slate-300 transition-all hover:border-indigo-400/50 hover:bg-indigo-500/15 hover:text-white">+</button>
                       </div>
                     </FormControl>
                     <FormMessage />
@@ -913,14 +911,14 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                 )} />
                 <FormField control={form.control} name="children" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Children</FormLabel>
+                    <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Children</FormLabel>
                     <FormControl>
                       <div className="flex items-center gap-3">
                         <button type="button" onClick={() => field.onChange(Math.max(0, Number(field.value) - 1))}
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold text-slate-600 transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">−</button>
-                        <div className="flex-1 rounded-xl border border-slate-200 bg-white text-center text-xl font-bold text-slate-900 py-2.5">{field.value}</div>
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#060b16] text-lg font-bold text-slate-300 transition-all hover:border-indigo-400/50 hover:bg-indigo-500/15 hover:text-white">−</button>
+                        <div className="flex-1 rounded-xl border border-white/[0.1] bg-[#060b16] text-center text-lg font-bold text-white py-2.5 tabular-nums">{field.value}</div>
                         <button type="button" onClick={() => field.onChange(Number(field.value) + 1)}
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold text-slate-600 transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">+</button>
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-[#060b16] text-lg font-bold text-slate-300 transition-all hover:border-indigo-400/50 hover:bg-indigo-500/15 hover:text-white">+</button>
                       </div>
                     </FormControl>
                     <FormMessage />
@@ -948,7 +946,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                             label: ca.name,
                             sublabel: `Code: ${ca.code}`,
                             badge: 'Corp',
-                            badgeColor: 'bg-blue-100 text-blue-700',
+                            badgeColor: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/25',
                             icon: <Building2 className="h-4 w-4" />,
                           })),
                         ]}
@@ -966,17 +964,17 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
               <div className="space-y-5 p-6">
                 <FormField control={form.control} name="adjustmentType" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Type</FormLabel>
+                    <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Type</FormLabel>
                     <FormControl>
                       <PremiumDropdown
                         value={field.value}
                         onChange={field.onChange}
                         options={[
-                          { value: 'NONE', label: 'None', sublabel: 'Standard pricing applies', icon: <Tag className="h-4 w-4" />, badge: 'Default', badgeColor: 'bg-slate-100 text-slate-500' },
-                          { value: 'DISCOUNT_PERCENTAGE', label: 'Discount — Percentage', sublabel: 'Reduce rate by a % per night', icon: <Tag className="h-4 w-4" />, badge: '%', badgeColor: 'bg-amber-100 text-amber-700' },
-                          { value: 'DISCOUNT_FIXED', label: 'Discount — Fixed Amount', sublabel: 'Reduce rate by a fixed ₦ amount', icon: <Tag className="h-4 w-4" />, badge: '₦', badgeColor: 'bg-amber-100 text-amber-700' },
-                          { value: 'COMP_FULL', label: 'Fully Complimentary', sublabel: 'Entire stay at zero charge', icon: <Sparkles className="h-4 w-4" />, badge: 'COMP', badgeColor: 'bg-purple-100 text-purple-700' },
-                          { value: 'COMP_PARTIAL', label: 'Partially Complimentary', sublabel: 'Fixed amount waived per night', icon: <Sparkles className="h-4 w-4" />, badge: 'COMP', badgeColor: 'bg-purple-100 text-purple-700' },
+                          { value: 'NONE', label: 'None', sublabel: 'Standard pricing applies', icon: <Tag className="h-4 w-4" />, badge: 'Default', badgeColor: 'bg-white/[0.08] text-slate-300' },
+                          { value: 'DISCOUNT_PERCENTAGE', label: 'Discount — Percentage', sublabel: 'Reduce rate by a % per night', icon: <Tag className="h-4 w-4" />, badge: '%', badgeColor: 'bg-amber-500/20 text-amber-300' },
+                          { value: 'DISCOUNT_FIXED', label: 'Discount — Fixed Amount', sublabel: 'Reduce rate by a fixed ₦ amount', icon: <Tag className="h-4 w-4" />, badge: '₦', badgeColor: 'bg-amber-500/20 text-amber-300' },
+                          { value: 'COMP_FULL', label: 'Fully Complimentary', sublabel: 'Entire stay at zero charge', icon: <Sparkles className="h-4 w-4" />, badge: 'COMP', badgeColor: 'bg-violet-500/20 text-violet-300' },
+                          { value: 'COMP_PARTIAL', label: 'Partially Complimentary', sublabel: 'Fixed amount waived per night', icon: <Sparkles className="h-4 w-4" />, badge: 'COMP', badgeColor: 'bg-violet-500/20 text-violet-300' },
                         ]}
                       />
                     </FormControl>
@@ -985,15 +983,15 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                 )} />
 
                 {adjustmentType !== 'NONE' && (
-                  <div className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
-                      <AlertCircle className="h-4 w-4" /> Requires management sign-off before this reservation can be audited
+                  <div className="space-y-4 rounded-2xl border border-amber-400/25 bg-amber-500/[0.07] p-4">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+                      <AlertCircle className="h-4 w-4 text-amber-300 shrink-0" /> Requires management sign-off before this reservation can be audited
                     </div>
 
                     {adjustmentType !== 'COMP_FULL' && (
                       <FormField control={form.control} name="adjustmentValue" render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">
                             {adjustmentType === 'DISCOUNT_PERCENTAGE' ? 'Percentage (%)' : 'Amount / Night'}
                           </FormLabel>
                           <FormControl>
@@ -1006,7 +1004,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                                 inputMode={adjustmentType === 'DISCOUNT_FIXED' || adjustmentType === 'COMP_PARTIAL' ? 'decimal' : 'numeric'}
                                 min="0"
                                 max={adjustmentType === 'DISCOUNT_PERCENTAGE' ? 100 : undefined}
-                                className={`h-12 rounded-xl border-slate-200 bg-white ${(adjustmentType === 'DISCOUNT_FIXED' || adjustmentType === 'COMP_PARTIAL') ? 'pl-9' : ''}`}
+                                className={`h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white ${(adjustmentType === 'DISCOUNT_FIXED' || adjustmentType === 'COMP_PARTIAL') ? 'pl-9' : ''}`}
                                 value={adjustmentType === 'DISCOUNT_FIXED' || adjustmentType === 'COMP_PARTIAL' ? formatAmountInput(field.value || 0) : field.value}
                                 onChange={(e) => {
                                   const raw = e.target.value.replace(/[^0-9.]/g, '');
@@ -1024,14 +1022,14 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                       <div className="space-y-4">
                         <FormField control={form.control} name="compBeneficiaryType" render={({ field }) => (
                           <FormItem>
-                            <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Beneficiary Type</FormLabel>
+                            <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Beneficiary Type</FormLabel>
                             <FormControl>
                               <PremiumDropdown
                                 value={field.value ?? ''}
                                 onChange={field.onChange}
                                 options={[
-                                  { value: 'GUEST', label: 'External Guest', sublabel: 'Outside-hotel guest receiving complimentary stay', icon: <UserPlus className="h-4 w-4" />, badge: 'Guest', badgeColor: 'bg-emerald-100 text-emerald-700' },
-                                  { value: 'STAFF', label: 'Staff Member', sublabel: 'Hotel employee — requires staff ID and settlement', icon: <Users className="h-4 w-4" />, badge: 'Staff', badgeColor: 'bg-blue-100 text-blue-700' },
+                                  { value: 'GUEST', label: 'External Guest', sublabel: 'Outside-hotel guest receiving complimentary stay', icon: <UserPlus className="h-4 w-4" />, badge: 'Guest', badgeColor: 'bg-emerald-500/20 text-emerald-300' },
+                                  { value: 'STAFF', label: 'Staff Member', sublabel: 'Hotel employee — requires staff ID and settlement', icon: <Users className="h-4 w-4" />, badge: 'Staff', badgeColor: 'bg-cyan-500/20 text-cyan-300' },
                                 ]}
                               />
                             </FormControl>
@@ -1043,7 +1041,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                           <>
                             <FormField control={form.control} name="compBeneficiaryStaffId" render={({ field }) => (
                               <FormItem>
-                                <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Beneficiary Staff Member</FormLabel>
+                                <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Beneficiary Staff Member</FormLabel>
                                 <FormControl>
                                   <PremiumDropdown
                                     value={field.value ?? ''}
@@ -1055,7 +1053,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                                       label: `${m.firstName} ${m.lastName}`,
                                       sublabel: m.role || m.position || 'Staff',
                                       badge: (m.role || m.position || '').toUpperCase().slice(0, 8),
-                                      badgeColor: 'bg-slate-100 text-slate-600',
+                                      badgeColor: 'bg-white/[0.08] text-slate-300',
                                       icon: <span className="flex h-full w-full items-center justify-center text-xs font-bold">{m.firstName?.[0]}{m.lastName?.[0]}</span>,
                                     }))}
                                   />
@@ -1065,15 +1063,15 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                             )} />
                             <FormField control={form.control} name="compSettlementType" render={({ field }) => (
                               <FormItem>
-                                <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Settlement</FormLabel>
+                                <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Settlement</FormLabel>
                                 <FormControl>
                                   <PremiumDropdown
                                     value={field.value ?? ''}
                                     onChange={field.onChange}
                                     placeholder="Select settlement…"
                                     options={[
-                                      { value: 'DUTY_MANAGER', label: 'Duty Manager', sublabel: 'Free company-sponsored benefit', icon: <Wallet className="h-4 w-4" />, badge: 'Free', badgeColor: 'bg-emerald-100 text-emerald-700' },
-                                      { value: 'STAFF_PAY_LATER', label: 'Staff Receivables', sublabel: 'Logged as staff debt — settled via payroll', icon: <Users className="h-4 w-4" />, badge: 'Deferred', badgeColor: 'bg-amber-100 text-amber-700' },
+                                      { value: 'DUTY_MANAGER', label: 'Duty Manager', sublabel: 'Free company-sponsored benefit', icon: <Wallet className="h-4 w-4" />, badge: 'Free', badgeColor: 'bg-emerald-500/20 text-emerald-300' },
+                                      { value: 'STAFF_PAY_LATER', label: 'Staff Receivables', sublabel: 'Logged as staff debt — settled via payroll', icon: <Users className="h-4 w-4" />, badge: 'Deferred', badgeColor: 'bg-amber-500/20 text-amber-300' },
                                     ]}
                                   />
                                 </FormControl>
@@ -1087,9 +1085,9 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
 
                     <FormField control={form.control} name="adjustmentReason" render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Reason</FormLabel>
+                        <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Reason</FormLabel>
                         <FormControl>
-                          <PremiumDropdown value={field.value ?? ''} onChange={field.onChange} placeholder="Select an approved reason…" emptyMessage="No approved reasons found" options={COMPLIMENTARY_REASONS.map((option) => ({ value: option.value, label: option.label, sublabel: 'Controlled audit classification', badge: 'Approved', badgeColor: 'bg-indigo-100 text-indigo-700' }))} />
+                          <PremiumDropdown value={field.value ?? ''} onChange={field.onChange} placeholder="Select an approved reason…" emptyMessage="No approved reasons found" options={COMPLIMENTARY_REASONS.map((option) => ({ value: option.value, label: option.label, sublabel: 'Controlled audit classification', badge: 'Approved', badgeColor: 'bg-indigo-500/20 text-indigo-300' }))} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -1097,20 +1095,20 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
 
                     <FormField control={form.control} name="acknowledgedByStaffId" render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-500">Acknowledged By</FormLabel>
+                        <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Acknowledged By</FormLabel>
                         <FormControl>
                           <PremiumDropdown
                             value={field.value ?? ''}
                             onChange={field.onChange}
                             placeholder="Select acknowledging staff…"
                             emptyMessage="No active staff found"
-                                    options={managers.map((m: any) => ({
+                            options={managers.map((m: any) => ({
                               value: m.id,
                               label: `${m.firstName} ${m.lastName}`,
                               sublabel: m.role || m.position || 'Staff',
                               badge: (m.role || m.position || '').toUpperCase().slice(0, 8),
-                              badgeColor: 'bg-indigo-100 text-indigo-700',
-                              icon: <span className="flex h-full w-full items-center justify-center text-xs font-bold text-indigo-700">{m.firstName?.[0]}{m.lastName?.[0]}</span>,
+                              badgeColor: 'bg-indigo-500/20 text-indigo-300',
+                              icon: <span className="flex h-full w-full items-center justify-center text-xs font-bold text-indigo-200">{m.firstName?.[0]}{m.lastName?.[0]}</span>,
                             }))}
                           />
                         </FormControl>
@@ -1130,13 +1128,13 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
           <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-6 lg:self-start">
 
             {/* ── Stay Details dark card ── */}
-            <div className="relative overflow-hidden rounded-[24px] bg-[#0b1730] text-white shadow-[0_20px_60px_rgba(15,23,42,0.22)]">
-              <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-indigo-500/20 blur-3xl" />
-              <div className="pointer-events-none absolute bottom-[-80px] left-1/3 h-48 w-48 rounded-full bg-blue-400/10 blur-3xl" />
+            <div className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0b1324] text-white shadow-xl shadow-black/30">
+              <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-indigo-500/15 blur-3xl" />
+              <div className="pointer-events-none absolute bottom-[-80px] left-1/3 h-48 w-48 rounded-full bg-cyan-400/10 blur-3xl" />
 
               {/* Card header */}
-              <div className="relative flex items-center gap-3 border-b border-white/10 px-6 py-5">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-300/20 bg-indigo-400/15 text-indigo-200">
+              <div className="relative flex items-center gap-3 border-b border-white/[0.08] bg-white/[0.02] px-6 py-4">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-500/15 text-indigo-300">
                   <Calendar className="h-5 w-5" />
                 </span>
                 <div>
@@ -1144,7 +1142,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                     <StepBadge n={5} />
                     <h2 className="text-sm font-bold text-white">Stay Details</h2>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-500">Dates, room type and room number</p>
+                  <p className="mt-0.5 text-xs text-slate-400">Dates, room type and room number</p>
                 </div>
               </div>
 
@@ -1154,26 +1152,26 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                 <div className="grid grid-cols-2 gap-3">
                   <FormField control={form.control} name="checkIn" render={({ field }) => (
                     <FormItem className="flex flex-col">
-                      <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Check-In</FormLabel>
+                      <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Check-In</FormLabel>
                       <DatePicker
                         value={field.value}
                         onChange={(date) => { field.onChange(date); if (date && (!checkOut || checkOut <= date)) form.setValue('checkOut', addDays(date, 1), { shouldValidate: true }); }}
                         disabled={isWalkIn}
                         disabledDays={disableCheckInDate}
-                        className="h-12 rounded-xl border-slate-700 bg-slate-800/70 text-white"
+                        className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white hover:bg-[#091224]"
                       />
-                      {isWalkIn && <p className="text-[10px] text-indigo-400 font-medium">Locked to business date</p>}
+                      {isWalkIn && <p className="text-[10px] text-indigo-300 font-medium">Locked to business date</p>}
                       <FormMessage />
                     </FormItem>
                   )} />
                   <FormField control={form.control} name="checkOut" render={({ field }) => (
                     <FormItem className="flex flex-col">
-                      <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Check-Out</FormLabel>
+                      <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Check-Out</FormLabel>
                       <DatePicker
                         value={field.value}
                         onChange={field.onChange}
                         disabledDays={disableCheckoutDate}
-                        className="h-12 rounded-xl border-slate-700 bg-slate-800/70 text-white"
+                        className="h-11 rounded-xl border-white/[0.1] bg-[#060b16] text-white hover:bg-[#091224]"
                       />
                       <FormMessage />
                     </FormItem>
@@ -1182,9 +1180,9 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
 
                 {/* Nights chip */}
                 {nights > 0 && (
-                  <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm">
-                    <span className="text-slate-400">{format(checkIn, 'dd MMM')} → {format(checkOut, 'dd MMM yyyy')}</span>
-                    <span className="rounded-full bg-indigo-500/20 px-3 py-0.5 text-xs font-bold text-indigo-200">
+                  <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#060b16] px-4 py-2.5 text-sm">
+                    <span className="text-slate-300">{format(checkIn, 'dd MMM')} → {format(checkOut, 'dd MMM yyyy')}</span>
+                    <span className="rounded-full bg-indigo-500/20 border border-indigo-400/25 px-3 py-0.5 text-xs font-bold text-indigo-200 tabular-nums">
                       {nights} {nights === 1 ? 'night' : 'nights'}
                     </span>
                   </div>
@@ -1193,7 +1191,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                 {/* Room Type */}
                 <FormField control={form.control} name="roomTypeId" render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Room Type</FormLabel>
+                    <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Room Type</FormLabel>
                     <FormControl>
                       <PremiumDropdown
                         value={field.value}
@@ -1208,7 +1206,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                           sublabel: rt.baseRate > 0 ? `₦${Number(rt.baseRate).toLocaleString()} / night` : 'Rate not set',
                           icon: <BedDouble className="h-4 w-4" />,
                           badge: rt.currency || 'NGN',
-                          badgeColor: 'bg-indigo-100 text-indigo-700',
+                          badgeColor: 'bg-indigo-500/20 text-indigo-200',
                         }))}
                       />
                     </FormControl>
@@ -1227,7 +1225,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                     : 'Select an available room';
                   return (
                     <FormItem>
-                      <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Assign Room</FormLabel>
+                      <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Assign Room</FormLabel>
                       <FormControl>
                         <PremiumDropdown
                           value={field.value}
@@ -1243,8 +1241,8 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                             sublabel: room.floor ? `Floor ${room.floor}` : undefined,
                             badge: room.status === 'CLEAN' ? 'READY' : room.status,
                             badgeColor: room.status === 'CLEAN'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-amber-100 text-amber-700',
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-amber-500/20 text-amber-300',
                             icon: <BedDouble className="h-4 w-4" />,
                           }))}
                         />
@@ -1258,15 +1256,15 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
             </div>
 
             {/* ── Pricing summary card ── */}
-            <div className="relative overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_8px_32px_rgba(15,23,42,0.06)]">
-              <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
+            <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1324] text-slate-100 shadow-lg shadow-black/20">
+              <div className="flex items-center justify-between border-b border-white/[0.08] bg-white/[0.02] px-6 py-4">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300">
                     <Wallet className="h-4 w-4" />
                   </span>
-                  <h3 className="text-sm font-bold text-slate-900">Pricing Estimate</h3>
+                  <h3 className="text-sm font-bold text-white">Pricing Estimate</h3>
                 </div>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Preview</span>
+                <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-300">Preview</span>
               </div>
 
               <div className="p-6">
@@ -1274,10 +1272,10 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                   <div className="space-y-3">
                     {/* Rate row */}
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-slate-500">{nights} × {formatter.format(nightlyRate)}/night</span>
-                      <span className="font-semibold text-slate-700">
+                      <span className="text-slate-400">{nights} × {formatter.format(nightlyRate)}/night</span>
+                      <span className="font-semibold text-slate-200 tabular-nums">
                         {isCorporateRate
-                          ? <span className="mr-2 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">CORP</span>
+                          ? <span className="mr-2 rounded-full bg-cyan-500/20 border border-cyan-400/25 px-2 py-0.5 text-[10px] font-bold text-cyan-200">CORP</span>
                           : null}
                         {formatter.format(estimatedTotal)}
                       </span>
@@ -1286,33 +1284,33 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                     {/* Discount / comp row */}
                     {hasAdjustment && (
                       <div className="flex items-center justify-between text-sm">
-                        <span className="flex items-center gap-1.5 text-amber-700">
+                        <span className="flex items-center gap-1.5 text-amber-300">
                           <Tag className="h-3.5 w-3.5" />
                           {adjustmentType.startsWith('DISCOUNT') ? 'Discount' : 'Complimentary'}
                           {adjustmentType === 'DISCOUNT_PERCENTAGE' && ` (${adjustmentValue}%)`}
                         </span>
-                        <span className="font-semibold text-amber-700">−{formatter.format((discountDeduction + compDeduction) * nights)}</span>
+                        <span className="font-semibold text-amber-300 tabular-nums">−{formatter.format((discountDeduction + compDeduction) * nights)}</span>
                       </div>
                     )}
 
                     {/* Divider */}
-                    <div className="my-2 border-t border-slate-100" />
+                    <div className="my-2 border-t border-white/[0.08]" />
 
                     {/* Total */}
                     <div className="flex items-end justify-between">
                       <div>
                         <p className="text-xs text-slate-400">Total estimated</p>
-                        <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+                        <p className="mt-1 text-3xl font-bold tracking-tight text-white tabular-nums">
                           {formatter.format(hasAdjustment ? effectiveTotal : estimatedTotal)}
                         </p>
                         {hasAdjustment && (
-                          <p className="mt-0.5 text-sm text-slate-400 line-through">{formatter.format(estimatedTotal)}</p>
+                          <p className="mt-0.5 text-sm text-slate-500 line-through tabular-nums">{formatter.format(estimatedTotal)}</p>
                         )}
                       </div>
                       {nights > 0 && (
                         <div className="text-right">
-                          <p className="text-[10px] text-slate-400">avg / night</p>
-                          <p className="text-base font-semibold text-slate-700">
+                          <p className="text-[10px] text-slate-400 uppercase tracking-wider">avg / night</p>
+                          <p className="text-base font-semibold text-slate-200 tabular-nums">
                             {formatter.format((hasAdjustment ? effectiveTotal : estimatedTotal) / nights)}
                           </p>
                         </div>
@@ -1320,20 +1318,20 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                     </div>
 
                     {hasAdjustment && (
-                      <div className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-                        <Info className="h-3.5 w-3.5 shrink-0" /> Pending Night Auditor approval
+                      <div className="flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200">
+                        <Info className="h-3.5 w-3.5 shrink-0 text-amber-300" /> Pending Night Auditor approval
                       </div>
                     )}
                     {corporateAccountId && corporateAccountId !== 'none' && !corporateRate && (
-                      <div className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-                        <Info className="h-3.5 w-3.5 shrink-0" /> No corporate rate configured for this room type — standard rate applied
+                      <div className="flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200">
+                        <Info className="h-3.5 w-3.5 shrink-0 text-amber-300" /> No corporate rate configured for this room type — standard rate applied
                       </div>
                     )}
-                    <p className="text-[10px] text-slate-400">Server validates the final rate on save</p>
+                    <p className="text-[10px] text-slate-500">Server validates the final rate on save</p>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center py-8 text-center">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04] text-slate-400">
                       <BedDouble className="h-6 w-6" />
                     </span>
                     <p className="mt-3 text-sm font-medium text-slate-400">
@@ -1343,7 +1341,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                 )}
 
                 {invalidDateRange && checkIn && checkOut && (
-                  <p className="mt-3 flex items-center gap-1.5 text-xs text-rose-600">
+                  <p className="mt-3 flex items-center gap-1.5 text-xs text-rose-300">
                     <AlertCircle className="h-3.5 w-3.5" /> Check-out must be at least one night after check-in
                   </p>
                 )}
@@ -1354,7 +1352,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
             <Button
               type="submit"
               disabled={createReservation.isPending}
-              className="h-16 w-full rounded-[20px] bg-indigo-600 text-base font-bold text-white shadow-[0_8px_32px_rgba(79,70,229,0.35)] transition-all hover:bg-indigo-500 hover:shadow-[0_12px_40px_rgba(79,70,229,0.45)] hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60"
+              className="h-14 w-full rounded-2xl bg-indigo-600 text-base font-bold text-white shadow-xl shadow-indigo-950/60 transition-all hover:bg-indigo-500 disabled:opacity-60"
             >
               {createReservation.isPending ? (
                 <><Loader2 className="mr-3 h-5 w-5 animate-spin" />Processing…</>
