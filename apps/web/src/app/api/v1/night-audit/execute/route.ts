@@ -106,6 +106,13 @@ export async function POST(req: NextRequest) {
     // The audit is a durable server workflow. A browser/proxy request must
     // not remain open while room charges, amenities, journals and cutover are
     // posted. Each stage is idempotent and persists its heartbeat/status.
+    const acceptedAt = new Date().toISOString();
+    const businessDateStr = property?.businessDate
+      ? (property.businessDate instanceof Date
+          ? property.businessDate.toISOString().slice(0, 10)
+          : String(property.businessDate).slice(0, 10))
+      : undefined;
+
     void executeNightAudit(
       ctx,
       propertyId, 
@@ -120,6 +127,8 @@ export async function POST(req: NextRequest) {
       accepted: true,
       message: 'Night Audit accepted. Progress is being recorded and can be monitored from this screen.',
       propertyId,
+      businessDate: businessDateStr,
+      acceptedAt,
     }, 202);
 
   } catch (err: any) {

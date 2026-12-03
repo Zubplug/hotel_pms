@@ -1,10 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { useProperty } from '@/components/PropertyProvider';
 import { NightAuditData } from '@/types/night-audit';
+import {
+  executeAndPollNightAudit,
+  type NightAuditExecutionPhase,
+} from '@/lib/night-audit-execution';
 import { StatusBanner } from '@/components/night-audit/dashboard/status-banner';
 import { MetricCards } from '@/components/night-audit/dashboard/metric-cards';
 import { AuditReadiness } from '@/components/night-audit/dashboard/audit-readiness';
@@ -109,6 +113,7 @@ export default function CashierNightAuditPage() {
   const [activeTab, setActiveTab] = useState<AuditTab>('OVERVIEW');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [executing, setExecuting] = useState(false);
+  const [executionPhase, setExecutionPhase] = useState<NightAuditExecutionPhase | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [auditResult, setAuditResult] = useState<{
@@ -117,8 +122,10 @@ export default function CashierNightAuditPage() {
     roomChargesPosted?: number;
     tasksCreated?: number;
   } | null>(null);
+  const [successBusinessDate, setSuccessBusinessDate] = useState<string | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [showFailureModal, setShowFailureModal] = useState(false);
+  const executionAbortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(
     async (quiet = false) => {
@@ -195,6 +202,7 @@ export default function CashierNightAuditPage() {
   }, [propertyId]);
 
   useEffect(() => {
+    if (executing) return;
     const active =
       backgroundRunning ||
       data?.auditState === 'IN_PROGRESS' ||
@@ -204,63 +212,51 @@ export default function CashierNightAuditPage() {
       void load(true);
     }, 30000);
     return () => window.clearInterval(timer);
-  }, [backgroundRunning, data?.auditState, load]);
+  }, [executing, backgroundRunning, data?.auditState, load]);
+
+  useEffect(() => () => {
+    executionAbortRef.current?.abort();
+  }, []);
 
   const execute = async () => {
     if (!propertyId) return;
+    executionAbortRef.current?.abort();
+    const controller = new AbortController();
+    executionAbortRef.current = controller;
+
+    const closedDate = data?.businessDate;
     setExecuting(true);
+    setExecutionPhase('STARTING');
     setError('');
     setMessage('');
     try {
-      const response = await fetch('/api/v1/night-audit/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ propertyId }),
+      const result = await executeAndPollNightAudit({
+        propertyId,
+        expectedBusinessDate: closedDate,
+        signal: controller.signal,
+        onPhaseChange: setExecutionPhase,
       });
-      const body = await readJsonSafe(response, 'Night Audit execution service');
-      const errPayload = body.error as { message?: string } | string | undefined;
-      if (!response.ok) {
-        const errText =
-          typeof errPayload === 'string'
-            ? errPayload
-            : errPayload?.message || 'Night Audit execution failed';
-        throw new Error(errText);
-      }
+      setBackgroundRunning(false);
+      await load(true);
       setWizardOpen(false);
-      const resultData = body.data as
-        | ({ accepted?: boolean } & NonNullable<typeof auditResult>)
-        | undefined;
-      if (response.status === 202 || resultData?.accepted) {
-        setBackgroundRunning(true);
-        setMessage(
-          'Night Audit is posting in the background. Status refreshes automatically every 30 seconds.'
-        );
-        setData((current) =>
-          current
-            ? {
-                ...current,
-                auditState: 'IN_PROGRESS',
-                auditInProgress: true,
-                canStartAudit: false,
-                canResumeAudit: true,
-                activeAudit: current.activeAudit || { status: 'IN_PROGRESS' },
-              }
-            : current
-        );
-      } else {
-        setBackgroundRunning(false);
-        setAuditResult(resultData ?? null);
-        setShowSuccessModal(true);
-        setMessage('Night Audit completed successfully.');
-        await load(true);
-      }
+      setAuditResult(result);
+      setSuccessBusinessDate(result.businessDate || closedDate || null);
+      setShowSuccessModal(true);
+      setMessage('Night Audit completed successfully.');
     } catch (reason) {
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
       setBackgroundRunning(false);
       const errMsg = reason instanceof Error ? reason.message : 'Night Audit execution failed';
+      await load(true);
+      setWizardOpen(false);
       setError(errMsg);
       setShowFailureModal(true);
     } finally {
+      if (executionAbortRef.current === controller) {
+        executionAbortRef.current = null;
+      }
       setExecuting(false);
+      setExecutionPhase(null);
     }
   };
 
@@ -961,14 +957,20 @@ export default function CashierNightAuditPage() {
         data={data}
         onExecute={execute}
         executing={executing}
+        executionPhase={executionPhase}
         onRefresh={() => load(true)}
       />
 
       <AuditSuccessModal
         open={showSuccessModal}
-        onOpenChange={setShowSuccessModal}
+        onOpenChange={(open) => {
+          setShowSuccessModal(open);
+          if (!open) {
+            setSuccessBusinessDate(null);
+          }
+        }}
         result={auditResult}
-        businessDate={data.businessDate}
+        businessDate={successBusinessDate || data.businessDate}
       />
 
       <AuditFailureModal

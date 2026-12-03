@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
+import type { NightAuditExecutionPhase } from '@/lib/night-audit-execution';
 import {
   Dialog,
   DialogContent,
@@ -96,16 +97,51 @@ const EXECUTION_STAGES = [
   { title: 'Finalizing the close package', detail: 'Saving the audit result and preparing the completion report.', icon: Check },
 ];
 
+const EXECUTION_PHASE_LABELS: Record<NightAuditExecutionPhase, string> = {
+  STARTING: 'Locking business date',
+  IN_PROGRESS: 'Executing close snapshot',
+  POSTING: 'Posting charges & journals',
+  FINALIZING: 'Finalizing close package',
+  COMPLETED: 'Completed',
+  COMPLETED_WITH_EXCEPTIONS: 'Completed with exceptions',
+  FAILED: 'Execution failed',
+};
+
+function getPhaseFloor(phase?: NightAuditExecutionPhase | null): number {
+  switch (phase) {
+    case 'IN_PROGRESS':
+      return 1;
+    case 'POSTING':
+      return 2;
+    case 'FINALIZING':
+      return 3;
+    case 'COMPLETED':
+    case 'COMPLETED_WITH_EXCEPTIONS':
+      return EXECUTION_STAGES.length - 1;
+    default:
+      return 0;
+  }
+}
+
 interface AuditWizardProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   data: NightAuditData;
   onExecute: () => void;
   executing: boolean;
+  executionPhase?: NightAuditExecutionPhase | null;
   onRefresh: () => void | Promise<void>;
 }
 
-export function AuditWizard({ open, onOpenChange, data, onExecute, executing, onRefresh }: AuditWizardProps) {
+export function AuditWizard({
+  open,
+  onOpenChange,
+  data,
+  onExecute,
+  executing,
+  executionPhase,
+  onRefresh,
+}: AuditWizardProps) {
   const [step, setStep] = useState(0);
   const [resolutionAction, setResolutionAction] = useState<ResolutionAction>(null);
   const [confirmExecution, setConfirmExecution] = useState(false);
@@ -124,8 +160,10 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
     }
 
     const timer = window.setInterval(() => {
-      setExecutionStage((current) => Math.min(current + 1, EXECUTION_STAGES.length - 1));
-    }, 2200);
+      // Advance visual preparation/reconciliation smoothly up to stage 3, holding
+      // the final close-package step until the server actually reports completion.
+      setExecutionStage((current) => Math.min(current + 1, EXECUTION_STAGES.length - 2));
+    }, 2400);
     const clock = window.setInterval(() => {
       setExecutionElapsed((s) => s + 1);
     }, 1000);
@@ -135,13 +173,12 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
     };
   }, [executing]);
 
-  useEffect(() => {
-    if (!executing) return;
-    const poller = window.setInterval(() => {
-      void Promise.resolve(onRefresh()).catch(() => {});
-    }, 5000);
-    return () => window.clearInterval(poller);
-  }, [executing, onRefresh]);
+  const displayedExecutionStage = Math.min(
+    EXECUTION_STAGES.length - 1,
+    Math.max(executionStage, getPhaseFloor(executionPhase)),
+  );
+  const activePhaseLabel =
+    (executionPhase && EXECUTION_PHASE_LABELS[executionPhase]) || 'Monitoring server progress';
 
   const businessDate = data.businessDate ? new Date(data.businessDate) : new Date();
   const blockers = data.summary?.blockers || 0;
@@ -655,7 +692,7 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
 
           {executing && (
             <div
-              className="absolute inset-0 z-30 flex items-center justify-center bg-[#060b18]/95 px-5 backdrop-blur-md sm:px-10"
+              className="absolute inset-0 z-30 flex items-center justify-center bg-[#09090B]/95 px-5 backdrop-blur-md sm:px-10"
               role="dialog"
               aria-modal="true"
               aria-labelledby="night-audit-execution-title"
@@ -668,10 +705,18 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                       <Loader2 className="h-6 w-6 animate-spin" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Night Audit in progress</p>
-                      <h3 id="night-audit-execution-title" className="mt-1 text-2xl font-bold tracking-tight text-white">Night Audit is being completed</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
+                          Night Audit in progress
+                        </p>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C17B]/25 bg-[#E5C17B]/10 px-2.5 py-0.5 text-[10px] font-medium text-[#E5C17B]">
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#E5C17B]" />
+                          {activePhaseLabel}
+                        </span>
+                      </div>
+                      <h3 id="night-audit-execution-title" className="mt-1.5 text-2xl font-bold tracking-tight text-white">Night Audit is being completed</h3>
                       <p id="night-audit-execution-description" className="mt-1.5 text-sm leading-relaxed text-slate-400">
-                        The close transaction is running atomically. Keep this window open until complete.
+                        The close transaction is running atomically and status is being monitored live. Keep this window open until finished.
                       </p>
                     </div>
                   </div>
@@ -683,8 +728,8 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                 <div className="mt-7 space-y-3">
                   {EXECUTION_STAGES.map((stage, index) => {
                     const Icon = stage.icon;
-                    const complete = index < executionStage;
-                    const active = index === executionStage;
+                    const complete = index < displayedExecutionStage;
+                    const active = index === displayedExecutionStage;
                     return (
                       <div
                         key={stage.title}
@@ -727,15 +772,15 @@ export function AuditWizard({ open, onOpenChange, data, onExecute, executing, on
                   aria-label="Night Audit execution progress"
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={((executionStage + 1) / EXECUTION_STAGES.length) * 100}
+                  aria-valuenow={Math.round(((displayedExecutionStage + 1) / EXECUTION_STAGES.length) * 100)}
                 >
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-400 transition-all duration-700"
-                    style={{ width: `${((executionStage + 1) / EXECUTION_STAGES.length) * 100}%` }}
+                    className="h-full rounded-full bg-gradient-to-r from-[#E5C17B] via-amber-300 to-emerald-400 transition-all duration-700"
+                    style={{ width: `${((displayedExecutionStage + 1) / EXECUTION_STAGES.length) * 100}%` }}
                   />
                 </div>
                 <p className="mt-3 text-center text-[11px] text-slate-500">
-                  Business date: {format(businessDate, 'dd MMM yyyy')} · Result will appear automatically.
+                  Business date: {format(businessDate, 'dd MMM yyyy')} · Completion summary will appear automatically.
                 </p>
               </div>
             </div>

@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useProperty } from '@/components/PropertyProvider';
 import { NightAuditData } from '@/types/night-audit';
+import {
+  executeAndPollNightAudit,
+  type NightAuditExecutionPhase,
+  type NightAuditExecutionResult,
+} from '@/lib/night-audit-execution';
 import {
   Loader2, MoonStar, XCircle, AlertTriangle, CheckCircle2,
   Hotel, Activity, LogIn, LogOut, Users, UserX,
@@ -227,11 +232,14 @@ export default function NightAuditDashboard({ managerMode = false }: { managerMo
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [executing, setExecuting] = useState(false);
+  const [executionPhase, setExecutionPhase] = useState<NightAuditExecutionPhase | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [successResult, setSuccessResult] = useState<any>(null);
+  const [successResult, setSuccessResult] = useState<NightAuditExecutionResult | null>(null);
+  const [successBusinessDate, setSuccessBusinessDate] = useState<string | null>(null);
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   const [backgroundRunning, setBackgroundRunning] = useState(false);
+  const executionAbortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async (quiet = false) => {
     if (!propertyId) return;
@@ -274,57 +282,59 @@ export default function NightAuditDashboard({ managerMode = false }: { managerMo
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    if (!data?.activeAudit && !backgroundRunning) return;
-    // Status includes the complete control package. Five-second polling can
-    // overlap expensive production reads and turn a transient slow query into
-    // a gateway-timeout storm. Refresh frequently enough for audit operations
-    // while allowing the previous request to complete.
+    if (executing || (!data?.activeAudit && !backgroundRunning)) return;
+    // Fallback poller when viewing an already-running audit initiated elsewhere.
     const timer = window.setInterval(() => { void load(true); }, 30000);
     return () => window.clearInterval(timer);
-  }, [data?.activeAudit, backgroundRunning, load]);
+  }, [executing, data?.activeAudit, backgroundRunning, load]);
   useEffect(() => {
     const refresh = () => void load(true);
     window.addEventListener('night-audit:refresh', refresh);
     return () => window.removeEventListener('night-audit:refresh', refresh);
   }, [load]);
+  useEffect(() => () => {
+    executionAbortRef.current?.abort();
+  }, []);
 
   const execute = async () => {
-    setExecuting(true); setError(null);
+    if (!propertyId) return;
+    executionAbortRef.current?.abort();
+    const controller = new AbortController();
+    executionAbortRef.current = controller;
+
+    const closedDate = data?.businessDate;
+    setExecuting(true);
+    setExecutionPhase('STARTING');
+    setError(null);
+    setMessage(null);
+    setFailureMessage(null);
     try {
-      const res = await fetch('/api/v1/night-audit/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ propertyId }),
+      const result = await executeAndPollNightAudit({
+        propertyId,
+        expectedBusinessDate: closedDate,
+        signal: controller.signal,
+        onPhaseChange: setExecutionPhase,
       });
-      const json = await readApiJson(res, 'Night Audit execution service');
-      if (!res.ok) throw new Error(json.error?.message || 'Audit execution failed');
-      setWizardOpen(false);
-      if (res.status === 202 || json.data?.accepted) {
-        setBackgroundRunning(true);
-        setMessage('Night Audit is running in the background. This screen will update automatically until posting is complete.');
-        // The execute endpoint deliberately returns 202 before the durable
-        // worker finishes its first progress update. Do not immediately call
-        // the heavyweight status package here: that request can race the
-        // worker and produce a gateway timeout exactly after Execute is
-        // clicked. The local state gives instant, truthful feedback while the
-        // normal background poll obtains the authoritative record.
-        setData((current) => current ? {
-          ...current,
-          auditState: 'IN_PROGRESS',
-          auditInProgress: true,
-          canStartAudit: false,
-          canResumeAudit: true,
-          activeAudit: current.activeAudit || { status: 'IN_PROGRESS' },
-        } : current);
-      } else {
-        setBackgroundRunning(false);
-        setSuccessResult(json.data);
-        await load(true);
-      }
-    } catch (err: any) {
       setBackgroundRunning(false);
-      setError(err.message); setFailureMessage(err.message || 'The Night Audit could not be completed.');
-    } finally { setExecuting(false); }
+      await load(true);
+      setWizardOpen(false);
+      setSuccessBusinessDate(result.businessDate || closedDate || null);
+      setSuccessResult(result);
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      const errMessage = err instanceof Error ? err.message : 'The Night Audit could not be completed.';
+      setBackgroundRunning(false);
+      await load(true);
+      setWizardOpen(false);
+      setError(errMessage);
+      setFailureMessage(errMessage);
+    } finally {
+      if (executionAbortRef.current === controller) {
+        executionAbortRef.current = null;
+      }
+      setExecuting(false);
+      setExecutionPhase(null);
+    }
   };
 
   // ── Loading / empty states ───────────────────────────────────────────────────
@@ -418,20 +428,30 @@ export default function NightAuditDashboard({ managerMode = false }: { managerMo
           data={data}
           onExecute={execute}
           executing={executing}
+          executionPhase={executionPhase}
           onRefresh={() => load(true)}
         />
       )}
       <AuditSuccessModal
         open={!!successResult}
-        onOpenChange={(open) => !open && setSuccessResult(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSuccessResult(null);
+            setSuccessBusinessDate(null);
+          }
+        }}
         result={successResult}
-        businessDate={data.businessDate}
+        businessDate={successBusinessDate || data.businessDate}
       />
       <AuditFailureModal
         open={!!failureMessage}
         onOpenChange={(open) => !open && setFailureMessage(null)}
         message={failureMessage || ''}
-        onRetry={execute}
+        onRetry={() => {
+          setFailureMessage(null);
+          setWizardOpen(true);
+          void execute();
+        }}
       />
     </div>
   );

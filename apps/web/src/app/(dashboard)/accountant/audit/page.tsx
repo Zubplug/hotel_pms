@@ -5,7 +5,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { toast } from 'sonner';
 import { AuditWizard } from '@/components/night-audit/audit-wizard';
+import { AuditSuccessModal } from '@/components/night-audit/audit-success-modal';
+import { AuditFailureModal } from '@/components/night-audit/audit-failure-modal';
 import { NightAuditData } from '@/types/night-audit';
+import {
+  executeAndPollNightAudit,
+  type NightAuditExecutionPhase,
+  type NightAuditExecutionResult,
+} from '@/lib/night-audit-execution';
 import { AlertTriangle, ArrowRight, BedDouble, CheckCircle2, CircleDollarSign, Clock3, FileCheck2, FileWarning, Loader2, LogIn, LogOut, Percent, ShieldAlert, Users, WalletCards } from 'lucide-react';
 
 type TrialBalance = { auditStatus: string; postedEntryCount?: number; totals: { debit: number; credit: number; difference: number; status: string }; accounts: Array<{ accountCode: string; accountName: string; department: string; debit: number; credit: number; netBalance: number; transactionCount: number }> };
@@ -19,8 +26,18 @@ export default function AccountantAuditPage() {
   const { data: session } = useLodgeCoreSession();
   const propertyId = session?.user?.propertyId;
   const [isExecuting, setIsExecuting] = React.useState(false);
+  const [executionPhase, setExecutionPhase] = React.useState<NightAuditExecutionPhase | null>(null);
   const [wizardOpen, setWizardOpen] = React.useState(false);
-  const statusQuery = useQuery<NightAuditData>({ queryKey: ['accountant-audit-status', propertyId], queryFn: () => readApi(`/api/v1/night-audit/status?propertyId=${propertyId}`), enabled: Boolean(propertyId), refetchInterval: 30000 });
+  const [successResult, setSuccessResult] = React.useState<NightAuditExecutionResult | null>(null);
+  const [successBusinessDate, setSuccessBusinessDate] = React.useState<string | null>(null);
+  const [failureMessage, setFailureMessage] = React.useState<string | null>(null);
+  const executionAbortRef = React.useRef<AbortController | null>(null);
+
+  React.useEffect(() => () => {
+    executionAbortRef.current?.abort();
+  }, []);
+
+  const statusQuery = useQuery<NightAuditData>({ queryKey: ['accountant-audit-status', propertyId], queryFn: () => readApi(`/api/v1/night-audit/status?propertyId=${propertyId}`), enabled: Boolean(propertyId), refetchInterval: isExecuting ? false : 30000 });
   const businessDate = statusQuery.data?.businessDate;
   const trialQuery = useQuery<TrialBalance>({ queryKey: ['accountant-trial-balance', propertyId, businessDate], queryFn: () => readApi(`/api/v1/night-audit/reports/trial-balance?propertyId=${propertyId}&businessDate=${businessDate}`), enabled: Boolean(propertyId && businessDate) });
   const receivablesQuery = useQuery<{ receivables: Receivable[] }>({ queryKey: ['accountant-audit-receivables', propertyId], queryFn: () => readApi(`/api/v1/reports/receivables?propertyId=${propertyId}&minBalance=0`), enabled: Boolean(propertyId) });
@@ -33,7 +50,43 @@ export default function AccountantAuditPage() {
       flashQuery.refetch(),
     ]);
   };
-  const executeAudit = async () => { if (!propertyId) return; setIsExecuting(true); try { const response = await fetch('/api/v1/night-audit/execute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ propertyId }) }); const body = await response.json(); if (!response.ok || body.success === false) throw new Error(body.error?.message || body.error || 'Night Audit could not be started'); setWizardOpen(false); toast.success('Night Audit completed successfully'); refresh(); } catch (error: unknown) { toast.error(error instanceof Error ? error.message : 'Night Audit could not be started'); } finally { setIsExecuting(false); } };
+  const executeAudit = async () => {
+    if (!propertyId) return;
+    executionAbortRef.current?.abort();
+    const controller = new AbortController();
+    executionAbortRef.current = controller;
+
+    const closedDate = statusQuery.data?.businessDate;
+    setIsExecuting(true);
+    setExecutionPhase('STARTING');
+    setFailureMessage(null);
+    try {
+      const result = await executeAndPollNightAudit({
+        propertyId,
+        expectedBusinessDate: closedDate,
+        signal: controller.signal,
+        onPhaseChange: setExecutionPhase,
+      });
+      await refresh();
+      setWizardOpen(false);
+      setSuccessBusinessDate(result.businessDate || closedDate || null);
+      setSuccessResult(result);
+      toast.success('Night Audit completed successfully');
+    } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      const msg = error instanceof Error ? error.message : 'Night Audit could not be completed';
+      await refresh();
+      setWizardOpen(false);
+      setFailureMessage(msg);
+      toast.error(msg);
+    } finally {
+      if (executionAbortRef.current === controller) {
+        executionAbortRef.current = null;
+      }
+      setIsExecuting(false);
+      setExecutionPhase(null);
+    }
+  };
 
   if (statusQuery.isLoading) return <div className="flex min-h-full items-center justify-center bg-[#08111f]"><Loader2 className="h-8 w-8 animate-spin text-emerald-300" /></div>;
   if (statusQuery.isError || !statusQuery.data) return <div className="flex min-h-full flex-col items-center justify-center gap-4 bg-[#08111f] p-8 text-center text-slate-300"><FileWarning className="h-10 w-10 text-rose-300" /><p>Audit data could not be loaded.</p></div>;
@@ -62,7 +115,28 @@ export default function AccountantAuditPage() {
     <section className="grid gap-5 xl:grid-cols-[1.05fr_.95fr]"><Panel title="Live audit exceptions" subtitle="Operational and financial items currently blocking or warning the close"><div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead><tr className="border-b border-white/[.07] text-[10px] uppercase tracking-[.14em] text-slate-500"><th className="py-3">Exception</th><th className="py-3 text-right">Amount</th><th className="py-3 text-right">Severity</th></tr></thead><tbody className="divide-y divide-white/[.06]">{blockers.length ? blockers.slice(0, 12).map(item => <tr key={item.id}><td className="py-3 text-slate-300">{item.description}</td><td className="py-3 text-right text-slate-300">{Number(item.amount || 0) ? money(item.amount) : '—'}</td><td className="py-3 text-right"><span className={`rounded-full border px-2 py-1 text-[10px] font-semibold ${item.severity === 'HIGH' ? 'border-rose-400/30 text-rose-300' : 'border-amber-400/30 text-amber-300'}`}>{item.severity}</span></td></tr>) : <tr><td colSpan={3} className="py-10 text-center text-sm text-slate-600"><CheckCircle2 className="mx-auto mb-2 h-6 w-6 text-emerald-300" />No live audit blockers detected.</td></tr>}</tbody></table></div></Panel><Panel title="Folio exposure" subtitle="Live unsettled guest balances to review before close"><div className="space-y-2">{receivables.slice(0, 8).map(item => <div key={item.folioNumber} className="flex items-center justify-between gap-3 rounded-xl border border-white/[.08] bg-white/[.025] px-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-slate-200">{item.guest?.name || 'Unassigned guest'}</p><p className="mt-1 text-[11px] text-slate-600">{item.folioNumber} · Room {item.reservation?.room || '—'}</p></div><div className="text-right"><p className="text-sm font-semibold text-amber-300">{money(item.financials.balance, item.financials.currency || 'NGN')}</p><p className="mt-1 text-[10px] text-slate-600">{item.aging?.status?.replaceAll('_', ' ')}</p></div></div>)}{!receivables.length && <EmptyInline text="No open folio balances." />}</div></Panel></section>
 
     <Panel title="Trial balance proof" subtitle={`Posted general-ledger balances through ${audit.businessDate}. ${trial?.postedEntryCount || 0} posted journal entries included.`}><div className="flex items-center justify-between rounded-xl border border-white/[.08] bg-white/[.025] px-4 py-3"><span className="text-xs text-slate-500">Debit {money(trial?.totals.debit || 0)} · Credit {money(trial?.totals.credit || 0)}</span><strong className={trial?.totals.status === 'BALANCED' ? 'text-emerald-300' : 'text-rose-300'}>{trial?.totals.status || 'Loading'} · Difference {money(trial?.totals.difference || 0)}</strong></div><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead><tr className="border-b border-white/[.07] text-[10px] uppercase tracking-[.14em] text-slate-500"><th className="py-3">Account</th><th className="py-3">Department</th><th className="py-3 text-right">Debit</th><th className="py-3 text-right">Credit</th></tr></thead><tbody className="divide-y divide-white/[.06]">{(trial?.accounts || []).slice(0, 16).map(account => <tr key={account.accountCode}><td className="py-3"><span className="font-mono text-emerald-300">{account.accountCode}</span><span className="ml-3 text-slate-300">{account.accountName}</span></td><td className="py-3 text-slate-500">{account.department}</td><td className="py-3 text-right text-slate-300">{money(account.debit)}</td><td className="py-3 text-right text-slate-300">{money(account.credit)}</td></tr>)}</tbody></table></div></Panel>
-    <AuditWizard open={wizardOpen} onOpenChange={setWizardOpen} data={audit} onExecute={executeAudit} executing={isExecuting} onRefresh={refresh} />
+    <AuditWizard open={wizardOpen} onOpenChange={setWizardOpen} data={audit} onExecute={executeAudit} executing={isExecuting} executionPhase={executionPhase} onRefresh={refresh} />
+    <AuditSuccessModal
+      open={Boolean(successResult)}
+      onOpenChange={(open) => {
+        if (!open) {
+          setSuccessResult(null);
+          setSuccessBusinessDate(null);
+        }
+      }}
+      result={successResult}
+      businessDate={successBusinessDate || audit.businessDate}
+    />
+    <AuditFailureModal
+      open={Boolean(failureMessage)}
+      onOpenChange={(open) => !open && setFailureMessage(null)}
+      message={failureMessage || ''}
+      onRetry={() => {
+        setFailureMessage(null);
+        setWizardOpen(true);
+        void executeAudit();
+      }}
+    />
   </div></main>;
 }
 
