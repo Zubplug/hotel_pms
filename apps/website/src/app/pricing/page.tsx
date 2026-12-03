@@ -7,7 +7,7 @@ import { PublicFooter, PublicHeader } from "@/components/public-shell";
 const FAQS = [
   {
     q: "How does LodgeCore pricing work?",
-    a: "LodgeCore is configured per organisation through a central control plane. Plans include specific modules and room limits — you only pay for what your property actually uses. Pricing is discussed directly with our team to ensure the right fit.",
+    a: "LodgeCore is configured per organisation through a central control plane. Launch plans publish their monthly and annual prices, room limits and operating allowances clearly. Enterprise arrangements remain contract-based.",
   },
   {
     q: "Can I add modules later?",
@@ -35,7 +35,7 @@ const FAQS = [
   },
   {
     q: "Is there a free trial?",
-    a: "We offer guided demos and proof-of-concept deployments. Contact the team to arrange a live walkthrough tailored to your property type.",
+    a: "Yes. New organisations can create an account and start one 7-day trial. A trial does not automatically charge your card; choose a paid plan explicitly when you are ready.",
   },
 ];
 
@@ -77,6 +77,7 @@ type Plan = {
   code: string;
   name: string;
   description: string | null;
+  metadata?: Record<string, unknown> | null;
   items: { required: boolean; includedQty: number | null; product: { name: string; code: string; prices: { amount: number; currency: string; interval: string }[] } }[];
 };
 
@@ -173,7 +174,7 @@ export default function PricingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   useEffect(() => {
-    fetch("/api/catalog")
+    fetch("/api/catalog?catalog=launch")
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { plans?: Plan[] } | null) => setPlans(data?.plans ?? []))
       .then(() => setLiveLoaded(true))
@@ -188,15 +189,46 @@ export default function PricingPage() {
           id: plan.code.toLowerCase(),
           name: plan.name,
           description: plan.description ?? "A modular LodgeCore subscription for hospitality operations.",
-          features: LIVE_PLAN_FEATURES[plan.code] ?? plan.items.filter((item) => item.required).map((item) => `${item.product.name}${item.includedQty ? ` · ${item.includedQty} included` : ""}`),
-          featured: plan.code === "PROFESSIONAL",
-          cta: ["ENTERPRISE", "ENTERPRISE_PLUS"].includes(plan.code) ? "Request a quote →" : "Get started →",
+          features: (() => {
+            const metadata = plan.metadata && typeof plan.metadata === "object" ? plan.metadata : {};
+            const includedCore = Array.isArray(metadata.includedCore) ? metadata.includedCore.filter((value): value is string => typeof value === "string") : [];
+            const limits = [
+              typeof metadata.maxRooms === "number" ? `Up to ${metadata.maxRooms} rooms` : null,
+              typeof metadata.maxProperties === "number" ? `${metadata.maxProperties} property${metadata.maxProperties === 1 ? "" : "ies"}` : null,
+              typeof metadata.maxUsers === "number" ? `Up to ${metadata.maxUsers} users` : null,
+              typeof metadata.maxOutlets === "number" ? `${metadata.maxOutlets} POS outlets` : null,
+              typeof metadata.maxTerminals === "number" ? `${metadata.maxTerminals} POS terminals` : null,
+            ].filter((value): value is string => Boolean(value));
+            return [...limits, ...includedCore].slice(0, 8);
+          })(),
+          featured: plan.code.includes("PROFESSIONAL"),
+          cta: plan.code.includes("ENTERPRISE") ? "Request a quote →" : "Start your 7-day trial →",
           priceLabel: price ? `${price.currency.toUpperCase()} ${(price.amount / 100).toLocaleString()} / ${price.interval}` : "Pricing on request",
           live: true,
           index,
         };
       })
     : STATIC_PLANS;
+
+  const comparisonColumns = plans.length ? plans.map((plan) => ({ id: plan.code, name: plan.name })) : [
+    { id: "starter", name: "Starter" },
+    { id: "professional", name: "Professional" },
+    { id: "business", name: "Business" },
+    { id: "enterprise", name: "Enterprise" },
+    { id: "enterprise-plus", name: "Enterprise Plus" },
+  ];
+  const comparisonRows = plans.length
+    ? (() => {
+        const rows: Array<{ feature: string; values: boolean[] }> = [];
+        const limitRows: Array<[string, keyof Record<string, unknown>]> = [["Room capacity", "maxRooms"], ["Properties", "maxProperties"], ["Staff users", "maxUsers"], ["POS outlets", "maxOutlets"], ["POS terminals", "maxTerminals"]];
+        for (const [feature, key] of limitRows) rows.push({ feature, values: plans.map((plan) => plan.metadata?.[key] !== undefined) });
+        const included = [...new Set(plans.flatMap((plan) => Array.isArray(plan.metadata?.includedCore) ? plan.metadata.includedCore.filter((value): value is string => typeof value === "string") : []))];
+        for (const feature of included) rows.push({ feature, values: plans.map((plan) => Array.isArray(plan.metadata?.includedCore) && plan.metadata.includedCore.includes(feature)) });
+        rows.push({ feature: "Operations, POS & outlet workflows", values: plans.map((plan) => plan.items.some((item) => item.product.code === "MODULE_OPERATIONS")) });
+        rows.push({ feature: "Multi-property control plane", values: plans.map((plan) => plan.items.some((item) => item.product.code === "MODULE_ENTERPRISE")) });
+        return rows;
+      })()
+    : [];
 
   return (
     <main className="site-shell">
@@ -275,7 +307,7 @@ export default function PricingPage() {
                   </ul>
                   <div className="plan-cta" style={{ marginTop: 20 }}>
                     <Link
-                      href="/book-demo"
+                      href={plan.id.includes("enterprise") ? "/book-demo" : "/portal/register"}
                       className={`btn${plan.featured ? " btn-primary" : " btn-outline"}`}
                       style={{ width: "100%", justifyContent: "center", ...(plan.featured ? { background: "linear-gradient(135deg,#00d4e8,#0099aa)", border: "none" } : {}) }}
                     >
@@ -283,7 +315,7 @@ export default function PricingPage() {
                     </Link>
                   </div>
                   <p style={{ fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-muted)", textAlign: "center", marginTop: 12 }}>
-                    Pricing on request · No long-term lock-in
+                    {"live" in plan && plan.live ? "Published launch pricing · No automatic trial charge" : "Pricing on request · No long-term lock-in"}
                   </p>
                 </article>
               ))}
@@ -348,16 +380,16 @@ export default function PricingPage() {
                 background: "var(--surface-1)",
               }}>
                 {/* Table header */}
-                <div style={{ display: "grid", minWidth: 900, gridTemplateColumns: "2fr repeat(5, 1fr)", borderBottom: "1px solid var(--border-card)", background: "var(--surface-2)" }}>
+                <div style={{ display: "grid", minWidth: 900, gridTemplateColumns: `2fr repeat(${comparisonColumns.length}, 1fr)`, borderBottom: "1px solid var(--border-card)", background: "var(--surface-2)" }}>
                   <div style={{ padding: "14px 20px", fontFamily: "var(--font-mono)", fontSize: 9, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--text-muted)" }}>Feature</div>
-                  {["Starter", "Professional", "Business", "Enterprise", "Enterprise Plus"].map((col, i) => (
-                    <div key={col} style={{
+                  {comparisonColumns.map((col, i) => (
+                    <div key={col.id} style={{
                       padding: "14px 20px", textAlign: "center",
                       fontFamily: "var(--font-display)", fontSize: 13, fontWeight: 700, letterSpacing: "-.03em",
                       color: i === 1 ? "var(--accent)" : "var(--text-primary)",
                       borderLeft: "1px solid var(--border-card)",
                     }}>
-                      {col}
+                      {col.name}
                       {i === 1 && (
                         <div style={{ fontFamily: "var(--font-mono)", fontSize: 8, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--accent)", opacity: .7, marginTop: 2 }}>Popular</div>
                       )}
@@ -365,16 +397,16 @@ export default function PricingPage() {
                   ))}
                 </div>
                 {/* Rows */}
-                {COMPARE.map((row, i) => (
+                {comparisonRows.length ? comparisonRows.map((row, i) => (
                   <div key={row.feature} style={{
                     display: "grid",
                     minWidth: 900,
-                    gridTemplateColumns: "2fr repeat(5, 1fr)",
-                    borderBottom: i < COMPARE.length - 1 ? "1px solid var(--border-card)" : "none",
+                    gridTemplateColumns: `2fr repeat(${comparisonColumns.length}, 1fr)`,
+                    borderBottom: i < comparisonRows.length - 1 ? "1px solid var(--border-card)" : "none",
                     background: i % 2 === 0 ? "transparent" : "rgba(255,255,255,.012)",
                   }}>
                     <div style={{ padding: "12px 20px", fontSize: 13, color: "var(--text-secondary)" }}>{row.feature}</div>
-                    {[row.starter, row.professional, row.business, row.enterprise, row.enterprisePlus].map((has, j) => (
+                    {row.values.map((has, j) => (
                       <div key={j} style={{
                         padding: "12px 20px", textAlign: "center",
                         borderLeft: "1px solid var(--border-card)",
@@ -385,7 +417,7 @@ export default function PricingPage() {
                       </div>
                     ))}
                   </div>
-                ))}
+                )) : <div style={{ padding: "20px", fontSize: 13, color: "var(--text-muted)" }}>Published plan comparison is temporarily unavailable. Please contact sales for the current catalogue.</div>}
               </div>
             </div>
           </Reveal>

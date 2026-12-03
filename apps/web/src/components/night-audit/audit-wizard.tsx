@@ -302,7 +302,7 @@ export function AuditWizard({
       case 1:
         return <SystemControlReview data={data} onResolve={handleResolve} />;
       case 2:
-        return <FinancialReview data={data} onResolve={handleResolve} />;
+        return <FinancialReview data={data} onResolve={handleResolve} onRefresh={onRefresh} />;
       case 3:
         return <CashControlReview data={data} onResolve={handleResolve} />;
       case 4:

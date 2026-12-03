@@ -353,22 +353,27 @@ jobs:
         body: |
           ## Highlights
 
+          - Added a structured implementation project, setup checklist, migration plan, and training tasks for every new property registration.
+          - Added catalog-driven commercial pricing and plan comparison for the approved 2026 launch plans without changing legacy customer agreements.
+          - Added auditable HQ approval for negotiated professional-service amounts and secure customer payment-method update requests.
+          - Added period-end cancellation for recurring professional services and an hourly billing-lifecycle scheduler definition.
           - Improved offline POS settlement so stale VAT or F&B service-charge policy cannot block a valid sale.
           - Added cloud-authoritative correction of POS tax, service-charge, subtotal, and total metadata during synchronization.
           - Added audited recovery for delayed offline breakfast redemptions when Front Desk checks out the guest before F&B synchronization.
-          - Preserved the immutable Night Audit entitlement, cover limits, idempotency, and zero-value breakfast redemption accounting.
           - Kept room-service delivery fees separate and applied them only once, while VAT and F&B service charge remain embedded in item prices.
-          - Improved POS order totals, receipt previews, printed receipts, All Orders, and receipt verification for gross item pricing.
 
           ## Fixes
 
           - Complimentary POS settlements now use the cloud-authoritative full entitlement value instead of becoming dead letters because an offline terminal submitted a stale tax-inclusive amount.
+          - Recurring professional services no longer stop immediately when cancellation is requested; cancellation is applied at the end of the paid period.
+          - Published pricing comparison no longer presents stale static feature claims when the live catalog is unavailable.
           - Breakfast redemption sync accepts a checked-out reservation only when the Night Audit snapshot proves eligibility and covers remain; the exception is recorded in the audit log.
           - Normal online breakfast redemption remains restricted to checked-in guests.
           - Preserved shift, duplicate-payment, inventory, approval, split-check, and room-service safeguards.
           - Preserved existing terminal identity, credentials, offline queues, and local POS data.
           - Made Windows dependency restore resilient to transient NuGet network failures with caching and bounded retries.
           - Restored the x86 runtime pack and ReadyToRun restore settings so the signed Windows package can be published reliably.
+          - Existing subscriptions, invoices, entitlements, Enterprise Plus, and offline terminal data remain protected.
 
           ## Operational notes
 

@@ -31,6 +31,7 @@ import {
 } from './audit-modal-shell';
 import { TransactionVerificationResolution } from './transaction-verification-resolution';
 import { ComplimentaryVerificationResolution } from './complimentary-verification-resolution';
+import { EventInvoiceActionPanel } from './event-invoice-action-modal';
 
 type DataRecord = Record<string, unknown>;
 
@@ -276,7 +277,7 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
             <EmergencyFrontdeskResolution item={item} onSuccess={onSuccess} onClose={onClose} />
           )}
           {action.type === 'EVENT_INVOICE_REVIEW' && (
-            <EventInvoiceReview item={item} onClose={onClose} />
+            <EventInvoiceActionPanel item={item} onSuccess={onSuccess} onClose={onClose} />
           )}
         </div>
       </DialogContent>
@@ -530,106 +531,6 @@ function GuestCreditApplicationApprovalResolution({ item, onSuccess, onClose }: 
         >
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Approve &amp; apply
-        </Button>
-      </ModalFooterBar>
-    </>
-  );
-}
-
-function EventInvoiceReview({ item, onClose }: { item: DataRecord; onClose: () => void }) {
-  const eventObj = rec(item.event);
-  const corpFromEvent = rec(eventObj.corporateAccount);
-  const leaseSchedule = rec(item.leaseBillingSchedule);
-  const leaseContract = rec(leaseSchedule.leaseContract);
-  const corpFromLease = rec(leaseContract.corporateAccount);
-  const eventName =
-    str(eventObj.name) ||
-    str(corpFromEvent.name) ||
-    str(corpFromLease.name) ||
-    'Event/Hall invoice';
-  const currency = str(item.currency, 'NGN');
-  const lines = arr(item.items);
-
-  return (
-    <>
-      <AuditModalHeader
-        icon={CreditCard}
-        tone="cyan"
-        kicker="Read-Only Audit Evidence"
-        title="Event / Hall Invoice Review"
-        description="Read-only invoice evidence for Night Audit review. Approval and issuance remain in the event billing workflow."
-        onClose={onClose}
-      />
-      <div className="space-y-4 p-6 text-sm text-slate-300">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <AuditModalField label="Event / Customer" value={eventName} />
-          <AuditModalField
-            label="Workflow Status"
-            value={str(item.workflowStatus, 'DRAFT').replaceAll('_', ' ')}
-          />
-          <AuditModalField
-            label="Invoice Status"
-            value={str(item.status, 'UNPAID').replaceAll('_', ' ')}
-            tone="cyan"
-          />
-          <AuditModalField
-            label="Service Date"
-            value={
-              eventObj.startDate
-                ? new Date(str(eventObj.startDate)).toLocaleDateString('en-NG')
-                : leaseSchedule.dueDate
-                  ? new Date(str(leaseSchedule.dueDate)).toLocaleDateString('en-NG')
-                  : '—'
-            }
-          />
-          <AuditModalField label="Invoice Total" value={formatMoney(item.totalAmount, currency)} />
-          <AuditModalField
-            label="Paid Amount"
-            value={formatMoney(item.paidAmount, currency)}
-            tone="emerald"
-          />
-        </div>
-        <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.025]">
-          <div className="border-b border-white/[0.08] px-4 py-2.5">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Invoice Line Items ({lines.length})
-            </p>
-          </div>
-          <div className="max-h-56 divide-y divide-white/[0.06] overflow-y-auto">
-            {lines.map((line) => (
-              <div
-                key={str(line.id, str(line.description))}
-                className="flex items-start justify-between gap-4 px-4 py-3"
-              >
-                <div>
-                  <p className="font-medium text-slate-200">
-                    {str(line.description, 'Invoice item')}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {str(line.category, 'OTHER')} · {num(line.quantity, 1)} ×{' '}
-                    {formatMoney(line.unitPrice, currency)}
-                  </p>
-                </div>
-                <p className="font-semibold tabular-nums text-white">
-                  {formatMoney(line.totalPrice, currency)}
-                </p>
-              </div>
-            ))}
-            {!lines.length && (
-              <p className="px-4 py-5 text-center text-xs text-slate-500">
-                No invoice line items recorded.
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-      <ModalFooterBar>
-        <Button
-          variant="ghost"
-          onClick={onClose}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
-        >
-          Close review
         </Button>
       </ModalFooterBar>
     </>

@@ -287,10 +287,10 @@ export async function getSystemIntegrity(ctx: TenantContext, propertyId: string)
 }
 
 /**
- * Reconciles event and recurring-hall revenue for the business date without
- * bypassing the invoice approval workflow. Night Audit may verify that an
- * issued invoice has posted revenue, but F&B/Accounting must still approve and
- * issue an invoice before it becomes revenue.
+ * Reconciles event and recurring-hall revenue for the business date and
+ * exposes actionable Night Audit controls so the auditor can generate,
+ * approve & issue, or reject & cancel business-day events and leases directly
+ * during Night Audit.
  */
 export async function getEventHallAuditControl(ctx: TenantContext, propertyId: string, auditDate?: Date) {
   if (!ctx.propertyIds.includes(propertyId)) throw new Error('FORBIDDEN');
@@ -298,22 +298,37 @@ export async function getEventHallAuditControl(ctx: TenantContext, propertyId: s
   if (!property) throw new Error('NOT_FOUND:Property not found');
   const businessDate = auditDate || property.businessDate || getPropertyBusinessDate(property.timezone, new Date());
   const nextDate = getNextBusinessDate(businessDate);
+  const prevBufferDate = new Date(businessDate.getTime() - 86400000);
+  const nextBufferDate = new Date(nextDate.getTime() + 86400000);
 
-  const [dueSchedules, invoices] = await Promise.all([
+  const [dueSchedules, invoices, activeDayEvents, voidedSchedulesCount] = await Promise.all([
     prisma.leaseBillingSchedule.findMany({
       where: { dueDate: businessDate, status: 'PENDING', leaseContract: { propertyId, isActive: true } },
-      select: { id: true, amount: true, dueDate: true, periodStart: true, periodEnd: true, leaseContract: { select: { contactName: true, corporateAccount: { select: { name: true } } } } },
+      select: {
+        id: true,
+        amount: true,
+        dueDate: true,
+        periodStart: true,
+        periodEnd: true,
+        usageCount: true,
+        leaseContract: {
+          select: {
+            id: true,
+            eventId: true,
+            contactName: true,
+            hall: { select: { name: true } },
+            corporateAccount: { select: { name: true } },
+          },
+        },
+      },
       orderBy: { dueDate: 'asc' },
     }),
     prisma.eventInvoice.findMany({
       where: {
-        status: { not: 'VOID' },
-        // Event/hall review is date-scoped. Fetching every historical invoice
-        // and all of its line items made Night Audit status requests exceed
-        // the production gateway timeout as the invoice ledger grew.
         OR: [
           { propertyId, leaseBillingSchedule: { dueDate: businessDate } },
-          { event: { propertyId, startDate: { gte: businessDate, lt: nextDate } } },
+          { event: { propertyId, startDate: { gte: prevBufferDate, lt: nextBufferDate } } },
+          { event: { propertyId, bookings: { some: { status: { not: 'CANCELLED' }, startTime: { gte: prevBufferDate, lt: nextBufferDate } } } } },
         ],
       },
       select: {
@@ -328,75 +343,282 @@ export async function getEventHallAuditControl(ctx: TenantContext, propertyId: s
         currency: true,
         requestedDiscount: true,
         discountReason: true,
+        rejectionReason: true,
         submittedAt: true,
         approvedAt: true,
+        rejectedAt: true,
         issuedAt: true,
         createdAt: true,
         folioId: true,
-        event: { select: { name: true, contactName: true, startDate: true, endDate: true, guest: { select: { firstName: true, lastName: true } }, corporateAccount: { select: { name: true } } } },
+        cityLedgerAccountId: true,
+        event: {
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            contactName: true,
+            startDate: true,
+            endDate: true,
+            recurrenceRule: true,
+            guest: { select: { firstName: true, lastName: true } },
+            corporateAccount: { select: { name: true } },
+            bookings: {
+              where: { startTime: { gte: prevBufferDate, lt: nextBufferDate } },
+              select: { id: true, startTime: true, endTime: true, status: true, hall: { select: { name: true } } },
+            },
+          },
+        },
         items: { orderBy: { id: 'asc' }, select: { id: true, description: true, category: true, quantity: true, unitPrice: true, grossAmount: true, requestedDiscount: true, discountAmount: true, taxAmount: true, totalPrice: true, discountReason: true } },
-        leaseBillingSchedule: { select: { dueDate: true, periodStart: true, periodEnd: true, leaseContract: { select: { contactName: true, corporateAccount: { select: { name: true } } } } } },
+        leaseBillingSchedule: {
+          select: {
+            id: true,
+            dueDate: true,
+            periodStart: true,
+            periodEnd: true,
+            status: true,
+            leaseContract: {
+              select: {
+                id: true,
+                contactName: true,
+                hall: { select: { name: true } },
+                corporateAccount: { select: { name: true } },
+              },
+            },
+          },
+        },
       },
+    }),
+    prisma.event.findMany({
+      where: {
+        propertyId,
+        status: { not: 'CANCELLED' },
+        bookings: {
+          some: {
+            status: { not: 'CANCELLED' },
+            startTime: { gte: prevBufferDate, lt: nextBufferDate },
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        contactName: true,
+        startDate: true,
+        endDate: true,
+        recurrenceRule: true,
+        guest: { select: { firstName: true, lastName: true } },
+        corporateAccount: { select: { name: true } },
+        banquetPackage: { select: { name: true, basePrice: true } },
+        bookings: {
+          where: { status: { not: 'CANCELLED' }, startTime: { gte: prevBufferDate, lt: nextBufferDate } },
+          select: {
+            id: true,
+            startTime: true,
+            endTime: true,
+            hall: { select: { name: true, rate: true } },
+            equipmentBookings: { select: { quantity: true, equipment: { select: { rentalPrice: true } } } },
+          },
+        },
+        invoices: {
+          where: { status: { not: 'VOID' } },
+          select: { id: true },
+        },
+        leaseContract: {
+          select: {
+            id: true,
+            schedules: {
+              where: {
+                periodStart: { lte: businessDate },
+                periodEnd: { gte: businessDate },
+                status: { not: 'VOID' },
+              },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
+      },
+    }),
+    prisma.leaseBillingSchedule.count({
+      where: { dueDate: businessDate, status: 'VOID', leaseContract: { propertyId } },
     }),
   ]);
 
+  const targetDateStr = businessDate.toISOString().slice(0, 10);
+  const candidateInvoiceIds = Array.from(
+    new Set([
+      ...invoices.map((invoice) => invoice.id),
+      ...activeDayEvents.flatMap((event) => event.invoices.map((invoice) => invoice.id)),
+    ]),
+  );
+  const scopedGenerationLogs = candidateInvoiceIds.length
+    ? await prisma.auditLog.findMany({
+        where: {
+          propertyId,
+          resource: 'EventInvoice',
+          action: 'NIGHT_AUDIT_EVENT_INVOICE_GENERATED',
+          resourceId: { in: candidateInvoiceIds },
+        },
+        select: { resourceId: true, newValue: true },
+      })
+    : [];
+  const scopedBusinessDateByInvoiceId = new Map<string, string>();
+  for (const log of scopedGenerationLogs) {
+    if (!log.newValue || typeof log.newValue !== 'object' || Array.isArray(log.newValue)) continue;
+    const payload = log.newValue as Record<string, unknown>;
+    if (payload.scopedToBusinessDate === true && typeof payload.businessDate === 'string') {
+      scopedBusinessDateByInvoiceId.set(log.resourceId, payload.businessDate.slice(0, 10));
+    }
+  }
+
   const serviceInvoices = invoices.filter((invoice) => {
-    if (invoice.leaseBillingSchedule) return invoice.leaseBillingSchedule.dueDate.getTime() === businessDate.getTime();
-    return Boolean(invoice.event?.startDate && getPropertyBusinessDate(property.timezone, invoice.event.startDate).getTime() === businessDate.getTime());
+    if (invoice.leaseBillingSchedule) {
+      return invoice.leaseBillingSchedule.dueDate.getTime() === businessDate.getTime();
+    }
+    if (scopedBusinessDateByInvoiceId.has(invoice.id)) {
+      return scopedBusinessDateByInvoiceId.get(invoice.id) === targetDateStr;
+    }
+    const eventStartsOnDate = Boolean(
+      invoice.event?.startDate &&
+      getPropertyBusinessDate(property.timezone, invoice.event.startDate).getTime() === businessDate.getTime(),
+    );
+    const hasBookingOnDate = Boolean(
+      invoice.event?.bookings?.some(
+        (booking) =>
+          booking.status !== 'CANCELLED' &&
+          getPropertyBusinessDate(property.timezone, booking.startTime).getTime() === businessDate.getTime(),
+      ),
+    );
+    return eventStartsOnDate || hasBookingOnDate;
   });
-  const invoiceIds = serviceInvoices.map((invoice) => invoice.id);
+
+  const nonVoidServiceInvoices = serviceInvoices.filter((invoice) => invoice.status !== 'VOID');
+  const rejectedCount =
+    serviceInvoices.filter((invoice) => invoice.status === 'VOID' && invoice.workflowStatus === 'REJECTED').length +
+    voidedSchedulesCount;
+
+  const invoiceIds = nonVoidServiceInvoices.map((invoice) => invoice.id);
   const [journals, folioItems] = await Promise.all([
     invoiceIds.length ? prisma.journalEntry.findMany({ where: { propertyId, reference: { in: invoiceIds.map((id) => `EVENT-INVOICE-${id}`) }, status: 'POSTED', isReversed: false }, select: { reference: true } }) : [],
-    serviceInvoices.filter((invoice) => invoice.folioId).length
-      ? prisma.folioItem.findMany({ where: { folioId: { in: serviceInvoices.map((invoice) => invoice.folioId).filter((id): id is string => Boolean(id)) }, operationId: { startsWith: 'EVENT-INV-' }, voidedAt: null }, select: { operationId: true, folioId: true } })
+    nonVoidServiceInvoices.filter((invoice) => invoice.folioId).length
+      ? prisma.folioItem.findMany({ where: { folioId: { in: nonVoidServiceInvoices.map((invoice) => invoice.folioId).filter((id): id is string => Boolean(id)) }, operationId: { startsWith: 'EVENT-INV-' }, voidedAt: null }, select: { operationId: true, folioId: true } })
       : [],
   ]);
   const postedJournalIds = new Set(journals.map((journal) => journal.reference?.replace('EVENT-INVOICE-', '')));
   const postedFolioInvoiceIds = new Set(folioItems.map((item) => item.operationId?.match(/^EVENT-INV-([0-9a-f-]+)-/)?.[1]).filter(Boolean));
   const pendingBillingPeriods = dueSchedules.map((schedule) => ({
     id: schedule.id,
+    eventId: schedule.leaseContract.eventId,
     amount: Number(schedule.amount),
     dueDate: schedule.dueDate,
     periodStart: schedule.periodStart,
     periodEnd: schedule.periodEnd,
+    usageCount: schedule.usageCount,
+    hallName: schedule.leaseContract.hall?.name || 'Hall',
     customer: schedule.leaseContract.corporateAccount?.name || schedule.leaseContract.contactName,
   }));
-  const awaitingApproval = serviceInvoices.filter((invoice) => ['SUBMITTED', 'IN_REVIEW', 'REJECTED'].includes(invoice.workflowStatus));
-  const approvedAwaitingIssue = serviceInvoices.filter((invoice) => invoice.workflowStatus === 'APPROVED' && ['DRAFT', 'UNPAID'].includes(invoice.status));
-  const missingRevenuePosting = serviceInvoices.filter((invoice) => ['ISSUED', 'PARTIAL', 'PAID'].includes(invoice.status) && !postedJournalIds.has(invoice.id) && !postedFolioInvoiceIds.has(invoice.id));
-  const postedCount = serviceInvoices.filter((invoice) => ['ISSUED', 'PARTIAL', 'PAID'].includes(invoice.status) && (postedJournalIds.has(invoice.id) || postedFolioInvoiceIds.has(invoice.id))).length;
-  const reviewInvoices = serviceInvoices.map((invoice) => ({
-    ...invoice,
-    subTotal: Number(invoice.subTotal),
-    totalDiscount: Number(invoice.totalDiscount),
-    totalTax: Number(invoice.totalTax),
-    totalAmount: Number(invoice.totalAmount),
-    paidAmount: Number(invoice.paidAmount),
-    requestedDiscount: Number(invoice.requestedDiscount),
-    items: invoice.items.map((item) => ({
-      ...item,
-      unitPrice: Number(item.unitPrice),
-      grossAmount: Number(item.grossAmount),
-      requestedDiscount: Number(item.requestedDiscount),
-      discountAmount: Number(item.discountAmount),
-      taxAmount: Number(item.taxAmount),
-      totalPrice: Number(item.totalPrice),
-    })),
-  }));
+
+  const unbilledEvents = activeDayEvents
+    .filter((event) => {
+      if (event.leaseContract?.schedules?.length) return false;
+      const hasCoveringInvoice = event.invoices.some(
+        (inv) =>
+          !scopedBusinessDateByInvoiceId.has(inv.id) ||
+          scopedBusinessDateByInvoiceId.get(inv.id) === targetDateStr,
+      );
+      if (hasCoveringInvoice) return false;
+      return event.bookings.some(
+        (booking) => getPropertyBusinessDate(property.timezone, booking.startTime).getTime() === businessDate.getTime(),
+      );
+    })
+    .map((event) => {
+      const dayBookings = event.bookings.filter(
+        (booking) => getPropertyBusinessDate(property.timezone, booking.startTime).getTime() === businessDate.getTime(),
+      );
+      const estimatedHall = dayBookings.reduce((sum, booking) => sum + Number(booking.hall.rate || 0), 0);
+      const estimatedEquipment = dayBookings.reduce(
+        (sum, booking) =>
+          sum + booking.equipmentBookings.reduce((eqSum, eq) => eqSum + Number(eq.equipment.rentalPrice || 0) * eq.quantity, 0),
+        0,
+      );
+      const estimatedFood = event.banquetPackage ? Number(event.banquetPackage.basePrice || 0) * dayBookings.length : 0;
+      const customer = event.corporateAccount?.name
+        || `${event.guest?.firstName || ''} ${event.guest?.lastName || ''}`.trim()
+        || event.contactName;
+      return {
+        id: event.id,
+        name: event.name,
+        customer,
+        startDate: dayBookings[0]?.startTime || event.startDate,
+        hallNames: [...new Set(dayBookings.map((b) => b.hall.name))].join(', '),
+        occurrenceCountOnDate: dayBookings.length,
+        isRecurring: Boolean(event.recurrenceRule),
+        estimatedAmount: estimatedHall + estimatedEquipment + estimatedFood,
+      };
+    });
+
+  const awaitingApproval = nonVoidServiceInvoices.filter(
+    (invoice) => ['DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REJECTED'].includes(invoice.workflowStatus) && !['ISSUED', 'PARTIAL', 'PAID'].includes(invoice.status),
+  );
+  const approvedAwaitingIssue = nonVoidServiceInvoices.filter(
+    (invoice) => invoice.workflowStatus === 'APPROVED' && ['DRAFT', 'UNPAID'].includes(invoice.status),
+  );
+  const missingRevenuePosting = nonVoidServiceInvoices.filter(
+    (invoice) => ['ISSUED', 'PARTIAL', 'PAID'].includes(invoice.status) && !postedJournalIds.has(invoice.id) && !postedFolioInvoiceIds.has(invoice.id),
+  );
+  const postedCount = nonVoidServiceInvoices.filter(
+    (invoice) => ['ISSUED', 'PARTIAL', 'PAID'].includes(invoice.status) && (postedJournalIds.has(invoice.id) || postedFolioInvoiceIds.has(invoice.id)),
+  ).length;
+  const reviewInvoices = nonVoidServiceInvoices.map((invoice) => {
+    const bookingsOnDate = (invoice.event?.bookings || []).filter(
+      (booking) =>
+        booking.status !== 'CANCELLED' &&
+        getPropertyBusinessDate(property.timezone, booking.startTime).getTime() === businessDate.getTime(),
+    );
+    const isPosted = postedJournalIds.has(invoice.id) || postedFolioInvoiceIds.has(invoice.id);
+    return {
+      ...invoice,
+      subTotal: Number(invoice.subTotal),
+      totalDiscount: Number(invoice.totalDiscount),
+      totalTax: Number(invoice.totalTax),
+      totalAmount: Number(invoice.totalAmount),
+      paidAmount: Number(invoice.paidAmount),
+      requestedDiscount: Number(invoice.requestedDiscount),
+      isRevenuePosted: isPosted,
+      isRecurring: Boolean(invoice.leaseBillingSchedule || invoice.event?.recurrenceRule),
+      bookingsOnDateCount: bookingsOnDate.length,
+      hallNamesOnDate: [...new Set(bookingsOnDate.map((b) => b.hall?.name).filter(Boolean))],
+      items: invoice.items.map((item) => ({
+        ...item,
+        unitPrice: Number(item.unitPrice),
+        grossAmount: Number(item.grossAmount),
+        requestedDiscount: Number(item.requestedDiscount),
+        discountAmount: Number(item.discountAmount),
+        taxAmount: Number(item.taxAmount),
+        totalPrice: Number(item.totalPrice),
+      })),
+    };
+  });
+
+  const actionRequiredCount =
+    pendingBillingPeriods.length +
+    unbilledEvents.length +
+    awaitingApproval.length +
+    approvedAwaitingIssue.length +
+    missingRevenuePosting.length;
 
   return {
     businessDate,
     pendingBillingPeriods,
+    unbilledEvents,
     awaitingApproval: awaitingApproval.map((invoice) => ({ id: invoice.id, amount: Number(invoice.totalAmount), status: invoice.workflowStatus, customer: invoice.leaseBillingSchedule?.leaseContract.corporateAccount?.name || invoice.leaseBillingSchedule?.leaseContract.contactName || invoice.event?.name || 'Event' })),
     approvedAwaitingIssue: approvedAwaitingIssue.map((invoice) => ({ id: invoice.id, amount: Number(invoice.totalAmount), customer: invoice.leaseBillingSchedule?.leaseContract.corporateAccount?.name || invoice.leaseBillingSchedule?.leaseContract.contactName || invoice.event?.name || 'Event' })),
     missingRevenuePosting: missingRevenuePosting.map((invoice) => ({ id: invoice.id, amount: Number(invoice.totalAmount), customer: invoice.leaseBillingSchedule?.leaseContract.corporateAccount?.name || invoice.leaseBillingSchedule?.leaseContract.contactName || invoice.event?.name || 'Event' })),
     reviewInvoices,
     postedCount,
-    // Missing revenue is posted automatically during Night Audit when the
-    // service date is reached. It remains visible for control review but is
-    // not a blocker before that posting step runs.
-    blockers: 0,
-    warnings: pendingBillingPeriods.length + awaitingApproval.length + approvedAwaitingIssue.length + missingRevenuePosting.length,
+    rejectedCount,
+    blockers: actionRequiredCount,
+    warnings: 0,
     nextDate,
   };
 }

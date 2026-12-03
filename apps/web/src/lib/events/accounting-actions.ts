@@ -187,7 +187,7 @@ export async function issueEventInvoice(invoiceId: string) {
         });
       }
       if (revenueDate.getTime() <= businessDate.getTime()) {
-        await postEventInvoiceRevenue(tx, { propertyId, organizationId: property.organizationId, userId, entryDate: revenueDate, invoice });
+        await postEventInvoiceRevenue(tx, { propertyId, organizationId: property.organizationId, userId, entryDate: revenueDate, invoice: { ...invoice, status: 'ISSUED' } });
       }
     } else if (outstandingAmount > 0 && invoice.folioId && invoice.event?.propertyId) {
       if (!invoice.event.guestId) throw new Error('Individual event invoice is missing its guest.');

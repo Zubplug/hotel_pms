@@ -66,6 +66,7 @@ jobs:
           sudo install -m 644 /opt/hotel_pms/deploy/systemd/*.service /opt/hotel_pms/deploy/systemd/*.timer /etc/systemd/system/
           sudo systemctl daemon-reload
           for timer in \
+            lodgecore-billing-lifecycle.timer \
             lodgecore-expire-booking-holds.timer \
             lodgecore-reconcile-refunds.timer \
             lodgecore-expire-demo-accounts.timer \

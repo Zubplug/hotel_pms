@@ -67,11 +67,22 @@ export interface FinancialData {
   pendingNightAuditPostings?: any[];
   eventHall?: {
     pendingBillingPeriods: any[];
+    unbilledEvents?: Array<{
+      id: string;
+      name?: string;
+      customer?: string;
+      startDate?: Date | string;
+      hallNames?: string;
+      occurrenceCountOnDate?: number;
+      isRecurring?: boolean;
+      estimatedAmount?: number;
+    }>;
     awaitingApproval: any[];
     approvedAwaitingIssue: any[];
     missingRevenuePosting: any[];
     reviewInvoices: any[];
     postedCount: number;
+    rejectedCount?: number;
     blockers: number;
     warnings: number;
   };

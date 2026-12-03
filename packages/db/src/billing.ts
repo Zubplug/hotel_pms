@@ -191,7 +191,7 @@ export function billingPriceIds(priceId: unknown, priceIds: unknown): string[] {
   ].filter((value): value is string => typeof value === 'string' && value.length > 0)));
 }
 
-export function billingMetadata(input: { organizationId: string; planId?: string | null; propertyIds: readonly string[]; productCodes: readonly string[]; priceIds?: readonly string[]; quantities?: readonly number[]; customDomainRequestId?: string | null; customWebsiteRequestId?: string | null; upgradeCredit?: number | null; upgradePeriodEnd?: string | null; discountAmount?: number | null; discountPercentages?: readonly number[] }) {
+export function billingMetadata(input: { organizationId: string; planId?: string | null; propertyIds: readonly string[]; productCodes: readonly string[]; priceIds?: readonly string[]; quantities?: readonly number[]; customDomainRequestId?: string | null; customWebsiteRequestId?: string | null; serviceRequestId?: string | null; serviceSubscriptionId?: string | null; providerPaymentPlanId?: string | null; upgradeCredit?: number | null; upgradePeriodEnd?: string | null; discountAmount?: number | null; discountPercentages?: readonly number[] }) {
   return {
     organizationId: input.organizationId,
     planId: input.planId ?? '',
@@ -205,6 +205,9 @@ export function billingMetadata(input: { organizationId: string; planId?: string
       : input.productCodes.join(', '),
     customDomainRequestId: input.customDomainRequestId ?? '',
     customWebsiteRequestId: input.customWebsiteRequestId ?? '',
+    serviceRequestId: input.serviceRequestId ?? '',
+    serviceSubscriptionId: input.serviceSubscriptionId ?? '',
+    providerPaymentPlanId: input.providerPaymentPlanId ?? '',
     upgradeCredit: input.upgradeCredit == null ? '' : String(input.upgradeCredit),
     upgradePeriodEnd: input.upgradePeriodEnd ?? '',
     discountAmount: input.discountAmount == null ? '' : String(input.discountAmount),
@@ -254,6 +257,15 @@ export async function validateCheckoutSelection(
     ENTERPRISE: 4,
     ENTERPRISE_PLUS: 5,
   };
+  const rankForPlanCode = (code: string) => {
+    const normalized = code.toUpperCase();
+    if (normalized.includes('ENTERPRISE_PLUS')) return 5;
+    if (normalized.includes('ENTERPRISE')) return 4;
+    if (normalized.includes('BUSINESS')) return 3;
+    if (normalized.includes('PROFESSIONAL')) return 2;
+    if (normalized.includes('STARTER') || normalized.includes('ESSENTIAL')) return 1;
+    return planRank[normalized] ?? 0;
+  };
   const minimumPlanCodes = prices.flatMap((price) => {
     const metadata = price.product.metadata;
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return [];
@@ -268,7 +280,7 @@ export async function validateCheckoutSelection(
       },
       select: { plan: { select: { code: true } } },
     });
-    if (!qualifyingPlans.some((subscription: any) => planRank[String(subscription.plan?.code ?? '').toUpperCase()] >= planRank[minimumPlanCode.toUpperCase()])) {
+    if (!qualifyingPlans.some((subscription: any) => rankForPlanCode(String(subscription.plan?.code ?? '')) >= rankForPlanCode(minimumPlanCode))) {
       throw new Error(`An active ${minimumPlanCode} plan or higher is required before purchasing this add-on`);
     }
   }

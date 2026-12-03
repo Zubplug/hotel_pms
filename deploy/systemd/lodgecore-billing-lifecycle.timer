@@ -1,0 +1,11 @@
+[Unit]
+Description=Run LodgeCore billing lifecycle hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5m
+Unit=lodgecore-billing-lifecycle.service
+
+[Install]
+WantedBy=timers.target

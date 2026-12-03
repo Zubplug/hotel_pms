@@ -105,7 +105,10 @@ function ExceptionsReportPageContent() {
     );
   };
 
-  const hasAnyRecords = data.grandTotal > 0 || exceptions.voids?.length > 0;
+  const hasAnyRecords =
+    data.grandTotal > 0 ||
+    exceptions.voids?.length > 0 ||
+    (exceptions.eventOverrides?.length || 0) > 0;
 
   return (
     <A4ReportWrapper
@@ -128,6 +131,51 @@ function ExceptionsReportPageContent() {
           {renderTable('Processed Refunds', exceptions.refunds, 'refunds')}
           {renderTable('Discounts Applied', exceptions.discounts, 'discounts')}
           {renderTable('Complimentary Authorizations', exceptions.comps, 'comps')}
+          {exceptions.eventOverrides?.length > 0 && (
+            <div className="mb-8 avoid-break">
+              <h3 className="font-bold text-xs uppercase text-slate-700 border-b border-slate-300 pb-1.5 mb-2">
+                Night Audit Event &amp; Hall Control Actions ({exceptions.eventOverrides.length})
+              </h3>
+              <table className="w-full text-left border-collapse text-[10px]">
+                <thead>
+                  <tr className="border-b border-slate-300 text-slate-500">
+                    <th className="py-1.5 px-1 font-semibold">Time</th>
+                    <th className="py-1.5 px-1 font-semibold">Action</th>
+                    <th className="py-1.5 px-1 font-semibold">Reference</th>
+                    <th className="py-1.5 px-1 font-semibold">Details / Reason</th>
+                    <th className="py-1.5 px-1 font-semibold">Night Auditor</th>
+                    <th className="py-1.5 px-1 font-semibold text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {exceptions.eventOverrides.map((item: {
+                    id: string;
+                    timestamp: string;
+                    action: string;
+                    resourceId: string;
+                    operator: string;
+                    amount: number;
+                    reason: string | null;
+                  }) => (
+                    <tr key={item.id}>
+                      <td className="py-1.5 px-1">
+                        {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </td>
+                      <td className="py-1.5 px-1 font-medium">
+                        {item.action.replace('NIGHT_AUDIT_EVENT_', '').replaceAll('_', ' ')}
+                      </td>
+                      <td className="py-1.5 px-1 font-mono text-[9px]">{item.resourceId.slice(0, 8).toUpperCase()}</td>
+                      <td className="py-1.5 px-1">{item.reason || 'Night Audit control sign-off'}</td>
+                      <td className="py-1.5 px-1">{item.operator}</td>
+                      <td className="py-1.5 px-1 text-right font-medium">
+                        {item.amount > 0 ? formatCurrency(item.amount, currencyCode) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <div className="mt-8 pt-4 border-t-2 border-rose-800">
             <h3 className="font-bold text-sm uppercase mb-3 text-rose-900">Exceptions Summary</h3>

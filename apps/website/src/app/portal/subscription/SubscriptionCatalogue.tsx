@@ -10,6 +10,7 @@ import CustomDomainAddonModal from "./CustomDomainAddonModal";
    TYPES
 ───────────────────────────────────────────────────────────── */
 type Price = { id: string; amount: number; currency: string; interval: string };
+type ServiceRequest = { id: string; status: string; priceId: string; quantity: number; product: { name: string; code: string }; property: { name: string } | null; approvedAmount: number | null; currency: string; serviceSubscription: { id: string; status: string; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean } | null };
   type Product = {
   id: string;
   code: string;
@@ -51,6 +52,15 @@ function addOnFeatures(product: Product): string[] {
 }
 
 const ADDON_DESCRIPTIONS: Record<string, string> = {
+  SERVICE_STANDARD_SETUP: "Optional assisted implementation. Self-service setup, standard documentation and the initial setup guide are included with every LodgeCore plan.",
+  SERVICE_PROFESSIONAL_ONBOARDING: "A guided implementation for hotels that want configuration, training and go-live support handled by LodgeCore.",
+  SERVICE_ENTERPRISE_ONBOARDING: "A contracted implementation for enterprise hotel groups with negotiated scope and delivery milestones.",
+  SERVICE_DATA_MIGRATION: "LodgeCore specialists prepare, validate and import approved hotel data under a documented migration scope.",
+  SERVICE_ONSITE_TRAINING: "On-site staff training delivered after an approved schedule and scope.",
+  SERVICE_CUSTOM_REPORTS: "A scoped report-development engagement delivered after requirements and acceptance criteria are approved.",
+  SERVICE_CUSTOM_INTEGRATION: "A scoped integration project with agreed technical requirements, delivery milestones and acceptance testing.",
+  SERVICE_PREMIUM_SUPPORT: "Optional high-touch support with monthly recurring billing after approval. Standard support remains included.",
+  SERVICE_ACCOUNT_MANAGER: "Optional dedicated account management with monthly recurring billing after approval.",
   ADDON_FOOD_COMMERCE: "A complete digital ordering channel for hospitality businesses, including delivery, advanced analytics and meal passes, connected to LodgeCore operations and POS.",
   ADDON_FOOD_STANDALONE: "A self-contained food ordering operation with delivery, advanced analytics and meal passes for businesses that need commerce without a LodgeCore hotel plan.",
   ADDON_FOOD_ANALYTICS: "Advanced reporting for food revenue, products, categories, order channels and operational performance.",
@@ -82,10 +92,10 @@ function isStandaloneEligible(product: Product) {
 
 function planFeatures(plan: Plan): { feature: string; included: boolean }[] {
   const code = plan.code.toUpperCase();
-  const isStarter = code === "ESSENTIAL" || code === "STARTER";
-  const isProfessional = code === "PROFESSIONAL";
-  const isBusiness = code === "BUSINESS";
-  const isEnterprise = code === "ENTERPRISE" || code === "ENTERPRISE_PLUS";
+  const isStarter = code.includes("ESSENTIAL") || code.includes("STARTER");
+  const isProfessional = code.includes("PROFESSIONAL");
+  const isBusiness = code.includes("BUSINESS");
+  const isEnterprise = code.includes("ENTERPRISE");
   const all = [
     { feature: "Front desk & reservations", essential: true, professional: true, enterprise: true },
     { feature: "Tape chart & room assignment", essential: true, professional: true, enterprise: true },
@@ -135,12 +145,22 @@ const PLAN_TIER: Record<string, { badge: string; color: string; dim: string; glo
 
 function getPlanTier(code: string) {
   const c = code.toUpperCase();
+  if (c.includes("ENTERPRISE_PLUS")) return PLAN_TIER.ENTERPRISE_PLUS;
+  if (c.includes("ENTERPRISE")) return PLAN_TIER.ENTERPRISE;
+  if (c.includes("BUSINESS")) return PLAN_TIER.BUSINESS;
+  if (c.includes("PROFESSIONAL")) return PLAN_TIER.PROFESSIONAL;
+  if (c.includes("STARTER") || c.includes("ESSENTIAL")) return PLAN_TIER.STARTER;
   return PLAN_TIER[c] || { badge: code, color: "var(--accent)", dim: "var(--accent-dim)", glow: "var(--accent-glow)", icon: "◎" };
 }
 
 function planRank(code: string) {
-  const ranks: Record<string, number> = { ESSENTIAL: 1, STARTER: 1, PROFESSIONAL: 2, BUSINESS: 3, ENTERPRISE: 4, ENTERPRISE_PLUS: 5 };
-  return ranks[code.toUpperCase()] ?? 0;
+  const normalized = code.toUpperCase();
+  if (normalized.includes("ENTERPRISE_PLUS")) return 5;
+  if (normalized.includes("ENTERPRISE")) return 4;
+  if (normalized.includes("BUSINESS")) return 3;
+  if (normalized.includes("PROFESSIONAL")) return 2;
+  if (normalized.includes("STARTER") || normalized.includes("ESSENTIAL")) return 1;
+  return 0;
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -746,6 +766,7 @@ function AddOnCard({
   busy,
   onCheckout,
   onSpecialAddon,
+  onRequestService,
   onDetails,
   canSubscribe,
   prerequisiteReady = true,
@@ -758,6 +779,7 @@ function AddOnCard({
   busy: string | null;
   onCheckout: (key: string, priceIds: string[], quantity?: number) => void;
   onSpecialAddon?: () => void;
+  onRequestService?: () => void;
   onDetails: () => void;
   canSubscribe: boolean;
   prerequisiteReady?: boolean;
@@ -771,6 +793,7 @@ function AddOnCard({
   const features = addOnFeatures(product);
   const isReach = product.code === "ADDON_REACH";
   const isExtraTerminal = product.code === "ADDON_EXTRA_TERMINAL";
+  const requiresApproval = Boolean(product.metadata && typeof product.metadata === "object" && !Array.isArray(product.metadata) && (product.metadata as Record<string, unknown>).requiresApproval === true);
   const canPurchaseWithoutBasePlan = isStandaloneEligible(product);
   const discountedAmount = price && discount ? Math.round(price.amount * (1 - discount.percentage / 100)) : price?.amount;
 
@@ -826,9 +849,9 @@ function AddOnCard({
           className="btn btn-outline btn-sm sub-addon-cta"
           style={{ flex: 1 }}
           disabled={busy !== null || !price || (!canSubscribe && !canPurchaseWithoutBasePlan) || !prerequisiteReady || !scopeReady || isActive}
-          onClick={() => price && (onSpecialAddon ? onSpecialAddon() : onCheckout(key, [price.id]))}
+          onClick={() => price && (onRequestService ? onRequestService() : onSpecialAddon ? onSpecialAddon() : onCheckout(key, [price.id]))}
         >
-          {busy === key ? "Opening…" : isActive ? "Active add-on" : isReach ? "Configure Reach →" : isExtraTerminal ? "Choose terminals →" : !prerequisiteReady ? "Professional plan + website required" : (!canSubscribe && !canPurchaseWithoutBasePlan) ? "Base plan required" : !scopeReady ? "No property available" : price ? ["ADDON_CUSTOM_WEBSITE_API", "ADDON_CUSTOM_WEBSITE_PMS"].includes(product.code) ? "Design my website →" : product.code === "ADDON_CUSTOM_DOMAIN" ? "Check domain →" : "Add on →" : "Unavailable"}
+          {busy === key ? "Opening…" : isActive ? "Active add-on" : isReach ? "Configure Reach →" : isExtraTerminal ? "Choose terminals →" : !prerequisiteReady ? "Professional plan + website required" : (!canSubscribe && !canPurchaseWithoutBasePlan) ? "Base plan required" : !scopeReady ? "No property available" : price ? requiresApproval ? "Request approval →" : ["ADDON_CUSTOM_WEBSITE_API", "ADDON_CUSTOM_WEBSITE_PMS"].includes(product.code) ? "Design my website →" : product.code === "ADDON_CUSTOM_DOMAIN" ? "Check domain →" : "Add on →" : "Unavailable"}
         </button>
       </div>
     </div>
@@ -872,7 +895,10 @@ export default function SubscriptionCatalogue({
   const hasCommerceWebsitePrerequisite = activeAddonCodes.includes("ADDON_CUSTOM_WEBSITE_API") || activeAddonCodes.includes("ADDON_CUSTOM_WEBSITE_PMS");
   const foodCommercePrerequisiteReady = planRank(currentPlanCode ?? '') >= planRank('PROFESSIONAL') && hasCommerceWebsitePrerequisite;
 
-  async function checkout(key: string, priceIds: string[], planId?: string, requestedPropertyIds = selectedPropertyIds.slice(0, 1), quantity = 1) {
+  const [serviceRequests, setServiceRequests] = useState<ServiceRequest[]>([]);
+  useEffect(() => { fetch("/api/billing/service-requests").then(response => response.ok ? response.json() : null).then(payload => setServiceRequests(payload?.requests ?? [])).catch(() => undefined); }, []);
+
+  async function checkout(key: string, priceIds: string[], planId?: string, requestedPropertyIds = selectedPropertyIds.slice(0, 1), quantity = 1, serviceRequestId?: string) {
     if (!priceIds.length) return setError("This option does not have a published price for the selected billing interval yet.");
     setBusy(key);
     setError(null);
@@ -885,6 +911,7 @@ export default function SubscriptionCatalogue({
           quantities: priceIds.map(() => quantity),
           planId,
           propertyIds: requestedPropertyIds,
+          serviceRequestId,
           successUrl: `${window.location.origin}/portal/subscription?success=true`,
           cancelUrl: `${window.location.origin}/portal/subscription?cancelled=true`,
         }),
@@ -896,6 +923,25 @@ export default function SubscriptionCatalogue({
       setError(e instanceof Error ? e.message : "Unable to open payment checkout");
       setBusy(null);
     }
+  }
+
+  async function payServiceRequest(request: ServiceRequest) {
+    const product = addOns.find(item => item.code === request.product.code);
+    const price = product?.prices.find(item => item.id === request.priceId);
+    if (!price) return setError("The approved service price is no longer available.");
+    await checkout(`service-pay-${request.id}`, [price.id], undefined, [], request.quantity, request.id);
+  }
+
+  async function cancelServiceSubscription(request: ServiceRequest) {
+    if (!request.serviceSubscription) return;
+    setBusy(`service-cancel-${request.id}`); setError(null);
+    try {
+      const response = await fetch("/api/billing/service-subscriptions/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscriptionId: request.serviceSubscription.id }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Unable to cancel recurring service");
+      setServiceRequests(current => current.map(item => item.id === request.id ? { ...item, serviceSubscription: item.serviceSubscription ? { ...item.serviceSubscription, cancelAtPeriodEnd: true } : null } : item));
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to cancel recurring service"); }
+    finally { setBusy(null); }
   }
 
   async function startTrial(planCode: string) {
@@ -915,6 +961,22 @@ export default function SubscriptionCatalogue({
       setError(e instanceof Error ? e.message : "Unable to start your trial");
       setBusy(null);
     }
+  }
+
+  async function requestService(product: Product) {
+    const price = product.prices.find(item => item.interval === interval) ?? product.prices.find(item => item.interval === "one_time") ?? product.prices[0];
+    if (!price) return setError("This service does not have a published price yet.");
+    const propertyId = isPropertyScoped(product) ? properties[0]?.id : undefined;
+    if (isPropertyScoped(product) && !propertyId) return setError("Add an active property before requesting this service.");
+    const key = `service-request-${product.id}`;
+    setBusy(key); setError(null);
+    try {
+      const response = await fetch("/api/billing/service-requests", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ productId: product.id, priceId: price.id, propertyId }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Unable to submit service request");
+      setError(payload.message || "Request submitted. HQ will review it and send a payment link.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to submit service request"); }
+    finally { setBusy(null); }
   }
 
   function startAddonCheckout(product: Product, key: string, priceIds: string[], quantity = 1) {
@@ -972,6 +1034,15 @@ export default function SubscriptionCatalogue({
         </div>
       )}
 
+      <div className="portal-card" style={{ marginBottom: 24, padding: 18, borderColor: "rgba(62,245,160,.22)", background: "rgba(62,245,160,.04)" }}>
+        <div className="sub-section-kicker" style={{ color: "var(--mint)" }}>Included with every plan</div>
+        <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, marginTop: 6 }}>
+          Self-service setup, standard documentation, security, updates, standard backups, data export and core hotel operations are included. Paid professional services are optional and require explicit HQ approval before payment.
+        </div>
+      </div>
+
+      {serviceRequests.some(request => ["REQUESTED", "APPROVED", "PAYMENT_PENDING", "PAID", "COMPLETED"].includes(request.status)) && <div className="portal-card" style={{ marginBottom: 24, padding: 18 }}><div className="sub-section-kicker">Professional services</div><h3 style={{ margin: '6px 0' }}>Service requests</h3>{serviceRequests.filter(request => !["REJECTED", "CANCELLED"].includes(request.status)).map(request => <div key={request.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: '1px solid var(--border)' }}><div><strong>{request.product.name}</strong><div style={{ color: 'var(--text-muted)', fontSize: 12 }}>{request.property?.name || 'Organisation-wide'} · {request.status}{request.serviceSubscription ? ` · recurring ${request.serviceSubscription.status}` : ''}</div></div>{request.status === 'APPROVED' && <button className="btn btn-primary btn-sm" disabled={busy !== null} onClick={() => void payServiceRequest(request)}>Pay approved request</button>}{request.status === 'PAYMENT_PENDING' && <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Payment pending</span>}{request.status === 'PAID' && request.serviceSubscription && ["ACTIVE", "PAST_DUE", "PENDING"].includes(request.serviceSubscription.status) && (request.serviceSubscription.cancelAtPeriodEnd ? <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Cancels at period end</span> : <button className="btn btn-outline btn-sm" disabled={busy !== null} onClick={() => void cancelServiceSubscription(request)}>Cancel at period end</button>)}{request.status === 'PAID' && !request.serviceSubscription && <span style={{ color: 'var(--mint)', fontSize: 12 }}>Paid · fulfilment pending</span>}</div>)}</div>}
+
       {/* Plan cards */}
       <div className="sub-plans-grid">
         {plans.map(plan => (
@@ -1026,6 +1097,7 @@ export default function SubscriptionCatalogue({
                 busy={busy}
                 onCheckout={(key, priceIds, quantity) => startAddonCheckout(product, key, priceIds, quantity)}
                 onSpecialAddon={["ADDON_CUSTOM_WEBSITE_API", "ADDON_CUSTOM_WEBSITE_PMS"].includes(product.code) ? () => setWebsiteModalOpen(true) : product.code === "ADDON_CUSTOM_DOMAIN" ? () => setDomainModalOpen(true) : product.code === "ADDON_REACH" ? () => setReachModalOpen(true) : product.code === "ADDON_EXTRA_TERMINAL" ? () => setTerminalModalOpen(true) : undefined}
+                onRequestService={Boolean(product.metadata && typeof product.metadata === "object" && !Array.isArray(product.metadata) && (product.metadata as Record<string, unknown>).requiresApproval === true) ? () => void requestService(product) : undefined}
                 canSubscribe={hasActiveBaseSubscription}
                 prerequisiteReady={product.code !== 'ADDON_FOOD_COMMERCE' || foodCommercePrerequisiteReady}
                 scopeReady={!isPropertyScoped(product) || properties.length > 0}

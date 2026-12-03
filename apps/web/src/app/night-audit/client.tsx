@@ -260,7 +260,7 @@ export default function NightAuditDashboard({ managerMode = false }: { managerMo
         ...(json.data.financial?.unverifiedComplimentary || []),
         ...(json.data.financial?.pendingCheckInBypasses || []),
         ...(json.data.cash?.unverifiedTransactions || []),
-      ].length;
+      ].length + Number(json.data.financial?.eventHall?.blockers || 0);
       const warnings = (json.data.cash?.cashHandovers || []).length + (json.data.operational?.arrivals || []).length;
       window.dispatchEvent(new CustomEvent('night-audit:queue-counts', {
         detail: {

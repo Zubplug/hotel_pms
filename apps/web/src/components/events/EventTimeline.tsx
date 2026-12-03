@@ -2,6 +2,11 @@
 
 import Link from 'next/link';
 import { CalendarClock, ChevronRight, CircleAlert, Clock3, Users } from 'lucide-react';
+import {
+  DEFAULT_VENUE_TIMEZONE,
+  formatVenueClock,
+  parseVenueInstant,
+} from '@/lib/events/venue-time';
 
 const START_HOUR = 6;
 const END_HOUR = 24;
@@ -30,13 +35,13 @@ const statusStyles: Record<string, { bar: string; badge: string; label: string }
 };
 
 function clock(value: Date | string, timeZone: string) {
-  return new Intl.DateTimeFormat('en-NG', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
+  return formatVenueClock(value, timeZone);
 }
 
 type VenueParts = { year: number; month: number; day: number; hour: number; minute: number };
 
 function venueParts(value: Date | string, timeZone: string): VenueParts {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(parseVenueInstant(value));
   const read = (type: string) => Number(parts.find((part) => part.type === type)?.value || 0);
   return { year: read('year'), month: read('month'), day: read('day'), hour: read('hour'), minute: read('minute') };
 }
@@ -71,7 +76,7 @@ function isToday(value: Date, timeZone: string) {
   return value.getFullYear() === now.year && value.getMonth() + 1 === now.month && value.getDate() === now.day;
 }
 
-export function EventTimeline({ halls, bookings, viewDate, timeZone = 'Africa/Lagos', readOnly = false }: { halls: Hall[]; bookings: Booking[]; viewDate: Date; timeZone?: string; readOnly?: boolean }) {
+export function EventTimeline({ halls, bookings, viewDate, timeZone = DEFAULT_VENUE_TIMEZONE, readOnly = false }: { halls: Hall[]; bookings: Booking[]; viewDate: Date; timeZone?: string; readOnly?: boolean }) {
   const activeBookings = bookings.filter((booking) => booking.status !== 'CANCELLED' && booking.event?.status !== 'CANCELLED');
   const nowOffset = minutesFromStart(new Date(), timeZone);
   const showNow = isToday(viewDate, timeZone) && nowOffset >= 0 && nowOffset <= TOTAL_HOURS * 60;
@@ -79,7 +84,7 @@ export function EventTimeline({ halls, bookings, viewDate, timeZone = 'Africa/La
 
   return <div className={`overflow-hidden rounded-2xl border ${board.shell}`}>
     <div className={`flex items-center justify-between border-b px-4 py-3 text-xs sm:px-5 ${board.sub}`}>
-      <div className="flex items-center gap-2"><CalendarClock className="h-4 w-4 text-orange-600" /><span>Local venue time · {START_HOUR.toString().padStart(2, '0')}:00–00:00</span></div>
+      <div className="flex items-center gap-2"><CalendarClock className="h-4 w-4 text-orange-600" /><span>Venue time ({timeZone}) · {START_HOUR.toString().padStart(2, '0')}:00–00:00</span></div>
       <span className="hidden font-medium sm:inline">{activeBookings.length} scheduled event{activeBookings.length === 1 ? '' : 's'}</span>
     </div>
     <div className="overflow-x-auto">

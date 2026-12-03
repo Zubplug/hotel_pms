@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@hotel-pms/db";
 
-export async function GET() {
+export async function GET(request: Request) {
   const plans = await prisma.billingPlan.findMany({
     where: { active: true },
     orderBy: { displayOrder: "asc" },
@@ -18,5 +18,10 @@ export async function GET() {
       },
     },
   });
-  return NextResponse.json({ plans });
+  const launchOnly = new URL(request.url).searchParams.get("catalog") === "launch";
+  const visiblePlans = plans.filter((plan) => {
+    if (!launchOnly) return true;
+    return Boolean(plan.metadata && typeof plan.metadata === "object" && !Array.isArray(plan.metadata) && (plan.metadata as Record<string, unknown>).launchCatalog === true);
+  });
+  return NextResponse.json({ plans: visiblePlans });
 }

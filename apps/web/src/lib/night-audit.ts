@@ -1131,7 +1131,7 @@ export async function executeNightAudit(
 
   // The date was already rolled during cutover. Finish the previous date's
   // posting work and publish a final, immutable audit result.
-    const [revenueByCategory, otherItemsByType, roomCount, occupiedCount, posOrders, posFolioItems, guestAmenityTotals] = await Promise.all([
+    const [revenueByCategory, otherItemsByType, roomCount, occupiedCount, posOrders, posFolioItems, guestAmenityTotals, recognizedEventJournals] = await Promise.all([
       prisma.folioItem.groupBy({
         by: ['source', 'revenueCategory', 'revenueClass'],
         where: { folio: { propertyId }, businessDate, type: 'CHARGE', voidedAt: null },
@@ -1180,9 +1180,43 @@ export async function executeNightAudit(
         _sum: { totalValue: true },
         _count: { id: true },
       }),
+      prisma.journalEntry.findMany({
+        where: {
+          propertyId,
+          entryDate: businessDate,
+          status: 'POSTED',
+          isReversed: false,
+          reference: { startsWith: 'EVENT-INVOICE-' },
+        },
+        select: { reference: true },
+      }),
     ]);
 
+    const recognizedCorporateInvoiceIds = recognizedEventJournals
+      .map((entry) => entry.reference?.replace('EVENT-INVOICE-', ''))
+      .filter((id): id is string => Boolean(id));
+    const recognizedCorporateInvoices = recognizedCorporateInvoiceIds.length
+      ? await prisma.eventInvoice.findMany({
+          where: { id: { in: recognizedCorporateInvoiceIds }, folioId: null, status: { not: 'VOID' } },
+          select: { id: true, items: { select: { category: true, grossAmount: true, discountAmount: true, taxAmount: true, totalPrice: true } } },
+        })
+      : [];
+
     let roomRevenueVal = 0, fnbRevenueVal = 0, eventFoodRevenueVal = 0, eventHallRevenueVal = 0, eventEquipmentRevenueVal = 0, poolRevenueVal = 0, otherRevenueVal = 0, taxesVal = 0, serviceChargeVal = 0, discountsVal = 0, refundsVal = 0;
+
+    for (const invoice of recognizedCorporateInvoices) {
+      for (const item of invoice.items) {
+        const gross = Number(item.grossAmount || item.totalPrice || 0);
+        const discount = Number(item.discountAmount || 0);
+        const tax = Number(item.taxAmount || 0);
+        const cat = String(item.category || 'OTHER').toUpperCase();
+        if (cat === 'EQUIPMENT') eventEquipmentRevenueVal += gross;
+        else if (cat === 'FOOD') eventFoodRevenueVal += gross;
+        else eventHallRevenueVal += gross;
+        discountsVal += discount;
+        taxesVal += tax;
+      }
+    }
     const ancillaryRevenueByDepartment = new Map<string, number>();
     const sourceLabels: Record<string, string> = {
       SPA: 'Spa',

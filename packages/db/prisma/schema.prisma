@@ -70,6 +70,11 @@ model Organization {
   propertyIntegrations             PropertyIntegration[]
   websiteProjects                  WebsiteProject[]
   usageRecords                     Usage[]
+  subscriptionChangeRequests       SubscriptionChangeRequest[]
+  billingPaymentMethodRequests     BillingPaymentMethodRequest[]
+  commercialServiceRequests        CommercialServiceRequest[]
+  commercialServiceSubscriptions   CommercialServiceSubscription[]
+  billingAccountingEntries         BillingAccountingEntry[]
   posActivationKeys                PosActivationKey[]
   propertyLicenseEnrollments       PropertyLicenseEnrollment[]
   demoAccounts                     DemoAccount[]
@@ -320,6 +325,8 @@ model Property {
   bookingPaymentAccounts BookingPaymentAccount[]
   customDomainRequests   CustomDomainRequest[]
   customWebsiteRequests  CustomWebsiteRequest[]
+  commercialServiceRequests CommercialServiceRequest[]
+  commercialServiceSubscriptions CommercialServiceSubscription[]
   breakfastRedemptions   BreakfastRedemption[]
 
   // Enterprise HR & Payroll Suite
@@ -7067,6 +7074,8 @@ model BillingProduct {
   planItems             BillingPlanItem[]
   modules               Module[]
   organizationDiscounts OrganizationBillingDiscount[]
+  commercialServiceRequests CommercialServiceRequest[]
+  commercialServiceSubscriptions CommercialServiceSubscription[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -7084,11 +7093,77 @@ model BillingPrice {
   catalogVersion     Int     @default(1)
 
   subscriptionItems SubscriptionItem[]
+  commercialServiceRequests CommercialServiceRequest[]
+  commercialServiceSubscriptions CommercialServiceSubscription[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
 
   @@unique([productId, interval, catalogVersion])
+}
+
+model CommercialServiceRequest {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String?        @db.Uuid
+  property       Property?      @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  productId      String         @db.Uuid
+  product        BillingProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  priceId        String         @db.Uuid
+  price          BillingPrice   @relation(fields: [priceId], references: [id], onDelete: Restrict)
+  quantity       Int            @default(1)
+  status         String         @default("REQUESTED")
+  requestedByUserId String?     @db.Uuid
+  requestedByEmail String?
+  reviewedByUserId String?      @db.Uuid
+  reviewedAt     DateTime?      @db.Timestamptz
+  approvedAmount Int?
+  currency       String
+  customerNotes  String?
+  reviewNotes    String?
+  checkoutRef    String?
+  paidAt         DateTime?      @db.Timestamptz
+  completedAt    DateTime?      @db.Timestamptz
+  serviceSubscription CommercialServiceSubscription?
+  metadata       Json?
+  idempotencyKey String         @unique
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @db.Timestamptz
+
+  @@index([organizationId, status, createdAt])
+  @@index([productId, status])
+  @@index([propertyId, status])
+}
+
+model CommercialServiceSubscription {
+  id                    String         @id @default(uuid()) @db.Uuid
+  organizationId        String         @db.Uuid
+  organization          Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId            String?        @db.Uuid
+  property              Property?      @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  productId             String         @db.Uuid
+  product               BillingProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  priceId               String         @db.Uuid
+  price                 BillingPrice   @relation(fields: [priceId], references: [id], onDelete: Restrict)
+  requestId             String         @unique @db.Uuid
+  request               CommercialServiceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  providerPaymentPlanId String         @unique
+  providerSubscriptionId String?
+  status                String         @default("PENDING")
+  currency              String
+  amount                Int
+  interval              String
+  currentPeriodStart    DateTime?      @db.Timestamptz
+  currentPeriodEnd      DateTime?      @db.Timestamptz
+  cancelAtPeriodEnd     Boolean        @default(false)
+  canceledAt            DateTime?      @db.Timestamptz
+  lastTransactionId     String?        @unique
+  createdAt             DateTime       @default(now()) @db.Timestamptz
+  updatedAt             DateTime       @updatedAt @db.Timestamptz
+
+  @@index([organizationId, status])
+  @@index([providerSubscriptionId])
 }
 
 model BillingCustomer {
@@ -7121,9 +7196,16 @@ model Subscription {
   trialEndsAt        DateTime? @db.Timestamptz
   scopePropertyIds   String[]  @default([]) @db.Uuid
   pastDueSince       DateTime? @db.Timestamptz
+  cancellationRequestedAt DateTime? @db.Timestamptz
+  cancellationReason      String?
+  scheduledPlanId          String? @db.Uuid
+  scheduledPlan            BillingPlan? @relation("ScheduledSubscriptionPlan", fields: [scheduledPlanId], references: [id], onDelete: SetNull)
+  scheduledPlanEffectiveAt DateTime? @db.Timestamptz
 
   items        SubscriptionItem[]
   trialHistory TrialHistory?
+  changeRequests SubscriptionChangeRequest[]
+  paymentMethodRequests BillingPaymentMethodRequest[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -7226,6 +7308,8 @@ model BillingInvoice {
   createdAt                 DateTime     @default(now()) @db.Timestamptz
   updatedAt                 DateTime     @updatedAt @db.Timestamptz
 
+  accountingEntries BillingAccountingEntry[]
+
   @@index([organizationId, createdAt])
 }
 
@@ -7243,9 +7327,102 @@ model BillingPlan {
   metadata              Json?
   items                 BillingPlanItem[]
   subscriptions         Subscription[]
+  scheduledSubscriptions Subscription[] @relation("ScheduledSubscriptionPlan")
+  subscriptionChangeRequests SubscriptionChangeRequest[]
   organizationDiscounts OrganizationBillingDiscount[]
   createdAt             DateTime                      @default(now()) @db.Timestamptz
   updatedAt             DateTime                      @updatedAt @db.Timestamptz
+}
+
+// HQ-wide catalogue governance is not tenant-owned, so it has its own audit
+// trail instead of being forced into an organisation's hotel audit log.
+model BillingCatalogAudit {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @db.Uuid
+  entityType  String
+  entityId    String
+  action      String
+  before      Json?
+  after       Json?
+  requestId   String   @unique
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+model SubscriptionChangeRequest {
+  id                String        @id @default(uuid()) @db.Uuid
+  organizationId    String        @db.Uuid
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscriptionId    String        @db.Uuid
+  subscription      Subscription  @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  targetPlanId      String?       @db.Uuid
+  targetPlan        BillingPlan?  @relation(fields: [targetPlanId], references: [id], onDelete: SetNull)
+  type              String        // CANCEL | DOWNGRADE | UPGRADE | RESTORE
+  status            String        @default("REQUESTED") // REQUESTED | SCHEDULED | APPLIED | REJECTED | CANCELLED
+  effectiveAt       DateTime?     @db.Timestamptz
+  reason            String?
+  requestedByUserId String?       @db.Uuid
+  idempotencyKey    String        @unique
+  metadata          Json?
+  createdAt         DateTime      @default(now()) @db.Timestamptz
+  updatedAt         DateTime      @updatedAt @db.Timestamptz
+
+  @@index([organizationId, status])
+  @@index([subscriptionId, effectiveAt])
+}
+
+model BillingPaymentMethodRequest {
+  id                String        @id @default(uuid()) @db.Uuid
+  organizationId    String        @db.Uuid
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscriptionId    String?       @db.Uuid
+  subscription      Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  status            String        @default("REQUESTED") // REQUESTED | PROCESSING | COMPLETED | REJECTED
+  provider          String        @default("FLUTTERWAVE")
+  requestedByUserId String?       @db.Uuid
+  notes             String?
+  idempotencyKey    String        @unique
+  metadata          Json?
+  createdAt         DateTime      @default(now()) @db.Timestamptz
+  updatedAt         DateTime      @updatedAt @db.Timestamptz
+
+  @@index([organizationId, status])
+}
+
+model BillingAccountingEntry {
+  id             String                   @id @default(uuid()) @db.Uuid
+  organizationId String                   @db.Uuid
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoiceId      String?                  @db.Uuid
+  invoice        BillingInvoice?          @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  entryType      String                   // PAYMENT | RECOGNITION | REVERSAL
+  entryDate      DateTime                 @db.Date
+  currency       String
+  reference      String                   @unique
+  totalDebit     Int
+  totalCredit    Int
+  status         String                   @default("POSTED")
+  metadata       Json?
+  lines          BillingAccountingLine[]
+  createdAt      DateTime                 @default(now()) @db.Timestamptz
+
+  @@index([organizationId, entryDate])
+  @@index([invoiceId, entryType])
+}
+
+model BillingAccountingLine {
+  id          String                 @id @default(uuid()) @db.Uuid
+  entryId     String                 @db.Uuid
+  entry       BillingAccountingEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountCode String
+  debit       Int                    @default(0)
+  credit      Int                    @default(0)
+  description String?
+
+  @@index([entryId])
+  @@index([accountCode])
 }
 
 model OrganizationBillingDiscount {

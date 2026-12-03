@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
     if (!context.propertyIds.includes(propertyId) && !(session.user as any).isSuperAdmin) return errorResponse('FORBIDDEN', 'Property access denied', 403);
 
     const businessDate = new Date(`${businessDateValue}T00:00:00.000Z`);
-    const [property, audit, rooms, snapshot, folioItems, posOrders, arrivals, departures, inHouseReservations, roomStatuses, payments, posPayments, posSessions, frontdeskSessions, attendance, rosters, housekeeping, openPosOrders, transactionExceptions, reconciliationExceptions, outstandingFolios, guestCredits, guestRefundEntries, corporateAccountRegistry, cityLedgerFolios, cityLedgerInvoices, orphanCityLedgerFolioCount, cityLedgerItems, cityLedgerPayments, serviceRequests] = await Promise.all([
+    const [property, audit, rooms, snapshot, folioItems, posOrders, arrivals, departures, inHouseReservations, roomStatuses, payments, posPayments, posSessions, frontdeskSessions, attendance, rosters, housekeeping, openPosOrders, transactionExceptions, reconciliationExceptions, outstandingFolios, guestCredits, guestRefundEntries, corporateAccountRegistry, cityLedgerFolios, cityLedgerInvoices, orphanCityLedgerFolioCount, cityLedgerItems, cityLedgerPayments, serviceRequests, recognizedEventJournals] = await Promise.all([
       prisma.property.findUnique({ where: { id: propertyId }, select: { name: true, email: true, phone: true, address: true, city: true, state: true, baseCurrency: true, timezone: true } }),
       prisma.nightAudit.findUnique({ where: { propertyId_businessDate: { propertyId, businessDate } }, include: { financialSnapshot: true, movementSnapshots: { orderBy: [{ movementType: 'asc' }, { guestName: 'asc' }] }, closePackage: { select: { status: true, packageHash: true, finalizedAt: true, balanceProof: true, controlSummary: true } } } }),
       prisma.room.findMany({ where: { propertyId, isActive: true, deletedAt: null }, select: { id: true, number: true, status: true, roomType: { select: { name: true } } } }),
@@ -90,8 +90,19 @@ export async function GET(req: NextRequest) {
       prisma.folioItem.findMany({ where: { businessDate, voidedAt: null, folio: { propertyId, type: 'CITY_LEDGER', status: { not: 'VOID' }, corporateAccountId: { not: null } } }, select: { type: true, amount: true, revenueCategory: true, description: true, folio: { select: { corporateAccount: { select: { name: true, code: true } } } } } }),
       prisma.payment.findMany({ where: { propertyId, businessDate, status: { in: ['COMPLETED', 'PARTIALLY_REFUNDED'] }, folio: { type: 'CITY_LEDGER', status: { not: 'VOID' }, corporateAccountId: { not: null } } }, select: { amount: true, method: true, folio: { select: { corporateAccount: { select: { name: true, code: true } } } } } }),
       prisma.guestServiceRequest.groupBy({ by: ['status'], where: { propertyId, requestedAt: { gte: businessDate, lt: new Date(businessDate.getTime() + 86400000) } }, _count: { id: true } }),
+      prisma.journalEntry.findMany({ where: { propertyId, entryDate: businessDate, status: 'POSTED', isReversed: false, reference: { startsWith: 'EVENT-INVOICE-' } }, select: { reference: true } }),
     ]);
     if (!property) return errorResponse('NOT_FOUND', 'Property not found', 404);
+
+    const recognizedCorporateInvoiceIds = (recognizedEventJournals || [])
+      .map((entry: { reference: string | null }) => entry.reference?.replace('EVENT-INVOICE-', ''))
+      .filter((id: string | undefined): id is string => Boolean(id));
+    const recognizedCorporateInvoices = recognizedCorporateInvoiceIds.length
+      ? await prisma.eventInvoice.findMany({
+          where: { id: { in: recognizedCorporateInvoiceIds }, folioId: null, status: { not: 'VOID' } },
+          select: { id: true, items: { select: { category: true, grossAmount: true, discountAmount: true, taxAmount: true, totalPrice: true } } },
+        })
+      : [];
 
     // Prefer the immutable movement register captured by Night Audit. The
     // audit-log fallback preserves historical reports created before the
@@ -164,6 +175,22 @@ export async function GET(req: NextRequest) {
       const department = 'F&B';
       const row = departments.get(department) || { department, gross: 0, discounts: 0, adjustments: 0, refunds: 0, taxes: 0, net: 0, transactionCount: 0 };
       row.gross += amount; row.net += amount; row.transactionCount += 1; departments.set(department, row);
+    }
+    for (const invoice of recognizedCorporateInvoices) {
+      for (const item of invoice.items) {
+        const category = String(item.category || 'OTHER').toUpperCase();
+        const department = category === 'EQUIPMENT' ? 'Event Equipment' : category === 'FOOD' ? 'Event Food' : 'Event Hall';
+        const row = departments.get(department) || { department, gross: 0, discounts: 0, adjustments: 0, refunds: 0, taxes: 0, net: 0, transactionCount: 0 };
+        const gross = money(item.grossAmount) || money(item.totalPrice);
+        const discount = money(item.discountAmount);
+        const tax = money(item.taxAmount);
+        row.gross += gross;
+        row.discounts += discount;
+        row.taxes += tax;
+        row.net += gross - discount;
+        row.transactionCount += 1;
+        departments.set(department, row);
+      }
     }
 
     const complimentaryRoom = folioItems

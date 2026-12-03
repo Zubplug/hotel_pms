@@ -11,7 +11,7 @@ public class LocalProperty
     public string Phone { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Currency { get; set; } = string.Empty;
-    public string Timezone { get; set; } = "UTC";
+    public string Timezone { get; set; } = "Africa/Lagos";
     public DateTime BusinessDate { get; set; }
     public DateTime? BreakfastEligibilitySnapshotDate { get; set; }
     public string AuditStatus { get; set; } = "OPEN";

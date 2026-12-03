@@ -6,6 +6,8 @@ import { PortalShell } from "@/components/portal-shell";
 
 export default function BillingPage() {
   const [busy, setBusy] = useState(false);
+  const [paymentRequestBusy, setPaymentRequestBusy] = useState(false);
+  const [paymentRequestSent, setPaymentRequestSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<Array<{ id: string; status: string; currency: string; total: number; amountDue: number; createdAt: string; hostedInvoiceUrl: string | null; invoicePdf: string | null }>>([]);
 
@@ -27,6 +29,25 @@ export default function BillingPage() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to open billing portal");
       setBusy(false);
+    }
+  }
+
+  async function requestPaymentMethodUpdate() {
+    setPaymentRequestBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/billing/payment-method", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ notes: "Customer requested a secure payment-method update." }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Unable to submit the payment-method request");
+      setPaymentRequestSent(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to submit the payment-method request");
+    } finally {
+      setPaymentRequestBusy(false);
     }
   }
 
@@ -89,7 +110,7 @@ export default function BillingPage() {
           <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.7, marginBottom: 14 }}>
             Request a payment-method update or subscription cancellation from the LodgeCore finance team.
           </p>
-          <button className="btn btn-outline btn-sm" onClick={handleCheckout}>Update payment →</button>
+          {paymentRequestSent ? <p role="status" style={{ fontSize: 13, color: "var(--success, #087443)", lineHeight: 1.6 }}>Request received. The finance team will contact you securely.</p> : <button className="btn btn-outline btn-sm" onClick={requestPaymentMethodUpdate} disabled={paymentRequestBusy}>{paymentRequestBusy ? "Submitting…" : "Request secure update →"}</button>}
         </div>
       </div>
 

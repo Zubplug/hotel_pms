@@ -25,6 +25,40 @@ export async function GET(req: NextRequest) {
 
     const property = await prisma.property.findUnique({ where: { id: propertyId } });
 
+    const auditWindowStart = nightAudit?.startedAt
+      ? new Date(nightAudit.startedAt.getTime() - 12 * 3600 * 1000)
+      : businessDate;
+    const auditWindowEnd = nightAudit?.completedAt
+      ? new Date(nightAudit.completedAt.getTime() + 60 * 1000)
+      : new Date(businessDate.getTime() + 48 * 3600 * 1000);
+
+    const eventOverrideLogsRaw = await prisma.auditLog.findMany({
+      where: {
+        propertyId,
+        action: {
+          in: [
+            'NIGHT_AUDIT_EVENT_INVOICE_APPROVED',
+            'NIGHT_AUDIT_EVENT_INVOICE_ISSUED',
+            'NIGHT_AUDIT_EVENT_INVOICE_REJECTED',
+            'NIGHT_AUDIT_EVENT_DAY_CANCELLED',
+          ],
+        },
+        createdAt: { gte: auditWindowStart, lte: auditWindowEnd },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const eventOverrideLogs = eventOverrideLogsRaw.filter((log) => {
+      const payload =
+        log.newValue && typeof log.newValue === 'object' && !Array.isArray(log.newValue)
+          ? (log.newValue as Record<string, unknown>)
+          : {};
+      if (typeof payload.businessDate === 'string') {
+        return payload.businessDate.slice(0, 10) === businessDateStr;
+      }
+      return true;
+    });
+
     // 1. Voids: Folio items that have been voided
     const voidsData = await prisma.folioItem.findMany({
       where: { folio: { propertyId }, businessDate, voidedAt: { not: null } },
@@ -92,6 +126,7 @@ export async function GET(req: NextRequest) {
         return readAcknowledgedBy(approval?.details) || readAcknowledgedBy(approval?.snapshot);
       }).filter((id): id is string => Boolean(id)),
       ...compAcknowledgedBy.filter((id): id is string => Boolean(id)),
+      ...eventOverrideLogs.map((item) => item.userId).filter((id): id is string => Boolean(id)),
     ]));
     const staffRecords = operatorIds.length > 0
       ? await prisma.staff.findMany({
@@ -158,7 +193,26 @@ export async function GET(req: NextRequest) {
         reason: c.reason,
         operator: c.operator ? `${c.operator.firstName} ${c.operator.lastName}` : 'System',
         acknowledgedBy: operatorName(compAcknowledgedBy[compsData.indexOf(c)], 'Not acknowledged'),
-      }))
+      })),
+      eventOverrides: eventOverrideLogs.map((log) => {
+        const nextVal =
+          log.newValue && typeof log.newValue === 'object' && !Array.isArray(log.newValue)
+            ? (log.newValue as Record<string, unknown>)
+            : {};
+        return {
+          id: log.id,
+          timestamp: log.createdAt,
+          action: log.action,
+          resource: log.resource,
+          resourceId: log.resourceId,
+          operator: operatorName(log.userId, log.userEmail || 'Night Auditor'),
+          amount: Number(nextVal.totalAmount || 0),
+          discountAmount: Number(nextVal.totalDiscount || 0),
+          reason: typeof nextVal.reason === 'string' ? nextVal.reason : null,
+          cancelledBookingsCount:
+            typeof nextVal.cancelledBookingsCount === 'number' ? nextVal.cancelledBookingsCount : null,
+        };
+      }),
     };
 
     const totals = {
@@ -166,6 +220,7 @@ export async function GET(req: NextRequest) {
       refunds: exceptions.refunds.reduce((sum, item) => sum + Math.abs(item.amount), 0),
       discounts: exceptions.discounts.reduce((sum, item) => sum + Math.abs(item.amount), 0),
       comps: exceptions.comps.reduce((sum, item) => sum + Math.abs(item.amount), 0),
+      eventOverridesCount: exceptions.eventOverrides.length,
     };
 
     return successResponse({

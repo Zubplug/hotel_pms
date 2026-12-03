@@ -109,8 +109,16 @@ export async function createFlutterwavePaymentPlan(input: { name: string; amount
   return request<{ id: number; name: string; amount: number; interval: string; status: string }>('/payment-plans', { method: 'POST', body: JSON.stringify(input) });
 }
 
+export async function cancelFlutterwaveSubscription(subscriptionId: number) {
+  return request<{ id: number; status: string }>(`/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, { method: 'PUT' });
+}
+
+export async function cancelFlutterwavePaymentPlan(planId: number) {
+  return request<{ id: number; status: string }>(`/payment-plans/${encodeURIComponent(planId)}/cancel`, { method: 'PUT' });
+}
+
 export async function verifyFlutterwaveTransaction(transactionId: string) {
-  return request<{ id: number; tx_ref: string; status: string; amount: number; currency: string; customer?: { email?: string }; meta?: Record<string, unknown> }>(`/transactions/${encodeURIComponent(transactionId)}/verify`);
+  return request<{ id: number; tx_ref: string; status: string; amount: number; currency: string; payment_plan?: number; subscription?: number; customer?: { email?: string }; meta?: Record<string, unknown> }>(`/transactions/${encodeURIComponent(transactionId)}/verify`);
 }
 
 export function verifyFlutterwaveWebhook(rawBody: string, signature: string | null, secretHash = process.env.FLW_WEBHOOK_SECRET_HASH) {

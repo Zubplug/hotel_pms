@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { goBack } from '@/lib/frontdesk-navigation';
-import { Search, User, LogIn, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, UserPlus, CreditCard, CalendarCheck } from 'lucide-react';
+import { Search, User, LogIn, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, Clock3, UserPlus, CreditCard, CalendarCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProperty } from '@/components/PropertyProvider';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
@@ -32,7 +32,8 @@ interface Reservation {
   folio?: { balance: number };
 }
 
-const FRONT_DESK_RESERVATION_STATUSES = new Set(['PENDING', 'RESERVED', 'CONFIRMED', 'CHECKED_IN', 'NO_SHOW']);
+const FRONT_DESK_RESERVATION_STATUSES = new Set(['INQUIRY', 'PENDING', 'RESERVED', 'CONFIRMED', 'CHECKED_IN', 'NO_SHOW']);
+const FRONT_DESK_QUERY_STATUSES = 'PENDING,INQUIRY,CONFIRMED,CHECKED_IN,NO_SHOW';
 
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(amount);
@@ -41,7 +42,8 @@ const formatCurrency = (amount: number) => {
 export default function FrontDeskReservationsPage() {
   const { propertyId } = useProperty();
   const router = useRouter();
-  const { provider, isOnline } = useLodgeCoreProvider();
+  const { provider, isOnline, isDesktopMode } = useLodgeCoreProvider();
+  const offlineBrowserBlocked = !isDesktopMode && !isOnline;
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchParams = useSearchParams();
@@ -57,18 +59,6 @@ export default function FrontDeskReservationsPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  // Map our UI filters to the actual API status query
-  const getStatusQuery = () => {
-    switch (activeFilter) {
-      case 'ARRIVALS': return 'CONFIRMED';
-      case 'IN_HOUSE': return 'CHECKED_IN';
-      case 'NO_SHOW': return 'NO_SHOW';
-      // Departures and Unpaid might require custom API support or frontend filtering. 
-      // We'll pass the status we know the API supports.
-      default: return '';
-    }
-  };
-
   const { data: outboxData } = useQuery({
     queryKey: ['frontdesk', 'outboxEvents'],
     queryFn: async () => {
@@ -81,25 +71,21 @@ export default function FrontDeskReservationsPage() {
   });
 
   const { data, isLoading } = useQuery({
-    queryKey: ['frontdesk', 'reservations', propertyId, { search: debouncedSearch, filter: activeFilter }],
+    queryKey: ['frontdesk', 'reservations', propertyId, { search: debouncedSearch }],
     enabled: Boolean(propertyId),
     queryFn: async () => {
-      if (activeFilter === 'GUEST_CREDITS') return { data: [] };
-      const status = getStatusQuery();
-      const params: any = {
+      const params: Record<string, string> = {
         page: '1',
-        pageSize: '100',
+        pageSize: '250',
+        status: FRONT_DESK_QUERY_STATUSES,
         ...(debouncedSearch ? { search: debouncedSearch } : {}),
-        ...(status ? { status } : {}),
       };
-      return await (activeFilter === 'ALL'
-        ? provider.reservations.history(propertyId, params)
-        : provider.reservations.list(propertyId, params));
+      return await provider.reservations.list(propertyId, params);
     },
   });
 
 
-  const rawData = data as any;
+  const rawData = data as { data?: Reservation[] } | Reservation[] | undefined;
   const reservations: Reservation[] = Array.isArray(rawData) ? rawData : (rawData?.data ?? []);
 
   // Keep this operational list focused on reservations front desk can act on.
@@ -114,6 +100,11 @@ export default function FrontDeskReservationsPage() {
       return timestamp(b) - timestamp(a);
     });
   const filteredReservations = visibleReservations.filter(res => {
+    if (activeFilter === 'GUEST_CREDITS') return false;
+    if (activeFilter === 'CONFIRMED') return res.status === 'CONFIRMED';
+    if (activeFilter === 'PENDING') return res.status === 'PENDING' || res.status === 'INQUIRY';
+    if (activeFilter === 'ARRIVALS') return res.status === 'CONFIRMED' || res.status === 'PENDING' || res.status === 'INQUIRY';
+    if (activeFilter === 'IN_HOUSE') return res.status === 'CHECKED_IN';
     if (activeFilter === 'DEPARTURES') {
       const today = new Date().toISOString().split('T')[0];
       return res.status === 'CHECKED_IN' && res.checkOut.startsWith(today);
@@ -127,7 +118,8 @@ export default function FrontDeskReservationsPage() {
     return true;
   });
 
-  const arrivalsCount = visibleReservations.filter(res => res.status === 'CONFIRMED').length;
+  const confirmedCount = visibleReservations.filter(res => res.status === 'CONFIRMED').length;
+  const pendingCount = visibleReservations.filter(res => res.status === 'PENDING' || res.status === 'INQUIRY').length;
   const inHouseCount = visibleReservations.filter(res => res.status === 'CHECKED_IN').length;
   const noShowCount = visibleReservations.filter(res => res.status === 'NO_SHOW').length;
   const unpaidCount = visibleReservations.filter(res => Number(res.folio?.balance || 0) > 0).length;
@@ -154,16 +146,16 @@ export default function FrontDeskReservationsPage() {
               </button>
               <Button
                 onClick={() => router.push('/frontdesk/reservations/walk-in')}
-                disabled={!isOnline}
-                title={!isOnline ? 'Internet Required' : ''}
+                disabled={offlineBrowserBlocked}
+                title={offlineBrowserBlocked ? 'Internet Required' : ''}
                 className="h-10 rounded-xl bg-emerald-600 px-5 text-xs sm:text-sm font-bold text-white hover:bg-emerald-500 shadow-lg shadow-emerald-950/50 disabled:opacity-50"
               >
                 <UserPlus className="mr-2 h-4 w-4" /> Walk-In
               </Button>
               <Button
                 onClick={() => router.push('/frontdesk/reservations/new')}
-                disabled={!isOnline}
-                title={!isOnline ? 'Internet Required' : ''}
+                disabled={offlineBrowserBlocked}
+                title={offlineBrowserBlocked ? 'Internet Required' : ''}
                 className="h-10 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-5 text-xs sm:text-sm font-bold text-[#F6DFB0] hover:bg-[#E5C17B]/20 disabled:opacity-50"
               >
                 New Reservation
@@ -172,8 +164,9 @@ export default function FrontDeskReservationsPage() {
           }
         />
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <FrontDeskMetricTile icon={<CalendarCheck className="h-4 w-4" />} label="Confirmed" value={arrivalsCount} tone="indigo" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <FrontDeskMetricTile icon={<CalendarCheck className="h-4 w-4" />} label="Confirmed" value={confirmedCount} tone="indigo" />
+          <FrontDeskMetricTile icon={<Clock3 className="h-4 w-4" />} label="Pending" value={pendingCount} tone={pendingCount > 0 ? 'amber' : 'indigo'} />
           <FrontDeskMetricTile icon={<LogIn className="h-4 w-4" />} label="In-house" value={inHouseCount} tone="cyan" />
           <FrontDeskMetricTile icon={<AlertCircle className="h-4 w-4" />} label="No-show" value={noShowCount} tone={noShowCount > 0 ? 'amber' : 'indigo'} />
           <FrontDeskMetricTile icon={<CreditCard className="h-4 w-4" />} label="Needs payment" value={unpaidCount} tone={unpaidCount > 0 ? 'amber' : 'emerald'} />
@@ -196,6 +189,8 @@ export default function FrontDeskReservationsPage() {
           <div className="flex flex-wrap gap-2">
             {[
               { id: 'ALL', label: 'All Records' },
+              { id: 'CONFIRMED', label: 'Confirmed', icon: CalendarCheck },
+              { id: 'PENDING', label: 'Pending', icon: Clock3 },
               { id: 'ARRIVALS', label: 'Arrivals' },
               { id: 'IN_HOUSE', label: 'In-House' },
               { id: 'DEPARTURES', label: 'Departures' },
@@ -246,6 +241,7 @@ export default function FrontDeskReservationsPage() {
                       res.status === 'CHECKED_IN' ? 'bg-cyan-400' :
                       arrivalOverdue ? 'bg-rose-500' :
                       res.status === 'CONFIRMED' ? 'bg-emerald-400' :
+                      res.status === 'PENDING' ? 'bg-amber-400' :
                       res.status === 'NO_SHOW' ? 'bg-amber-400' :
                       res.status === 'CANCELLED' ? 'bg-rose-500' : 'bg-slate-600'
                     }`} />

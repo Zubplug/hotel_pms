@@ -1,4 +1,4 @@
-import prisma from '@hotel-pms/db';
+import prisma, { getBillingRevenueMetrics } from '@hotel-pms/db';
 import { requireHQAdmin } from '@/lib/auth/hq';
 import ProductsWorkspace from './ProductsWorkspace';
 
@@ -11,7 +11,7 @@ export default async function HQProductsPage() {
   since.setMonth(since.getMonth() - 5, 1);
   since.setHours(0, 0, 0, 0);
 
-  const [products, plans, subscriptions, invoices, organizations, recentInvoices] = await Promise.all([
+  const [products, plans, subscriptions, invoices, organizations, recentInvoices, revenueMetrics] = await Promise.all([
     prisma.billingProduct.findMany({
       include: { prices: { orderBy: { amount: 'asc' } }, _count: { select: { entitlements: true, planItems: true, modules: true } } },
       where: { active: true },
@@ -22,6 +22,7 @@ export default async function HQProductsPage() {
     prisma.billingInvoice.findMany({ where: { createdAt: { gte: since } }, select: { total: true, amountPaid: true, amountDue: true, status: true, currency: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
     prisma.organization.findMany({ select: { id: true, name: true, createdAt: true, subscriptions: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true } } } }),
     prisma.billingInvoice.findMany({ take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, total: true, amountDue: true, status: true, currency: true, createdAt: true, organization: { select: { name: true } } } }),
+    getBillingRevenueMetrics(prisma, { from: since, to: new Date() }),
   ]);
 
   const activeSubscriptions = subscriptions.filter((subscription) => ['ACTIVE', 'TRIALING'].includes(subscription.status));
@@ -82,11 +83,11 @@ export default async function HQProductsPage() {
   return <ProductsWorkspace data={{
     generatedAt: new Date().toISOString(),
     catalog,
-    plans: plans.map((plan) => ({ id: plan.id, name: plan.name, code: plan.code, active: plan.active, itemCount: plan.items.length, subscriptionCount: activeSubscriptions.filter((subscription) => subscription.plan?.id === plan.id).length, products: plan.items.map((item) => item.product.name) })),
+    plans: plans.map((plan) => ({ id: plan.id, name: plan.name, code: plan.code, description: plan.description, metadata: plan.metadata, active: plan.active, itemCount: plan.items.length, subscriptionCount: activeSubscriptions.filter((subscription) => subscription.plan?.id === plan.id).length, products: plan.items.map((item) => item.product.name), productCodes: plan.items.map((item) => item.product.code) })),
     monthlyRevenue,
     planMix,
     statusMix,
     recentInvoices: recentInvoices.map((invoice) => ({ ...invoice, createdAt: invoice.createdAt.toISOString(), organizationName: invoice.organization.name })),
-    metrics: { totalProducts: products.length, activeProducts: products.length, totalPlans: plans.length, activePlans: plans.length, activeSubscriptions: activeSubscriptions.length, totalSubscriptions: subscriptions.length, totalOrganizations: organizations.length, totalMrr, collected, outstanding, failedInvoices: invoices.filter((invoice) => ['failed', 'uncollectible', 'past_due'].includes(invoice.status.toLowerCase())).length, pricedProducts: products.filter((product) => product.prices.length > 0).length },
+    metrics: { totalProducts: products.length, activeProducts: products.length, totalPlans: plans.length, activePlans: plans.length, activeSubscriptions: activeSubscriptions.length, totalSubscriptions: subscriptions.length, totalOrganizations: organizations.length, totalMrr, collected, outstanding, failedInvoices: invoices.filter((invoice) => ['failed', 'uncollectible', 'past_due'].includes(invoice.status.toLowerCase())).length, pricedProducts: products.filter((product) => product.prices.length > 0).length, arr: revenueMetrics.arr, arpa: revenueMetrics.arpa, recognizedRevenue: revenueMetrics.recognizedRevenue, deferredRevenue: revenueMetrics.deferredRevenue },
   }} />;
 }

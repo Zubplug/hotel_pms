@@ -49,14 +49,21 @@ export default async function SubscriptionPage() {
   const readyProperties = properties.filter((property) => property.isActive && property.businessDate && property.auditStatus).length;
   const openProjects = projects.filter((project) => !["COMPLETED", "CANCELLED"].includes(project.status)).length;
   const metrics = { activeProperties, totalProperties: properties.length, readyProperties, activeEntitlements: entitlements.length, openProjects, invoiceDue: invoices.reduce((sum, invoice) => sum + invoice.amountDue, 0), failedInvoices: invoices.filter((invoice) => ["FAILED", "UNCOLLECTIBLE", "PAST_DUE"].includes(invoice.status.toUpperCase())).length };
-  const currentPlans = plans.map((catalogPlan) => ({
+  const currentPlans = plans.filter((catalogPlan) => {
+    const metadata = catalogPlan.metadata;
+    const launchCatalog = Boolean(metadata && typeof metadata === "object" && !Array.isArray(metadata) && (metadata as Record<string, unknown>).launchCatalog === true);
+    return launchCatalog || catalogPlan.id === subscription?.planId;
+  }).map((catalogPlan) => ({
     ...catalogPlan,
     items: catalogPlan.items.map((item) => ({
       ...item,
       product: { ...item.product, prices: currentCatalogPrices(item.product) },
     })),
   }));
-  const currentAddOns = addOns.map((product) => ({
+  const currentAddOns = addOns.filter((product) => {
+    const metadata = product.metadata;
+    return Boolean(metadata && typeof metadata === "object" && !Array.isArray(metadata) && (metadata as Record<string, unknown>).sellable === true);
+  }).map((product) => ({
     ...product,
     prices: currentCatalogPrices(product),
   }));

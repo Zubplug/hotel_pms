@@ -7,6 +7,18 @@ import { NotificationEngine } from '@/lib/notification-engine';
 import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { SharedReservationService } from '@/lib/services/reservation-service';
 import { hasPropertyModuleEntitlement } from '@/lib/auth/service-entitlement';
+import { getFolioBalance } from '@/lib/finance/folio-balance';
+
+const VALID_RESERVATION_STATUSES = new Set([
+  'INQUIRY',
+  'PENDING',
+  'CONFIRMED',
+  'CHECKED_IN',
+  'CHECKED_OUT',
+  'CANCELLED',
+  'NO_SHOW',
+  'EXPIRED',
+]);
 
 
 export async function GET(req: NextRequest) {
@@ -17,10 +29,15 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = req.nextUrl;
     const page     = Math.max(1, parseInt(searchParams.get('page')     ?? '1'));
-    const pageSize = Math.min(100, parseInt(searchParams.get('pageSize') ?? '20'));
+    const pageSize = Math.min(250, parseInt(searchParams.get('pageSize') ?? '20'));
     const search   = searchParams.get('search') ?? '';
     const status   = searchParams.get('status') ?? '';
     const propertyId = searchParams.get('propertyId') ?? '';
+
+    const requestedStatuses = status
+      .split(',')
+      .map((value) => value.trim().toUpperCase())
+      .filter((value) => VALID_RESERVATION_STATUSES.has(value));
 
     const allowedPropertyIds = (await requireOrganizationContext(session.user.id)).propertyIds;
     if (allowedPropertyIds.length === 0) {
@@ -37,7 +54,11 @@ export async function GET(req: NextRequest) {
     };
     const where: Record<string, unknown> = {
       ...propertyWhere,
-      ...(status ? { status } : {}),
+      ...(requestedStatuses.length === 1
+        ? { status: requestedStatuses[0] }
+        : requestedStatuses.length > 1
+          ? { status: { in: requestedStatuses } }
+          : {}),
       ...(search
         ? {
             OR: [
@@ -45,6 +66,7 @@ export async function GET(req: NextRequest) {
               { primaryGuest: { firstName: { contains: search, mode: 'insensitive' } } },
               { primaryGuest: { lastName:  { contains: search, mode: 'insensitive' } } },
               { primaryGuest: { email:     { contains: search, mode: 'insensitive' } } },
+              { primaryGuest: { phone:     { contains: search, mode: 'insensitive' } } },
             ],
           }
         : {}),
@@ -68,6 +90,12 @@ export async function GET(req: NextRequest) {
         include: {
           primaryGuest: { select: { firstName: true, lastName: true, email: true, phone: true } },
           property: { select: { name: true, city: true } },
+          folios: {
+            where: { type: { in: ['MAIN', 'ROOM'] }, status: { not: 'VOID' } },
+            select: { balance: true, totalCharges: true, totalPayments: true },
+            orderBy: { createdAt: 'asc' },
+            take: 1,
+          },
           reservationRooms: {
             // Preserve the room context for no-show reservations in Front Desk
             // history. A no-show is no longer operationally active, but it is
@@ -86,9 +114,19 @@ export async function GET(req: NextRequest) {
       prisma.reservation.count({ where: { ...analyticsWhere, status: 'CHECKED_IN' } }),
     ]);
 
+    const normalizedReservations = reservations.map((reservation) => {
+      const primaryFolio = reservation.folios?.[0];
+      return {
+        ...reservation,
+        folio: primaryFolio
+          ? { balance: getFolioBalance(primaryFolio).signedBalance }
+          : undefined,
+      };
+    });
+
     return NextResponse.json({
       success: true,
-      data: reservations,
+      data: normalizedReservations,
       meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
       analytics: {
         arrivalsToday,

@@ -87,6 +87,11 @@ const STATUS_META: Record<string, { label: string; dot: string; classes: string 
     dot: 'bg-amber-400',
     classes: 'border-amber-400/25 bg-amber-500/10 text-amber-200',
   },
+  INQUIRY: {
+    label: 'Inquiry',
+    dot: 'bg-slate-400',
+    classes: 'border-white/15 bg-white/[0.06] text-slate-300',
+  },
   OUT_OF_ORDER: {
     label: 'Out of Order',
     dot: 'bg-rose-400',

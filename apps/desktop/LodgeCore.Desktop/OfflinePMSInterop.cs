@@ -63,7 +63,18 @@ public class OfflinePMSInterop
 
     public async Task<string> GetEventScheduleAsync(string propertyId)
     {
-        try { return JsonSerializer.Serialize(new { success = true, data = await _repo.GetEventScheduleAsync(propertyId) }, _jsonOptions); }
+        try
+        {
+            var items = await _repo.GetEventScheduleAsync(propertyId);
+            foreach (var item in items)
+            {
+                if (item.StartTime.Kind == DateTimeKind.Unspecified)
+                    item.StartTime = DateTime.SpecifyKind(item.StartTime, DateTimeKind.Utc);
+                if (item.EndTime.Kind == DateTimeKind.Unspecified)
+                    item.EndTime = DateTime.SpecifyKind(item.EndTime, DateTimeKind.Utc);
+            }
+            return JsonSerializer.Serialize(new { success = true, data = items }, _jsonOptions);
+        }
         catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
     }
 

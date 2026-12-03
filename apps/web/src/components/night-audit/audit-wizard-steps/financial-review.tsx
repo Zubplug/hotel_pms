@@ -1,10 +1,18 @@
 import React, { useState } from 'react';
 import { NightAuditData } from '@/types/night-audit';
-import { CheckCircle2, ChevronRight, FileText } from 'lucide-react';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { AuditModalHeader } from '../audit-modal-shell';
+import {
+  CheckCircle2,
+  ChevronRight,
+  FilePlus2,
+  FileText,
+  Loader2,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { ResolutionAction } from '../resolution-manager';
 import { ReviewSummaryStrip } from './review-step-header';
+import { runNightAuditEventInvoiceAction } from '../event-invoice-action-modal';
 
 interface EventInvoiceLine {
   id: string;
@@ -22,6 +30,10 @@ interface EventInvoiceRecord {
   currency?: string;
   workflowStatus?: string;
   status?: string;
+  isRevenuePosted?: boolean;
+  isRecurring?: boolean;
+  bookingsOnDateCount?: number;
+  hallNamesOnDate?: string[];
   submittedAt?: string;
   approvedAt?: string;
   issuedAt?: string;
@@ -37,13 +49,14 @@ interface EventInvoiceRecord {
     corporateAccount?: { name?: string };
     guest?: { firstName?: string; lastName?: string };
   };
-  leaseBillingSchedule?: { dueDate?: string };
+  leaseBillingSchedule?: { dueDate?: string; leaseContract?: { contactName?: string; corporateAccount?: { name?: string }; hall?: { name?: string } } };
   items?: EventInvoiceLine[];
 }
 
 interface FinancialReviewProps {
   data: NightAuditData;
   onResolve: (action: NonNullable<ResolutionAction>['type'], item: unknown) => void;
+  onRefresh?: () => void | Promise<void>;
 }
 
 const formatMoney = (amount: number, currency: string = 'NGN') => {
@@ -54,15 +67,42 @@ const formatMoney = (amount: number, currency: string = 'NGN') => {
   }).format(amount);
 };
 
-export function FinancialReview({ data, onResolve }: FinancialReviewProps) {
+export function FinancialReview({ data, onResolve, onRefresh }: FinancialReviewProps) {
   const { pendingNightAuditPostings = [], unverifiedComplimentary, pendingDiscounts, pendingCheckInBypasses, pendingCityLedgerApprovals = [], pendingGuestFolioTransfers = [], pendingGuestCreditApplications = [], pendingReinstatementApprovals = [], paymentCorrections = [], emergencyFrontdeskOperations = [], eventHall, guestAmenity } = data.financial;
-  const [selectedEventInvoice, setSelectedEventInvoice] = useState<EventInvoiceRecord | null>(null);
+  const [busyItemKey, setBusyItemKey] = useState<string | null>(null);
   const propertyId = data.property.id;
+  const businessDateStr = data.businessDate ? String(data.businessDate).slice(0, 10) : '';
   const currency = data.property.baseCurrency || 'NGN';
   const unverifiedCompl = unverifiedComplimentary?.filter((c) => c.status === 'PENDING_NIGHT_AUDIT') || [];
 
-  const hasIssues = (pendingNightAuditPostings?.length || 0) > 0 || unverifiedCompl.length > 0 || pendingCityLedgerApprovals.length > 0 || pendingGuestFolioTransfers.length > 0 || pendingGuestCreditApplications.length > 0 || pendingReinstatementApprovals.length > 0 || paymentCorrections.length > 0 || emergencyFrontdeskOperations.length > 0 || (pendingDiscounts?.length || 0) > 0 || (pendingCheckInBypasses?.length || 0) > 0 || (eventHall?.warnings || 0) > 0 || (eventHall?.blockers || 0) > 0 || (guestAmenity?.blockers?.length || 0) > 0 || (guestAmenity?.zeroCostItems?.length || 0) > 0;
-  const eventInvoiceDialog = <EventInvoiceReviewDialog invoice={selectedEventInvoice} currency={currency} onClose={() => setSelectedEventInvoice(null)} />;
+  const eventUnbilled = eventHall?.unbilledEvents || [];
+  const eventPendingSchedules = eventHall?.pendingBillingPeriods || [];
+  const eventReviewInvoices = (eventHall?.reviewInvoices || []) as EventInvoiceRecord[];
+  const hasEventActivity =
+    eventPendingSchedules.length > 0 ||
+    eventUnbilled.length > 0 ||
+    eventReviewInvoices.length > 0 ||
+    (eventHall?.postedCount || 0) > 0 ||
+    (eventHall?.rejectedCount || 0) > 0;
+
+  const hasIssues = (pendingNightAuditPostings?.length || 0) > 0 || unverifiedCompl.length > 0 || pendingCityLedgerApprovals.length > 0 || pendingGuestFolioTransfers.length > 0 || pendingGuestCreditApplications.length > 0 || pendingReinstatementApprovals.length > 0 || paymentCorrections.length > 0 || emergencyFrontdeskOperations.length > 0 || (pendingDiscounts?.length || 0) > 0 || (pendingCheckInBypasses?.length || 0) > 0 || (eventHall?.warnings || 0) > 0 || (eventHall?.blockers || 0) > 0 || hasEventActivity || (guestAmenity?.blockers?.length || 0) > 0 || (guestAmenity?.zeroCostItems?.length || 0) > 0;
+
+  const triggerQuickEventAction = async (key: string, payload: Record<string, unknown>, successText: string) => {
+    setBusyItemKey(key);
+    try {
+      await runNightAuditEventInvoiceAction({
+        propertyId,
+        businessDate: businessDateStr || undefined,
+        ...payload,
+      });
+      toast.success(successText);
+      await onRefresh?.();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Unable to process event invoice action.');
+    } finally {
+      setBusyItemKey(null);
+    }
+  };
 
   const guestAmenityPanel = guestAmenity ? (
     <div className="rounded-xl border border-white/[.08] bg-white/[.02] p-5">
@@ -101,9 +141,8 @@ export function FinancialReview({ data, onResolve }: FinancialReviewProps) {
         {guestAmenityPanel}
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.07] p-5 text-sm text-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.05)]">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-400/20 text-emerald-300"><CheckCircle2 className="h-4 w-4" /></span>
-          <span className="font-medium">All financial controls, room charges, and amenity inventory are verified.</span>
+          <span className="font-medium">All financial controls, room charges, event revenue, and amenity inventory are verified.</span>
         </div>
-        {eventInvoiceDialog}
       </div>
     );
   }
@@ -132,6 +171,7 @@ export function FinancialReview({ data, onResolve }: FinancialReviewProps) {
         pills={[
           { label: 'Payment Corrections', count: paymentCorrections.length, tone: 'rose' },
           { label: 'Approvals & Transfers', count: pendingCityLedgerApprovals.length + pendingGuestFolioTransfers.length + pendingGuestCreditApplications.length + pendingReinstatementApprovals.length, tone: 'rose' },
+          { label: 'Events & Halls', count: eventHall?.blockers || 0, tone: (eventHall?.blockers || 0) > 0 ? 'rose' : 'emerald' },
           { label: 'Complimentary & Bypasses', count: unverifiedCompl.length + (pendingCheckInBypasses?.length || 0) + emergencyFrontdeskOperations.length, tone: 'amber' },
           { label: 'Discounts', count: pendingDiscounts?.length || 0, tone: 'amber' },
         ]}
@@ -213,24 +253,307 @@ export function FinancialReview({ data, onResolve }: FinancialReviewProps) {
         </div>
       )}
 
-      {eventHall && (eventHall.warnings > 0 || eventHall.blockers > 0) && (
-        <div>
-          <div className="mb-3 flex items-center justify-between">
+      {eventHall && hasEventActivity && (
+        <div className="pt-2">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className={`text-sm font-bold ${eventHall.blockers > 0 ? 'text-rose-300' : 'text-cyan-300'}`}>Event & Hall Revenue Control</h4>
-              <p className="mt-0.5 text-xs text-slate-400">Recurring leases and event invoices are reconciled against this business date. Approval is never bypassed.</p>
+              <h4 className={`text-sm font-bold ${eventHall.blockers > 0 ? 'text-[#E5C17B]' : 'text-emerald-300'}`}>
+                Event &amp; Hall Revenue Control {eventHall.blockers > 0 ? `(${eventHall.blockers} Pending)` : ''}
+              </h4>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Generate, approve, and issue event invoices directly during Night Audit to capture business-day revenue, or reject to cancel today&apos;s occurrence.
+              </p>
             </div>
-            <span className={`rounded-full border px-3 py-1 text-xs font-bold ${eventHall.blockers > 0 ? 'border-rose-400/20 bg-rose-400/10 text-rose-300' : 'border-cyan-400/20 bg-cyan-400/10 text-cyan-300'}`}>
-              {eventHall.postedCount} posted
-            </span>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              {eventPendingSchedules.length + eventUnbilled.length > 0 && (
+                <button
+                  type="button"
+                  disabled={busyItemKey !== null}
+                  onClick={() =>
+                    void triggerQuickEventAction(
+                      'bulk-generate-issue',
+                      { action: 'bulk_generate_and_issue' },
+                      `Generated and issued ${eventPendingSchedules.length + eventUnbilled.length} due event/lease invoice(s).`,
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E5C17B] px-3.5 py-1 text-[11px] font-bold text-[#09090B] transition hover:bg-[#edd096] disabled:opacity-50"
+                >
+                  {busyItemKey === 'bulk-generate-issue' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  Generate &amp; Issue All Due ({eventPendingSchedules.length + eventUnbilled.length})
+                </button>
+              )}
+              <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-emerald-300">
+                {eventHall.postedCount} captured
+              </span>
+              {(eventHall.rejectedCount || 0) > 0 && (
+                <span className="rounded-full border border-slate-400/25 bg-slate-400/10 px-3 py-1 text-slate-300">
+                  {eventHall.rejectedCount} cancelled today
+                </span>
+              )}
+            </div>
           </div>
-          <div className="space-y-2 rounded-xl border border-white/[.08] bg-white/[.02] p-4 text-xs">
-            {eventHall.pendingBillingPeriods.length > 0 && <p className="text-amber-200">{eventHall.pendingBillingPeriods.length} recurring lease period(s) still need billing generation.</p>}
-            {eventHall.awaitingApproval.length > 0 && <p className="text-amber-200">{eventHall.awaitingApproval.length} event/hall invoice(s) await Accountant approval.</p>}
-            {eventHall.approvedAwaitingIssue.length > 0 && <p className="text-amber-200">{eventHall.approvedAwaitingIssue.length} approved event/hall invoice(s) await cashier issue.</p>}
-            {eventHall.missingRevenuePosting.length > 0 && <p className="font-semibold text-rose-200">{eventHall.missingRevenuePosting.length} issued event/hall invoice(s) have no posted revenue entry.</p>}
-            {eventHall.pendingBillingPeriods.length > 0 && <div className="mt-4 space-y-2 border-t border-white/[.08] pt-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Invoice generation register</p>{eventHall.pendingBillingPeriods.map((period) => <div key={period.id} className="flex flex-col justify-between gap-2 rounded-lg border border-amber-400/15 bg-amber-400/[.03] p-3 sm:flex-row sm:items-center"><div><p className="font-semibold text-slate-200">{period.customer || 'Recurring event/hall customer'}</p><p className="mt-1 text-[11px] text-slate-500">Due {period.dueDate ? new Date(period.dueDate).toLocaleDateString('en-NG') : '—'} · Period {period.periodStart ? new Date(period.periodStart).toLocaleDateString('en-NG') : '—'} to {period.periodEnd ? new Date(period.periodEnd).toLocaleDateString('en-NG') : '—'}</p></div><p className="font-bold text-amber-200">{formatMoney(Number(period.amount || 0), currency)}</p></div>)}</div>}
-            {(eventHall.reviewInvoices || []).length > 0 && <div className="mt-4 space-y-2 border-t border-white/[.08] pt-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">Invoice review register</p>{eventHall.reviewInvoices.map((invoice) => <div key={invoice.id} className="flex flex-col justify-between gap-3 rounded-lg border border-white/[.08] bg-slate-950/20 p-3 sm:flex-row sm:items-center"><div className="min-w-0"><p className="font-semibold text-slate-200">{invoice.event?.name || invoice.event?.corporateAccount?.name || 'Event invoice'}</p><p className="mt-1 text-[11px] text-slate-500">{invoice.workflowStatus} · {invoice.status} · {formatMoney(Number(invoice.totalAmount || 0), invoice.currency || currency)}</p></div><button type="button" onClick={() => setSelectedEventInvoice(invoice)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-300/20"><FileText className="h-3.5 w-3.5" /> Review invoice</button></div>)}</div>}
+
+          <div className="space-y-4 rounded-xl border border-white/[.08] bg-white/[.02] p-4 text-xs">
+            {eventPendingSchedules.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#E5C17B]">
+                  Due Recurring Lease Billing ({eventPendingSchedules.length})
+                </p>
+                {eventPendingSchedules.map((period) => {
+                  const busy = busyItemKey === `sched-${period.id}`;
+                  return (
+                    <div
+                      key={period.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-[#E5C17B]/20 bg-[#E5C17B]/[0.05] p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-white">
+                          {period.customer || 'Recurring corporate lease'} · {period.hallName || 'Hall'}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          Due {period.dueDate ? new Date(period.dueDate).toLocaleDateString('en-NG') : '—'} ·{' '}
+                          {period.usageCount || 1} use(s) ·{' '}
+                          <span className="font-mono font-bold text-[#E5C17B]">
+                            {formatMoney(Number(period.amount || 0), currency)}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void triggerQuickEventAction(
+                              `sched-${period.id}`,
+                              { action: 'generate_and_issue', scheduleId: period.id },
+                              'Recurring lease invoice generated, approved, and issued.',
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5C17B] px-3 py-2 text-[11px] font-bold text-[#09090B] transition hover:bg-[#edd096] disabled:opacity-50"
+                        >
+                          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                          Generate &amp; Issue
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            onResolve('EVENT_INVOICE_REVIEW', {
+                              propertyId,
+                              businessDate: businessDateStr,
+                              currency,
+                              kind: 'SCHEDULE',
+                              record: period,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-[11px] font-bold text-rose-200 transition hover:bg-rose-400/20 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Reject / Options
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {eventUnbilled.length > 0 && (
+              <div className="space-y-2 border-t border-white/[.08] pt-4 first:border-t-0 first:pt-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#E5C17B]">
+                  Unbilled Active Events Today ({eventUnbilled.length})
+                </p>
+                {eventUnbilled.map((ev) => {
+                  const busy = busyItemKey === `event-${ev.id}`;
+                  return (
+                    <div
+                      key={ev.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.04] p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-white">
+                          {ev.name || ev.customer || 'Event'} · {ev.hallNames || 'Event Hall'}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {ev.customer} · {ev.occurrenceCountOnDate || 1} booking(s) today · Est.{' '}
+                          <span className="font-mono font-bold text-amber-200">
+                            {formatMoney(Number(ev.estimatedAmount || 0), currency)}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void triggerQuickEventAction(
+                              `event-${ev.id}`,
+                              { action: 'generate_and_issue', eventId: ev.id },
+                              'Event invoice generated, approved, and issued.',
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5C17B] px-3 py-2 text-[11px] font-bold text-[#09090B] transition hover:bg-[#edd096] disabled:opacity-50"
+                        >
+                          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FilePlus2 className="h-3.5 w-3.5" />}
+                          Generate &amp; Issue
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            onResolve('EVENT_INVOICE_REVIEW', {
+                              propertyId,
+                              businessDate: businessDateStr,
+                              currency,
+                              kind: 'EVENT',
+                              record: ev,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-[11px] font-bold text-rose-200 transition hover:bg-rose-400/20 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Reject / Options
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {eventReviewInvoices.length > 0 && (
+              <div className="space-y-2 border-t border-white/[.08] pt-4 first:border-t-0 first:pt-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-400">
+                  Business-Day Event &amp; Lease Invoices ({eventReviewInvoices.length})
+                </p>
+                {eventReviewInvoices.map((invoice) => {
+                  const invId = invoice.id || '';
+                  const busy = busyItemKey === `inv-${invId}`;
+                  const wf = String(invoice.workflowStatus || 'DRAFT').toUpperCase();
+                  const st = String(invoice.status || 'UNPAID').toUpperCase();
+                  const needsApproveAndIssue =
+                    ['DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REJECTED'].includes(wf) &&
+                    !['ISSUED', 'PARTIAL', 'PAID', 'VOID'].includes(st);
+                  const needsIssueOnly = wf === 'APPROVED' && ['DRAFT', 'UNPAID'].includes(st);
+                  const needsRevenuePost =
+                    ['ISSUED', 'PARTIAL', 'PAID'].includes(st) && !invoice.isRevenuePosted;
+                  const title =
+                    invoice.event?.name ||
+                    invoice.leaseBillingSchedule?.leaseContract?.corporateAccount?.name ||
+                    invoice.leaseBillingSchedule?.leaseContract?.contactName ||
+                    invoice.event?.corporateAccount?.name ||
+                    'Event invoice';
+
+                  return (
+                    <div
+                      key={invId}
+                      className={`flex flex-col justify-between gap-3 rounded-xl border p-3.5 sm:flex-row sm:items-center ${
+                        needsApproveAndIssue || needsIssueOnly || needsRevenuePost
+                          ? 'border-amber-400/20 bg-amber-400/[0.04]'
+                          : 'border-emerald-400/15 bg-emerald-400/[0.03]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-white">{title}</p>
+                          {invoice.isRecurring && (
+                            <span className="rounded-full border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-300">
+                              Recurring
+                            </span>
+                          )}
+                          {invoice.isRevenuePosted && (
+                            <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                              Revenue Captured
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {wf.replaceAll('_', ' ')} · {st} ·{' '}
+                          <span className="font-mono font-bold text-white">
+                            {formatMoney(Number(invoice.totalAmount || 0), invoice.currency || currency)}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {needsApproveAndIssue && invId && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void triggerQuickEventAction(
+                                `inv-${invId}`,
+                                { action: 'approve_and_issue', invoiceId: invId },
+                                'Event invoice approved, issued, and revenue captured.',
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5C17B] px-3 py-2 text-[11px] font-bold text-[#09090B] transition hover:bg-[#edd096] disabled:opacity-50"
+                          >
+                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                            Approve &amp; Issue
+                          </button>
+                        )}
+                        {needsIssueOnly && invId && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void triggerQuickEventAction(
+                                `inv-${invId}`,
+                                { action: 'issue', invoiceId: invId },
+                                'Event invoice issued and revenue captured.',
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5C17B] px-3 py-2 text-[11px] font-bold text-[#09090B] transition hover:bg-[#edd096] disabled:opacity-50"
+                          >
+                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                            Issue Invoice
+                          </button>
+                        )}
+                        {needsRevenuePost && invId && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void triggerQuickEventAction(
+                                `inv-${invId}`,
+                                { action: 'post_revenue', invoiceId: invId },
+                                'Event revenue journal posted.',
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-2 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-300 disabled:opacity-50"
+                          >
+                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                            Post Revenue
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            onResolve('EVENT_INVOICE_REVIEW', {
+                              propertyId,
+                              businessDate: businessDateStr,
+                              currency,
+                              kind: 'INVOICE',
+                              record: invoice,
+                            })
+                          }
+                          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-[11px] font-bold text-slate-200 transition hover:bg-white/[0.09] disabled:opacity-50"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          {needsApproveAndIssue || needsIssueOnly ? 'Review / Reject' : 'Details'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -347,31 +670,6 @@ export function FinancialReview({ data, onResolve }: FinancialReviewProps) {
         </div>
       )}
 
-      {eventInvoiceDialog}
     </div>
   );
 }
-
-function EventInvoiceReviewDialog({ invoice, currency, onClose }: { invoice: EventInvoiceRecord | null; currency: string; onClose: () => void }) {
-  if (!invoice) return null;
-  const client = invoice.event?.corporateAccount?.name || `${invoice.event?.guest?.firstName || ''} ${invoice.event?.guest?.lastName || ''}`.trim() || invoice.event?.contactName || 'Individual client';
-  const money = (value: unknown) => formatMoney(Number(value || 0), invoice.currency || currency);
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false} className="flex max-h-[calc(100vh-2rem)] flex-col gap-0 overflow-hidden rounded-2xl border-white/10 bg-[#0D0E12] p-0 text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] sm:max-w-4xl">
-        <AuditModalHeader
-          icon={FileText}
-          tone="cyan"
-          kicker="Read-Only Audit Evidence"
-          title="Event Invoice Review"
-          description="Approval and issuance remain in the controlled approval center."
-          onClose={onClose}
-        />
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-6"><section className="grid gap-4 rounded-xl border border-white/10 bg-white/[.03] p-5 sm:grid-cols-2 lg:grid-cols-4"><InvoiceDetail label="Event" value={invoice.event?.name || 'Event invoice'} /><InvoiceDetail label="Client" value={client} /><InvoiceDetail label="Workflow" value={String(invoice.workflowStatus || 'DRAFT').replaceAll('_', ' ')} /><InvoiceDetail label="Invoice status" value={String(invoice.status || 'UNPAID').replaceAll('_', ' ')} /><InvoiceDetail label="Service date" value={invoice.event?.startDate ? new Date(invoice.event.startDate).toLocaleDateString('en-NG') : invoice.leaseBillingSchedule?.dueDate ? new Date(invoice.leaseBillingSchedule.dueDate).toLocaleDateString('en-NG') : '—'} /><InvoiceDetail label="Submitted" value={invoice.submittedAt ? new Date(invoice.submittedAt).toLocaleString('en-NG') : 'Not submitted'} /><InvoiceDetail label="Approved" value={invoice.approvedAt ? new Date(invoice.approvedAt).toLocaleString('en-NG') : 'Not approved'} /><InvoiceDetail label="Issued" value={invoice.issuedAt ? new Date(invoice.issuedAt).toLocaleString('en-NG') : 'Not issued'} /></section><section className="overflow-hidden rounded-xl border border-white/10"><div className="border-b border-white/10 bg-white/[.03] px-5 py-4"><h3 className="font-semibold text-white">Invoice items</h3><p className="mt-1 text-xs text-slate-400">Review the billable event and hall services before continuing the audit.</p></div><div className="divide-y divide-white/10">{(invoice.items || []).map((line) => <div key={line.id} className="flex flex-col justify-between gap-2 p-5 sm:flex-row"><div><p className="font-medium text-white">{line.description}</p><p className="mt-1 text-xs uppercase tracking-wider text-slate-500">{line.category || 'OTHER'} · {line.quantity} × {money(line.unitPrice)}</p>{Number(line.discountAmount || 0) > 0 && <p className="mt-1 text-xs text-amber-300">Discount {money(line.discountAmount)} · Tax {money(line.taxAmount)}</p>}</div><p className="font-semibold text-white">{money(line.totalPrice)}</p></div>)}</div></section><section className="ml-auto max-w-md space-y-2 rounded-xl border border-white/10 bg-white/[.03] p-5 text-sm"><InvoiceTotal label="Subtotal" value={money(invoice.subTotal)} /><InvoiceTotal label="Discount" value={money(invoice.totalDiscount)} /><InvoiceTotal label="Tax" value={money(invoice.totalTax)} /><div className="my-3 border-t border-white/10" /><InvoiceTotal label="Invoice total" value={money(invoice.totalAmount)} strong /><InvoiceTotal label="Paid" value={money(invoice.paidAmount)} /><InvoiceTotal label="Balance" value={money(Number(invoice.totalAmount || 0) - Number(invoice.paidAmount || 0))} /></section></div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function InvoiceDetail({ label, value }: { label: string; value: string }) { return <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-slate-500">{label}</p><p className="mt-1 truncate text-sm font-medium text-white" title={value}>{value}</p></div>; }
-function InvoiceTotal({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) { return <div className={`flex justify-between gap-4 ${strong ? 'text-base font-bold text-white' : 'text-slate-300'}`}><span>{label}</span><span>{value}</span></div>; }

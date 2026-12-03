@@ -48,7 +48,7 @@ const ACTION_LABELS: Record<string, string> = {
   PAYMENT_CORRECTION:            'Review correction',
   EVENT_HALL_BLOCKER:            'Requires audit controls',
   GUEST_AMENITY_BLOCKER:         'Requires audit controls',
-  EVENT_INVOICE_REVIEW:          'Review invoice',
+  EVENT_INVOICE_REVIEW:          'Approve / Issue / Reject',
   SYNC_CONFLICT:                 'View conflict',
   COMPLIMENTARY_VERIFICATION:    'Verify comp',
   CHECKIN_BYPASS:                'Review bypass',
@@ -128,6 +128,89 @@ function buildQueue(data: NightAuditData): QueueItem[] {
     push({ id: stableId('reinstatement', it), label: 'Reinstatement Approval', description: String(it.details?.guestName ?? it.reason ?? 'Reservation reinstatement'), type: 'blocker', category: 'financial', actionType: 'REINSTATEMENT_APPROVAL', payload: it }));
   (data.financial.emergencyFrontdeskOperations || []).forEach((it: any) =>
     push({ id: stableId('emergency-fd', it), label: 'Emergency Front Desk', description: String(it.operationType ?? 'Emergency operation'), type: 'blocker', category: 'financial', actionType: 'EMERGENCY_FRONTDESK_OPERATION', payload: it }));
+
+  const eventHall = data.financial.eventHall;
+  if (eventHall) {
+    const reviewById = new Map(
+      (eventHall.reviewInvoices || []).map((inv: Record<string, unknown>) => [String(inv.id), inv]),
+    );
+    const seenInvoiceIds = new Set<string>();
+    const businessDateStr = data.property.businessDate ? String(data.property.businessDate) : '';
+
+    (eventHall.pendingBillingPeriods || []).forEach((period: Record<string, unknown>) =>
+      push({
+        id: stableId('event-schedule', period),
+        label: 'Recurring Hall Invoice Pending',
+        description: `${String(period.customer ?? 'Lease client')} · ${String(period.hallName ?? 'Hall')} · Generate & issue or reject for today`,
+        type: 'blocker',
+        category: 'financial',
+        actionType: 'EVENT_INVOICE_REVIEW',
+        payload: {
+          propertyId: data.property.id,
+          businessDate: businessDateStr,
+          currency: data.property.baseCurrency,
+          kind: 'SCHEDULE',
+          record: period,
+        },
+      }));
+
+    (eventHall.unbilledEvents || []).forEach((ev: Record<string, unknown>) =>
+      push({
+        id: stableId('event-unbilled', ev),
+        label: 'Unbilled Business-Day Event',
+        description: `${String(ev.name ?? ev.customer ?? 'Event')} · ${String(ev.hallNames ?? 'Hall')} · Generate & issue or cancel today`,
+        type: 'blocker',
+        category: 'financial',
+        actionType: 'EVENT_INVOICE_REVIEW',
+        payload: {
+          propertyId: data.property.id,
+          businessDate: businessDateStr,
+          currency: data.property.baseCurrency,
+          kind: 'EVENT',
+          record: ev,
+        },
+      }));
+
+    const pushInvoiceControl = (it: Record<string, unknown>, label: string, description: string) => {
+      const id = String(it.id);
+      if (seenInvoiceIds.has(id)) return;
+      seenInvoiceIds.add(id);
+      push({
+        id: stableId('event-inv', it),
+        label,
+        description,
+        type: 'blocker',
+        category: 'financial',
+        actionType: 'EVENT_INVOICE_REVIEW',
+        payload: {
+          propertyId: data.property.id,
+          businessDate: businessDateStr,
+          currency: data.property.baseCurrency,
+          kind: 'INVOICE',
+          record: reviewById.get(id) || it,
+        },
+      });
+    };
+
+    (eventHall.awaitingApproval || []).forEach((inv: Record<string, unknown>) =>
+      pushInvoiceControl(
+        inv,
+        'Event Invoice Awaiting Approval & Issue',
+        `${String(inv.customer ?? 'Event client')} · Approve & issue to capture revenue or reject to cancel day`,
+      ));
+    (eventHall.approvedAwaitingIssue || []).forEach((inv: Record<string, unknown>) =>
+      pushInvoiceControl(
+        inv,
+        'Event Invoice Ready to Issue',
+        `${String(inv.customer ?? 'Event client')} · Issue to post revenue or reject to cancel day`,
+      ));
+    (eventHall.missingRevenuePosting || []).forEach((inv: Record<string, unknown>) =>
+      pushInvoiceControl(
+        inv,
+        'Event Revenue Not Yet Posted',
+        `${String(inv.customer ?? 'Event client')} · Post GL recognition for audited business day`,
+      ));
+  }
   (data.cash.cashHandovers || []).forEach((it: any) =>
     push({ id: stableId('cash', it), label: 'Cash Handover Pending', description: String(it.handedOverBy ? `${it.handedOverBy.firstName ?? ''} ${it.handedOverBy.lastName ?? ''}`.trim() : 'Cash handover'), type: 'blocker', category: 'cash', actionType: 'CASH_HANDOVER', payload: it }));
   (data.operational.arrivals || []).forEach((it: any) =>

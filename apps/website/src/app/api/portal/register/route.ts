@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
       const organization = await tx.organization.create({ data: { name: parsed.data.organizationName, slug } });
       const user = await tx.user.create({ data: { email, firstName: parsed.data.firstName, middleName: parsed.data.middleName || null, lastName: parsed.data.lastName, passwordHash, emailVerifiedAt: null } });
       await tx.organizationMembership.create({ data: { userId: user.id, organizationId: organization.id, role: 'OWNER', status: 'ACTIVE' } });
-      await tx.property.create({ data: {
+      const property = await tx.property.create({ data: {
         organizationId: organization.id,
         name: parsed.data.propertyName,
         code: `PROP-${randomUUID().slice(0, 8).toUpperCase()}`,
@@ -41,7 +41,38 @@ export async function POST(request: NextRequest) {
         businessDate: new Date(),
         auditStatus: 'OPEN',
         settings: { onboarding: { needsCompletion: true, source: 'PORTAL_REGISTRATION' } },
-      } });
+      }, select: { id: true, name: true } });
+      await tx.implementationProject.create({
+        data: {
+          organizationId: organization.id,
+          name: `LodgeCore implementation — ${property.name}`,
+          status: 'DISCOVERY',
+          metadata: { source: 'PORTAL_REGISTRATION', onboardingVersion: 1 },
+          propertySetups: {
+            create: {
+              propertyId: property.id,
+              status: 'PENDING',
+              checklist: {
+                propertyProfile: 'PENDING',
+                roomTypesAndRooms: 'PENDING',
+                staffAndRoles: 'PENDING',
+                outletsAndTerminals: 'PENDING',
+                taxAndAccounting: 'PENDING',
+                offlineDesktop: 'PENDING',
+                goLiveReview: 'PENDING',
+              },
+            },
+          },
+          dataMigrations: { create: { type: 'STANDARD_IMPORT', status: 'PLANNED' } },
+          trainings: {
+            create: [
+              { topic: 'Front Desk and Reservations', status: 'PLANNED' },
+              { topic: 'POS and Outlet Operations', status: 'PLANNED' },
+              { topic: 'Night Audit and Financial Controls', status: 'PLANNED' },
+            ],
+          },
+        },
+      });
       const verification = await tx.portalEmailVerification.create({ data: { userId: user.id, tokenHash, expiresAt } });
       return { organization, user, verification };
     });

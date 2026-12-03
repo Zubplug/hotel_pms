@@ -1380,7 +1380,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         Phone = propEl.TryGetProperty("phone", out var phone2) && phone2.ValueKind != System.Text.Json.JsonValueKind.Null ? phone2.GetString() ?? "" : "",
                         Email = propEl.TryGetProperty("email", out var email2) && email2.ValueKind != System.Text.Json.JsonValueKind.Null ? email2.GetString() ?? "" : "",
                         Currency = propEl.TryGetProperty("currency", out var cur) && cur.ValueKind != System.Text.Json.JsonValueKind.Null ? cur.GetString() ?? "NGN" : "NGN",
-                        Timezone = propEl.TryGetProperty("timezone", out var tz2) && tz2.ValueKind != System.Text.Json.JsonValueKind.Null ? tz2.GetString() ?? "UTC" : "UTC",
+                        Timezone = propEl.TryGetProperty("timezone", out var tz2) && tz2.ValueKind != System.Text.Json.JsonValueKind.Null ? tz2.GetString() ?? "Africa/Lagos" : "Africa/Lagos",
                         IsActive = true,
                         EarlyCheckinWindowHours = propEl.TryGetProperty("earlyCheckinWindowHours", out var eciw2) ? eciw2.GetInt32() : 2,
                         BankingModel = propEl.TryGetProperty("bankingModel", out var bm2) && bm2.ValueKind != System.Text.Json.JsonValueKind.Null ? bm2.GetString() ?? "SERVER_BANKING" : "SERVER_BANKING",
