@@ -272,7 +272,9 @@ export async function validateCheckoutSelection(
     const value = (metadata as Record<string, unknown>).minimumPlanCode;
     return typeof value === 'string' && value.length > 0 ? [value] : [];
   });
+  const selectedPlanRank = plan ? rankForPlanCode(plan.code) : 0;
   for (const minimumPlanCode of new Set(minimumPlanCodes)) {
+    if (selectedPlanRank >= rankForPlanCode(minimumPlanCode)) continue;
     const qualifyingPlans = await db.subscription.findMany({
       where: {
         organizationId: input.organizationId,
@@ -370,7 +372,9 @@ export async function validateCheckoutSelection(
       ? values.requiresProducts.filter((code): code is string => typeof code === 'string' && code.length > 0)
       : [];
   });
+  const selectedPlanProducts = new Set((plan?.items ?? []).map((item) => item.product.code));
   for (const productCode of new Set(requiredProducts)) {
+    if (selectedPlanProducts.has(productCode)) continue;
     const scopes = propertyIds.length ? propertyIds : [null];
     for (const propertyId of scopes) {
       if (!(await hasEntitlement(db, { organizationId: input.organizationId, productCode, propertyId }))) {

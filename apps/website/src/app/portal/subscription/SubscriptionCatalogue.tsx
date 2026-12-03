@@ -44,11 +44,20 @@ function addOnFeatures(product: Product): string[] {
     ADDON_CUSTOM_WEBSITE_API: ["Standalone custom website", "LodgeCore public API integration", "Brand-led visual direction", "HQ design and launch support"],
     ADDON_CUSTOM_WEBSITE_PMS: ["PMS-connected custom website", "Live LodgeCore PMS integration", "Brand-led visual direction", "HQ design and launch support"],
     ADDON_REACH: ["LodgeCore referral network listing", "Trackable referral campaigns", "Property-level booking attribution", "Referral performance reporting"],
-    ADDON_EXTRA_TERMINAL: ["One additional licensed POS terminal", "Central terminal entitlement tracking", "Recurring billing per terminal", "Fast activation after payment"],
+    ADDON_EXTRA_TERMINAL: ["One additional licensed POS terminal", "Assigned to one outlet and property", "Offline terminal identity preservation", "Activation after confirmed payment"],
     ADDON_FOOD_COMMERCE: ["Branded online food ordering", "Live menu and category management", "Secure checkout and payment collection", "Offline-first POS order bridge", "Delivery operations and fulfilment", "Advanced food analytics", "Meal pass management"],
     ADDON_FOOD_STANDALONE: ["Standalone restaurant ordering channel", "Menu, modifier and product management", "Customer order tracking", "POS-ready order synchronization", "Delivery operations and fulfilment", "Advanced food analytics", "Meal pass management"],
+    SERVICE_STANDARD_SETUP: ["Property configuration review", "Initial operating checklist", "Core outlet and user setup guidance", "Go-live readiness review"],
+    SERVICE_PROFESSIONAL_ONBOARDING: ["Guided property configuration", "Front Desk and POS workflow setup", "Staff onboarding sessions", "Go-live support and handover"],
+    SERVICE_ENTERPRISE_ONBOARDING: ["Multi-property implementation planning", "Governance and permissions design", "Data and integration coordination", "Milestone-based enterprise go-live"],
+    SERVICE_DATA_MIGRATION: ["Source-data assessment", "Validated import template", "Data quality and exception review", "Migration sign-off report"],
+    SERVICE_ONSITE_TRAINING: ["On-site staff training day", "Role-based operating exercises", "Front Desk and POS practice", "Attendance and handover record"],
+    SERVICE_CUSTOM_REPORTS: ["Requirements discovery", "Report specification and design", "Secure data validation", "Acceptance review and handover"],
+    SERVICE_CUSTOM_INTEGRATION: ["Integration requirements review", "Technical design and credentials plan", "Build and acceptance testing", "Production handover documentation"],
+    SERVICE_PREMIUM_SUPPORT: ["Priority support queue", "Defined response targets", "Operational issue coordination", "Monthly service review"],
+    SERVICE_ACCOUNT_MANAGER: ["Named LodgeCore contact", "Implementation and adoption planning", "Regular commercial reviews", "Escalation coordination"],
   };
-  return mapped[code] || product.modules?.map(m => m.name) || ["Extended capability module"];
+  return mapped[code] || product.modules?.map(m => m.name) || ["Defined capability scope", "Configuration guidance", "Operational support documentation", "Post-activation review"];
 }
 
 const ADDON_DESCRIPTIONS: Record<string, string> = {
@@ -66,11 +75,23 @@ const ADDON_DESCRIPTIONS: Record<string, string> = {
   ADDON_FOOD_ANALYTICS: "Advanced reporting for food revenue, products, categories, order channels and operational performance.",
   ADDON_FOOD_DELIVERY: "Coordinate delivery areas, fees, drivers and customer fulfilment from one operational workspace.",
   ADDON_FOOD_MEAL_PASS: "Issue and manage prepaid meal entitlements with controlled redemption and clear usage history.",
+  ADDON_EXTRA_TERMINAL: "Add licensed POS capacity to an existing outlet. Each terminal is tied to one outlet and property and retains its assigned identity for offline operation.",
+  ADDON_BEDS24: "Connect Beds24 to synchronize reservations, rates and availability for a selected property.",
+  ADDON_BOOKING_ENGINE: "Accept direct reservations through a branded booking experience connected to LodgeCore availability and rates.",
+  ADDON_CORPORATE_API: "A governed partner API for contracted corporate booking, rates, invoices and reservation operations.",
+  ADDON_CUSTOM_DOMAIN: "Use a branded booking domain with verified DNS and managed SSL for a property's public booking experience.",
+  ADDON_CUSTOM_WEBSITE_API: "A standalone website project powered by LodgeCore's public API, delivered through an approved implementation scope.",
+  ADDON_CUSTOM_WEBSITE_PMS: "A PMS-connected website project with live LodgeCore integration, brand direction and launch support.",
+  ADDON_REACH: "List a property in LodgeCore's referral network and track attributable booking activity and campaign performance.",
 };
 
 function addOnDescription(product: Product) {
   if (product.metadata && typeof product.metadata === "object" && !Array.isArray(product.metadata)) {
     const value = (product.metadata as Record<string, unknown>).billingDescription;
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  if (product.metadata && typeof product.metadata === "object" && !Array.isArray(product.metadata)) {
+    const value = (product.metadata as Record<string, unknown>).description;
     if (typeof value === "string" && value.trim()) return value;
   }
   return ADDON_DESCRIPTIONS[product.code] ?? "Extend your LodgeCore operation with a focused capability module.";
@@ -858,6 +879,81 @@ function AddOnCard({
   );
 }
 
+function InitialSubscriptionDialog({
+  plan,
+  interval,
+  basePrice,
+  addOns,
+  property,
+  busy,
+  onClose,
+  onContinue,
+}: {
+  plan: Plan;
+  interval: "month" | "year";
+  basePrice: Price;
+  addOns: Product[];
+  property?: { id: string; name: string };
+  busy: boolean;
+  onClose: () => void;
+  onContinue: (priceIds: string[], propertyIds: string[]) => void;
+}) {
+  const options = addOns.map(product => ({
+    product,
+    price: product.prices.find(price => price.interval === interval),
+  })).filter((option): option is { product: Product; price: Price } => Boolean(option.price))
+    .filter(option => {
+      const metadata = option.product.metadata;
+      return metadata && typeof metadata === "object" && !Array.isArray(metadata)
+        && (metadata as Record<string, unknown>).sellable === true
+        && (metadata as Record<string, unknown>).requiresApproval !== true
+        && !(metadata as Record<string, unknown>).minimumPlanCode
+        && !Array.isArray((metadata as Record<string, unknown>).requiredPlanCodes)
+        && !Array.isArray((metadata as Record<string, unknown>).requiredProducts)
+        && !Array.isArray((metadata as Record<string, unknown>).requiredAnyProducts);
+    });
+  const [selected, setSelected] = useState<string[]>([]);
+  const selectedOptions = options.filter(option => selected.includes(option.product.id));
+  const total = basePrice.amount + selectedOptions.reduce((sum, option) => sum + option.price.amount, 0);
+
+  return createPortal(
+    <div className="sub-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="initial-subscription-title">
+      <div className="sub-modal" onClick={event => event.stopPropagation()} style={{ maxWidth: 720 }}>
+        <div className="sub-modal-header">
+          <div>
+            <div className="sub-section-kicker">First subscription review</div>
+            <h2 id="initial-subscription-title" className="sub-modal-title">{plan.name} plan</h2>
+            <p className="sub-modal-copy">Review what is included, then optionally add verified capability packs before payment.</p>
+          </div>
+          <button className="sub-modal-close" onClick={onClose} aria-label="Close">×</button>
+        </div>
+        <div className="sub-modal-body">
+          <div className="sub-scope-summary">
+            <div><div className="sub-scope-summary-label">Plan</div><div className="sub-scope-summary-value">{money(basePrice.amount, basePrice.currency)} / {interval}</div></div>
+            <div><div className="sub-scope-summary-label">Property</div><div className="sub-scope-summary-value">{property?.name ?? "Your first property"}</div></div>
+            <div><div className="sub-scope-summary-label">Initial total</div><div className="sub-scope-summary-value sub-scope-summary-total">{money(total, basePrice.currency)} / {interval}</div></div>
+          </div>
+
+          <DrawerSection title="Included with your plan">
+            <div className="sub-modal-features">
+              {planFeatures(plan).filter(feature => feature.included).slice(0, 10).map(feature => <div key={feature.feature} className="sub-modal-feature-row"><span style={{ color: "var(--mint)" }}>✓</span><span style={{ color: "var(--text-secondary)", fontSize: 12 }}>{feature.feature}</span></div>)}
+            </div>
+            <p style={{ color: "var(--text-muted)", fontSize: 11, lineHeight: 1.6, marginTop: 12 }}>Your room, user, outlet and terminal allowances are shown in the plan details. Security, standard updates, backups, data export and offline desktop capability are included.</p>
+          </DrawerSection>
+
+          <DrawerSection title="Optional add-ons for this first subscription">
+            {options.length ? <div style={{ display: "grid", gap: 9 }}>{options.map(option => { const checked = selected.includes(option.product.id); return <label key={option.product.id} className={`sub-scope-dialog-option${checked ? " selected" : ""}`}><input type="checkbox" checked={checked} onChange={() => setSelected(current => checked ? current.filter(id => id !== option.product.id) : [...current, option.product.id])} /><span className="sub-scope-dialog-check">{checked ? "✓" : ""}</span><span style={{ flex: 1 }}><strong style={{ display: "block", color: "var(--text-secondary)" }}>{option.product.name}</strong><span style={{ display: "block", color: "var(--text-muted)", fontSize: 11, marginTop: 3 }}>{addOnDescription(option.product)}</span></span><span style={{ color: "var(--accent)", fontSize: 12, whiteSpace: "nowrap" }}>{money(option.price.amount, option.price.currency)} / {interval}</span></label>; })}</div> : <p style={{ color: "var(--text-muted)", fontSize: 12 }}>No additional self-service add-ons are published for this billing interval. Approval-based services can be requested after your account is configured.</p>}
+            <p style={{ color: "var(--text-muted)", fontSize: 11, lineHeight: 1.6, marginTop: 12 }}>Selected add-ons are billed with this subscription and renew on the same interval. You can manage them later from your subscription workspace.</p>
+          </DrawerSection>
+
+          <div className="sub-modal-actions"><button className="btn btn-outline btn-sm" onClick={onClose} disabled={busy}>Back</button><button className="btn btn-primary btn-sm" onClick={() => onContinue([basePrice.id, ...selectedOptions.map(option => option.price.id)], property ? [property.id] : [])} disabled={busy}>{busy ? "Opening secure checkout…" : `Continue to payment · ${money(total, basePrice.currency)}`}</button></div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /* ─────────────────────────────────────────────────────────────
    MAIN CATALOGUE
 ───────────────────────────────────────────────────────────── */
@@ -892,6 +988,7 @@ export default function SubscriptionCatalogue({
   const [domainModalOpen, setDomainModalOpen] = useState(false);
   const [reachModalOpen, setReachModalOpen] = useState(false);
   const [terminalModalOpen, setTerminalModalOpen] = useState(false);
+  const [initialSubscription, setInitialSubscription] = useState<{ plan: Plan; basePrice: Price } | null>(null);
   const hasCommerceWebsitePrerequisite = activeAddonCodes.includes("ADDON_CUSTOM_WEBSITE_API") || activeAddonCodes.includes("ADDON_CUSTOM_WEBSITE_PMS");
   const foodCommercePrerequisiteReady = planRank(currentPlanCode ?? '') >= planRank('PROFESSIONAL') && hasCommerceWebsitePrerequisite;
 
@@ -990,6 +1087,12 @@ export default function SubscriptionCatalogue({
     setScopeProduct({ product, key, priceIds });
   }
 
+  function beginPlanCheckout(plan: Plan, priceIds: string[]) {
+    const basePrice = plan.items.filter(item => item.required && item.product.code.toUpperCase().startsWith("PLAN_")).map(item => item.product.prices.find(price => price.id === priceIds[0])).find(Boolean);
+    if (!basePrice) return checkout(`plan-${plan.id}`, priceIds, plan.id);
+    setInitialSubscription({ plan, basePrice });
+  }
+
   return (
     <div>
       {/* Catalogue header */}
@@ -1051,7 +1154,7 @@ export default function SubscriptionCatalogue({
             plan={plan}
             interval={interval}
             busy={busy}
-            onCheckout={checkout}
+            onCheckout={(key, priceIds, planId) => { const selectedPlan = plans.find(candidate => candidate.id === planId); if (selectedPlan && !currentPlanCode) beginPlanCheckout(selectedPlan, priceIds); else checkout(key, priceIds, planId); }}
             onStartTrial={startTrial}
             onDetails={() => setDetails({ kind: "plan", value: plan })}
             currentPlanCode={currentPlanCode}
@@ -1133,6 +1236,7 @@ export default function SubscriptionCatalogue({
       {domainModalOpen && <CustomDomainAddonModal properties={properties} domainPrice={addOns.find(product => product.code === "ADDON_CUSTOM_DOMAIN")?.prices.find(price => price.interval === "month") ?? addOns.find(product => product.code === "ADDON_CUSTOM_DOMAIN")?.prices.find(price => price.interval === "year")} onError={message => setError(message || null)} onClose={() => setDomainModalOpen(false)} />}
       {reachModalOpen && <ReachActivationDialog onClose={() => setReachModalOpen(false)} />}
       {terminalModalOpen && <ExtraTerminalDialog product={addOns.find(product => product.code === "ADDON_EXTRA_TERMINAL")} interval={interval} busy={busy} onClose={() => setTerminalModalOpen(false)} onCheckout={(quantity) => { const product = addOns.find(item => item.code === "ADDON_EXTRA_TERMINAL"); const price = product?.prices.find(item => item.interval === interval) ?? product?.prices[0]; if (product && price) { setTerminalModalOpen(false); void startAddonCheckout(product, `addon-${product.id}`, [price.id], quantity); } }} />}
+      {initialSubscription && <InitialSubscriptionDialog plan={initialSubscription.plan} interval={interval} basePrice={initialSubscription.basePrice} addOns={addOns} property={properties[0]} busy={busy !== null} onClose={() => setInitialSubscription(null)} onContinue={(priceIds, propertyIds) => { const selection = initialSubscription; setInitialSubscription(null); void checkout(`plan-${selection.plan.id}`, priceIds, selection.plan.id, propertyIds); }} />}
       <style>{`.sub-property-scope-modal{max-width:520px}.sub-scope-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.025);margin-bottom:24px}.sub-scope-summary-label{font:10px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}.sub-scope-summary-value{margin-top:6px;color:var(--text-primary);font-size:13px;font-weight:650}.sub-scope-summary-total{color:var(--accent)}.sub-scope-dialog-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;color:var(--text-secondary);font-size:12px;font-weight:650}.sub-scope-dialog-heading span+span{color:var(--text-muted);font:10px var(--font-mono)}.sub-scope-dialog-list{display:grid;gap:8px;max-height:260px;overflow:auto}.sub-scope-dialog-option{display:flex;align-items:center;gap:10px;padding:13px 14px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.018);color:var(--text-secondary);font-size:13px;cursor:pointer;transition:border-color .2s,background .2s}.sub-scope-dialog-option:hover,.sub-scope-dialog-option.selected{border-color:rgba(0,212,232,.42);background:rgba(0,212,232,.07)}.sub-scope-dialog-option input{position:absolute;opacity:0;pointer-events:none}.sub-scope-dialog-check{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid rgba(255,255,255,.18);border-radius:5px;color:#06121c;background:transparent;font-size:11px;font-weight:800}.sub-scope-dialog-option.selected .sub-scope-dialog-check{border-color:var(--accent);background:var(--accent)}.sub-scope-dialog-note{margin-top:16px;color:var(--text-muted);font-size:11px;line-height:1.5}.sub-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}@media (max-width:600px){.sub-scope-summary{grid-template-columns:1fr}.sub-modal-actions{flex-direction:column-reverse}.sub-modal-actions .btn{width:100%}}`}</style>
     </div>
   );
