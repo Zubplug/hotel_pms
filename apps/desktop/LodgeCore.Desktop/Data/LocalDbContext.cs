@@ -77,9 +77,13 @@ public class LocalDbContext : DbContext
     public DbSet<LocalBreakfastEligibilitySnapshot> BreakfastEligibilitySnapshots { get; set; } = null!;
     public DbSet<LocalPoolEntry> PoolEntries { get; set; } = null!;
     public DbSet<LocalCommerceInboundOrder> CommerceInboundOrders { get; set; } = null!;
+    public DbSet<LocalSyncIncident> SyncIncidents { get; set; } = null!;
+
+    private readonly DbContextOptions<LocalDbContext> _contextOptions;
 
     public LocalDbContext(DbContextOptions<LocalDbContext> options) : base(options)
     {
+        _contextOptions = options;
     }
 
     /// <summary>
@@ -92,13 +96,123 @@ public class LocalDbContext : DbContext
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         AllocateMissingSyncEventSequences();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        var pending = CapturePendingChangeSummary();
+        try
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        catch (Exception ex)
+        {
+            if (!HasOnlySyncIncidentChanges()) PersistSyncIncidentBestEffort(pending, ex);
+            throw;
+        }
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         AllocateMissingSyncEventSequences();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var pending = CapturePendingChangeSummary();
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            if (!HasOnlySyncIncidentChanges())
+                await PersistSyncIncidentBestEffortAsync(pending, ex, cancellationToken);
+            throw;
+        }
+    }
+
+    private bool HasOnlySyncIncidentChanges()
+    {
+        var changedTypes = ChangeTracker.Entries()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(entry => entry.Metadata.ClrType)
+            .Distinct()
+            .ToList();
+        return changedTypes.Count > 0 && changedTypes.All(type => type == typeof(LocalSyncIncident));
+    }
+
+    private sealed record PendingChangeSummary(
+        string Channel,
+        string EntityTypes,
+        string? AggregateType,
+        string? AggregateId,
+        string? OperationType,
+        string? PropertyId,
+        string? DeviceId,
+        string? OperatorId);
+
+    private PendingChangeSummary CapturePendingChangeSummary()
+    {
+        var entries = ChangeTracker.Entries()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToList();
+        var names = entries.Select(entry => entry.Metadata.ClrType.Name).Distinct().ToArray();
+        var outbox = entries.Select(entry => entry.Entity).OfType<LocalOutboxEvent>().FirstOrDefault();
+        var sync = entries.Select(entry => entry.Entity).OfType<LocalSyncEvent>().FirstOrDefault();
+        var first = entries.FirstOrDefault()?.Entity;
+
+        string? ReadString(object? entity, params string[] propertyNames)
+        {
+            if (entity == null) return null;
+            foreach (var propertyName in propertyNames)
+            {
+                var property = entity.GetType().GetProperty(propertyName);
+                var value = property?.GetValue(entity)?.ToString();
+                if (!string.IsNullOrWhiteSpace(value)) return value;
+            }
+            return null;
+        }
+
+        var channel = sync != null ? "POS" : outbox != null ? "FRONTDESK" : "UNKNOWN";
+        var propertyId = outbox?.PropertyId
+            ?? entries.Select(entry => ReadString(entry.Entity, "PropertyId"))
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+        return new PendingChangeSummary(
+            channel,
+            string.Join(',', names),
+            sync?.EntityType ?? outbox?.AggregateType ?? ReadString(first, "EntityType", "AggregateType"),
+            sync?.EntityId ?? outbox?.AggregateId ?? ReadString(first, "EntityId", "AggregateId", "Id"),
+            sync?.OperationType ?? outbox?.EventType ?? ReadString(first, "OperationType", "EventType"),
+            propertyId,
+            sync?.TerminalId ?? outbox?.DeviceId,
+            sync?.OperatorId ?? outbox?.OperatorId);
+    }
+
+    private void PersistSyncIncidentBestEffort(PendingChangeSummary summary, Exception exception)
+        => PersistSyncIncidentBestEffortAsync(summary, exception, CancellationToken.None).GetAwaiter().GetResult();
+
+    private async Task PersistSyncIncidentBestEffortAsync(PendingChangeSummary summary, Exception exception, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var incidentContext = new LocalDbContext(_contextOptions);
+            var message = exception.GetBaseException().Message;
+            incidentContext.SyncIncidents.Add(new LocalSyncIncident
+            {
+                Channel = summary.Channel,
+                PropertyId = summary.PropertyId ?? string.Empty,
+                DeviceId = summary.DeviceId,
+                OperatorId = summary.OperatorId,
+                AggregateType = summary.AggregateType,
+                AggregateId = summary.AggregateId,
+                OperationType = summary.OperationType,
+                ErrorMessage = message.Length > 4000 ? message[..4000] : message,
+                EntityTypes = summary.EntityTypes,
+                OccurredAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow,
+            });
+            await incidentContext.Database.ExecuteSqlRawAsync(
+                "CREATE TABLE IF NOT EXISTS SyncIncidents (Id TEXT PRIMARY KEY, Channel TEXT NOT NULL, PropertyId TEXT NOT NULL, DeviceId TEXT NULL, OperatorId TEXT NULL, AggregateType TEXT NULL, AggregateId TEXT NULL, OperationType TEXT NULL, ErrorType TEXT NOT NULL, ErrorMessage TEXT NOT NULL, EntityTypes TEXT NULL, IdempotencyKey TEXT NULL, OccurredAt TEXT NOT NULL, CreatedAt TEXT NOT NULL, Status TEXT NOT NULL)",
+                cancellationToken);
+            await incidentContext.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Diagnostics must never mask the original local operation error.
+        }
     }
 
     private void AllocateMissingSyncEventSequences()
@@ -222,6 +336,30 @@ public class LocalDbContext : DbContext
         try { await Database.ExecuteSqlRawAsync("ALTER TABLE SyncEvents ADD COLUMN NextAttemptAt TEXT NULL"); }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
             when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+    }
+
+    public async Task ApplySyncIncidentSchemaAsync()
+    {
+        await Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS SyncIncidents (
+                Id TEXT PRIMARY KEY,
+                Channel TEXT NOT NULL,
+                PropertyId TEXT NOT NULL,
+                DeviceId TEXT NULL,
+                OperatorId TEXT NULL,
+                AggregateType TEXT NULL,
+                AggregateId TEXT NULL,
+                OperationType TEXT NULL,
+                ErrorType TEXT NOT NULL,
+                ErrorMessage TEXT NOT NULL,
+                EntityTypes TEXT NULL,
+                IdempotencyKey TEXT NULL,
+                OccurredAt TEXT NOT NULL,
+                CreatedAt TEXT NOT NULL,
+                Status TEXT NOT NULL DEFAULT 'PENDING'
+            );
+            CREATE INDEX IF NOT EXISTS IX_SyncIncidents_Status_Channel ON SyncIncidents(Status, Channel);
+            """);
     }
 
     public async Task ApplyReachRoomTypeSchemaAsync()
@@ -828,6 +966,11 @@ public class LocalDbContext : DbContext
         modelBuilder.Entity<LocalSyncEvent>()
             .HasIndex(e => new { e.TerminalId, e.SequenceNumber })
             .IsUnique();
+
+        modelBuilder.Entity<LocalSyncIncident>()
+            .HasKey(e => e.Id);
+        modelBuilder.Entity<LocalSyncIncident>()
+            .HasIndex(e => new { e.Status, e.Channel });
 
         modelBuilder.Entity<LocalCityLedgerEntry>(entity =>
         {

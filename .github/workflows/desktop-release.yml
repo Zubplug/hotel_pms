@@ -353,37 +353,17 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved offline Front Desk checkout so stale local folio balances do not block the guest departure workflow.
-          - Added server-authoritative reconciliation for offline checkout, skipper checkout, and guest-credit transfer decisions.
-          - Preserved auditability by recording local-versus-cloud balance differences and routing genuine outstanding balances to controlled approval.
+          - Added a professional HQ Technical Support queue for Front Desk and POS synchronization incidents.
+          - Added durable local capture for persistence failures that occur before an offline operation reaches the sync queue.
+          - Preserved offline-first operations: business events remain separate from diagnostic support events and are never duplicated or silently discarded.
 
           ## Fixes
 
-          - Prevented settled folios from creating false City Ledger approvals after reconnect.
-          - Prevented current cloud receivables from being silently written off when an offline terminal has an older local snapshot.
-          - Kept offline transaction queues, terminal identity, and cloud synchronization behavior intact.
-
-          ## Operational notes
-
-          - Close LodgeCore before installing the update.
-          - Install the signed Desktop MSIX and reopen LodgeCore.
-          - Allow synchronization to complete after reconnecting so cloud corrections and approvals are reflected locally.
-          - Added cloud-authoritative correction of POS tax, service-charge, subtotal, and total metadata during synchronization.
-          - Added audited recovery for delayed offline breakfast redemptions when Front Desk checks out the guest before F&B synchronization.
-          - Kept room-service delivery fees separate and applied them only once, while VAT and F&B service charge remain embedded in item prices.
-
-          ## Fixes
-
-          - Complimentary POS settlements now use the cloud-authoritative full entitlement value instead of becoming dead letters because an offline terminal submitted a stale tax-inclusive amount.
-          - Recurring professional services no longer stop immediately when cancellation is requested; cancellation is applied at the end of the paid period.
-          - Published pricing comparison no longer presents stale static feature claims when the live catalog is unavailable.
-          - Breakfast redemption sync accepts a checked-out reservation only when the Night Audit snapshot proves eligibility and covers remain; the exception is recorded in the audit log.
-          - Normal online breakfast redemption remains restricted to checked-in guests.
-          - Preserved shift, duplicate-payment, inventory, approval, split-check, and room-service safeguards.
-          - Preserved existing terminal identity, credentials, offline queues, and local POS data.
-          - Made Windows dependency restore resilient to transient NuGet network failures with caching and bounded retries.
-          - Restored the x86 runtime pack and ReadyToRun restore settings so the signed Windows package can be published reliably.
-          - Existing subscriptions, invoices, entitlements, Enterprise Plus, and offline terminal data remain protected.
+          - POS and Front Desk sync failures now create idempotent support diagnostics with the property, device, operator, event, attempt and error context.
+          - Added retry-safe promotion of local incidents into the existing cloud support-ticket workflow after connectivity returns.
+          - Added HQ status, priority and assignee controls for technical support follow-up.
+          - Prevented support diagnostics from recursively generating additional support tickets.
+          - Kept original offline transactions, terminal identity, local queues and cloud reconciliation behavior intact.
 
           ## Operational notes
 

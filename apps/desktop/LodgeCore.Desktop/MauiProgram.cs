@@ -118,6 +118,7 @@ public static class MauiProgram
             db.ApplyGuestProfileSchemaAsync().GetAwaiter().GetResult();
             db.ApplyGuestSyncCheckpointSchemaAsync().GetAwaiter().GetResult();
             db.ApplySyncEventSchemaAsync().GetAwaiter().GetResult();
+            db.ApplySyncIncidentSchemaAsync().GetAwaiter().GetResult();
             db.ApplyReachRoomTypeSchemaAsync().GetAwaiter().GetResult();
             db.ApplyPosProductImageSchemaAsync().GetAwaiter().GetResult();
             db.ApplyPosTaxPolicySchemaAsync().GetAwaiter().GetResult();

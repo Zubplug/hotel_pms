@@ -723,6 +723,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             return;
         }
 
+        await PromoteLocalSyncIncidentsAsync(dbContext, "POS", stoppingToken);
+
         // Older builds classified SHIFT_LOCKED as a permanent conflict. It
         // is recoverable: the cloud can open/reuse the next approved shift
         // after rollover and Night Audit. Requeue only this exact conflict;
@@ -843,6 +845,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 evt.ErrorMessage = "No device credential token available";
             }
             await dbContext.SaveChangesAsync(stoppingToken);
+            await QueuePosSyncSupportTicketAsync(dbContext, identity, eventsToPush, "No device credential token available; POS synchronization could not start.", stoppingToken);
             return;
         }
         _httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
@@ -969,15 +972,64 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 evt.ErrorMessage = $"TRANSIENT: {ex.Message}";
             }
             await dbContext.SaveChangesAsync(stoppingToken);
+            await QueuePosSyncSupportTicketAsync(dbContext, identity, eventsToPush, ex.Message, stoppingToken);
             throw;
         }
 
         await dbContext.SaveChangesAsync(stoppingToken);
+        await QueuePosSyncSupportTicketAsync(
+            dbContext,
+            identity,
+            eventsToPush.Where(evt => evt.Status is "DEAD_LETTER" or "CONFLICT"),
+            "Cloud rejected or conflicted an offline POS synchronization event.",
+            stoppingToken);
 
         // The parent rejection is now persisted, so dependent events that
         // were held back from the batch can be conclusively dead-lettered in
         // the same sync cycle.
         await DeadLetterDependentPosEventsAsync(dbContext, stoppingToken);
+    }
+
+    private static async Task QueuePosSyncSupportTicketAsync(
+        LocalDbContext dbContext,
+        SyncIdentity? identity,
+        IEnumerable<LocalSyncEvent> failedEvents,
+        string error,
+        CancellationToken stoppingToken)
+    {
+        if (identity == null) return;
+        var events = failedEvents.Where(evt => evt.OperationType != "SUPPORT_SYNC_ERROR").Take(20).ToList();
+        if (events.Count == 0) return;
+        var detailedError = string.Join("\n", new[] { error }.Concat(events.Select(evt => evt.ErrorMessage).Where(message => !string.IsNullOrWhiteSpace(message))).Distinct());
+        var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|POS|{string.Join(',', events.Select(evt => evt.OperationId))}|{detailedError}";
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
+        var idempotencyKey = $"SUPPORT_SYNC_ERROR:POS:{digest}";
+        if (await dbContext.SyncEvents.AnyAsync(evt => evt.OperationId == idempotencyKey, stoppingToken)) return;
+        var first = events[0];
+        dbContext.SyncEvents.Add(new LocalSyncEvent
+        {
+            OperationId = idempotencyKey,
+            SequenceNumber = (await dbContext.SyncEvents.MaxAsync(evt => (long?)evt.SequenceNumber, stoppingToken) ?? 0) + 1,
+            TerminalId = identity.TerminalId ?? identity.DeviceId,
+            EntityType = "SUPPORT",
+            EntityId = identity.PropertyId,
+            OperationType = "SUPPORT_SYNC_ERROR",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                failedEventType = first.OperationType,
+                failedAggregateType = first.EntityType,
+                failedAggregateId = first.EntityId,
+                error = detailedError.Length > 4000 ? detailedError[..4000] : detailedError,
+                attemptCount = first.AttemptCount,
+                occurredAt = first.CreatedAt,
+                eventCount = events.Count,
+                eventIds = events.Select(evt => evt.OperationId).ToArray(),
+            }),
+            PayloadHash = digest,
+            Status = "PENDING",
+            CreatedAt = DateTime.UtcNow,
+        });
+        await dbContext.SaveChangesAsync(stoppingToken);
     }
 
     private static bool IsDependentOnNewOrder(LocalSyncEvent evt, HashSet<string> parentOrderIds)
@@ -3796,6 +3848,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             return;
         }
 
+        await PromoteLocalSyncIncidentsAsync(dbContext, "FRONTDESK", stoppingToken);
+
         var staleProcessingCutoff = DateTime.UtcNow.AddMinutes(-2);
         var staleProcessing = await dbContext.OutboxEvents
             .Where(e => e.Status == "PROCESSING" && (e.LastAttemptAt == null || e.LastAttemptAt < staleProcessingCutoff))
@@ -3902,6 +3956,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         {
             _logger.LogWarning("[PUSH-FD] Skipping push: no device credential token found. Device may need to be re-provisioned.");
             await MarkFrontDeskEventsRetryableAsync(dbContext, allPending, "No device credential token available; re-provision the terminal.", stoppingToken);
+            await QueueFrontDeskSyncSupportTicketAsync(dbContext, identity, allPending, "No device credential token available; Front Desk synchronization could not start.", stoppingToken);
             return;
         }
         _logger.LogInformation($"[PUSH-FD] Token acquired. Length={token.Length}, Prefix={token.Substring(0, Math.Min(8, token.Length))}...");
@@ -4132,6 +4187,12 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         _logger.LogWarning("[PUSH-FD] Response omitted result for event {EventId}.", evt.Id);
                     }
                     await dbContext.SaveChangesAsync(stoppingToken);
+                    await QueueFrontDeskSyncSupportTicketAsync(
+                        dbContext,
+                        identity,
+                        pendingEvents.Where(evt => evt.Status is "FAILED" or "DEAD_LETTER" or "RETRY_EXHAUSTED" or "CONFLICT"),
+                        "Cloud returned a failed or conflicted Front Desk synchronization result.",
+                        stoppingToken);
                 }
                 else
                 {
@@ -4245,6 +4306,12 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     }
                 }
                 await dbContext.SaveChangesAsync(stoppingToken);
+                await QueueFrontDeskSyncSupportTicketAsync(
+                    dbContext,
+                    identity,
+                    pendingEvents.Where(evt => evt.Status is "FAILED" or "DEAD_LETTER" or "RETRY_EXHAUSTED" or "CONFLICT"),
+                    $"Front Desk sync endpoint returned HTTP {statusCode}: {FormatPushError(errorBody)}",
+                    stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -4269,6 +4336,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             }
 
             await dbContext.SaveChangesAsync(stoppingToken);
+            await QueueFrontDeskSyncSupportTicketAsync(dbContext, identity, pendingEvents, error, stoppingToken);
             BroadcastHealth(SyncState.ERROR, error, "PUSH_FD", 0, pendingEvents.Count, error);
             return;
         }
@@ -4294,7 +4362,139 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 }
             }
             await dbContext.SaveChangesAsync(stoppingToken);
+            await QueueFrontDeskSyncSupportTicketAsync(dbContext, identity, pendingEvents, error, stoppingToken);
             throw;
+        }
+    }
+
+    private static async Task QueueFrontDeskSyncSupportTicketAsync(
+        LocalDbContext dbContext,
+        SyncIdentity? identity,
+        IEnumerable<LocalOutboxEvent> failedEvents,
+        string error,
+        CancellationToken stoppingToken)
+    {
+        if (identity == null) return;
+        var events = failedEvents.Where(evt => evt.EventType != "SUPPORT_SYNC_ERROR").Take(20).ToList();
+        if (events.Count == 0) return;
+        var detailedError = string.Join("\n", new[] { error }.Concat(events.Select(evt => evt.LastError).Where(message => !string.IsNullOrWhiteSpace(message))).Distinct());
+        var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|FRONTDESK|{string.Join(',', events.Select(evt => evt.Id))}|{detailedError}";
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
+        var idempotencyKey = $"SUPPORT_SYNC_ERROR:FRONTDESK:{digest}";
+        if (await dbContext.OutboxEvents.AnyAsync(evt => evt.IdempotencyKey == idempotencyKey, stoppingToken)) return;
+        var first = events[0];
+        dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            IdempotencyKey = idempotencyKey,
+            PropertyId = identity.PropertyId,
+            DeviceId = identity.TerminalId ?? identity.DeviceId,
+            OperatorId = first.OperatorId,
+            AggregateType = "SUPPORT",
+            AggregateId = identity.PropertyId,
+            EventType = "SUPPORT_SYNC_ERROR",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                failedEventType = first.EventType,
+                failedAggregateType = first.AggregateType,
+                failedAggregateId = first.AggregateId,
+                error = detailedError.Length > 4000 ? detailedError[..4000] : detailedError,
+                attemptCount = first.AttemptCount,
+                occurredAt = first.CreatedAt,
+                eventCount = events.Count,
+                eventIds = events.Select(evt => evt.Id).ToArray(),
+            }),
+            Status = "PENDING",
+            CreatedAt = DateTime.UtcNow,
+        });
+        await dbContext.SaveChangesAsync(stoppingToken);
+    }
+
+    /// <summary>
+    /// Converts pre-queue persistence failures into the same diagnostic events
+    /// used for post-queue sync failures. The incident is marked QUEUED in the
+    /// same local transaction, and the diagnostic event is sent only after the
+    /// original business operation has been preserved (or failed) locally.
+    /// </summary>
+    private static async Task PromoteLocalSyncIncidentsAsync(
+        LocalDbContext dbContext,
+        string channel,
+        CancellationToken stoppingToken)
+    {
+        try
+        {
+            var incidents = await dbContext.SyncIncidents
+                .Where(incident => incident.Status == "PENDING" && incident.Channel == channel && incident.PropertyId != "")
+                .OrderBy(incident => incident.CreatedAt)
+                .Take(25)
+                .ToListAsync(stoppingToken);
+            if (incidents.Count == 0) return;
+
+            foreach (var incident in incidents)
+            {
+                var operationId = $"SUPPORT_LOCAL_FAILURE:{incident.Id}";
+                var payload = JsonSerializer.Serialize(new
+                {
+                    failedEventType = incident.OperationType,
+                    failedAggregateType = incident.AggregateType,
+                    failedAggregateId = incident.AggregateId,
+                    error = incident.ErrorMessage,
+                    errorType = incident.ErrorType,
+                    entityTypes = incident.EntityTypes,
+                    occurredAt = incident.OccurredAt,
+                    incidentId = incident.Id,
+                    preQueueFailure = true,
+                });
+
+                if (channel == "POS")
+                {
+                    if (!await dbContext.SyncEvents.AnyAsync(evt => evt.OperationId == operationId, stoppingToken))
+                    {
+                        dbContext.SyncEvents.Add(new LocalSyncEvent
+                        {
+                            OperationId = operationId,
+                            TerminalId = incident.DeviceId ?? string.Empty,
+                            OperatorId = incident.OperatorId ?? string.Empty,
+                            EntityType = "SUPPORT",
+                            EntityId = incident.PropertyId,
+                            OperationType = "SUPPORT_SYNC_ERROR",
+                            PayloadJson = payload,
+                            PayloadHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload))).ToLowerInvariant(),
+                            Status = "PENDING",
+                            CreatedAt = incident.CreatedAt,
+                        });
+                    }
+                }
+                else if (!await dbContext.OutboxEvents.AnyAsync(evt => evt.IdempotencyKey == operationId, stoppingToken))
+                {
+                    dbContext.OutboxEvents.Add(new LocalOutboxEvent
+                    {
+                        IdempotencyKey = operationId,
+                        PropertyId = incident.PropertyId,
+                        DeviceId = incident.DeviceId,
+                        OperatorId = incident.OperatorId,
+                        AggregateType = "SUPPORT",
+                        AggregateId = incident.PropertyId,
+                        EventType = "SUPPORT_SYNC_ERROR",
+                        PayloadJson = payload,
+                        Status = "PENDING",
+                        CreatedAt = incident.CreatedAt,
+                    });
+                }
+
+                incident.Status = "QUEUED";
+                incident.IdempotencyKey = operationId;
+            }
+
+            await dbContext.SaveChangesAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // A diagnostic promotion failure must never stop ordinary offline
+            // POS or Front Desk synchronization. The incident remains PENDING.
         }
     }
 

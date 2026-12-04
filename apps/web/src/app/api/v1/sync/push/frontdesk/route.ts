@@ -27,6 +27,7 @@ import { QueuePublisher } from "@/lib/integrations/ota/queue";
 import { fulfilReachBooking } from "@/lib/reach-commission";
 import { emitShiftDecisionNotification } from '@/lib/services/shift-notification-service';
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
+import { createOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
 import {
   FRONTDESK_SESSION_EVENTS,
   cloudWinsOperationalConflict,
@@ -525,6 +526,24 @@ export async function POST(req: NextRequest) {
 
       try {
         const payload = JSON.parse(payloadJson || "{}");
+        if (eventType === 'SUPPORT_SYNC_ERROR') {
+          await createOfflineSyncTicket(prisma, {
+            organizationId: property.organizationId,
+            propertyId,
+            deviceId: device.id,
+            operatorId,
+            channel: 'FRONTDESK',
+            idempotencyKey,
+            eventType: String(payload.failedEventType || 'UNKNOWN'),
+            aggregateType: String(payload.failedAggregateType || aggregateType),
+            aggregateId: String(payload.failedAggregateId || aggregateId),
+            error: String(payload.error || 'Unknown offline synchronization error'),
+            attemptCount: Number(payload.attemptCount || 0),
+            occurredAt: payload.occurredAt || occurredAt,
+          });
+          results.push({ id, status: 'SYNCED', error: 'Support ticket created' });
+          continue;
+        }
         let resultStatus = "SYNCED";
         let aggregateId = rawAggregateId;
         // Only FOLIO and RESERVATION are version-checked aggregates in this

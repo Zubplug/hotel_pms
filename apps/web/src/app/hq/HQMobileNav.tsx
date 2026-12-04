@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { Activity, Building2, ClipboardCheck, FileText, FlaskConical, Globe, Menu, Network, Package, Shield, Target, X } from 'lucide-react';
+import { Activity, Building2, ClipboardCheck, FileText, FlaskConical, Globe, LifeBuoy, Menu, Network, Package, Shield, Target, X } from 'lucide-react';
 import { HQLogoutButton } from './HQLogoutButton';
 
 const nav = [
@@ -17,6 +17,7 @@ const nav = [
   { href: '/hq/custom-domains', label: 'Custom domains', icon: Globe },
   { href: '/hq/custom-websites', label: 'Custom websites', icon: Globe },
   { href: '/hq/invoices', label: 'Invoices', icon: FileText },
+  { href: '/hq/support', label: 'Technical support', icon: LifeBuoy },
   { href: '/hq/activity', label: 'Audit log', icon: Shield },
 ];
 

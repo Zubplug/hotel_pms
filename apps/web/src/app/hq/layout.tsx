@@ -1,6 +1,6 @@
 import { requireHQAdmin } from '@/lib/auth/hq';
 import Link from 'next/link';
-import { Shield, Building2, Package, Activity, FileText, Target, Globe, Network, ClipboardCheck, FlaskConical } from 'lucide-react';
+import { Shield, Building2, Package, Activity, FileText, Target, Globe, Network, ClipboardCheck, FlaskConical, LifeBuoy } from 'lucide-react';
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { HQLogoutButton } from './HQLogoutButton';
@@ -26,6 +26,7 @@ export default async function HQLayout({
     { href: '/hq/custom-domains', label: 'Custom domains', icon: Globe },
     { href: '/hq/custom-websites', label: 'Custom websites', icon: Globe },
     { href: '/hq/invoices', label: 'Invoices', icon: FileText },
+    { href: '/hq/support', label: 'Technical support', icon: LifeBuoy },
     { href: '/hq/activity', label: 'Audit log', icon: Shield },
   ];
 

@@ -14,6 +14,7 @@ import { verifyDeviceCredential } from "@/lib/pos/device-credential";
 import { resolveSelectedModifiers } from "@/lib/pos/modifier-validation";
 import { calculatePosTotals } from "@/lib/finance/pos-tax";
 import { sendOrderNotification, type CommerceNotificationEvent } from "@/lib/commerce/notifications";
+import { createOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
 
 function isOnlineCommerceOrder(order: { orderType?: unknown; notes?: string | null } | null | undefined) {
   return String(order?.orderType || '').toUpperCase() === 'ONLINE_WEB'
@@ -348,6 +349,25 @@ export async function POST(req: NextRequest) {
 
       try {
         const payload = typeof event.payloadJson === 'string' ? JSON.parse(event.payloadJson || '{}') : event.payloadJson;
+        if (event.eventType === 'SUPPORT_SYNC_ERROR') {
+          await createOfflineSyncTicket(prisma, {
+            organizationId: terminal.organisationId,
+            propertyId,
+            deviceId: terminal.id,
+            operatorId: event.operatorId,
+            channel: 'POS',
+            idempotencyKey: event.idempotencyKey,
+            eventType: String(payload.failedEventType || 'UNKNOWN'),
+            aggregateType: String(payload.failedAggregateType || event.aggregateType),
+            aggregateId: String(payload.failedAggregateId || event.aggregateId),
+            error: String(payload.error || 'Unknown offline synchronization error'),
+            attemptCount: Number(payload.attemptCount || 0),
+            occurredAt: payload.occurredAt || event.occurredAt,
+          });
+          accepted.push(event.id);
+          results.push({ id: event.id, status: 'SYNCED', idempotencyKey: event.idempotencyKey, error: 'Support ticket created' });
+          continue;
+        }
 
         // Older desktop clients used generic CREATE/UPDATE operation names
         // while the server handlers use business event names. Canonicalize
