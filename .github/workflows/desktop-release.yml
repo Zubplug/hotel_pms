@@ -353,17 +353,16 @@ jobs:
         body: |
           ## Highlights
 
-          - Added a professional HQ Technical Support queue for Front Desk and POS synchronization incidents.
-          - Added durable local capture for persistence failures that occur before an offline operation reaches the sync queue.
-          - Preserved offline-first operations: business events remain separate from diagnostic support events and are never duplicated or silently discarded.
+          - Added public LodgeCore support intake for new and existing customers.
+          - Existing customers can use their email or phone without signing in; matching property context is fetched automatically.
+          - Full ticket history remains available through the authenticated customer portal.
 
           ## Fixes
 
-          - POS and Front Desk sync failures now create idempotent support diagnostics with the property, device, operator, event, attempt and error context.
-          - Added retry-safe promotion of local incidents into the existing cloud support-ticket workflow after connectivity returns.
-          - Added HQ status, priority and assignee controls for technical support follow-up.
-          - Prevented support diagnostics from recursively generating additional support tickets.
-          - Kept original offline transactions, terminal identity, local queues and cloud reconciliation behavior intact.
+          - Fixed Front Desk sync type-check failures that prevented the desktop release build.
+          - Checkout reconciliation now includes reservation status in its authoritative snapshot.
+          - Support tickets are associated with a verified, short-lived customer context and remain safe for unmatched public requests.
+          - Preserved original offline transactions, terminal identity, local queues and cloud reconciliation behavior intact.
 
           ## Operational notes
 

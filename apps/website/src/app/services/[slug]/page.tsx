@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PublicShell } from "@/components/public-shell";
 import Link from "next/link";
+import { PublicSupportForm } from "./PublicSupportForm";
 
 const PAGES: Record<string, {
   title: string; desc: string; metaTitle: string; metaDesc: string;
@@ -164,6 +165,7 @@ export default async function ServiceSubPage({ params }: { params: Promise<{ slu
                   </div>
                 ))}
               </div>
+              {slug === "support" && <PublicSupportForm />}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <div className="portal-card">

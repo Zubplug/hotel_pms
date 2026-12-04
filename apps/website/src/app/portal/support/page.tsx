@@ -82,7 +82,7 @@ export default function SupportPage() {
           <div className="portal-page-kicker">Customer workspace</div>
           <h1 className="portal-page-title">Support</h1>
           <p className="portal-page-sub" style={{ marginBottom: 0 }}>
-            {loading ? "Loading…" : `${open.length} open · ${closed.length} closed`}
+            {loading ? "Loading…" : `${open.length} open · ${closed.length} closed · Your account and organization are attached automatically`}
           </p>
         </div>
         <button className="btn btn-primary btn-sm" onClick={() => { setShowForm((v) => !v); setSubmitted(false); }}>

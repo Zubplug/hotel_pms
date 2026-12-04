@@ -523,6 +523,7 @@ export async function POST(req: NextRequest) {
         payloadJson,
         operatorId,
       } = event;
+      let aggregateId = rawAggregateId;
 
       try {
         const payload = JSON.parse(payloadJson || "{}");
@@ -545,7 +546,6 @@ export async function POST(req: NextRequest) {
           continue;
         }
         let resultStatus = "SYNCED";
-        let aggregateId = rawAggregateId;
         // Only FOLIO and RESERVATION are version-checked aggregates in this
         // endpoint. Other event types are append-only or have no cloud version
         // field; older clients commonly submitted the default version=1 for
@@ -2012,6 +2012,7 @@ export async function POST(req: NextRequest) {
             const reservation = await tx.reservation.findUnique({
               where: { id: aggregateId },
               select: {
+                status: true,
                 confirmationNumber: true,
                 corporateAccountId: true,
                 primaryGuestId: true,

@@ -7637,8 +7637,8 @@ model HardwareInstallation {
 
 model SupportTicket {
   id             String       @id @default(uuid()) @db.Uuid
-  organizationId String       @db.Uuid
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String?       @db.Uuid
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   number         String       @unique
   subject        String
   description    String
