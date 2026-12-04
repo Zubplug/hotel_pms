@@ -353,11 +353,21 @@ jobs:
         body: |
           ## Highlights
 
-          - Added a structured implementation project, setup checklist, migration plan, and training tasks for every new property registration.
-          - Added catalog-driven commercial pricing and plan comparison for the approved 2026 launch plans without changing legacy customer agreements.
-          - Added auditable HQ approval for negotiated professional-service amounts and secure customer payment-method update requests.
-          - Added period-end cancellation for recurring professional services and an hourly billing-lifecycle scheduler definition.
-          - Improved offline POS settlement so stale VAT or F&B service-charge policy cannot block a valid sale.
+          - Improved offline Front Desk checkout so stale local folio balances do not block the guest departure workflow.
+          - Added server-authoritative reconciliation for offline checkout, skipper checkout, and guest-credit transfer decisions.
+          - Preserved auditability by recording local-versus-cloud balance differences and routing genuine outstanding balances to controlled approval.
+
+          ## Fixes
+
+          - Prevented settled folios from creating false City Ledger approvals after reconnect.
+          - Prevented current cloud receivables from being silently written off when an offline terminal has an older local snapshot.
+          - Kept offline transaction queues, terminal identity, and cloud synchronization behavior intact.
+
+          ## Operational notes
+
+          - Close LodgeCore before installing the update.
+          - Install the signed Desktop MSIX and reopen LodgeCore.
+          - Allow synchronization to complete after reconnecting so cloud corrections and approvals are reflected locally.
           - Added cloud-authoritative correction of POS tax, service-charge, subtotal, and total metadata during synchronization.
           - Added audited recovery for delayed offline breakfast redemptions when Front Desk checks out the guest before F&B synchronization.
           - Kept room-service delivery fees separate and applied them only once, while VAT and F&B service charge remain embedded in item prices.

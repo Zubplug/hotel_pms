@@ -1917,13 +1917,39 @@ export async function POST(req: NextRequest) {
               const hasCounters = Number.isFinite(charges) && Number.isFinite(payments);
               return sum + (hasCounters ? charges - payments : Number(folio.balance || 0));
             }, 0);
-            if (amount <= 0.01) throw new Error("NO_OUTSTANDING_BALANCE");
             const requestKey = idempotencyKey || `SKIPPER_CHECKOUT_REQUEST:${aggregateId}:${postingBusinessDate.toISOString().slice(0, 10)}`;
-            const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey: requestKey } });
-            if (!existing) {
-              const payload = JSON.parse(payloadJson || "{}");
-              await tx.approvalRequest.create({ data: { propertyId, type: "SKIPPER_CHECKOUT", status: "PENDING", requestedBy: isUuid(operatorId) ? operatorId : device.id, amount, currency: folios[0]?.currency || "NGN", reason: String(payload.reason || "Offline skipper checkout requested").trim(), idempotencyKey: requestKey, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), details: { stage: "ANY_APPROVED", reservationId: aggregateId, confirmationNumber: reservation.confirmationNumber, guestName: reservation.primaryGuest ? `${reservation.primaryGuest.firstName} ${reservation.primaryGuest.lastName}`.trim() : "Unknown guest", guestPhone: reservation.primaryGuest?.phone || null, roomNumbers: reservation.reservationRooms.map((item: any) => item.room?.number).filter(Boolean), folioIds: folios.map((folio: any) => folio.id), requestedBalance: amount, requestedCurrency: folios[0]?.currency || "NGN", source: "OFFLINE_FRONTDESK", deviceId: device.id }, snapshot: { reservationId: aggregateId, status: reservation.status, folios, amount, currency: folios[0]?.currency || "NGN" } } });
+            const payload = JSON.parse(payloadJson || "{}");
+            const localBalanceAtRequest = Number(payload.requestedBalance);
+            if (
+              payload.offlineFinancialValidation === "SERVER_AUTHORITATIVE" &&
+              Number.isFinite(localBalanceAtRequest) &&
+              Math.abs(localBalanceAtRequest - amount) > 0.01
+            ) {
+              await tx.auditLog.create({
+                data: {
+                  organizationId: property.organizationId,
+                  propertyId,
+                  userId: isUuid(operatorId) ? operatorId : null,
+                  userEmail: `offline-device:${device.id}`,
+                  userRole: "OFFLINE_FRONT_DESK",
+                  action: "OFFLINE_CHECKOUT_BALANCE_RECONCILIATION",
+                  resource: "Reservation",
+                  resourceId: aggregateId,
+                  previousValue: { localBalanceAtRequest, currency: payload.currency || folios[0]?.currency || "NGN" },
+                  newValue: { authoritativeBalance: amount, requestKey, source: "SERVER_AUTHORITATIVE" },
+                  requestId,
+                },
+              });
             }
+            if (amount > 0.01) {
+              const existing = await tx.approvalRequest.findUnique({ where: { idempotencyKey: requestKey } });
+              if (!existing) {
+                await tx.approvalRequest.create({ data: { propertyId, type: "SKIPPER_CHECKOUT", status: "PENDING", requestedBy: isUuid(operatorId) ? operatorId : device.id, amount, currency: folios[0]?.currency || "NGN", reason: String(payload.reason || "Offline skipper checkout requested").trim(), idempotencyKey: requestKey, expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), details: { stage: "ANY_APPROVED", reservationId: aggregateId, confirmationNumber: reservation.confirmationNumber, guestName: reservation.primaryGuest ? `${reservation.primaryGuest.firstName} ${reservation.primaryGuest.lastName}`.trim() : "Unknown guest", guestPhone: reservation.primaryGuest?.phone || null, roomNumbers: reservation.reservationRooms.map((item: any) => item.room?.number).filter(Boolean), folioIds: folios.map((folio: any) => folio.id), requestedBalance: amount, requestedCurrency: folios[0]?.currency || "NGN", source: "OFFLINE_FRONTDESK", deviceId: device.id, offlineFinancialValidation: payload.offlineFinancialValidation || "SERVER_AUTHORITATIVE", localBalanceAtRequest: payload.requestedBalance ?? null }, snapshot: { reservationId: aggregateId, status: reservation.status, folios, amount, currency: folios[0]?.currency || "NGN", localBalanceAtRequest: payload.requestedBalance ?? null } } });
+              }
+            }
+            // If the cached terminal balance was stale and the authoritative
+            // folio is already settled, complete the normal operational
+            // checkout without manufacturing a City Ledger approval.
             if (reservation.status === "CHECKED_IN") {
               await tx.reservation.update({ where: { id: aggregateId }, data: { status: "CHECKED_OUT", checkOut: postingBusinessDate } });
               await tx.reservationRoom.updateMany({ where: { reservationId: aggregateId, status: "ACTIVE" }, data: { checkOut: postingBusinessDate } });
@@ -2235,7 +2261,48 @@ export async function POST(req: NextRequest) {
                 keepFolioOpen: true,
               });
             } else if (totalBalance > 0.01) {
-              throw new Error("PAYMENT_REQUIRED");
+              // An offline terminal may have displayed a settled folio while
+              // the cloud has a newer outstanding charge. Preserve the
+              // operational checkout, but create the same controlled City
+              // Ledger approval used by an explicit skipper request. This
+              // keeps the room workflow moving without silently writing off
+              // the receivable or trusting the stale desktop balance.
+              const approvalKey = `OFFLINE_CHECKOUT_CITY_LEDGER:${aggregateId}:${postingBusinessDate.toISOString().slice(0, 10)}`;
+              const existingApproval = await tx.approvalRequest.findUnique({ where: { idempotencyKey: approvalKey } });
+              if (!existingApproval) {
+                await tx.approvalRequest.create({
+                  data: {
+                    propertyId,
+                    type: "SKIPPER_CHECKOUT",
+                    status: "PENDING",
+                    amount: totalBalance,
+                    currency: checkoutFolios[0]?.currency || "NGN",
+                    requestedBy: isUuid(actorId) ? actorId : device.id,
+                    reason: "Offline checkout with outstanding folio balance; City Ledger approval required.",
+                    idempotencyKey: approvalKey,
+                    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+                    details: {
+                      stage: "ANY_APPROVED",
+                      reservationId: aggregateId,
+                      confirmationNumber: reservation.confirmationNumber,
+                      folioIds: checkoutFolios.map((folio: any) => folio.id),
+                      requestedBalance: totalBalance,
+                      requestedCurrency: checkoutFolios[0]?.currency || "NGN",
+                      source: "OFFLINE_FRONTDESK_CHECKOUT_RECONCILIATION",
+                      deviceId: device.id,
+                      localBalanceAtRequest: payload.localCheckoutBalance ?? null,
+                      offlineFinancialValidation: payload.offlineFinancialValidation || "SERVER_AUTHORITATIVE",
+                    },
+                    snapshot: {
+                      reservationId: aggregateId,
+                      status: reservation.status,
+                      folios: checkoutFolios,
+                      amount: totalBalance,
+                      currency: checkoutFolios[0]?.currency || "NGN",
+                    },
+                  },
+                });
+              }
             } else if (totalBalance < -0.01) {
               // Auto-route guest credit to City Ledger to avoid checkout sync deadlocks
               const propRes = await tx.$queryRaw<any[]>`SELECT id, "organizationId" FROM "Property" WHERE id = ${propertyId}::uuid FOR UPDATE`;

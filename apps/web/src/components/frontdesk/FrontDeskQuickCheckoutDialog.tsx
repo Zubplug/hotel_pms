@@ -34,6 +34,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
   const [cityLedgerReasonOpen, setCityLedgerReasonOpen] = useState(false);
   const [cityLedgerConfirmOpen, setCityLedgerConfirmOpen] = useState(false);
   const [cityLedgerReason, setCityLedgerReason] = useState('');
+  const [checkoutQueuedForCloudReview, setCheckoutQueuedForCloudReview] = useState(false);
 
   const requestEmergencyCheckout = async (reason: string) => {
     if (!initialReservation?.id) return;
@@ -75,6 +76,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
     let cancelled = false;
     const load = async () => {
       setErrorMsg('');
+      setCheckoutQueuedForCloudReview(false);
       // The keycard encoder is a desktop capability. Network connectivity is
       // not the same thing as desktop mode: an offline terminal may still be
       // online, while a browser may be temporarily offline. Only the browser
@@ -140,6 +142,10 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
       return;
     }
     if (!reservation) return;
+    // Desktop checkout is local-first. A non-zero cached balance is an audit
+    // signal, not a reason to stop the operator: the cloud re-reads the folio
+    // and reconciles the city-ledger/payment result after synchronization.
+    setCheckoutQueuedForCloudReview(isDesktopMode && Math.abs(balance) > 0.01);
     setStep('CHECKING_OUT');
     try {
       const data = await provider.reservations.checkOut(reservation.id, 'System', 'Device1', { managerId, managerPin, reason });
@@ -353,8 +359,9 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                     <div className="flex items-start gap-3">
                       <Wallet className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        <p className="font-bold text-red-300 text-sm">Outstanding Balance — Manager Required</p>
-                        <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has an outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. Submit a City Ledger request to release the room now and obtain financial approval separately.</p>
+                        <p className="font-bold text-red-300 text-sm">Outstanding Balance — {isDesktopMode ? 'Cloud Review' : 'Manager Required'}</p>
+                        <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has a locally observed outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. The cloud will recheck the authoritative folio during synchronization.</p>
+                        {isDesktopMode && <p className="mb-3 text-xs leading-relaxed text-amber-200/80">Offline checkout may continue. The terminal records the operation and the server will apply, reconcile, or return a controlled financial exception without trusting this cached amount.</p>}
                         <button onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-9 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2">
                           Request City Ledger Approval
                         </button>
@@ -391,14 +398,14 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 )}
 
                 {/* Actions */}
-                {!isGuestUnpaid && (
+                {(!isGuestUnpaid || isDesktopMode) && (
                   <div className="flex gap-3 pt-2">
                     <button onClick={() => setStep('IDLE')} className="flex-1 h-12 rounded-xl font-bold text-sm text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all">Cancel</button>
                     <button
                       onClick={() => handleCheckout()}
                       className="flex-[2] h-12 rounded-xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 shadow-[0_0_20px_-5px_rgba(16,185,129,0.4)] hover:shadow-[0_0_28px_-5px_rgba(16,185,129,0.6)] transition-all"
                     >
-                      {hasGuestCredit ? 'Check Out & Retain Credit' : 'Confirm Checkout'}
+                      {isDesktopMode && Math.abs(balance) > 0.01 ? 'Queue Checkout for Cloud Verification' : hasGuestCredit ? 'Check Out & Retain Credit' : 'Confirm Checkout'}
                     </button>
                   </div>
                 )}
@@ -424,8 +431,8 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-2xl font-black text-white mb-2">Checkout Complete</h3>
-                  <p className="text-slate-400 text-sm max-w-[260px] leading-relaxed">{guestName} has been checked out and the keycard is erased.</p>
+                  <h3 className="text-2xl font-black text-white mb-2">{checkoutQueuedForCloudReview ? 'Checkout Queued' : 'Checkout Complete'}</h3>
+                  <p className="text-slate-400 text-sm max-w-[300px] leading-relaxed">{checkoutQueuedForCloudReview ? `${guestName} was checked out locally and the keycard is erased. The cloud will verify the folio and finalize any city-ledger or payment reconciliation during sync.` : `${guestName} has been checked out and the keycard is erased.`}</p>
                 </div>
 
                 <div className="w-full p-3 rounded-xl bg-white/[0.04] border border-white/8 flex items-center justify-between text-sm">

@@ -3564,7 +3564,11 @@ public class LocalRepository
         if (res.Status != "CHECKED_IN") throw new InvalidOperationException("Only checked-in guests can request a skipper checkout.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 10) throw new InvalidOperationException("A clear reason of at least 10 characters is required.");
         var balance = res.Folio?.CheckoutBalance ?? 0m;
-        if (balance <= 0.01m) throw new InvalidOperationException("The folio has no outstanding balance.");
+        // The local folio is only a snapshot. Do not reject an individual
+        // City Ledger checkout request because this terminal has not received
+        // a charge or payment that already exists in the cloud. The server
+        // approval handler recalculates the authoritative balance and either
+        // creates the approval or returns a controlled no-balance result.
         var property = await _dbContext.Properties.FindAsync(res.PropertyId);
         var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
         var idempotencyKey = $"SKIPPER_CHECKOUT_REQUEST:{res.Id}:{businessDate:yyyy-MM-dd}";
@@ -3599,7 +3603,17 @@ public class LocalRepository
             EventType = "SKIPPER_CHECKOUT_REQUESTED",
             Sequence = res.LocalSequence,
             IdempotencyKey = idempotencyKey,
-            PayloadJson = JsonSerializer.Serialize(new { reservationId = res.Id, reason = reason.Trim(), requestedBalance = balance, currency = res.Folio?.Currency ?? "NGN", businessDate, previousCheckOutDate })
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                reservationId = res.Id,
+                reason = reason.Trim(),
+                requestedBalance = balance,
+                currency = res.Folio?.Currency ?? "NGN",
+                businessDate,
+                previousCheckOutDate,
+                offlineFinancialValidation = "SERVER_AUTHORITATIVE",
+                localBalanceCapturedAt = DateTime.UtcNow,
+            })
         });
         await _dbContext.SaveChangesAsync();
         return true;
@@ -3624,7 +3638,12 @@ public class LocalRepository
         if (source.ReservationId == null || target.ReservationId == null || source.ReservationId == target.ReservationId) throw new InvalidOperationException("Transfer must be between two different guest reservations.");
         if (!string.Equals(source.Status, "OPEN", StringComparison.OrdinalIgnoreCase) || !string.Equals(target.Status, "OPEN", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Both folios must be open.");
         if (!string.Equals(source.Currency ?? "NGN", target.Currency ?? "NGN", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Folios must use the same currency.");
-        if (source.CreditBalance + 0.01m < amount) throw new InvalidOperationException("The source folio does not have enough available credit.");
+        // Do not use the terminal's cached credit balance as an authorization
+        // decision. A payment, credit application, or Night Audit posting may
+        // have reached the cloud while this terminal was offline. Queue the
+        // request with the observed value for audit; the cloud approval handler
+        // re-reads and validates the authoritative source folio.
+        var localAvailableCredit = source.CreditBalance;
 
         var property = await _dbContext.Properties.FindAsync(source.PropertyId);
         var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
@@ -3661,7 +3680,10 @@ public class LocalRepository
                 currency = source.Currency ?? "NGN",
                 reason = reason.Trim(),
                 businessDate,
-                requiresApproval = true
+                requiresApproval = true,
+                offlineFinancialValidation = "SERVER_AUTHORITATIVE",
+                localAvailableCredit,
+                localBalanceCapturedAt = DateTime.UtcNow
             })
         });
         await _dbContext.SaveChangesAsync();
@@ -3704,11 +3726,12 @@ public class LocalRepository
         var property = await _dbContext.Properties.FindAsync(res.PropertyId);
         var operationalDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
 
-        // Never finalize an offline checkout against a folio whose financial
-        // history is still unresolved. Night Audit may have posted a charge on
-        // the server while this terminal was offline; the pull path now brings
-        // that authoritative folio snapshot down even when it is locally dirty.
-        // The outbox event must settle before the operator can retry checkout.
+        // Do not block an offline checkout because the local financial queue or
+        // folio snapshot is stale. Night Audit, another terminal, or a payment
+        // may have changed the authoritative folio while this device was
+        // offline. Preserve the local observation in the checkout payload and
+        // let the cloud transaction re-read the folio, reconcile credits, and
+        // either complete or return a controlled exception.
         var unresolvedFinancialEvents = await _dbContext.OutboxEvents
             .Where(e => e.PropertyId == res.PropertyId &&
                         ((e.AggregateType == "FOLIO" && e.AggregateId == res.Folio!.Id) ||
@@ -3723,14 +3746,11 @@ public class LocalRepository
                         e.Status != "SYNCED")
             .Select(e => new { e.EventType, e.Status, e.LastError })
             .ToListAsync();
-        if (unresolvedFinancialEvents.Count > 0)
-        {
-            var eventSummary = string.Join(", ", unresolvedFinancialEvents
+        var unresolvedFinancialEventSummary = unresolvedFinancialEvents.Count == 0
+            ? null
+            : string.Join(", ", unresolvedFinancialEvents
                 .Select(e => $"{e.EventType}/{e.Status}")
                 .Distinct());
-            throw new InvalidOperationException(
-                $"Cannot check out while financial sync is unresolved ({eventSummary}). Sync the folio and retry.");
-        }
 
         // Day-use stays are no longer CHECKED_IN when Night Audit runs, so
         // post their room charge at checkout. The idempotency key keeps this
@@ -3849,33 +3869,15 @@ public class LocalRepository
             ? GetReservationCorporateBalance(res.Folio, res.Id)
             : 0m;
 
-        if (res.CorporateAccountId != null
+        // A missing local cashier session must not prevent an offline checkout.
+        // The cloud records the eventual city-ledger posting against its
+        // authoritative session/accounting context, while the event retains
+        // the terminal and operator identity for reconciliation.
+
+        if (res.CorporateAccountId != null && res.CorporateAccount != null && res.Folio != null
             && corporateReservationBalance > 0.01m
-            && frontdeskSession == null)
+            && !string.IsNullOrWhiteSpace(res.CorporateAccount.CityLedgerAccountId))
         {
-            throw new InvalidOperationException("Open your front desk cashier session before transferring a corporate balance at checkout.");
-        }
-
-        if (res.CorporateAccountId != null && res.CorporateAccount != null && res.Folio != null && corporateReservationBalance > 0.01m)
-        {
-            if (string.IsNullOrEmpty(res.CorporateAccount.CityLedgerAccountId))
-            {
-                throw new InvalidOperationException($"Corporate Account '{res.CorporateAccount.Name}' is not linked to a City Ledger account.");
-            }
-            
-            if (res.CorporateAccount.CreditLimit > 0 && !res.CorporateAccount.ExemptFromHighBalance)
-            {
-                if (corporateReservationBalance > res.CorporateAccount.CreditLimit)
-                {
-                    if (string.IsNullOrEmpty(managerId) || string.IsNullOrEmpty(managerPin))
-                    {
-                        throw new InvalidOperationException("CREDIT_LIMIT_EXCEEDED: Checking out this reservation will exceed the corporate account's credit limit. Manager authorization required.");
-                    }
-                    var authorizer = await AuthorizeManagerOverrideAsync(managerId, managerPin, res.PropertyId);
-                    LogOverrideAudit(res.PropertyId, userId, authorizer.Id, "CHECK_OUT_CREDIT_LIMIT_OVERRIDE", "Reservation", res.Id, $"Overriding city ledger checkout. Reservation balance {corporateReservationBalance:N2} exceeds limit {res.CorporateAccount.CreditLimit:N2}. Reason: {reason}");
-                }
-            }
-
             var idempotencyKey = Guid.NewGuid().ToString();
             decimal settleAmount = corporateReservationBalance;
             
@@ -3955,18 +3957,8 @@ public class LocalRepository
         // snapshot has been received yet.
         var checkoutBalance = res.Folio?.CheckoutBalance ?? 0m;
 
-        if ((res.CorporateAccountId == null && res.Folio != null && checkoutBalance > 0.01m) ||
-            (res.CorporateAccountId != null && corporateReservationBalance > 0.01m))
-        {
-            var balance = res.CorporateAccountId != null ? corporateReservationBalance : checkoutBalance;
-            throw new InvalidOperationException($"Cannot check out with an outstanding balance of {balance:N2}. Settle the folio first.");
-        }
-
         if (res.CorporateAccountId == null && res.Folio != null && checkoutBalance < -0.01m)
         {
-            if (frontdeskSession == null)
-                throw new InvalidOperationException("Open your front desk cashier session before transferring guest credit at checkout.");
-
             var creditAmount = Math.Abs(checkoutBalance);
             var idempotencyKey = $"checkout_cr_routing_{res.Id}_{DateTime.UtcNow.Ticks}";
             
@@ -4009,9 +4001,12 @@ public class LocalRepository
                         reservationId = res.Id,
                         folioId = res.Folio.Id,
                         propertyId = res.PropertyId,
-                        frontdeskSessionId = frontdeskSession.Id,
-                        businessDate = frontdeskSession.BusinessDate,
-                        offlineOperationId = idempotencyKey
+                        frontdeskSessionId = frontdeskSession?.Id,
+                        businessDate = frontdeskSession?.BusinessDate ?? operationalDate,
+                        offlineOperationId = idempotencyKey,
+                        offlineFinancialValidation = "SERVER_AUTHORITATIVE",
+                        localAvailableCredit = creditAmount,
+                        localBalanceCapturedAt = DateTime.UtcNow
                     })
                 });
             }
@@ -4058,6 +4053,11 @@ public class LocalRepository
                 roomId = res.RoomId,
                 previousCheckOutDate = previousCheckOutDate.ToString("O"),
                 previousRoomStates,
+                offlineFinancialValidation = "SERVER_AUTHORITATIVE",
+                localCheckoutBalance = checkoutBalance,
+                localCorporateReservationBalance = corporateReservationBalance,
+                unresolvedFinancialEvents = unresolvedFinancialEventSummary,
+                localBalanceCapturedAt = DateTime.UtcNow,
             })
         });
         
