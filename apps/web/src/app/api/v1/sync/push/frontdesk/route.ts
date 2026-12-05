@@ -48,6 +48,10 @@ const isUuid = (value: unknown): value is string =>
     value,
   );
 
+const isDependencyNotReadyError = (error: unknown): boolean =>
+  typeof (error as any)?.message === "string" &&
+  (error as any).message.startsWith("DEPENDENCY_NOT_READY:");
+
 // Recovery sessions are created before the enclosing HotelEvent transaction
 // because older offline events may arrive without a cashier session ID. Use a
 // stable UUID for that recovery record so retrying the same event cannot create
@@ -6146,6 +6150,17 @@ export async function POST(req: NextRequest) {
           } else {
             results.push({ id, status: "SYNCED", idempotencyKey });
           }
+        } else if (isDependencyNotReadyError(err)) {
+          // A dependent offline event must remain retryable until its parent
+          // event is accepted. It is not a business rejection and must never
+          // become a manager conflict/dead letter merely because the terminal
+          // reconnected before the parent reservation reached the cloud.
+          results.push({
+            id,
+            status: "RETRY",
+            idempotencyKey,
+            error: err.message,
+          });
         } else if (
           (err.message === "CONCURRENCY_CONFLICT" || err.code === "P2002") &&
           !cloudWinsOperationalConflict(eventType)
@@ -6158,6 +6173,47 @@ export async function POST(req: NextRequest) {
               console.log(`[sync/push] Handled P2002 idempotencyKey conflict as SYNCED for ${idempotencyKey}`);
               results.push({ id, status: "SYNCED", idempotencyKey });
               continue;
+            }
+
+            if (err.code === "P2002" && aggregateType === "RESERVATION" && eventType === "CREATE") {
+              // A reservation CREATE can be retried after a timeout. If the
+              // reservation ID is already present and its immutable identity
+              // matches the edge payload, the first attempt succeeded and
+              // only its response was lost. Treat it as idempotently synced.
+              // Never auto-accept a same-ID, different-property or different-
+              // guest reservation; that remains a manager-visible conflict.
+              const existingReservation = await prisma.reservation.findUnique({
+                where: { id: rawAggregateId },
+                select: {
+                  id: true,
+                  propertyId: true,
+                  primaryGuestId: true,
+                  checkIn: true,
+                  checkOut: true,
+                },
+              });
+              const payloadCheckIn = parseLocalDateString(
+                payload.CheckInDate || payload.checkInDate || payload.checkIn,
+              );
+              const payloadCheckOut = parseLocalDateString(
+                payload.CheckOutDate || payload.checkOutDate || payload.checkOut,
+              );
+              const payloadGuestId = payload.GuestId || payload.guestId;
+              const identityMatches = !!existingReservation &&
+                existingReservation.propertyId === propertyId &&
+                (!payloadGuestId || existingReservation.primaryGuestId === payloadGuestId) &&
+                (!payloadCheckIn || existingReservation.checkIn.getTime() === payloadCheckIn.getTime()) &&
+                (!payloadCheckOut || existingReservation.checkOut.getTime() === payloadCheckOut.getTime());
+
+              if (identityMatches) {
+                results.push({
+                  id,
+                  status: "SYNCED",
+                  idempotencyKey,
+                  error: "ALREADY_APPLIED: reservation already exists with matching identity",
+                });
+                continue;
+              }
             }
 
             if (err.code === "P2002") {

@@ -3937,6 +3937,24 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             evt.NextAttemptAt = DateTime.UtcNow;
         }
 
+        // Older cloud versions classified stale checkout credit transfers as
+        // generic OCC conflicts. Recheck those legacy rows through the current
+        // authoritative transfer handler. It will either safely reconcile the
+        // completed checkout, accept an idempotent no-op, or preserve a real
+        // guest/currency/amount mismatch as a financial conflict.
+        foreach (var evt in allPending.Where(e =>
+            e.Status == "CONFLICT" &&
+            e.AggregateType == "FOLIO" &&
+            e.EventType == "GUEST_CREDIT_TRANSFER" &&
+            (e.LastError?.Contains("Concurrency conflict", StringComparison.OrdinalIgnoreCase) == true ||
+             e.LastError?.Contains("Optimistic Concurrency", StringComparison.OrdinalIgnoreCase) == true ||
+             e.LastError?.Contains("HTTP 409", StringComparison.OrdinalIgnoreCase) == true)))
+        {
+            evt.Status = "FAILED";
+            evt.LastError = "Rechecking legacy guest-credit transfer against the authoritative cloud folio.";
+            evt.NextAttemptAt = DateTime.UtcNow;
+        }
+
         foreach (var evt in allPending.Where(e =>
             e.Status == "FAILED" &&
             e.AggregateType == "CITY_LEDGER" &&
@@ -3971,12 +3989,38 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         var eventsToPush = new List<LocalOutboxEvent>();
         await RefreshResolvedFrontDeskConflictsAsync(dbContext, identity, token, allPending, stoppingToken);
         allPending.RemoveAll(e => e.Status == "RESOLVED");
+
+        // Reservation children use different aggregate IDs (folio, room,
+        // reservation, or keycard), so grouping only by AggregateId allowed a
+        // child to reach the cloud while its reservation CREATE was still
+        // pending/conflicted. Keep that child queued, but do not block any
+        // unrelated reservation or other offline work.
+        var unresolvedReservationCreates = allPending
+            .Where(e => e.AggregateType == "RESERVATION"
+                && e.EventType == "CREATE"
+                && e.Status != "SYNCED"
+                && e.Status != "CLOUD_WON"
+                && e.Status != "PENDING_APPROVAL")
+            .Select(e => e.AggregateId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var group in allPending.GroupBy(e => e.AggregateId))
         {
              foreach (var evt in group.OrderBy(e => e.Sequence))
              {
                  if (evt.Status == "CONFLICT") break; // Aggregate is blocked requiring manager resolution
                  if (evt.NextAttemptAt != null && evt.NextAttemptAt > DateTime.UtcNow) break; // Aggregate is in backoff
+
+                 var dependencyReservationId = GetReservationDependencyId(evt);
+                 if (dependencyReservationId != null
+                     && unresolvedReservationCreates.Contains(dependencyReservationId))
+                 {
+                     _logger.LogInformation(
+                         "[PUSH-FD] Deferring {AggregateType}/{EventType} {EventId}; reservation {ReservationId} CREATE is not resolved yet.",
+                         evt.AggregateType, evt.EventType, evt.Id, dependencyReservationId);
+                     continue;
+                 }
                  
                  eventsToPush.Add(evt);
              }
@@ -4134,6 +4178,17 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                                     var repo = innerScope.ServiceProvider.GetRequiredService<LocalRepository>();
                                     await repo.ReopenCityLedgerPaymentAsync(evt.IdempotencyKey);
                                 }
+                            }
+                            else if (res.Status == "RETRY" || res.Status == "RETRYABLE")
+                            {
+                                // Dependency-not-ready is expected during
+                                // ordered offline replay. Keep it retryable
+                                // with backoff instead of converting it into a
+                                // dead letter or manager conflict.
+                                evt.Status = "FAILED";
+                                evt.LastAttemptAt = DateTime.UtcNow;
+                                evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(
+                                    Math.Min(300, Math.Max(15, (int)Math.Pow(2, Math.Min(evt.AttemptCount, 5)) * 5)));
                             }
                             else if (res.Status == "FAILED" && IsNonRetryableFrontDeskError(res.Error))
                             {
@@ -4660,6 +4715,37 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || error.Contains("NO_OUTSTANDING_BALANCE", StringComparison.OrdinalIgnoreCase)
             || error.Contains("SKIPPER_REQUEST_INVALID_STATE", StringComparison.OrdinalIgnoreCase)
             || error.Contains("SKIPPER_CURRENCY_MISMATCH", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? GetReservationDependencyId(LocalOutboxEvent evt)
+    {
+        if (evt.AggregateType == "RESERVATION" && evt.EventType != "CREATE")
+            return string.IsNullOrWhiteSpace(evt.AggregateId) ? null : evt.AggregateId;
+
+        // Keycard events commonly use the reservation as their aggregate. The
+        // payload fallback also covers older desktop builds and folio events.
+        if (evt.EventType == "KEYCARD_ENCODE")
+            return string.IsNullOrWhiteSpace(evt.AggregateId) ? null : evt.AggregateId;
+
+        try
+        {
+            using var document = JsonDocument.Parse(evt.PayloadJson ?? "{}");
+            var root = document.RootElement;
+            foreach (var name in new[] { "reservationId", "ReservationId" })
+            {
+                if (root.TryGetProperty(name, out var value)
+                    && value.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(value.GetString()))
+                    return value.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            // The cloud will return the normal payload error; do not let a
+            // malformed diagnostic payload stop unrelated queue events.
+        }
+
+        return null;
     }
 
     private class SyncPushFrontDeskResponse
