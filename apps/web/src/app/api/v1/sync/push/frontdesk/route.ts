@@ -6192,13 +6192,14 @@ export async function POST(req: NextRequest) {
                   checkOut: true,
                 },
               });
+              const conflictPayload = JSON.parse(payloadJson || "{}");
               const payloadCheckIn = parseLocalDateString(
-                payload.CheckInDate || payload.checkInDate || payload.checkIn,
+                conflictPayload.CheckInDate || conflictPayload.checkInDate || conflictPayload.checkIn,
               );
               const payloadCheckOut = parseLocalDateString(
-                payload.CheckOutDate || payload.checkOutDate || payload.checkOut,
+                conflictPayload.CheckOutDate || conflictPayload.checkOutDate || conflictPayload.checkOut,
               );
-              const payloadGuestId = payload.GuestId || payload.guestId;
+              const payloadGuestId = conflictPayload.GuestId || conflictPayload.guestId;
               const identityMatches = !!existingReservation &&
                 existingReservation.propertyId === propertyId &&
                 (!payloadGuestId || existingReservation.primaryGuestId === payloadGuestId) &&

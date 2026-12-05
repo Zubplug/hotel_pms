@@ -353,15 +353,15 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved Desktop Front Desk build reliability for both manual-key and hardware-encoder properties.
-          - Preserved offline check-in behavior when no keycard encoder is configured.
-          - Kept offline synchronization and unrelated Front Desk operations available during recovery.
+          - Improved Desktop Front Desk offline synchronization recovery for reservations, folios and guest-credit operations.
+          - Preserved offline check-in behavior for both manual-key and hardware-encoder properties.
+          - Kept unrelated Front Desk operations available while a dependent cloud event is retried or reviewed.
 
           ## Fixes
 
-          - Fixed the TypeScript release-build failure caused by a nullable encoder operation ID.
+          - Fixed the production TypeScript build failure in Front Desk conflict reconciliation.
+          - Dependent reservation events now use the event payload safely when checking idempotent retries.
           - Manual-key check-in no longer attempts to store a nonexistent hardware operation.
-          - Hardware encoder workflows continue to record and return their operation data normally.
           - Preserved local queues, terminal identity, offline authentication and cloud reconciliation behavior.
 
           ## Operational notes
