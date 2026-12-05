@@ -353,16 +353,16 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved offline Front Desk replay for reservations created during connectivity interruptions.
-          - Added safer cloud reconciliation for delayed guest-credit transfers after checkout.
-          - Preserved independent offline operation for unrelated reservations and Front Desk work.
+          - Improved Desktop Front Desk build reliability for both manual-key and hardware-encoder properties.
+          - Preserved offline check-in behavior when no keycard encoder is configured.
+          - Kept offline synchronization and unrelated Front Desk operations available during recovery.
 
           ## Fixes
 
-          - Reservation child events now wait for the reservation CREATE event instead of becoming misleading dependency failures.
-          - Safe retry and idempotent handling prevent an already-created reservation from being reported as a false concurrency conflict.
-          - Legacy guest-credit transfer conflicts are rechecked against the authoritative cloud folio; real financial mismatches remain protected for review.
-          - Preserved local queues, terminal identity, offline authentication and existing hardware/manual room-access workflows.
+          - Fixed the TypeScript release-build failure caused by a nullable encoder operation ID.
+          - Manual-key check-in no longer attempts to store a nonexistent hardware operation.
+          - Hardware encoder workflows continue to record and return their operation data normally.
+          - Preserved local queues, terminal identity, offline authentication and cloud reconciliation behavior.
 
           ## Operational notes
 

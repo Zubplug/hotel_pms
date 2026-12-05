@@ -326,7 +326,7 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       }
       
       const opId = !bypass ? 'sync_encode_' + Date.now() : null;
-      if (!bypass) {
+      if (opId) {
          syncOperations.set(opId, encodeRes.data);
       }
       
