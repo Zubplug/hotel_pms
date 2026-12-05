@@ -110,8 +110,13 @@ export default function ProvisionTerminalPage() {
       if (!result.data.outlets?.length) {
         throw new Error('This property has no active eligible outlets for a desktop terminal.');
       }
+      const verifiedProperty = result.data.property;
+      const verifiedPropertyName = verifiedProperty?.name ?? verifiedProperty?.propertyName;
+      if (!verifiedProperty?.id || !verifiedPropertyName) {
+        throw new Error('The activation service returned an incomplete property identity. Please try again.');
+      }
       const nextOutlets = result.data.outlets as Outlet[];
-      setProperty(result.data.property);
+      setProperty({ id: verifiedProperty.id, name: verifiedPropertyName });
       setSubscriptionExpiresAt(result.data.subscriptionExpiresAt ?? null);
       setOutlets(nextOutlets);
       setOutletId(nextOutlets[0].id);

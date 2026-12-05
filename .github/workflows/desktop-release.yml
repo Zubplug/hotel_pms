@@ -353,16 +353,16 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved Desktop Front Desk offline synchronization recovery for reservations, folios and guest-credit operations.
+          - Improved terminal activation reliability for new Desktop Front Desk and POS workstations.
           - Preserved offline check-in behavior for both manual-key and hardware-encoder properties.
-          - Kept unrelated Front Desk operations available while a dependent cloud event is retried or reviewed.
+          - Kept successful terminal provisioning bound to its original property, outlet and terminal identity.
 
           ## Fixes
 
-          - Fixed the production TypeScript build failure in Front Desk conflict reconciliation.
-          - Dependent reservation events now use the event payload safely when checking idempotent retries.
-          - Manual-key check-in no longer attempts to store a nonexistent hardware operation.
-          - Preserved local queues, terminal identity, offline authentication and cloud reconciliation behavior.
+          - Fixed the activation response contract so Desktop recognizes a successful server-side provisioning.
+          - Made a lost activation response recoverable without creating duplicate terminals.
+          - Prevented completed and synchronized terminals from being silently replaced by a later provisioning attempt.
+          - Improved property identity validation and preserved local queues, offline authentication and sync behavior.
 
           ## Operational notes
 

@@ -24,30 +24,75 @@ export async function POST(request: NextRequest) {
       if (outlet.posType !== 'FRONT_DESK') {
         await requirePropertyOperationsLicense(tx, verified.property.id, verified.property.organizationId);
       }
-      const duplicate = await tx.posTerminal.findFirst({ where: { organisationId: verified.property.organizationId, propertyId: verified.property.id, outletId, name: terminalName, registrationState: { not: 'REVOKED' } }, select: { id: true } });
-      if (duplicate) throw new Error('An active terminal with this name already exists for this outlet');
-      await assertTerminalCapacity(tx, verified.property.organizationId);
-
-      const terminal = await tx.posTerminal.create({
-        data: {
-          terminalCode: `TERM-${Math.floor(1000 + Math.random() * 9000)}`,
-          name: terminalName,
-          terminalType: outlet.posType,
+      const duplicate = await tx.posTerminal.findFirst({
+        where: {
           organisationId: verified.property.organizationId,
           propertyId: verified.property.id,
           outletId,
-          deviceCredentialHash,
-          registrationState: 'REGISTERED',
-          licenseState: 'VALID',
-          licenseExpiresAt: verified.expiresAt,
+          name: terminalName,
+          registrationState: { not: 'REVOKED' },
         },
       });
-      await tx.propertyLicenseEnrollment.update({ where: { id: verified.enrollment.id }, data: { activatedAt: verified.enrollment.activatedAt ?? new Date(), lastUsedAt: new Date(), activationCount: { increment: 1 } } });
+      const retryWindowMs = 15 * 60 * 1000;
+      const retryableDuplicate = duplicate &&
+        Date.now() - duplicate.registeredAt.getTime() <= retryWindowMs &&
+        !duplicate.lastSeenAt &&
+        !duplicate.lastSyncAt
+        ? duplicate
+        : null;
+      if (duplicate && !retryableDuplicate) {
+        throw new Error('An active terminal with this name already exists for this outlet');
+      }
+
+      // Activation is intentionally retry-safe. The first request may commit
+      // the terminal and lose its response during a network interruption. A
+      // recent retry with the same authorized property/outlet/name reuses that
+      // terminal and rotates its credential, rather than creating a second
+      // terminal or returning a misleading duplicate-name error. Once the
+      // terminal has been seen or synced, it is treated as a valid completed
+      // provisioning and cannot be changed by another provisioning attempt.
+      const terminal = retryableDuplicate
+        ? await tx.posTerminal.update({
+            where: { id: retryableDuplicate.id },
+            data: {
+              deviceCredentialHash,
+              registrationState: 'REGISTERED',
+              licenseState: 'VALID',
+              licenseExpiresAt: verified.expiresAt,
+              revokedAt: null,
+            },
+          })
+        : await (async () => {
+            await assertTerminalCapacity(tx, verified.property.organizationId);
+            return tx.posTerminal.create({
+              data: {
+                terminalCode: `TERM-${Math.floor(1000 + Math.random() * 9000)}`,
+                name: terminalName,
+                terminalType: outlet.posType,
+                organisationId: verified.property.organizationId,
+                propertyId: verified.property.id,
+                outletId,
+                deviceCredentialHash,
+                registrationState: 'REGISTERED',
+                licenseState: 'VALID',
+                licenseExpiresAt: verified.expiresAt,
+              },
+            });
+          })();
+      await tx.propertyLicenseEnrollment.update({
+        where: { id: verified.enrollment.id },
+        data: {
+          activatedAt: verified.enrollment.activatedAt ?? new Date(),
+          lastUsedAt: new Date(),
+          ...(retryableDuplicate ? {} : { activationCount: { increment: 1 } }),
+        },
+      });
       const entitlements = await tx.entitlement.findMany({ where: { organizationId: verified.property.organizationId, OR: [{ propertyId: verified.property.id }, { propertyId: null }] }, select: { productCode: true, status: true, startsAt: true, expiresAt: true, quantity: true } });
       return { terminal, outlet, entitlements };
     });
 
     return NextResponse.json({
+      success: true,
       data: {
         // Keep the bootstrap response compatible with the desktop identity
         // contract while changing only the authorization mechanism.

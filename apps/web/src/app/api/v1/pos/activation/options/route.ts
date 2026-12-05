@@ -30,6 +30,7 @@ export async function POST(request: NextRequest) {
     const eligibleOutlets = outlets.filter((outlet) => outlet.posType === 'FRONT_DESK' || hasOperationsLicense);
 
     return NextResponse.json({
+      success: true,
       data: {
         property: { id: verified.property.id, name: verified.property.name },
         subscriptionExpiresAt: verified.expiresAt,
