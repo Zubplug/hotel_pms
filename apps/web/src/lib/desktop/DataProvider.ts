@@ -9,6 +9,8 @@ export interface LodgeCoreDataProvider {
     clearSession?: () => Promise<any>;
   };
   system?: {
+    getAppVersion?: () => Promise<any>;
+    openDesktopUpdate?: () => Promise<any>;
     getTerminalStatus?: () => Promise<any>;
     getTerminalActivationOptions?: (data: { enrollmentKey: string }) => Promise<any>;
     customerDisplayStatus?: () => Promise<any>;

@@ -215,6 +215,12 @@ public partial class MainPage : ContentPage
                 case "system.getTerminalStatus":
                     responseData = await pmsInterop.GetTerminalStatusAsync();
                     break;
+                case "system.getAppVersion":
+                    responseData = pmsInterop.GetAppVersion();
+                    break;
+                case "system.openDesktopUpdate":
+                    responseData = await pmsInterop.OpenDesktopUpdateAsync();
+                    break;
                 case "system.forceSync":
                     var syncEngine = LodgeCore.Desktop.Services.SyncEngine.Instance;
                     syncEngine?.TriggerManualSync();

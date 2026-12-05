@@ -110,6 +110,29 @@ public class OfflinePMSInterop
         }
     }
 
+    public string GetAppVersion()
+    {
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            version = Microsoft.Maui.ApplicationModel.AppInfo.Current.VersionString
+        }, _jsonOptions);
+    }
+
+    public async Task<string> OpenDesktopUpdateAsync()
+    {
+        try
+        {
+            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(
+                "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller");
+            return JsonSerializer.Serialize(new { success = true }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
     public async Task<string> GetSessionAsync()
     {
         try

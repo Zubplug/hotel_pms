@@ -59,6 +59,10 @@ async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD', requ
       : { 'Content-Disposition': `attachment; filename="${fileName.replace(/"/g, '')}"` }),
     'Cache-Control': 'no-cache, no-store, must-revalidate',
     'X-Content-Type-Options': 'nosniff',
+    // The packaged desktop WebView uses lodgecore.local while the approved
+    // update feed is hosted on the public PMS domain. Only the allow-listed,
+    // read-only release artifacts are exposed here.
+    'Access-Control-Allow-Origin': '*',
   });
   if (contentLength) {
     responseHeaders.set('Content-Length', contentLength);
