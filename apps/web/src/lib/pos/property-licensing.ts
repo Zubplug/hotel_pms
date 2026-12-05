@@ -21,7 +21,7 @@ export async function requirePropertyLicense(
 ) {
   const property = await db.property.findUnique({
     where: { id: propertyId },
-    select: { id: true, organizationId: true, isActive: true },
+    select: { id: true, organizationId: true, name: true, code: true, isActive: true },
   });
   if (!property || !property.isActive) throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
 
