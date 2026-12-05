@@ -13,6 +13,7 @@ import { RefreshCw, MapPin, Loader2, Check, Monitor } from 'lucide-react';
 import { toast } from 'sonner';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
 import { FrontDeskConfirmDialog } from './FrontDeskActionDialog';
+import { useGuestAccessMode } from './useGuestAccessMode';
 import {
   FRONTDESK_DIALOG_CLASS,
   FrontDeskModalCallout,
@@ -82,10 +83,11 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
   const [upgradeConfirmationOpen, setUpgradeConfirmationOpen] = useState(false);
 
   const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(reservation.propertyId);
   // A checked-in guest's room change must use the desktop terminal because
   // the new physical keycard is encoded locally. Network connectivity does
   // not change whether this is a desktop capability.
-  const requiresDesktop = !isDesktopMode && reservation.status === 'CHECKED_IN';
+  const requiresDesktop = !isManualKeyMode && !isDesktopMode && reservation.status === 'CHECKED_IN';
 
   const { data: availableRooms, isLoading: isLoadingRooms } = useQuery({
     queryKey: ['available-rooms', reservation.propertyId, checkIn, checkOut],
@@ -124,7 +126,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
       queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard'] });
       showActionSuccess({ title: 'Room changed successfully', description: 'The reservation has been assigned to the new room.' });
       onOpenChange(false);
-      if (reservation.status === 'CHECKED_IN' && isDesktopMode) {
+      if (reservation.status === 'CHECKED_IN' && isDesktopMode && !isManualKeyMode) {
         void encodeNewRoomCard(result.roomId);
       }
     },
@@ -183,11 +185,11 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
               <div className="space-y-2 max-w-[380px]">
                 <h3 className="text-xl font-bold text-white">Use the LodgeCore Desktop terminal</h3>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  This guest is already checked in. Changing the room requires encoding a new physical keycard, so complete the room move from the offline desktop terminal.
+                  This guest is already checked in. {isManualKeyMode ? 'The room move can be completed here; issue the replacement physical key manually according to property procedure.' : 'Changing the room requires encoding a new physical keycard, so complete the room move from the offline desktop terminal.'}
                 </p>
               </div>
               <FrontDeskModalCallout tone="amber" className="text-left max-w-[440px]">
-                Open LodgeCore Desktop on the encoder computer to reassign the room and issue the guest&apos;s new keycard together.
+                {isManualKeyMode ? 'No encoder is required for this property.' : 'Open LodgeCore Desktop on the encoder computer to reassign the room and issue the guest&apos;s new keycard together.'}
               </FrontDeskModalCallout>
             </div>
           ) : (

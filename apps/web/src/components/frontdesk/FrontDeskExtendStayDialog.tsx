@@ -16,6 +16,7 @@ import {
   FrontDeskModalCallout,
   FrontDeskModalHeader,
 } from './frontdesk-modal-shell';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 interface FrontDeskExtendStayDialogProps {
   open: boolean;
@@ -49,6 +50,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
   }, [open]);
 
   const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(reservation?.propertyId);
 
   const handlePreview = async () => {
     if (!newCheckoutDate) return;
@@ -66,6 +68,11 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
   };
 
   const handleEncodeCard = async () => {
+    if (isManualKeyMode) {
+      setPhase('SUCCESS');
+      router.refresh();
+      return;
+    }
     if (!isDesktopMode) {
       setPhase('CARD_UPDATE_REQUIRED');
       return;
@@ -99,8 +106,8 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
       const res = await provider.reservations.extendStay(reservation.id, newCheckoutDate.toISOString());
       if (!res.success) { setPhase('FAILED'); setErrorMsg(res.error?.message || res.error || 'Extension failed'); return; }
       setExtensionApplied(true);
-      setPhase(isDesktopMode ? 'PROMPT_ENCODE' : 'CARD_UPDATE_REQUIRED');
-      if (!isDesktopMode) router.refresh();
+      setPhase(isManualKeyMode ? 'SUCCESS' : isDesktopMode ? 'PROMPT_ENCODE' : 'CARD_UPDATE_REQUIRED');
+      if (!isDesktopMode || isManualKeyMode) router.refresh();
     } catch (err: unknown) {
       setPhase('FAILED');
       setErrorMsg(err instanceof Error ? err.message : 'Network error');
@@ -139,11 +146,11 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
               <div className="space-y-2 max-w-[380px]">
                 <h3 className="text-xl font-bold text-white">Use the LodgeCore Desktop terminal</h3>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  The stay dates and folio have been updated. The guest&apos;s physical keycard must now be updated from the offline desktop terminal at the front desk.
+                  The stay dates and folio have been updated. {isManualKeyMode ? 'Issue or update the hotel’s physical room key according to your property procedure.' : 'The guest’s physical keycard must now be updated from the offline desktop terminal at the front desk.'}
                 </p>
               </div>
               <FrontDeskModalCallout tone="amber" className="text-left max-w-[440px]">
-                Open LodgeCore Desktop on the computer connected to the keycard encoder and use Extend Stay to update the guest&apos;s keycard.
+                {isManualKeyMode ? 'No encoder is required for this property. The extension is recorded and staff can issue the replacement key manually.' : 'Open LodgeCore Desktop on the computer connected to the keycard encoder and use Extend Stay to update the guest&apos;s keycard.'}
               </FrontDeskModalCallout>
             </div>
           ) : phase === 'SELECT' && (
@@ -202,12 +209,12 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
               </div>
 
               <FrontDeskModalCallout tone="amber" icon={<AlertCircle className="w-4 h-4" />}>
-                This amount is an estimate. Room charges for the extended nights will be posted during Night Audit. You will encode the updated keycard next.
+                This amount is an estimate. Room charges for the extended nights will be posted during Night Audit. {isManualKeyMode ? 'Update the physical room key manually if required.' : 'You will encode the updated keycard next.'}
               </FrontDeskModalCallout>
             </div>
           )}
 
-          {isDesktopMode && phase === 'PROMPT_ENCODE' && (
+          {isDesktopMode && !isManualKeyMode && phase === 'PROMPT_ENCODE' && (
             <div className="flex flex-col items-center py-8 space-y-4 text-center">
               <div className="w-16 h-16 bg-cyan-500/15 border border-cyan-400/25 rounded-full flex items-center justify-center">
                 <CreditCard className="w-8 h-8 text-cyan-300" />
@@ -238,7 +245,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
               <div>
                 <p className="font-bold text-xl text-white tracking-tight">Stay Extended!</p>
                 <p className="text-slate-400 text-sm mt-2 max-w-[300px] mx-auto leading-relaxed">
-                  The reservation has been successfully extended and the keycard updated.
+                  The reservation has been successfully extended and {isManualKeyMode ? 'the manual room-key procedure is complete.' : 'the keycard updated.'}
                 </p>
               </div>
             </div>
@@ -286,7 +293,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                 </Button>
               </>
             )}
-            {isDesktopMode && phase === 'PROMPT_ENCODE' && (
+            {isDesktopMode && !isManualKeyMode && phase === 'PROMPT_ENCODE' && (
               <>
                 <DialogClose render={
                   <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Skip / Do Later</Button>
@@ -301,8 +308,8 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                 <DialogClose render={
                   <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Close</Button>
                 } />
-                <Button onClick={extensionApplied ? handleEncodeCard : handlePreview} className="rounded-xl h-11 px-6 font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] ml-auto">
-                  {extensionApplied ? 'Retry Keycard' : 'Try Again'}
+                <Button onClick={extensionApplied && !isManualKeyMode ? handleEncodeCard : handlePreview} className="rounded-xl h-11 px-6 font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] ml-auto">
+                  {extensionApplied && !isManualKeyMode ? 'Retry Keycard' : 'Try Again'}
                 </Button>
               </>
             )}

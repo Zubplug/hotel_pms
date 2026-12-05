@@ -62,9 +62,23 @@ export async function POST(
 
     // Verify access
     const propertyId = reservation.propertyId;
+    const manualKeyMode = reservation.property.keyAccessMode === 'MANUAL_KEY';
+    if (manualKeyMode && emergency) {
+      return errorResponse('MANUAL_KEY_NORMAL_FLOW', 'This property uses manual room keys. Complete the normal check-in flow; emergency encoder check-in is not applicable.', 409);
+    }
     await assertPropertyAccess(session.user.id, propertyId);
     const canCheckIn = await hasPermission(session.user.id, 'reservation', 'update', propertyId);
     if (!canCheckIn) return errorResponse('FORBIDDEN', 'Insufficient permissions', 403);
+    if (manualKeyMode && !emergency) {
+      const previousManualCheckIn = await prisma.auditLog.findFirst({
+        where: { action: 'MANUAL_KEY_ISSUED', resource: 'Reservation', resourceId: reservationId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+      if (previousManualCheckIn) {
+        return successResponse({ id: previousManualCheckIn.id, status: 'COMPLETED', hardwareStatus: 'NOT_REQUIRED', idempotent: true });
+      }
+    }
     if (emergency) {
       const existingEmergency = await prisma.frontdeskEmergencyOperation.findUnique({
         where: { idempotencyKey: `EMERGENCY_CHECKIN:${reservationId}` },
@@ -99,13 +113,13 @@ export async function POST(
       orderBy: { createdAt: 'desc' }
     });
 
-    if (!emergency && !agent) {
+    if (!emergency && !manualKeyMode && !agent) {
       return errorResponse('BAD_REQUEST', 'No hardware agent configured for this property.', 400);
     }
-    if (!emergency && agent && agent.status !== 'ONLINE') {
+    if (!emergency && !manualKeyMode && agent && agent.status !== 'ONLINE') {
       return errorResponse('BAD_REQUEST', 'Hardware agent is OFFLINE. Physical card encoding is required.', 400);
     }
-    if (!emergency && agent && agent.hardwareStatus !== 'READY') {
+    if (!emergency && !manualKeyMode && agent && agent.hardwareStatus !== 'READY') {
       return errorResponse('BAD_REQUEST', `Encoder is ${agent.hardwareStatus}. Please check USB connection.`, 400);
     }
 
@@ -265,6 +279,32 @@ export async function POST(
         if (Number(corporateFolio?.balance || 0) + expectedCost > Number(reservation.corporateAccount.creditLimit)) {
           throw new Error('CREDIT_LIMIT_EXCEEDED: The projected reservation charges exceed the corporate account credit limit.');
         }
+      }
+
+      // Manual-key properties complete the same financial and authorization
+      // checks as encoder properties, but do not create a hardware operation.
+      // The audit record is the authoritative evidence that staff issued the
+      // physical key outside the electronic encoder workflow.
+      if (manualKeyMode) {
+        await tx.reservation.update({ where: { id: reservation.id }, data: { status: 'CHECKED_IN' } });
+        await tx.room.update({ where: { id: resRoom.room!.id }, data: { status: 'OCCUPIED' } });
+        const manualAudit = await tx.auditLog.create({
+          data: {
+            organizationId: reservation.property.organizationId,
+            propertyId,
+            userId: session.user.id,
+            userEmail: session.user.email,
+            userRole: (session.user as any).role || 'STAFF',
+            action: 'MANUAL_KEY_ISSUED',
+            resource: 'Reservation',
+            resourceId: reservation.id,
+            newValue: { reservationId: reservation.id, roomId: resRoom.room!.id, accessMode: 'MANUAL_KEY' },
+            ipAddress: req.headers.get('x-forwarded-for') || '127.0.0.1',
+            userAgent: req.headers.get('user-agent') || 'Unknown',
+            requestId: req.headers.get('x-request-id') || crypto.randomUUID(),
+          },
+        });
+        return { id: manualAudit.id, status: 'COMPLETED', hardwareStatus: 'NOT_REQUIRED' };
       }
 
       if (emergency) {

@@ -8,6 +8,7 @@ import { Loader2, AlertCircle, CheckCircle2, KeySquare, Search, ArrowRight, X, C
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatRoomNumber } from '@/lib/format-room';
 import { cn } from '@/lib/utils';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 interface FrontDeskReencodeCardDialogProps {
   open: boolean;
@@ -18,6 +19,7 @@ interface FrontDeskReencodeCardDialogProps {
 export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: FrontDeskReencodeCardDialogProps) {
   const router = useRouter();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(propertyId);
 
   const [phase, setPhase] = useState<'SELECT' | 'PROMPT_ENCODE' | 'ENCODING' | 'SUCCESS' | 'FAILED'>('SELECT');
   const [searchQuery, setSearchQuery] = useState('');
@@ -37,7 +39,7 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
       // re-encoded room key.
       return (Array.isArray(rows) ? rows : []).filter((reservation: any) => reservation.status === 'CHECKED_IN');
     },
-    enabled: isDesktopMode && open && phase === 'SELECT',
+    enabled: isDesktopMode && !isManualKeyMode && open && phase === 'SELECT',
   });
 
   useEffect(() => {
@@ -65,8 +67,8 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
   const handleSelectReservation = (reservation: any) => { setSelectedReservation(reservation); setPhase('PROMPT_ENCODE'); };
 
   const handleStartEncode = async () => {
-    if (!isDesktopMode) {
-      setErrorMsg('Re-encoding a key card is available only from the offline desktop terminal.');
+    if (!isDesktopMode || isManualKeyMode) {
+      setErrorMsg(isManualKeyMode ? 'This property uses manual physical keys; no encoder re-encoding is required.' : 'Re-encoding a key card is available only from the offline desktop terminal.');
       return;
     }
     try {
@@ -122,8 +124,8 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
               <KeySquare className="w-5 h-5 text-[#E5C17B]" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white leading-tight">Re-Encode Key Card</h2>
-              <p className="text-slate-500 text-xs font-medium mt-0.5">{isDesktopMode ? 'Create a new key for an in-house guest' : 'Available on the offline desktop terminal'}</p>
+              <h2 className="text-lg font-bold text-white leading-tight">{isManualKeyMode ? 'Room Access Tools' : 'Re-Encode Key Card'}</h2>
+          <p className="text-slate-500 text-xs font-medium mt-0.5">{isManualKeyMode ? 'Physical-key properties do not use encoder cards' : isDesktopMode ? 'Create a new key for an in-house guest' : 'Available on the offline desktop terminal'}</p>
             </div>
           </div>
           {phase !== 'ENCODING' && (
@@ -137,7 +139,7 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
         <div className="relative z-10 flex-1 overflow-hidden min-h-[380px] flex flex-col">
 
           {/* ONLINE NOTICE */}
-          {!isDesktopMode && (
+          {(!isDesktopMode || isManualKeyMode) && (
             <div className="flex flex-col items-center justify-center h-full px-8 py-10 text-center animate-in zoom-in-95 duration-300">
               <div className="relative w-24 h-24 mb-7">
                 <div className="absolute -inset-4 bg-amber-500/10 rounded-full" />
@@ -145,12 +147,12 @@ export function FrontDeskReencodeCardDialog({ open, onOpenChange, propertyId }: 
                   <Monitor className="h-10 w-10 text-amber-300" />
                 </div>
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">Use the LodgeCore Desktop terminal</h3>
+              <h3 className="text-xl font-bold text-white mb-3">{isManualKeyMode ? 'Manual room-key property' : 'Use the LodgeCore Desktop terminal'}</h3>
               <p className="text-sm text-slate-400 leading-relaxed max-w-[340px] mb-6">
-                Re-encoding a key card requires the USB encoder connected to the offline desktop terminal at the front desk.
+                {isManualKeyMode ? 'This property is configured for physical room keys, so re-encoding is not applicable. Issue a replacement key using the hotel’s manual procedure.' : 'Re-encoding a key card requires the USB encoder connected to the offline desktop terminal at the front desk.'}
               </p>
               <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed mb-7">
-                Open LodgeCore Desktop on the encoder computer to search for the guest and create the new key card.
+                {isManualKeyMode ? 'The guest stay, room assignment and audit trail remain managed in LodgeCore.' : 'Open LodgeCore Desktop on the encoder computer to search for the guest and create the new key card.'}
               </div>
               <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] transition-all">
                 Close

@@ -377,6 +377,11 @@ public partial class MainPage : ContentPage
                     {
                         bool.TryParse(parameters["bypassKeycard"]?.ToString(), out bypassKeycard);
                     }
+                    bool manualKey = false;
+                    if (parameters != null && parameters["manualKey"] != null)
+                    {
+                        bool.TryParse(parameters["manualKey"]?.ToString(), out manualKey);
+                    }
                     var encodedRoomId = parameters?["encodedRoomId"]?.ToString() ?? "";
                     var encodeData = parameters?["encodeData"]?.ToString();
                     bool overrideDeposit = false;
@@ -387,7 +392,7 @@ public partial class MainPage : ContentPage
                     string? acknowledgedByStaffId = parameters?["acknowledgedByStaffId"]?.ToString();
                     string? bypassReason = parameters?["reason"]?.ToString();
                     string? bypassOpId = parameters?["operationId"]?.ToString();
-                    responseData = await pmsInterop.ProcessCheckInAsync(resId, bypassKeycard, encodedRoomId, encodeData, overrideDeposit, acknowledgedByStaffId, bypassReason, bypassOpId);
+                    responseData = await pmsInterop.ProcessCheckInAsync(resId, bypassKeycard, encodedRoomId, encodeData, overrideDeposit, acknowledgedByStaffId, bypassReason, bypassOpId, manualKey);
                     break;
                 case "reservations.checkOut":
                     string outResId = parameters?["id"]?.ToString() ?? "";

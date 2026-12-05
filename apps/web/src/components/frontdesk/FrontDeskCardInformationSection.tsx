@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Edit, KeySquare, History, User, ShieldCheck, ShieldOff, Clock, CreditCard, ChevronDown, ChevronUp, CheckCircle2, CalendarDays, Fingerprint, Wifi } from 'lucide-react';
 import { RetryKeyCardButton } from '@/components/reservations/RetryKeyCardButton';
 import { cn } from '@/lib/utils';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 function getCredentialStatusConfig(cred: any) {
   const now = new Date();
@@ -218,6 +219,7 @@ function OperationRow({ op }: { op: any }) {
 
 export function FrontDeskCardInformationSection({ reservation }: { reservation: any }) {
   const [showAllOps, setShowAllOps] = useState(false);
+  const { isManualKeyMode } = useGuestAccessMode(reservation.propertyId);
 
   const credentials = reservation.lockCredentials || [];
   const operations = reservation.lockOperations || [];
@@ -233,7 +235,7 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
             <div className="bg-white/[0.05] border border-white/[0.08] p-2 rounded-xl">
               <KeySquare className="w-5 h-5 text-slate-300" />
             </div>
-            <h3 className="text-lg font-bold text-white tracking-tight">Key Cards</h3>
+            <h3 className="text-lg font-bold text-white tracking-tight">{isManualKeyMode ? 'Room Access' : 'Key Cards'}</h3>
           </div>
         </div>
         <CardContent className="p-10">
@@ -242,8 +244,8 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
               <CreditCard className="w-7 h-7 text-slate-400" />
             </div>
             <div>
-              <p className="font-bold text-white text-base">No key cards issued</p>
-              <p className="text-sm text-slate-400 mt-1">Cards will appear here after check-in is processed.</p>
+              <p className="font-bold text-white text-base">{isManualKeyMode ? 'Manual room-key issuance' : 'No key cards issued'}</p>
+              <p className="text-sm text-slate-400 mt-1">{isManualKeyMode ? 'This property uses physical keys. Issue or update the key at the front desk; no encoder record is required.' : 'Cards will appear here after check-in is processed.'}</p>
               {showCardRetry && (
                 <RetryKeyCardButton reservation={reservation} className="mt-4 border-amber-400/30 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25" />
               )}
@@ -262,10 +264,10 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
             <div className="bg-cyan-500/15 border border-cyan-400/25 p-2 rounded-xl">
               <KeySquare className="w-5 h-5 text-cyan-300" />
             </div>
-            <h3 className="text-lg font-bold text-white tracking-tight">Key Cards</h3>
+            <h3 className="text-lg font-bold text-white tracking-tight">{isManualKeyMode ? 'Room Access' : 'Key Cards'}</h3>
           </div>
           <Badge className="bg-cyan-500/15 border border-cyan-400/25 text-cyan-200 font-bold px-3 py-1 text-xs rounded-full">
-            {credentials.length} {credentials.length === 1 ? 'Card' : 'Cards'} Active
+            {isManualKeyMode ? 'Physical Key Procedure' : `${credentials.length} ${credentials.length === 1 ? 'Card' : 'Cards'} Active`}
           </Badge>
         </div>
         <CardContent className="p-5 space-y-4">
@@ -291,7 +293,7 @@ export function FrontDeskCardInformationSection({ reservation }: { reservation: 
               <div className="bg-white/[0.05] border border-white/[0.08] p-2 rounded-xl">
                 <Clock className="w-5 h-5 text-[#E5C17B]" />
               </div>
-              <h3 className="text-lg font-bold text-white tracking-tight">Hardware Activity Log</h3>
+              <h3 className="text-lg font-bold text-white tracking-tight">{isManualKeyMode ? 'Room Access Activity' : 'Hardware Activity Log'}</h3>
             </div>
             <Badge variant="outline" className="font-semibold text-slate-300 rounded-full bg-white/[0.04] border-white/[0.1]">
               {operations.length} events

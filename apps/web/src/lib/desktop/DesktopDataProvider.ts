@@ -267,8 +267,9 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     markLateArrival: async (id: string, notes: string) => invokeDesktop('reservations.lateArrival', { id, notes }),
     assessNoShow: async (id: string, options) => invokeDesktop('reservations.noShow', { id, ...options }),
     reinstate: async (id: string, reason: string, newCheckInDate: string) => invokeDesktop('reservations.reinstate', { id, reason, newCheckInDate }),
-    checkIn: async (id: string, userId: string, deviceId: string, options?: { bypassKeycard?: boolean, overrideDeposit?: boolean, acknowledgedByStaffId?: string, reason?: string }) => {
-      const bypass = options?.bypassKeycard === true;
+    checkIn: async (id: string, userId: string, deviceId: string, options?: { manualKey?: boolean, bypassKeycard?: boolean, overrideDeposit?: boolean, acknowledgedByStaffId?: string, reason?: string }) => {
+      let manualKey = options?.manualKey === true;
+      let bypass = options?.bypassKeycard === true || manualKey;
       let encodedRoomId = '';
       let encodeRes: any = { success: true, data: { status: 'SUCCESS' } };
 
@@ -282,7 +283,19 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
         || reservation?.rooms?.find((room: any) => room?.status === 'ACTIVE')?.roomId
         || reservation?.rooms?.[0]?.roomId;
 
-      if (!bypass && !roomId) {
+      // The property setting is synchronized to every terminal. Resolve it
+      // locally so a manual-key property remains fully usable offline.
+      if (!manualKey && reservation?.propertyId) {
+        try {
+          const propertiesRaw = await invokeDesktop('properties.list');
+          const properties = propertiesRaw?.data || propertiesRaw || [];
+          const property = Array.isArray(properties) ? properties.find((item: any) => item?.id === reservation.propertyId) : null;
+          manualKey = property?.keyAccessMode === 'MANUAL_KEY';
+          bypass = bypass || manualKey;
+        } catch { /* retain the safe encoder default */ }
+      }
+
+      if (!roomId) {
           return { success: false, error: 'No room assigned for check-in encoding.' };
       }
       
@@ -291,7 +304,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
         id, 
         userId, 
         deviceId, 
-        bypassKeycard: bypass, 
+        bypassKeycard: bypass,
+        manualKey,
         overrideDeposit: options?.overrideDeposit,
         acknowledgedByStaffId: options?.acknowledgedByStaffId,
         reason: options?.reason,
@@ -311,7 +325,7 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
         }
       }
       
-      const opId = 'sync_encode_' + Date.now();
+      const opId = !bypass ? 'sync_encode_' + Date.now() : null;
       if (!bypass) {
          syncOperations.set(opId, encodeRes.data);
       }

@@ -44,9 +44,6 @@ export async function POST(
       return errorResponse('INVALID_REQUEST', 'A clear reason of at least 10 characters is required for emergency checkout.', 400);
     }
     const onlineFrontDeskRoles = ['RECEPTIONIST', 'FRONT_DESK', 'FRONT_DESK_CASHIER'];
-    if (!emergency && onlineFrontDeskRoles.includes(actorRole)) {
-      return errorResponse('DESKTOP_REQUIRED', 'Normal Front Desk checkout must be completed from the LodgeCore Desktop terminal. Use Emergency Checkout only when the terminal is unavailable.', 409);
-    }
     const forceSkipper = body.forceSkipper === true;
     const skipperReason = typeof body.reason === 'string' ? body.reason.trim() : '';
     // City Ledger skipper checkout must use the approval-request workflow.
@@ -101,9 +98,16 @@ export async function POST(
 
     const checkoutProperty = await prisma.property.findUnique({
       where: { id: reservation.propertyId },
-      select: { organizationId: true, businessDate: true, timezone: true, settings: true },
+      select: { organizationId: true, businessDate: true, timezone: true, settings: true, keyAccessMode: true },
     });
     if (!checkoutProperty) throw new Error('PROPERTY_NOT_FOUND');
+    const manualKeyMode = checkoutProperty.keyAccessMode === 'MANUAL_KEY';
+    if (manualKeyMode && emergency) {
+      return errorResponse('MANUAL_KEY_NORMAL_FLOW', 'This property uses manual room keys. Complete the normal checkout flow; emergency encoder checkout is not applicable.', 409);
+    }
+    if (!emergency && onlineFrontDeskRoles.includes(actorRole) && !manualKeyMode) {
+      return errorResponse('DESKTOP_REQUIRED', 'Normal Front Desk checkout must be completed from the LodgeCore Desktop terminal. Use Emergency Checkout only when the terminal is unavailable.', 409);
+    }
     const professionalOperationsEnabled = await hasEntitlement(
       checkoutProperty.organizationId,
       'MODULE_OPERATIONS',
@@ -590,7 +594,7 @@ export async function POST(
     // Emergency checkout must not dispatch physical-card revocation before
     // Night Audit reviews the cloud operation. Normal desktop checkout keeps
     // the existing immediate revocation behaviour.
-    if (!emergency) {
+    if (!emergency && !manualKeyMode) {
       try {
         revokedCount = await lockOrchestrator.revokeReservationCredentials(id, reservation.propertyId);
       } catch (hwErr) {
@@ -612,13 +616,13 @@ export async function POST(
           requestedByUserId: actorId,
           businessDate: checkoutProperty.businessDate || getPropertyBusinessDate(checkoutProperty.timezone),
           cardEncodingRequired: false,
-          cardEncodingStatus: 'AWAITING_NIGHT_AUDIT_APPROVAL',
+          cardEncodingStatus: manualKeyMode ? 'NOT_REQUIRED' : 'AWAITING_NIGHT_AUDIT_APPROVAL',
           cloudCompletedAt: new Date(),
-          metadata: { source: 'ONLINE_FRONTDESK_EMERGENCY', revokedCredentials: revokedCount, originalCheckOut: reservation.checkOut.toISOString().slice(0, 10), originalReservationStatus: 'CHECKED_IN' },
+          metadata: { source: 'ONLINE_FRONTDESK_EMERGENCY', accessMode: manualKeyMode ? 'MANUAL_KEY' : 'HARDWARE_ENCODER', revokedCredentials: revokedCount, originalCheckOut: reservation.checkOut.toISOString().slice(0, 10), originalReservationStatus: 'CHECKED_IN' },
         },
         update: {
           status: 'PENDING_NIGHT_AUDIT_REVIEW',
-          cardEncodingStatus: 'AWAITING_NIGHT_AUDIT_APPROVAL',
+          cardEncodingStatus: manualKeyMode ? 'NOT_REQUIRED' : 'AWAITING_NIGHT_AUDIT_APPROVAL',
           cloudCompletedAt: new Date(),
         },
       });
@@ -632,7 +636,7 @@ export async function POST(
           action: 'FRONTDESK_EMERGENCY_CHECK_OUT_COMPLETED',
           resource: 'FrontdeskEmergencyOperation',
           resourceId: emergencyOperation.id,
-          newValue: { reservationId: id, hardwareStatus: revokedCount > 0 ? 'PENDING_DESKTOP_REVOCATION' : 'NOT_REQUIRED' },
+          newValue: { reservationId: id, accessMode: manualKeyMode ? 'MANUAL_KEY' : 'HARDWARE_ENCODER', hardwareStatus: manualKeyMode ? 'NOT_REQUIRED' : revokedCount > 0 ? 'PENDING_DESKTOP_REVOCATION' : 'NOT_REQUIRED' },
           ipAddress: req.headers.get('x-forwarded-for') || '127.0.0.1',
           userAgent: req.headers.get('user-agent') || 'Unknown',
           requestId: req.headers.get('x-request-id') || crypto.randomUUID(),
@@ -647,7 +651,7 @@ export async function POST(
       ...(emergency ? {
         emergencyOperationId: emergencyOperation?.id,
         cloudStatus: 'COMPLETED',
-        hardwareStatus: revokedCount > 0 ? 'PENDING_DESKTOP_REVOCATION' : 'NOT_REQUIRED',
+        hardwareStatus: manualKeyMode ? 'NOT_REQUIRED' : revokedCount > 0 ? 'PENDING_DESKTOP_REVOCATION' : 'NOT_REQUIRED',
       } : {}),
     });
 

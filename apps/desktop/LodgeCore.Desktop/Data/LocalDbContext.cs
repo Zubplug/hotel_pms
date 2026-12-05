@@ -477,6 +477,13 @@ public class LocalDbContext : DbContext
         }
     }
 
+    public async Task ApplyGuestAccessSchemaAsync()
+    {
+        try { await Database.ExecuteSqlRawAsync("ALTER TABLE Properties ADD COLUMN KeyAccessMode TEXT NOT NULL DEFAULT 'HARDWARE_ENCODER'"); }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+        await Database.ExecuteSqlRawAsync("UPDATE Properties SET KeyAccessMode = 'HARDWARE_ENCODER' WHERE KeyAccessMode IS NULL OR KeyAccessMode NOT IN ('HARDWARE_ENCODER', 'MANUAL_KEY')");
+    }
+
     public async Task ApplyManagerOverrideSchemaAsync()
     {
         var sql = @"

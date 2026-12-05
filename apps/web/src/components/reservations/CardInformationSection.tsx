@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { RetryKeyCardButton } from './RetryKeyCardButton';
 import { cn } from '@/lib/utils';
+import { useGuestAccessMode } from '@/components/frontdesk/useGuestAccessMode';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getCredentialStatusConfig(cred: any) {
@@ -223,6 +224,7 @@ function OperationRow({ op }: { op: any }) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function CardInformationSection({ reservation, readOnly = false }: { reservation: any; readOnly?: boolean }) {
   const [showAllOps, setShowAllOps] = useState(false);
+  const { isManualKeyMode } = useGuestAccessMode(reservation?.propertyId);
 
   const credentials = reservation.lockCredentials || [];
   const operations = reservation.lockOperations || [];
@@ -234,6 +236,15 @@ export function CardInformationSection({ reservation, readOnly = false }: { rese
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (c: any) => c.status === 'ACTIVE'
   );
+
+  if (isManualKeyMode && credentials.length === 0 && operations.length === 0) {
+    return (
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><KeySquare className="w-5 h-5 text-primary" /> Room Access</CardTitle></CardHeader>
+        <CardContent><div className="space-y-2 py-5 text-center"><p className="font-medium text-muted-foreground">Manual room-key issuance</p><p className="text-sm text-muted-foreground">This property does not use electronic keycards. Staff-issued room keys are recorded in the audit history.</p></div></CardContent>
+      </Card>
+    );
+  }
 
   if (credentials.length === 0 && operations.length === 0) {
     return (
@@ -264,10 +275,10 @@ export function CardInformationSection({ reservation, readOnly = false }: { rese
         <CardHeader>
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center gap-2">
-              <KeySquare className="w-5 h-5 text-primary" /> Key Cards
+              <KeySquare className="w-5 h-5 text-primary" /> {isManualKeyMode ? 'Room Access' : 'Key Cards'}
             </CardTitle>
             <Badge variant="outline" className="text-xs">
-              {credentials.length} {credentials.length === 1 ? 'card' : 'cards'} total
+              {isManualKeyMode ? 'Physical Key Procedure' : `${credentials.length} ${credentials.length === 1 ? 'card' : 'cards'} total`}
             </Badge>
           </div>
         </CardHeader>
@@ -293,7 +304,7 @@ export function CardInformationSection({ reservation, readOnly = false }: { rese
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Clock className="w-4 h-4 text-primary" /> Hardware Activity Log
+                <Clock className="w-4 h-4 text-primary" /> {isManualKeyMode ? 'Room Access Activity' : 'Hardware Activity Log'}
               </CardTitle>
               <span className="text-xs text-muted-foreground">{operations.length} events</span>
             </div>

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button';
 import { Loader2, CheckCircle2, AlertCircle, KeyRound, Save, KeySquare } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useGuestAccessMode } from '@/components/frontdesk/useGuestAccessMode';
 
 interface CheckInDialogProps {
   open: boolean;
@@ -25,6 +26,7 @@ export function CheckInDialog({ open, onOpenChange, reservation }: CheckInDialog
   const [existingCardData, setExistingCardData] = useState<any>(null);
 
   const { provider } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(reservation?.propertyId);
 
   // Reset state when opened
   useEffect(() => {
@@ -104,6 +106,10 @@ export function CheckInDialog({ open, onOpenChange, reservation }: CheckInDialog
   }, [phase, operationId, router]);
 
   const handleStartCheckIn = async () => {
+    if (isManualKeyMode) {
+      await executeCheckInEncoding();
+      return;
+    }
     try {
       setPhase('READING');
       setHardwareStatus('STARTING');
@@ -128,9 +134,14 @@ export function CheckInDialog({ open, onOpenChange, reservation }: CheckInDialog
       setOperationId(null); // Reset operation ID for the new encoding task
 
       // Cloud logic checks in and triggers encode; Desktop checkIn does the same locally
-      const res = await provider.reservations.checkIn(reservation.id, '', '');
+      const res = await provider.reservations.checkIn(reservation.id, '', '', { manualKey: isManualKeyMode });
       if (!res.success) throw new Error(res.error?.message || 'Failed to initiate check-in');
 
+      if (isManualKeyMode || !res.data?.operationId) {
+        setPhase('SUCCESS');
+        router.refresh();
+        return;
+      }
       setOperationId(res.data.operationId);
       setHardwareStatus(res.data.status);
     } catch (err: unknown) {
@@ -169,7 +180,7 @@ export function CheckInDialog({ open, onOpenChange, reservation }: CheckInDialog
         <DialogHeader>
           <DialogTitle>Guest Check-In</DialogTitle>
           <DialogDescription>
-            Encode a physical access card for Room {roomName}.
+            {isManualKeyMode ? `Issue the property’s physical room key for Room ${roomName}.` : `Encode a physical access card for Room ${roomName}.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -186,7 +197,7 @@ export function CheckInDialog({ open, onOpenChange, reservation }: CheckInDialog
                 </div>
               </div>
               <p className="text-sm text-muted-foreground">
-                Ensure the USB Encoder is plugged into the front-desk PC. The system will read the card first to ensure it is blank.
+                {isManualKeyMode ? 'Complete check-in and issue the hotel’s physical room key. The staff action will be recorded for audit.' : 'Ensure the USB Encoder is plugged into the front-desk PC. The system will read the card first to ensure it is blank.'}
               </p>
             </div>
           )}
@@ -254,7 +265,7 @@ export function CheckInDialog({ open, onOpenChange, reservation }: CheckInDialog
               <div className="space-y-1">
                 <p className="font-semibold text-xl text-green-600 dark:text-green-500">Check-in Complete!</p>
                 <p className="text-sm text-muted-foreground">
-                  Card encoded successfully. The guest is now checked in and the room is Occupied.
+                  {isManualKeyMode ? 'The guest is checked in and the manual room-key issuance has been recorded.' : 'Card encoded successfully. The guest is now checked in and the room is Occupied.'}
                 </p>
               </div>
             </div>
@@ -279,7 +290,7 @@ export function CheckInDialog({ open, onOpenChange, reservation }: CheckInDialog
           {phase === 'CONFIRM' && (
             <>
               <DialogClose render={<Button variant="outline">Cancel</Button>} />
-              <Button onClick={handleStartCheckIn}>Start Encoding</Button>
+              <Button onClick={handleStartCheckIn}>{isManualKeyMode ? 'Complete Check-In' : 'Start Encoding'}</Button>
             </>
           )}
           {phase === 'OVERWRITE_CONFIRM' && (

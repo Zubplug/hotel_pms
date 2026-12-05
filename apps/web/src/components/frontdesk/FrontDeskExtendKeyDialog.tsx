@@ -15,6 +15,7 @@ import {
   FrontDeskModalCallout,
   FrontDeskModalHeader,
 } from './frontdesk-modal-shell';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 interface FrontDeskExtendKeyDialogProps {
   open: boolean;
@@ -26,6 +27,7 @@ interface FrontDeskExtendKeyDialogProps {
 export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: FrontDeskExtendKeyDialogProps) {
   const router = useRouter();
   const { provider } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(reservation?.propertyId);
   
   const [phase, setPhase] = useState<'IDLE' | 'READING' | 'ENCODING' | 'SUCCESS' | 'FAILED'>('IDLE');
   const [readOperationId, setReadOperationId] = useState<string | null>(null);
@@ -102,6 +104,11 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
   }, [phase, encodeOperationId, router]);
 
   const handleStartExtension = async () => {
+    if (isManualKeyMode) {
+      setErrorMsg(null);
+      setPhase('SUCCESS');
+      return;
+    }
     try {
       setPhase('READING');
       setHardwareStatus('STARTING');
@@ -182,9 +189,9 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
       <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[540px] flex flex-col max-h-[90vh]`}>
         <FrontDeskModalHeader
           icon={<KeySquare className="w-5 h-5" />}
-          eyebrow="Hardware Keycard"
-          title="Extend Key Card"
-          subtitle="Update the physical access card expiration"
+          eyebrow={isManualKeyMode ? 'Manual Room Access' : 'Hardware Keycard'}
+          title={isManualKeyMode ? 'Confirm Room-Key Extension' : 'Extend Key Card'}
+          subtitle={isManualKeyMode ? 'Record the extended stay and update the physical key at the desk' : 'Update the physical access card expiration'}
           tone="cyan"
           onClose={() => { if (phase !== 'ENCODING' && phase !== 'READING') onOpenChange(false); }}
         />
@@ -204,9 +211,9 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
               </div>
 
               <div className="text-center space-y-1.5">
-                <h3 className="text-base font-bold text-white">Place Card on Encoder</h3>
+                <h3 className="text-base font-bold text-white">{isManualKeyMode ? 'Update the physical room key' : 'Place Card on Encoder'}</h3>
                 <p className="text-slate-400 max-w-[300px] mx-auto text-xs sm:text-sm leading-relaxed">
-                  Place the current physical room key on the USB hardware encoder to verify and update it.
+                  {isManualKeyMode ? 'No encoder is configured for this property. Confirm the stay extension, then issue or update the physical key according to hotel procedure.' : 'Place the current physical room key on the USB hardware encoder to verify and update it.'}
                 </p>
               </div>
 
@@ -215,7 +222,7 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
                   Cancel
                 </Button>
                 <Button onClick={handleStartExtension} className="flex-1 h-11 rounded-xl bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] text-sm font-bold shadow-[0_10px_24px_rgba(229,193,123,0.28)]">
-                  Update Key <ArrowRight className="w-4 h-4 ml-2" />
+                  {isManualKeyMode ? 'Confirm Extension' : 'Update Key'} <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>
               </div>
             </div>
@@ -244,9 +251,9 @@ export function FrontDeskExtendKeyDialog({ open, onOpenChange, reservation }: Fr
                 <CheckCircle2 className="h-8 w-8 text-emerald-300" />
               </div>
               <div>
-                <h3 className="text-xl font-bold text-white mb-1.5">Card Updated Successfully</h3>
+                <h3 className="text-xl font-bold text-white mb-1.5">{isManualKeyMode ? 'Stay Extension Recorded' : 'Card Updated Successfully'}</h3>
                 <p className="text-slate-400 text-sm max-w-[300px] mx-auto">
-                  The physical keycard has been updated with the new check-out date and is ready to use.
+                  {isManualKeyMode ? 'The new check-out date is recorded. Issue or update the physical room key at the front desk.' : 'The physical keycard has been updated with the new check-out date and is ready to use.'}
                 </p>
               </div>
               <Button onClick={() => onOpenChange(false)} className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">

@@ -353,16 +353,16 @@ jobs:
         body: |
           ## Highlights
 
-          - Added public LodgeCore support intake for new and existing customers.
-          - Existing customers can use their email or phone without signing in; matching property context is fetched automatically.
-          - Full ticket history remains available through the authenticated customer portal.
+          - Added property-scoped manual room-key support alongside electronic keycard encoder workflows.
+          - Front Desk check-in, checkout, room moves and stay extensions now present the correct physical-key or encoder workflow.
+          - Added clear room-access status and operational wording for hotels that do not use keycard hardware.
 
           ## Fixes
 
-          - Fixed Front Desk sync type-check failures that prevented the desktop release build.
-          - Checkout reconciliation now includes reservation status in its authoritative snapshot.
-          - Support tickets are associated with a verified, short-lived customer context and remain safe for unmatched public requests.
-          - Preserved original offline transactions, terminal identity, local queues and cloud reconciliation behavior intact.
+          - Manual-key properties no longer expose encoder-only actions such as Read Key, Re-Encode Card, Master Card or lock-provider configuration.
+          - Manual room-key issuance is recorded for audit while normal financial, permission, room-assignment and checkout controls remain enforced.
+          - Property access mode is synchronized to Desktop so offline Front Desk behavior remains aligned with cloud configuration.
+          - Preserved existing hardware-encoder operations, terminal identity, local queues and cloud reconciliation behavior.
 
           ## Operational notes
 

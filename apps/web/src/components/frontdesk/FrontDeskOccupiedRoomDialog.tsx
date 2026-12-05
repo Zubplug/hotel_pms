@@ -34,6 +34,7 @@ import {
   FrontDeskModalHeader,
 } from '@/components/frontdesk/frontdesk-modal-shell';
 import { cn } from '@/lib/utils';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 interface FrontDeskOccupiedRoomDialogProps {
   room: { id: string; number: string; status: string } | null;
@@ -52,6 +53,7 @@ export function FrontDeskOccupiedRoomDialog({
   const router = useRouter();
   const { propertyId } = useProperty();
   const { provider } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(propertyId);
 
   const [showExtendStay, setShowExtendStay] = useState(false);
   const [showCheckOut, setShowCheckOut] = useState(false);
@@ -202,6 +204,12 @@ export function FrontDeskOccupiedRoomDialog({
                   <div className="flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/[0.08] px-4 py-3 text-xs font-semibold text-emerald-300">
                     <Key className="h-4 w-4 shrink-0" />
                     <span>Active Keycard Encoded</span>
+                  </div>
+                )}
+                {isManualKeyMode && (
+                  <div className="flex items-center gap-2 rounded-xl border border-sky-400/25 bg-sky-500/[0.08] px-4 py-3 text-xs font-semibold text-sky-300">
+                    <Key className="h-4 w-4 shrink-0" />
+                    <span>Manual physical key property</span>
                   </div>
                 )}
 

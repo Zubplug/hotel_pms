@@ -45,6 +45,7 @@ import { writeOfflineNavigationSnapshot } from '@/lib/auth/offline-navigation-sn
 import type { OfflineLicenseSnapshot } from '@/lib/auth/offline-navigation-snapshot';
 import { useOfflineLicenseGuard } from '@/lib/auth/useOfflineLicenseGuard';
 import { useNavigationModules } from '@/lib/auth/useNavigationModules';
+import { useGuestAccessMode } from '@/components/frontdesk/useGuestAccessMode';
 import { playRoomServiceChime, stopAllChimes, unlockAudio } from '@/lib/pos/soundEffects';
 import { readAcknowledgements, rememberAcknowledgement } from '@/lib/notifications/acknowledgement-store';
 interface FrontDeskRoomChargeNotification {
@@ -93,6 +94,7 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
   const { data: session, status } = useLodgeCoreSession();
   const { propertyId } = useProperty();
   const { provider, isOnline, isDesktopMode } = useLodgeCoreProvider();
+  const { isManualKeyMode, isAccessModeLoading } = useGuestAccessMode(propertyId);
   const licenseGuard = useOfflineLicenseGuard(propertyId);
   const { data: cachedModules = [] } = useNavigationModules(propertyId);
   const logout = useLogout();
@@ -603,14 +605,18 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
                 <p className="text-xs text-slate-500 capitalize mt-0.5">{roleLabel}</p>
               </div>
               <DropdownMenuSeparator className="bg-white/10" />
-              <DropdownMenuItem
-                onClick={() => setShowMasterCardModal(true)}
-                className="cursor-pointer font-semibold text-[#E5C17B] hover:text-[#F6DFB0] hover:bg-[#E5C17B]/10 rounded-xl my-0.5 focus:bg-[#E5C17B]/10 focus:text-[#F6DFB0]"
-              >
-                <Key className="mr-2 h-4 w-4" />
-                Create Master Card
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-white/10" />
+              {!isAccessModeLoading && !isManualKeyMode && (
+                <>
+                  <DropdownMenuItem
+                    onClick={() => setShowMasterCardModal(true)}
+                    className="cursor-pointer font-semibold text-[#E5C17B] hover:text-[#F6DFB0] hover:bg-[#E5C17B]/10 rounded-xl my-0.5 focus:bg-[#E5C17B]/10 focus:text-[#F6DFB0]"
+                  >
+                    <Key className="mr-2 h-4 w-4" />
+                    Create Master Card
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator className="bg-white/10" />
+                </>
+              )}
               <DropdownMenuItem
                 onClick={() => logout()}
                 className="cursor-pointer text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-xl focus:bg-red-500/10 focus:text-red-300"

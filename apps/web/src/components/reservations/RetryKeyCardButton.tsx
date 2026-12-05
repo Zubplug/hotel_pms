@@ -6,10 +6,12 @@ import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useGuestAccessMode } from '@/components/frontdesk/useGuestAccessMode';
 
 interface RetryKeyCardButtonProps {
   reservation: {
     id: string;
+    propertyId?: string;
     status?: string;
     roomId?: string;
     reservationRooms?: Array<{ roomId?: string; room?: { id?: string } }>;
@@ -21,9 +23,14 @@ interface RetryKeyCardButtonProps {
 export function RetryKeyCardButton({ reservation, label = 'Retry Card', className }: RetryKeyCardButtonProps) {
   const router = useRouter();
   const { provider } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(reservation.propertyId);
   const [busy, setBusy] = useState(false);
 
   const retryEncoding = async () => {
+    if (isManualKeyMode) {
+      toast.info('This property uses manual room-key issuance. No encoder retry is required.');
+      return;
+    }
     if (reservation.status && reservation.status !== 'CHECKED_IN') {
       toast.error(`Keycard encoding is only available for checked-in reservations (Current status: ${reservation.status}).`);
       return;
@@ -53,6 +60,8 @@ export function RetryKeyCardButton({ reservation, label = 'Retry Card', classNam
       setBusy(false);
     }
   };
+
+  if (isManualKeyMode) return null;
 
   return (
     <Button type="button" variant="outline" onClick={retryEncoding} disabled={busy} className={className}>

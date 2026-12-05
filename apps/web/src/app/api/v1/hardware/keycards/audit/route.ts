@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
+import { authenticateSyncRequest } from '@/lib/sync-auth';
 
 /**
  * POST /api/v1/hardware/keycards/audit
@@ -26,30 +27,44 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+    // Desktop clients send { propertyId, audit } so the identity envelope
+    // cannot be confused with the locally captured audit record.
+    const audit = body?.audit && typeof body.audit === 'object' ? body.audit : body;
     const {
       id, staffId, deviceId, propertyId,
       operationType, roomId, reservationId,
       businessDate, timestamp, success,
       statusReason, cardSnr, operationId,
-    } = body;
+    } = audit;
+    const resolvedPropertyId = propertyId || body?.propertyId;
 
     // Idempotency check — if this audit was already received, return 200 silently
-    const existing = await (prisma as any).keycardAuditLog?.findUnique?.({
-      where: { operationId: idempotencyKey }
-    }).catch(() => null);
+    const existing = await prisma.auditLog.findFirst({
+      where: { requestId: idempotencyKey },
+      select: { id: true },
+    });
 
     if (existing) {
       return NextResponse.json({ status: 'ALREADY_RECEIVED', id: existing.id });
     }
 
-    // In production this would write to a KeycardAuditLog Prisma model.
-    // That migration is tracked in the next schema update.
-    // For now, log to the server console and return 202 Accepted.
-    console.log('[KeycardAudit]', JSON.stringify({
-      operationId, staffId, deviceId, propertyId,
-      operationType, roomId, reservationId,
-      businessDate, timestamp, success, statusReason, cardSnr,
-    }));
+    if (!resolvedPropertyId) return NextResponse.json({ error: 'Property is required' }, { status: 400 });
+    const authResult = await authenticateSyncRequest(req, resolvedPropertyId);
+    if (!authResult.success) return NextResponse.json({ error: authResult.error }, { status: authResult.status });
+    const property = await prisma.property.findUnique({ where: { id: resolvedPropertyId }, select: { organizationId: true } });
+    if (!property) return NextResponse.json({ error: 'Property not found' }, { status: 404 });
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: property.organizationId,
+        propertyId: resolvedPropertyId,
+        action: operationType || 'KEYCARD_AUDIT',
+        resource: reservationId ? 'Reservation' : 'Property',
+        resourceId: reservationId || resolvedPropertyId,
+        requestId: idempotencyKey,
+        newValue: { id, staffId, deviceId, roomId, reservationId, businessDate, timestamp, success, statusReason, cardSnr, operationId },
+      },
+    });
 
     return NextResponse.json(
       { status: 'ACCEPTED', operationId },

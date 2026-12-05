@@ -1073,7 +1073,7 @@ public class OfflinePMSInterop
             return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
         }
     }
-    public async Task<string> ProcessCheckInAsync(string reservationId, bool bypassKeycard = false, string encodedRoomId = "", string? encodeData = null, bool overrideDeposit = false, string? acknowledgedByStaffId = null, string? reason = null, string? operationId = null)
+    public async Task<string> ProcessCheckInAsync(string reservationId, bool bypassKeycard = false, string encodedRoomId = "", string? encodeData = null, bool overrideDeposit = false, string? acknowledgedByStaffId = null, string? reason = null, string? operationId = null, bool manualKey = false)
     {
         try
         {
@@ -1090,15 +1090,17 @@ public class OfflinePMSInterop
             }
             else
             {
-                // Create Security Audit Log for Bypass
+                // Manual keys are a supported property workflow, not an
+                // emergency bypass. Keep a durable local audit event that is
+                // queued with the rest of the offline sync outbox.
                 await _repo.RecordKeycardAuditAsync(new LodgeCore.Desktop.Data.Entities.LocalKeycardAudit
                 {
                     Id = Guid.NewGuid().ToString(),
                     PropertyId = res.PropertyId,
-                    OperationType = "CHECK_IN_BYPASS",
+                    OperationType = manualKey ? "MANUAL_KEY_ISSUED" : "CHECK_IN_BYPASS",
                     ReservationId = reservationId,
                     RoomId = roomId,
-                    StatusReason = "Check-in hardware enforcement was bypassed by an authorized user.",
+                    StatusReason = manualKey ? "Property is configured for manual room-key issuance." : "Check-in hardware enforcement was bypassed by an authorized user.",
                     StaffId = ctx.UserId,
                     DeviceId = ctx.DeviceId,
                     Timestamp = DateTime.UtcNow,

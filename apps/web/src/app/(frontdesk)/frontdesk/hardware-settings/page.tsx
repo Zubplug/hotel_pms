@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { invokeDesktop } from '@/lib/desktop/IpcBridge';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useProperty } from '@/components/PropertyProvider';
+import { useGuestAccessMode } from '@/components/frontdesk/useGuestAccessMode';
 import { useRouter } from 'next/navigation';
 import { goBack } from '@/lib/frontdesk-navigation';
 import {
@@ -627,6 +629,8 @@ function PrinterForm({ initial, onSave, onCancel, saving }: {
 export default function HardwareSettingsPage() {
   const router = useRouter();
   const { isDesktopMode } = useLodgeCoreProvider();
+  const { propertyId } = useProperty();
+  const { isManualKeyMode, isAccessModeLoading } = useGuestAccessMode(propertyId);
   const [printers,  setPrinters]  = useState<PrinterConfig[]>([]);
   const [lockStatus, setLockStatus] = useState<{ configuredProvider: string; activeProvider: string; restartRequired: boolean } | null>(null);
   const [loading,   setLoading]   = useState(true);
@@ -641,13 +645,15 @@ export default function HardwareSettingsPage() {
     try {
       const res = await invokeDesktop('hardware.getPrinters');
       if (res?.success) setPrinters((res.data ?? []).filter((p: PrinterConfig) => p.printerRole === 'FRONTDESK' || p.printerRole === 'RECEIPT'));
-      const lockRes = await invokeDesktop('hardware.getLockProvider');
-      if (lockRes) setLockStatus(typeof lockRes === 'string' ? JSON.parse(lockRes) : lockRes);
+      if (!isManualKeyMode) {
+        const lockRes = await invokeDesktop('hardware.getLockProvider');
+        if (lockRes) setLockStatus(typeof lockRes === 'string' ? JSON.parse(lockRes) : lockRes);
+      } else setLockStatus(null);
     } catch { /* ignore */ }
     setLoading(false);
   };
 
-  useEffect(() => { loadHardware(); }, [isDesktopMode]);
+  useEffect(() => { loadHardware(); }, [isDesktopMode, isManualKeyMode]);
 
   const handleLockChange = async (provider: string) => {
     setSavingLock(true);
@@ -704,7 +710,7 @@ export default function HardwareSettingsPage() {
         <FrontDeskHeroHeader
           eyebrow="Front Desk · Terminal Hardware"
           title="Hardware Settings"
-          description="Configure keycard lock encoders and local thermal receipt printers for this workstation."
+          description={isManualKeyMode ? 'Configure local thermal receipt printers for this workstation. Electronic keycard hardware is not used by this property.' : 'Configure keycard lock encoders and local thermal receipt printers for this workstation.'}
           pulseTone={lockStatus?.restartRequired ? 'amber' : 'emerald'}
           statusBadge={
             lockStatus
@@ -733,7 +739,7 @@ export default function HardwareSettingsPage() {
         />
 
         {/* ── Lock System Card ──────────────────────────────────────────── */}
-        <FrontDeskPanel
+        {!isAccessModeLoading && !isManualKeyMode && <FrontDeskPanel
           eyebrow="Keycard Access"
           title="Keycard Lock System"
           subtitle="Select the lock system driver and inspect active encoder runtime status"
@@ -823,7 +829,21 @@ export default function HardwareSettingsPage() {
               )}
             </div>
           </div>
-        </FrontDeskPanel>
+        </FrontDeskPanel>}
+
+        {!isAccessModeLoading && isManualKeyMode && (
+          <FrontDeskPanel
+            eyebrow="Manual Room Access"
+            title="Electronic keycards are not enabled"
+            subtitle="This property issues physical room keys through its normal front-desk procedure."
+            icon={<CreditCard className="w-4 h-4" />}
+            tone="indigo"
+          >
+            <div className="p-6 text-sm leading-relaxed text-slate-300">
+              Guest check-in, room moves, stay extensions, checkout, folio posting and audit history remain available. No encoder driver, master card, card read, card erase, or re-encode action is required.
+            </div>
+          </FrontDeskPanel>
+        )}
 
         {/* ── Printers Section ──────────────────────────────────────────── */}
         <section className="space-y-4">

@@ -62,6 +62,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useNavigationModules } from '@/lib/auth/useNavigationModules';
+import { useGuestAccessMode } from '@/components/frontdesk/useGuestAccessMode';
 
 // ─── Colour palette token helpers ──────────────────────────────────────────
 const STATUS_CLASSES: Record<string, string> = {
@@ -345,6 +346,7 @@ function GuestRow({ name, room, balance, availableCredit, roomStatus, status, ch
 export default function ReceptionistDashboardPage() {
   const router = useRouter();
   const { propertyId } = useProperty();
+  const { isManualKeyMode } = useGuestAccessMode(propertyId);
   const { data: enabledModules = [] } = useNavigationModules(propertyId);
   const operationsEnabled = enabledModules.includes('MODULE_OPERATIONS');
   const { data: session } = useLodgeCoreSession();
@@ -639,7 +641,7 @@ export default function ReceptionistDashboardPage() {
               <ActionBtn icon={UserPlus} label="Walk-In" sub="Instant stay" onClick={() => router.push('/frontdesk/reservations/walk-in')} color="bg-emerald-500/10 border-emerald-400/25 text-emerald-300 hover:bg-emerald-500/15 hover:border-emerald-400/45" />
               <ActionBtn icon={CalendarPlus} label="New booking" sub="Reservation" onClick={() => router.push('/frontdesk/reservations/new')} color="bg-[#E5C17B]/12 border-[#E5C17B]/30 text-[#F6DFB0] hover:bg-[#E5C17B]/18 hover:border-[#E5C17B]/50" />
               <ActionBtn icon={Search} label="Find guest" sub="Search desk" onClick={() => router.push('/frontdesk/reservations')} color="bg-white/[0.04] border-white/10 text-zinc-200 hover:bg-white/[0.08] hover:border-[#E5C17B]/25" />
-              <ActionBtn icon={CreditCard} label="Read key" sub="Card tools" onClick={() => setReadCardOpen(true)} color="bg-sky-500/10 border-sky-400/25 text-sky-300 hover:bg-sky-500/15 hover:border-sky-400/45" />
+              {!isManualKeyMode && <ActionBtn icon={CreditCard} label="Read key" sub="Card tools" onClick={() => setReadCardOpen(true)} color="bg-sky-500/10 border-sky-400/25 text-sky-300 hover:bg-sky-500/15 hover:border-sky-400/45" />}
             </div>
           </div>
         </section>
@@ -822,7 +824,7 @@ export default function ReceptionistDashboardPage() {
             { label: 'Room Status',    icon: Key,         action: () => router.push('/frontdesk/rooms'),        color: 'text-[#E5C17B]' },
             { label: 'City Ledger',    icon: Landmark,    action: () => router.push('/frontdesk/city-ledger'), color: 'text-emerald-400' },
             { label: 'Guest Credit',   icon: Wallet,      action: () => router.push('/frontdesk/guest-credits'), color: 'text-amber-400' },
-            { label: 'Re-Encode Card', icon: KeySquare,   action: () => setReencodeCardOpen(true),             color: 'text-rose-400' },
+            ...(!isManualKeyMode ? [{ label: 'Re-Encode Card', icon: KeySquare, action: () => setReencodeCardOpen(true), color: 'text-rose-400' }] : []),
             { label: 'Quick Checkout', icon: KeySquare,   action: () => setQuickCheckoutOpen(true),            color: 'text-violet-400' },
             ...(operationsEnabled ? [
               { label: 'Event Invoice', icon: ReceiptText, action: () => router.push('/frontdesk/event-invoices'), color: 'text-cyan-400' },

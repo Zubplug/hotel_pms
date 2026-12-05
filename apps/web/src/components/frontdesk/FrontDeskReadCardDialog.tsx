@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatRoomNumber } from '@/lib/format-room';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 interface FrontDeskReadCardDialogProps {
   open: boolean;
@@ -18,17 +19,18 @@ interface FrontDeskReadCardDialogProps {
 export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: FrontDeskReadCardDialogProps) {
   const router = useRouter();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(propertyId);
   const [step, setStep] = useState<'IDLE' | 'OFFLINE_REQUIRED' | 'READING' | 'SUCCESS' | 'ERROR'>('IDLE');
   const [errorMsg, setErrorMsg] = useState('');
   const [cardInfo, setCardInfo] = useState<any>(null);
   const [reservation, setReservation] = useState<any>(null);
 
   useEffect(() => {
-    if (open) { setStep(isDesktopMode ? 'IDLE' : 'OFFLINE_REQUIRED'); setErrorMsg(''); setCardInfo(null); setReservation(null); }
-  }, [open, isDesktopMode]);
+    if (open) { setStep(isManualKeyMode ? 'OFFLINE_REQUIRED' : isDesktopMode ? 'IDLE' : 'OFFLINE_REQUIRED'); setErrorMsg(''); setCardInfo(null); setReservation(null); }
+  }, [open, isDesktopMode, isManualKeyMode]);
 
   const handleReadCard = async () => {
-    if (!isDesktopMode) {
+    if (!isDesktopMode || isManualKeyMode) {
       setStep('OFFLINE_REQUIRED');
       return;
     }
@@ -74,7 +76,7 @@ export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: Fron
               <CreditCard className="w-5 h-5 text-[#E5C17B]" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white leading-tight">Key Card Diagnostic</h2>
+              <h2 className="text-lg font-bold text-white leading-tight">{isManualKeyMode ? 'Room Access Information' : 'Key Card Diagnostic'}</h2>
               <p className="text-slate-500 text-xs font-medium mt-0.5">Scan any card to view encoded guest data</p>
             </div>
           </div>
@@ -95,13 +97,13 @@ export function FrontDeskReadCardDialog({ open, onOpenChange, propertyId }: Fron
                 </div>
               </div>
               <div className="max-w-[330px]">
-                <h3 className="text-xl font-bold text-white mb-2">Use the LodgeCore Desktop terminal</h3>
+              <h3 className="text-xl font-bold text-white mb-2">{isManualKeyMode ? 'Manual room-key property' : 'Use the LodgeCore Desktop terminal'}</h3>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  Reading a physical key card requires the USB encoder, so this action is available only from the offline desktop terminal at the front desk.
+                  {isManualKeyMode ? 'This property uses physical room keys, so there is no encoded card to diagnose. Guest access and stay records remain available in LodgeCore.' : 'Reading a physical key card requires the USB encoder, so this action is available only from the offline desktop terminal at the front desk.'}
                 </p>
               </div>
               <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
-                Open LodgeCore Desktop on the computer connected to the keycard encoder, then choose Read Key there.
+                {isManualKeyMode ? 'Use the property’s manual key procedure for physical access.' : 'Open LodgeCore Desktop on the computer connected to the keycard encoder, then choose Read Key there.'}
               </div>
               <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] transition-all">
                 Close

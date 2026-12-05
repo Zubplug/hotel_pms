@@ -124,6 +124,7 @@ public static class MauiProgram
             db.ApplyPosTaxPolicySchemaAsync().GetAwaiter().GetResult();
             db.ApplyEntitlementSchemaAsync().GetAwaiter().GetResult();
             db.ApplyFinancialControlSchemaAsync().GetAwaiter().GetResult();
+            db.ApplyGuestAccessSchemaAsync().GetAwaiter().GetResult();
             db.ApplyManagerOverrideSchemaAsync().GetAwaiter().GetResult();
             db.ApplyPosRoutingSchemaAsync().GetAwaiter().GetResult();   // was defined but never called
             db.ApplyPosVoidPrintSchemaAsync().GetAwaiter().GetResult();

@@ -38,6 +38,11 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const [emergencyReasonOpen, setEmergencyReasonOpen] = useState(false);
 
   const requestEmergencyCheckIn = async (reason: string) => {
+    if (isManualKeyMode) {
+      setErrorMsg('This property uses manual room keys. Use the normal check-in flow.');
+      setPhase('FAILED');
+      return;
+    }
     try {
       setErrorMsg(null);
       const response = await fetch(`/api/v1/reservations/${reservationId}/check-in`, {
@@ -60,10 +65,19 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
       if (!reservationId) return null;
       return await provider.reservations.get(reservationId);
     },
-    enabled: isDesktopMode && !!reservationId && open,
+    enabled: !!reservationId && open,
   });
 
   const reservation = resData?.data;
+  const { data: propertiesData } = useQuery({
+    queryKey: ['properties', 'access-mode'],
+    queryFn: () => provider.properties.list(),
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const properties = propertiesData?.data || propertiesData || [];
+  const currentProperty = Array.isArray(properties) ? properties.find((item: any) => item?.id === propertyId) : null;
+  const isManualKeyMode = currentProperty?.keyAccessMode === 'MANUAL_KEY';
 
   useEffect(() => {
     if (open) {
@@ -114,6 +128,10 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   }, [phase, operationId, queryClient, propertyId]);
 
   const handleStartCheckIn = async () => {
+    if (isManualKeyMode) {
+      await executeCheckInEncoding();
+      return;
+    }
     if (!isDesktopMode) {
       setPhase('OFFLINE_REQUIRED');
       return;
@@ -134,6 +152,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
     try {
       setPhase('ENCODING'); setErrorMsg(null); setOperationId(null); 
       const data = await provider.reservations.checkIn(reservationId!, "System", "Device1", { 
+        manualKey: isManualKeyMode,
         overrideDeposit: isDepositOverride,
         acknowledgedByStaffId: overrideCreds?.acknowledgedByStaffId,
         reason: overrideCreds?.reason
@@ -220,7 +239,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
             </div>
             <div>
               <h2 className="text-lg font-bold text-white leading-tight">Check-In Guest</h2>
-              <p className="text-slate-500 text-xs font-medium mt-0.5">{isDesktopMode ? 'Issue keycard and authorize stay' : 'Available on the offline desktop terminal'}</p>
+              <p className="text-slate-500 text-xs font-medium mt-0.5">{isManualKeyMode ? 'Issue a physical room key and authorize stay' : isDesktopMode ? 'Issue keycard and authorize stay' : 'Available on the offline desktop terminal'}</p>
             </div>
           </div>
           {phase !== 'ENCODING' && phase !== 'READING' && (
@@ -233,7 +252,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
         {/* Body */}
         <div className="relative z-10 flex-1 overflow-y-auto p-6 flex flex-col justify-center min-h-[300px]">
           
-          {!isDesktopMode && phase !== 'EMERGENCY_REQUESTED' ? (
+          {!isDesktopMode && !isManualKeyMode && phase !== 'EMERGENCY_REQUESTED' ? (
             <div className="flex flex-col items-center text-center gap-6 animate-in zoom-in-95 duration-300 px-2">
               <div className="relative">
                 <div className="absolute -inset-4 bg-amber-500/10 rounded-full" />
@@ -244,7 +263,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
               <div className="max-w-[330px]">
                 <h3 className="text-xl font-bold text-white mb-2">Use the LodgeCore Desktop terminal</h3>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  Check-In issues and encodes a physical room keycard through the USB encoder, so it is available only from the offline desktop terminal at the front desk.
+                  {isManualKeyMode ? 'This property uses physical room keys. Check-in remains fully available here and the staff-issued key is recorded for audit.' : 'Check-In issues and encodes a physical room keycard through the USB encoder, so it is available only from the offline desktop terminal at the front desk.'}
                 </p>
               </div>
               <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
@@ -372,11 +391,11 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                         </div>
                       </div>
                       <div className="max-w-[260px]">
-                        <h3 className="text-base font-bold text-white mb-1.5">Place Blank Card</h3>
-                        <p className="text-xs text-slate-400 leading-relaxed">Place a blank keycard on the encoder, then click below to encode and check-in.</p>
+                        <h3 className="text-base font-bold text-white mb-1.5">{isManualKeyMode ? 'Issue room key' : 'Place Blank Card'}</h3>
+                        <p className="text-xs text-slate-400 leading-relaxed">{isManualKeyMode ? 'Complete check-in and issue the hotel’s physical room key. The staff action will be recorded for audit.' : 'Place a blank keycard on the encoder, then click below to encode and check-in.'}</p>
                       </div>
                       <button onClick={handleStartCheckIn} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_20px_-5px_rgba(59,130,246,0.5)] transition-all flex items-center justify-center gap-2">
-                        Encode Keycard <ArrowRight className="w-4 h-4" />
+                        {isManualKeyMode ? 'Complete Check-In' : 'Encode Keycard'} <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>
                   )}
@@ -394,9 +413,9 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                   <div>
                     <h3 className="text-xl font-bold text-white mb-2">
                       {phase === 'READING' && 'Reading Keycard…'}
-                      {phase === 'ENCODING' && 'Encoding Keycard…'}
+                      {phase === 'ENCODING' && (isManualKeyMode ? 'Completing Check-In…' : 'Encoding Keycard…')}
                     </h3>
-                    <p className="text-sm text-slate-400 font-medium">Please do not remove the card</p>
+                    <p className="text-sm text-slate-400 font-medium">{isManualKeyMode ? 'Record the issued physical room key.' : 'Please do not remove the card'}</p>
                   </div>
                 </div>
               )}
@@ -437,7 +456,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                   </div>
                   <div>
                     <h3 className="text-2xl font-black text-white mb-2">Check-In Complete</h3>
-                    <p className="text-slate-400 text-sm max-w-[260px] leading-relaxed">{guestName} has been checked in and the keycard is ready.</p>
+                    <p className="text-slate-400 text-sm max-w-[260px] leading-relaxed">{guestName} has been checked in and {isManualKeyMode ? 'the manually issued room key has been recorded.' : 'the keycard is ready.'}</p>
                   </div>
 
                   <div className="w-full p-3 rounded-xl bg-white/[0.04] border border-white/8 flex items-center justify-between text-sm">

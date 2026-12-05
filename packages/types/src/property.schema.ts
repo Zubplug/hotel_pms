@@ -19,6 +19,7 @@ export const createPropertySchema = z.object({
   checkOutTime: z.string().regex(/^\d{2}:\d{2}$/).default('12:00'),
   locale: z.string().default('en-NG'),
   settings: z.record(z.unknown()).optional(),
+  keyAccessMode: z.enum(['HARDWARE_ENCODER', 'MANUAL_KEY']).default('HARDWARE_ENCODER'),
 });
 
 export const updatePropertySchema = createPropertySchema.partial().omit({

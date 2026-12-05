@@ -1090,6 +1090,7 @@ export async function GET(req: NextRequest) {
       breakfastEligibilitySnapshotDate: property.breakfastEligibilitySnapshotDate,
       auditStatus: property.auditStatus,
       isActive: property.isActive,
+      keyAccessMode: property.keyAccessMode === 'MANUAL_KEY' ? 'MANUAL_KEY' : 'HARDWARE_ENCODER',
       kitchenServiceOutletId,
       earlyCheckinWindowHours: (settings.earlyCheckinWindowHours as number) ?? 2,
       bankingModel: ((settings.pos as any)?.bankingModel as string) ?? 'CENTRAL_CASHIER',

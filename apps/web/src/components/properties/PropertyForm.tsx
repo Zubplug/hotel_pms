@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Loader2, Building2, MapPin, Phone, Mail } from 'lucide-react';
+import { Loader2, Building2, MapPin, Phone, Mail, KeyRound } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 
 export interface PropertyFormValues {
@@ -16,6 +16,7 @@ export interface PropertyFormValues {
   country: string;
   phone: string;
   email: string;
+  keyAccessMode: 'HARDWARE_ENCODER' | 'MANUAL_KEY';
 }
 
 interface PropertyFormProps {
@@ -40,7 +41,7 @@ export function PropertyForm({
     handleSubmit,
     formState: { errors },
   } = useForm<PropertyFormValues>({
-    defaultValues,
+    defaultValues: { keyAccessMode: 'HARDWARE_ENCODER', ...defaultValues },
   });
 
   return (
@@ -69,6 +70,24 @@ export function PropertyForm({
             <Input id="code" className={`h-11 uppercase ${darkTheme ? 'border-white/10 bg-slate-950 text-slate-100 placeholder:text-slate-600' : ''}`} placeholder="e.g. LGS-01" {...register('code', { required: 'Code is required' })} />
             {errors.code && <p className="text-xs text-rose-300">{errors.code.message}</p>}
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className={`overflow-hidden shadow-sm ${darkTheme ? 'border-white/10 bg-white/[0.035]' : 'border-muted/60'}`}>
+        <CardHeader className={`border-b px-6 py-5 ${darkTheme ? 'border-white/10 bg-white/[0.03]' : 'bg-muted/20'}`}>
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><KeyRound className="h-5 w-5" /></div>
+            <div><CardTitle className={darkTheme ? 'text-white' : undefined}>Guest room access</CardTitle><CardDescription className={`mt-1 ${darkTheme ? 'text-slate-400' : ''}`}>Choose how the front desk issues room access. This is a property-wide setting and can be changed later.</CardDescription></div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4 p-6">
+          <select id="keyAccessMode" className={`h-11 w-full rounded-md border px-3 text-sm ${darkTheme ? 'border-white/10 bg-slate-950 text-slate-100' : 'bg-background'}`} {...register('keyAccessMode')}>
+            <option value="HARDWARE_ENCODER">Electronic keycard encoder</option>
+            <option value="MANUAL_KEY">Manual key issuance</option>
+          </select>
+          <p className={`text-xs leading-relaxed ${darkTheme ? 'text-slate-400' : 'text-muted-foreground'}`}>
+            Electronic encoder mode preserves the existing card read/encode workflow. Manual mode completes check-in without requiring an encoder and records the staff action for audit. Existing check-ins are not changed.
+          </p>
         </CardContent>
       </Card>
 

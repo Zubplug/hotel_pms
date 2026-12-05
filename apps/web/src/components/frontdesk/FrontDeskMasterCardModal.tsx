@@ -16,6 +16,7 @@ import {
   FrontDeskModalField,
   FrontDeskModalHeader,
 } from './frontdesk-modal-shell';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 type FrontDeskMasterCardModalProps = {
   isOpen: boolean;
@@ -35,6 +36,7 @@ export function FrontDeskMasterCardModal({ isOpen, onClose }: FrontDeskMasterCar
   const [reason, setReason] = useState('');
 
   const { propertyId } = useProperty();
+  const { isManualKeyMode } = useGuestAccessMode(propertyId);
   const { data: managersRes } = useQuery({
     queryKey: ['managers-local', propertyId],
     queryFn: async () => {
@@ -64,6 +66,10 @@ export function FrontDeskMasterCardModal({ isOpen, onClose }: FrontDeskMasterCar
   const maxEndDate = startDate ? format(addDays(new Date(startDate), 1), 'yyyy-MM-dd') : undefined;
 
   const handleCreateClick = async () => {
+    if (isManualKeyMode) {
+      setError('Master cards are unavailable because this property uses manual physical keys.');
+      return;
+    }
     if (!acknowledgedByStaffId) {
       setError('Please select an acknowledging staff member.');
       return;
@@ -109,14 +115,23 @@ export function FrontDeskMasterCardModal({ isOpen, onClose }: FrontDeskMasterCar
       <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-md flex flex-col max-h-[90vh]`}>
         <FrontDeskModalHeader
           icon={<Key className="w-5 h-5" />}
-          eyebrow="Master Security Access"
-          title="Create Master Card"
-          subtitle="Encode a 24-hour multi-door master access card"
+          eyebrow={isManualKeyMode ? 'Manual Room Access' : 'Master Security Access'}
+          title={isManualKeyMode ? 'Master Card Unavailable' : 'Create Master Card'}
+          subtitle={isManualKeyMode ? 'This property does not use electronic access cards' : 'Encode a 24-hour multi-door master access card'}
           tone="amber"
           onClose={() => handleOpenChange(false)}
         />
 
-        {success ? (
+        {isManualKeyMode ? (
+          <div className="p-8 flex flex-col items-center justify-center text-center space-y-4">
+            <div className="w-16 h-16 rounded-full bg-slate-500/15 border border-slate-400/30 flex items-center justify-center text-slate-300">
+              <Key className="w-8 h-8" />
+            </div>
+            <h3 className="text-lg font-bold text-white">Manual physical keys are enabled</h3>
+            <p className="text-sm text-slate-400 max-w-sm">Master-card encoding is not applicable. Use the hotel&apos;s controlled master-key procedure and record access through the normal audit process.</p>
+            <Button onClick={() => handleOpenChange(false)} className="w-full h-10 rounded-xl bg-[#E5C17B] text-[#09090B] font-bold">Close</Button>
+          </div>
+        ) : success ? (
           <div className="p-8 flex flex-col items-center justify-center text-center space-y-3">
             <div className="w-16 h-16 rounded-full bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
               <CheckCircle2 className="w-8 h-8" />

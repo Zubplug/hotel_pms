@@ -1322,6 +1322,12 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     if (propEl.TryGetProperty("bankingModel", out var bm))
                         localProp.BankingModel = bm.GetString() ?? localProp.BankingModel;
 
+                    if (propEl.TryGetProperty("keyAccessMode", out var kam))
+                    {
+                        var mode = kam.GetString()?.ToUpperInvariant();
+                        if (mode is "MANUAL_KEY" or "HARDWARE_ENCODER") localProp.KeyAccessMode = mode;
+                    }
+
                     if (propEl.TryGetProperty("fnbInventoryControlMode", out var fnbInventoryMode)
                         && fnbInventoryMode.ValueKind != System.Text.Json.JsonValueKind.Null)
                     {
@@ -1436,6 +1442,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         IsActive = true,
                         EarlyCheckinWindowHours = propEl.TryGetProperty("earlyCheckinWindowHours", out var eciw2) ? eciw2.GetInt32() : 2,
                         BankingModel = propEl.TryGetProperty("bankingModel", out var bm2) && bm2.ValueKind != System.Text.Json.JsonValueKind.Null ? bm2.GetString() ?? "SERVER_BANKING" : "SERVER_BANKING",
+                        KeyAccessMode = propEl.TryGetProperty("keyAccessMode", out var kam2) && kam2.GetString()?.ToUpperInvariant() is "MANUAL_KEY" ? "MANUAL_KEY" : "HARDWARE_ENCODER",
                         DepositApprovalThreshold = propEl.TryGetProperty("depositApprovalThreshold", out var dat2) && dat2.TryGetDecimal(out var depositThreshold2) ? depositThreshold2 : 250000m,
                         CreditAdjustmentApprovalThreshold = propEl.TryGetProperty("creditAdjustmentApprovalThreshold", out var caat2) && caat2.TryGetDecimal(out var creditThreshold2) ? creditThreshold2 : 1m,
                         RefundApprovalThreshold = propEl.TryGetProperty("refundApprovalThreshold", out var rat2) && rat2.TryGetDecimal(out var refundThreshold2) ? refundThreshold2 : 1m,

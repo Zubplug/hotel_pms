@@ -164,6 +164,8 @@ model Property {
   locale            String @default("en-NG")
   settings          Json?
   lockConfiguration Json? // { provider: "DELUNS", dlsCoID: 12345, encoderPort: 1 }
+  /// Guest room access workflow. Existing properties default to the encoder flow.
+  keyAccessMode     String   @default("HARDWARE_ENCODER")
 
   demoAccounts DemoAccount[]
 

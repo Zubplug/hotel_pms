@@ -11,6 +11,7 @@ import { ManagerOverrideModal } from '../pos/ManagerOverrideModal';
 import { getFolioBalance } from '@/lib/finance/folio-balance';
 import { formatRoomNumber } from '@/lib/format-room';
 import { FrontDeskConfirmDialog, FrontDeskPromptDialog } from './FrontDeskActionDialog';
+import { useGuestAccessMode } from './useGuestAccessMode';
 
 interface FrontDeskQuickCheckoutDialogProps {
   open: boolean;
@@ -25,6 +26,7 @@ const formatCurrency = (amount: number) =>
 export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, initialReservation }: FrontDeskQuickCheckoutDialogProps) {
   const queryClient = useQueryClient();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const { isManualKeyMode } = useGuestAccessMode(propertyId);
   const [step, setStep] = useState<'IDLE' | 'OFFLINE_REQUIRED' | 'EMERGENCY_REQUESTED' | 'APPROVAL_REQUESTED' | 'LOADING' | 'READING' | 'CONFIRMING' | 'CHECKING_OUT' | 'ERASING' | 'SUCCESS' | 'ERROR'>('IDLE');
   const [errorMsg, setErrorMsg] = useState('');
   const [reservation, setReservation] = useState<any>(null);
@@ -38,6 +40,11 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
 
   const requestEmergencyCheckout = async (reason: string) => {
     if (!initialReservation?.id) return;
+    if (isManualKeyMode) {
+      setErrorMsg('This property uses manual room keys. Use the normal checkout flow.');
+      setStep('ERROR');
+      return;
+    }
     try {
       // An online emergency checkout must use the same financial control as
       // the desktop flow when the guest still owes money: release the room
@@ -81,7 +88,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
       // not the same thing as desktop mode: an offline terminal may still be
       // online, while a browser may be temporarily offline. Only the browser
       // experience should show the desktop-required notice.
-      if (!isDesktopMode) {
+      if (!isDesktopMode && !isManualKeyMode) {
         setReservation(null);
         setStep('OFFLINE_REQUIRED');
         return;
@@ -105,10 +112,10 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
     };
     void load();
     return () => { cancelled = true; };
-  }, [open, initialReservation, isDesktopMode, provider]);
+  }, [open, initialReservation, isDesktopMode, isManualKeyMode, provider]);
 
   const handleReadCard = async () => {
-    if (!isDesktopMode) {
+    if (!isDesktopMode || isManualKeyMode) {
       setStep('OFFLINE_REQUIRED');
       return;
     }
@@ -137,7 +144,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
   };
 
   const handleCheckout = async (managerId?: string, managerPin?: string, reason?: string) => {
-    if (!isDesktopMode) {
+    if (!isDesktopMode && !isManualKeyMode) {
       setStep('OFFLINE_REQUIRED');
       return;
     }
@@ -150,6 +157,13 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
     try {
       const data = await provider.reservations.checkOut(reservation.id, 'System', 'Device1', { managerId, managerPin, reason });
       if (!data || data.error) throw new Error(data?.error?.message || 'Checkout failed');
+      if (isManualKeyMode) {
+        setStep('SUCCESS');
+        queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard', propertyId] });
+        queryClient.invalidateQueries({ queryKey: ['reservations'] });
+        void triggerPrint();
+        return;
+      }
       setStep('ERASING');
       const cData = await provider.keycards.cancel();
       if (!cData || cData.error) throw new Error(cData?.error?.message || 'Failed to trigger cancel card');
@@ -240,7 +254,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
               </div>
               <div>
                 <h2 className="text-lg font-bold text-white leading-tight">Quick Checkout</h2>
-                <p className="text-slate-500 text-xs font-medium mt-0.5">{isDesktopMode ? 'Read physical card to checkout guest' : 'Available on the offline desktop terminal'}</p>
+                <p className="text-slate-500 text-xs font-medium mt-0.5">{isManualKeyMode ? 'Complete checkout and record the physical-key handoff' : isDesktopMode ? 'Read physical card to checkout guest' : 'Available on the offline desktop terminal'}</p>
               </div>
             </div>
             {step !== 'CHECKING_OUT' && step !== 'ERASING' && (
@@ -282,9 +296,9 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                   </div>
                 </div>
                 <div className="max-w-[330px]">
-                  <h3 className="text-xl font-bold text-white mb-2">Use the LodgeCore Desktop terminal</h3>
+                  <h3 className="text-xl font-bold text-white mb-2">{isManualKeyMode ? 'Manual room-key checkout' : 'Use the LodgeCore Desktop terminal'}</h3>
                   <p className="text-sm text-slate-400 leading-relaxed">
-                    Quick Checkout reads and erases physical room keycards through the USB encoder, so it is available only from the offline desktop terminal at the front desk.
+                    {isManualKeyMode ? 'This property uses physical room keys. Checkout records the guest departure and releases the room without requiring a card read or erase.' : 'Quick Checkout reads and erases physical room keycards through the USB encoder, so it is available only from the offline desktop terminal at the front desk.'}
                   </p>
                 </div>
                 <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
@@ -432,7 +446,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 </div>
                 <div>
                   <h3 className="text-2xl font-black text-white mb-2">{checkoutQueuedForCloudReview ? 'Checkout Queued' : 'Checkout Complete'}</h3>
-                  <p className="text-slate-400 text-sm max-w-[300px] leading-relaxed">{checkoutQueuedForCloudReview ? `${guestName} was checked out locally and the keycard is erased. The cloud will verify the folio and finalize any city-ledger or payment reconciliation during sync.` : `${guestName} has been checked out and the keycard is erased.`}</p>
+                  <p className="text-slate-400 text-sm max-w-[300px] leading-relaxed">{checkoutQueuedForCloudReview ? `${guestName} was checked out locally. The cloud will verify the folio and finalize any city-ledger or payment reconciliation during sync.` : isManualKeyMode ? `${guestName} has been checked out and the room released. Follow the property's physical-key return procedure.` : `${guestName} has been checked out and the keycard is erased.`}</p>
                 </div>
 
                 <div className="w-full p-3 rounded-xl bg-white/[0.04] border border-white/8 flex items-center justify-between text-sm">

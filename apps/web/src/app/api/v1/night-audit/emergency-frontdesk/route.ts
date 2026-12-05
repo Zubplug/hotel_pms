@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
       return successResponse({ operation, idempotent: true });
     }
 
-    const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { organizationId: true } });
+    const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { organizationId: true, keyAccessMode: true } });
     if (!property) return errorResponse('NOT_FOUND', 'Property not found', 404);
     const now = new Date();
 
@@ -67,12 +67,13 @@ export async function POST(req: NextRequest) {
             data: { status: 'WAITING_FOR_CARD', metadata: { ...(operation.metadata as any), approvedByNightAudit: session.user.id, approvedAt: now } },
           });
         }
-      } else if (operation.operationType === 'CHECK_OUT') {
+      } else if (operation.operationType === 'CHECK_OUT' && property.keyAccessMode !== 'MANUAL_KEY') {
         await lockOrchestrator.revokeReservationCredentials(operation.reservationId, propertyId);
       }
+      const manualKeyMode = property.keyAccessMode === 'MANUAL_KEY';
       const updated = await prisma.frontdeskEmergencyOperation.update({
         where: { id: operation.id },
-        data: { status: 'APPROVED_HARDWARE_PENDING', cardEncodingStatus: operation.operationType === 'CHECK_IN' ? 'PENDING' : 'PENDING_REVOCATION', processedAt: now, metadata: { ...(operation.metadata as any), nightAuditDecision: decision, approvedBy: session.user.id, approvedAt: now } },
+        data: { status: manualKeyMode ? 'APPROVED_NOT_REQUIRED' : 'APPROVED_HARDWARE_PENDING', cardEncodingStatus: manualKeyMode ? 'NOT_REQUIRED' : operation.operationType === 'CHECK_IN' ? 'PENDING' : 'PENDING_REVOCATION', processedAt: now, metadata: { ...(operation.metadata as any), accessMode: manualKeyMode ? 'MANUAL_KEY' : 'HARDWARE_ENCODER', nightAuditDecision: decision, approvedBy: session.user.id, approvedAt: now } },
       });
       const pendingRun = await prisma.nightAudit.findFirst({ where: { propertyId, status: { in: ['PENDING', 'FAILED'] } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
       if (pendingRun) await prisma.nightAuditAcknowledgement.create({ data: { nightAuditId: pendingRun.id, userId: session.user.id, warningType: 'EMERGENCY_FRONTDESK_OPERATIONS', reason: 'Reviewed emergency front-desk operation', comment: `Approved operation ${operation.id}` } });
