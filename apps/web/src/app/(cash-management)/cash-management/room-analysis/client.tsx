@@ -64,6 +64,7 @@ type Room = {
     reservation: {
       id: string;
       status: string;
+      primaryGuest?: { firstName?: string | null; lastName?: string | null } | null;
       folios: Array<{ balance: string | number }>;
     };
   }>;
@@ -191,6 +192,10 @@ export function RoomAnalysisClient() {
             room.displayName || '',
             room.roomType?.name || '',
             room.building?.name || '',
+            ...(room.reservationRooms?.flatMap((assignment) => [
+              assignment.reservation.primaryGuest?.firstName || '',
+              assignment.reservation.primaryGuest?.lastName || '',
+            ]) || []),
           ].some((value) => value.toLowerCase().includes(query));
         return matchesSearch && (roomStatusFilter === 'ALL' || room.status === roomStatusFilter);
       }),
@@ -622,6 +627,9 @@ export function RoomAnalysisClient() {
                       assignment.reservation.status === 'CHECKED_IN'
                   );
                   const activeRes = activeAssignment?.reservation;
+                  const guestName = activeRes?.primaryGuest
+                    ? `${activeRes.primaryGuest.firstName || ''} ${activeRes.primaryGuest.lastName || ''}`.trim()
+                    : '';
                   const debitBalance = activeRes
                     ? activeRes.folios?.reduce((acc, folio) => acc + Number(folio.balance || 0), 0) ||
                       0
@@ -641,6 +649,11 @@ export function RoomAnalysisClient() {
                               ? ` · Floor ${room.floor.number}`
                               : ''}
                           </p>
+                          {activeRes && (
+                            <p className="mt-1 text-xs font-semibold text-[#F3DDA8]">
+                              Guest: {guestName || 'Guest name unavailable'}
+                            </p>
+                          )}
                         </div>
                         <CashStatusBadge
                           status={
