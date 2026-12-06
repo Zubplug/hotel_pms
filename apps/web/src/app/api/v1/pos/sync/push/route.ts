@@ -14,7 +14,7 @@ import { verifyDeviceCredential } from "@/lib/pos/device-credential";
 import { resolveSelectedModifiers } from "@/lib/pos/modifier-validation";
 import { calculatePosTotals } from "@/lib/finance/pos-tax";
 import { sendOrderNotification, type CommerceNotificationEvent } from "@/lib/commerce/notifications";
-import { createOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
+import { createOfflineSyncTicket, resolveOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
 
 function isOnlineCommerceOrder(order: { orderType?: unknown; notes?: string | null } | null | undefined) {
   return String(order?.orderType || '').toUpperCase() === 'ONLINE_WEB'
@@ -2503,6 +2503,21 @@ export async function POST(req: NextRequest) {
            results.push({ id: event.id, status: 'FAILED', idempotencyKey: event.idempotencyKey, error: err.message });
         }
       }
+    }
+
+    for (const result of results) {
+      if (result.status !== 'SYNCED') continue;
+      const syncedEvent = orderedEvents.find((event: any) => String(event.id) === String(result.id));
+      if (!syncedEvent || syncedEvent.eventType === 'SUPPORT_SYNC_ERROR') continue;
+      await resolveOfflineSyncTicket(prisma, {
+        organizationId: terminal.organisationId,
+        propertyId,
+        channel: 'POS',
+        eventId: String(syncedEvent.id),
+        eventType: syncedEvent.eventType,
+        aggregateType: syncedEvent.aggregateType,
+        aggregateId: String(syncedEvent.aggregateId),
+      });
     }
 
     console.info(`[sync/pos-push] request=${requestId} completed accepted=${accepted.length} alreadyProcessed=${alreadyProcessed.length} rejected=${rejected.length} conflicts=${conflicts.length}`);

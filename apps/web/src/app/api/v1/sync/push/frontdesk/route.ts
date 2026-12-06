@@ -27,7 +27,7 @@ import { QueuePublisher } from "@/lib/integrations/ota/queue";
 import { fulfilReachBooking } from "@/lib/reach-commission";
 import { emitShiftDecisionNotification } from '@/lib/services/shift-notification-service';
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
-import { createOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
+import { createOfflineSyncTicket, resolveOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
 import {
   FRONTDESK_SESSION_EVENTS,
   cloudWinsOperationalConflict,
@@ -6446,6 +6446,21 @@ export async function POST(req: NextRequest) {
 
     for (const syncEventId of otaSyncEventIds) {
       await QueuePublisher.scheduleOtaSync(syncEventId);
+    }
+
+    for (const result of results) {
+      if (result.status !== 'SYNCED') continue;
+      const syncedEvent = orderedEvents.find((event: any) => String(event.id) === String(result.id));
+      if (!syncedEvent || syncedEvent.eventType === 'SUPPORT_SYNC_ERROR') continue;
+      await resolveOfflineSyncTicket(prisma, {
+        organizationId: property.organizationId,
+        propertyId,
+        channel: 'FRONTDESK',
+        eventId: String(syncedEvent.id),
+        eventType: syncedEvent.eventType,
+        aggregateType: syncedEvent.aggregateType,
+        aggregateId: String(syncedEvent.aggregateId),
+      });
     }
 
     return NextResponse.json(
