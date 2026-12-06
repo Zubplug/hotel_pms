@@ -112,11 +112,14 @@ export async function POST(req: NextRequest) {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const requestedCode = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
     const creditLimit = Number(body.creditLimit ?? 0);
+    const contactEmail = typeof body.contactEmail === 'string'
+      ? body.contactEmail.trim() || null
+      : null;
     // Corporate accounts are direct-billed by default. Keep creation safe from
     // accidentally applying guest deposit rules; an existing account's policy
     // can still be changed through the audited edit workflow.
     const depositPolicy = 'WAIVED';
-    if (name.length < 2 || name.length > 200 || (requestedCode && !/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(requestedCode)) || (body.contactEmail != null && (typeof body.contactEmail !== 'string' || !/^\S+@\S+\.\S+$/.test(body.contactEmail.trim()))) || !Number.isFinite(creditLimit) || creditLimit < 0 || !['WAIVED', 'STANDARD'].includes(depositPolicy)) {
+    if (name.length < 2 || name.length > 200 || (requestedCode && !/^[A-Z0-9][A-Z0-9_-]{1,31}$/.test(requestedCode)) || (contactEmail != null && !/^\S+@\S+\.\S+$/.test(contactEmail)) || !Number.isFinite(creditLimit) || creditLimit < 0 || !['WAIVED', 'STANDARD'].includes(depositPolicy)) {
       return errorResponse('BAD_REQUEST', 'Invalid corporate account details', 400);
     }
 
@@ -195,7 +198,7 @@ export async function POST(req: NextRequest) {
             propertyId: body.propertyId,
             name, code,
             contactPerson: typeof body.contactPerson === 'string' ? body.contactPerson.trim() || null : null,
-            contactEmail: typeof body.contactEmail === 'string' ? body.contactEmail.trim() || null : null,
+            contactEmail,
             contactPhone: typeof body.contactPhone === 'string' ? body.contactPhone.trim() || null : null,
             creditLimit,
             exemptFromHighBalance: parseBoolean(body.exemptFromHighBalance),

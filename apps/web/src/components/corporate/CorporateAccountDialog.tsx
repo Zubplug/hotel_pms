@@ -361,7 +361,10 @@ export function CorporateAccountDialog({
 
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.message || 'Failed to save corporate account');
+        const message = typeof err?.error === 'string'
+          ? err.error
+          : err?.error?.message || err?.message || 'Failed to save corporate account';
+        throw new Error(message);
       }
 
       toast.success(isEditing ? 'Account updated' : 'Account created');
