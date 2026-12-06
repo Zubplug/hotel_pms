@@ -133,6 +133,64 @@ public class OfflinePMSInterop
         }
     }
 
+    public Task<string> PrepareDesktopUpdateAsync()
+    {
+        try
+        {
+            var syncEngine = SyncEngine.Instance;
+            if (syncEngine == null)
+                return Task.FromResult(JsonSerializer.Serialize(new
+                {
+                    success = false,
+                    safe = false,
+                    error = "The local sync service is not running. Keep LodgeCore open and try again."
+                }, _jsonOptions));
+
+            // Updating must not depend on cloud synchronization. Offline
+            // operations are committed to SQLite first, and the sync engine
+            // will retry the durable queue after the new version starts. This
+            // is important when the current release is being replaced to fix
+            // the very sync failure that would otherwise block the update.
+            var health = syncEngine.GetCurrentHealth();
+            return Task.FromResult(JsonSerializer.Serialize(new
+            {
+                success = true,
+                safe = true,
+                updateMode = "LOCAL_QUEUE_PRESERVED",
+                syncDeferred = true,
+                network = health.Network.ToString(),
+                syncState = health.Sync.ToString(),
+                pendingOperations = health.PendingOperations,
+                message = "Local operations are preserved. Cloud synchronization will continue after restart."
+            }, _jsonOptions));
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(JsonSerializer.Serialize(new
+            {
+                success = false,
+                safe = false,
+                error = $"The local update check could not be completed: {ex.Message}"
+            }, _jsonOptions));
+        }
+    }
+
+    public async Task<string> RestartDesktopForUpdateAsync()
+    {
+        try
+        {
+            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(
+                "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller");
+            await Task.Delay(1200);
+            Application.Current?.Quit();
+            return JsonSerializer.Serialize(new { success = true, restarting = true }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, restarting = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
     public async Task<string> GetSessionAsync()
     {
         try

@@ -137,9 +137,9 @@ Use this structure:
 
 ## Operational notes
 
-- Close LodgeCore before installing the update.
-- Download and open the Desktop MSIX, then click Update.
-- Reopen LodgeCore when installation finishes and allow synchronization to complete.
+- In LodgeCore Desktop, click Update this terminal when the terminal is ready.
+- Work completed on the terminal is protected, and normal synchronization continues after restart.
+- If the in-app action is unavailable, close LodgeCore, open the Desktop MSIX, and click Update.
 ```
 
 The release notes should focus on what changed for staff and operators. Do not include:

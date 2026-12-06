@@ -362,14 +362,16 @@ jobs:
           - Added safe App Installer launch through the desktop shell.
           - Added desktop version detection and a 24-hour reminder option.
           - Prevented update checks from blocking active operational routes or offline work.
+          - Updates protect work completed on the terminal and allow normal synchronization to continue after restart, including when the previous release had a sync defect.
           - Added CORS support for the read-only update feed used by the packaged WebView.
 
           ## Operational notes
 
-          - Close LodgeCore Desktop.
-          - Download and open the latest Desktop MSIX from this release.
+          - In LodgeCore Desktop, click Update this terminal when the terminal is ready.
+          - Work completed on the terminal is protected, and normal synchronization continues after restart.
+          - If the in-app action is unavailable, close LodgeCore Desktop and open the latest Desktop MSIX from this release.
           - For internal devices, download LodgeCore.cer, verify the SHA-256 fingerprint below, then install it into Trusted People before installing the MSIX.
           - Certificate SHA-256: ${{ steps.import_cert.outputs.certificate_sha256 }}
-          - Reopen LodgeCore when installation finishes and allow synchronization to complete.
+          - If Windows does not reopen LodgeCore automatically, use the Open option after installation and allow synchronization to complete.
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -221,6 +221,12 @@ public partial class MainPage : ContentPage
                 case "system.openDesktopUpdate":
                     responseData = await pmsInterop.OpenDesktopUpdateAsync();
                     break;
+                case "system.prepareDesktopUpdate":
+                    responseData = await pmsInterop.PrepareDesktopUpdateAsync();
+                    break;
+                case "system.restartDesktopForUpdate":
+                    responseData = await pmsInterop.RestartDesktopForUpdateAsync();
+                    break;
                 case "system.forceSync":
                     var syncEngine = LodgeCore.Desktop.Services.SyncEngine.Instance;
                     syncEngine?.TriggerManualSync();

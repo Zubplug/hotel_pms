@@ -62,6 +62,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
   system: {
     getAppVersion: async () => invokeDesktop('system.getAppVersion'),
     openDesktopUpdate: async () => invokeDesktop('system.openDesktopUpdate'),
+    prepareDesktopUpdate: async () => invokeDesktop('system.prepareDesktopUpdate'),
+    restartDesktopForUpdate: async () => invokeDesktop('system.restartDesktopForUpdate'),
     getTerminalStatus: async () => {
       return invokeDesktop('system.getTerminalStatus');
     },

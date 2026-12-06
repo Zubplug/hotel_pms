@@ -11,6 +11,8 @@ export interface LodgeCoreDataProvider {
   system?: {
     getAppVersion?: () => Promise<any>;
     openDesktopUpdate?: () => Promise<any>;
+    prepareDesktopUpdate?: () => Promise<any>;
+    restartDesktopForUpdate?: () => Promise<any>;
     getTerminalStatus?: () => Promise<any>;
     getTerminalActivationOptions?: (data: { enrollmentKey: string }) => Promise<any>;
     customerDisplayStatus?: () => Promise<any>;
