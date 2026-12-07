@@ -108,6 +108,32 @@ function formatDateTime(iso: string | null | undefined): string {
   });
 }
 
+function formatTicketDisplayTitle(ticket: HQSupportTicket): {
+  headline: string;
+  subline: string | null;
+} {
+  const diag = extractSyncDiagnostics(ticket);
+  if (diag.isSyncDiagnostic && (diag.eventType || diag.error)) {
+    const channelLabel = diag.channel === 'POS' ? 'POS' : 'Front Desk';
+    const opLabel = diag.eventType
+      ? `${diag.eventType.replaceAll('_', ' ')}${diag.aggregateType ? ` · ${diag.aggregateType}` : ''}`
+      : ticket.subject;
+    return {
+      headline: `${channelLabel} Sync: ${opLabel}`,
+      subline: diag.error || ticket.subject,
+    };
+  }
+  return {
+    headline: ticket.subject,
+    subline: null,
+  };
+}
+
+function formatShortNumber(number: string): string {
+  if (number.length <= 18) return number;
+  return `${number.slice(0, 15)}…`;
+}
+
 export function SupportTicketControlCenter({
   initialTickets,
   hqAdmins,
@@ -574,11 +600,11 @@ export function SupportTicketControlCenter({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
             <button
               type="button"
               onClick={() => setShowAnalytics((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#101b2f] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[.06]"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-[#101b2f] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[.06]"
             >
               <BarChart3 className="size-3.5 text-indigo-300" />
               {showAnalytics ? 'Hide analytics' : 'Show analytics'}
@@ -592,7 +618,7 @@ export function SupportTicketControlCenter({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#101b2f] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[.06]"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-[#101b2f] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[.06]"
             >
               <Download className="size-3.5 text-cyan-300" />
               Export CSV ({filteredTickets.length})
@@ -602,7 +628,7 @@ export function SupportTicketControlCenter({
               type="button"
               onClick={refreshQueue}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#101b2f] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[.06] disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-[#101b2f] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/[.06] disabled:opacity-50"
             >
               <RefreshCw className={`size-3.5 text-emerald-300 ${refreshing ? 'animate-spin' : ''}`} />
               {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -611,7 +637,7 @@ export function SupportTicketControlCenter({
             <button
               type="button"
               onClick={() => setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(99,102,241,0.35)] transition hover:bg-indigo-400"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(99,102,241,0.35)] transition hover:bg-indigo-400"
             >
               <Plus className="size-3.5" />
               New Ticket
@@ -683,7 +709,7 @@ export function SupportTicketControlCenter({
               },
             },
             {
-              label: 'Sync Diagnostics',
+              label: 'Sync Alerts',
               value: metrics.syncDiagnosticActiveCount,
               note: 'Desktop / edge alerts',
               icon: Activity,
@@ -692,7 +718,7 @@ export function SupportTicketControlCenter({
               onClick: () => setQueueTab('SYNC'),
             },
             {
-              label: 'SLA Compliance',
+              label: 'SLA Rate',
               value: metrics.slaCompliancePct !== null ? `${metrics.slaCompliancePct}%` : '—',
               note:
                 metrics.medianResolutionMs !== null
@@ -726,15 +752,15 @@ export function SupportTicketControlCenter({
                 key={card.label}
                 type="button"
                 onClick={card.onClick}
-                className={`rounded-2xl border p-4 text-left shadow-[0_12px_34px_rgba(0,0,0,.16)] transition ${
+                className={`flex flex-col justify-between rounded-2xl border p-4 text-left shadow-[0_12px_34px_rgba(0,0,0,.16)] transition ${
                   card.active
                     ? 'border-indigo-400/50 bg-indigo-500/10'
                     : 'border-white/10 bg-[#101b2f] hover:border-white/20 hover:bg-[#132038]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-[10px] font-medium uppercase tracking-[.13em] text-slate-400">
+                  <div className="min-w-0">
+                    <p className="truncate text-[10px] font-medium uppercase tracking-[.12em] text-slate-400">
                       {card.label}
                     </p>
                     <p className="mt-2.5 text-2xl font-semibold tracking-tight text-white">
@@ -742,7 +768,7 @@ export function SupportTicketControlCenter({
                     </p>
                   </div>
                   <span
-                    className={`flex size-8 items-center justify-center rounded-xl ${toneBadge[card.tone]}`}
+                    className={`flex size-8 shrink-0 items-center justify-center rounded-xl ${toneBadge[card.tone]}`}
                   >
                     <card.icon className="size-4" />
                   </span>
@@ -1012,9 +1038,9 @@ export function SupportTicketControlCenter({
           </div>
 
           {/* Master-Detail Split Workbench */}
-          <div className="grid xl:grid-cols-12">
+          <div className="grid lg:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[410px_minmax(0,1fr)]">
             {/* Left Queue Column */}
-            <div className="border-b border-white/10 xl:col-span-5 xl:border-b-0 xl:border-r">
+            <div className="min-w-0 border-b border-white/10 lg:border-b-0 lg:border-r">
               <div className="flex items-center justify-between border-b border-white/8 bg-[#0b1525]/60 px-4 py-2 text-[11px] text-slate-400">
                 <label className="inline-flex cursor-pointer items-center gap-2">
                   <input
@@ -1031,22 +1057,23 @@ export function SupportTicketControlCenter({
                 <span>Priority · SLA · Queue</span>
               </div>
 
-              <div className="max-h-[780px] divide-y divide-white/8 overflow-y-auto">
+              <div className="max-h-[820px] divide-y divide-white/8 overflow-y-auto">
                 {filteredTickets.map((ticket) => {
                   const isSelected = selected?.id === ticket.id;
                   const isChecked = checkedIds.has(ticket.id);
                   const sla = getSlaAssessment(ticket, evalNow);
                   const source = getTicketSource(ticket);
                   const prio = normalizePriority(ticket.priority);
+                  const display = formatTicketDisplayTitle(ticket);
 
                   return (
                     <div
                       key={ticket.id}
                       onClick={() => setSelectedId(ticket.id)}
-                      className={`group flex cursor-pointer items-start gap-3 px-4 py-3.5 transition ${
+                      className={`group flex cursor-pointer items-start gap-2.5 border-l-2 px-3.5 py-3 transition ${
                         isSelected
-                          ? 'bg-indigo-500/12 ring-1 ring-inset ring-indigo-400/35'
-                          : 'hover:bg-white/[.035]'
+                          ? 'border-l-indigo-400 bg-indigo-500/12'
+                          : 'border-l-transparent hover:bg-white/[.035]'
                       }`}
                     >
                       <input
@@ -1059,31 +1086,34 @@ export function SupportTicketControlCenter({
                       />
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] font-semibold text-indigo-300">
-                              {ticket.number}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              title={ticket.number}
+                              className="truncate font-mono text-[11px] font-semibold text-indigo-300"
+                            >
+                              {formatShortNumber(ticket.number)}
                             </span>
                             {source === 'OFFLINE_SYNC' && (
-                              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-cyan-200">
+                              <span className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-cyan-200">
                                 SYNC
                               </span>
                             )}
                             {source === 'PUBLIC_WEBSITE' && (
-                              <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-violet-200">
+                              <span className="shrink-0 rounded bg-violet-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-violet-200">
                                 PUBLIC
                               </span>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1">
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${PRIORITY_STYLES[prio]}`}
+                              className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${PRIORITY_STYLES[prio]}`}
                             >
                               {prio}
                             </span>
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                              className={`rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${
                                 STATUS_STYLES[ticket.status] || STATUS_STYLES.OPEN
                               }`}
                             >
@@ -1092,16 +1122,21 @@ export function SupportTicketControlCenter({
                           </div>
                         </div>
 
-                        <p className="mt-1.5 line-clamp-1 text-sm font-medium text-white">
-                          {ticket.subject}
+                        <p className="mt-1.5 truncate text-xs font-semibold text-white">
+                          {display.headline}
                         </p>
+                        {display.subline && (
+                          <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                            {display.subline}
+                          </p>
+                        )}
 
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                          <span className="truncate">
-                            {ticket.organization?.name || 'Unlinked'} · {ticket.requesterEmail}
+                        <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate text-slate-400">
+                            {ticket.organization?.name || 'Unlinked'}
                           </span>
                           <span
-                            className={`inline-flex shrink-0 items-center gap-1 font-medium ${
+                            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium ${
                               sla.state === 'BREACHED'
                                 ? 'text-rose-300'
                                 : sla.state === 'AT_RISK'
@@ -1116,15 +1151,15 @@ export function SupportTicketControlCenter({
                           </span>
                         </div>
 
-                        <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-500">
-                          <span>
+                        <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                          <span className="truncate">
                             {ticket.assignee ? (
                               <span className="text-slate-300">Owner: {ticket.assignee}</span>
                             ) : (
                               <span className="text-amber-300/80">Unassigned</span>
                             )}
                           </span>
-                          <span>{formatDateTime(ticket.createdAt)}</span>
+                          <span className="shrink-0">{formatDateTime(ticket.createdAt)}</span>
                         </div>
                       </div>
                     </div>
@@ -1146,91 +1181,42 @@ export function SupportTicketControlCenter({
             </div>
 
             {/* Right Case Inspector */}
-            <div className="xl:col-span-7">
+            <div className="min-w-0">
               {selected ? (
                 <div className="space-y-5 p-5 sm:p-6">
-                  {/* Inspector Header */}
-                  <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-5 sm:flex-row sm:items-start">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => copyText('num', selected.number)}
-                          title="Copy ticket number"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-indigo-200 hover:bg-indigo-500/20"
-                        >
-                          {selected.number}
-                          {copiedKey === 'num' ? (
-                            <Check className="size-3 text-emerald-300" />
-                          ) : (
-                            <Copy className="size-3 opacity-70" />
-                          )}
-                        </button>
-
-                        <span className="rounded-lg border border-white/10 bg-white/[.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-slate-300">
-                          {getTicketSource(selected).replaceAll('_', ' ')}
-                        </span>
-
-                        <span className="rounded-lg border border-white/10 bg-white/[.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-cyan-200">
-                          {getTicketCategory(selected).replaceAll('_', ' ')}
-                        </span>
-
-                        {selectedSla && (
-                          <button
-                            type="button"
-                            onClick={() => setSlaTarget(selected)}
-                            title="Adjust SLA target deadline"
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition ${
-                              selectedSla.state === 'BREACHED'
-                                ? 'border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
-                                : selectedSla.state === 'AT_RISK'
-                                  ? 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                                  : selectedSla.state === 'MET'
-                                    ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
-                                    : 'border-white/15 bg-white/[.05] text-slate-200 hover:bg-white/10'
-                            }`}
-                          >
-                            <Clock3 className="size-3" />
-                            SLA: {selectedSla.label}
-                          </button>
-                        )}
-                      </div>
-
-                      <h2 className="mt-3 text-xl font-semibold tracking-tight text-white">
-                        {selected.subject}
-                      </h2>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-                        {selected.organization ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <Building2 className="size-3.5 text-indigo-300" />
-                            <a
-                              href={`/hq/organizations/${selected.organization.id}`}
-                              className="font-medium text-indigo-200 hover:text-white hover:underline"
-                            >
-                              {selected.organization.name}
-                            </a>
-                            <ArrowUpRight className="size-3 text-indigo-300" />
-                            <button
-                              type="button"
-                              onClick={() => setOrgFilter(selected.organizationId || '')}
-                              title="Filter queue to this organization"
-                              className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10"
-                            >
-                              <Filter className="inline size-2.5" /> Filter org
-                            </button>
-                          </span>
+                  {/* Top Action Bar (Full width above title so pills & buttons never overlap) */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => copyText('num', selected.number)}
+                        title={`Copy ${selected.number}`}
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-400/25 bg-indigo-500/10 px-2.5 py-1 font-mono text-xs font-semibold text-indigo-200 hover:bg-indigo-500/20"
+                      >
+                        <span className="truncate">{selected.number}</span>
+                        {copiedKey === 'num' ? (
+                          <Check className="size-3 shrink-0 text-emerald-300" />
                         ) : (
-                          <span>Unlinked / Platform inquiry</span>
+                          <Copy className="size-3 shrink-0 opacity-70" />
                         )}
-                        <span>·</span>
-                        <span>Requester: {selected.requesterEmail}</span>
-                        <span>·</span>
-                        <span>Opened {formatDateTime(selected.createdAt)}</span>
-                      </div>
+                      </button>
+
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          PRIORITY_STYLES[normalizePriority(selected.priority)]
+                        }`}
+                      >
+                        {normalizePriority(selected.priority)}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          STATUS_STYLES[selected.status] || STATUS_STYLES.OPEN
+                        }`}
+                      >
+                        {selected.status.replaceAll('_', ' ')}
+                      </span>
                     </div>
 
-                    {/* Quick Action Buttons */}
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       {selected.assignee !== currentAdmin.email && (
                         <button
@@ -1246,7 +1232,7 @@ export function SupportTicketControlCenter({
                               'Assigned ticket to you.',
                             )
                           }
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
                         >
                           <UserPlus className="size-3.5" />
                           Assign to me
@@ -1265,7 +1251,7 @@ export function SupportTicketControlCenter({
                                 'Escalated to URGENT priority.',
                               )
                             }
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-50"
                           >
                             <AlertTriangle className="size-3.5" />
                             Escalate
@@ -1276,7 +1262,7 @@ export function SupportTicketControlCenter({
                         <button
                           type="button"
                           onClick={() => setResolveTarget(selected)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
                         >
                           <CheckCircle2 className="size-3.5" />
                           Resolve
@@ -1292,7 +1278,7 @@ export function SupportTicketControlCenter({
                               'Ticket reopened to IN_PROGRESS.',
                             )
                           }
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
                         >
                           <RotateCcw className="size-3.5" />
                           Reopen
@@ -1302,11 +1288,87 @@ export function SupportTicketControlCenter({
                       <button
                         type="button"
                         onClick={() => setPayloadTarget(selected)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[.08]"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/10 bg-white/[.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[.08]"
                       >
                         <FileCode2 className="size-3.5 text-cyan-300" />
                         Inspect JSON
                       </button>
+                    </div>
+                  </div>
+
+                  {/* Full-width Case Title & Metadata Pills */}
+                  <div className="border-b border-white/10 pb-4">
+                    <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+                      {formatTicketDisplayTitle(selected).headline}
+                    </h2>
+                    {formatTicketDisplayTitle(selected).headline !== selected.subject && (
+                      <p className="mt-1 text-xs text-slate-400">{selected.subject}</p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-slate-300">
+                        {getTicketSource(selected).replaceAll('_', ' ')}
+                      </span>
+
+                      <span className="rounded-lg border border-white/10 bg-white/[.04] px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-cyan-200">
+                        {getTicketCategory(selected).replaceAll('_', ' ')}
+                      </span>
+
+                      {selectedSla && (
+                        <button
+                          type="button"
+                          onClick={() => setSlaTarget(selected)}
+                          title="Adjust SLA target deadline"
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            selectedSla.state === 'BREACHED'
+                              ? 'border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                              : selectedSla.state === 'AT_RISK'
+                                ? 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                                : selectedSla.state === 'MET'
+                                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                                  : 'border-white/15 bg-white/[.05] text-slate-200 hover:bg-white/10'
+                          }`}
+                        >
+                          <Clock3 className="size-3 shrink-0" />
+                          SLA: {selectedSla.label}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-400">
+                      {selected.organization ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Building2 className="size-3.5 text-indigo-300" />
+                          <a
+                            href={`/hq/organizations/${selected.organization.id}`}
+                            className="font-medium text-indigo-200 hover:text-white hover:underline"
+                          >
+                            {selected.organization.name}
+                          </a>
+                          <ArrowUpRight className="size-3 text-indigo-300" />
+                          <button
+                            type="button"
+                            onClick={() => setOrgFilter(selected.organizationId || '')}
+                            title="Filter queue to this organization"
+                            className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10"
+                          >
+                            <Filter className="inline size-2.5" /> Filter org
+                          </button>
+                        </span>
+                      ) : (
+                        <span>Unlinked / Platform inquiry</span>
+                      )}
+                      <span>·</span>
+                      <span
+                        title={selected.requesterEmail}
+                        className="max-w-[280px] truncate"
+                      >
+                        Requester: {selected.requesterEmail}
+                      </span>
+                      <span>·</span>
+                      <span className="whitespace-nowrap">
+                        Opened {formatDateTime(selected.createdAt)}
+                      </span>
                     </div>
                   </div>
 
@@ -1457,42 +1519,66 @@ export function SupportTicketControlCenter({
                         </div>
                       </div>
 
-                      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2 md:grid-cols-3">
                         {[
-                          { label: 'Channel', value: selectedDiag.channel || '—' },
+                          { label: 'Channel', value: selectedDiag.channel || '—', copyValue: null },
                           {
                             label: 'Operation / Aggregate',
                             value: selectedDiag.eventType
                               ? `${selectedDiag.eventType} (${selectedDiag.aggregateType || '—'})`
                               : '—',
+                            copyValue: null,
                           },
                           {
                             label: 'Aggregate ID',
                             value: selectedDiag.aggregateId || '—',
+                            copyValue: selectedDiag.aggregateId,
                           },
                           {
                             label: 'Device / Attempts',
                             value: `${selectedDiag.deviceId || 'unknown'} · ${selectedDiag.attemptCount ?? 0}x`,
+                            copyValue: selectedDiag.deviceId,
                           },
                           {
                             label: 'Occurred At',
                             value: formatDateTime(selectedDiag.occurredAt),
+                            copyValue: null,
                           },
                           {
                             label: 'Property ID',
                             value: selectedDiag.propertyId || '—',
+                            copyValue: selectedDiag.propertyId,
                           },
                         ].map((cell) => (
                           <div
                             key={cell.label}
-                            className="rounded-lg border border-white/8 bg-[#0b1525] px-3 py-2"
+                            className="flex items-center justify-between gap-2 rounded-lg border border-white/8 bg-[#0b1525] px-3 py-2"
                           >
-                            <p className="text-[10px] uppercase tracking-wider text-slate-500">
-                              {cell.label}
-                            </p>
-                            <p className="mt-0.5 truncate font-mono text-[11px] text-slate-100">
-                              {cell.value}
-                            </p>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                                {cell.label}
+                              </p>
+                              <p
+                                title={cell.value}
+                                className="mt-0.5 truncate font-mono text-[11px] text-slate-100"
+                              >
+                                {cell.value}
+                              </p>
+                            </div>
+                            {cell.copyValue && (
+                              <button
+                                type="button"
+                                onClick={() => copyText(`cell-${cell.label}`, cell.copyValue || '')}
+                                title={`Copy ${cell.label}`}
+                                className="shrink-0 rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+                              >
+                                {copiedKey === `cell-${cell.label}` ? (
+                                  <Check className="size-3 text-emerald-300" />
+                                ) : (
+                                  <Copy className="size-3" />
+                                )}
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -1668,18 +1754,23 @@ export function SupportTicketControlCenter({
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="font-semibold text-white">{entry.author}</span>
-                              <span className="rounded bg-white/8 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-300">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <span
+                                title={entry.author}
+                                className="max-w-[230px] truncate font-semibold text-white"
+                              >
+                                {entry.author}
+                              </span>
+                              <span className="shrink-0 rounded bg-white/8 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-slate-300">
                                 {entry.type.replaceAll('_', ' ')}
                               </span>
                               {entry.visibility === 'INTERNAL' && (
-                                <span className="inline-flex items-center gap-1 text-[10px] text-amber-300">
+                                <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-amber-300">
                                   <Lock className="size-2.5" /> Internal
                                 </span>
                               )}
                             </div>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="shrink-0 text-[10px] text-slate-500">
                               {formatDateTime(entry.createdAt)}
                             </span>
                           </div>
