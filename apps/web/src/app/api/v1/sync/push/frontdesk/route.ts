@@ -29,6 +29,10 @@ import { emitShiftDecisionNotification } from '@/lib/services/shift-notification
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
 import { createOfflineSyncTicket, resolveOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
 import {
+  hasExistingNightAuditRoomChargeForDayUse,
+  resolveCloudFolioIdForEvent,
+} from '@/lib/sync/folio-resolution';
+import {
   FRONTDESK_SESSION_EVENTS,
   cloudWinsOperationalConflict,
   requiresFrontdeskSession,
@@ -566,25 +570,19 @@ export async function POST(req: NextRequest) {
                 return Math.max(1, hash === -2147483648 ? 2147483647 : Math.abs(hash));
               })()
             : aggregateVersion;
-        if (
-          aggregateType === "FOLIO" &&
-          eventType === "POST_PAYMENT" &&
-          payload.reservationId
-        ) {
-          const targetFolio = await prisma.folio.findFirst({
-            where: { id: aggregateId, propertyId },
-            select: { id: true },
+        if (aggregateType === "FOLIO") {
+          const resolvedFolio = await resolveCloudFolioIdForEvent(prisma, {
+            aggregateId,
+            propertyId,
+            reservationId: payload.reservationId ?? payload.ReservationId,
+            corporateAccountId: payload.corporateAccountId ?? payload.CorporateAccountId,
+            accountId: payload.accountId ?? payload.AccountId,
           });
-          if (!targetFolio) {
-            const reservationFolio = await prisma.folio.findFirst({
-              where: {
-                reservationId: payload.reservationId,
-                propertyId,
-                status: "OPEN",
-              },
-              select: { id: true },
-            });
-            if (reservationFolio) aggregateId = reservationFolio.id;
+          if (resolvedFolio && resolvedFolio.folioId !== aggregateId) {
+            console.log(
+              `[sync/push] Rebound stale offline folio ${aggregateId} -> cloud ${resolvedFolio.folioId} (${resolvedFolio.resolvedVia}) for ${eventType}`
+            );
+            aggregateId = resolvedFolio.folioId;
           }
         }
         const actorId = isUuid(operatorId) ? operatorId : device.id;
@@ -1212,15 +1210,14 @@ export async function POST(req: NextRequest) {
             // Retrieve actual version to report in the conflict
             let currentVersion = 1;
             if (aggregateType === "FOLIO") {
-              let f = await tx.folio.findUnique({
-                where: { id: aggregateId },
+              const resolvedFolio = await resolveCloudFolioIdForEvent(tx, {
+                aggregateId,
+                propertyId,
+                reservationId: payload.reservationId ?? payload.ReservationId,
+                corporateAccountId: payload.corporateAccountId ?? payload.CorporateAccountId,
+                accountId: payload.accountId ?? payload.AccountId,
               });
-              if (!f && payload.reservationId) {
-                f = await tx.folio.findFirst({
-                  where: { reservationId: payload.reservationId, propertyId },
-                });
-              }
-              if (f) currentVersion = f.version;
+              if (resolvedFolio) currentVersion = resolvedFolio.version;
             } else if (aggregateType === "RESERVATION") {
               const r = await tx.reservation.findUnique({
                 where: { id: aggregateId },
@@ -2103,8 +2100,14 @@ export async function POST(req: NextRequest) {
                 where: { folioId: targetFolio.id, operationId: { startsWith: dayUseOperationPrefix }, voidedAt: null },
                 select: { id: true },
               });
+              const existingAuditRoomCharge = await hasExistingNightAuditRoomChargeForDayUse(tx, {
+                folioId: targetFolio.id,
+                reservationId: aggregateId,
+                chargeSource: "DAY_USE_ROOM_CHARGE",
+                postingBusinessDate,
+              });
 
-              if (sameDayCheckout && !existingDayUseCharge) {
+              if (sameDayCheckout && !existingDayUseCharge && !existingAuditRoomCharge) {
                 const breakdownConfig = resolveBreakdownConfig((property.settings as any) || {});
                 type DayUseLine = {
                   type: string;
@@ -2608,6 +2611,18 @@ export async function POST(req: NextRequest) {
               throw new Error("Corporate room charge requires a valid reservationId and guestId");
             }
 
+            const chargeSource = payload.source || "ROOM_CHARGE";
+            const alreadyBilledByNightAudit = await hasExistingNightAuditRoomChargeForDayUse(tx, {
+              folioId: aggregateId,
+              reservationId: chargeReservationId,
+              chargeSource,
+              postingBusinessDate,
+            });
+            if (alreadyBilledByNightAudit) {
+              console.log(
+                `[sync/push] Skipped duplicate DAY_USE_ROOM_CHARGE ${idempotencyKey}; reservation ${chargeReservationId} already billed by Night Audit (${alreadyBilledByNightAudit.id})`
+              );
+            } else {
             if (folio.type === "CITY_LEDGER" && amount > 0) {
               const corporateReservation = await tx.reservation.findFirst({
                 where: { id: chargeReservationId, propertyId },
@@ -2680,7 +2695,6 @@ export async function POST(req: NextRequest) {
               }
             }
 
-            const chargeSource = payload.source || "ROOM_CHARGE";
             const isPosCharge = String(chargeSource).toUpperCase() === 'POS';
             await tx.folioItem.create({
               data: {
@@ -2796,6 +2810,7 @@ export async function POST(req: NextRequest) {
             // server. Reconcile the cached balance after the complete event so
             // stale CloudBalance values cannot block offline checkout.
             await reconcileFolioBalanceFromCounters(tx, aggregateId);
+            }
           } else if (aggregateType === "FOLIO" && eventType === "DISCOUNT_REQUESTED") {
             const folio = await tx.folio.findUnique({ where: { id: aggregateId, propertyId } });
             if (folio) {
@@ -6280,18 +6295,15 @@ export async function POST(req: NextRequest) {
               // Fetch the true actual version from DB to populate the conflict correctly
               try {
                 if (aggregateType === "FOLIO") {
-                  let f = await prisma.folio.findUnique({
-                    where: { id: rawAggregateId },
+                  const parsed = JSON.parse(payloadJson || "{}");
+                  const resolvedFolio = await resolveCloudFolioIdForEvent(prisma, {
+                    aggregateId: rawAggregateId,
+                    propertyId,
+                    reservationId: parsed?.reservationId ?? parsed?.ReservationId,
+                    corporateAccountId: parsed?.corporateAccountId ?? parsed?.CorporateAccountId,
+                    accountId: parsed?.accountId ?? parsed?.AccountId,
                   });
-                  if (!f) {
-                    const parsed = JSON.parse(payloadJson || "{}");
-                    if (parsed?.reservationId) {
-                      f = await prisma.folio.findFirst({
-                        where: { reservationId: parsed.reservationId, propertyId },
-                      });
-                    }
-                  }
-                  if (f) expectedVersion = f.version;
+                  if (resolvedFolio) expectedVersion = resolvedFolio.version;
                 } else if (aggregateType === "RESERVATION") {
                   const r = await prisma.reservation.findUnique({
                     where: { id: rawAggregateId },

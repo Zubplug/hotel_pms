@@ -7,6 +7,7 @@ import { GLMappingService } from '@/lib/services/gl-mapping-service';
 import { GeneralLedgerService } from '@/lib/services/general-ledger-service';
 import { CityLedgerAccountingService } from '@/lib/services/city-ledger-accounting-service';
 import { applyAvailableFolioCredit } from '@/lib/finance/apply-folio-credit';
+import { hasExistingNightAuditRoomChargeForDayUse } from '@/lib/sync/folio-resolution';
 import type { PaymentMethod } from '@hotel-pms/db';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -666,13 +667,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                    await tx.folio.update({ where: { id: f.id }, data: { version: { increment: 1 } } });
                  }
              } else if (edgeEvent.eventType === 'ROOM_CHARGE' || edgeEvent.eventType === 'POST_CHARGE') {
+                 const existingItem = await tx.folioItem.findFirst({
+                   where: { posTransactionId: edgeEvent.idempotencyKey },
+                   select: { id: true },
+                 });
+                 const postingBusinessDate = new Date(payload.businessDate || conflict.createdAt || new Date());
+                 const chargeReservationId = f.type === 'CITY_LEDGER' ? payload.reservationId : f.reservationId;
+                 const alreadyBilledByNightAudit = await hasExistingNightAuditRoomChargeForDayUse(tx, {
+                   folioId: f.id,
+                   reservationId: chargeReservationId,
+                   chargeSource: payload.source,
+                   postingBusinessDate,
+                 });
+                 if (existingItem || alreadyBilledByNightAudit) {
+                   await tx.syncConflict.update({
+                     where: { id },
+                     data: {
+                       status: 'RESOLVED',
+                       resolution: 'ALREADY_APPLIED',
+                       resolvedBy: session.user?.id || null,
+                       resolvedAt: new Date(),
+                     },
+                   });
+                   return;
+                 }
                  const amount = Number(payload.amount);
                  await tx.folioItem.create({
                    data: {
                      folioId: f.id,
-                     businessDate: new Date(payload.businessDate || new Date()),
-                     type: 'CHARGE',
+                     reservationId: chargeReservationId || undefined,
+                     guestId: (f.type === 'CITY_LEDGER' ? payload.guestId : f.guestId) || undefined,
+                     businessDate: postingBusinessDate,
+                     type: payload.itemType || 'CHARGE',
                      source: payload.source || 'ROOM_CHARGE',
+                     revenueCategory: payload.revenueCategory || undefined,
+                     revenueClass: payload.revenueClass || undefined,
                      description: payload.description,
                      quantity: 1,
                      unitAmount: amount,
