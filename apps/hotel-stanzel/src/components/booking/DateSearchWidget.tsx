@@ -10,6 +10,7 @@ export function DateSearchWidget() {
   const [checkOut, setCheckOut] = useState('');
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
+  const [promotionCode, setPromotionCode] = useState(() => searchParams.get('promo')?.toUpperCase() ?? '');
 
   // Today in YYYY-MM-DD local time
   const today = new Date();
@@ -29,6 +30,7 @@ export function DateSearchWidget() {
     });
     const referralToken = searchParams.get('reach');
     if (referralToken) params.set('reach', referralToken);
+    if (promotionCode.trim()) params.set('promo', promotionCode.trim().toUpperCase());
     router.push(`/booking/rooms?${params.toString()}`);
   }
 
@@ -123,6 +125,8 @@ export function DateSearchWidget() {
         </select>
       </div>
 
+      {/* Promotion codes are applied in the final booking summary. Campaign
+          links may still provide ?promo=CODE for automatic application. */}
       {/* Submit */}
       <div className="field" style={{ justifyContent: 'flex-end' }}>
         <label className="field-label" style={{ visibility: 'hidden' }}>Search</label>

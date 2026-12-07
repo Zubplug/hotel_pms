@@ -12,10 +12,10 @@ function formatCurrency(amount: number, currency: string) {
   return `${currency} ${amount.toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 
-function RoomCard({ room, checkIn, checkOut, adults, children, referralToken }: {
+function RoomCard({ room, checkIn, checkOut, adults, children, referralToken, promotionCode }: {
   room: LCAvailableRoomType;
   checkIn: string; checkOut: string; adults: number; children: number;
-  referralToken?: string;
+  referralToken?: string; promotionCode?: string;
 }) {
   const router = useRouter();
   const [selectedRate, setSelectedRate] = useState<LCRatePricing | null>(room.rates[0] ?? null);
@@ -29,7 +29,7 @@ function RoomCard({ room, checkIn, checkOut, adults, children, referralToken }: 
       const res = await fetch('/api/hold', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ roomTypeId: room.roomTypeId, ratePlanId: selectedRate.ratePlanId, checkIn, checkOut }),
+        body: JSON.stringify({ roomTypeId: room.roomTypeId, ratePlanId: selectedRate.ratePlanId, checkIn, checkOut, promotionCode }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.message ?? 'Could not reserve room. Please try again.'); return; }
@@ -38,6 +38,7 @@ function RoomCard({ room, checkIn, checkOut, adults, children, referralToken }: 
         holdToken: data.holdToken,
         expiresAt: data.expiresAt,
         pricing: data.pricing,
+        promotion: data.promotion ?? null,
         room: { id: room.roomTypeId, name: room.name, photos: room.photos },
         rate: selectedRate,
         checkIn, checkOut, adults, children,
@@ -165,6 +166,7 @@ function RoomsPageContent() {
   const adults = Number(params.get('adults') ?? 2);
   const children = Number(params.get('children') ?? 0);
   const referralToken = params.get('reach') || undefined;
+  const promotionCode = params.get('promo') || undefined;
 
   const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -237,7 +239,10 @@ function RoomsPageContent() {
                   </div>
                 ))}
               </div>
-              <Link href="/booking" className="btn btn-outline-dark btn-sm">Modify Search</Link>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                {promotionCode && <span className="badge badge-green">Promotion: {promotionCode}</span>}
+                <Link href={promotionCode ? `/booking?promo=${encodeURIComponent(promotionCode)}` : '/booking'} className="btn btn-outline-dark btn-sm">Modify Search</Link>
+              </div>
             </div>
           )}
 
@@ -283,7 +288,7 @@ function RoomsPageContent() {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 'var(--space-8)' }}>
                 {availableRooms.map(room => (
-                  <RoomCard key={room.roomTypeId} room={room} checkIn={checkIn} checkOut={checkOut} adults={adults} children={children} referralToken={referralToken} />
+                  <RoomCard key={room.roomTypeId} room={room} checkIn={checkIn} checkOut={checkOut} adults={adults} children={children} referralToken={referralToken} promotionCode={promotionCode} />
                 ))}
               </div>
 
@@ -294,7 +299,7 @@ function RoomsPageContent() {
                   </p>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 'var(--space-8)', opacity: 0.6 }}>
                     {unavailableRooms.map(room => (
-                      <RoomCard key={room.roomTypeId} room={room} checkIn={checkIn} checkOut={checkOut} adults={adults} children={children} referralToken={referralToken} />
+                      <RoomCard key={room.roomTypeId} room={room} checkIn={checkIn} checkOut={checkOut} adults={adults} children={children} referralToken={referralToken} promotionCode={promotionCode} />
                     ))}
                   </div>
                 </div>

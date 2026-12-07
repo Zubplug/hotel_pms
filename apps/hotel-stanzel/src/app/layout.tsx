@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import '@/styles/globals.css';
 import { CartProvider } from '@/lib/cart-context';
+import { PromotionOfferPopup } from '@/components/marketing/PromotionOfferPopup';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -44,7 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
-      <body><CartProvider>{children}</CartProvider></body>
+      <body><CartProvider>{children}<PromotionOfferPopup /></CartProvider></body>
     </html>
   );
 }

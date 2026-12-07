@@ -16,6 +16,7 @@ import {
 } from '@/lib/booking-engine/middleware';
 import { AuthoritativeAvailabilityService } from '@/lib/booking-engine/availability-service';
 import { ReservationPricingService } from '@/lib/booking-engine/pricing-service';
+import { PromotionValidationError, quoteHotelPromotion, promotionSnapshot } from '@/lib/booking-engine/hotel-promotions';
 
 const HOLD_TTL_MINUTES = 12;
 
@@ -46,7 +47,7 @@ export async function POST(
     return errorResponse('BAD_REQUEST', 'Invalid JSON body', 400);
   }
 
-  const { roomTypeId, ratePlanId, checkIn: checkInStr, checkOut: checkOutStr } = body;
+  const { roomTypeId, ratePlanId, checkIn: checkInStr, checkOut: checkOutStr, promotionCode } = body;
   if (!roomTypeId || !ratePlanId || !checkInStr || !checkOutStr) {
     return errorResponse('BAD_REQUEST', 'roomTypeId, ratePlanId, checkIn, checkOut are required', 400);
   }
@@ -89,6 +90,16 @@ export async function POST(
           checkOut,
           paymentMode: ctx.config.paymentMode,
         });
+        const promotion = await quoteHotelPromotion(tx as any, {
+          propertyId: ctx.property.id, code: promotionCode, roomTypeId, checkIn, checkOut,
+          subtotal: quote.subtotal,
+        });
+        const finalQuote = promotion ? {
+          ...quote,
+          subtotal: promotion.subtotal,
+          depositAmount: quote.depositAmount ? Math.round(Number(quote.depositAmount) * promotion.subtotal / Math.max(1, quote.subtotal) * 100) / 100 : quote.depositAmount,
+          snapshot: { ...(quote.snapshot as any), subtotal: promotion.subtotal, promotion: promotionSnapshot(promotion) },
+        } : quote;
 
         // 3. Generate opaque hold token — raw token goes to guest, hash stored in DB
         const rawToken = crypto.randomBytes(32).toString('hex');
@@ -108,12 +119,13 @@ export async function POST(
             tokenHash,
             status: 'ACTIVE',
             expiresAt,
-            quoteSnapshot: quote.snapshot as any,
+            quoteSnapshot: finalQuote.snapshot as any,
+            promotionCode: promotion?.code ?? null,
           },
           select: { id: true, expiresAt: true },
         });
 
-        return { hold, rawToken, quote };
+        return { hold, rawToken, quote: finalQuote };
       },
       // REPEATABLE READ is sufficient to prevent double-counting of holds/reservations
       { isolationLevel: 'RepeatableRead' }
@@ -137,6 +149,7 @@ export async function POST(
     Object.entries(corsHeaders(req)).forEach(([k, v]) => res.headers.set(k, v));
     return res;
   } catch (err: any) {
+    if (err instanceof PromotionValidationError) return errorResponse(err.code, err.message, 400);
     if (err.code === 'BOOKING_UNAVAILABLE') {
       const res = errorResponse('CONFLICT', 'No availability for the selected room type and dates', 409);
       Object.entries(corsHeaders(req)).forEach(([k, v]) => res.headers.set(k, v));
@@ -148,5 +161,3 @@ export async function POST(
     return res;
   }
 }
-
-

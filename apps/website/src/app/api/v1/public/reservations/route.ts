@@ -20,6 +20,7 @@ import { resolveBookingOrigin } from '@/lib/booking-engine/request-origin';
 import { displayRoomNumber } from '@/lib/booking-engine/room-number';
 import { CreateReservationRequestSchema } from '@hotel-pms/types';
 import { attributeReachReservation } from '@/lib/reach-attribution';
+import { PromotionValidationError } from '@/lib/booking-engine/hotel-promotions';
 
 export async function OPTIONS(req: NextRequest) {
   return await corsPreflightResponse(req);
@@ -235,6 +236,33 @@ export async function POST(req: NextRequest) {
           },
         });
 
+        const promotion = (finalSnapshot as any).promotion;
+        if (promotion?.id && promotion?.code) {
+          const currentPromotion = await (tx as any).hotelBookingPromotion.findUnique({
+            where: { id: promotion.id },
+          });
+          if (!currentPromotion || currentPromotion.propertyId !== ctx.propertyId || currentPromotion.code !== promotion.code || currentPromotion.status !== 'ACTIVE' || !currentPromotion.websiteOnly) {
+            throw new Error('This promotion is no longer available. Please restart the booking.');
+          }
+          const consumed = await (tx as any).hotelBookingPromotion.updateMany({
+            where: {
+              id: currentPromotion.id,
+              ...(currentPromotion.maxUsesTotal !== null ? { usedCount: { lt: currentPromotion.maxUsesTotal } } : {}),
+            },
+            data: { usedCount: { increment: 1 } },
+          });
+          if (consumed.count !== 1) throw new Error('This promotion has reached its usage limit.');
+          await (tx as any).hotelBookingPromotionRedemption.create({
+            data: {
+              promotionId: currentPromotion.id,
+              reservationId: res.id,
+              code: currentPromotion.code,
+              discountAmount: promotion.discountAmount,
+              currency: finalSnapshot.currency,
+            },
+          });
+        }
+
         await attributeReachReservation(tx as any, {
           referralToken,
           reservationId: res.id,
@@ -334,6 +362,11 @@ export async function POST(req: NextRequest) {
       })
       .catch(() => null);
 
+    if (err instanceof PromotionValidationError || err.message === 'This promotion has reached its usage limit.') {
+      const res = errorResponse('PROMOTION_INVALID', err.message, 409);
+      Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([k, v]) => res.headers.set(k, v));
+      return res;
+    }
     if (err.code === 'BOOKING_UNAVAILABLE') {
       const res = errorResponse('CONFLICT', 'No availability for the selected room type and dates', 409);
       Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([k, v]) => res.headers.set(k, v));

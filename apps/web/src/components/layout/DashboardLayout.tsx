@@ -43,6 +43,7 @@ import {
   Waves,
   RefreshCw,
   ShieldCheck,
+  Tag,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -95,6 +96,7 @@ const ALL_NAV: NavItem[] = [
   { section: 'Accounting Management', name: 'GL integrity', href: '/management/accounting/gl', icon: Scale, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Reports', href: '/reports', icon: FileText },
   { section: 'Finance & Reports', name: 'Corporate accounts', href: '/management/corporate', icon: Building2, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Finance & Reports', name: 'Booking promotions', href: '/management/promotions', icon: Tag, module: 'MODULE_PMS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Cash Management', href: '/cash-management', icon: HandCoins, restrictedTo: ['ACCOUNTANT', 'GENERAL_CASHIER', 'NIGHT_AUDITOR'] },
   { section: 'Finance & Reports', name: 'Approval Control Centre', href: '/management/approvals', icon: ClipboardCheck, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Sync Center', href: '/sync-center', icon: RefreshCw, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'DIRECTOR'] },

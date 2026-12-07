@@ -13,7 +13,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { roomTypeId, ratePlanId, checkIn, checkOut } = body ?? {};
+    const { roomTypeId, ratePlanId, checkIn, checkOut, promotionCode } = body ?? {};
 
     // Validate inputs before touching LodgeCore
     if (!roomTypeId || !UUID_RE.test(roomTypeId))
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     if (new Date(checkOut) <= new Date(checkIn))
       return NextResponse.json({ error: 'checkOut must be after checkIn' }, { status: 400 });
 
-    const data = await createHold({ roomTypeId, ratePlanId, checkIn, checkOut });
+    const data = await createHold({ roomTypeId, ratePlanId, checkIn, checkOut, promotionCode });
 
     // Return the server-authoritative expiry — the client MUST use this, not compute its own
     return NextResponse.json(data, { status: 201 });

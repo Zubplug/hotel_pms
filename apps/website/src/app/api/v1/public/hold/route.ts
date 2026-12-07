@@ -23,6 +23,7 @@ import { AuthoritativeAvailabilityService } from '@/lib/booking-engine/availabil
 import { ReservationPricingService } from '@/lib/booking-engine/pricing-service';
 import { CreateHoldRequestSchema } from '@hotel-pms/types';
 import { validateBookingPolicy } from '@/lib/booking-engine/booking-policy-service';
+import { PromotionValidationError, quoteHotelPromotion, promotionSnapshot } from '@/lib/booking-engine/hotel-promotions';
 
 const HOLD_TTL_MINUTES = 12;
 
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  const { roomTypeId, ratePlanId, checkIn: checkInStr, checkOut: checkOutStr } = parsedBody.data;
+  const { roomTypeId, ratePlanId, checkIn: checkInStr, checkOut: checkOutStr, promotionCode } = parsedBody.data;
 
   const checkIn = new Date(checkInStr);
   const checkOut = new Date(checkOutStr);
@@ -149,6 +150,26 @@ export async function POST(req: NextRequest) {
           checkOut,
           paymentMode: config.paymentMode,
         });
+        const promotion = await quoteHotelPromotion(tx as any, {
+          propertyId: ctx.propertyId,
+          code: promotionCode,
+          roomTypeId,
+          checkIn,
+          checkOut,
+          subtotal: quote.subtotal,
+        });
+        const finalQuote = promotion ? {
+          ...quote,
+          subtotal: promotion.subtotal,
+          depositAmount: quote.depositAmount
+            ? Math.round(Number(quote.depositAmount) * promotion.subtotal / Math.max(1, Number(quote.subtotal)) * 100) / 100
+            : quote.depositAmount,
+          snapshot: {
+            ...(quote.snapshot as any),
+            subtotal: promotion.subtotal,
+            promotion: promotionSnapshot(promotion),
+          },
+        } : quote;
 
         // 3. Generate the opaque hold token — raw token goes to guest, SHA-256 hash stored in DB
         const rawToken = crypto.randomBytes(32).toString('hex');
@@ -167,12 +188,13 @@ export async function POST(req: NextRequest) {
             tokenHash,
             status: 'ACTIVE',
             expiresAt,
-            quoteSnapshot: quote.snapshot as any,
+            quoteSnapshot: finalQuote.snapshot as any,
+            promotionCode: promotion?.code ?? null,
           },
           select: { id: true, expiresAt: true },
         });
 
-        return { hold, rawToken, quote };
+        return { hold, rawToken, quote: finalQuote, promotion };
       },
       // RepeatableRead prevents double-counting concurrent holds and reservations
       { isolationLevel: 'RepeatableRead' }
@@ -189,6 +211,7 @@ export async function POST(req: NextRequest) {
           subtotal: result.quote.subtotal,
           depositAmount: result.quote.depositAmount,
           depositType: result.quote.depositType,
+          promotion: result.promotion ? promotionSnapshot(result.promotion) : null,
         },
       },
       201
@@ -196,6 +219,11 @@ export async function POST(req: NextRequest) {
     Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([k, v]) => res.headers.set(k, v));
     return res;
   } catch (err: any) {
+    if (err instanceof PromotionValidationError) {
+      const res = errorResponse(err.code, err.message, 400);
+      Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([k, v]) => res.headers.set(k, v));
+      return res;
+    }
     if (err.code === 'BOOKING_UNAVAILABLE') {
       const res = errorResponse('CONFLICT', 'No availability for the selected room type and dates', 409);
       Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([k, v]) => res.headers.set(k, v));

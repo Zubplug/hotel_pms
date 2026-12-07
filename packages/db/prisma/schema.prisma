@@ -74,6 +74,7 @@ model Organization {
   billingPaymentMethodRequests     BillingPaymentMethodRequest[]
   commercialServiceRequests        CommercialServiceRequest[]
   commercialServiceSubscriptions   CommercialServiceSubscription[]
+  hotelBookingPromotions            HotelBookingPromotion[]
   billingAccountingEntries         BillingAccountingEntry[]
   posActivationKeys                PosActivationKey[]
   propertyLicenseEnrollments       PropertyLicenseEnrollment[]
@@ -208,6 +209,7 @@ model Property {
   ratePlans                RatePlan[]
   exchangeRates            ExchangeRate[]
   reservations             Reservation[]
+  hotelBookingPromotions   HotelBookingPromotion[]
   folios                   Folio[]
   folioCredits             FolioCredit[]
   payments                 Payment[]
@@ -1136,6 +1138,7 @@ model Reservation {
   ratePlanId       String   @db.Uuid
   ratePlan         RatePlan @relation(fields: [ratePlanId], references: [id])
   ratePlanSnapshot Json
+  hotelBookingPromotionRedemption HotelBookingPromotionRedemption?
 
   cancellationPolicyId String?             @db.Uuid
   cancellationPolicy   CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id])
@@ -8143,6 +8146,7 @@ model BookingHold {
   /// Immutable price snapshot captured when the hold was created.
   /// Used to detect rate changes between hold and reservation conversion.
   quoteSnapshot Json
+  promotionCode String?
 
   createdAt DateTime @default(now()) @db.Timestamptz
 
@@ -8150,6 +8154,58 @@ model BookingHold {
   @@index([tokenHash])
   /// For the expiry cron: find all ACTIVE holds past their TTL
   @@index([status, expiresAt])
+}
+
+/// Property-scoped percentage promotions for the public hotel booking engine.
+/// Separate from CommercePromotion, which belongs to Food Commerce stores.
+model HotelBookingPromotion {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  propertyId      String   @db.Uuid
+  code            String
+  name            String
+  description     String?
+  discountBps     Int
+  validFrom       DateTime @db.Timestamptz
+  validTo         DateTime @db.Timestamptz
+  stayFrom        DateTime? @db.Date
+  stayTo          DateTime? @db.Date
+  minimumNights   Int      @default(1)
+  maximumNights   Int?
+  maxUsesTotal    Int?
+  usedCount       Int      @default(0)
+  roomTypeIds     String[]
+  status          String   @default("DRAFT")
+  websiteOnly     Boolean  @default(true)
+  createdByUserId String?  @db.Uuid
+  updatedByUserId String?  @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz
+  updatedAt       DateTime @updatedAt @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  property     Property @relation(fields: [propertyId], references: [id])
+  redemptions  HotelBookingPromotionRedemption[]
+
+  @@index([propertyId, status, validFrom, validTo])
+  @@index([organizationId, propertyId])
+  @@unique([propertyId, code])
+}
+
+/// Immutable redemption ledger. One reservation can redeem at most one code.
+model HotelBookingPromotionRedemption {
+  id             String   @id @default(uuid()) @db.Uuid
+  promotionId    String   @db.Uuid
+  reservationId  String   @unique @db.Uuid
+  code           String
+  discountAmount Decimal  @db.Decimal(18, 4)
+  currency       String
+  createdAt      DateTime @default(now()) @db.Timestamptz
+
+  promotion   HotelBookingPromotion @relation(fields: [promotionId], references: [id])
+  reservation Reservation @relation(fields: [reservationId], references: [id])
+
+  @@unique([promotionId, reservationId])
+  @@index([promotionId, createdAt])
 }
 
 /// Immutable, short-lived corporate pricing result.

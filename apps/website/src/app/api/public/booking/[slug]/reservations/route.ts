@@ -233,6 +233,26 @@ export async function POST(
           },
         });
 
+        // Consume a hotel promotion atomically with the reservation. The
+        // client cannot choose the amount: the immutable hold snapshot is the
+        // only source for the discount, and the usage counter is guarded in
+        // the same serializable transaction.
+        const promotion = (finalSnapshot as any).promotion;
+        if (promotion?.id && promotion?.code) {
+          const current = await (tx as any).hotelBookingPromotion.findUnique({ where: { id: promotion.id } });
+          if (!current || current.propertyId !== ctx.property.id || current.code !== promotion.code || current.status !== 'ACTIVE' || !current.websiteOnly) {
+            throw new Error('This promotion is no longer available. Please restart the booking.');
+          }
+          const consumed = await (tx as any).hotelBookingPromotion.updateMany({
+            where: { id: current.id, ...(current.maxUsesTotal !== null ? { usedCount: { lt: current.maxUsesTotal } } : {}) },
+            data: { usedCount: { increment: 1 } },
+          });
+          if (consumed.count !== 1) throw new Error('This promotion has reached its usage limit.');
+          await (tx as any).hotelBookingPromotionRedemption.create({
+            data: { promotionId: current.id, reservationId: res.id, code: current.code, discountAmount: promotion.discountAmount, currency: finalSnapshot.currency },
+          });
+        }
+
         await attributeReachReservation(tx as any, {
           referralToken,
           reservationId: res.id,

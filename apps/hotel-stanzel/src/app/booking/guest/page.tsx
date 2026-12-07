@@ -15,6 +15,7 @@ interface HoldSession {
   room: { id: string; name: string; photos: string[] };
   rate: { ratePlanName: string };
   checkIn: string; checkOut: string; adults: number; children: number;
+  promotion?: { code: string; name: string; discountBps: number; discountAmount: number; originalSubtotal: number; subtotal: number } | null;
 }
 
 export default function GuestDetailsPage() {
@@ -35,6 +36,7 @@ export default function GuestDetailsPage() {
   }, [router]);
 
   const handleExpired = useCallback(() => setExpired(true), []);
+
 
   function validate() {
     const e: Record<string, string> = {};
@@ -172,7 +174,7 @@ export default function GuestDetailsPage() {
 
             {/* Booking summary sidebar */}
             <div style={{ position: 'sticky', top: 'calc(var(--nav-height) + var(--space-6))' }}>
-              <div style={{ background: 'var(--color-white)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', border: '1px solid var(--border)' }}>
+          <div style={{ background: 'var(--color-white)', borderRadius: 'var(--radius-xl)', overflow: 'hidden', border: '1px solid var(--border)' }}>
                 <div style={{ position: 'relative', height: '180px' }}>
                   <Image src={room.photos[0] ?? '/images/room-suite.jpg'} alt={room.name} fill style={{ objectFit: 'cover' }} sizes="400px" />
                 </div>
@@ -188,6 +190,18 @@ export default function GuestDetailsPage() {
                     ))}
                   </div>
                   <div style={{ borderTop: '1px solid var(--border)', paddingTop: 'var(--space-4)', marginTop: 'var(--space-2)' }}>
+                    {hold.promotion && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-2)', color: '#15803d', fontSize: 'var(--text-sm)' }}>
+                        <span>{hold.promotion.code} ({hold.promotion.discountBps / 100}% off)</span>
+                        <span>−{hold.pricing.currency} {hold.promotion.discountAmount.toLocaleString()}</span>
+                      </div>
+                    )}
+                    {hold.promotion && hold.promotion.originalSubtotal !== hold.pricing.subtotal && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-2)', color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+                        <span>Standard room total</span>
+                        <span style={{ textDecoration: 'line-through' }}>{hold.pricing.currency} {hold.promotion.originalSubtotal.toLocaleString()}</span>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-2)' }}>
                       <span style={{ fontWeight: 600 }}>Total</span>
                       <span style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-xl)', color: 'var(--color-green)', fontWeight: 500 }}>

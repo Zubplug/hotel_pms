@@ -23,6 +23,7 @@ interface Props {
   specialRequests: string;
   eta: string;
   referralToken?: string;
+  promotion?: { code: string; discountBps: number; discountAmount: number } | null;
 }
 
 function fmtCurrency(amount: number, currency: string) {
@@ -77,7 +78,7 @@ export function ConfirmBookingPanel({
   checkIn, checkOut, nights, adults, children,
   roomTypeName, ratePlanName, totalAmount, nightlyRate, currency,
   paymentMode, specialRequests, eta,
-  referralToken,
+  referralToken, promotion,
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -197,6 +198,7 @@ export function ConfirmBookingPanel({
                   <span className="bk-review-value">{row.value}</span>
                 </div>
               ))}
+              {promotion && <div className="bk-review-row"><span className="bk-review-label">Promotion</span><span className="bk-review-value" style={{ color: "#15803d" }}>{promotion.code} · {promotion.discountBps / 100}% off</span></div>}
             </div>
           </div>
 
@@ -237,6 +239,7 @@ export function ConfirmBookingPanel({
               <span>{fmtCurrency(nightlyRate, currency)} × {nights} night{nights !== 1 ? "s" : ""}</span>
               <span>{fmtCurrency(totalAmount, currency)}</span>
             </div>
+            {promotion && <div className="bk-price-row" style={{ color: "#15803d" }}><span>Promotion discount</span><span>−{fmtCurrency(promotion.discountAmount, currency)}</span></div>}
           </div>
 
           <div className="bk-summary-section" style={{ borderBottom: "none", paddingBottom: 0 }}>

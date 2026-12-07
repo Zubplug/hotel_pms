@@ -15,6 +15,11 @@ export default function ConfirmPage() {
   const [expired, setExpired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [promotionCode, setPromotionCode] = useState('');
+  const [promotionBusy, setPromotionBusy] = useState(false);
+  const [promotionMessage, setPromotionMessage] = useState('');
+  const [publicOffer, setPublicOffer] = useState<{ code: string; name: string; description?: string | null; discountBps: number; minimumNights: number } | null>(null);
+  const [showOffer, setShowOffer] = useState(false);
   // Generate idempotency key once per mount — stable across re-renders/retries
   const idempotencyKey = useRef(typeof crypto !== 'undefined' ? crypto.randomUUID() : Math.random().toString(36));
 
@@ -27,10 +32,55 @@ export default function ConfirmPage() {
       const parsedGuest = JSON.parse(rawGuest);
       if (new Date(parsedHold.expiresAt) <= new Date()) { setExpired(true); return; }
       setHold(parsedHold); setGuest(parsedGuest);
+      setPromotionCode(parsedHold.promotion?.code ?? '');
     } catch { router.replace('/booking'); }
   }, [router]);
 
+  useEffect(() => {
+    if (!hold || hold.promotion) return;
+    if (sessionStorage.getItem(`stanzel_promotion_offer_seen:${hold.holdToken}`)) return;
+    fetch('/api/promotion', { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(payload => {
+        const offer = payload?.data?.promotion ?? payload?.promotion;
+        if (offer?.code) {
+          setPublicOffer(offer);
+          setShowOffer(true);
+        }
+      })
+      .catch(() => null);
+  }, [hold]);
+
   const handleExpired = useCallback(() => setExpired(true), []);
+
+  async function applyPromotion(codeOverride?: string) {
+    const code = (codeOverride ?? promotionCode).trim().toUpperCase();
+    if (!hold || !code) return;
+    setPromotionBusy(true); setPromotionMessage('');
+    try {
+      const response = await fetch('/api/promotion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ holdToken: hold.holdToken, promotionCode: code }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setPromotionMessage(payload.message ?? 'That promotion code cannot be applied to this booking.');
+        return;
+      }
+      const result = payload.data ?? payload;
+      const nextHold = { ...hold, pricing: result.pricing, promotion: result.promotion ?? null };
+      setHold(nextHold);
+      setPromotionCode(result.promotion?.code ?? code);
+      sessionStorage.setItem('stanzel_hold', JSON.stringify(nextHold));
+      setPromotionMessage(result.promotion ? 'Promotion applied to your booking.' : 'Promotion removed.');
+      setShowOffer(false);
+    } catch {
+      setPromotionMessage('We could not verify that code. Please try again.');
+    } finally {
+      setPromotionBusy(false);
+    }
+  }
 
   async function handleConfirm() {
     if (!hold || !guest || expired) return;
@@ -192,6 +242,26 @@ export default function ConfirmPage() {
           {/* Price summary */}
           <div style={{ background: 'var(--color-green)', color: 'var(--color-ivory)', borderRadius: 'var(--radius-xl)', padding: 'var(--space-6)', marginBottom: 'var(--space-8)' }}>
             <h3 style={{ color: 'var(--color-gold)', marginBottom: 'var(--space-5)', fontSize: 'var(--text-xl)' }}>Price Summary</h3>
+            <div style={{ marginBottom: 'var(--space-5)' }}>
+              <label htmlFor="booking-promotion-code" style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'rgba(250,248,244,0.72)', marginBottom: 'var(--space-2)' }}>Promotion code <span style={{ opacity: 0.7 }}>(optional)</span></label>
+              <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                <input id="booking-promotion-code" value={promotionCode} onChange={e => { setPromotionCode(e.target.value.toUpperCase()); setPromotionMessage(''); }} placeholder="Enter code" autoCapitalize="characters" maxLength={40} style={{ flex: 1, minWidth: 0, border: '1px solid rgba(250,248,244,0.25)', borderRadius: 8, padding: '10px 12px', background: 'rgba(250,248,244,0.1)', color: 'var(--color-ivory)' }} />
+                <button type="button" onClick={applyPromotion} disabled={promotionBusy || !promotionCode.trim()} className="btn btn-secondary" style={{ whiteSpace: 'nowrap' }}>{promotionBusy ? 'Checking…' : 'Apply'}</button>
+              </div>
+              {promotionMessage && <p style={{ fontSize: 'var(--text-xs)', color: hold.promotion ? '#b8f0d0' : '#ffb4a8', marginTop: 'var(--space-2)' }}>{promotionMessage}</p>}
+            </div>
+            {hold.promotion && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-3)', fontSize: 'var(--text-sm)', color: '#b8f0d0' }}>
+                <span>Promotion · {hold.promotion.code} ({hold.promotion.discountBps / 100}% off)</span>
+                <span>−{pricing.currency} {hold.promotion.discountAmount.toLocaleString()}</span>
+              </div>
+            )}
+            {hold.promotion && hold.promotion.originalSubtotal !== pricing.subtotal && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-3)', fontSize: 'var(--text-sm)', color: 'rgba(250,248,244,0.62)' }}>
+                <span>Standard room total</span>
+                <span style={{ textDecoration: 'line-through' }}>{pricing.currency} {hold.promotion.originalSubtotal.toLocaleString()}</span>
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--space-3)', fontSize: 'var(--text-sm)' }}>
               <span style={{ color: 'rgba(250,248,244,0.7)' }}>Room total ({pricing.nights} nights)</span>
               <span>{pricing.currency} {pricing.subtotal.toLocaleString()}</span>
@@ -231,6 +301,24 @@ export default function ConfirmPage() {
         </div>
       </main>
       <Footer />
+      {showOffer && publicOffer && (
+        <div role="dialog" aria-modal="true" aria-labelledby="promotion-offer-title" style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'grid', placeItems: 'center', padding: 'var(--space-5)', background: 'rgba(10, 31, 24, 0.72)' }}>
+          <div style={{ width: 'min(100%, 480px)', background: 'var(--color-ivory)', borderRadius: 'var(--radius-xl)', padding: 'var(--space-8)', boxShadow: 'var(--shadow-xl)', position: 'relative' }}>
+            <button type="button" aria-label="Close offer" onClick={() => { setShowOffer(false); if (hold) sessionStorage.setItem(`stanzel_promotion_offer_seen:${hold.holdToken}`, '1'); }} style={{ position: 'absolute', right: 18, top: 14, border: 0, background: 'transparent', fontSize: 24, color: 'var(--color-green)', cursor: 'pointer' }}>×</button>
+            <p className="eyebrow" style={{ color: 'var(--color-green)', marginBottom: 'var(--space-3)' }}>A special offer for your stay</p>
+            <h2 id="promotion-offer-title" style={{ fontSize: 'var(--text-3xl)', marginBottom: 'var(--space-3)' }}>{publicOffer.name}</h2>
+            <p style={{ color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 'var(--space-5)' }}>{publicOffer.description || `Save ${publicOffer.discountBps / 100}% on eligible direct bookings.`}</p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 'var(--space-4)', border: '1px dashed var(--color-gold-dark)', borderRadius: 'var(--radius-lg)', background: 'rgba(201,169,110,0.12)', marginBottom: 'var(--space-5)' }}>
+              <strong style={{ letterSpacing: '0.12em', color: 'var(--color-green)' }}>{publicOffer.code}</strong>
+              <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => navigator.clipboard?.writeText(publicOffer.code)}>Copy code</button>
+            </div>
+            <button type="button" className="btn btn-primary btn-lg" style={{ width: '100%' }} onClick={() => applyPromotion(publicOffer.code)} disabled={promotionBusy}>
+              {promotionBusy ? 'Applying offer…' : `Apply ${publicOffer.discountBps / 100}% discount`}
+            </button>
+            <p style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)', textAlign: 'center', marginTop: 'var(--space-4)' }}>The offer is subject to the promotion terms and selected stay dates.</p>
+          </div>
+        </div>
+      )}
       <style>{`
         @media (max-width: 600px) {
           .container > div > div[style*="grid-template-columns: 220px"] { grid-template-columns: 1fr !important; }

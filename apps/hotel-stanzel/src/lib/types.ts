@@ -60,6 +60,7 @@ export interface HoldRequest {
   ratePlanId: string;
   checkIn: string; // YYYY-MM-DD
   checkOut: string; // YYYY-MM-DD
+  promotionCode?: string;
 }
 
 export interface HoldResponse {
@@ -73,6 +74,14 @@ export interface HoldResponse {
     depositAmount: number;
     depositType: string | null;
   };
+  promotion?: {
+    code: string;
+    name: string;
+    discountBps: number;
+    discountAmount: number;
+    originalSubtotal: number;
+    subtotal: number;
+  } | null;
 }
 
 // ── /reservations ─────────────────────────────────────────────

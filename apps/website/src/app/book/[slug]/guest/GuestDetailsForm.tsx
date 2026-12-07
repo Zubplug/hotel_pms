@@ -57,6 +57,22 @@ export function GuestDetailsForm({
   const [specialRequests, setSpecialRequests] = useState("");
   const [eta, setEta] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [promotionCode, setPromotionCode] = useState("");
+  const [promotion, setPromotion] = useState<any>(null);
+  const [promotionBusy, setPromotionBusy] = useState(false);
+  const [promotionMessage, setPromotionMessage] = useState<string | null>(null);
+
+  const applyPromotion = async () => {
+    if (!promotionCode.trim()) return;
+    setPromotionBusy(true); setPromotionMessage(null);
+    try {
+      const response = await fetch(`/api/public/booking/${slug}/promotion`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: promotionCode, roomTypeId, ratePlanId, checkIn, checkOut }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message ?? result.error ?? "This code is not valid for the selected stay");
+      setPromotion(result.data?.promotion ?? result.promotion); setPromotionMessage("Promotion applied");
+    } catch (err: any) { setPromotion(null); setPromotionMessage(err.message); }
+    finally { setPromotionBusy(false); }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +85,7 @@ export function GuestDetailsForm({
       const holdRes = await fetch(`/api/public/booking/${slug}/hold`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+          body: JSON.stringify({
           roomTypeId,
           ratePlanId,
           checkIn,
@@ -77,6 +93,7 @@ export function GuestDetailsForm({
           adults,
           children,
           guest: { firstName, lastName, email, phone, country, specialRequests, eta },
+          promotionCode: promotion?.code ?? promotionCode,
         }),
       });
 
@@ -135,6 +152,15 @@ export function GuestDetailsForm({
                 </div>
               </div>
             </div>
+          </div>
+
+          <div className="bk-card">
+            <h2 className="bk-card-title">Promotion code <span className="bk-label-opt">(optional)</span></h2>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input value={promotionCode} onChange={e => { setPromotionCode(e.target.value.toUpperCase()); setPromotion(null); setPromotionMessage(null); }} placeholder="Enter your code" className="bk-input" autoCapitalize="characters" />
+              <button type="button" onClick={applyPromotion} disabled={promotionBusy || !promotionCode.trim()} className="btn btn-outline">{promotionBusy ? "Checking…" : "Apply"}</button>
+            </div>
+            {promotionMessage && <p className="bk-help-text" style={{ color: promotion ? "#15803d" : "#b42318", marginTop: 8 }}>{promotionMessage}</p>}
           </div>
 
           {/* Arrival preferences */}
@@ -236,9 +262,10 @@ export function GuestDetailsForm({
               <span>{fmtCurrency(nightlyRate, currency)} × {nights} nights</span>
               <span>{fmtCurrency(totalAmount, currency)}</span>
             </div>
+            {promotion && <div className="bk-price-row" style={{ color: "#15803d" }}><span>{promotion.code} ({promotion.discountBps / 100}% off)</span><span>−{fmtCurrency(promotion.discountAmount, currency)}</span></div>}
             <div className="bk-price-total-row">
               <span>Total</span>
-              <span>{fmtCurrency(totalAmount, currency)}</span>
+              <span>{fmtCurrency(promotion?.subtotal ?? totalAmount, currency)}</span>
             </div>
             
             <div className="bk-payment-status">
