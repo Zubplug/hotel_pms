@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { ActionSuccessDialog } from "@/components/ui/action-success-dialog";
 import { PwaRuntime } from "@/lib/pwa/PwaRuntime";
 import { PwaInstallPrompt } from "@/lib/pwa/PwaInstallPrompt";
+import DesktopUpdateBanner from "@/components/desktop/DesktopUpdateBanner";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           <PwaRuntime />
           <PwaInstallPrompt />
+          <DesktopUpdateBanner />
           {children}
           <Toaster />
           <ActionSuccessDialog />

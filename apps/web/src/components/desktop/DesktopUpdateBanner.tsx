@@ -4,34 +4,41 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { BellRing, Download, X } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import {
+  DESKTOP_LAUNCHER_CLOSE_PREFIX,
+  DESKTOP_UPDATE_DISMISS_PREFIX,
+  DESKTOP_UPDATE_SNOOZE_MS,
+  isDesktopOperationalRoute,
+  isNewerVersion,
+  readAppInstallerVersion,
+  shouldShowDesktopUpdateNotice,
+} from './desktop-update-policy';
 
 const UPDATE_FEED = 'https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller';
-const DISMISS_PREFIX = 'lodgecore-desktop-update-dismissed:';
 
-function versionParts(value: string) {
-  return value.split('.').map((part) => Number.parseInt(part, 10) || 0);
-}
-
-function isNewer(candidate: string, current: string) {
-  const next = versionParts(candidate);
-  const installed = versionParts(current);
-  for (let index = 0; index < Math.max(next.length, installed.length); index += 1) {
-    if ((next[index] ?? 0) !== (installed[index] ?? 0)) {
-      return (next[index] ?? 0) > (installed[index] ?? 0);
-    }
+function readSnoozedUntil(version: string) {
+  try {
+    return Number(localStorage.getItem(`${DESKTOP_UPDATE_DISMISS_PREFIX}${version}`) || 0) || 0;
+  } catch {
+    return 0;
   }
-  return false;
 }
 
-function readFeedVersion(xml: string) {
-  return xml.match(/<AppInstaller\b[^>]*\bVersion=["']([^"']+)["']/i)?.[1] ?? null;
+function readLauncherClosed(version: string) {
+  try {
+    return sessionStorage.getItem(`${DESKTOP_LAUNCHER_CLOSE_PREFIX}${version}`) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export default function DesktopUpdateBanner() {
   const { isDesktopMode, provider } = useLodgeCoreProvider();
   const pathname = usePathname();
   const [update, setUpdate] = useState<{ current: string; latest: string } | null>(null);
-  const [dismissed, setDismissed] = useState(false);
+  const [desktopMode, setDesktopMode] = useState<string | null>(null);
+  const [snoozedUntilMs, setSnoozedUntilMs] = useState(0);
+  const [launcherClosed, setLauncherClosed] = useState(false);
   const [opening, setOpening] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
 
@@ -41,16 +48,22 @@ export default function DesktopUpdateBanner() {
 
     const check = async () => {
       try {
-        const currentResult = await provider.system?.getAppVersion?.();
+        const [currentResult, terminalStatus] = await Promise.all([
+          provider.system?.getAppVersion?.(),
+          provider.system?.getTerminalStatus?.().catch(() => null),
+        ]);
+        if (!cancelled && terminalStatus && typeof (terminalStatus as any).desktopMode === 'string') {
+          setDesktopMode((terminalStatus as any).desktopMode);
+        }
         const current = typeof currentResult?.version === 'string' ? currentResult.version : '';
         if (!current) return;
         const response = await fetch(UPDATE_FEED, { cache: 'no-store' });
         if (!response.ok) return;
-        const latest = readFeedVersion(await response.text());
-        if (!latest || !isNewer(latest, current) || cancelled) return;
+        const latest = readAppInstallerVersion(await response.text());
+        if (!latest || !isNewerVersion(latest, current) || cancelled) return;
         setUpdate({ current, latest });
-        const snoozedUntil = Number(localStorage.getItem(`${DISMISS_PREFIX}${latest}`) || 0);
-        setDismissed(snoozedUntil > Date.now());
+        setSnoozedUntilMs(readSnoozedUntil(latest));
+        setLauncherClosed(readLauncherClosed(latest));
       } catch {
         // Update discovery is advisory. It must never affect offline startup.
       }
@@ -64,12 +77,38 @@ export default function DesktopUpdateBanner() {
     };
   }, [isDesktopMode, provider]);
 
-  const isOperationalScreen = pathname.startsWith('/frontdesk') || pathname.startsWith('/pos');
-  if (!update || dismissed) return null;
+  const isOperationalScreen = isDesktopOperationalRoute(pathname, desktopMode);
+  if (
+    !update ||
+    !shouldShowDesktopUpdateNotice({
+      latestVersion: update.latest,
+      isOperationalScreen,
+      snoozedUntilMs: Math.max(snoozedUntilMs, readSnoozedUntil(update.latest)),
+      launcherClosedForSession: launcherClosed || readLauncherClosed(update.latest),
+    })
+  ) {
+    return null;
+  }
 
   const remindLater = () => {
-    localStorage.setItem(`${DISMISS_PREFIX}${update.latest}`, String(Date.now() + 24 * 60 * 60 * 1000));
-    setDismissed(true);
+    const until = Date.now() + DESKTOP_UPDATE_SNOOZE_MS;
+    try {
+      localStorage.setItem(`${DESKTOP_UPDATE_DISMISS_PREFIX}${update.latest}`, String(until));
+    } catch {
+      /* ignore storage denial */
+    }
+    setSnoozedUntilMs(until);
+  };
+
+  // Closing the startup/launcher notice hides only the top banner for the
+  // current WebView session so the compact workspace reminder remains visible.
+  const closeLauncherBanner = () => {
+    try {
+      sessionStorage.setItem(`${DESKTOP_LAUNCHER_CLOSE_PREFIX}${update.latest}`, '1');
+    } catch {
+      /* ignore storage denial */
+    }
+    setLauncherClosed(true);
   };
 
   const openUpdate = async () => {
@@ -131,7 +170,7 @@ export default function DesktopUpdateBanner() {
             <button type="button" onClick={remindLater} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/10">Remind me tomorrow</button>
           </div>
         </div>
-        <button type="button" onClick={remindLater} aria-label="Dismiss update notice" className="rounded-lg p-1 text-slate-500 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
+        <button type="button" onClick={closeLauncherBanner} aria-label="Close update notice" className="rounded-lg p-1 text-slate-500 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
       </div>
     </div>
   );
