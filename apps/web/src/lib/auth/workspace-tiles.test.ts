@@ -4,36 +4,42 @@ import { filterWorkspaceTiles } from './workspace-tiles';
 const ALL_MODULES = ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE'] as const;
 
 describe('workspace-tiles role & capability visibility', () => {
-  it('allows ACCOUNTANT to switch between Finance, Cash Management, and Night Audit on Hub and Switcher', () => {
+  it('limits ACCOUNTANT on Hub and Switcher strictly to Finance & Accounting and Night Audit', () => {
     const hubHrefs = filterWorkspaceTiles({
       surface: 'hub',
       role: 'ACCOUNTANT',
-      capabilities: [],
+      capabilities: ['ACCESS_FRONT_DESK', 'ACCESS_POS', 'ACCESS_CASH_MANAGEMENT', 'ACCESS_REPORTS'],
       enabledModules: ALL_MODULES,
     }).map((tile) => tile.href);
 
     const switcherHrefs = filterWorkspaceTiles({
       surface: 'switcher',
       role: 'ACCOUNTANT',
-      capabilities: [],
+      capabilities: ['ACCESS_FRONT_DESK', 'ACCESS_POS', 'ACCESS_CASH_MANAGEMENT', 'ACCESS_REPORTS'],
       enabledModules: ALL_MODULES,
     }).map((tile) => tile.href);
 
-    expect(hubHrefs).toEqual(expect.arrayContaining(['/accountant', '/cash-management', '/night-audit']));
-    expect(switcherHrefs).toEqual(expect.arrayContaining(['/accountant', '/cash-management', '/night-audit']));
+    expect(hubHrefs).toEqual(['/accountant', '/night-audit']);
+    expect(switcherHrefs).toEqual(['/accountant', '/night-audit']);
   });
 
-  it('allows GENERAL_CASHIER to switch between Cash Management and Night Audit without exposing Accountant workspace', () => {
+  it('limits GENERAL_CASHIER on Hub and Switcher strictly to Cash Management and Night Audit', () => {
+    const hubHrefs = filterWorkspaceTiles({
+      surface: 'hub',
+      role: 'GENERAL_CASHIER',
+      capabilities: ['ACCESS_INVENTORY', 'ACCESS_REPORTS', 'ACCESS_FRONT_DESK'],
+      enabledModules: ALL_MODULES,
+    }).map((tile) => tile.href);
+
     const switcherHrefs = filterWorkspaceTiles({
       surface: 'switcher',
       role: 'GENERAL_CASHIER',
-      capabilities: [],
+      capabilities: ['ACCESS_INVENTORY', 'ACCESS_REPORTS', 'ACCESS_FRONT_DESK'],
       enabledModules: ALL_MODULES,
     }).map((tile) => tile.href);
 
-    expect(switcherHrefs).toEqual(expect.arrayContaining(['/cash-management', '/night-audit']));
-    expect(switcherHrefs).not.toContain('/accountant');
-    expect(switcherHrefs).not.toContain('/frontdesk');
+    expect(hubHrefs).toEqual(['/cash-management', '/night-audit']);
+    expect(switcherHrefs).toEqual(['/cash-management', '/night-audit']);
   });
 
   it('respects module entitlements before showing Night Audit or Accounting tiles', () => {

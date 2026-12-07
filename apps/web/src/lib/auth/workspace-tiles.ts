@@ -35,9 +35,17 @@ const MANAGEMENT_ROLES = [
   'GENERAL_MANAGER',
   'MANAGER',
   'ADMIN',
-  'ACCOUNTANT',
   'DIRECTOR',
 ] as const;
+
+/**
+ * Focused workspace roles whose Hub and Switcher must stay strictly scoped
+ * to their primary workspace plus Night Audit rather than all property tiles.
+ */
+const STRICT_ROLE_ALLOWED_HREFS: Record<string, readonly string[]> = {
+  ACCOUNTANT: ['/accountant', '/night-audit'],
+  GENERAL_CASHIER: ['/cash-management', '/night-audit'],
+};
 
 const POS_ROLES = ['WAITER', 'WAITRESS', 'CASHIER', 'POS', 'POS_OPERATOR', 'POOL_OPERATOR'] as const;
 const FRONT_DESK_ROLES = ['RECEPTIONIST', 'FRONT_DESK', 'FRONT_DESK_MANAGER'] as const;
@@ -135,7 +143,7 @@ export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
       'inventory.stocktake.view',
       'inventory.grn.view',
     ],
-    roles: [...INVENTORY_ROLES, ...MANAGEMENT_ROLES, 'GENERAL_CASHIER'],
+    roles: [...INVENTORY_ROLES, ...MANAGEMENT_ROLES],
   },
   {
     id: 'maintenance',
@@ -168,7 +176,7 @@ export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
     module: 'MODULE_ENTERPRISE',
     color: 'bg-indigo-700 hover:bg-indigo-600',
     cap: ['ACCESS_REPORTS', 'ACCESS_MANAGEMENT'],
-    roles: [...MANAGEMENT_ROLES, 'GENERAL_CASHIER', 'NIGHT_AUDITOR'],
+    roles: [...MANAGEMENT_ROLES, 'NIGHT_AUDITOR'],
     inSwitcher: false,
   },
   {
@@ -191,7 +199,7 @@ export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
     module: 'MODULE_PMS',
     color: 'bg-purple-600 hover:bg-purple-700',
     cap: ['ACCESS_NIGHT_AUDIT'],
-    roles: [...MANAGEMENT_ROLES, 'NIGHT_AUDITOR', 'GENERAL_CASHIER'],
+    roles: [...MANAGEMENT_ROLES, 'ACCOUNTANT', 'NIGHT_AUDITOR', 'GENERAL_CASHIER'],
   },
   {
     id: 'sync-center',
@@ -217,6 +225,7 @@ export function filterWorkspaceTiles(params: {
   const normalizedRole = String(params.role || '').trim().toUpperCase();
   const capabilities = params.capabilities ?? [];
   const enabledModules = params.enabledModules ?? [];
+  const strictAllowedHrefs = !params.isSuperAdmin ? STRICT_ROLE_ALLOWED_HREFS[normalizedRole] : undefined;
 
   return WORKSPACE_TILES.filter((tile) => {
     if (params.surface === 'hub' && tile.inHub === false) return false;
@@ -229,6 +238,9 @@ export function filterWorkspaceTiles(params: {
     }
     if (params.isSuperAdmin) {
       return true;
+    }
+    if (strictAllowedHrefs) {
+      return strictAllowedHrefs.includes(tile.href);
     }
     const matchesCapability = tile.cap.some((capability) => capabilities.includes(capability));
     const matchesRole = Boolean(normalizedRole && tile.roles?.includes(normalizedRole));
