@@ -12,7 +12,7 @@ import { applyAvailableFolioCredit } from "@/lib/finance/apply-folio-credit";
 import { applyAvailableGuestLedgerCredit } from "@/lib/finance/apply-guest-ledger-credit";
 import { reconcileFolioBalanceFromCounters } from "@/lib/finance/reconcile-folio-balance";
 import { isNightAuditCutoverActive, reconcileOfflineSessionOpenDate } from "@/lib/night-audit-guard";
-import { getPropertyBusinessDate } from "@/lib/date-utils";
+import { getPropertyBusinessDate, reconcileOfflineReservationDates } from "@/lib/date-utils";
 import { getApprovedRoomDiscount } from "@/lib/finance/approved-room-discount";
 import { computeRateBreakdown, resolveBreakdownConfig } from "@/lib/room-rate-breakdown";
 import { hasEntitlement } from "@/lib/auth/entitlement";
@@ -1585,19 +1585,29 @@ export async function POST(req: NextRequest) {
                 throw new Error("No room types available for property");
             }
 
-            const checkInDate = parseLocalDateString(
+            const rawCheckInDate = parseLocalDateString(
               payload.CheckInDate || payload.checkInDate || payload.checkIn,
             )!;
-            const checkOutDate = parseLocalDateString(
+            const rawCheckOutDate = parseLocalDateString(
               payload.CheckOutDate || payload.checkOutDate || payload.checkOut,
             )!;
             if (
-              isNaN(checkInDate.getTime()) ||
-              isNaN(checkOutDate.getTime()) ||
-              checkOutDate <= checkInDate
+              !rawCheckInDate ||
+              !rawCheckOutDate ||
+              isNaN(rawCheckInDate.getTime()) ||
+              isNaN(rawCheckOutDate.getTime()) ||
+              rawCheckOutDate <= rawCheckInDate
             ) {
               throw new Error("Check-out must be after check-in");
             }
+            const dateReconciliation = reconcileOfflineReservationDates({
+              checkIn: rawCheckInDate,
+              checkOut: rawCheckOutDate,
+              propertyBusinessDate: property?.businessDate ?? authoritativeBusinessDate,
+              isWalkIn: Boolean(payload.IsWalkIn ?? payload.isWalkIn),
+            });
+            const checkInDate = dateReconciliation.checkIn;
+            const checkOutDate = dateReconciliation.checkOut;
             const nights = Math.max(
               1,
               Math.ceil(
@@ -1812,6 +1822,34 @@ export async function POST(req: NextRequest) {
                   data: { discountApprovalId: `PENDING:${discountApproval.id}` },
                 });
               }
+            }
+
+            if (dateReconciliation.corrected || dateReconciliation.closedBusinessDateSync) {
+              await tx.auditLog.create({
+                data: {
+                  organizationId: property?.organizationId || "",
+                  propertyId,
+                  userId: actorId,
+                  action: dateReconciliation.corrected
+                    ? "OFFLINE_RESERVATION_DATE_RECONCILED"
+                    : "OFFLINE_RESERVATION_PAST_AUDIT_SYNC",
+                  resource: "Reservation",
+                  resourceId: aggregateId,
+                  previousValue: {
+                    checkIn: dateReconciliation.originalCheckIn.toISOString().slice(0, 10),
+                    checkOut: dateReconciliation.originalCheckOut.toISOString().slice(0, 10),
+                    clientBusinessDate: payload.ClientBusinessDate || payload.clientBusinessDate || null,
+                  },
+                  newValue: {
+                    checkIn: checkInDate.toISOString().slice(0, 10),
+                    checkOut: checkOutDate.toISOString().slice(0, 10),
+                    cloudBusinessDate: (property?.businessDate ?? authoritativeBusinessDate).toISOString().slice(0, 10),
+                    corrected: dateReconciliation.corrected,
+                    closedBusinessDateSync: dateReconciliation.closedBusinessDateSync,
+                  },
+                  requestId,
+                },
+              });
             }
 
             const propertyBusinessDateStr = (property?.businessDate ?? new Date()).toISOString().split('T')[0];
@@ -6200,11 +6238,26 @@ export async function POST(req: NextRequest) {
                 conflictPayload.CheckOutDate || conflictPayload.checkOutDate || conflictPayload.checkOut,
               );
               const payloadGuestId = conflictPayload.GuestId || conflictPayload.guestId;
+              const reconciledConflictDates =
+                payloadCheckIn && payloadCheckOut && payloadCheckOut > payloadCheckIn
+                  ? reconcileOfflineReservationDates({
+                      checkIn: payloadCheckIn,
+                      checkOut: payloadCheckOut,
+                      propertyBusinessDate: authoritativeBusinessDate,
+                      isWalkIn: Boolean(conflictPayload.IsWalkIn ?? conflictPayload.isWalkIn),
+                    })
+                  : null;
+              const datesMatch =
+                (!payloadCheckIn || existingReservation?.checkIn.getTime() === payloadCheckIn.getTime()) &&
+                (!payloadCheckOut || existingReservation?.checkOut.getTime() === payloadCheckOut.getTime());
+              const reconciledDatesMatch =
+                !!reconciledConflictDates &&
+                existingReservation?.checkIn.getTime() === reconciledConflictDates.checkIn.getTime() &&
+                existingReservation?.checkOut.getTime() === reconciledConflictDates.checkOut.getTime();
               const identityMatches = !!existingReservation &&
                 existingReservation.propertyId === propertyId &&
                 (!payloadGuestId || existingReservation.primaryGuestId === payloadGuestId) &&
-                (!payloadCheckIn || existingReservation.checkIn.getTime() === payloadCheckIn.getTime()) &&
-                (!payloadCheckOut || existingReservation.checkOut.getTime() === payloadCheckOut.getTime());
+                (datesMatch || reconciledDatesMatch);
 
               if (identityMatches) {
                 results.push({

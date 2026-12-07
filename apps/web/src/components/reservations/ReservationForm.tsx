@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { format, differenceInDays } from 'date-fns';
+import { format, differenceInDays, addDays, startOfDay, isBefore } from 'date-fns';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Loader2, Plus } from 'lucide-react';
 import { useProperty } from '@/components/PropertyProvider';
 import { formatRoomNumber } from '@/lib/format-room';
+import { parseBusinessDateToLocalDate } from '@/lib/date-utils';
 
 const formSchema = z.object({
   isNewGuest: z.boolean(),
@@ -51,6 +52,8 @@ export function ReservationForm({ onSaved, onCancel, darkTheme = false }: { onSa
   const router = useRouter();
   const queryClient = useQueryClient();
   const { propertyId } = useProperty();
+  const [datesInitialized, setDatesInitialized] = useState(false);
+  const checkOutTouchedRef = useRef(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -64,6 +67,36 @@ export function ReservationForm({ onSaved, onCancel, darkTheme = false }: { onSa
       children: 0,
     },
   });
+
+  const { data: dashboardRes } = useQuery({
+    queryKey: ['frontdesk', 'dashboard', propertyId],
+    queryFn: async () => {
+      const res = await fetch(`/api/v1/frontdesk/dashboard?propertyId=${propertyId}`);
+      if (!res.ok) throw new Error('Failed to fetch property business date');
+      return await res.json();
+    },
+    enabled: !!propertyId,
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+
+  const authoritativeBusinessDate = useMemo(() => {
+    const rawDate = dashboardRes?.data?.businessDate || dashboardRes?.businessDate;
+    return parseBusinessDateToLocalDate(rawDate);
+  }, [dashboardRes]);
+
+  useEffect(() => {
+    setDatesInitialized(false);
+    checkOutTouchedRef.current = false;
+  }, [propertyId]);
+
+  useEffect(() => {
+    if (!datesInitialized && authoritativeBusinessDate) {
+      form.setValue('checkIn', authoritativeBusinessDate, { shouldValidate: true });
+      form.setValue('checkOut', addDays(authoritativeBusinessDate, 1), { shouldValidate: true });
+      setDatesInitialized(true);
+    }
+  }, [authoritativeBusinessDate, datesInitialized, form]);
 
   const isNewGuest = form.watch('isNewGuest');
   const checkIn = form.watch('checkIn');
@@ -238,7 +271,20 @@ export function ReservationForm({ onSaved, onCancel, darkTheme = false }: { onSa
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Check-In Date</FormLabel>
-                    <DatePicker value={field.value} onChange={field.onChange} placeholder="Select check-in" />
+                    <DatePicker
+                      value={field.value}
+                      onChange={(date) => {
+                        field.onChange(date);
+                        if (date && (!checkOutTouchedRef.current || !checkOut || checkOut <= date)) {
+                          form.setValue('checkOut', addDays(date, 1), { shouldValidate: true });
+                        }
+                      }}
+                      disabled={!authoritativeBusinessDate}
+                      disabledDays={(date) =>
+                        authoritativeBusinessDate ? isBefore(startOfDay(date), authoritativeBusinessDate) : false
+                      }
+                      placeholder={!authoritativeBusinessDate ? 'Loading business date…' : 'Select check-in'}
+                    />
                     <FormMessage />
                   </FormItem>
                 )}
@@ -249,7 +295,23 @@ export function ReservationForm({ onSaved, onCancel, darkTheme = false }: { onSa
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
                     <FormLabel>Check-Out Date</FormLabel>
-                    <DatePicker value={field.value} onChange={field.onChange} placeholder="Select check-out" />
+                    <DatePicker
+                      value={field.value}
+                      onChange={(date) => {
+                        checkOutTouchedRef.current = true;
+                        field.onChange(date);
+                      }}
+                      disabled={!authoritativeBusinessDate}
+                      disabledDays={(date) => {
+                        const minOut = checkIn
+                          ? addDays(startOfDay(checkIn), 1)
+                          : authoritativeBusinessDate
+                            ? addDays(authoritativeBusinessDate, 1)
+                            : startOfDay(new Date());
+                        return isBefore(startOfDay(date), minOut);
+                      }}
+                      placeholder={!authoritativeBusinessDate ? 'Loading business date…' : 'Select check-out'}
+                    />
                     <FormMessage />
                   </FormItem>
                 )}
@@ -354,7 +416,7 @@ export function ReservationForm({ onSaved, onCancel, darkTheme = false }: { onSa
           </CardContent>
           <CardFooter className="flex justify-between border-t p-6">
             <Button variant="outline" type="button" className={darkTheme ? 'border-white/10 bg-transparent text-slate-300 hover:bg-white/10' : ''} onClick={onCancel ?? (() => router.back())}>Cancel</Button>
-            <Button type="submit" disabled={createReservation.isPending} className={darkTheme ? 'bg-emerald-300 text-slate-950 hover:bg-emerald-200' : ''}>
+            <Button type="submit" disabled={createReservation.isPending || !datesInitialized || !authoritativeBusinessDate} className={darkTheme ? 'bg-emerald-300 text-slate-950 hover:bg-emerald-200' : ''}>
               {createReservation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Create Reservation
             </Button>

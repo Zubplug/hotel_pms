@@ -70,6 +70,17 @@ export default function FrontDeskReservationsPage() {
     refetchInterval: 5000,
   });
 
+  const { data: dashboardData } = useQuery({
+    queryKey: ['frontdesk', 'dashboard', propertyId],
+    queryFn: () => provider.dashboard.get(propertyId),
+    enabled: Boolean(propertyId),
+    staleTime: 60_000,
+  });
+  const activeBusinessDateKey = (() => {
+    const raw = (dashboardData as any)?.data?.businessDate || (dashboardData as any)?.businessDate;
+    return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : format(new Date(), 'yyyy-MM-dd');
+  })();
+
   const { data, isLoading } = useQuery({
     queryKey: ['frontdesk', 'reservations', propertyId, { search: debouncedSearch }],
     enabled: Boolean(propertyId),
@@ -106,8 +117,7 @@ export default function FrontDeskReservationsPage() {
     if (activeFilter === 'ARRIVALS') return res.status === 'CONFIRMED' || res.status === 'PENDING' || res.status === 'INQUIRY';
     if (activeFilter === 'IN_HOUSE') return res.status === 'CHECKED_IN';
     if (activeFilter === 'DEPARTURES') {
-      const today = new Date().toISOString().split('T')[0];
-      return res.status === 'CHECKED_IN' && res.checkOut.startsWith(today);
+      return res.status === 'CHECKED_IN' && res.checkOut.startsWith(activeBusinessDateKey);
     }
     if (activeFilter === 'UNPAID') {
       return (res.folio?.balance || 0) > 0;

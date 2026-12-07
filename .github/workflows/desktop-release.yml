@@ -353,17 +353,16 @@ jobs:
         body: |
           ## Highlights
 
-          - Added a non-blocking desktop update notice for approved LodgeCore releases.
-          - Update prompts appear on launcher and setup screens while Front Desk and POS remain uninterrupted.
-          - Preserved offline startup, local queues, transactions and synchronization when the update feed is unavailable.
+          - Aligned reservations, Front Desk dashboard counts, and POS reports with the active property business day until Night Audit completes rollover.
+          - Kept offline Front Desk reservations, POS shifts, orders, refunds, and pool admissions non-blocking after midnight, with authoritative cloud reconciliation on sync.
 
           ## Fixes
 
-          - Added safe App Installer launch through the desktop shell.
-          - Added desktop version detection and a 24-hour reminder option.
-          - Prevented update checks from blocking active operational routes or offline work.
-          - Updates protect work completed on the terminal and allow normal synchronization to continue after restart, including when the previous release had a sync defect.
-          - Added CORS support for the read-only update feed used by the packaged WebView.
+          - Fixed post-midnight pre-Night-Audit walk-in reservations defaulting to the calendar date instead of `businessDate -> businessDate + 1` in Front Desk and Reservations forms and APIs.
+          - Fixed Front Desk dashboard today/departures filters and reservation arrival/departure stats to anchor to the active property business date without UTC day drift.
+          - Added authoritative cloud reconciliation and audit logging during offline Front Desk sync so stale post-midnight offline walk-in dates align cleanly to the property business date without blocking sync.
+          - Fixed online and offline POS `My Sales` and `My Orders` (`Today`, `Yesterday`, `This Week`) reports to filter by the active property business date rather than local/server clock midnight.
+          - Fixed offline POS refund payments to carry `order.BusinessDate` and guarded offline POS shift, station bank, order, and pool date fallbacks.
 
           ## Operational notes
 

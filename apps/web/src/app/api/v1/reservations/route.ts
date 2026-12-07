@@ -8,6 +8,12 @@ import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { SharedReservationService } from '@/lib/services/reservation-service';
 import { hasPropertyModuleEntitlement } from '@/lib/auth/service-entitlement';
 import { getFolioBalance } from '@/lib/finance/folio-balance';
+import {
+  getNextBusinessDate,
+  getPropertyBusinessDate,
+  parseUtcDateOnly,
+  validateReservationBusinessDates,
+} from '@/lib/date-utils';
 
 const VALID_RESERVATION_STATUSES = new Set([
   'INQUIRY',
@@ -72,10 +78,16 @@ export async function GET(req: NextRequest) {
         : {}),
     };
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const targetPropertyIds = propertyId && allowedPropertyIds.includes(propertyId)
+      ? [propertyId]
+      : allowedPropertyIds;
+    const primaryProperty = await prisma.property.findUnique({
+      where: { id: targetPropertyIds[0] },
+      select: { businessDate: true, timezone: true },
+    });
+    const today = (primaryProperty?.businessDate && parseUtcDateOnly(primaryProperty.businessDate))
+      || getPropertyBusinessDate(primaryProperty?.timezone || 'Africa/Lagos');
+    const tomorrow = getNextBusinessDate(today);
     const analyticsWhere = propertyWhere;
 
     const [total, reservations, statusCounts, sourceCounts, arrivalsToday, departuresToday, inHouse] = await Promise.all([
@@ -175,16 +187,22 @@ export async function POST(req: NextRequest) {
       return errorResponse('NIGHT_AUDIT_IN_PROGRESS', 'Night audit cutover is in progress. New reservation financial activity resumes after the new business date is active.', 409);
     }
 
-    const checkInDate = new Date(checkIn);
-    const checkOutDate = new Date(checkOut);
-    if (isNaN(checkInDate.getTime()) || isNaN(checkOutDate.getTime())) {
-      return errorResponse('BAD_REQUEST', 'Check-in and check-out must be valid dates', 400);
-    }
-    const nights = Math.max(1, Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)));
+    const property = await prisma.property.findUnique({ where: { id: propertyId } });
+    if (!property) return errorResponse('NOT_FOUND', 'Property not found', 404);
 
-    if (checkOutDate <= checkInDate) {
-      return errorResponse('BAD_REQUEST', 'Check-out must be after check-in', 400);
+    const authoritativeBusinessDate = (property.businessDate && parseUtcDateOnly(property.businessDate))
+      || getPropertyBusinessDate(property.timezone || 'Africa/Lagos');
+    const dateValidation = validateReservationBusinessDates({
+      checkIn,
+      checkOut,
+      businessDate: authoritativeBusinessDate,
+      isWalkIn: body?.isWalkIn === true,
+    });
+    if (!dateValidation.ok) {
+      return errorResponse('BAD_REQUEST', dateValidation.message, 400);
     }
+    const { checkIn: checkInDate, checkOut: checkOutDate } = dateValidation;
+    const nights = Math.max(1, Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)));
 
     // 1. Authoritative Room and RoomType Check
     const room = await prisma.room.findFirst({
@@ -237,10 +255,6 @@ export async function POST(req: NextRequest) {
     const totalAmount = Number(baseRate) * nights;
 
     // 2. Create the Reservation transactionally
-    
-    const property = await prisma.property.findUnique({ where: { id: propertyId } });
-    if (!property) return errorResponse('NOT_FOUND', 'Property not found', 404);
-
     const newReservation = await SharedReservationService.createReservation({
         propertyId,
         organizationId: property.organizationId,

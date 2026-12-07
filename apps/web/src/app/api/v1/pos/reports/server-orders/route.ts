@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
 import { verifyOperatorToken } from '@/lib/pos/operatorAuth';
-import { requireOrganizationContext } from "@/lib/organization-access";
+import { resolveBusinessDateRangeFilter } from '@/lib/date-utils';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,31 +22,22 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const dateRange = searchParams.get('range') || 'today';
+    const businessDateParam = searchParams.get('businessDate');
     const statusFilter = searchParams.get('status') || 'all';
     const sessionId = searchParams.get('sessionId');
 
-    let dateFilter = {};
-    const now = new Date();
-    
-    if (dateRange === 'today') {
-      const today = new Date(now);
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      dateFilter = { businessDate: { gte: today, lt: tomorrow } };
-    } else if (dateRange === 'yesterday') {
-      const yesterday = new Date(now);
-      yesterday.setDate(yesterday.getDate() - 1);
-      yesterday.setHours(0, 0, 0, 0);
-      const today = new Date(yesterday);
-      today.setDate(today.getDate() + 1);
-      dateFilter = { businessDate: { gte: yesterday, lt: today } };
-    } else if (dateRange === 'week') {
-      const weekAgo = new Date(now);
-      weekAgo.setDate(weekAgo.getDate() - 7);
-      weekAgo.setHours(0, 0, 0, 0);
-      dateFilter = { businessDate: { gte: weekAgo } };
-    }
+    const property = await prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { businessDate: true, timezone: true },
+    });
+
+    const businessDateRange = resolveBusinessDateRangeFilter({
+      businessDate: property?.businessDate,
+      timezone: property?.timezone,
+      explicitDate: businessDateParam,
+      range: dateRange,
+    });
+    const dateFilter = businessDateRange ? { businessDate: businessDateRange } : {};
 
     let statusCondition = {};
     if (statusFilter !== 'all') {

@@ -5,6 +5,7 @@ import { successResponse, errorResponse } from '@/lib/api-response';
 import { requireOrganizationContext } from "@/lib/organization-access";
 import { reconcileRoomOccupancy } from '@/lib/room-occupancy';
 import { getFolioBalance } from '@/lib/finance/folio-balance';
+import { getNextBusinessDate, getPropertyBusinessDate, parseUtcDateOnly } from '@/lib/date-utils';
 
 export async function GET(req: NextRequest) {
   try {
@@ -28,25 +29,16 @@ export async function GET(req: NextRequest) {
     // The property business date is authoritative. The server clock is only
     // a fallback for properties that have not been initialized yet.
     const tz = property.timezone || 'Africa/Lagos';
-    const todayString = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(new Date());
-    const businessDate = property.businessDate
-      ? new Date(property.businessDate)
-      : new Date(`${todayString}T00:00:00.000Z`);
+    const businessDate = (property.businessDate && parseUtcDateOnly(property.businessDate))
+      || getPropertyBusinessDate(tz);
     // Keep the physical room table aligned with the authoritative reservation
     // occupancy before returning dashboard and room-status figures.
     await reconcileRoomOccupancy(propertyId, businessDate);
     
-    // For Arrivals and Departures, we always use the physical calendar date 
-    // so staff can see real-world today's activity even if Night Audit hasn't run.
-    const physicalToday = new Date(`${todayString}T00:00:00.000Z`);
-    const physicalTomorrow = new Date(physicalToday);
-    physicalTomorrow.setUTCDate(physicalTomorrow.getUTCDate() + 1);
-    const todayDateRange = { gte: physicalToday, lt: physicalTomorrow };
+    // Arrivals, departures, and walk-in defaults stay anchored to the active
+    // property business date until Night Audit rolls the business day forward.
+    const businessTomorrow = getNextBusinessDate(businessDate);
+    const todayDateRange = { gte: businessDate, lt: businessTomorrow };
 
     // 2. Fetch KPIs
     const [arrivalsCount, departuresCount, inHouseCount, hardwareAgent, rooms] = await Promise.all([
@@ -165,7 +157,7 @@ export async function GET(req: NextRequest) {
         arrivalTime: property.checkInTime || '14:00', // Uses property config instead of hardcoded time
         checkOutDate: res.checkOut.toISOString(),
         checkOutTime: property.checkOutTime || '12:00',
-        stayEndsToday: res.status === 'CHECKED_IN' && res.checkOut >= physicalToday && res.checkOut < physicalTomorrow,
+        stayEndsToday: res.status === 'CHECKED_IN' && res.checkOut >= businessDate && res.checkOut < businessTomorrow,
         balance,
         availableCredit,
         status: res.status,

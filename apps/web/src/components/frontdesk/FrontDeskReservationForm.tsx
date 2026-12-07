@@ -28,6 +28,7 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useNavigationModules } from '@/lib/auth/useNavigationModules';
 import { COMPLIMENTARY_REASONS, complimentaryReasonLabel } from '@/lib/complimentary-reasons';
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
+import { parseBusinessDateToLocalDate } from '@/lib/date-utils';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Zod schema (unchanged from original)
@@ -365,6 +366,9 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
   const { provider, isOnline } = useLodgeCoreProvider();
 
   const [datesInitialized, setDatesInitialized] = useState(false);
+  const checkInTouchedRef = useRef(false);
+  const checkOutTouchedRef = useRef(false);
+  const lastAppliedBusinessDateKeyRef = useRef<string | null>(null);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -388,25 +392,70 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
   });
 
   /* ── Data: business date ── */
-  const { data: dashboardRes } = useQuery({
+  const { data: dashboardRes, isError: dashboardError } = useQuery({
     queryKey: ['frontdesk', 'dashboard', propertyId],
     queryFn: () => provider.dashboard.get(propertyId),
     enabled: !!propertyId,
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
-  const businessDate = useMemo(() => {
+  const authoritativeBusinessDate = useMemo(() => {
     const rawDate = (dashboardRes as any)?.data?.businessDate || (dashboardRes as any)?.businessDate;
-    return rawDate ? startOfDay(new Date(rawDate)) : startOfDay(new Date());
+    return parseBusinessDateToLocalDate(rawDate);
   }, [dashboardRes]);
 
+  const effectiveDashboardBusinessDate = useMemo(() => {
+    if (authoritativeBusinessDate) return authoritativeBusinessDate;
+    // Never fall back to the browser calendar clock while loading; only unblock
+    // if the dashboard query errored so offline work is never stalled.
+    return dashboardError ? startOfDay(new Date()) : null;
+  }, [authoritativeBusinessDate, dashboardError]);
+
+  const businessDate = useMemo(
+    () => effectiveDashboardBusinessDate ?? startOfDay(new Date()),
+    [effectiveDashboardBusinessDate],
+  );
+
   useEffect(() => {
-    if (!datesInitialized && businessDate) {
-      form.setValue('checkIn', businessDate);
-      form.setValue('checkOut', addDays(businessDate, 1));
+    setDatesInitialized(false);
+    checkInTouchedRef.current = false;
+    checkOutTouchedRef.current = false;
+    lastAppliedBusinessDateKeyRef.current = null;
+  }, [propertyId]);
+
+  useEffect(() => {
+    if (!effectiveDashboardBusinessDate) return;
+    const key = format(effectiveDashboardBusinessDate, 'yyyy-MM-dd');
+
+    // Never initialize check-in/check-out from the browser calendar clock before
+    // the authoritative property business date has loaded; otherwise past-midnight
+    // stays before Night Audit rollover get stamped with the next calendar day.
+    if (!datesInitialized) {
+      form.setValue('checkIn', effectiveDashboardBusinessDate, { shouldValidate: true });
+      form.setValue('checkOut', addDays(effectiveDashboardBusinessDate, 1), { shouldValidate: true });
+      lastAppliedBusinessDateKeyRef.current = key;
       setDatesInitialized(true);
+      return;
     }
-  }, [datesInitialized, businessDate, form]);
+
+    // If the authoritative business date rolled forward (e.g. cached dashboard
+    // refreshed after Night Audit), re-align walk-ins and untouched dates.
+    if (lastAppliedBusinessDateKeyRef.current !== key) {
+      lastAppliedBusinessDateKeyRef.current = key;
+      if (isWalkIn || !checkInTouchedRef.current) {
+        form.setValue('checkIn', effectiveDashboardBusinessDate, { shouldValidate: true });
+        if (!checkOutTouchedRef.current) {
+          form.setValue('checkOut', addDays(effectiveDashboardBusinessDate, 1), { shouldValidate: true });
+        } else {
+          const currentCheckOut = form.getValues('checkOut');
+          if (!currentCheckOut || currentCheckOut <= effectiveDashboardBusinessDate) {
+            form.setValue('checkOut', addDays(effectiveDashboardBusinessDate, 1), { shouldValidate: true });
+          }
+        }
+      }
+    }
+  }, [effectiveDashboardBusinessDate, datesInitialized, form, isWalkIn]);
 
   /* ── Watchers ── */
   const isNewGuest = form.watch('isNewGuest');
@@ -548,6 +597,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
       const hasComplimentary = values.adjustmentType === 'COMP_FULL' || values.adjustmentType === 'COMP_PARTIAL';
       const payload = {
         ...values,
+        isWalkIn,
         corporateAccountId: values.corporateAccountId === 'none' ? undefined : values.corporateAccountId,
         roomNumber: selectedRoom?.number || undefined,
         checkIn: format(values.checkIn, 'yyyy-MM-dd'),
@@ -1155,12 +1205,27 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                       <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Check-In</FormLabel>
                       <DatePicker
                         value={field.value}
-                        onChange={(date) => { field.onChange(date); if (date && (!checkOut || checkOut <= date)) form.setValue('checkOut', addDays(date, 1), { shouldValidate: true }); }}
-                        disabled={isWalkIn}
+                        onChange={(date) => {
+                          checkInTouchedRef.current = true;
+                          field.onChange(date);
+                          if (date && (!checkOutTouchedRef.current || !checkOut || checkOut <= date)) {
+                            form.setValue('checkOut', addDays(date, 1), { shouldValidate: true });
+                          }
+                        }}
+                        placeholder={!effectiveDashboardBusinessDate ? 'Loading business date…' : 'Pick check-in date'}
+                        disabled={isWalkIn || !effectiveDashboardBusinessDate}
                         disabledDays={disableCheckInDate}
                         className="h-11 rounded-xl border-white/[0.1] bg-[#09090B] text-[#F8F6F0] hover:bg-[#14161D]"
                       />
-                      {isWalkIn && <p className="text-[10px] text-[#E5C17B] font-medium">Locked to business date</p>}
+                      {isWalkIn && (
+                        <p className="text-[10px] text-[#E5C17B] font-medium">
+                          {authoritativeBusinessDate
+                            ? `Locked to business date (${format(authoritativeBusinessDate, 'dd MMM yyyy')})`
+                            : dashboardError
+                              ? 'Using fallback date (business date unavailable)'
+                              : 'Loading business date…'}
+                        </p>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )} />
@@ -1169,7 +1234,12 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                       <FormLabel className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Check-Out</FormLabel>
                       <DatePicker
                         value={field.value}
-                        onChange={field.onChange}
+                        onChange={(date) => {
+                          checkOutTouchedRef.current = true;
+                          field.onChange(date);
+                        }}
+                        placeholder={!effectiveDashboardBusinessDate ? 'Loading business date…' : 'Pick check-out date'}
+                        disabled={!effectiveDashboardBusinessDate}
                         disabledDays={disableCheckoutDate}
                         className="h-11 rounded-xl border-white/[0.1] bg-[#09090B] text-[#F8F6F0] hover:bg-[#14161D]"
                       />
@@ -1351,7 +1421,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
             {/* ── Submit button ── */}
             <Button
               type="submit"
-              disabled={createReservation.isPending}
+              disabled={createReservation.isPending || !datesInitialized || !effectiveDashboardBusinessDate}
               className="h-14 w-full rounded-2xl bg-[#E5C17B] text-base font-bold text-[#09090B] shadow-[0_14px_34px_rgba(229,193,123,0.28)] transition-all hover:bg-[#F3DDA8] disabled:opacity-60"
             >
               {createReservation.isPending ? (

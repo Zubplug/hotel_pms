@@ -74,6 +74,40 @@ public class LocalRepository
         // repairs the local projection.
     }
 
+    private static DateTime ResolvePropertyBusinessDate(LocalProperty? property)
+    {
+        return (property != null && property.BusinessDate > new DateTime(2000, 1, 1))
+            ? property.BusinessDate.Date
+            : DateTime.UtcNow.Date;
+    }
+
+    private static List<LocalPosOrder> FilterOrdersByBusinessDateRange(
+        List<LocalPosOrder> orders,
+        DateTime businessDate,
+        string? range)
+    {
+        var anchor = businessDate.Date;
+        var normalized = (range ?? "today").Trim().ToLowerInvariant();
+        if (normalized == "all")
+        {
+            return orders;
+        }
+
+        DateTime EffectiveDate(LocalPosOrder o) => (o.BusinessDate > new DateTime(2000, 1, 1) ? o.BusinessDate : o.CreatedAt).Date;
+
+        return normalized switch
+        {
+            "today" => orders.Where(o => EffectiveDate(o) == anchor).ToList(),
+            "yesterday" => orders.Where(o => EffectiveDate(o) == anchor.AddDays(-1)).ToList(),
+            "week" or "this_week" => orders.Where(o =>
+            {
+                var start = anchor.AddDays(-(int)((7 + (anchor.DayOfWeek - DayOfWeek.Monday)) % 7));
+                return EffectiveDate(o) >= start && EffectiveDate(o) <= anchor;
+            }).ToList(),
+            _ => orders
+        };
+    }
+
     private async Task AssertFrontdeskOperationsResolvedAsync(string propertyId, DateTime businessDate)
     {
         var date = businessDate.Date;
@@ -694,9 +728,39 @@ public class LocalRepository
         return new { redemption, alreadyRecorded = false, businessDate = businessDate.ToString("yyyy-MM-dd") };
     }
 
-    public async Task<LocalReservation> CreateReservationAsync(LocalReservation reservation, string userId, string deviceId)
+    public async Task<LocalReservation> CreateReservationAsync(LocalReservation reservation, string userId, string deviceId, bool isWalkIn = false)
     {
         await AssertNightAuditAllowsAsync(reservation.PropertyId);
+        var property = await _dbContext.Properties.FirstOrDefaultAsync(p => p.Id == reservation.PropertyId);
+        // Never block offline front-desk operations if BusinessDate has not been
+        // initialized yet or if a background sync advanced LocalProperty while
+        // the operator already had the form open. Cloud reconciliation owns
+        // authoritative business-date correction when the outbox syncs.
+        var businessDate = (property != null && property.BusinessDate > new DateTime(2000, 1, 1))
+            ? property.BusinessDate.Date
+            : DateTime.UtcNow.Date;
+
+        reservation.CheckInDate = reservation.CheckInDate == default
+            ? businessDate
+            : reservation.CheckInDate.Date;
+
+        reservation.CheckOutDate = reservation.CheckOutDate == default
+            ? reservation.CheckInDate.AddDays(1)
+            : reservation.CheckOutDate.Date;
+
+        if (isWalkIn && reservation.CheckInDate > businessDate && reservation.CheckOutDate > reservation.CheckInDate)
+        {
+            var stayNights = Math.Max(1, (reservation.CheckOutDate - reservation.CheckInDate).Days);
+            reservation.CheckInDate = businessDate;
+            reservation.CheckOutDate = businessDate.AddDays(stayNights);
+        }
+
+        foreach (var assignedRoom in reservation.Rooms)
+        {
+            assignedRoom.CheckInDate = reservation.CheckInDate;
+            assignedRoom.CheckOutDate = reservation.CheckOutDate;
+        }
+
         reservation.IsDirty = true;
 
         // Ensure a confirmation number exists
@@ -856,6 +920,8 @@ public class LocalRepository
                 CorporateAccountId = reservation.CorporateAccountId,
                 Status = reservation.Status,
                 Source = reservation.Source,
+                IsWalkIn = isWalkIn,
+                ClientBusinessDate = businessDate.ToString("yyyy-MM-dd"),
                 DepositRequired = reservation.DepositRequired,
                 DepositPaid = reservation.DepositPaid,
                 // Discount fields — only included when a discount is being applied
@@ -877,8 +943,6 @@ public class LocalRepository
         
         if (!string.IsNullOrEmpty(reservation.RoomId) && reservation.Status == "CONFIRMED")
         {
-            var property = await _dbContext.Properties.FirstOrDefaultAsync(p => p.Id == reservation.PropertyId);
-            var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
             if (reservation.CheckInDate.Date == businessDate)
             {
                 var room = await _dbContext.Rooms.FirstOrDefaultAsync(r => r.Id == reservation.RoomId);
@@ -5122,7 +5186,9 @@ public class LocalRepository
     public async Task<object> GetDashboardAsync(string propertyId)
     {
         var property = await _dbContext.Properties.FirstOrDefaultAsync(p => p.Id == propertyId);
-        var today = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+        var today = (property != null && property.BusinessDate > new DateTime(2000, 1, 1))
+            ? property.BusinessDate.Date
+            : DateTime.UtcNow.Date;
 
         var reservations = await _dbContext.Reservations
             .Include(r => r.Guest)
@@ -5342,7 +5408,7 @@ public class LocalRepository
         entry.DeviceId = deviceId;
         entry.CreatedBy = userId;
         entry.CheckedInBy = entry.Status == "ACTIVE" ? userId : null;
-        entry.EntryDate = entry.EntryDate == default ? property.BusinessDate.Date : entry.EntryDate.Date;
+        entry.EntryDate = entry.EntryDate > new DateTime(2000, 1, 1) ? entry.EntryDate.Date : ResolvePropertyBusinessDate(property);
         entry.GuestCount = Math.Clamp(entry.GuestCount, 1, 20);
         entry.EntryNumber = string.IsNullOrWhiteSpace(entry.EntryNumber)
             ? $"POOL-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}"
@@ -5616,7 +5682,9 @@ public class LocalRepository
             ? null
             : await _dbContext.PosSessions.FindAsync(order.SessionId);
         await AssertPosSessionOpenAsync(order.SessionId);
-        order.BusinessDate = session?.BusinessDate.Date ?? property.BusinessDate.Date;
+        order.BusinessDate = (session != null && session.BusinessDate > new DateTime(2000, 1, 1))
+            ? session.BusinessDate.Date
+            : ResolvePropertyBusinessDate(property);
         await AssertNightAuditAllowsAsync(order.PropertyId, order.BusinessDate);
         await NormalizeAndValidateOfflineModifiersAsync(order.Items);
         
@@ -7007,7 +7075,7 @@ public class LocalRepository
             ControlStatus = "OPEN",
             OpenedAt = DateTime.UtcNow,
             OpeningCash = openingBalance,
-            BusinessDate = (await _dbContext.Properties.FindAsync(propertyId))?.BusinessDate ?? DateTime.UtcNow.Date,
+            BusinessDate = ResolvePropertyBusinessDate(await _dbContext.Properties.FindAsync(propertyId)),
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -7028,7 +7096,7 @@ public class LocalRepository
     public async Task<string?> GetPendingPosShiftStatusAsync(string propertyId, string outletId, string bankType, string userId, string? deviceId = null)
     {
         var property = await _dbContext.Properties.FindAsync(propertyId);
-        var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+        var businessDate = ResolvePropertyBusinessDate(property);
         var nextBusinessDate = businessDate.AddDays(1);
 
         var query = _dbContext.PosSessions
@@ -7083,7 +7151,7 @@ public class LocalRepository
     public async Task<LodgeCore.Desktop.Data.Entities.LocalPosSession?> GetActiveStationBankAsync(string propertyId, string outletId, string deviceId)
     {
         var property = await _dbContext.Properties.FindAsync(propertyId);
-        var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+        var businessDate = ResolvePropertyBusinessDate(property);
         var sessions = await _dbContext.PosSessions
             .Where(s => s.PropertyId == propertyId && s.OutletId == outletId && s.DeviceId == deviceId
                 && s.BankType == "STATION" && s.BankingModel == "STATION_BANKING"
@@ -8798,6 +8866,7 @@ public class LocalRepository
             Status = "PENDING_APPROVAL",
             Amount = -amount, // Negative for refund
             OperationId = operationId,
+            BusinessDate = order.BusinessDate,
             DeviceId = deviceId,
             PaidAt = DateTime.UtcNow
         };
@@ -9832,26 +9901,13 @@ public class LocalRepository
             query = query.Where(o => statuses.Contains(o.Status));
         }
 
-        var now = DateTime.UtcNow;
-        if (range == "today")
-        {
-            var start = now.Date;
-            query = query.Where(o => o.BusinessDate >= start);
-        }
-        else if (range == "yesterday")
-        {
-            var start = now.Date.AddDays(-1);
-            var end = now.Date;
-            query = query.Where(o => o.BusinessDate >= start && o.BusinessDate < end);
-        }
-        else if (range == "this_week")
-        {
-            var diff = (7 + (now.DayOfWeek - DayOfWeek.Monday)) % 7;
-            var start = now.AddDays(-1 * diff).Date;
-            query = query.Where(o => o.BusinessDate >= start);
-        }
+        var property = await _dbContext.Properties.FindAsync(propertyId);
+        var businessDate = ResolvePropertyBusinessDate(property);
 
-        var orders = await query.OrderByDescending(o => o.BusinessDate).ToListAsync();
+        var orders = FilterOrdersByBusinessDateRange(
+            await query.OrderByDescending(o => o.BusinessDate).ToListAsync(),
+            businessDate,
+            range);
         
         var sessions = await _dbContext.PosSessions
             .Where(s => orders.Select(o => o.SessionId).Contains(s.Id))
@@ -9918,16 +9974,9 @@ public class LocalRepository
             query = query.Where(o => o.SessionId == sessionId);
         }
         
-        var orders = await query.ToListAsync();
-        var now = DateTime.UtcNow;
-        var today = now.Date;
-        orders = range switch
-        {
-            "today" => orders.Where(o => (o.BusinessDate != default ? o.BusinessDate : o.CreatedAt).Date == today).ToList(),
-            "yesterday" => orders.Where(o => (o.BusinessDate != default ? o.BusinessDate : o.CreatedAt).Date == today.AddDays(-1)).ToList(),
-            "this_week" => orders.Where(o => (o.BusinessDate != default ? o.BusinessDate : o.CreatedAt).Date >= today.AddDays(-(int)((7 + (now.DayOfWeek - DayOfWeek.Monday)) % 7))).ToList(),
-            _ => orders
-        };
+        var property = await _dbContext.Properties.FindAsync(propertyId);
+        var businessDate = ResolvePropertyBusinessDate(property);
+        var orders = FilterOrdersByBusinessDateRange(await query.ToListAsync(), businessDate, range);
 
         var payments = await _dbContext.PosPayments
             .Where(p => orders.Select(o => o.Id).Contains(p.OrderId) && p.Status == "CONFIRMED")

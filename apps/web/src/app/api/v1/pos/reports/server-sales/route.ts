@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
 import { verifyOperatorToken } from '@/lib/pos/operatorAuth';
-import { requireOrganizationContext } from "@/lib/organization-access";
+import { resolveBusinessDateRangeFilter } from '@/lib/date-utils';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,39 +22,38 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const businessDateParam = searchParams.get('businessDate');
-    
-    let dateFilter = {};
-    if (businessDateParam) {
-      const date = new Date(businessDateParam);
-      // Create a range for the specific date
-      const nextDay = new Date(date);
-      nextDay.setDate(nextDay.getDate() + 1);
-      
-      dateFilter = {
-        businessDate: {
-          gte: date,
-          lt: nextDay
-        }
-      };
-    } else {
-      // Default to today if not provided
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      
-      dateFilter = {
-        businessDate: {
-          gte: today,
-          lt: tomorrow
-        }
-      };
+    const rangeParam = searchParams.get('range') || 'today';
+    const sessionId = searchParams.get('sessionId');
+
+    const property = await prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { businessDate: true, timezone: true },
+    });
+
+    const businessDateRange = resolveBusinessDateRangeFilter({
+      businessDate: property?.businessDate,
+      timezone: property?.timezone,
+      explicitDate: businessDateParam,
+      range: rangeParam,
+    });
+    const dateFilter = businessDateRange ? { businessDate: businessDateRange } : {};
+
+    let scopeCondition: Record<string, string> = { serverStaffId: staffId };
+    if (sessionId) {
+      const session = await prisma.posSession.findFirst({
+        where: { id: sessionId, propertyId },
+        select: { id: true },
+      });
+      if (!session) {
+        return NextResponse.json({ error: 'Invalid POS session' }, { status: 400 });
+      }
+      scopeCondition = { sessionId: session.id };
     }
 
     const orders = await prisma.posOrder.findMany({
       where: {
         propertyId,
-        serverStaffId: staffId,
+        ...scopeCondition,
         ...dateFilter,
       },
       include: {

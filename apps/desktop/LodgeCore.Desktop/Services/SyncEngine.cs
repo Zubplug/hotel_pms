@@ -82,6 +82,33 @@ public class SyncEngine : BackgroundService
         if (changed) await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    private static bool TryParseUtcDateOnly(string? raw, out DateTime result)
+    {
+        result = default;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var trimmed = raw.Trim();
+        if (trimmed.Length >= 10 && DateTime.TryParseExact(
+                trimmed.Substring(0, 10),
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var dateOnly))
+        {
+            result = DateTime.SpecifyKind(dateOnly.Date, DateTimeKind.Utc);
+            return true;
+        }
+        if (DateTime.TryParse(
+                trimmed,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal,
+                out var parsed))
+        {
+            result = DateTime.SpecifyKind(parsed.Date, DateTimeKind.Utc);
+            return true;
+        }
+        return false;
+    }
+
     private static DateTime ParseSyncDate(JsonElement element, string propertyName, DateTime fallback)
     {
         return element.TryGetProperty(propertyName, out var value)
@@ -271,7 +298,7 @@ public class SyncEngine : BackgroundService
 
         if (propertyElement.TryGetProperty("businessDate", out var businessDate)
             && businessDate.ValueKind != JsonValueKind.Null
-            && DateTime.TryParse(businessDate.GetString(), out var parsedBusinessDate))
+            && TryParseUtcDateOnly(businessDate.GetString(), out var parsedBusinessDate))
             property.BusinessDate = parsedBusinessDate;
 
         if (propertyElement.TryGetProperty("auditStatus", out var auditStatus)
@@ -1404,7 +1431,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     }
 
                     if (propEl.TryGetProperty("businessDate", out var bd) &&
-                        bd.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(bd.GetString(), out var parsedDate))
+                        bd.ValueKind != System.Text.Json.JsonValueKind.Null && TryParseUtcDateOnly(bd.GetString(), out var parsedDate))
                         localProp.BusinessDate = parsedDate;
                     if (propEl.TryGetProperty("breakfastEligibilitySnapshotDate", out var besd))
                         localProp.BreakfastEligibilitySnapshotDate = besd.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(besd.GetString(), out var parsedBreakfastSnapshotDate)
@@ -1457,7 +1484,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         KitchenServiceOutletId = propEl.TryGetProperty("kitchenServiceOutletId", out var kitchenOutlet2) && kitchenOutlet2.ValueKind != System.Text.Json.JsonValueKind.Null ? kitchenOutlet2.GetString() : null,
                         FnbInventoryControlMode = propEl.TryGetProperty("fnbInventoryControlMode", out var fnbInventoryMode2) && fnbInventoryMode2.ValueKind != System.Text.Json.JsonValueKind.Null && (fnbInventoryMode2.GetString()?.ToUpperInvariant() is "SALE_ONLY" or "DEDUCT") ? fnbInventoryMode2.GetString()!.ToUpperInvariant() : "DEDUCT",
                         AuditStatus = propEl.TryGetProperty("auditStatus", out var auditStatus2) && auditStatus2.ValueKind != System.Text.Json.JsonValueKind.Null ? auditStatus2.GetString() ?? "OPEN" : "OPEN",
-                        BusinessDate = propEl.TryGetProperty("businessDate", out var bd2) && bd2.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(bd2.GetString(), out var parsedDate2) ? parsedDate2 : DateTime.UtcNow.Date
+                        BusinessDate = propEl.TryGetProperty("businessDate", out var bd2) && bd2.ValueKind != System.Text.Json.JsonValueKind.Null && TryParseUtcDateOnly(bd2.GetString(), out var parsedDate2) ? parsedDate2 : DateTime.UtcNow.Date
                     };
                     if (propEl.TryGetProperty("breakfastEligibilitySnapshotDate", out var besd2) &&
                         besd2.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(besd2.GetString(), out var parsedBreakfastSnapshotDate2))

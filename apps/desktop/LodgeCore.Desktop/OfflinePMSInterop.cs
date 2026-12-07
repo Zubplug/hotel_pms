@@ -1707,9 +1707,25 @@ public class OfflinePMSInterop
                 res.Source = "WALK_IN";
 
             res.SpecialRequests = root.TryGetProperty("specialRequests", out var sr) ? sr.GetString() : null;
-            
-            res.CheckInDate = DateTime.Parse(root.GetProperty("checkIn").GetString() ?? DateTime.UtcNow.ToString("O"));
-            res.CheckOutDate = DateTime.Parse(root.GetProperty("checkOut").GetString() ?? DateTime.UtcNow.AddDays(1).ToString("O"));
+
+            var isWalkIn = root.TryGetProperty("isWalkIn", out var walkInProp)
+                && walkInProp.ValueKind == System.Text.Json.JsonValueKind.True;
+
+            var checkInRaw = root.TryGetProperty("checkIn", out var ciProp) && ciProp.ValueKind == System.Text.Json.JsonValueKind.String
+                ? ciProp.GetString()
+                : null;
+            var checkOutRaw = root.TryGetProperty("checkOut", out var coProp) && coProp.ValueKind == System.Text.Json.JsonValueKind.String
+                ? coProp.GetString()
+                : null;
+
+            if (!string.IsNullOrWhiteSpace(checkInRaw))
+            {
+                res.CheckInDate = ParseBusinessDateOnly(checkInRaw);
+            }
+            if (!string.IsNullOrWhiteSpace(checkOutRaw))
+            {
+                res.CheckOutDate = ParseBusinessDateOnly(checkOutRaw);
+            }
             
             if (root.TryGetProperty("adults", out var ad)) {
                 if (ad.ValueKind == System.Text.Json.JsonValueKind.String && int.TryParse(ad.GetString(), out var adVal)) res.Adults = adVal;
@@ -1783,13 +1799,32 @@ public class OfflinePMSInterop
 
             
             var ctx = await GetSecureContextAsync("reservation:create", "frontdesk:all");
-            var created = await _repo.CreateReservationAsync(res, ctx.UserId, ctx.DeviceId);
+            var created = await _repo.CreateReservationAsync(res, ctx.UserId, ctx.DeviceId, isWalkIn);
             return JsonSerializer.Serialize(new { success = true, data = new { id = created.Id } }, _jsonOptions);
         }
         catch (Exception ex)
         {
             return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
         }
+    }
+
+    private static DateTime ParseBusinessDateOnly(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (trimmed.Length >= 10 && DateTime.TryParseExact(
+                trimmed.Substring(0, 10),
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var dateOnly))
+        {
+            return DateTime.SpecifyKind(dateOnly.Date, DateTimeKind.Utc);
+        }
+        var parsed = DateTime.Parse(
+            trimmed,
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
+        return DateTime.SpecifyKind(parsed.Date, DateTimeKind.Utc);
     }
     public async Task<string> GetRoomsAsync(string propertyId)
     {
