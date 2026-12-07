@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { PropertySelector } from '@/components/properties/PropertySelector';
+import { AppSwitcher } from '@/components/layout/AppSwitcher';
 
 const ACCOUNTANT_NAV = [
   {
@@ -56,7 +57,6 @@ const ACCOUNTANT_NAV = [
       { name: 'General Ledger', href: '/accountant/gl' },
       { name: 'Fixed Assets', href: '/accountant/assets' },
       { name: 'Payroll Periods', href: '/accountant/payroll' },
-      { name: 'Audit', href: '/accountant/audit' },
       { name: 'Accounting Reports', href: '/accountant/reports' },
       { name: 'Accounting Settings', href: '/accountant/settings' },
       { name: 'Tax Remittances', href: '/accountant/taxes' },
@@ -227,7 +227,10 @@ export function AccountantLayout({ children, enabledModules = [] }: { children: 
               <h1 className="truncate text-xs font-medium capitalize text-slate-300 lg:text-sm">{pathname === '/accountant' ? 'Overview' : pathname.split('/').filter(Boolean).slice(-1)[0]?.replaceAll('-', ' ') || 'Workspace'}</h1>
             </div>
           </div>
-          <PropertySelector className="max-w-[150px] sm:max-w-[240px]" />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <PropertySelector className="max-w-[150px] sm:max-w-[240px]" />
+            <AppSwitcher enabledModules={enabledModules} />
+          </div>
         </header>
 
         <main className="flex-1 overflow-auto bg-slate-950 print:overflow-visible print:bg-white">

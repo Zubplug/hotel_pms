@@ -2,67 +2,27 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { 
-  Building2, 
-  UtensilsCrossed, 
-  Sparkles, 
-  Banknote, 
-  Package, 
-  BarChart3, 
-  Moon, 
-  RefreshCw, 
-  Wrench,
-  Grid3X3,
-  X,
-  Home,
-  Lock,
-  Users,
-  Waves,
-} from 'lucide-react';
-import { useSession } from 'next-auth/react';
+import { Grid3X3, X, Home, Lock } from 'lucide-react';
+import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLock } from '@/components/auth/LockProvider';
-
-const TILES = [
-  { cap: ['ACCESS_FRONT_DESK'], label: 'Front Desk', icon: Building2, href: '/frontdesk', module: 'MODULE_PMS' },
-  { cap: ['ACCESS_POS'], label: 'Point of Sale', icon: UtensilsCrossed, href: '/pos', module: 'MODULE_OPERATIONS' },
-  { cap: ['ACCESS_POS'], label: 'Pool Operations', icon: Waves, href: '/pos/swimming-pool', module: 'MODULE_OPERATIONS' },
-  { cap: ['ACCESS_HOUSEKEEPING'], label: 'Housekeeping', icon: Sparkles, href: '/housekeeping', module: 'MODULE_OPERATIONS' },
-  { cap: ['ACCESS_CASH_MANAGEMENT'], label: 'Cash Management', icon: Banknote, href: '/cash-management', module: 'MODULE_PMS' },
-  { 
-    cap: [
-      'ACCESS_INVENTORY', 
-      'inventory.cost.view', 
-      'inventory.recipe.manage',
-      'inventory.stocktake.view',
-      'inventory.grn.view'
-    ], 
-    label: 'Inventory', 
-    icon: Package, 
-    href: '/inventory',
-    module: 'MODULE_OPERATIONS',
-  },
-  { cap: ['ACCESS_MAINTENANCE'], label: 'Maintenance', icon: Wrench, href: '/maintenance', module: 'MODULE_OPERATIONS' },
-  { cap: ['ACCESS_MANAGEMENT'], label: 'Management', icon: BarChart3, href: '/management', module: 'MODULE_ENTERPRISE' },
-  { cap: ['ACCESS_HR', 'hr.employee.view', 'hr.payroll.view'], label: 'HR & Payroll', icon: Users, href: '/hr', module: 'MODULE_ENTERPRISE' },
-  { cap: ['ACCESS_NIGHT_AUDIT'], label: 'Night Audit', icon: Moon, href: '/night-audit', module: 'MODULE_PMS' },
-  { cap: ['ACCESS_SYNC_CENTER'], label: 'Sync Center', icon: RefreshCw, href: '/sync-center', module: 'MODULE_PMS' },
-];
+import { filterWorkspaceTiles } from '@/lib/auth/workspace-tiles';
 
 export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOperations?: boolean; enabledModules?: readonly string[] }) {
   const [isOpen, setIsOpen] = useState(false);
-  const { data: session } = useSession();
+  const { data: session } = useLodgeCoreSession();
   const { lock } = useLock();
 
-  const capabilities = (session?.user as any)?.capabilities || [];
-  const isSuperAdmin = (session?.user as any)?.isSuperAdmin;
-  
-  // Exclude modules they don't have access to
-  const availableTiles = TILES.filter(t => {
-    if (hideOperations && (t.href === '/housekeeping' || t.href === '/maintenance')) {
-      return false;
-    }
-    return (isSuperAdmin || t.cap.some(c => capabilities.includes(c))) &&
-      enabledModules.includes(t.module);
+  const capabilities = ((session?.user as any)?.capabilities || []) as string[];
+  const role = (session?.user as any)?.role as string | undefined;
+  const isSuperAdmin = Boolean((session?.user as any)?.isSuperAdmin);
+
+  const availableTiles = filterWorkspaceTiles({
+    surface: 'switcher',
+    role,
+    capabilities,
+    isSuperAdmin,
+    enabledModules,
+    hideOperations,
   });
 
   return (
@@ -92,8 +52,8 @@ export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOpera
 
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
               {/* Always show Hub Home */}
-              <Link 
-                href="/hub" 
+              <Link
+                href="/hub?pick=1"
                 onClick={() => setIsOpen(false)}
                 className="flex flex-col items-center justify-center p-4 rounded-xl hover:bg-slate-700 border border-transparent hover:border-slate-600 transition-colors group"
               >

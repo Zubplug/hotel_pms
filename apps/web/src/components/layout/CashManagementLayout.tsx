@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { PropertySelector } from '@/components/properties/PropertySelector';
+import { AppSwitcher } from '@/components/layout/AppSwitcher';
 
 type CashNavItem = {
   name: string;
@@ -47,8 +48,6 @@ const CASH_MANAGEMENT_NAV: CashNavSection[] = [
       { name: 'Bank Deposits', href: '/deposits', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Cash Expenses', href: '/expenses', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Receivables', href: '/reports/receivables', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Night Audit', href: '/cash-management/night-audit' },
-      { name: 'Audit Reports', href: '/cash-management/night-audit/reports', roles: ['GENERAL_CASHIER', 'NIGHT_AUDITOR', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Room Analysis', href: '/cash-management/room-analysis' },
       { name: 'Transaction Exceptions', href: '/cash-management/transaction-exceptions', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
       { name: 'Approval Control Center', href: '/cashier/approval-center', roles: ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'NIGHT_AUDITOR', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN', 'ADMIN'] },
@@ -240,12 +239,14 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E5C17B]">Cash operations</span>
             {hasMultipleProperties && <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />}
+            <AppSwitcher enabledModules={enabledModules} />
           </div>
-          {hasMultipleProperties && (
-            <div className="hidden lg:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
+            {hasMultipleProperties && (
               <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />
-            </div>
-          )}
+            )}
+            <AppSwitcher enabledModules={enabledModules} />
+          </div>
         </header>
 
         {/* Page content */}

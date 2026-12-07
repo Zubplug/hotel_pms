@@ -3,23 +3,10 @@ import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import prisma from '@hotel-pms/db';
 import { HubStatusBanner } from '@/components/hub/HubStatusBanner';
-import { 
-  Building2, 
-  UtensilsCrossed, 
-  Sparkles, 
-  Banknote, 
-  Package, 
-  BarChart3, 
-  FileText,
-  Moon, 
-  RefreshCw, 
-  Wrench,
-  AlertTriangle,
-  CheckCircle2,
-  Users
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import { getNavigationModules } from '@/lib/auth/navigation-entitlements';
+import { filterWorkspaceTiles } from '@/lib/auth/workspace-tiles';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,24 +102,41 @@ function getDirectLandingUrl(
   return null;
 }
 
-export default async function HubPage() {
+export default async function HubPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ pick?: string }>;
+}) {
   const session = await auth();
   if (!session?.user) {
     redirect('/login');
   }
 
-  const { id: userId, email, role, capabilities = [], propertyId, isLodgeCoreAdmin } = session.user as any;
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const isPickerRequested = resolvedSearchParams?.pick === '1';
+
+  const { id: userId, email, role, capabilities = [], propertyId, isLodgeCoreAdmin, isSuperAdmin } = session.user as any;
   const userName = session.user.name || email?.split('@')[0] || 'User';
-  // Smart role-based redirect — single-purpose roles skip the hub entirely
-  const directUrl = getDirectLandingUrl(role, capabilities, isLodgeCoreAdmin);
+  // Smart role-based redirect on initial sign-in unless the operator explicitly opened the Hub picker.
+  const directUrl = !isPickerRequested
+    ? getDirectLandingUrl(role, capabilities, isLodgeCoreAdmin)
+    : null;
   if (directUrl) {
     redirect(directUrl);
   }
 
   const enabledModules = await getNavigationModules(userId, propertyId);
 
-  // Format business date (Today for now, could be fetched from Property settings)
-  const businessDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const property = propertyId
+    ? await prisma.property.findUnique({ where: { id: propertyId }, select: { businessDate: true } })
+    : null;
+  const effectiveBusinessDate = property?.businessDate ?? new Date();
+  const businessDate = effectiveBusinessDate.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
   // 1. Fetch My Shift details (e.g. active POS Session)
   let activePosSession = null;
@@ -169,19 +173,13 @@ export default async function HubPage() {
     });
   }
 
-  const tiles = [
-    { cap: 'ACCESS_FRONT_DESK', module: 'MODULE_PMS', label: 'FRONT DESK', icon: Building2, href: '/frontdesk', color: 'bg-indigo-600 hover:bg-indigo-700' },
-    { cap: 'ACCESS_POS', module: 'MODULE_OPERATIONS', label: 'POINT OF SALE', icon: UtensilsCrossed, href: '/pos', color: 'bg-emerald-600 hover:bg-emerald-700' },
-    { cap: 'ACCESS_HOUSEKEEPING', module: 'MODULE_OPERATIONS', label: 'HOUSEKEEPING', icon: Sparkles, href: '/housekeeping', color: 'bg-cyan-600 hover:bg-cyan-700' },
-    { cap: 'ACCESS_CASH_MANAGEMENT', module: 'MODULE_PMS', label: 'CASH MANAGEMENT', icon: Banknote, href: '/cash-management', color: 'bg-green-600 hover:bg-green-700' },
-    { cap: 'ACCESS_INVENTORY', module: 'MODULE_OPERATIONS', label: 'INVENTORY', icon: Package, href: '/inventory', color: 'bg-amber-600 hover:bg-amber-700' },
-    { cap: 'ACCESS_MAINTENANCE', module: 'MODULE_OPERATIONS', label: 'MAINTENANCE', icon: Wrench, href: '/maintenance', color: 'bg-orange-600 hover:bg-orange-700' },
-    { cap: 'ACCESS_MANAGEMENT', module: 'MODULE_ENTERPRISE', label: 'MANAGEMENT', icon: BarChart3, href: '/management', color: 'bg-slate-700 hover:bg-slate-600' },
-    { cap: ['ACCESS_REPORTS', 'ACCESS_MANAGEMENT'], module: 'MODULE_ENTERPRISE', label: 'REPORTS', icon: FileText, href: '/reports', color: 'bg-indigo-700 hover:bg-indigo-600' },
-    { cap: 'ACCESS_HR', module: 'MODULE_ENTERPRISE', label: 'HR & PAYROLL', icon: Users, href: '/hr', color: 'bg-teal-600 hover:bg-teal-700' },
-    { cap: 'ACCESS_NIGHT_AUDIT', module: 'MODULE_PMS', label: 'NIGHT AUDIT', icon: Moon, href: '/night-audit', color: 'bg-purple-600 hover:bg-purple-700' },
-    { cap: 'ACCESS_SYNC_CENTER', module: 'MODULE_PMS', label: 'SYNC CENTER', icon: RefreshCw, href: '/sync-center', color: 'bg-blue-600 hover:bg-blue-700' },
-  ] as const;
+  const visibleTiles = filterWorkspaceTiles({
+    surface: 'hub',
+    role,
+    capabilities,
+    isSuperAdmin: Boolean(isSuperAdmin || isLodgeCoreAdmin),
+    enabledModules,
+  });
 
   return (
     <div className="flex-1 flex flex-col pb-12">
@@ -201,23 +199,20 @@ export default async function HubPage() {
           {/* Main Tiles Area - Takes up 8 columns */}
           <div className="md:col-span-8">
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-6">
-              {tiles.filter(t => {
-                const requiredCapabilities = Array.isArray(t.cap) ? t.cap : [t.cap];
-                return requiredCapabilities.some(capability => capabilities.includes(capability)) && enabledModules.includes(t.module);
-                }).map(tile => (
-                <Link key={Array.isArray(tile.cap) ? tile.cap[0] : tile.cap} href={tile.href} className={`
+              {visibleTiles.map(tile => (
+                <Link key={tile.id} href={tile.href} className={`
                   ${tile.color} rounded-2xl p-6 flex flex-col items-center justify-center
                   shadow-lg transition-all duration-200 transform hover:scale-105 hover:shadow-xl
                   aspect-square text-white group cursor-pointer
                 `}>
                   <tile.icon className="w-16 h-16 mb-4 opacity-90 group-hover:scale-110 transition-transform" strokeWidth={1.5} />
                   <span className="font-bold tracking-wider text-sm text-center leading-tight">
-                    {tile.label}
+                    {tile.hubLabel}
                   </span>
                 </Link>
               ))}
               
-              {capabilities.length === 0 && (
+              {visibleTiles.length === 0 && (
                 <div className="col-span-3 p-8 border border-slate-700 rounded-2xl bg-slate-800 text-center">
                   <p className="text-slate-400 mb-2">No workspace capabilities assigned.</p>
                   <p className="text-slate-500 text-sm">Please contact your administrator to configure your role.</p>

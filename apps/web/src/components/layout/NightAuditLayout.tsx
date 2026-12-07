@@ -17,6 +17,7 @@ import {
 import { useSession } from 'next-auth/react';
 import { useLogout } from '@/hooks/useLogout';
 import { PropertySelector } from '@/components/properties/PropertySelector';
+import { AppSwitcher } from '@/components/layout/AppSwitcher';
 import { useProperty } from '@/components/PropertyProvider';
 
 /* ─────────────────────────────────────────────────────────────────
@@ -61,7 +62,13 @@ function fmtElapsed(seconds: number) {
 /* ─────────────────────────────────────────────────────────────────
  * Layout
  * ───────────────────────────────────────────────────────────────── */
-export function NightAuditLayout({ children }: { children: React.ReactNode }) {
+export function NightAuditLayout({
+  children,
+  enabledModules = [],
+}: {
+  children: React.ReactNode;
+  enabledModules?: readonly string[];
+}) {
   const [sidebarOpen,          setSidebarOpen]          = useState(false);
   const [collapsed,            setCollapsed]            = useState(false);
   const [hasMultipleProperties, setHasMultipleProperties] = useState<boolean | null>(null);
@@ -309,7 +316,7 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
             {(!collapsed || mobile) && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-zinc-200">{userDisplay}</p>
-                <p className="text-[9px] text-zinc-500">Night Auditor</p>
+                <p className="text-[9px] capitalize text-zinc-500">{(session?.user as any)?.role?.replace(/_/g, ' ').toLowerCase() || 'Night Auditor'}</p>
               </div>
             )}
           </DropdownMenuTrigger>
@@ -443,6 +450,7 @@ export function NightAuditLayout({ children }: { children: React.ReactNode }) {
                 onMultiplePropertiesChange={setHasMultipleProperties}
               />
             )}
+            <AppSwitcher enabledModules={enabledModules} />
             <div
               className="flex h-8 w-8 items-center justify-center rounded-lg text-[11px] font-bold text-[#09090B] ring-1 ring-[#E5C17B]/30"
               style={{ background: 'linear-gradient(135deg, #E5C17B, #9A742B)' }}

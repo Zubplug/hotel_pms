@@ -1,9 +1,15 @@
 import { NightAuditLayout } from '@/components/layout/NightAuditLayout';
 import React from 'react';
+import { auth } from '@/lib/auth';
+import { getNavigationModules } from '@/lib/auth/navigation-entitlements';
 
-export default function NightAuditRouteLayout({ children }: { children: React.ReactNode }) {
+export default async function NightAuditRouteLayout({ children }: { children: React.ReactNode }) {
+  const session = await auth();
+  const navigationModules = session?.user
+    ? await getNavigationModules(session.user.id, (session.user as any).propertyId)
+    : [];
   return (
-    <NightAuditLayout>
+    <NightAuditLayout enabledModules={navigationModules}>
       {children}
     </NightAuditLayout>
   );

@@ -237,11 +237,9 @@ export default function ReportsGeneratorPage({ managerMode = false }: { managerM
       return;
     }
     setDateError(null);
-    const base = pathname.includes('/cash-management')
-      ? '/cash-management/night-audit/reports/print'
-      : managerMode
-        ? '/management/night-audit/reports/print'
-        : '/night-audit/reports/print';
+    const base = managerMode
+      ? '/management/night-audit/reports/print'
+      : '/night-audit/reports/print';
     router.push(`${base}/${slug}?propertyId=${propertyId}&businessDate=${businessDate}`);
   };
 
