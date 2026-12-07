@@ -582,6 +582,7 @@ public class LocalDbContext : DbContext
         var columns = new[]
         {
             "ALTER TABLE ReservationRooms ADD COLUMN DiscountApprovingManagerId TEXT NULL",
+            "ALTER TABLE ReservationRooms ADD COLUMN RateAmount NUMERIC NOT NULL DEFAULT 0",
         };
         foreach (var sql in columns)
         {

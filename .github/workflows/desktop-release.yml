@@ -353,15 +353,15 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved desktop update notifications so closing the startup banner keeps the subtle reminder available inside active workspaces.
-          - Consolidated full Night Audit access under Hub and the header Switch menu for Finance and Cash Management roles.
+          - Added property-scoped booking promotions with clear discount visibility through the Stanzel booking journey.
+          - Preserved promotional room rates through offline Front Desk synchronization and Night Audit processing.
 
           ## Fixes
 
-          - Fixed the desktop update card so it renders across all operational workspaces (Front Desk, POS, Hub, Finance, Cash Management, and Night Audit) rather than only on the launcher route.
-          - Fixed POS terminals running inline on the desktop shell to show the compact bottom-right update reminder instead of a full-width top banner.
-          - Separated closing (`X`) the startup/launcher update banner for the current session from `Remind me tomorrow` (24-hour snooze across all screens).
-          - Consolidated Accountant and General Cashier Night Audit navigation onto the full `/night-audit` suite via Hub and the header `Switch` menu, scoped cleanly to their primary workspace plus Night Audit.
+          - Fixed promotion application on the Stanzel confirmation page so manual entry and popup application use the correct booking code.
+          - Added promotion details to customer confirmation, reservation management, and PMS reservation views.
+          - Ensured stay extensions are priced separately from the original website promotion and do not silently extend the discount.
+          - Added local SQLite rate persistence so offline Desktop Front Desk retains the server-authoritative effective room rate.
 
           ## Operational notes
 

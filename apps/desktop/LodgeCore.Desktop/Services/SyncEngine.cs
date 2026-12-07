@@ -2008,6 +2008,11 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         if (el.TryGetProperty("checkOut", out var rco) && rco.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(rco.GetString(), out var rcod)) rr.CheckOutDate = rcod;
                         rr.Adults = el.TryGetProperty("adults", out var radl) ? radl.GetInt32() : 1;
                         rr.Children = el.TryGetProperty("children", out var rchl) ? rchl.GetInt32() : 0;
+                        if (el.TryGetProperty("rateAmount", out var rateAmount) && rateAmount.ValueKind != System.Text.Json.JsonValueKind.Null)
+                        {
+                            if (rateAmount.ValueKind == System.Text.Json.JsonValueKind.Number && rateAmount.TryGetDecimal(out var effectiveRate)) rr.RateAmount = effectiveRate;
+                            else if (decimal.TryParse(rateAmount.GetString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var effectiveRateText)) rr.RateAmount = effectiveRateText;
+                        }
                         rr.DiscountType = el.TryGetProperty("discountType", out var dt) && dt.ValueKind != System.Text.Json.JsonValueKind.Null ? dt.GetString() : null;
                         if (el.TryGetProperty("discountAmount", out var da) && da.ValueKind != System.Text.Json.JsonValueKind.Null)
                         {

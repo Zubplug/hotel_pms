@@ -91,6 +91,13 @@ export async function GET(
       pricing: {
         currency: reservation.currency,
         subtotal: snapshot?.subtotal ?? null,
+        originalSubtotal: snapshot?.promotion?.originalSubtotal ?? snapshot?.subtotal ?? null,
+        discountAmount: snapshot?.promotion?.discountAmount ?? 0,
+        promotion: snapshot?.promotion ? {
+          code: snapshot.promotion.code,
+          name: snapshot.promotion.name,
+          discountBps: snapshot.promotion.discountBps,
+        } : null,
         depositAmount: snapshot?.depositAmount ?? 0,
         paymentMode: snapshot?.paymentMode ?? ctx.config.paymentMode,
       },

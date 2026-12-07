@@ -1401,7 +1401,7 @@ public class OfflinePMSInterop
                         discountPercent = room.DiscountPercent,
                         discountReason = room.DiscountReason,
                         discountApprovalId = room.DiscountApprovalId,
-                        rateAmount = reservationRoomType?.BasePrice ?? 0,
+                        rateAmount = room.RateAmount > 0 ? room.RateAmount : reservationRoomType?.BasePrice ?? 0,
                         room = new {
                             number = room.Room?.Number ?? r.RoomNumber ?? "Unassigned",
                             roomType = reservationRoomType == null

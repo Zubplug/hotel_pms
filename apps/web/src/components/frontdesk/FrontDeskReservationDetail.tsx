@@ -79,6 +79,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
   const guest = reservation.primaryGuest;
   const corporateAccount = reservation.corporateAccount;
   const folio = reservation.folio || reservation.folios?.[0];
+  const websitePromotion = reservation.ratePlanSnapshot?.promotion;
 
   const { data: creditsData } = useQuery({
     queryKey: ['guest-credits', guest?.id],
@@ -223,6 +224,15 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
             </div>
           ))}
         </div>
+
+        {websitePromotion && Number(websitePromotion.discountAmount || 0) > 0 && (
+          <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/[.06] p-5">
+            <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-emerald-300">Website promotion applied</p>
+            <p className="mt-2 text-sm font-semibold text-emerald-100">{websitePromotion.name} · {websitePromotion.code}</p>
+            <p className="mt-1 text-xs text-emerald-200/80">{Number(websitePromotion.discountBps || 0) / 100}% discount · {formatCurrency(Number(websitePromotion.discountAmount || 0), reservation.currency)} saved on the original stay.</p>
+            <p className="mt-2 text-xs text-slate-400">Extensions are priced separately and do not silently reuse the promotion.</p>
+          </div>
+        )}
 
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-5">
@@ -529,6 +539,17 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
               </CardContent>
             </Card>
           ) : null}
+
+          {websitePromotion && Number(websitePromotion.discountAmount || 0) > 0 && (
+            <Card className="rounded-3xl border-emerald-200 bg-emerald-50 shadow-sm">
+              <CardContent className="p-6 space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Website promotion applied</p>
+                <p className="font-bold text-emerald-900">{websitePromotion.name} · {websitePromotion.code}</p>
+                <p className="text-sm text-emerald-800">{Number(websitePromotion.discountBps || 0) / 100}% discount · {formatCurrency(Number(websitePromotion.discountAmount || 0), reservation.currency)} saved on the original stay.</p>
+                <p className="text-xs text-slate-600">Extensions are priced separately and do not silently reuse the promotion.</p>
+              </CardContent>
+            </Card>
+          )}
 
           <Card className="rounded-3xl border-slate-200 shadow-sm bg-white">
             <CardContent className="p-6 space-y-6">

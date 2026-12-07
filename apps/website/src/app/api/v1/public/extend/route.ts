@@ -42,7 +42,11 @@ export async function POST(req: NextRequest) {
   if (occupied >= roomTypeRooms) return errorResponse('CONFLICT', 'That extension period is not available', 409);
 
   const quote = await ReservationPricingService.quote(prisma as any, { propertyId: ctx.propertyId, ratePlanId: snapshot.ratePlanId, roomTypeId: snapshot.roomTypeId, checkIn: currentCheckOut, checkOut: requestedCheckOut, paymentMode: 'FULL' });
-  const amount = quote.subtotal;
+  const activeRoom = reservation.reservationRooms[0];
+  const originalStayNights = Math.max(1, Number(snapshot.originalStayNights ?? snapshot.nights ?? 1));
+  const extensionRate = Number(snapshot.extensionRatePerNight
+    ?? (snapshot.promotion?.originalSubtotal ? Number(snapshot.promotion.originalSubtotal) / originalStayNights : Number(activeRoom.rateAmount)));
+  const amount = extensionRate * quote.nights;
   if (amount <= 0) return errorResponse('BAD_REQUEST', 'No payment is required for this extension', 400);
   const existing = await prisma.bookingPaymentTransaction.findUnique({ where: { idempotencyKey } });
   if (existing?.metadata && (existing.metadata as any).authorizationUrl) return successResponse({ authorizationUrl: (existing.metadata as any).authorizationUrl, amount: Number(existing.amount), currency: existing.currency, idempotent: true });
@@ -51,22 +55,22 @@ export async function POST(req: NextRequest) {
   const account = await getBookingPaymentAccount(ctx.propertyId, 'BOOKING_ENGINE');
   if (!account) return errorResponse('SERVICE_UNAVAILABLE', 'No property payment account is configured', 503);
   const providerRef = `EXT-${reservation.id.slice(0, 8)}-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
-  const transaction = await prisma.bookingPaymentTransaction.create({ data: { organizationId: ctx.organizationId, propertyId: ctx.propertyId, reservationId: reservation.id, provider: account.provider, providerRef, amount, currency: quote.currency, status: 'PENDING', idempotencyKey, metadata: { type: 'EXTENSION', newCheckOut, additionalNights: quote.nights, quote: quote.snapshot, returnUrl } as any } });
+  const transaction = await prisma.bookingPaymentTransaction.create({ data: { organizationId: ctx.organizationId, propertyId: ctx.propertyId, reservationId: reservation.id, provider: account.provider, providerRef, amount, currency: activeRoom.currency || quote.currency, status: 'PENDING', idempotencyKey, metadata: { type: 'EXTENSION', newCheckOut, additionalNights: quote.nights, extensionRate, quote: quote.snapshot, returnUrl, promotionPolicy: 'ORIGINAL_STAY_ONLY' } as any } });
   try {
     const secret = account.secret ?? resolveSecretRef(account.secretRef, account.provider === 'FLUTTERWAVE' ? 'FLW_SECRET_KEY' : 'PAYSTACK_SECRET_KEY');
     const provider = account.provider === 'FLUTTERWAVE' ? new FlutterwaveProvider(secret, account.webhookSecret ?? resolveSecretRef(account.webhookSecretRef, 'FLW_WEBHOOK_SECRET_HASH')) : new PaystackProvider(secret);
     const callbackUrl = `${returnUrl}${returnUrl.includes('?') ? '&' : '?'}extension=processing&reference=${encodeURIComponent(providerRef)}`;
     const initialized = await provider.initializeTransaction({
       amount: Number(amount),
-      currency: quote.currency,
+      currency: activeRoom.currency || quote.currency,
       email: guestEmail,
       customerName: `${reservation.primaryGuest.firstName} ${reservation.primaryGuest.lastName}`.trim(),
       customerPhone: reservation.primaryGuest.phone ?? undefined,
       reference: providerRef,
       callbackUrl,
     });
-    await prisma.bookingPaymentTransaction.update({ where: { id: transaction.id }, data: { metadata: { type: 'EXTENSION', newCheckOut, additionalNights: quote.nights, quote: quote.snapshot, returnUrl, authorizationUrl: initialized.authorizationUrl } as any } });
-    const response = successResponse({ providerRef, authorizationUrl: initialized.authorizationUrl, amount, currency: quote.currency, newCheckOut, additionalNights: quote.nights }, 200);
+    await prisma.bookingPaymentTransaction.update({ where: { id: transaction.id }, data: { metadata: { type: 'EXTENSION', newCheckOut, additionalNights: quote.nights, extensionRate, quote: quote.snapshot, returnUrl, promotionPolicy: 'ORIGINAL_STAY_ONLY', authorizationUrl: initialized.authorizationUrl } as any } });
+    const response = successResponse({ providerRef, authorizationUrl: initialized.authorizationUrl, amount, currency: activeRoom.currency || quote.currency, newCheckOut, additionalNights: quote.nights }, 200);
     Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([key, value]) => response.headers.set(key, value));
     return response;
   } catch (error: any) {

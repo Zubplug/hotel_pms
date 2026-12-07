@@ -554,6 +554,20 @@ export async function executeNightAudit(
                 : 0;
               let chargeCurrency = activeRoom?.currency || property.supportedCurrencies[0] || 'NGN';
 
+              // Website promotion pricing is a locked commercial room rate.
+              // Use it for the original promoted stay so Night Audit cannot
+              // repost the undiscounted rate. Extension nights use the
+              // separately locked extension rate.
+              const websitePromotion = (reservation.ratePlanSnapshot as any)?.promotion;
+              const snapshot = (reservation.ratePlanSnapshot as any) || {};
+              const originalStayCheckOut = snapshot.originalStayCheckOut ? new Date(snapshot.originalStayCheckOut) : null;
+              const originalStayNights = Math.max(1, Number(snapshot.originalStayNights ?? snapshot.nights ?? 1));
+              if (websitePromotion?.subtotal != null && (!originalStayCheckOut || businessDate < originalStayCheckOut)) {
+                originalRate = Number(websitePromotion.subtotal) / originalStayNights;
+              } else if (snapshot.extensionRatePerNight != null) {
+                originalRate = Number(snapshot.extensionRatePerNight);
+              }
+
               // Corporate reservations keep the originally selected rate on
               // ReservationRoom. Resolve the negotiated corporate rate for
               // the room type and audit date before posting the charge.

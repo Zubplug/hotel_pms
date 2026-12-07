@@ -80,7 +80,10 @@ export async function POST(
 
     const timeDiff = requestedCheckOut.getTime() - currentCheckOut.getTime();
     const additionalNights = Math.ceil(timeDiff / (1000 * 3600 * 24));
-    const currentRate = resRoom.rateAmount;
+    const currentSnapshot = (reservation.ratePlanSnapshot as any) || {};
+    const originalStayNights = Math.max(1, Number(currentSnapshot.originalStayNights ?? currentSnapshot.nights ?? 1));
+    const currentRate = Number(currentSnapshot.extensionRatePerNight
+      ?? (currentSnapshot.promotion?.originalSubtotal ? Number(currentSnapshot.promotion.originalSubtotal) / originalStayNights : Number(resRoom.rateAmount)));
     const additionalCharge = Number(currentRate) * additionalNights;
 
     // Availability check for the extension window
@@ -122,7 +125,11 @@ export async function POST(
     // charge, breakfast allocations, and credit application are all owned by
     // Night Audit.
     await prisma.$transaction(async (tx: any) => {
-      // 1. Update Reservation checkout
+      // 1. Update Reservation checkout. Preserve the original booking
+      // promotion snapshot and add only the separately priced extension.
+      const previousSnapshot = (reservation.ratePlanSnapshot as any) || {};
+      const previousTotal = Number(previousSnapshot.total ?? 0);
+      const nextTotal = previousTotal + additionalCharge;
       await tx.reservation.update({
         where: { id: reservation.id },
         data: {
@@ -130,7 +137,16 @@ export async function POST(
           ratePlanSnapshot: {
             ...(reservation.ratePlanSnapshot as any || {}),
             nights: Math.ceil((requestedCheckOut.getTime() - new Date(reservation.checkIn).getTime()) / (1000 * 60 * 60 * 24)),
-            total: Number(resRoom.rateAmount) * Math.ceil((requestedCheckOut.getTime() - new Date(reservation.checkIn).getTime()) / (1000 * 60 * 60 * 24)),
+            total: nextTotal,
+            extensionPolicy: 'ORIGINAL_STAY_ONLY',
+            extensionSummary: {
+              ...(previousSnapshot.extensionSummary || {}),
+              additionalNights,
+              additionalCharge,
+              ratePerNight: currentRate,
+              lastExtendedAt: new Date().toISOString(),
+            },
+            extensionRatePerNight: currentRate,
           },
         }
       });

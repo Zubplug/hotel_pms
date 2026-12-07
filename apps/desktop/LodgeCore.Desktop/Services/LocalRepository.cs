@@ -1665,6 +1665,7 @@ public class LocalRepository
             CheckOutDate = currentRoom?.CheckOutDate ?? res.CheckOutDate,
             Adults = currentRoom?.Adults ?? res.Adults,
             Children = currentRoom?.Children ?? res.Children,
+            RateAmount = currentRoom?.RateAmount ?? 0m,
             DiscountType = currentRoom?.DiscountType,
             DiscountAmount = currentRoom?.DiscountAmount,
             DiscountPercent = currentRoom?.DiscountPercent,

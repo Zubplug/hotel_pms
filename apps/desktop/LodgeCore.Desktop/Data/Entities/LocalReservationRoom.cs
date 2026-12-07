@@ -15,6 +15,9 @@ public class LocalReservationRoom
 
     public int Adults { get; set; } = 1;
     public int Children { get; set; } = 0;
+    // Effective nightly accommodation rate received from cloud. This can be
+    // lower than the room-type base price for a server-approved website rate.
+    public decimal RateAmount { get; set; }
 
     public string? DiscountType { get; set; }
     public decimal? DiscountAmount { get; set; }

@@ -63,6 +63,11 @@ export default async function ConfirmationPage({
   const folio = reservation.folios?.[0];
   const latestPayment = folio?.payments?.[0];
   const isPaid = latestPayment?.status === "COMPLETED";
+  const pricingSnapshot = reservation.ratePlanSnapshot ?? {};
+  const promotion = pricingSnapshot.promotion;
+  const originalSubtotal = Number(promotion?.originalSubtotal ?? pricingSnapshot.subtotal ?? 0);
+  const discountedSubtotal = Number(promotion?.subtotal ?? pricingSnapshot.subtotal ?? 0);
+  const discountAmount = Number(promotion?.discountAmount ?? 0);
 
   return (
     <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 80px" }} className="bk-success-page">
@@ -155,6 +160,14 @@ export default async function ConfirmationPage({
               {isPaid ? `Paid (${latestPayment?.method ?? ""})` : "Due at property"}
             </span>
           </div>
+          {promotion && discountAmount > 0 && (
+            <>
+              <div className="bk-summary-row"><span className="bk-summary-label">Published offer</span><span className="bk-summary-value">{promotion.name} ({promotion.code})</span></div>
+              <div className="bk-summary-row"><span className="bk-summary-label">Promotion discount</span><span className="bk-summary-value" style={{ color: "#15803d" }}>{promotion.discountBps / 100}% off · {fmtCurrency(discountAmount, reservation.currency ?? "NGN")}</span></div>
+              <div className="bk-summary-row"><span className="bk-summary-label">Original room total</span><span className="bk-summary-value">{fmtCurrency(originalSubtotal, reservation.currency ?? "NGN")}</span></div>
+              <div className="bk-summary-row"><span className="bk-summary-label">Discounted room total</span><span className="bk-summary-value">{fmtCurrency(discountedSubtotal, reservation.currency ?? "NGN")}</span></div>
+            </>
+          )}
           {folio && (
             <div className="bk-summary-row bk-summary-total">
               <span className="bk-summary-label">Total Amount</span>

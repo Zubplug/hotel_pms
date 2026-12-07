@@ -162,6 +162,10 @@ export async function POST(
           : null;
         const finalSnapshot = {
           ...snapshot,
+          ...(snapshot.promotion ? {
+            originalStayNights: Number(snapshot.nights || Math.max(1, Math.ceil((hold.checkOut.getTime() - hold.checkIn.getTime()) / 86_400_000))),
+            originalStayCheckOut: hold.checkOut.toISOString(),
+          } : {}),
           cancellationPolicySnapshot: selectedRatePlan?.cancellationPolicy
             ? { id: selectedRatePlan.cancellationPolicy.id, name: selectedRatePlan.cancellationPolicy.name, type: selectedRatePlan.cancellationPolicy.type, hoursBeforeCheckIn: selectedRatePlan.cancellationPolicy.hoursBeforeCheckIn, penaltyType: selectedRatePlan.cancellationPolicy.penaltyType, penaltyValue: Number(selectedRatePlan.cancellationPolicy.penaltyValue) }
             : null,
@@ -221,6 +225,17 @@ export async function POST(
           userRole: 'GUEST',
           tx: tx as any,
         });
+
+        // Lock the server-approved website rate into the room record so
+        // Night Audit and offline Front Desk sync post the discounted rate.
+        // This is a commercial website rate, not a staff concession.
+        if (finalSnapshot.promotion?.discountAmount > 0) {
+          const nights = Math.max(1, Math.ceil((new Date(hold.checkOut).getTime() - new Date(hold.checkIn).getTime()) / 86_400_000));
+          await (tx as any).reservationRoom.updateMany({
+            where: { reservationId: res.id },
+            data: { rateAmount: Number(finalSnapshot.subtotal) / nights },
+          });
+        }
 
         // 6. Write token hashes + booking channel ref onto the reservation
         await (tx as any).reservation.update({

@@ -50,6 +50,8 @@ export function ReservationDetail({ reservation }: { reservation: any }) {
   );
   const hasActiveDiscount = hasRoomDiscount || hasFolioDiscount;
   const isCorporate = !!reservation.corporateAccountId;
+  const pricingSnapshot = reservation.ratePlanSnapshot || {};
+  const websitePromotion = pricingSnapshot.promotion;
   // Button is for NON-corporate reservations only — corporate accounts have a
   // separate city-ledger billing flow; regular reservations bill directly.
   const showCancelDiscountBtn = isGM && !isCorporate && hasActiveDiscount && !cancelDiscountDone;
@@ -266,6 +268,18 @@ export function ReservationDetail({ reservation }: { reservation: any }) {
             </div>
           </CardContent>
         </Card>
+
+        {websitePromotion && Number(websitePromotion.discountAmount || 0) > 0 && (
+          <Card className="border-emerald-200 dark:border-emerald-900/60">
+            <CardHeader><CardTitle className="text-emerald-700 dark:text-emerald-300">Website promotion</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="flex justify-between gap-4"><span className="text-muted-foreground">Offer</span><span className="font-medium text-right">{websitePromotion.name} ({websitePromotion.code})</span></div>
+              <div className="flex justify-between gap-4"><span className="text-muted-foreground">Discount</span><span className="font-medium text-emerald-700 dark:text-emerald-300">{Number(websitePromotion.discountBps || 0) / 100}%</span></div>
+              <div className="flex justify-between gap-4"><span className="text-muted-foreground">Amount saved</span><span className="font-semibold">{new Intl.NumberFormat('en-NG', { style: 'currency', currency: reservation.currency || 'NGN', maximumFractionDigits: 2 }).format(Number(websitePromotion.discountAmount || 0))}</span></div>
+              <p className="pt-2 text-xs text-muted-foreground">Applied to the original website booking. Stay extensions are quoted separately and do not silently reuse the promotion.</p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Stay Details */}
         <Card>

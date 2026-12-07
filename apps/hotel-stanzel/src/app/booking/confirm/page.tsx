@@ -246,7 +246,7 @@ export default function ConfirmPage() {
               <label htmlFor="booking-promotion-code" style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'rgba(250,248,244,0.72)', marginBottom: 'var(--space-2)' }}>Promotion code <span style={{ opacity: 0.7 }}>(optional)</span></label>
               <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                 <input id="booking-promotion-code" value={promotionCode} onChange={e => { setPromotionCode(e.target.value.toUpperCase()); setPromotionMessage(''); }} placeholder="Enter code" autoCapitalize="characters" maxLength={40} style={{ flex: 1, minWidth: 0, border: '1px solid rgba(250,248,244,0.25)', borderRadius: 8, padding: '10px 12px', background: 'rgba(250,248,244,0.1)', color: 'var(--color-ivory)' }} />
-                <button type="button" onClick={applyPromotion} disabled={promotionBusy || !promotionCode.trim()} className="btn btn-secondary" style={{ whiteSpace: 'nowrap' }}>{promotionBusy ? 'Checking…' : 'Apply'}</button>
+                <button type="button" onClick={() => applyPromotion()} disabled={promotionBusy || !promotionCode.trim()} className="btn btn-secondary" style={{ whiteSpace: 'nowrap' }}>{promotionBusy ? 'Checking…' : 'Apply'}</button>
               </div>
               {promotionMessage && <p style={{ fontSize: 'var(--text-xs)', color: hold.promotion ? '#b8f0d0' : '#ffb4a8', marginTop: 'var(--space-2)' }}>{promotionMessage}</p>}
             </div>

@@ -50,6 +50,8 @@ export default async function ManagePage({
     : false;
 
   const room = reservation?.reservationRooms?.[0];
+  const pricingSnapshot = reservation?.ratePlanSnapshot ?? {};
+  const promotion = pricingSnapshot.promotion;
 
   return (
     <div style={{ maxWidth: 640, margin: "0 auto" }}>
@@ -153,6 +155,14 @@ export default async function ManagePage({
                   <span style={{ fontSize: 13, fontWeight: 600, color: "var(--bk-text)", textAlign: "right" }}>{row.value}</span>
                 </div>
               ))}
+              {promotion && Number(promotion.discountAmount || 0) > 0 && (
+                <div style={{ marginTop: 16, padding: 14, borderRadius: 10, background: "#f0fdf4", border: "1px solid #bbf7d0" }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: "#166534", letterSpacing: ".08em", textTransform: "uppercase" }}>Promotion applied</div>
+                  <div style={{ marginTop: 5, fontSize: 14, fontWeight: 700, color: "#14532d" }}>{promotion.name} · {promotion.code}</div>
+                  <div style={{ marginTop: 4, fontSize: 13, color: "#166534" }}>{Number(promotion.discountBps || 0) / 100}% discount · {new Intl.NumberFormat("en-NG", { style: "currency", currency: reservation.currency || "NGN", maximumFractionDigits: 0 }).format(Number(promotion.discountAmount || 0))} saved</div>
+                  <div style={{ marginTop: 8, fontSize: 12, color: "#166534" }}>This offer applies to the original booked stay. Any extension is quoted separately at the applicable room rate.</div>
+                </div>
+              )}
             </div>
           </div>
 

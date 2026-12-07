@@ -56,7 +56,10 @@ export async function POST(
     const additionalNights = Math.ceil(timeDiff / (1000 * 3600 * 24));
 
     // Use stored rate amount — this is the authoritative nightly rate for this reservation
-    const currentRate = resRoom.rateAmount;
+    const snapshot: any = reservation.ratePlanSnapshot ?? {};
+    const originalStayNights = Math.max(1, Number(snapshot.originalStayNights ?? snapshot.nights ?? 1));
+    const currentRate = snapshot.extensionRatePerNight
+      ?? (snapshot.promotion?.originalSubtotal ? Number(snapshot.promotion.originalSubtotal) / originalStayNights : Number(resRoom.rateAmount));
     const additionalCharge = Number(currentRate) * additionalNights;
 
     // Check availability — look for conflicting reservations in the extension window
