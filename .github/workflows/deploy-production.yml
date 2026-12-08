@@ -29,6 +29,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main')
     runs-on: [self-hosted, linux, x64, lodgecore-aws]
+    timeout-minutes: 15
 
     steps:
       - name: Check out deployment manifests
@@ -84,22 +85,6 @@ jobs:
           export STANZEL_IMAGE="$ECR_REGISTRY/lodgecore-stanzel:$IMAGE_TAG"
           PREVIOUS_TAG="$(sudo cat deploy/.last-successful-image-tag 2>/dev/null || true)"
 
-          # The deploy host is a long-lived self-hosted runner. Remove only
-          # old release images before pulling the next immutable release. Keep
-          # the current and previous release so rollback remains available;
-          # running containers and volumes are preserved.
-          sudo docker container prune --force
-          for repository in lodgecore-pms lodgecore-website lodgecore-stanzel; do
-            while read -r image_tag; do
-              [[ -z "$image_tag" || "$image_tag" == '<none>' ]] && continue
-              [[ "$image_tag" == "$IMAGE_TAG" || ( -n "$PREVIOUS_TAG" && "$image_tag" == "$PREVIOUS_TAG" ) ]] && continue
-              sudo docker image rm "$ECR_REGISTRY/$repository:$image_tag" || true
-            done < <(sudo docker image ls "$ECR_REGISTRY/$repository" --format '{{.Tag}}')
-          done
-          sudo docker image prune --force
-          sudo docker builder prune --all --force --filter 'until=168h' || true
-          sudo journalctl --vacuum-size=500M || true
-
           compose() {
             sudo env \
               PMS_IMAGE="$PMS_IMAGE" \
@@ -119,7 +104,21 @@ jobs:
             export STANZEL_IMAGE="$ECR_REGISTRY/lodgecore-stanzel:$PREVIOUS_TAG"
             compose up -d --no-build --force-recreate pms website stanzel nginx || true
           }
-          trap 'rollback' ERR
+
+          deployment_failed() {
+            local exit_code="$1"
+            local line_number="$2"
+            trap - ERR
+            set +e
+            echo "Deployment failed at line ${line_number} with exit code ${exit_code}." >&2
+            echo 'Container state at failure:' >&2
+            compose ps --all >&2 || true
+            echo 'Recent service logs:' >&2
+            compose logs --tail=120 pms website stanzel nginx >&2 || true
+            rollback
+            exit "$exit_code"
+          }
+          trap 'deployment_failed "$?" "$LINENO"' ERR
 
           aws ecr get-login-password --region "$AWS_REGION" |
             sudo docker login --username AWS --password-stdin "$ECR_REGISTRY"
@@ -127,24 +126,32 @@ jobs:
           compose up -d --no-build --force-recreate pms website stanzel nginx
           sudo docker exec deploy-nginx-1 nginx -t
           sudo docker exec deploy-nginx-1 nginx -s reload
-          sleep 10
 
           check_identity() {
             local host="$1"
             local expected="$2"
+            local attempt
             local body
-            local status
-            body="$(mktemp)"
-            if ! curl --fail --silent --show-error --location \
-              --resolve "${host}:443:127.0.0.1" --max-time 30 \
-              "https://${host}/" -o "$body"; then
+            for attempt in {1..12}; do
+              body="$(mktemp)"
+              if curl --fail --silent --show-error --location \
+                --resolve "${host}:443:127.0.0.1" --connect-timeout 5 --max-time 15 \
+                "https://${host}/" -o "$body"; then
+                if grep -Fq "$expected" "$body"; then
+                  rm -f "$body"
+                  echo "Health check passed: ${host}"
+                  return 0
+                fi
+                echo "Health check response did not contain expected identity for ${host} (attempt ${attempt}/12)." >&2
+                tail -c 2000 "$body" >&2 || true
+              else
+                echo "Health check request failed for ${host} (attempt ${attempt}/12)." >&2
+              fi
               rm -f "$body"
-              return 1
-            fi
-            grep -Fq "$expected" "$body"
-            status=$?
-            rm -f "$body"
-            return "$status"
+              sleep 5
+            done
+            echo "Health check failed after 12 attempts: ${host}" >&2
+            return 1
           }
           check_identity pms.zubplug.com.ng 'LodgeCore PMS'
           check_identity lodgecore.zubplug.com.ng 'LodgeCore'
@@ -153,3 +160,18 @@ jobs:
           printf '%s\n' "$IMAGE_TAG" | sudo tee deploy/.last-successful-image-tag >/dev/null
           trap - ERR
           compose ps
+
+          # Cleanup runs only after the new release passes all health checks.
+          # Images referenced by running containers are intentionally retained;
+          # forced deletion could damage rollback safety.
+          sudo docker container prune --force
+          for repository in lodgecore-pms lodgecore-website lodgecore-stanzel; do
+            while read -r image_tag; do
+              [[ -z "$image_tag" || "$image_tag" == '<none>' ]] && continue
+              [[ "$image_tag" == "$IMAGE_TAG" || ( -n "$PREVIOUS_TAG" && "$image_tag" == "$PREVIOUS_TAG" ) ]] && continue
+              sudo docker image rm "$ECR_REGISTRY/$repository:$image_tag" || true
+            done < <(sudo docker image ls "$ECR_REGISTRY/$repository" --format '{{.Tag}}')
+          done
+          sudo docker image prune --force
+          sudo docker builder prune --all --force --filter 'until=168h' || true
+          sudo journalctl --vacuum-size=500M || true
