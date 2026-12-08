@@ -353,14 +353,14 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved role-based workspace access for Night Audit operations.
-          - Night Auditors can now move between Night Audit and Cash Management from the Hub.
+          - Improved desktop build reliability for LodgeCore support diagnostics and offline operations.
+          - Preserved Night Auditor access to Night Audit and Cash Management from the Hub.
 
           ## Fixes
 
-          - Removed Front Desk and unrelated operational workspaces from the Night Auditor Hub and module switcher.
-          - Preserved Night Audit as the default Night Auditor landing workspace.
-          - Added regression coverage for Night Auditor Hub and switcher visibility.
+          - Fixed the desktop static-export type check so the HQ support API uses a shared contract outside the excluded HQ UI tree.
+          - Preserved support-ticket status, priority, SLA and worklog behavior while making the shared contract available to desktop builds.
+          - Kept Night Auditor workspace restrictions and regression coverage intact.
 
           ## Operational notes
 

@@ -11,7 +11,7 @@ import {
   TICKET_STATUSES,
   type HQSupportTicket,
   type WorklogEntry,
-} from '@/app/hq/support/support-utils';
+} from '@/lib/support/hq-support-contract';
 
 const statusSet = new Set<string>(TICKET_STATUSES);
 const prioritySet = new Set<string>(TICKET_PRIORITIES);
