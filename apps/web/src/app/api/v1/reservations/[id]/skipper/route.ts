@@ -91,6 +91,10 @@ export async function POST(
       if (totalBalance <= 0) {
         throw new Error('INVALID_BALANCE');
       }
+      const approvedAmount = Number(approval.amount || 0);
+      if (approvedAmount > 0 && Math.abs(totalBalance - approvedAmount) > 0.01) {
+        throw new Error('APPROVAL_AMOUNT_CHANGED');
+      }
 
       // 2. Find or Create City Ledger Account for Skippers
       let skipperAccount = await tx.cityLedgerAccount.findFirst({
@@ -316,6 +320,7 @@ export async function POST(
     }
     if (message === 'APPROVAL_NOT_VALID' || message === 'APPROVAL_RESERVATION_MISMATCH') return errorResponse('APPROVAL_REQUIRED', 'The approved City Ledger request is not valid for this reservation.', 409);
     if (message === 'APPROVAL_EXPIRED') return errorResponse('APPROVAL_EXPIRED', 'The City Ledger approval has expired and must be requested again.', 409);
+    if (message === 'APPROVAL_AMOUNT_CHANGED') return errorResponse('APPROVAL_AMOUNT_CHANGED', 'The outstanding folio balance changed after approval. Review and approve the current balance before posting to City Ledger.', 409);
     if (message === 'ALREADY_EXECUTED') return successResponse({ message: 'Skipper checkout was already executed.' });
     if (message === 'RESERVATION_STATE_CHANGED') return errorResponse('INVALID_STATE', 'The reservation changed before City Ledger execution. Refresh and review the approval.', 409);
     if (message === 'NO_SKIPPER_ACCOUNT') return errorResponse('ACCOUNTING_NOT_READY', 'Configure an active Skipper City Ledger account before executing this approval.', 409);

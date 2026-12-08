@@ -4,5 +4,5 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default function NightAuditCityLedgerAccountsPage() {
-  return <CityLedgerAccountsPage />;
+  return <CityLedgerAccountsPage basePath="/night-audit/city-ledger" />;
 }

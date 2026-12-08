@@ -1,5 +1,5 @@
 import React from 'react';
-import Link from 'next/link';
+import NextLink from 'next/link';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, FileText } from 'lucide-react';
 import { redirect } from 'next/navigation';
 
@@ -13,7 +13,7 @@ const money = (value: number, currency: string) => new Intl.NumberFormat('en-NG'
 const date = (value: Date) => new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium' }).format(value);
 const age = (dueDate: Date, now: number) => Math.max(0, Math.floor((now - dueDate.getTime()) / 86_400_000));
 
-export default async function OpenInvoicesPage() {
+export default async function OpenInvoicesPage({ basePath = '/accountant/city-ledger' }: { basePath?: string } = {}) {
   const session = await auth();
   if (!session?.user) redirect('/login?callbackUrl=%2Faccountant%2Fcity-ledger%2Finvoices');
   const propertyId = session.user.propertyId;
@@ -30,6 +30,7 @@ export default async function OpenInvoicesPage() {
   const overdueAmount = overdue.reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
   const totalOpen = invoices.reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
   const dueSoon = invoices.filter(invoice => invoice.dueDate.getTime() >= now && invoice.dueDate.getTime() <= now + 7 * 86_400_000).reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
+  const Link = ({ href, ...props }: React.ComponentProps<typeof NextLink>) => <NextLink {...props} href={typeof href === 'string' && href.startsWith('/accountant/city-ledger') ? `${basePath}${href.slice('/accountant/city-ledger'.length)}` : href} />;
 
   return <main className="min-h-screen bg-[#07111f] p-5 text-slate-100 md:p-8"><div className="mx-auto max-w-[1400px] space-y-6"><div className="flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><Link href="/accountant/city-ledger" className="mb-4 inline-flex items-center gap-2 text-xs text-cyan-300 hover:text-cyan-200"><ArrowLeft className="h-3.5 w-3.5" />Back to city ledger</Link><div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.22em] text-cyan-300"><FileText className="h-4 w-4" />Invoice register</div><h1 className="text-3xl font-semibold tracking-tight text-white md:text-4xl">Open invoices</h1><p className="mt-2 text-sm text-slate-400">Full city-ledger invoice register with contractual due dates, ageing, and direct account settlement paths for {property?.name || 'this property'}.</p></div><div className="rounded-xl border border-white/10 bg-white/[.04] px-4 py-2 text-xs text-slate-400">As at <span className="ml-1 font-medium text-slate-200">{date(asAt)}</span></div></div>
     <section className="grid gap-4 sm:grid-cols-3"><Stat title="Open exposure" value={money(totalOpen, currency)} detail={`${invoices.length} active invoices`} /><Stat title="Overdue" value={money(overdueAmount, currency)} detail={`${overdue.length} invoices past due`} tone="rose" /><Stat title="Due next 7 days" value={money(dueSoon, currency)} detail="Collection planning window" tone="amber" /></section>

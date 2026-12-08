@@ -116,9 +116,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!user.isSuperAdmin && !approvalRoles.includes(String(user.role).toUpperCase())) throw new Error('SKIPPER_APPROVAL_REQUIRED');
         const details = (approval.details || {}) as Record<string, any>;
         const now = new Date();
+        // Offline requests can arrive after their original request window has
+        // elapsed. The reviewer is the control point: once they approve the
+        // current request, issue a fresh, bounded execution window. This
+        // prevents an approved request from being unusable immediately while
+        // retaining an expiry deadline for the actual financial posting.
+        const executionExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
         const updated = await tx.approvalRequest.update({
           where: { id: approval.id, status: 'PENDING' },
-          data: { status: 'APPROVED', executionStatus: 'NOT_APPLIED', reviewedBy: user.id, reviewedAt: now, details: { ...details, stage: 'APPROVED', approvedBy: user.id, approvedAt: now.toISOString(), approvalNote: String(body.comment || body.notes || '').trim() || null } },
+          data: { status: 'APPROVED', executionStatus: 'NOT_APPLIED', reviewedBy: user.id, reviewedAt: now, expiresAt: executionExpiresAt, details: { ...details, stage: 'APPROVED', approvedBy: user.id, approvedAt: now.toISOString(), executionExpiresAt: executionExpiresAt.toISOString(), approvalNote: String(body.comment || body.notes || '').trim() || null } },
         });
         const property = await tx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true } });
         await tx.auditLog.create({ data: { organizationId: property?.organizationId || '', propertyId: approval.propertyId, userId: user.id, userRole: user.role, action: 'SKIPPER_CHECKOUT_APPROVED', resource: 'ApprovalRequest', resourceId: approval.id, previousValue: { status: 'PENDING' }, newValue: { status: 'APPROVED', approvalId: approval.id, approvedBy: user.id }, ipAddress: req.headers.get('x-forwarded-for') || '', userAgent: req.headers.get('user-agent') || '', requestId: crypto.randomUUID() } });

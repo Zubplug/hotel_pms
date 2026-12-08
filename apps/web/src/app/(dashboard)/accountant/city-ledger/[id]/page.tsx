@@ -9,6 +9,7 @@ export const revalidate = 0;
 
 export default async function CityLedgerDetailPage(props: { params: Promise<{ id: string }>; allowNightAudit?: boolean }) {
   const params = await props.params;
+  const workspaceBasePath = props.allowNightAudit ? '/night-audit/city-ledger' : '/accountant/city-ledger';
   const session = await auth();
   if (!session?.user) redirect('/login');
   if (session.user.role === 'NIGHT_AUDITOR' && !props.allowNightAudit) redirect(`/night-audit/city-ledger/${params.id}`);
@@ -36,7 +37,7 @@ export default async function CityLedgerDetailPage(props: { params: Promise<{ id
   });
 
   if (!account || !ctx.propertyIds.includes(account.propertyId)) {
-    redirect('/accountant/city-ledger');
+    redirect(workspaceBasePath);
   }
 
   const paymentReferences = account.entries.filter(entry => entry.type === 'PAYMENT' && entry.reference).map(entry => entry.reference as string);
@@ -78,6 +79,7 @@ export default async function CityLedgerDetailPage(props: { params: Promise<{ id
           recentEntries={auditedEntries as any}
           totalOutstanding={totalOutstanding}
           asAt={asAt}
+          workspaceBasePath={workspaceBasePath}
         />
       </div>
     </div>

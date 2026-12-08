@@ -353,14 +353,14 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved desktop build reliability for LodgeCore support diagnostics and offline operations.
-          - Preserved Night Auditor access to Night Audit and Cash Management from the Hub.
+          - Improved offline City Ledger checkout approvals for delayed synchronization.
+          - Kept City Ledger review pages inside the Night Audit workspace for a consistent audit workflow.
 
           ## Fixes
 
-          - Fixed the desktop static-export type check so the HQ support API uses a shared contract outside the excluded HQ UI tree.
-          - Preserved support-ticket status, priority, SLA and worklog behavior while making the shared contract available to desktop builds.
-          - Kept Night Auditor workspace restrictions and regression coverage intact.
+          - Fixed delayed offline approvals that could be approved successfully but immediately fail as expired.
+          - Added a bounded post-approval execution window and balance-change protection before City Ledger posting.
+          - Standardized Night Audit City Ledger navigation and page shells without changing accounting controls.
 
           ## Operational notes
 

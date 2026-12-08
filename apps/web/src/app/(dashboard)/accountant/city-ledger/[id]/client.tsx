@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { format } from 'date-fns';
-import Link from 'next/link';
+import NextLink from 'next/link';
 import { AlertCircle, ArrowLeft, Building2, CheckCircle2, CreditCard, FileText, ShieldCheck, Wallet } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +11,7 @@ type Account = { id: string; name: string; type: string; status: string; currenc
 type Invoice = { id: string; invoiceNumber: string; description: string; issueDate: string | Date; dueDate: string | Date; outstandingAmount: number | string; status: string };
 type Entry = { id: string; type: string; status?: string; reference?: string | null; reason?: string | null; createdAt: string | Date; amount: number | string; allocations?: Array<{ amount: number | string }>; audit?: { settledBy: string; shiftReference: string | null; settledAt: string | Date } | null };
 
-export function CityLedgerDetailClient({ account, openInvoices, recentEntries, totalOutstanding, asAt }: { account: Account; openInvoices: Invoice[]; recentEntries: Entry[]; totalOutstanding: number; asAt: number }) {
+export function CityLedgerDetailClient({ account, openInvoices, recentEntries, totalOutstanding, asAt, workspaceBasePath = '/accountant/city-ledger' }: { account: Account; openInvoices: Invoice[]; recentEntries: Entry[]; totalOutstanding: number; asAt: number; workspaceBasePath?: string }) {
   const isSkipper = account.type === 'SKIPPER';
   const isRefundPayable = account.type === 'REFUND_PAYABLE';
   const currency = account.currency || 'NGN';
@@ -25,6 +25,7 @@ export function CityLedgerDetailClient({ account, openInvoices, recentEntries, t
   
   const debitExposure = Math.max(balance, 0);
   const creditExposure = Math.max(-balance, 0);
+  const Link = ({ href, ...props }: React.ComponentProps<typeof NextLink>) => <NextLink {...props} href={typeof href === 'string' && href.startsWith('/accountant/city-ledger') ? `${workspaceBasePath}${href.slice('/accountant/city-ledger'.length)}` : href} />;
 
   return <main className="space-y-6 pb-10">
     <header className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end"><div><Link href="/accountant/city-ledger" className="mb-4 inline-flex items-center gap-2 text-xs text-cyan-300 hover:text-cyan-200"><ArrowLeft className="h-3.5 w-3.5" />Back to city ledger</Link><div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.2em] text-cyan-300"><Building2 className="h-4 w-4" />Account detail</div><h1 className="text-3xl font-semibold tracking-tight text-white md:text-4xl">{isSkipper ? 'Skippers & Walk-Outs' : (account.CorporateAccount?.[0]?.name || account.name || 'Corporate account')}</h1><p className="mt-2 text-sm text-slate-400">{isSkipper ? 'Individual invoice settlement for walk-out and skipper exposure.' : 'Corporate city-ledger account with controlled invoice allocation and payment history.'}</p></div><div className="flex flex-wrap items-center gap-2"><Link href={`/accountant/billing/statements/${account.id}`} className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/20 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/15">Consolidated statement</Link><Badge className="border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-emerald-300">{account.status}</Badge><span className="rounded-lg border border-white/10 bg-white/[.04] px-3 py-2 text-xs text-slate-400">{account.type}</span></div></header>
