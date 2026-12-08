@@ -353,22 +353,24 @@ jobs:
         body: |
           ## Highlights
 
-          - Improved offline City Ledger checkout approvals for delayed synchronization.
-          - Kept City Ledger review pages inside the Night Audit workspace for a consistent audit workflow.
+          - LodgeCore Desktop update actions now open Windows App Installer directly.
+          - Starter-plan Front Desk navigation and API access now respect commercial module entitlements.
+          - Portal administrators can revoke an individual enrolled terminal for secure replacement or decommissioning.
 
           ## Fixes
 
-          - Fixed delayed offline approvals that could be approved successfully but immediately fail as expired.
-          - Added a bounded post-approval execution window and balance-change protection before City Ledger posting.
-          - Standardized Night Audit City Ledger navigation and page shells without changing accounting controls.
+          - Fixed the update action opening a browser download instead of the installed App Installer update flow.
+          - Removed Starter access to Corporate and Advanced F&B-only Front Desk features, including Events & Halls and QR Room Service.
+          - Added matching server-side entitlement enforcement for reservations, events, schedules, invoices, and QR room-service tokens.
+          - Added auditable terminal revocation while retaining terminal history and allowing replacement enrollment.
 
           ## Operational notes
 
-          - In LodgeCore Desktop, click Update this terminal when the terminal is ready.
-          - Work completed on the terminal is protected, and normal synchronization continues after restart.
-          - If the in-app action is unavailable, close LodgeCore Desktop and open the latest Desktop MSIX from this release.
-          - For internal devices, download LodgeCore.cer, verify the SHA-256 fingerprint below, then install it into Trusted People before installing the MSIX.
+          - Updates are distributed through the signed Windows App Installer feed.
+          - Existing offline work and synchronization behavior remain unchanged; update only when the terminal is ready to restart.
+          - Terminal revocation is intended for replacement, loss, compromise, or decommissioning after confirming no unsynchronized operational work remains.
+          - For internal devices, download LodgeCore.cer and verify the SHA-256 fingerprint below before installing the MSIX.
           - Certificate SHA-256: ${{ steps.import_cert.outputs.certificate_sha256 }}
-          - If Windows does not reopen LodgeCore automatically, use the Open option after installation and allow synchronization to complete.
+          - Windows may reopen LodgeCore through the App Installer completion flow after installation.
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
