@@ -1,5 +1,38 @@
 import prisma from '@hotel-pms/db';
 import { hasEntitlement } from '@/lib/auth/entitlement';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
+
+const LEGACY_GUEST_AMENITY_PLANS = [
+  'PLAN_PROFESSIONAL',
+  'PLAN_BUSINESS',
+  'PLAN_ENTERPRISE',
+  'PLAN_ENTERPRISE_PLUS',
+];
+
+/**
+ * Keeps the pre-catalogue amenity capability working for legacy properties.
+ * New catalogue properties must have Advanced Inventory and explicitly enable
+ * the property setting; legacy professional-and-above properties historically
+ * defaulted the absent setting to enabled, so an explicit false still disables
+ * them but an absent setting remains compatible.
+ */
+export async function hasGuestAmenityAccess(
+  organizationId: string,
+  propertyId: string,
+  settings: unknown,
+) {
+  const guestAmenities = ((settings || {}) as any).guestAmenities;
+  if (await hasCommercialModuleAccess(organizationId, 'MODULE_ADVANCED_INVENTORY', propertyId)) {
+    return guestAmenities?.enabled === true;
+  }
+
+  for (const planCode of LEGACY_GUEST_AMENITY_PLANS) {
+    if (await hasEntitlement(organizationId, planCode, propertyId)) {
+      return guestAmenities?.enabled !== false;
+    }
+  }
+  return false;
+}
 
 export type AmenityDefinition = {
   key: string;
@@ -63,28 +96,13 @@ export async function getGuestAmenityAuditControl(propertyId: string, businessDa
   });
   if (!property) throw new Error('NOT_FOUND:Property not found');
 
-  // Complimentary stock-backed amenities are a Professional Operations
-  // feature. Properties on Starter (or without an active Operations module)
-  // continue through the normal complimentary/front-desk flow.
-  if (!(await hasEntitlement(property.organizationId, 'MODULE_OPERATIONS', propertyId))) {
-    return {
-      enabled: false,
-      warehouse: null,
-      guestCount: 0,
-      perGuestCost: 0,
-      estimatedCost: 0,
-      items: [],
-      missingItems: [],
-      shortages: [],
-      warnings: [],
-      zeroCostItems: [],
-      blockers: [],
-      currency: property.baseCurrency || 'NGN',
-    };
+  const settings = (property.settings || {}) as any;
+  // New catalogue properties need explicit enablement; legacy professional-
+  // and-above properties are handled by the compatibility helper below.
+  if (!(await hasGuestAmenityAccess(property.organizationId, propertyId, settings))) {
+    return undefined;
   }
 
-  const settings = (property.settings || {}) as any;
-  const guestAmenities = settings.guestAmenities || {};
   const definitions = resolveGuestAmenityDefinitions(settings);
   const checkedInReservations = await prisma.reservation.findMany({
     where: {
@@ -223,12 +241,16 @@ export async function postGuestAmenityPackInTransaction(
 ) {
   const property = await tx.property.findUnique({
     where: { id: input.propertyId },
-    select: { settings: true, baseCurrency: true, supportedCurrencies: true },
+    select: { organizationId: true, settings: true, baseCurrency: true, supportedCurrencies: true },
   });
   if (!property) throw new Error('Property is unavailable for guest amenity posting.');
 
   const settings = (property.settings || {}) as any;
   const guestAmenities = settings.guestAmenities || {};
+  if (!(await hasGuestAmenityAccess(property.organizationId, input.propertyId, settings))) {
+    return { itemCount: 0, issuedQuantity: 0, shortageQuantity: 0, totalCost: 0, shortages: [] };
+  }
+
   const definitions = resolveGuestAmenityDefinitions(settings);
   if (!definitions.length) return { itemCount: 0, issuedQuantity: 0, shortageQuantity: 0, totalCost: 0, shortages: [] };
 

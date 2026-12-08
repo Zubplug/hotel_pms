@@ -3,8 +3,17 @@ import { auth } from '@/lib/auth';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { errorResponse, successResponse } from '@/lib/api-response';
 import prisma from '@hotel-pms/db';
-import { fulfilGuestAmenityShortage, waiveGuestAmenityShortage } from '@/lib/services/guest-amenity-service';
+import { fulfilGuestAmenityShortage, hasGuestAmenityAccess, waiveGuestAmenityShortage } from '@/lib/services/guest-amenity-service';
 import crypto from 'crypto';
+
+async function assertGuestAmenityAccess(propertyId: string) {
+  const property = await prisma.property.findUnique({
+    where: { id: propertyId },
+    select: { organizationId: true, settings: true },
+  });
+  if (!property) return false;
+  return hasGuestAmenityAccess(property.organizationId, propertyId, property.settings);
+}
 
 async function authorize(userId: string, propertyId: string, role?: string) {
   const context = await requireOrganizationContext(userId);
@@ -20,6 +29,7 @@ export async function GET(req: NextRequest) {
     let businessDate = req.nextUrl.searchParams.get('businessDate');
     if (!propertyId) return errorResponse('BAD_REQUEST', 'propertyId is required', 400);
     if (!(await authorize(session.user.id, propertyId, (session.user as any).role))) return errorResponse('FORBIDDEN', 'Night Audit access denied', 403);
+    if (!(await assertGuestAmenityAccess(propertyId))) return errorResponse('FORBIDDEN', 'Guest amenities are not enabled for this property', 403);
 
     if (!businessDate) {
       const latestAudit = await prisma.nightAudit.findFirst({
@@ -73,6 +83,7 @@ export async function POST(req: NextRequest) {
     const { propertyId, fulfillmentId, action, reason } = body;
     if (!propertyId || !fulfillmentId || !['FULFIL', 'WAIVE'].includes(action)) return errorResponse('BAD_REQUEST', 'propertyId, fulfillmentId, and action are required', 400);
     if (!(await authorize(session.user.id, propertyId, (session.user as any).role))) return errorResponse('FORBIDDEN', 'Night Audit access denied', 403);
+    if (!(await assertGuestAmenityAccess(propertyId))) return errorResponse('FORBIDDEN', 'Guest amenities are not enabled for this property', 403);
 
     const existing = await prisma.guestAmenityFulfillment.findUnique({ where: { id: fulfillmentId }, select: { propertyId: true } });
     if (!existing || existing.propertyId !== propertyId) return errorResponse('NOT_FOUND', 'Guest amenity fulfilment not found', 404);

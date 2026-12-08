@@ -64,7 +64,7 @@ export function GuestAmenitySettings({ propertyId }: { propertyId: string }) {
 
   if (loading) return <div className="flex h-48 items-center justify-center rounded-xl border border-white/10 bg-white/[.03]"><Loader2 className="h-5 w-5 animate-spin text-emerald-400" /></div>;
 
-  if (!featureAvailable) return <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-5"><h2 className="text-xl font-semibold text-white">Complimentary Guest Amenities</h2><p className="mt-2 text-sm text-slate-400">Inventory-backed complimentary guest amenities are available on the Professional plan or higher. This property will continue using the normal complimentary flow.</p></div>;
+  if (!featureAvailable) return <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-5"><h2 className="text-xl font-semibold text-white">Complimentary Guest Amenities</h2><p className="mt-2 text-sm text-slate-400">Inventory-backed complimentary guest amenities require the Advanced Inventory capability. This property will continue using its standard complimentary guest-service flow.</p></div>;
 
   return <div className="space-y-5 rounded-xl border border-white/10 bg-white/[.03] p-5">
     <div className="flex items-start justify-between gap-4">

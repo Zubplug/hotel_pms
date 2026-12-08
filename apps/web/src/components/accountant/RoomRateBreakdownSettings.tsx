@@ -42,7 +42,13 @@ function normalizeAmenityName(value: string) {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function calculateGuestAmenityPolicy(data: any): GuestAmenityPolicy {
+function calculateGuestAmenityPolicy(data: any, featureAvailable = true): GuestAmenityPolicy {
+  // The settings endpoint is the single source of truth for capability access.
+  // Do not infer access from the legacy/default settings payload: that would
+  // make Starter properties appear to have inventory-backed amenities.
+  if (!featureAvailable) {
+    return { enabled: false, perGuestCost: 0, referenceCostItems: [] };
+  }
   const guestAmenities = data?.guestAmenities;
   if (guestAmenities?.enabled === false) {
     return { enabled: false, perGuestCost: 0, referenceCostItems: [] };
@@ -124,7 +130,11 @@ export function RoomRateBreakdownSettings({ propertyId }: Props) {
           setCurrency(data.baseCurrency);
         }
         if (guestAmenityRes.ok) {
-          setGuestAmenityPolicy(calculateGuestAmenityPolicy(await guestAmenityRes.json()));
+          const guestAmenitySettings = await guestAmenityRes.json();
+          setGuestAmenityPolicy(calculateGuestAmenityPolicy(
+            guestAmenitySettings,
+            guestAmenitySettings?.featureAvailable !== false,
+          ));
         }
       } catch (err: any) {
         toast.error(err.message || 'Error loading settings');

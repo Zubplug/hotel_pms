@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/auth/module-access', () => ({
+  hasCommercialModuleAccess: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@/lib/auth/entitlement', () => ({
+  hasEntitlement: vi.fn().mockResolvedValue(false),
+}));
 import { postGuestAmenityPackInTransaction } from './guest-amenity-service';
 
 describe('guest amenity stock posting', () => {
@@ -11,7 +17,7 @@ describe('guest amenity stock posting', () => {
       { id: 'sugar-cube', name: 'Sugar Cube', warehouseId: 'hk', baseUnit: 'PIECE', costPrice: 30, quantityOnHand: 100, stockUnits: [], isActive: true },
     ];
     const tx = {
-      property: { findUnique: vi.fn().mockResolvedValue({ settings: {}, baseCurrency: 'NGN', supportedCurrencies: ['NGN'] }) },
+      property: { findUnique: vi.fn().mockResolvedValue({ organizationId: 'org-1', settings: { guestAmenities: { enabled: true } }, baseCurrency: 'NGN', supportedCurrencies: ['NGN'] }) },
       warehouse: { findFirst: vi.fn().mockResolvedValue({ id: 'hk', name: 'Housekeeping/Laundry' }) },
       stockItem: {
         findMany: vi.fn().mockResolvedValue(stock),
@@ -51,7 +57,7 @@ describe('guest amenity stock posting', () => {
 
   it('does not fall back to a general warehouse when the amenity warehouse is missing', async () => {
     const tx = {
-      property: { findUnique: vi.fn().mockResolvedValue({ settings: {}, baseCurrency: 'NGN', supportedCurrencies: ['NGN'] }) },
+      property: { findUnique: vi.fn().mockResolvedValue({ organizationId: 'org-1', settings: { guestAmenities: { enabled: true } }, baseCurrency: 'NGN', supportedCurrencies: ['NGN'] }) },
       warehouse: { findFirst: vi.fn().mockResolvedValue(null) },
       guestAmenityFulfillment: {
         findUnique: vi.fn().mockResolvedValue(null),
@@ -81,7 +87,7 @@ describe('guest amenity stock posting', () => {
       { id: 'sugar-cube', name: 'Sugar Cube', warehouseId: 'hk', baseUnit: 'PIECE', costPrice: 30, quantityOnHand: 0, stockUnits: [], isActive: true },
     ];
     const tx = {
-      property: { findUnique: vi.fn().mockResolvedValue({ settings: {}, baseCurrency: 'NGN', supportedCurrencies: ['NGN'] }) },
+      property: { findUnique: vi.fn().mockResolvedValue({ organizationId: 'org-1', settings: { guestAmenities: { enabled: true } }, baseCurrency: 'NGN', supportedCurrencies: ['NGN'] }) },
       warehouse: { findFirst: vi.fn().mockResolvedValue({ id: 'hk', name: 'Housekeeping/Laundry' }) },
       stockItem: {
         findMany: vi.fn().mockResolvedValue(stock),

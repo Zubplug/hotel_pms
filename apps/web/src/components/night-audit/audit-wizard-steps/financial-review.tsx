@@ -104,7 +104,7 @@ export function FinancialReview({ data, onResolve, onRefresh }: FinancialReviewP
     }
   };
 
-  const guestAmenityPanel = guestAmenity ? (
+  const guestAmenityPanel = guestAmenity?.enabled ? (
     <div className="rounded-xl border border-white/[.08] bg-white/[.02] p-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div>

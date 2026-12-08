@@ -3,8 +3,7 @@ import { auth } from '@/lib/auth';
 import prisma from '@hotel-pms/db';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { assertPropertyAccess, ForbiddenError, NotFoundError } from '@/lib/property-access';
-import { DEFAULT_GUEST_AMENITY_PACK } from '@/lib/services/guest-amenity-service';
-import { hasEntitlement, requireEntitlement } from '@/lib/auth/entitlement';
+import { DEFAULT_GUEST_AMENITY_PACK, hasGuestAmenityAccess } from '@/lib/services/guest-amenity-service';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -43,7 +42,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
     const settings = (property.settings as any) || {};
     return NextResponse.json({
       guestAmenities: settings.guestAmenities || { enabled: true, items: DEFAULT_GUEST_AMENITY_PACK },
-      featureAvailable: await hasEntitlement(property.organizationId, 'MODULE_OPERATIONS', propertyId),
+      featureAvailable: await hasGuestAmenityAccess(property.organizationId, propertyId, property.settings),
       warehouses,
       stockItems: stockItems.map((item) => ({ ...item, costPrice: Number(item.costPrice), quantityOnHand: Number(item.quantityOnHand) })),
       baseCurrency: property.baseCurrency || 'NGN',
@@ -59,10 +58,10 @@ export async function PUT(request: NextRequest, { params }: Params) {
     const { id: propertyId } = await params;
     const session = await authorize(propertyId, true);
     const ctx = await requireOrganizationContext(session.user.id);
-    try {
-      await requireEntitlement(ctx.organizationId, 'MODULE_OPERATIONS', propertyId);
-    } catch {
-      return NextResponse.json({ error: 'Complimentary guest amenities with inventory tracking require the Professional plan or higher.' }, { status: 402 });
+    const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { organizationId: true, settings: true } });
+    if (!property) throw new NotFoundError('Property not found');
+    if (!(await hasGuestAmenityAccess(ctx.organizationId, propertyId, property.settings))) {
+      return NextResponse.json({ error: 'Inventory-backed complimentary guest amenities require the Advanced Inventory capability.' }, { status: 402 });
     }
     const body = await request.json();
     const incoming = body?.guestAmenities;
@@ -89,8 +88,6 @@ export async function PUT(request: NextRequest, { params }: Params) {
     })).filter((item: any) => item.name && item.quantityPerGuest > 0);
     if (!items.length) return NextResponse.json({ error: 'At least one active amenity item is required.' }, { status: 400 });
 
-    const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { settings: true } });
-    if (!property) throw new NotFoundError('Property not found');
     const settings = (property.settings as any) || {};
     const updated = await prisma.property.update({
       where: { id: propertyId },
