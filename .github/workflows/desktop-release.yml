@@ -353,15 +353,14 @@ jobs:
         body: |
           ## Highlights
 
-          - Added property-scoped booking promotions with clear discount visibility through the Stanzel booking journey.
-          - Preserved promotional room rates through offline Front Desk synchronization and Night Audit processing.
+          - Improved role-based workspace access for Night Audit operations.
+          - Night Auditors can now move between Night Audit and Cash Management from the Hub.
 
           ## Fixes
 
-          - Fixed promotion application on the Stanzel confirmation page so manual entry and popup application use the correct booking code.
-          - Added promotion details to customer confirmation, reservation management, and PMS reservation views.
-          - Ensured stay extensions are priced separately from the original website promotion and do not silently extend the discount.
-          - Added local SQLite rate persistence so offline Desktop Front Desk retains the server-authoritative effective room rate.
+          - Removed Front Desk and unrelated operational workspaces from the Night Auditor Hub and module switcher.
+          - Preserved Night Audit as the default Night Auditor landing workspace.
+          - Added regression coverage for Night Auditor Hub and switcher visibility.
 
           ## Operational notes
 

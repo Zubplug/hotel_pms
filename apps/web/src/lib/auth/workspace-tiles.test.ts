@@ -42,6 +42,25 @@ describe('workspace-tiles role & capability visibility', () => {
     expect(switcherHrefs).toEqual(['/cash-management', '/night-audit']);
   });
 
+  it('limits NIGHT_AUDITOR on Hub and Switcher to Cash Management and Night Audit', () => {
+    const hubHrefs = filterWorkspaceTiles({
+      surface: 'hub',
+      role: 'NIGHT_AUDITOR',
+      capabilities: ['ACCESS_FRONT_DESK', 'ACCESS_POS', 'ACCESS_CASH_MANAGEMENT', 'ACCESS_NIGHT_AUDIT'],
+      enabledModules: ALL_MODULES,
+    }).map((tile) => tile.href);
+
+    const switcherHrefs = filterWorkspaceTiles({
+      surface: 'switcher',
+      role: 'NIGHT_AUDITOR',
+      capabilities: ['ACCESS_FRONT_DESK', 'ACCESS_POS', 'ACCESS_CASH_MANAGEMENT', 'ACCESS_NIGHT_AUDIT'],
+      enabledModules: ALL_MODULES,
+    }).map((tile) => tile.href);
+
+    expect(hubHrefs).toEqual(['/cash-management', '/night-audit']);
+    expect(switcherHrefs).toEqual(['/cash-management', '/night-audit']);
+  });
+
   it('respects module entitlements before showing Night Audit or Accounting tiles', () => {
     const opsOnly = filterWorkspaceTiles({
       surface: 'switcher',

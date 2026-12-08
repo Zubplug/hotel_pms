@@ -45,6 +45,7 @@ const MANAGEMENT_ROLES = [
 const STRICT_ROLE_ALLOWED_HREFS: Record<string, readonly string[]> = {
   ACCOUNTANT: ['/accountant', '/night-audit'],
   GENERAL_CASHIER: ['/cash-management', '/night-audit'],
+  NIGHT_AUDITOR: ['/cash-management', '/night-audit'],
 };
 
 const POS_ROLES = ['WAITER', 'WAITRESS', 'CASHIER', 'POS', 'POS_OPERATOR', 'POOL_OPERATOR'] as const;
