@@ -131,11 +131,20 @@ public class OfflinePMSInterop
             // AppInstaller protocol hands the feed to the installed App
             // Installer application so it can show the update window.
             var accepted = await OpenWindowsAppInstallerAsync();
-            return JsonSerializer.Serialize(
-                accepted
-                    ? new { success = true, launchMode = "WINDOWS_APPINSTALLER" }
-                    : new { success = false, error = "Windows App Installer could not be opened." },
-                _jsonOptions);
+            if (accepted)
+            {
+                return JsonSerializer.Serialize(new
+                {
+                    success = true,
+                    launchMode = "WINDOWS_APPINSTALLER"
+                }, _jsonOptions);
+            }
+
+            return JsonSerializer.Serialize(new
+            {
+                success = false,
+                error = "Windows App Installer could not be opened."
+            }, _jsonOptions);
         }
         catch (Exception ex)
         {
