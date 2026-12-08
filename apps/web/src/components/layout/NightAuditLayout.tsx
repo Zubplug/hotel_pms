@@ -30,9 +30,11 @@ const NIGHT_AUDIT_NAV = [
   { name: 'Activity Intelligence',  href: '/night-audit/activity',       icon: Activity,    group: 'Workspace', description: 'Review operational activity' },
   { name: 'Revenue Reconciliation', href: '/night-audit/reconciliation', icon: Scale,       group: 'Controls',  description: 'Balance revenue across departments' },
   { name: 'Room & Guest Control',   href: '/night-audit/rooms',          icon: BedDouble,   group: 'Controls',  description: 'Room status and guest activity' },
-  { name: 'F&B Activity',           href: '/night-audit/fnb',            icon: Utensils,    group: 'Controls',  description: 'Food and beverage reconciliation' },
+  { name: 'F&B Activity',           href: '/night-audit/fnb',            icon: Utensils,    group: 'Controls',  description: 'Food and beverage reconciliation', module: 'MODULE_OPERATIONS' },
   { name: 'AR Ledger',              href: '/night-audit/ar-ledger',      icon: Wallet,      group: 'Controls',  description: 'Accounts receivable ledger' },
-  { name: 'City Ledger',            href: '/night-audit/city-ledger',    icon: Wallet,      group: 'Controls',  description: 'Corporate billing and city accounts' },
+  // Night Audit needs operational city-ledger visibility on every PMS tier.
+  // Corporate account administration remains gated separately.
+  { name: 'City Ledger',            href: '/night-audit/city-ledger',    icon: Wallet,      group: 'Controls',  description: 'Operational city-ledger balances and settlements' },
   { name: 'Guest Credits',          href: '/night-audit/guest-credits',  icon: Wallet,      group: 'Controls',  description: 'Guest credit balances and limits' },
   { name: 'Audit Reports',          href: '/night-audit/reports',        icon: FileText,    group: 'Insights',  description: 'Generate and view audit reports' },
 ];
@@ -213,7 +215,7 @@ export function NightAuditLayout({
       {/* Nav groups */}
       <nav className="flex-1 overflow-y-auto py-4 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-white/[0.08]">
         {GROUPS.map(group => {
-          const items = NIGHT_AUDIT_NAV.filter(n => n.group === group);
+          const items = NIGHT_AUDIT_NAV.filter(n => n.group === group && (!('module' in n) || !n.module || enabledModules.includes(n.module)));
           if (!items.length) return null;
           const cfg = GROUP_CFG[group];
           return (

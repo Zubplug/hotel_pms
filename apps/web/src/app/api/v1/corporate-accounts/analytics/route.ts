@@ -4,6 +4,7 @@ import prisma from '@hotel-pms/db';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { hasPermission } from '@/lib/permissions';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -11,12 +12,12 @@ export async function GET(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user) return errorResponse('UNAUTHORIZED', 'Authentication required', 401);
-    const { propertyIds } = await requireOrganizationContext(session.user.id);
+    const { propertyIds, organizationId } = await requireOrganizationContext(session.user.id);
     const propertyId = req.nextUrl.searchParams.get('propertyId');
     const userRole = String((session.user as any).role || '').toUpperCase();
     const managementReadRoles = new Set(['SUPER_ADMIN', 'ADMIN', 'CEO', 'DIRECTOR', 'MANAGER', 'HOTEL_MANAGER', 'GENERAL_MANAGER']);
     const canReadCorporateAnalytics = managementReadRoles.has(userRole) || await hasPermission(session.user.id, propertyId || '', 'corporate_account:view');
-    if (!propertyId || !propertyIds.includes(propertyId) || !canReadCorporateAnalytics) {
+    if (!propertyId || !propertyIds.includes(propertyId) || !(await hasCommercialModuleAccess(organizationId, 'MODULE_CORPORATE', propertyId)) || !canReadCorporateAnalytics) {
       return errorResponse('FORBIDDEN', 'Missing required corporate account permission', 403);
     }
 

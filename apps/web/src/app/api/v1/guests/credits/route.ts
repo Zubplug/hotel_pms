@@ -3,6 +3,9 @@ import { auth } from '@/lib/auth';
 import prisma from '@hotel-pms/db';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { assertPropertyAccess } from '@/lib/property-access';
+import { hasPermission } from '@/lib/rbac';
+
+const frontDeskRoles = ['FRONT_DESK', 'FRONT_DESK_MANAGER', 'RECEPTIONIST'];
 
 /**
  * GET /api/v1/guests/credits?propertyId=xxx
@@ -21,6 +24,11 @@ export async function GET(req: NextRequest) {
     if (!propertyId) return errorResponse('BAD_REQUEST', 'propertyId is required', 400);
 
     await assertPropertyAccess(session.user.id, propertyId);
+    const role = String(session.user.role || '').toUpperCase();
+    const canView = frontDeskRoles.includes(role)
+      || await hasPermission(session.user.id, 'receivables', 'view', propertyId)
+      || await hasPermission(session.user.id, 'receivables', 'collect', propertyId);
+    if (!canView) return errorResponse('FORBIDDEN', 'Front Desk receivables access required', 403);
 
     // Fetch all open REFUND_OWED entries for this property
     const entries = await prisma.cityLedgerEntry.findMany({

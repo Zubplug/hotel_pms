@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { auth } from '@/lib/auth';
 import prisma from '@hotel-pms/db';
 import { errorResponse, successResponse } from '@/lib/api-response';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
 import {
   getExecutiveKPISnapshot,
   getExecutiveRevenueTrend,
@@ -219,6 +220,9 @@ export async function GET(req: NextRequest) {
     if (!session?.user) return errorResponse('UNAUTHORIZED', 'Authentication required', 401);
 
     const ctx = await requireOrganizationContext(session.user.id);
+    if (!(await hasCommercialModuleAccess(ctx.organizationId, 'MODULE_PMS'))) {
+      return errorResponse('PAYMENT_REQUIRED', 'The management workspace requires an active PMS subscription.', 402);
+    }
     const requestedPropertyId = req.nextUrl.searchParams.get('propertyId');
     const propertyIds = requestedPropertyId
       ? ctx.propertyIds.includes(requestedPropertyId)

@@ -6,6 +6,7 @@ import { hasEntitlement } from '@/lib/auth/entitlement';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { CorporateAccountManagement } from '@/components/corporate/CorporateAccountManagement';
 import { redirect } from 'next/navigation';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
 
 export async function CorporatePage() {
   const session = await auth();
@@ -18,6 +19,9 @@ export async function CorporatePage() {
 
   const userId = session.user.id;
   const { organizationId } = await requireOrganizationContext(userId);
+  if (!(await hasCommercialModuleAccess(organizationId, 'MODULE_CORPORATE', propertyId))) {
+    return <div className="p-6 text-white">Corporate accounts are available on the Professional plan and above.</div>;
+  }
   const canView = await hasPermission(userId, propertyId, 'corporate_account:view');
   if (!canView) {
     return <div className="p-6 text-white">You do not have permission to view corporate accounts.</div>;

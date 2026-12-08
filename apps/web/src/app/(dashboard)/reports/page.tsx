@@ -10,16 +10,16 @@ const groups = [
     title: 'Finance & cashier',
     description: 'Revenue control, cashier activity, and outstanding balances.',
     reports: [
-      { title: 'Front Desk Reconciliation', description: 'Trace inflows and outflows by shift, staff, guest, room, folio, and payment method.', href: '/reports/frontdesk', icon: Landmark },
-      { title: 'Shift / Cashier Report', description: 'Review end-of-shift cash, card, and online payment totals.', href: '/reports/shift', icon: Users },
-      { title: 'Aged Receivables', description: 'Review outstanding folio balances and settlement exposure.', href: '/reports/receivables', icon: ReceiptText },
+      { title: 'Front Desk Reconciliation', description: 'Trace inflows and outflows by shift, staff, guest, room, folio, and payment method.', href: '/reports/frontdesk', icon: Landmark, module: 'MODULE_OPERATIONS' },
+      { title: 'Shift / Cashier Report', description: 'Review end-of-shift cash, card, and online payment totals.', href: '/reports/shift', icon: Users, module: 'MODULE_OPERATIONS' },
+      { title: 'Aged Receivables', description: 'Review outstanding folio balances and settlement exposure.', href: '/reports/receivables', icon: ReceiptText, module: 'MODULE_OPERATIONS' },
     ],
   },
   {
     title: 'Hotel operations',
     description: 'Daily operating performance across rooms and service departments.',
     reports: [
-      { title: 'Room Status', description: 'Review occupancy, availability, housekeeping readiness, and room restrictions.', href: '/reports/room-status', icon: BedDouble },
+      { title: 'Room Status', description: 'Review occupancy, availability, housekeeping readiness, and room restrictions.', href: '/reports/room-status', icon: BedDouble, module: 'MODULE_PMS' },
       { title: 'Housekeeping', description: 'Monitor tasks, room readiness, completion, and outstanding workload.', href: '/reports/housekeeping', icon: ClipboardList, module: 'MODULE_OPERATIONS' },
       { title: 'Maintenance', description: 'Review open tickets, priorities, repair workload, and resolution status.', href: '/reports/maintenance', icon: Wrench, module: 'MODULE_OPERATIONS' },
     ],
@@ -28,9 +28,9 @@ const groups = [
     title: 'Audit & management packs',
     description: 'Read-only manager views for business-date controls and close review.',
     reports: [
-      { title: 'Night Audit Dashboard', description: 'View audit readiness, blockers, warnings, business date, and audit activity.', href: '/management/night-audit', icon: MoonStar },
-      { title: 'Night Audit Reports', description: 'Open the detailed audit reports and manager flash pack.', href: '/management/night-audit/reports', icon: FileCheck2 },
-      { title: 'Management Overview', description: 'Return to the executive dashboard for portfolio KPIs and alerts.', href: '/management', icon: BarChart3 },
+      { title: 'Night Audit Dashboard', description: 'View audit readiness, blockers, warnings, business date, and audit activity.', href: '/management/night-audit', icon: MoonStar, module: 'MODULE_PMS' },
+      { title: 'Night Audit Reports', description: 'Open the detailed audit reports and manager flash pack.', href: '/management/night-audit/reports', icon: FileCheck2, module: 'MODULE_PMS' },
+      { title: 'Management Overview', description: 'Return to the executive dashboard for portfolio KPIs and alerts.', href: '/management', icon: BarChart3, module: 'MODULE_ENTERPRISE' },
     ],
   },
 ];

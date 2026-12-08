@@ -5,7 +5,7 @@ import prisma from '@hotel-pms/db';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { hasPermission } from '@/lib/permissions';
-import { hasPropertyModuleEntitlement } from '@/lib/auth/service-entitlement';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
 
 function parseBoolean(value: unknown, fallback = false): boolean {
   if (typeof value === 'boolean') return value;
@@ -29,8 +29,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (!account || !propertyIds.includes(account.propertyId)) {
         return errorResponse('NOT_FOUND', 'Corporate account not found or access denied', 404);
     }
-    if (!(await hasPropertyModuleEntitlement(session.user.id, account.propertyId, 'MODULE_OPERATIONS'))) {
-        return errorResponse('PAYMENT_REQUIRED', 'An active Operations entitlement is required for Corporate Accounts.', 402);
+    if (!(await hasCommercialModuleAccess(organizationId, 'MODULE_CORPORATE', account.propertyId))) {
+        return errorResponse('PAYMENT_REQUIRED', 'Corporate Accounts and City Ledger are available on the Professional plan and above.', 402);
     }
     const body = await req.json();
 

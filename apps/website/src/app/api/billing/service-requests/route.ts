@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   const selected = await prisma.billingPrice.findFirst({ where: { id: priceId, productId, product: { active: true } }, include: { product: true } });
   if (!selected || selected.product.type !== "ADDON") return NextResponse.json({ error: "Service is unavailable" }, { status: 404 });
   const productMetadata = metadata(selected.product);
-  if (productMetadata.family !== "SERVICES" || productMetadata.sellable !== true || productMetadata.requiresApproval !== true) {
+  if (productMetadata.family !== "SERVICES" || productMetadata.sellable !== true || productMetadata.requiresApproval !== true || productMetadata.commercialStatus === "VERIFICATION_REQUIRED" || productMetadata.commercialStatus === "NOT_PUBLISHED") {
     return NextResponse.json({ error: "This product does not use the approval workflow" }, { status: 409 });
   }
   if (propertyId) {

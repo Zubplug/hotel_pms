@@ -41,8 +41,8 @@ const ACCOUNTANT_NAV = [
       { name: 'Billing & Invoicing', href: '/accountant/billing' },
       { name: 'Revenue Accounting', href: '/accountant/revenue' },
       { name: 'Accounts Receivable', href: '/accountant/receivables' },
-      { name: 'City Ledger', href: '/accountant/city-ledger' },
-      { name: 'Corporate Management', href: '/accountant/corporate' },
+      { name: 'City Ledger', href: '/accountant/city-ledger', module: 'MODULE_CORPORATE' },
+      { name: 'Corporate Management', href: '/accountant/corporate', module: 'MODULE_CORPORATE' },
       { name: 'Guest Credits', href: '/accountant/guest-credits' },
       { name: 'Approval Control Center', href: '/accountant/approval-center' },
       { name: 'Accounts Payable', href: '/accountant/payables' },
@@ -128,6 +128,7 @@ export function AccountantLayout({ children, enabledModules = [] }: { children: 
             <div className="space-y-1">
                 {section.children.filter((item) => {
                   const isNightAuditor = String((session.user as any).role || '').toUpperCase() === 'NIGHT_AUDITOR';
+                  if ('module' in item && item.module && !enabledModules.includes(item.module)) return false;
                   return !(isNightAuditor && (item.href === '/accountant/city-ledger' || item.href === '/accountant/guest-credits'));
                 }).map((item) => {
                 const isActive = pathname === item.href || (item.href !== '/accountant' && pathname?.startsWith(item.href));

@@ -263,6 +263,7 @@ export async function applyDueSubscriptionDowngrades(db: Db, now = new Date()) {
  * cancellations and emits idempotent reminders; it never changes plan prices. */
 export async function runBillingLifecycle(db: Db, now = new Date()) {
   const downgrades = await applyDueSubscriptionDowngrades(db, now);
+  const expired = await expireDueRecurringSubscriptions(db, now);
   const due = await db.subscription.findMany({
     where: { status: { in: LIVE }, OR: [
       { cancelAtPeriodEnd: true, currentPeriodEnd: { lte: now } },
@@ -285,7 +286,46 @@ export async function runBillingLifecycle(db: Db, now = new Date()) {
   for (const subscription of upcoming) await createBillingReminder(db, { organizationId: subscription.organizationId, subject: 'Subscription renewal upcoming', body: `Your LodgeCore subscription renews on ${subscription.currentPeriodEnd.toISOString().slice(0, 10)}.`, groupKey: `billing-renewal:${subscription.organizationId}:${subscription.currentPeriodEnd.toISOString().slice(0, 10)}` });
   const serviceCancellations = await applyDueCommercialServiceCancellations(db, now);
   const recognitions = await recognizeDueAnnualRevenue(db, now);
-  return { cancellationsApplied: due.length, serviceCancellations, remindersCreated: upcoming.length, annualRecognitions: recognitions, downgrades };
+  return { cancellationsApplied: due.length, expiredSubscriptions: expired, serviceCancellations, remindersCreated: upcoming.length, annualRecognitions: recognitions, downgrades };
+}
+
+/**
+ * Marks recurring subscriptions expired after the payment grace window.
+ * One-time purchases are deliberately excluded: their entitlement is durable
+ * and their provider-facing subscription row may contain a synthetic period.
+ */
+async function expireDueRecurringSubscriptions(db: Db, now: Date) {
+  const candidates = await db.subscription.findMany({
+    where: {
+      status: { in: ['ACTIVE', 'PAST_DUE'] },
+      currentPeriodEnd: { lte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) },
+    },
+    include: { items: { include: { price: { select: { interval: true } } } } },
+  });
+  let expired = 0;
+  for (const subscription of candidates) {
+    if (!subscription.items.length || subscription.items.some((item: any) => item.price.interval === 'one_time')) continue;
+    await db.$transaction(async (tx: any) => {
+      const result = await tx.subscription.updateMany({
+        where: { id: subscription.id, status: { in: ['ACTIVE', 'PAST_DUE'] }, currentPeriodEnd: { lte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) } },
+        data: { status: 'EXPIRED', canceledAt: now, cancelAtPeriodEnd: false, cancellationReason: 'BILLING_PERIOD_ENDED_WITHOUT_RENEWAL' },
+      });
+      if (result.count !== 1) return;
+      await tx.auditLog.create({
+        data: {
+          organizationId: subscription.organizationId,
+          action: 'BILLING_SUBSCRIPTION_EXPIRED',
+          resource: 'Subscription',
+          resourceId: subscription.id,
+          requestId: `billing-expired:${subscription.id}:${subscription.currentPeriodEnd.toISOString()}`,
+          newValue: { effectiveAt: now.toISOString(), reason: 'BILLING_PERIOD_ENDED_WITHOUT_RENEWAL' },
+        },
+      });
+      await reconcileOrganizationEntitlements(tx, subscription.organizationId, now);
+      expired += 1;
+    });
+  }
+  return expired;
 }
 
 /** Stop provider billing only after the paid recurring-service period ends. */

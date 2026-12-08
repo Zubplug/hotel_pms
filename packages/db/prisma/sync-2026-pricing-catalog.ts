@@ -3,6 +3,56 @@ import { addOnPrices, catalogPlans, catalogProducts, CATALOG_VERSION, legacyProd
 
 const prisma = new PrismaClient();
 
+type DesiredPrice = { interval: 'month' | 'year' | 'one_time'; amount: number; currency: string };
+
+/**
+ * Prices are immutable once they participate in a customer agreement or
+ * professional-service request. A changed price receives a new product
+ * catalogue version; historical invoices and subscriptions keep their
+ * original BillingPrice row.
+ */
+async function syncVersionedPrices(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  desired: DesiredPrice[],
+) {
+  const product = await tx.billingProduct.findUniqueOrThrow({
+    where: { id: productId },
+    select: { catalogVersion: true },
+  });
+  const current = await tx.billingPrice.findMany({
+    where: { productId, catalogVersion: product.catalogVersion },
+    select: { id: true, interval: true, amount: true, currency: true },
+  });
+  const changed = desired.some((price) => {
+    const existing = current.find((item) => item.interval === price.interval);
+    return !existing || existing.amount !== price.amount || existing.currency !== price.currency;
+  });
+  if (!changed) return;
+
+  const referenced = current.length > 0 && (await Promise.all(current.map(async (price) => {
+    const [subscriptions, serviceRequests, serviceSubscriptions] = await Promise.all([
+      tx.subscriptionItem.count({ where: { priceId: price.id } }),
+      tx.commercialServiceRequest.count({ where: { priceId: price.id } }),
+      tx.commercialServiceSubscription.count({ where: { priceId: price.id } }),
+    ]);
+    return subscriptions + serviceRequests + serviceSubscriptions > 0;
+  }))).some(Boolean);
+
+  const targetVersion = referenced ? product.catalogVersion + 1 : product.catalogVersion;
+  for (const price of desired) {
+    const existing = current.find((item) => item.interval === price.interval);
+    if (targetVersion !== product.catalogVersion || !existing) {
+      await tx.billingPrice.create({
+        data: { productId, interval: price.interval, amount: price.amount, currency: price.currency, catalogVersion: targetVersion },
+      });
+    } else {
+      await tx.billingPrice.update({ where: { id: existing.id }, data: { amount: price.amount, currency: price.currency } });
+    }
+  }
+  if (referenced) await tx.billingProduct.update({ where: { id: productId }, data: { catalogVersion: targetVersion } });
+}
+
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required');
   if (process.env.APPLY_PRICING_CATALOG !== '1') throw new Error('Refusing to write catalogue. Set APPLY_PRICING_CATALOG=1 for the reviewed production sync.');
@@ -11,9 +61,10 @@ async function main() {
   await prisma.$transaction(async (tx) => {
     const products = new Map<string, { id: string }>();
     for (const item of catalogProducts) {
+      const existing = await tx.billingProduct.findUnique({ where: { code: item.code }, select: { catalogVersion: true } });
       products.set(item.code, await tx.billingProduct.upsert({
         where: { code: item.code },
-        update: { name: item.name, type: item.type, active: item.active, catalogVersion: CATALOG_VERSION, metadata: item.metadata as Prisma.InputJsonValue },
+        update: { name: item.name, type: item.type, active: item.active, catalogVersion: Math.max(existing?.catalogVersion ?? CATALOG_VERSION, CATALOG_VERSION), metadata: item.metadata as Prisma.InputJsonValue },
         create: { code: item.code, name: item.name, type: item.type, active: item.active, catalogVersion: CATALOG_VERSION, metadata: item.metadata as Prisma.InputJsonValue },
         select: { id: true },
       }));
@@ -21,26 +72,22 @@ async function main() {
 
     for (const price of planPrices) {
       const product = products.get(price.code)!;
-      for (const [interval, amount] of [['month', price.month], ['year', price.year]] as const) {
-        const existing = await tx.billingPrice.findFirst({ where: { productId: product.id, interval, catalogVersion: CATALOG_VERSION } });
-        if (existing) await tx.billingPrice.update({ where: { id: existing.id }, data: { amount, currency: 'ngn' } });
-        else await tx.billingPrice.create({ data: { productId: product.id, interval, amount, currency: 'ngn', catalogVersion: CATALOG_VERSION } });
-      }
+      await syncVersionedPrices(tx, product.id, [
+        { interval: 'month', amount: price.month, currency: 'ngn' },
+        { interval: 'year', amount: price.year, currency: 'ngn' },
+      ]);
     }
 
     for (const price of oneTimePrices) {
       const product = products.get(price.code)!;
-      const existing = await tx.billingPrice.findFirst({ where: { productId: product.id, interval: 'one_time', catalogVersion: CATALOG_VERSION } });
-      if (existing) await tx.billingPrice.update({ where: { id: existing.id }, data: { amount: price.amount, currency: price.currency } });
-      else await tx.billingPrice.create({ data: { productId: product.id, interval: 'one_time', amount: price.amount, currency: price.currency, catalogVersion: CATALOG_VERSION } });
+      await syncVersionedPrices(tx, product.id, [{ interval: 'one_time', amount: price.amount, currency: price.currency }]);
     }
     for (const price of addOnPrices) {
       const product = products.get(price.code)!;
-      for (const [interval, amount] of [['month', price.month], ['year', price.year]] as const) {
-        const existing = await tx.billingPrice.findFirst({ where: { productId: product.id, interval, catalogVersion: CATALOG_VERSION } });
-        if (existing) await tx.billingPrice.update({ where: { id: existing.id }, data: { amount, currency: price.currency } });
-        else await tx.billingPrice.create({ data: { productId: product.id, interval, amount, currency: price.currency, catalogVersion: CATALOG_VERSION } });
-      }
+      await syncVersionedPrices(tx, product.id, [
+        { interval: 'month', amount: price.month, currency: price.currency },
+        { interval: 'year', amount: price.year, currency: price.currency },
+      ]);
     }
 
     for (const definition of catalogPlans) {

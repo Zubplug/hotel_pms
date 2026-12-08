@@ -32,6 +32,10 @@ export async function GET(req: NextRequest) {
   if (!propertyId) return errorResponse('BAD_REQUEST', 'propertyId is required', 400);
   const ctx = await requireOrganizationContext(session.user.id);
   if (!ctx.propertyIds.includes(propertyId)) return errorResponse('FORBIDDEN', 'Property access required', 403);
+  const canView = frontDeskRoles.includes(String(session.user.role || '').toUpperCase())
+    || await hasPermission(session.user.id, 'receivables', 'view', propertyId)
+    || await hasPermission(session.user.id, 'receivables', 'collect', propertyId);
+  if (!canView) return errorResponse('FORBIDDEN', 'Front Desk receivables access required', 403);
   const entries = await prisma.cityLedgerEntry.findMany({
     where: {
       propertyId,

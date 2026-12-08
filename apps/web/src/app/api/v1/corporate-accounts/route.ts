@@ -5,7 +5,7 @@ import prisma from '@hotel-pms/db';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { hasPermission } from '@/lib/permissions';
-import { hasAnyPropertyModuleEntitlement, hasPropertyModuleEntitlement } from '@/lib/auth/service-entitlement';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
 
 function codeToken(value: string) {
   return value.toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 8) || 'CORP';
@@ -41,9 +41,9 @@ export async function GET(req: NextRequest) {
     const { searchParams } = req.nextUrl;
     const propertyId = searchParams.get('propertyId');
     const entitled = propertyId
-      ? await hasPropertyModuleEntitlement(session.user.id, propertyId, 'MODULE_OPERATIONS')
-      : await hasAnyPropertyModuleEntitlement(session.user.id, propertyIds, 'MODULE_OPERATIONS');
-    if (!entitled) return errorResponse('PAYMENT_REQUIRED', 'An active Operations entitlement is required for Corporate Accounts.', 402);
+      ? propertyIds.includes(propertyId) && await hasCommercialModuleAccess(organizationId, 'MODULE_CORPORATE', propertyId)
+      : (await Promise.all(propertyIds.map((id) => hasCommercialModuleAccess(organizationId, 'MODULE_CORPORATE', id)))).some(Boolean);
+    if (!entitled) return errorResponse('PAYMENT_REQUIRED', 'Corporate Accounts and City Ledger are available on the Professional plan and above.', 402);
     
     const visiblePropertyIds = propertyId
       ? (await hasPermission(session.user.id, propertyId, 'corporate_account:view') ? [propertyId] : [])
@@ -100,8 +100,8 @@ export async function POST(req: NextRequest) {
     if (!body.propertyId || !propertyIds.includes(body.propertyId)) {
         return errorResponse('FORBIDDEN', 'Forbidden property access', 403);
     }
-    if (!(await hasPropertyModuleEntitlement(session.user.id, body.propertyId, 'MODULE_OPERATIONS'))) {
-        return errorResponse('PAYMENT_REQUIRED', 'An active Operations entitlement is required for Corporate Accounts.', 402);
+    if (!(await hasCommercialModuleAccess(organizationId, 'MODULE_CORPORATE', body.propertyId))) {
+        return errorResponse('PAYMENT_REQUIRED', 'Corporate Accounts and City Ledger are available on the Professional plan and above.', 402);
     }
 
     const canCreate = await hasPermission(session.user.id, body.propertyId, 'corporate_account:create');

@@ -4,6 +4,9 @@ import { errorResponse, successResponse } from '@/lib/api-response';
 import { resolveUser } from '@/lib/resolve-user';
 import { assertPropertyAccess } from '@/lib/property-access';
 import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
+import { hasPermission } from '@/lib/rbac';
+
+const frontDeskRoles = ['FRONT_DESK', 'FRONT_DESK_MANAGER', 'RECEPTIONIST'];
 
 const isUuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
@@ -28,6 +31,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ent
     if (!target || target.status !== 'OPEN' || !target.reservationId) return errorResponse('FOLIO_NOT_AVAILABLE', 'Choose an open guest folio.', 409);
     if (entry.propertyId !== target.propertyId || String(entry.currency || 'NGN').toUpperCase() !== String(target.currency || 'NGN').toUpperCase()) return errorResponse('INVALID_TARGET', 'Credit and target folio must belong to the same property and currency.', 409);
     await assertPropertyAccess(user.id, entry.propertyId);
+    const role = String((user as any).role || '').toUpperCase();
+    const canApply = frontDeskRoles.includes(role)
+      || await hasPermission(user.id, 'receivables', 'collect', entry.propertyId)
+      || await hasPermission(user.id, 'folio', 'apply_guest_credit', entry.propertyId);
+    if (!canApply) return errorResponse('FORBIDDEN', 'Front Desk guest-credit access required.', 403);
     if (await isNightAuditTransactionLocked(entry.propertyId)) return errorResponse('NIGHT_AUDIT_IN_PROGRESS', 'Guest-credit applications are paused while Night Audit is posting.', 409);
 
     const allocated = await prisma.cityLedgerAllocation.aggregate({ where: { paymentId: entry.id }, _sum: { amount: true } });

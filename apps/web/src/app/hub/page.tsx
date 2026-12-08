@@ -12,9 +12,10 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Role-based landing page resolver.
- * Returns the direct dashboard URL for single-purpose roles so they
- * skip the hub tile-picker and land in their professional workspace.
- * Multi-role users (e.g. MANAGER with many capabilities) stay on /hub.
+ * Returns the direct dashboard URL for roles that should open a focused
+ * workspace immediately. Finance and audit roles intentionally remain on
+ * the Hub so they can choose between their permitted workspaces without
+ * bypassing the workspace switcher.
  */
 function getDirectLandingUrl(
   role: string,
@@ -37,9 +38,11 @@ function getDirectLandingUrl(
     return '/frontdesk';
   }
 
-  // Accountant role → Accountant workspace
-  if (role === 'ACCOUNTANT') {
-    return '/accountant';
+  // Accountants, general cashiers and night auditors use the Hub as their
+  // landing page. Their role-scoped tiles still expose only the workspaces
+  // they are authorized to use.
+  if (['ACCOUNTANT', 'GENERAL_CASHIER', 'NIGHT_AUDITOR'].includes(role)) {
+    return null;
   }
 
   // HR roles → HR & Payroll workspace
@@ -50,16 +53,6 @@ function getDirectLandingUrl(
   // Stock / Procurement roles → Inventory dashboard
   if (['STOCK_MANAGER', 'STOCK_KEEPER', 'PROCUREMENT_MANAGER', 'OUTLET_HEAD'].includes(role)) {
     return '/inventory';
-  }
-
-  // Night Auditors → Night Audit
-  if (role === 'NIGHT_AUDITOR') {
-    return '/night-audit';
-  }
-
-  // Cashiers → Cash Office
-  if (role === 'GENERAL_CASHIER') {
-    return '/cash-management';
   }
 
   // Pool operators → Swimming Pool operations

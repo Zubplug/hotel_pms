@@ -62,13 +62,13 @@ type NavItem = {
   name: string;
   href: string;
   icon: LucideIcon;
-  module?: 'MODULE_PMS' | 'MODULE_OPERATIONS' | 'MODULE_ENTERPRISE';
+  module?: 'MODULE_PMS' | 'MODULE_OPERATIONS' | 'MODULE_ENTERPRISE' | 'MODULE_ADVANCED_INVENTORY' | 'MODULE_CORPORATE' | 'MODULE_ADVANCED_FNB';
   restrictedTo?: string[];
   children?: Array<{ name: string; href: string; restrictedTo?: string[] }>;
 };
 
 const ALL_NAV: NavItem[] = [
-  { section: 'Portfolio', name: 'Overview', href: '/management', icon: LayoutDashboard, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Portfolio', name: 'Overview', href: '/management', icon: LayoutDashboard, module: 'MODULE_PMS', restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Portfolio', name: 'Properties', href: '/properties', icon: Hotel, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Portfolio', name: 'Rooms', href: '/rooms', icon: BedDouble, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR', 'RECEPTIONIST'] },
   { section: 'Portfolio', name: 'Room Types', href: '/room-types', icon: Layers, restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
@@ -90,19 +90,19 @@ const ALL_NAV: NavItem[] = [
   { section: 'Accounting Management', name: 'Accounting control center', href: '/management/accounting', icon: Scale, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'Accounting reports', href: '/management/accounting/reports', icon: FileText, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'Receivables oversight', href: '/management/accounting/receivables', icon: WalletCards, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Accounting Management', name: 'City Ledger oversight', href: '/management/accounting/city-ledger', icon: Building2, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Accounting Management', name: 'City Ledger oversight', href: '/management/accounting/city-ledger', icon: Building2, module: 'MODULE_CORPORATE', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'Payables oversight', href: '/management/accounting/payables', icon: FileText, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'Tax position', href: '/management/accounting/taxes', icon: Scale, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Accounting Management', name: 'GL integrity', href: '/management/accounting/gl', icon: Scale, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Finance & Reports', name: 'Reports', href: '/reports', icon: FileText },
-  { section: 'Finance & Reports', name: 'Corporate accounts', href: '/management/corporate', icon: Building2, module: 'MODULE_OPERATIONS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Finance & Reports', name: 'Reports', href: '/reports', icon: FileText, module: 'MODULE_OPERATIONS' },
+  { section: 'Finance & Reports', name: 'Corporate accounts', href: '/management/corporate', icon: Building2, module: 'MODULE_CORPORATE', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Booking promotions', href: '/management/promotions', icon: Tag, module: 'MODULE_PMS', restrictedTo: ['ADMIN', 'CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Cash Management', href: '/cash-management', icon: HandCoins, restrictedTo: ['ACCOUNTANT', 'GENERAL_CASHIER', 'NIGHT_AUDITOR'] },
   { section: 'Finance & Reports', name: 'Approval Control Centre', href: '/management/approvals', icon: ClipboardCheck, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Finance & Reports', name: 'Sync Center', href: '/sync-center', icon: RefreshCw, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'DIRECTOR'] },
 
-  { section: 'Administration', name: 'F&B Management', href: '/management/fnb', icon: Utensils, module: 'MODULE_OPERATIONS', restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
-  { section: 'Administration', name: 'F&B operations', href: '/fnb/dashboard', icon: Utensils, module: 'MODULE_OPERATIONS', restrictedTo: ['FNB_MANAGER', 'EVENT_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER'] },
+  { section: 'Administration', name: 'F&B Management', href: '/management/fnb', icon: Utensils, module: 'MODULE_ADVANCED_FNB', restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
+  { section: 'Administration', name: 'F&B operations', href: '/fnb/dashboard', icon: Utensils, module: 'MODULE_ADVANCED_FNB', restrictedTo: ['FNB_MANAGER', 'EVENT_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER'] },
 
   { section: 'Administration', name: 'People & Access', href: '/settings/team', icon: Users, module: 'MODULE_PMS', restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },
   { section: 'Administration', name: 'Amenities', href: '/amenities', icon: Star, restrictedTo: ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'] },

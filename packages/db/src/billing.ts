@@ -108,6 +108,10 @@ export async function hasEntitlement(
     orderBy: [{ propertyId: 'desc' }, { expiresAt: 'desc' }],
   });
   if (!entitlement || entitlement.startsAt > now || (entitlement.expiresAt !== null && entitlement.expiresAt <= now)) return false;
+  // A NULL entitlement expiry is the durable-access marker used for one-time
+  // purchases. It must not be invalidated by the synthetic period end stored
+  // on the short-lived billing record created for that purchase.
+  if (entitlement.expiresAt === null) return true;
   if (!db.subscription) return true;
   const subscriptions = await db.subscription.findMany({
     where: {
@@ -146,6 +150,10 @@ export async function requireEntitlementCapacity(
     orderBy: [{ propertyId: 'desc' }, { expiresAt: 'desc' }],
   });
   if (!entitlement) throw new Error(`Payment Required: active entitlement ${input.productCode} was not found`);
+  // One-time purchases have durable entitlement access. Their billing record
+  // may contain a historical/synthetic period end for provider compatibility,
+  // but that date is not an expiry for the purchased capability.
+  if (entitlement.expiresAt === null) return;
   if (db.subscription) {
     const subscriptions = await db.subscription.findMany({
       where: {
@@ -235,7 +243,9 @@ export async function validateCheckoutSelection(
   if (prices.length !== requestedPriceIds.length || prices.some((price) => !price.product.active)) throw new Error('Invalid or inactive billing price');
   if (prices.some((price) => {
     const metadata = price.product.metadata;
-    return metadata && typeof metadata === 'object' && !Array.isArray(metadata) && (metadata as Record<string, unknown>).sellable === false;
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return false;
+    const values = metadata as Record<string, unknown>;
+    return values.sellable === false || values.commercialStatus === 'VERIFICATION_REQUIRED' || values.commercialStatus === 'NOT_PUBLISHED';
   })) throw new Error('One or more selected catalogue products are not yet available for purchase');
   const intervals = new Set(prices.map((price) => price.interval));
   if (intervals.size > 1) throw new Error('Monthly and annual billing prices cannot be mixed');

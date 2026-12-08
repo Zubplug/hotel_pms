@@ -10,10 +10,10 @@ export default async function FnbLayoutWrapper({ children }: { children: React.R
   if (!session?.user) redirect('/login');
   let organizationId: string;
   try {
-    const ctx = await requireModuleAccess(session.user.id, 'MODULE_OPERATIONS', session.user.propertyId);
+    const ctx = await requireModuleAccess(session.user.id, 'MODULE_ADVANCED_FNB', session.user.propertyId);
     organizationId = ctx.organizationId;
   } catch {
-    redirect(`${process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://lodgecore.zubplug.com.ng'}/portal/subscription?required=MODULE_OPERATIONS`);
+    redirect('/hub');
   }
 
   const propertyId = session.user.propertyId;

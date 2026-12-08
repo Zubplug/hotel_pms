@@ -13,6 +13,8 @@ export const revalidate = 0;
 
 import { auth } from '@/lib/auth';
 import { prisma } from '@hotel-pms/db';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
+import { requireOrganizationContext } from '@/lib/organization-access';
 
 type AgingKey = 'CURRENT' | '31_60' | '61_90' | 'OVER_90';
 const agingMeta: Record<AgingKey, { label: string; range: string; color: string; bar: string }> = {
@@ -33,6 +35,10 @@ export default async function CityLedgerPage({ allowNightAudit = false }: { allo
   if (session.user.role === 'NIGHT_AUDITOR' && !allowNightAudit) redirect('/night-audit/city-ledger');
   const propertyId = session.user.propertyId;
   if (!propertyId) return <EmptyState title="No property assigned" message="Your user account is not assigned to a property." />;
+  const ctx = await requireOrganizationContext(session.user.id);
+  if (!allowNightAudit && !(await hasCommercialModuleAccess(ctx.organizationId, 'MODULE_CORPORATE', propertyId))) {
+    redirect(allowNightAudit ? '/night-audit' : '/accountant');
+  }
 
   const asAt = new Date();
   const now = asAt.getTime();

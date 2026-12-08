@@ -39,39 +39,6 @@ const FAQS = [
   },
 ];
 
-const COMPARE = [
-  { feature: "Property Management System",       starter: true,  professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Front Desk & Reservations",        starter: true,  professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Guest Profiles & Folios",          starter: true,  professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Night Audit & Reporting",          starter: true,  professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Smart Access & Offline Front Desk", starter: true, professional: true, business: true, enterprise: true, enterprisePlus: true },
-  { feature: "Offline-Ready Workflows",          starter: true,  professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Point of Sale (Outlets)",          starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Housekeeping Module",              starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Maintenance Module",              starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Inventory & Procurement",          starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Booking Engine",                   starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "OTA / Channel Connectivity",       starter: false, professional: false, business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Laundry Operations",               starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Corporate Accounts & City Ledger", starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Events & Banqueting",              starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Finance & Accounting",             starter: false, professional: true,  business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Multi-Property Control Plane",     starter: false, professional: false, business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Group Reporting & Analytics",      starter: false, professional: false, business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Centralised User Management",      starter: false, professional: false, business: true,  enterprise: true,  enterprisePlus: true },
-  { feature: "Dedicated Account Manager",        starter: false, professional: false, business: false, enterprise: true,  enterprisePlus: true },
-  { feature: "Priority SLA & On-Site Support",   starter: false, professional: false, business: false, enterprise: true,  enterprisePlus: true },
-  { feature: "Custom Integrations & Open API",   starter: false, professional: false, business: true,  enterprise: true,  enterprisePlus: true },
-];
-
-const LIVE_PLAN_FEATURES: Record<string, string[]> = {
-  ESSENTIAL: ["PMS / Front Desk", "Reservations & folios", "Smart Access", "Basic reports", "Offline-ready workflows"],
-  PROFESSIONAL: ["Everything in Starter", "Full POS & KDS", "Housekeeping & maintenance", "Inventory & procurement", "Laundry operations", "Corporate accounts, events & halls"],
-  BUSINESS: ["Everything in Professional", "Multi-outlet operations", "Advanced accounting", "Channel Manager & OTA", "Multi-property reporting", "API integrations & analytics"],
-  ENTERPRISE: ["Everything in Business", "Multi-property control plane", "Centralised user management", "Group reporting & analytics", "Dedicated account manager", "Priority SLA & support"],
-  ENTERPRISE_PLUS: ["Everything in Enterprise", "Custom workflows", "Enterprise integrations", "On-site implementation", "Custom SLA", "Executive support"],
-};
-
 type Plan = {
   id: string;
   code: string;
@@ -80,6 +47,13 @@ type Plan = {
   metadata?: Record<string, unknown> | null;
   items: { required: boolean; includedQty: number | null; product: { name: string; code: string; prices: { amount: number; currency: string; interval: string }[] } }[];
 };
+
+type ComparisonRow = { feature: string; values: string[] };
+
+function formatLimit(value: unknown, noun: string) {
+  if (value === null || value === undefined) return "Custom";
+  return `${value} ${noun}${Number(value) === 1 ? "" : "s"}`;
+}
 
 function FaqItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false);
@@ -124,49 +98,6 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
   );
 }
 
-const STATIC_PLANS = [
-  {
-    id: "starter",
-    name: "Starter",
-    description: "The core operating foundation for independent hotels and guesthouses with up to 20 rooms.",
-    features: ["PMS / Front Desk", "Reservations & folios", "Guest profiles & folios", "Night audit", "Basic reports", "Offline-ready workflows"],
-    featured: false,
-    cta: "Get started →",
-  },
-  {
-    id: "professional",
-    name: "Professional",
-    description: "The full hospitality stack for hotels, resorts and multi-outlet properties.",
-    features: ["Everything in Starter", "Full POS & KDS", "Inventory & procurement", "Accounting & cash management", "Events & banqueting", "Booking engine"],
-    featured: true,
-    cta: "Talk to sales →",
-  },
-  {
-    id: "business",
-    name: "Business",
-    description: "Advanced operations, finance and connectivity for properties with up to 100 rooms.",
-    features: ["Everything in Professional", "Multi-outlet operations", "Advanced accounting", "Payroll", "Channel Manager & OTA", "API integrations & analytics"],
-    featured: false,
-    cta: "Get started →",
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    description: "For hotel groups, chains and multi-property portfolios. Centralised control with dedicated support.",
-    features: ["Everything in Business", "Multi-property control plane", "Group reporting & analytics", "Centralised user management", "Dedicated account manager", "Priority SLA & support"],
-    featured: false,
-    cta: "Talk to enterprise →",
-  },
-  {
-    id: "enterprise-plus",
-    name: "Enterprise Plus",
-    description: "A custom operating model for 250+ room groups and complex portfolios.",
-    features: ["Everything in Enterprise", "Custom workflows", "Enterprise integrations", "On-site implementation", "Custom SLA", "Executive support"],
-    featured: false,
-    cta: "Request a quote →",
-  },
-];
-
 export default function PricingPage() {
   const [liveLoaded, setLiveLoaded] = useState(false);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -181,8 +112,7 @@ export default function PricingPage() {
       .catch(() => setLiveLoaded(true));
   }, []);
 
-  const displayPlans = plans.length
-    ? plans.map((plan, index) => {
+  const displayPlans = plans.map((plan, index) => {
         const price = plan.items.filter((item) => item.required).flatMap((item) => item.product.prices).find((item) => item.interval === billingInterval)
           ?? plan.items.filter((item) => item.required).flatMap((item) => item.product.prices).find((item) => item.interval === "month");
         return {
@@ -207,28 +137,39 @@ export default function PricingPage() {
           live: true,
           index,
         };
-      })
-    : STATIC_PLANS;
+      });
 
-  const comparisonColumns = plans.length ? plans.map((plan) => ({ id: plan.code, name: plan.name })) : [
-    { id: "starter", name: "Starter" },
-    { id: "professional", name: "Professional" },
-    { id: "business", name: "Business" },
-    { id: "enterprise", name: "Enterprise" },
-    { id: "enterprise-plus", name: "Enterprise Plus" },
-  ];
-  const comparisonRows = plans.length
-    ? (() => {
-        const rows: Array<{ feature: string; values: boolean[] }> = [];
-        const limitRows: Array<[string, keyof Record<string, unknown>]> = [["Room capacity", "maxRooms"], ["Properties", "maxProperties"], ["Staff users", "maxUsers"], ["POS outlets", "maxOutlets"], ["POS terminals", "maxTerminals"]];
-        for (const [feature, key] of limitRows) rows.push({ feature, values: plans.map((plan) => plan.metadata?.[key] !== undefined) });
-        const included = [...new Set(plans.flatMap((plan) => Array.isArray(plan.metadata?.includedCore) ? plan.metadata.includedCore.filter((value): value is string => typeof value === "string") : []))];
-        for (const feature of included) rows.push({ feature, values: plans.map((plan) => Array.isArray(plan.metadata?.includedCore) && plan.metadata.includedCore.includes(feature)) });
-        rows.push({ feature: "Operations, POS & outlet workflows", values: plans.map((plan) => plan.items.some((item) => item.product.code === "MODULE_OPERATIONS")) });
-        rows.push({ feature: "Multi-property control plane", values: plans.map((plan) => plan.items.some((item) => item.product.code === "MODULE_ENTERPRISE")) });
-        return rows;
-      })()
-    : [];
+  const comparisonColumns = plans.map((plan) => ({ id: plan.code, name: plan.name }));
+  const comparisonRows: ComparisonRow[] = (() => {
+    const rows: ComparisonRow[] = [];
+    const limits: Array<[string, keyof Record<string, unknown>, string]> = [
+      ["Room capacity", "maxRooms", "room"],
+      ["Properties", "maxProperties", "property"],
+      ["Staff users", "maxUsers", "user"],
+      ["POS outlets", "maxOutlets", "outlet"],
+      ["POS terminals", "maxTerminals", "terminal"],
+    ];
+    for (const [feature, key, noun] of limits) {
+      rows.push({ feature, values: plans.map((plan) => formatLimit(plan.metadata?.[key], noun)) });
+    }
+    const included = [...new Set(plans.flatMap((plan) => Array.isArray(plan.metadata?.includedCore)
+      ? plan.metadata.includedCore.filter((value): value is string => typeof value === "string")
+      : []))];
+    for (const feature of included) {
+      rows.push({ feature, values: plans.map((plan) => Array.isArray(plan.metadata?.includedCore) && plan.metadata.includedCore.includes(feature) ? "Included" : "—") });
+    }
+    const moduleLabels = new Map<string, string>([
+      ["MODULE_OPERATIONS", "Operations, POS & outlet workflows"],
+      ["MODULE_ADVANCED_INVENTORY", "Advanced inventory operations"],
+      ["MODULE_CORPORATE", "Corporate accounts & city ledger"],
+      ["MODULE_ADVANCED_FNB", "Advanced food & beverage operations"],
+      ["MODULE_ENTERPRISE", "Multi-property control plane"],
+    ]);
+    for (const [code, feature] of moduleLabels) {
+      rows.push({ feature, values: plans.map((plan) => plan.items.some((item) => item.product.code === code) ? "Included" : "—") });
+    }
+    return rows;
+  })();
 
   return (
     <main className="site-shell">
@@ -320,6 +261,8 @@ export default function PricingPage() {
                 </article>
               ))}
             </div>
+            {!liveLoaded && <p style={{ padding: "18px", textAlign: "center", color: "var(--text-muted)" }}>Loading the published catalogue…</p>}
+            {liveLoaded && !plans.length && <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", border: "1px solid var(--border-card)", borderRadius: "var(--radius-xl)" }}>Published pricing is temporarily unavailable. Please contact LodgeCore sales for the current catalogue.</div>}
           </Reveal>
 
           {/* Hardware add-on banner */}
@@ -406,14 +349,14 @@ export default function PricingPage() {
                     background: i % 2 === 0 ? "transparent" : "rgba(255,255,255,.012)",
                   }}>
                     <div style={{ padding: "12px 20px", fontSize: 13, color: "var(--text-secondary)" }}>{row.feature}</div>
-                    {row.values.map((has, j) => (
+                    {row.values.map((value, j) => (
                       <div key={j} style={{
                         padding: "12px 20px", textAlign: "center",
                         borderLeft: "1px solid var(--border-card)",
                         fontSize: 13,
-                        color: has ? (j === 1 ? "var(--accent)" : "var(--mint)") : "var(--border)",
+                        color: value === "—" ? "var(--border)" : (j === 1 ? "var(--accent)" : "var(--mint)"),
                       }}>
-                        {has ? "✓" : "—"}
+                        {value}
                       </div>
                     ))}
                   </div>

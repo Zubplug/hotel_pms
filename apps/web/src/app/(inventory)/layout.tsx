@@ -18,9 +18,9 @@ export default async function InventoryRootLayout({ children }: { children: Reac
     redirect('/management');
   }
   try {
-    await requireModuleAccess(session.user.id, 'MODULE_OPERATIONS', (session.user as any).propertyId);
+    await requireModuleAccess(session.user.id, 'MODULE_ADVANCED_INVENTORY', (session.user as any).propertyId);
   } catch {
-    redirect(`${process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://lodgecore.zubplug.com.ng'}/portal/subscription?required=MODULE_OPERATIONS`);
+    redirect('/hub');
   }
 
   return (

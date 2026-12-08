@@ -62,7 +62,10 @@ export default async function SubscriptionPage() {
   }));
   const currentAddOns = addOns.filter((product) => {
     const metadata = product.metadata;
-    return Boolean(metadata && typeof metadata === "object" && !Array.isArray(metadata) && (metadata as Record<string, unknown>).sellable === true);
+    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+    const values = metadata as Record<string, unknown>;
+    const commercialStatus = values.commercialStatus;
+    return values.sellable === true && commercialStatus !== "VERIFICATION_REQUIRED" && commercialStatus !== "NOT_PUBLISHED";
   }).map((product) => ({
     ...product,
     prices: currentCatalogPrices(product),

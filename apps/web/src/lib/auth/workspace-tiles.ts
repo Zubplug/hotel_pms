@@ -21,7 +21,7 @@ export interface WorkspaceTileDefinition {
   hubLabel: string;
   href: string;
   icon: LucideIcon;
-  module: 'MODULE_PMS' | 'MODULE_OPERATIONS' | 'MODULE_ENTERPRISE';
+  module: 'MODULE_PMS' | 'MODULE_OPERATIONS' | 'MODULE_ENTERPRISE' | 'MODULE_ADVANCED_INVENTORY' | 'MODULE_CORPORATE' | 'MODULE_ADVANCED_FNB';
   color: string;
   cap: readonly string[];
   roles?: readonly string[];
@@ -135,7 +135,7 @@ export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
     hubLabel: 'INVENTORY',
     href: '/inventory',
     icon: Package,
-    module: 'MODULE_OPERATIONS',
+    module: 'MODULE_ADVANCED_INVENTORY',
     color: 'bg-amber-600 hover:bg-amber-700',
     cap: [
       'ACCESS_INVENTORY',
@@ -163,7 +163,10 @@ export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
     hubLabel: 'MANAGEMENT',
     href: '/management',
     icon: BarChart3,
-    module: 'MODULE_ENTERPRISE',
+    // The management workspace is also the property setup and operating
+    // control surface. Enterprise-only portfolio capabilities are gated
+    // inside their individual pages, not at the workspace entry point.
+    module: 'MODULE_PMS',
     color: 'bg-slate-700 hover:bg-slate-600',
     cap: ['ACCESS_MANAGEMENT'],
     roles: MANAGEMENT_ROLES,
@@ -174,7 +177,9 @@ export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
     hubLabel: 'REPORTS',
     href: '/reports',
     icon: FileText,
-    module: 'MODULE_ENTERPRISE',
+    // Standard property reports are included with Starter through Operations.
+    // Enterprise-only portfolio reporting remains gated inside the report centre.
+    module: 'MODULE_OPERATIONS',
     color: 'bg-indigo-700 hover:bg-indigo-600',
     cap: ['ACCESS_REPORTS', 'ACCESS_MANAGEMENT'],
     roles: [...MANAGEMENT_ROLES, 'NIGHT_AUDITOR'],

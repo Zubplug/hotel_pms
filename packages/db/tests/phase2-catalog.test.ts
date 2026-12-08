@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { phase2Plans, phase2Prices, phase2Products, PHASE2_CATALOG_VERSION } from '../prisma/catalog-phase2';
+import { addOnPrices, catalogProducts } from '../prisma/catalog';
 
 test('Phase 2 uses new versioned codes and preserves legacy catalog identity', () => {
   assert.equal(PHASE2_CATALOG_VERSION, 5);
@@ -30,5 +31,25 @@ test('core hotel operations are included in every launch plan and paid services 
   for (const product of phase2Products.filter((item) => item.code.startsWith('SERVICE_'))) {
     assert.equal(product.metadata.requiresApproval, true);
     assert.equal(product.metadata.sellable, true);
+  }
+});
+
+test('verified public add-ons are available for launch commerce', () => {
+  const bookingEngine = catalogProducts.find((product) => product.code === 'ADDON_BOOKING_ENGINE');
+  const customDomain = catalogProducts.find((product) => product.code === 'ADDON_CUSTOM_DOMAIN');
+  assert.equal(bookingEngine?.metadata.sellable, true);
+  assert.equal(customDomain?.metadata.sellable, true);
+  assert.equal(customDomain?.metadata.requiresApproval, true);
+});
+
+test('every legacy product marked sellable has a defined price source', () => {
+  const pricedCodes = new Set([
+    ...addOnPrices.map((price) => price.code),
+    'ADDON_CUSTOM_WEBSITE_API',
+    'ADDON_CUSTOM_WEBSITE_PMS',
+    'ADDON_REACH',
+  ]);
+  for (const product of catalogProducts.filter((item) => item.metadata.sellable === true)) {
+    assert.ok(pricedCodes.has(product.code), `Missing price source for ${product.code}`);
   }
 });
