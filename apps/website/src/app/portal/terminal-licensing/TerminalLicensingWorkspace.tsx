@@ -70,10 +70,12 @@ type Meta = {
 type FilterKey = "all" | "eligible" | "active_key" | "needs_key" | "ineligible";
 
 type ConfirmAction = {
-  mode: "rotate" | "revoke";
+  mode: "rotate" | "revoke" | "terminal-revoke";
   propertyId: string;
   propertyName: string;
   keyId?: string;
+  terminalId?: string;
+  terminalName?: string;
   activeTerminals: number;
 };
 
@@ -300,6 +302,28 @@ export function TerminalLicensingWorkspace({
       await load();
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : "Unable to revoke enrollment key");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const revokeTerminal = async (propertyId: string, propertyName: string, terminalId: string, terminalName: string) => {
+    setBusy(terminalId);
+    setErrorMsg("");
+    setNoticeMsg("");
+    try {
+      const response = await fetch("/api/portal/property-licensing/terminals/revoke", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ propertyId, terminalId }),
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || "Unable to revoke terminal");
+      setConfirmAction(null);
+      setNoticeMsg(`${terminalName} was revoked for ${propertyName}. Its audit record is retained and a replacement terminal can now be enrolled.`);
+      await load();
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : "Unable to revoke terminal");
     } finally {
       setBusy(null);
     }
@@ -1450,7 +1474,26 @@ export function TerminalLicensingWorkspace({
                             <span>Registered {formatDate(terminal.registeredAt)}</span>
                           </div>
                         </div>
-                        <span className={`portal-badge ${badge.cls}`}>{badge.label}</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <span className={`portal-badge ${badge.cls}`}>{badge.label}</span>
+                          {terminal.registrationState !== "REVOKED" && (
+                            <button
+                              type="button"
+                              className="btn btn-sm tl-btn-danger-outline"
+                              disabled={busy === terminal.id}
+                              onClick={() => setConfirmAction({
+                                mode: "terminal-revoke",
+                                propertyId: inspectedRow.property.id,
+                                propertyName: inspectedRow.property.name,
+                                terminalId: terminal.id,
+                                terminalName: terminal.name,
+                                activeTerminals: (inspectedRow.terminals ?? []).filter((item) => item.registrationState !== "REVOKED").length,
+                              })}
+                            >
+                              Revoke terminal
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })
@@ -1545,12 +1588,14 @@ export function TerminalLicensingWorkspace({
               <div>
                 <div
                   className="section-kicker"
-                  style={{ color: confirmAction.mode === "revoke" ? "var(--red)" : "var(--amber)" }}
+                  style={{ color: confirmAction.mode === "revoke" || confirmAction.mode === "terminal-revoke" ? "var(--red)" : "var(--amber)" }}
                 >
-                  {confirmAction.mode === "revoke" ? "Security action" : "Key rotation"}
+                  {confirmAction.mode === "terminal-revoke" ? "Terminal security action" : confirmAction.mode === "revoke" ? "Security action" : "Key rotation"}
                 </div>
                 <h2 id="tl-confirm-title" className="tl-modal-title">
-                  {confirmAction.mode === "revoke"
+                  {confirmAction.mode === "terminal-revoke"
+                    ? `Revoke ${confirmAction.terminalName || "this terminal"}?`
+                    : confirmAction.mode === "revoke"
                     ? `Revoke key for ${confirmAction.propertyName}?`
                     : `Rotate key for ${confirmAction.propertyName}?`}
                 </h2>
@@ -1567,7 +1612,9 @@ export function TerminalLicensingWorkspace({
             </div>
 
             <p className="tl-modal-copy">
-              {confirmAction.mode === "revoke"
+              {confirmAction.mode === "terminal-revoke"
+                ? `This will immediately disable ${confirmAction.terminalName || "this terminal"} from authenticating or synchronizing with LodgeCore. The terminal record and audit history will be retained, and a replacement can be enrolled after revocation.`
+                : confirmAction.mode === "revoke"
                 ? `This will immediately deactivate enrollment key ${
                     confirmAction.keyId ? `LC-PROP-${confirmAction.keyId.slice(0, 8)}••••` : ""
                   }. New desktop terminals will not be able to enroll until you issue a new key.`
@@ -1581,7 +1628,9 @@ export function TerminalLicensingWorkspace({
                 Impact on active fleet ({confirmAction.activeTerminals} enrolled{" "}
                 {confirmAction.activeTerminals === 1 ? "terminal" : "terminals"})
               </strong>
-              Existing terminals keep their issued device credentials and continue syncing normally without interruption.
+                {confirmAction.mode === "terminal-revoke"
+                  ? "Confirm that the terminal has no unsynchronized operational work before continuing. Revocation is intended for replacement, loss, compromise, or decommissioning."
+                  : "Existing terminals keep their issued device credentials and continue syncing normally without interruption."}
             </div>
 
             <div className="tl-modal-actions">
@@ -1593,7 +1642,17 @@ export function TerminalLicensingWorkspace({
               >
                 Cancel
               </button>
-              {confirmAction.mode === "revoke" ? (
+              {confirmAction.mode === "terminal-revoke" ? (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: "var(--red)", color: "#fff" }}
+                  disabled={Boolean(busy)}
+                  onClick={() => confirmAction.terminalId && void revokeTerminal(confirmAction.propertyId, confirmAction.propertyName, confirmAction.terminalId, confirmAction.terminalName || "Terminal")}
+                >
+                  {busy === confirmAction.terminalId ? "Revoking…" : "Confirm terminal revocation"}
+                </button>
+              ) : confirmAction.mode === "revoke" ? (
                 <button
                   type="button"
                   className="btn btn-sm"

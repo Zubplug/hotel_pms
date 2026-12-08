@@ -107,7 +107,10 @@ export async function POST(request: NextRequest) {
           registrationState: result.terminal.registrationState,
           licenseState: result.terminal.licenseState,
           licenseExpiresAt: result.terminal.licenseExpiresAt,
-          enabledModules: result.entitlements.filter((item) => item.status === 'ACTIVE').map((item) => item.productCode).filter((code) => ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE'].includes(code)),
+          enabledModules: result.entitlements
+            .filter((item) => item.status === 'ACTIVE' && item.startsAt <= new Date() && (item.expiresAt === null || item.expiresAt > new Date()))
+            .map((item) => item.productCode)
+            .filter((code) => ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE', 'MODULE_ADVANCED_INVENTORY', 'MODULE_CORPORATE', 'MODULE_ADVANCED_FNB'].includes(code)),
           entitlements: result.entitlements,
           entitlementsCapturedAt: new Date(),
           onlineOrdersEnabled: false,

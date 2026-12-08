@@ -3,6 +3,7 @@ import prisma from '@hotel-pms/db';
 import { auth } from '@/lib/auth';
 import { errorResponse, successResponse } from '@/lib/api-response';
 import { requireOrganizationContext } from '@/lib/organization-access';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,6 +16,9 @@ export async function GET(req: NextRequest) {
 
     const context = await requireOrganizationContext(session.user.id);
     if (!context.propertyIds.includes(propertyId)) return errorResponse('FORBIDDEN', 'No access to this property', 403);
+    if (!(await hasCommercialModuleAccess(context.organizationId, 'MODULE_CORPORATE', propertyId))) {
+      return errorResponse('PAYMENT_REQUIRED', 'Corporate module entitlement required', 402);
+    }
 
     const invoices = await prisma.eventInvoice.findMany({
       where: {

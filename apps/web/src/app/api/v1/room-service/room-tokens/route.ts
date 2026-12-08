@@ -5,6 +5,7 @@ import prisma from '@hotel-pms/db';
 import { signRoomQrToken } from '@/lib/room-service/qrToken';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { requireOrganizationContext } from '@/lib/organization-access';
+import { hasCommercialModuleAccess } from '@/lib/auth/module-access';
 
 /**
  * POST /api/v1/room-service/room-tokens
@@ -53,6 +54,10 @@ export async function POST(req: NextRequest) {
     }
     if (!propertyId) {
       return errorResponse('BAD_REQUEST', 'Could not determine property from credentials', 400);
+    }
+    const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { organizationId: true } });
+    if (!property || !(await hasCommercialModuleAccess(property.organizationId, 'MODULE_ADVANCED_FNB', propertyId))) {
+      return errorResponse('PAYMENT_REQUIRED', 'Advanced F&B entitlement is required for QR Room Service.', 402);
     }
     const roomIds: string[] = Array.isArray(body?.roomIds) ? body.roomIds : [];
 

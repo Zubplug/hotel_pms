@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useProperty } from '@/components/PropertyProvider';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useNavigationModules } from '@/lib/auth/useNavigationModules';
 import { goBack } from '@/lib/frontdesk-navigation';
 import {
   ArrowLeft, QrCode, Printer, Search, Hotel, CheckCircle2,
@@ -106,6 +107,7 @@ export default function QrRoomServicePage() {
   const router = useRouter();
   const { propertyId } = useProperty();
   const { provider, isOnline, isDesktopMode } = useLodgeCoreProvider();
+  const { data: enabledModules = [] } = useNavigationModules(propertyId);
 
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -338,6 +340,10 @@ export default function QrRoomServicePage() {
   }, [propertyName, tokenMap]);
 
   const totalRooms = rawRooms.length;
+
+  if (!enabledModules.includes('MODULE_ADVANCED_FNB')) {
+    return <div className="p-8 text-sm text-slate-400">QR Room Service is not included in this property’s subscription.</div>;
+  }
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_right,rgba(79,70,229,0.08),transparent_55%),linear-gradient(180deg,#f0f4fa_0%,#e8eef7_100%)] pb-24">

@@ -3,7 +3,14 @@ import prisma from '@hotel-pms/db';
 import { verifyDeviceCredential } from '@/lib/pos/device-credential';
 import { requirePropertyLicense } from '@/lib/pos/property-licensing';
 
-const NAVIGATION_MODULES = ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE'] as const;
+const NAVIGATION_MODULES = [
+  'MODULE_PMS',
+  'MODULE_OPERATIONS',
+  'MODULE_ENTERPRISE',
+  'MODULE_ADVANCED_INVENTORY',
+  'MODULE_CORPORATE',
+  'MODULE_ADVANCED_FNB',
+] as const;
 
 export async function POST(
   req: NextRequest,

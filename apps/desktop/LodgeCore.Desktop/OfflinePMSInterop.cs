@@ -11,6 +11,9 @@ namespace LodgeCore.Desktop;
 
 public class OfflinePMSInterop
 {
+    private const string DesktopAppInstallerUrl =
+        "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller";
+
     private readonly LocalRepository _repo;
     private readonly AuthManager _authManager;
     private readonly SessionManager _sessionManager;
@@ -123,9 +126,16 @@ public class OfflinePMSInterop
     {
         try
         {
-            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(
-                "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller");
-            return JsonSerializer.Serialize(new { success = true }, _jsonOptions);
+            // A normal https URL is handled by the browser and usually causes
+            // the .appinstaller document to be downloaded. The Windows
+            // AppInstaller protocol hands the feed to the installed App
+            // Installer application so it can show the update window.
+            var accepted = await OpenWindowsAppInstallerAsync();
+            return JsonSerializer.Serialize(
+                accepted
+                    ? new { success = true, launchMode = "WINDOWS_APPINSTALLER" }
+                    : new { success = false, error = "Windows App Installer could not be opened." },
+                _jsonOptions);
         }
         catch (Exception ex)
         {
@@ -179,16 +189,32 @@ public class OfflinePMSInterop
     {
         try
         {
-            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(
-                "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller");
+            var accepted = await OpenWindowsAppInstallerAsync();
+            if (!accepted)
+            {
+                return JsonSerializer.Serialize(new
+                {
+                    success = false,
+                    restarting = false,
+                    error = "Windows App Installer could not be opened. LodgeCore remains open."
+                }, _jsonOptions);
+            }
+
             await Task.Delay(1200);
             Application.Current?.Quit();
-            return JsonSerializer.Serialize(new { success = true, restarting = true }, _jsonOptions);
+            return JsonSerializer.Serialize(new { success = true, restarting = true, launchMode = "WINDOWS_APPINSTALLER" }, _jsonOptions);
         }
         catch (Exception ex)
         {
             return JsonSerializer.Serialize(new { success = false, restarting = false, error = ex.Message }, _jsonOptions);
         }
+    }
+
+    private static Task<bool> OpenWindowsAppInstallerAsync()
+    {
+        var source = Uri.EscapeDataString(DesktopAppInstallerUrl);
+        return Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(
+            new Uri($"ms-appinstaller:?source={source}"));
     }
 
     public async Task<string> GetSessionAsync()

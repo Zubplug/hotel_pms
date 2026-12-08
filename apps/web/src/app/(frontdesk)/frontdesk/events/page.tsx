@@ -6,6 +6,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Info, RefreshCw } from 'lucide
 import { EventTimeline } from '@/components/events/EventTimeline';
 import { useProperty } from '@/components/PropertyProvider';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useNavigationModules } from '@/lib/auth/useNavigationModules';
 import {
   DEFAULT_VENUE_TIMEZONE,
   calendarDateFromDayKey,
@@ -53,6 +54,7 @@ type EventHall = { id: string; name: string; code?: string; capacity?: number };
 export default function OfflineEventSchedulePage() {
   const { propertyId } = useProperty();
   const { provider, isOnline } = useLodgeCoreProvider();
+  const { data: enabledModules = [] } = useNavigationModules(propertyId);
   const [items, setItems] = useState<EventScheduleItem[]>([]);
   const [halls, setHalls] = useState<EventHall[]>([]);
   const [timeZone, setTimeZone] = useState(DEFAULT_VENUE_TIMEZONE);
@@ -62,6 +64,7 @@ export default function OfflineEventSchedulePage() {
   const hasManuallyNavigatedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
 
   const load = async () => {
     if (!propertyId) return;
@@ -176,6 +179,10 @@ export default function OfflineEventSchedulePage() {
     hasManuallyNavigatedRef.current = true;
     setViewDayKey(nextKey);
   };
+
+  if (!enabledModules.includes('MODULE_CORPORATE')) {
+    return <div className="p-8 text-sm text-slate-400">Events and Halls is not included in this property’s subscription.</div>;
+  }
 
   return (
     <div className="min-h-full bg-[#07111f] px-4 py-6 text-slate-100 sm:px-6 lg:px-8">

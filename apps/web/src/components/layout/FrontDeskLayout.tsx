@@ -357,8 +357,8 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
   const navLinks = [
     { href: '/frontdesk/refunds', label: 'Refunds' },
     { href: '/frontdesk/cashier', label: 'Cashier Shift' },
-    { href: '/frontdesk/events', label: 'Events & Halls', icon: CalendarDays, module: 'MODULE_OPERATIONS' },
-    { href: '/frontdesk/qr-room-service', label: 'QR Room Service', icon: QrCode, module: 'MODULE_OPERATIONS' },
+    { href: '/frontdesk/events', label: 'Events & Halls', icon: CalendarDays, module: 'MODULE_CORPORATE' },
+    { href: '/frontdesk/qr-room-service', label: 'QR Room Service', icon: QrCode, module: 'MODULE_ADVANCED_FNB' },
     { href: '/laundry', label: 'Laundry', icon: Shirt, module: 'MODULE_OPERATIONS' },
   ];
 

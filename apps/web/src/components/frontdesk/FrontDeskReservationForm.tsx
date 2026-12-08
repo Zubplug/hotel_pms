@@ -362,7 +362,10 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
   const queryClient = useQueryClient();
   const { propertyId } = useProperty();
   const { data: enabledModules = [] } = useNavigationModules(propertyId);
-  const corporateAccessEnabled = enabledModules.includes('MODULE_OPERATIONS');
+  // Corporate accounts are a separately commercialised capability. Operations
+  // covers the Starter front-desk/POS workflow but must not expose corporate
+  // rates or city-ledger reservations.
+  const corporateAccessEnabled = enabledModules.includes('MODULE_CORPORATE');
   const { provider, isOnline } = useLodgeCoreProvider();
 
   const [datesInitialized, setDatesInitialized] = useState(false);
