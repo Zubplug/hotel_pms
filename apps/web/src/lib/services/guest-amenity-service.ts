@@ -97,6 +97,7 @@ export async function getGuestAmenityAuditControl(propertyId: string, businessDa
   if (!property) throw new Error('NOT_FOUND:Property not found');
 
   const settings = (property.settings || {}) as any;
+  const guestAmenities = settings.guestAmenities || {};
   // New catalogue properties need explicit enablement; legacy professional-
   // and-above properties are handled by the compatibility helper below.
   if (!(await hasGuestAmenityAccess(property.organizationId, propertyId, settings))) {
