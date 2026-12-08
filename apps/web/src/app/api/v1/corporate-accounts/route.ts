@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     const session = await auth();
     if (!session?.user) return errorResponse('UNAUTHORIZED', 'Authentication required', 401);
     
-    const { propertyIds } = await requireOrganizationContext((session.user as any).id);
+    const { propertyIds, organizationId } = await requireOrganizationContext((session.user as any).id);
     const { searchParams } = req.nextUrl;
     const propertyId = searchParams.get('propertyId');
     const entitled = propertyId

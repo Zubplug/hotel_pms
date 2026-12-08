@@ -148,7 +148,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!account || !propertyIds.includes(account.propertyId)) {
         return errorResponse('NOT_FOUND', 'Corporate account not found or access denied', 404);
     }
-    if (!(await hasPropertyModuleEntitlement(session.user.id, account.propertyId, 'MODULE_OPERATIONS'))) {
+    if (!(await hasCommercialModuleAccess(organizationId, 'MODULE_CORPORATE', account.propertyId))) {
         return errorResponse('PAYMENT_REQUIRED', 'An active Operations entitlement is required for Corporate Accounts.', 402);
     }
     if (!account.isActive) return errorResponse('CONFLICT', 'Corporate account is already inactive', 409);

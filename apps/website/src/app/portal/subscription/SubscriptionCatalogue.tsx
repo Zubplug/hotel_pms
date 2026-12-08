@@ -383,9 +383,9 @@ function DetailDrawer({
                         <div style={{ fontSize: 20, fontWeight: 800, color: "var(--text-primary)", letterSpacing: "-0.04em" }}>
                           {money(p.amount, p.currency.toUpperCase())}
                         </div>
-                        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>{p.interval === "one_time" ? "one-time service fee" : `per ${p.interval}`}</div>
+                        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>{p.interval === "one_time" ? "per approved request" : `per ${p.interval}`}</div>
                       </div>
-                      <span className="portal-badge badge-normal">{p.interval === "one_time" ? "One-time" : interval === "year" ? "Annual" : "Monthly"}</span>
+                      <span className="portal-badge badge-normal">{p.interval === "one_time" ? "Per request" : interval === "year" ? "Annual" : "Monthly"}</span>
                     </div>
                   ))
                 ) : (
@@ -815,6 +815,10 @@ function AddOnCard({
   const isReach = product.code === "ADDON_REACH";
   const isExtraTerminal = product.code === "ADDON_EXTRA_TERMINAL";
   const requiresApproval = Boolean(product.metadata && typeof product.metadata === "object" && !Array.isArray(product.metadata) && (product.metadata as Record<string, unknown>).requiresApproval === true);
+  const requestBased = Boolean(
+    (product.metadata && typeof product.metadata === "object" && !Array.isArray(product.metadata) && (product.metadata as Record<string, unknown>).requestBased === true)
+    || (product.code.startsWith("SERVICE_") && requiresApproval && price?.interval === "one_time"),
+  );
   const canPurchaseWithoutBasePlan = isStandaloneEligible(product);
   const discountedAmount = price && discount ? Math.round(price.amount * (1 - discount.percentage / 100)) : price?.amount;
 
@@ -856,7 +860,7 @@ function AddOnCard({
           <>
             {discount && <div style={{ color: "var(--text-muted)", fontSize: 12, textDecoration: "line-through", marginBottom: 3 }}>{money(price.amount, price.currency.toUpperCase())}</div>}
             <span className="sub-addon-price-amount">{money(discountedAmount ?? price.amount, price.currency.toUpperCase())}</span>
-            <span className="sub-addon-price-interval">{price.interval === "one_time" ? "one-time" : isPropertyPriced ? `/ property / ${price.interval}` : `/ ${price.interval}`}</span>
+            <span className="sub-addon-price-interval">{price.interval === "one_time" ? "per approved request" : isPropertyPriced ? `/ property / ${price.interval}` : `/ ${price.interval}`}</span>
             {discount && <div style={{ color: "var(--mint)", fontSize: 10, marginTop: 5, fontWeight: 700 }}>{discount.percentage}% organisation discount{discount.reason ? ` · ${discount.reason}` : ""}</div>}
           </>
         ) : (
@@ -869,10 +873,10 @@ function AddOnCard({
         <button
           className="btn btn-outline btn-sm sub-addon-cta"
           style={{ flex: 1 }}
-          disabled={busy !== null || !price || (!canSubscribe && !canPurchaseWithoutBasePlan) || !prerequisiteReady || !scopeReady || isActive}
+          disabled={busy !== null || !price || (!canSubscribe && !canPurchaseWithoutBasePlan) || !prerequisiteReady || !scopeReady || (isActive && !requestBased)}
           onClick={() => price && (onRequestService ? onRequestService() : onSpecialAddon ? onSpecialAddon() : onCheckout(key, [price.id]))}
         >
-          {busy === key ? "Opening…" : isActive ? "Active add-on" : isReach ? "Configure Reach →" : isExtraTerminal ? "Choose terminals →" : !prerequisiteReady ? "Professional plan + website required" : (!canSubscribe && !canPurchaseWithoutBasePlan) ? "Base plan required" : !scopeReady ? "No property available" : price ? requiresApproval ? "Request approval →" : ["ADDON_CUSTOM_WEBSITE_API", "ADDON_CUSTOM_WEBSITE_PMS"].includes(product.code) ? "Design my website →" : product.code === "ADDON_CUSTOM_DOMAIN" ? "Check domain →" : "Add on →" : "Unavailable"}
+          {busy === key ? "Opening…" : requestBased ? "Request again →" : isActive ? "Active add-on" : isReach ? "Configure Reach →" : isExtraTerminal ? "Choose terminals →" : !prerequisiteReady ? "Professional plan + website required" : (!canSubscribe && !canPurchaseWithoutBasePlan) ? "Base plan required" : !scopeReady ? "No property available" : price ? requiresApproval ? "Request approval →" : ["ADDON_CUSTOM_WEBSITE_API", "ADDON_CUSTOM_WEBSITE_PMS"].includes(product.code) ? "Design my website →" : product.code === "ADDON_CUSTOM_DOMAIN" ? "Check domain →" : "Add on →" : "Unavailable"}
         </button>
       </div>
     </div>
