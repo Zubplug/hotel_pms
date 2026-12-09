@@ -9,6 +9,13 @@ const LEGACY_GUEST_AMENITY_PLANS = [
   'PLAN_ENTERPRISE_PLUS',
 ];
 
+async function hasLegacyGuestAmenityPlan(organizationId: string, propertyId: string) {
+  for (const planCode of LEGACY_GUEST_AMENITY_PLANS) {
+    if (await hasEntitlement(organizationId, planCode, propertyId)) return true;
+  }
+  return false;
+}
+
 /**
  * Keeps the pre-catalogue amenity capability working for legacy properties.
  * New catalogue properties must have Advanced Inventory and explicitly enable
@@ -16,22 +23,28 @@ const LEGACY_GUEST_AMENITY_PLANS = [
  * defaulted the absent setting to enabled, so an explicit false still disables
  * them but an absent setting remains compatible.
  */
+export async function hasGuestAmenityEntitlement(organizationId: string, propertyId: string) {
+  if (await hasCommercialModuleAccess(organizationId, 'MODULE_ADVANCED_INVENTORY', propertyId)) {
+    return true;
+  }
+
+  return hasLegacyGuestAmenityPlan(organizationId, propertyId);
+}
+
 export async function hasGuestAmenityAccess(
   organizationId: string,
   propertyId: string,
   settings: unknown,
 ) {
+  if (!(await hasGuestAmenityEntitlement(organizationId, propertyId))) return false;
   const guestAmenities = ((settings || {}) as any).guestAmenities;
-  if (await hasCommercialModuleAccess(organizationId, 'MODULE_ADVANCED_INVENTORY', propertyId)) {
-    return guestAmenities?.enabled === true;
-  }
+  if (guestAmenities?.enabled === true) return true;
+  if (guestAmenities?.enabled === false) return false;
 
-  for (const planCode of LEGACY_GUEST_AMENITY_PLANS) {
-    if (await hasEntitlement(organizationId, planCode, propertyId)) {
-      return guestAmenities?.enabled !== false;
-    }
-  }
-  return false;
+  // Legacy professional-and-above properties historically used the default
+  // pack and warehouse discovery without persisting a guestAmenities block.
+  // Preserve that operational behavior for existing properties only.
+  return hasLegacyGuestAmenityPlan(organizationId, propertyId);
 }
 
 export type AmenityDefinition = {

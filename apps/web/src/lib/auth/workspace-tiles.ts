@@ -43,8 +43,8 @@ const MANAGEMENT_ROLES = [
  * to their primary workspace plus Night Audit rather than all property tiles.
  */
 const STRICT_ROLE_ALLOWED_HREFS: Record<string, readonly string[]> = {
-  ACCOUNTANT: ['/accountant', '/night-audit'],
-  GENERAL_CASHIER: ['/cash-management', '/night-audit'],
+  ACCOUNTANT: ['/accountant', '/hr', '/night-audit'],
+  GENERAL_CASHIER: ['/cash-management', '/hr', '/night-audit'],
   NIGHT_AUDITOR: ['/cash-management', '/night-audit'],
 };
 

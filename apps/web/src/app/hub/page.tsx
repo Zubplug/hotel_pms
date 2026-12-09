@@ -3,7 +3,15 @@ import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import prisma from '@hotel-pms/db';
 import { HubStatusBanner } from '@/components/hub/HubStatusBanner';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import Link from 'next/link';
 import { getNavigationModules } from '@/lib/auth/navigation-entitlements';
 import { filterWorkspaceTiles } from '@/lib/auth/workspace-tiles';
@@ -174,97 +182,159 @@ export default async function HubPage({
     enabledModules,
   });
 
+  const tileDescriptions: Record<string, string> = {
+    frontdesk: 'Reservations, guests, arrivals and departures',
+    pos: 'Sales, payments and outlet operations',
+    housekeeping: 'Room status, tasks and service coordination',
+    'cash-management': 'Cashier sessions, floats and handovers',
+    accountant: 'Financial controls, ledgers and accounting',
+    inventory: 'Stock, purchasing and operational supply',
+    maintenance: 'Work orders and property maintenance',
+    management: 'Property performance and operating controls',
+    reports: 'Operational reports and business insight',
+    hr: 'People, payroll and employee operations',
+    'night-audit': 'Business-date close and audit controls',
+    'sync-center': 'Offline activity and synchronization health',
+  };
+
+  const roleLabel = String(role || 'TEAM MEMBER')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
   return (
-    <div className="flex-1 flex flex-col pb-12">
+    <div className="relative flex-1 overflow-hidden pb-12">
+      <div className="pointer-events-none absolute -left-32 top-24 h-96 w-96 rounded-full bg-cyan-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -right-40 top-0 h-[32rem] w-[32rem] rounded-full bg-indigo-500/10 blur-3xl" />
       <HubStatusBanner 
         user={{ name: userName, role: role, propertyId }} 
         businessDate={businessDate} 
       />
 
-      <div className="flex-1 max-w-7xl w-full mx-auto p-8 pt-12">
-        <div className="text-center mb-16">
-          <h2 className="text-4xl font-extrabold text-white mb-4 tracking-tight">GOOD MORNING, {userName.toUpperCase()}</h2>
-          <p className="text-slate-400 text-lg">What would you like to do today?</p>
-        </div>
+      <div className="relative mx-auto w-full max-w-[1500px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+        <section className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#10243d] via-[#0d1b31] to-[#11152b] p-6 shadow-[0_24px_80px_rgba(0,0,0,.24)] sm:p-8 lg:p-10">
+          <div className="absolute right-0 top-0 h-full w-1/2 bg-[radial-gradient(circle_at_top_right,rgba(45,212,191,.18),transparent_58%)]" />
+          <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+            <div>
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.18em] text-cyan-200">
+                <Sparkles className="h-3.5 w-3.5" /> LodgeCore workspace hub
+              </div>
+              <p className="mb-2 text-sm font-medium text-slate-400">Good morning, {userName}</p>
+              <h2 className="max-w-2xl text-3xl font-semibold tracking-tight text-white sm:text-5xl">
+                Your property, <span className="text-cyan-300">in one view.</span>
+              </h2>
+              <p className="mt-4 max-w-xl text-sm leading-6 text-slate-300 sm:text-base">
+                Select an authorised workspace to continue today&apos;s operations. Your access is tailored to your role and property.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:flex sm:items-stretch">
+              <div className="rounded-2xl border border-white/10 bg-black/15 px-4 py-3 backdrop-blur-sm">
+                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Role</p>
+                <p className="mt-1 text-sm font-semibold text-white">{roleLabel}</p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-black/15 px-4 py-3 backdrop-blur-sm">
+                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">Access</p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-emerald-300"><ShieldCheck className="h-4 w-4" /> Verified</p>
+              </div>
+            </div>
+          </div>
+        </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-          
-          {/* Main Tiles Area - Takes up 8 columns */}
-          <div className="md:col-span-8">
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="mt-8 grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <section>
+            <div className="mb-4 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[.2em] text-cyan-300">Available workspaces</p>
+                <h3 className="mt-1 text-xl font-semibold text-white">Choose where to work</h3>
+              </div>
+              <span className="hidden text-xs text-slate-500 sm:block">{visibleTiles.length} authorised workspace{visibleTiles.length === 1 ? '' : 's'}</span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {visibleTiles.map(tile => (
                 <Link key={tile.id} href={tile.href} className={`
-                  ${tile.color} rounded-2xl p-6 flex flex-col items-center justify-center
-                  shadow-lg transition-all duration-200 transform hover:scale-105 hover:shadow-xl
-                  aspect-square text-white group cursor-pointer
+                  ${tile.color} group relative min-h-[190px] overflow-hidden rounded-3xl border border-white/10 p-5 text-white shadow-[0_14px_35px_rgba(0,0,0,.16)] transition-all duration-200 hover:-translate-y-1 hover:border-white/25 hover:shadow-[0_20px_45px_rgba(0,0,0,.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900
                 `}>
-                  <tile.icon className="w-16 h-16 mb-4 opacity-90 group-hover:scale-110 transition-transform" strokeWidth={1.5} />
-                  <span className="font-bold tracking-wider text-sm text-center leading-tight">
-                    {tile.hubLabel}
-                  </span>
+                  <div className="absolute -right-7 -top-7 h-28 w-28 rounded-full bg-white/10 transition-transform duration-300 group-hover:scale-125" />
+                  <div className="relative flex h-full flex-col justify-between">
+                    <div className="flex items-start justify-between">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-black/10 shadow-inner">
+                        <tile.icon className="h-5 w-5" strokeWidth={1.8} />
+                      </div>
+                      <ArrowUpRight className="h-5 w-5 text-white/60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
+                    </div>
+                    <div className="mt-8">
+                      <span className="text-sm font-bold tracking-[.12em]">{tile.hubLabel}</span>
+                      <p className="mt-2 max-w-[18rem] text-xs leading-5 text-white/70">{tileDescriptions[tile.id] || tile.label}</p>
+                    </div>
+                  </div>
                 </Link>
               ))}
               
               {visibleTiles.length === 0 && (
-                <div className="col-span-3 p-8 border border-slate-700 rounded-2xl bg-slate-800 text-center">
+                <div className="col-span-full rounded-3xl border border-dashed border-slate-700 bg-slate-800/60 p-10 text-center">
                   <p className="text-slate-400 mb-2">No workspace capabilities assigned.</p>
                   <p className="text-slate-500 text-sm">Please contact your administrator to configure your role.</p>
                 </div>
               )}
             </div>
-          </div>
+          </section>
 
-          {/* Sidebar Area (My Shift & Alerts) - Takes up 4 columns */}
-          <div className="md:col-span-4 space-y-6">
+          <aside className="space-y-4">
             
             {/* My Shift */}
-            <div className="bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-md">
-              <h3 className="text-sm font-bold tracking-wider text-slate-400 uppercase mb-4 border-b border-slate-700 pb-2">My Shift</h3>
+            <div className="rounded-3xl border border-white/10 bg-white/[.045] p-5 shadow-[0_14px_35px_rgba(0,0,0,.12)] backdrop-blur-sm">
+              <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-4">
+                <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-cyan-300">Live context</p><h3 className="mt-1 text-lg font-semibold text-white">My shift</h3></div>
+                <Clock3 className="h-5 w-5 text-slate-500" />
+              </div>
               
               {activePosSession ? (
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-300">Outlet:</span>
+                    <span className="text-sm text-slate-400">Outlet</span>
                     <span className="font-semibold text-white">{activePosSession.outlet?.name || 'POS Terminal'}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-300">Status:</span>
-                    <span className="bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded text-xs font-bold border border-emerald-500/30">OPEN</span>
+                    <span className="text-sm text-slate-400">Status</span>
+                    <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold tracking-wider text-emerald-300">OPEN</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-300">Opening Float:</span>
+                    <span className="text-sm text-slate-400">Opening float</span>
                     <span className="font-semibold text-white">₦{Number(activePosSession.openingCash).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-300">Expected Cash:</span>
+                    <span className="text-sm text-slate-400">Expected cash</span>
                     <span className="font-semibold text-white">₦{Number(activePosSession.expectedCash).toFixed(2)}</span>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-300">Department:</span>
+                    <span className="text-sm text-slate-400">Department</span>
                     <span className="font-semibold text-white">{role === 'FRONT_DESK' ? 'Front Desk' : role}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-300">Shift:</span>
-                    <span className="bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded text-xs font-bold border border-blue-500/30">DAY</span>
+                    <span className="text-sm text-slate-400">Shift</span>
+                    <span className="rounded-full border border-blue-400/25 bg-blue-400/10 px-2.5 py-1 text-[10px] font-bold tracking-wider text-blue-300">DAY</span>
                   </div>
                 </div>
               )}
             </div>
 
             {/* Today's Attention */}
-            <div className="bg-slate-800 rounded-2xl border border-slate-700 p-6 shadow-md">
-              <h3 className="text-sm font-bold tracking-wider text-slate-400 uppercase mb-4 border-b border-slate-700 pb-2">Today&apos;s Attention</h3>
+            <div className="rounded-3xl border border-white/10 bg-white/[.045] p-5 shadow-[0_14px_35px_rgba(0,0,0,.12)] backdrop-blur-sm">
+              <div className="mb-5 flex items-center justify-between border-b border-white/10 pb-4">
+                <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-amber-300">Stay informed</p><h3 className="mt-1 text-lg font-semibold text-white">Today&apos;s attention</h3></div>
+                <ChevronRight className="h-5 w-5 text-slate-500" />
+              </div>
               
-              <ul className="space-y-4">
+              <ul className="space-y-3">
                 {capabilities.includes('ACCESS_SYNC_CENTER') && (
                   <li className="flex items-center gap-3">
                     {syncConflictsCount > 0 ? (
-                      <><AlertTriangle className="w-5 h-5 text-rose-400" /> <span className="text-slate-200"><span className="font-bold text-white">{syncConflictsCount}</span> Sync Conflicts</span></>
+                      <><AlertTriangle className="h-5 w-5 text-rose-400" /> <span className="text-sm text-slate-200"><span className="font-bold text-white">{syncConflictsCount}</span> sync conflicts</span></>
                     ) : (
-                      <><CheckCircle2 className="w-5 h-5 text-emerald-400" /> <span className="text-slate-400">No Sync Conflicts</span></>
+                      <><CheckCircle2 className="h-5 w-5 text-emerald-400" /> <span className="text-sm text-slate-400">No sync conflicts</span></>
                     )}
                   </li>
                 )}
@@ -272,28 +342,28 @@ export default async function HubPage({
                 {capabilities.includes('ACCESS_INVENTORY') && (
                   <li className="flex items-center gap-3">
                     {inventoryAlertsCount > 0 ? (
-                      <><AlertTriangle className="w-5 h-5 text-amber-400" /> <span className="text-slate-200"><span className="font-bold text-white">{inventoryAlertsCount}</span> Low Stock Items</span></>
+                      <><AlertTriangle className="h-5 w-5 text-amber-400" /> <span className="text-sm text-slate-200"><span className="font-bold text-white">{inventoryAlertsCount}</span> low-stock items</span></>
                     ) : (
-                      <><CheckCircle2 className="w-5 h-5 text-emerald-400" /> <span className="text-slate-400">Inventory Healthy</span></>
+                      <><CheckCircle2 className="h-5 w-5 text-emerald-400" /> <span className="text-sm text-slate-400">Inventory healthy</span></>
                     )}
                   </li>
                 )}
                 
                 {capabilities.includes('ACCESS_HOUSEKEEPING') && (
                   <li className="flex items-center gap-3">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400" /> 
-                    <span className="text-slate-200"><span className="font-bold text-white">{roomsClean}</span> Rooms Clean</span>
+                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                    <span className="text-sm text-slate-200"><span className="font-bold text-white">{roomsClean}</span> rooms clean</span>
                   </li>
                 )}
 
                 {/* Generic fallback if no specific alerts */}
                 {!capabilities.includes('ACCESS_SYNC_CENTER') && !capabilities.includes('ACCESS_INVENTORY') && !capabilities.includes('ACCESS_HOUSEKEEPING') && (
-                  <li className="text-slate-400 text-sm italic">You have no pending alerts.</li>
+                  <li className="rounded-2xl border border-emerald-400/15 bg-emerald-400/5 px-3 py-3 text-sm text-slate-400">You have no pending alerts.</li>
                 )}
               </ul>
             </div>
 
-          </div>
+          </aside>
         </div>
       </div>
     </div>

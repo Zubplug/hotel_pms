@@ -4,7 +4,7 @@ import { filterWorkspaceTiles } from './workspace-tiles';
 const ALL_MODULES = ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE'] as const;
 
 describe('workspace-tiles role & capability visibility', () => {
-  it('limits ACCOUNTANT on Hub and Switcher strictly to Finance & Accounting and Night Audit', () => {
+  it('limits ACCOUNTANT on Hub and Switcher to Finance, HR and Night Audit', () => {
     const hubHrefs = filterWorkspaceTiles({
       surface: 'hub',
       role: 'ACCOUNTANT',
@@ -19,11 +19,11 @@ describe('workspace-tiles role & capability visibility', () => {
       enabledModules: ALL_MODULES,
     }).map((tile) => tile.href);
 
-    expect(hubHrefs).toEqual(['/accountant', '/night-audit']);
-    expect(switcherHrefs).toEqual(['/accountant', '/night-audit']);
+    expect(hubHrefs).toEqual(['/accountant', '/hr', '/night-audit']);
+    expect(switcherHrefs).toEqual(['/accountant', '/hr', '/night-audit']);
   });
 
-  it('limits GENERAL_CASHIER on Hub and Switcher strictly to Cash Management and Night Audit', () => {
+  it('limits GENERAL_CASHIER on Hub and Switcher to Cash Management, HR and Night Audit', () => {
     const hubHrefs = filterWorkspaceTiles({
       surface: 'hub',
       role: 'GENERAL_CASHIER',
@@ -38,8 +38,8 @@ describe('workspace-tiles role & capability visibility', () => {
       enabledModules: ALL_MODULES,
     }).map((tile) => tile.href);
 
-    expect(hubHrefs).toEqual(['/cash-management', '/night-audit']);
-    expect(switcherHrefs).toEqual(['/cash-management', '/night-audit']);
+    expect(hubHrefs).toEqual(['/cash-management', '/hr', '/night-audit']);
+    expect(switcherHrefs).toEqual(['/cash-management', '/hr', '/night-audit']);
   });
 
   it('limits NIGHT_AUDITOR on Hub and Switcher to Cash Management and Night Audit', () => {
