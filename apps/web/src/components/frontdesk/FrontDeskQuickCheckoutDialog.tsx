@@ -382,8 +382,8 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                         <p className="font-bold text-red-300 text-sm">Outstanding Balance — {isDesktopMode ? 'Cloud Review' : 'Manager Required'}</p>
                         <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has a locally observed outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. The cloud will recheck the authoritative folio during synchronization.</p>
                         <p className="mb-3 text-xs leading-relaxed text-amber-200/80">For an unpaid checkout, this single action checks the guest out locally, releases the room, and queues one City Ledger approval for cloud review. Do not submit a second checkout.</p>
-                        <button disabled={step === 'REQUESTING_APPROVAL'} onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-10 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] disabled:cursor-wait disabled:opacity-60 border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2">
-                          {step === 'REQUESTING_APPROVAL' ? 'Submitting request…' : 'Check Out & Request City Ledger Approval'}
+                        <button onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-10 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2">
+                          Check Out & Request City Ledger Approval
                         </button>
                         <button onClick={() => onOpenChange(false)} className="w-full h-9 rounded-xl text-xs font-bold text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/20 transition-all">
                           Cancel & View Folio
