@@ -131,13 +131,19 @@ export default function DesktopUpdateBanner() {
       }
       const result = await provider.system?.restartDesktopForUpdate?.();
       if (result?.success === false) {
-        setUpdateError(result.error || 'The desktop could not start the update installer.');
+        const status = await provider.system?.getDesktopUpdateStatus?.().catch(() => null);
+        setUpdateError(status?.error || result.error || 'The desktop could not start the update installer.');
       } else if (!result) {
         const fallback = await provider.system?.openDesktopUpdate?.();
-        if (fallback?.success === false) window.open(UPDATE_FEED, '_blank', 'noopener,noreferrer');
+        if (fallback?.success === false) {
+          const status = await provider.system?.getDesktopUpdateStatus?.().catch(() => null);
+          setUpdateError(status?.error || 'The desktop could not start the local update installer.');
+        }
       }
-    } catch {
-      setUpdateError('The update could not start. Your current operations remain available.');
+    } catch (error) {
+      const status = await provider.system?.getDesktopUpdateStatus?.().catch(() => null);
+      const message = status?.error || (error instanceof Error ? error.message : null);
+      setUpdateError(message || 'The update could not start. Your current operations remain available.');
     } finally {
       window.clearInterval(progressTimer);
       setOpening(false);

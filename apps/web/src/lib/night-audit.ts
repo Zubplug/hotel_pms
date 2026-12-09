@@ -13,6 +13,10 @@ import { postGuestAmenityPackInTransaction } from './services/guest-amenity-serv
 import { hasEntitlement } from '@/lib/auth/entitlement';
 
 const BATCH_SIZE = 50;
+// Keep database pressure bounded while allowing independent reservations to
+// post concurrently. This avoids serial per-reservation transactions without
+// creating an unbounded connection/lock storm on larger properties.
+const ROOM_CHARGE_CONCURRENCY = 6;
 const STALE_AUDIT_TIMEOUT_MS = 10 * 60 * 1000;
 
 async function markNightAuditStage(auditId: string, stage: string, details?: string) {
@@ -365,7 +369,9 @@ export async function executeNightAudit(
         lastHeartbeat = Date.now();
       }
 
-      for (const reservation of batch) {
+      for (let offset = 0; offset < batch.length; offset += ROOM_CHARGE_CONCURRENCY) {
+        const postingBatch = batch.slice(offset, offset + ROOM_CHARGE_CONCURRENCY);
+        await Promise.all(postingBatch.map(async (reservation) => {
       try {
         await prisma.$transaction(async (tx: any) => {
           // Re-read the assignment inside the posting transaction. The
@@ -1041,8 +1047,8 @@ export async function executeNightAudit(
         // back an otherwise valid room charge or stop financial cutover.
         if (professionalOperationsEnabled) {
           if (!amenitiesStageMarked) {
-            await markNightAuditStage(auditRun.id, 'GUEST_AMENITIES');
             amenitiesStageMarked = true;
+            await markNightAuditStage(auditRun.id, 'GUEST_AMENITIES');
           }
           try {
             const amenityResult = await prisma.$transaction((tx: any) => postGuestAmenityPackInTransaction(tx, {
@@ -1099,7 +1105,20 @@ export async function executeNightAudit(
           message: e instanceof Error ? e.message : String(e),
         });
       }
-    }
+        }));
+
+        // Persist progress after each bounded wave. The audit remains in
+        // POSTING until every wave completes, but operators get a live and
+        // durable count even when the property has many occupied rooms.
+        const processed = Math.min(i + offset + postingBatch.length, eligibleReservations.length);
+        await prisma.nightAudit.update({
+          where: { id: auditRun.id },
+          data: {
+            updatedAt: new Date(),
+            notes: `AUDIT_STAGE:ROOM_CHARGES processed=${processed} total=${eligibleReservations.length}`,
+          },
+        }).catch((e) => console.error('[Night Audit] Progress update failed:', e));
+      }
     }
 
     await markNightAuditStage(auditRun.id, 'REFERRALS');

@@ -235,14 +235,81 @@ public class OfflinePMSInterop
                 }, _jsonOptions);
             }
 
-            await Task.Delay(1200);
-            Application.Current?.Quit();
+            // Return the IPC response before closing the WebView. Waiting here
+            // can make the browser bridge report a transport failure even
+            // though PowerShell has already accepted the installer job.
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1200);
+                Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(() => Application.Current?.Quit());
+            });
             return JsonSerializer.Serialize(new { success = true, restarting = true, launchMode = "LOCAL_MSIX_INSTALLER" }, _jsonOptions);
         }
         catch (Exception ex)
         {
             return JsonSerializer.Serialize(new { success = false, restarting = false, error = ex.Message }, _jsonOptions);
         }
+    }
+
+    private static async Task DownloadVerifiedPackageAsync(
+        HttpClient client,
+        Uri packageUri,
+        string packagePath,
+        string expectedSha256,
+        string fileName)
+    {
+        Exception? lastError = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                var partialPath = packagePath + ".download";
+                if (File.Exists(partialPath)) File.Delete(partialPath);
+
+                using var packageResponse = await client.GetAsync(packageUri, HttpCompletionOption.ResponseHeadersRead);
+                packageResponse.EnsureSuccessStatusCode();
+                var totalBytes = packageResponse.Content.Headers.ContentLength ?? 0;
+                SetUpdateStatus("DOWNLOADING", 0, totalBytes, null);
+                await using (var packageStream = await packageResponse.Content.ReadAsStreamAsync())
+                await using (var fileStream = File.Create(partialPath))
+                {
+                    var buffer = new byte[1024 * 128];
+                    long downloadedBytes = 0;
+                    int read;
+                    while ((read = await packageStream.ReadAsync(buffer)) > 0)
+                    {
+                        await fileStream.WriteAsync(buffer.AsMemory(0, read));
+                        downloadedBytes += read;
+                        SetUpdateStatus("DOWNLOADING", downloadedBytes, totalBytes, null);
+                    }
+                    await fileStream.FlushAsync();
+                }
+
+                using (var hashStream = File.OpenRead(partialPath))
+                {
+                    var actualSha256 = Convert.ToHexString(SHA256.HashData(hashStream));
+                    if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"Package integrity verification failed for {fileName}.");
+                }
+
+                File.Move(partialPath, packagePath, true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 3)
+            {
+                lastError = ex;
+                SetUpdateStatus("RETRYING", 0, 0, $"Retrying {fileName} (attempt {attempt + 1} of 3)…");
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 2));
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Unable to download and verify {fileName} after 3 attempts: {lastError?.Message}",
+            lastError);
     }
 
     private static async Task<bool> StartLocalPackageUpdateAsync()
@@ -277,26 +344,7 @@ public class OfflinePMSInterop
             foreach (var package in packageUris)
             {
                 var packagePath = Path.Combine(updateDirectory, Path.GetFileName(package.FileName));
-                using var packageResponse = await client.GetAsync(package.Uri, HttpCompletionOption.ResponseHeadersRead);
-                packageResponse.EnsureSuccessStatusCode();
-                var totalBytes = packageResponse.Content.Headers.ContentLength ?? 0;
-                SetUpdateStatus("DOWNLOADING", 0, totalBytes, null);
-                await using var packageStream = await packageResponse.Content.ReadAsStreamAsync();
-                await using var fileStream = File.Create(packagePath);
-                var buffer = new byte[1024 * 128];
-                long downloadedBytes = 0;
-                int read;
-                while ((read = await packageStream.ReadAsync(buffer)) > 0)
-                {
-                    await fileStream.WriteAsync(buffer.AsMemory(0, read));
-                    downloadedBytes += read;
-                    SetUpdateStatus("DOWNLOADING", downloadedBytes, totalBytes, null);
-                }
-                await fileStream.FlushAsync();
-                using var hashStream = File.OpenRead(packagePath);
-                var actualSha256 = Convert.ToHexString(SHA256.HashData(hashStream));
-                if (!string.Equals(actualSha256, package.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"Package integrity verification failed for {package.FileName}.");
+                await DownloadVerifiedPackageAsync(client, package.Uri, packagePath, package.Sha256, package.FileName);
                 packagePaths.Add(packagePath);
             }
 
@@ -309,17 +357,35 @@ public class OfflinePMSInterop
             var dependencyArgument = dependencyPaths.Length == 0
                 ? string.Empty
                 : $" -DependencyPath @({string.Join(", ", dependencyPaths.Select(ToPowerShellLiteral))})";
+            var updateStateDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LodgeCore");
+            Directory.CreateDirectory(updateStateDirectory);
+            var updateStatePath = Path.Combine(updateStateDirectory, "desktop-update-status.json");
+            var updateErrorPath = Path.Combine(updateStateDirectory, "desktop-update-error.log");
             var script = string.Join(Environment.NewLine, new[]
             {
+                "$statePath = " + ToPowerShellLiteral(updateStatePath),
+                "$errorPath = " + ToPowerShellLiteral(updateErrorPath),
+                "$stateDirectory = Split-Path -Parent $statePath",
+                "New-Item -ItemType Directory -Force -Path $stateDirectory | Out-Null",
+                "function Write-UpdateState([string] $state, [string] $error = '') {",
+                "  @{ state = $state; error = $error; updatedAt = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8",
+                "}",
+                "Write-UpdateState 'INSTALLING'",
                 "$processId = " + Environment.ProcessId,
                 "while (Get-Process -Id $processId -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }",
                 "try {",
                 $"  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)}{dependencyArgument} -ForceApplicationShutdown -ErrorAction Stop",
+                "  Write-UpdateState 'INSTALLED'",
                 $"  Start-Process -FilePath {ToPowerShellLiteral(executablePath)}",
-                "} catch {",
-                "  $_ | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8",
-                "} finally {",
+                "  Write-UpdateState 'SUCCESS'",
                 $"  Remove-Item -LiteralPath {ToPowerShellLiteral(updateDirectory)} -Recurse -Force -ErrorAction SilentlyContinue",
+            "} catch {",
+                "  $message = ($_ | Out-String).Trim()",
+                "  $message | Out-File -FilePath $errorPath -Encoding utf8",
+                "  $message | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8",
+                "  Write-UpdateState 'FAILED' $message",
                 "}",
                 string.Empty,
             });
