@@ -28,6 +28,7 @@ import { fulfilReachBooking } from "@/lib/reach-commission";
 import { emitShiftDecisionNotification } from '@/lib/services/shift-notification-service';
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
 import { createOfflineSyncTicket, resolveOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
+import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
 import {
   hasExistingNightAuditRoomChargeForDayUse,
   resolveCloudFolioIdForEvent,
@@ -2014,6 +2015,23 @@ export async function POST(req: NextRequest) {
               for (const assignment of reservation.reservationRooms) {
                 if (assignment.room?.id) await tx.room.update({ where: { id: assignment.room.id }, data: { status: "DIRTY", housekeepingStatus: "CLEANING" } });
               }
+              await recordReservationCheckoutAudit(tx, {
+                organizationId: property.organizationId,
+                propertyId,
+                reservationId: aggregateId,
+                operationId: idempotencyKey || id,
+                operatorId: isUuid(operatorId) ? operatorId : null,
+                operatorEmail: `offline-device:${device.id}`,
+                operatorRole: 'OFFLINE_FRONT_DESK',
+                deviceId: device.id,
+                terminalId: device.id,
+                businessDate: postingBusinessDate,
+                occurredAt: occurredAt ? new Date(occurredAt) : new Date(),
+                source: 'OFFLINE_FRONTDESK_SKIPPER_RECONCILIATION',
+                previousStatus: reservation.status,
+                checkOut: postingBusinessDate,
+                metadata: { staleBalanceResolved: true, foliosSettled: true },
+              });
             }
           } else if (aggregateType === "FOLIO" && eventType === "GUEST_FOLIO_TRANSFER_REQUEST") {
             const transfer = JSON.parse(payloadJson || "{}");
@@ -2056,6 +2074,7 @@ export async function POST(req: NextRequest) {
                 corporateAccountId: true,
                 primaryGuestId: true,
                 checkIn: true,
+                checkOut: true,
                 reservationRooms: {
                   where: { status: "ACTIVE" },
                   select: {
@@ -2467,6 +2486,24 @@ export async function POST(req: NextRequest) {
             await tx.reservationRoom.updateMany({
               where: { reservationId: aggregateId },
               data: { checkOut: today },
+            });
+            await recordReservationCheckoutAudit(tx, {
+              organizationId: property.organizationId,
+              propertyId,
+              reservationId: aggregateId,
+              operationId: idempotencyKey || id,
+              operatorId: isUuid(operatorId) ? operatorId : null,
+              operatorEmail: `offline-device:${device.id}`,
+              operatorRole: 'OFFLINE_FRONT_DESK',
+              deviceId: device.id,
+              terminalId: device.id,
+              businessDate: postingBusinessDate,
+              occurredAt: occurredAt ? new Date(occurredAt) : new Date(),
+              source: 'OFFLINE_FRONTDESK',
+              previousStatus: reservation.status,
+              previousCheckOut: reservation.checkOut,
+              checkOut: today,
+              metadata: { foliosClosed: checkoutFolios.length, roomCount: reservation.reservationRooms.length },
             });
             const reachBookings = await tx.referralBooking.findMany({
               where: { reservationId: aggregateId, status: "BOOKED" },
@@ -4647,18 +4684,62 @@ export async function POST(req: NextRequest) {
               include: { reservationRooms: { where: { status: "ACTIVE" } } },
             });
             if (!res) throw new Error("Reservation not found or unauthorized");
-            if (res.status === "CHECKED_OUT" || res.status === "CANCELLED")
+            if (res.status === "CHECKED_OUT") {
+              // An offline terminal may have extended the stay before it
+              // received a checkout performed elsewhere. Never reopen the
+              // reservation automatically: checkout may already have closed
+              // folios, released the room, or transferred a balance. Create a
+              // controlled reinstatement request instead and let an authorized
+              // reviewer validate the room and financial state.
+              const requestKey = `RESERVATION_REINSTATEMENT:${aggregateId}:${newCheckOut.toISOString().slice(0, 10)}`;
+              await tx.approvalRequest.upsert({
+                where: { idempotencyKey: requestKey },
+                create: {
+                  propertyId,
+                  type: "RESERVATION_REINSTATEMENT",
+                  status: "PENDING",
+                  executionStatus: "NOT_APPLIED",
+                  requestedBy: isUuid(event.operatorId) ? event.operatorId : device.id,
+                  reason: "Offline stay extension arrived after checkout; authorization is required to reopen the stay.",
+                  idempotencyKey: requestKey,
+                  details: {
+                    stage: "ANY_APPROVED",
+                    recoveryMode: "CHECKED_OUT_EXTENSION",
+                    reservationId: aggregateId,
+                    confirmationNumber: res.confirmationNumber,
+                    oldCheckIn: res.checkIn.toISOString(),
+                    oldCheckOut: res.checkOut.toISOString(),
+                    newCheckIn: res.checkIn.toISOString().slice(0, 10),
+                    newCheckOut: newCheckOut.toISOString(),
+                    source: "OFFLINE_FRONTDESK",
+                    sourceEventId: id,
+                    sourceEventKey: idempotencyKey,
+                    deviceId: device.id,
+                    operatorId: event.operatorId,
+                  },
+                  snapshot: {
+                    reservationId: aggregateId,
+                    status: res.status,
+                    checkIn: res.checkIn,
+                    checkOut: res.checkOut,
+                    requestedCheckOut: newCheckOut,
+                  },
+                },
+                update: {},
+              });
+              resultStatus = "PENDING_APPROVAL";
+            } else if (res.status === "CANCELLED") {
               throw new Error(`Cannot extend a ${res.status} reservation`);
-
-            if (newCheckOut <= res.checkIn)
+            } else if (newCheckOut <= res.checkIn)
               throw new Error("New checkout must be after check-in");
-            if (newCheckOut <= res.checkOut)
+            else if (newCheckOut <= res.checkOut)
               throw new Error(
                 "New checkout must be after the current checkout date",
               );
 
-            // Conflict check: any other reservation in the same room during extension period
-            const activeRoom = res.reservationRooms[0];
+            if (res.status !== "CHECKED_OUT") {
+              // Conflict check: any other reservation in the same room during extension period
+              const activeRoom = res.reservationRooms[0];
             if (activeRoom?.roomId) {
               const conflict = await tx.reservationRoom.findFirst({
                 where: {
@@ -4763,6 +4844,7 @@ export async function POST(req: NextRequest) {
                   },
                 });
               }
+            }
             }
           } else if (aggregateType === "RESERVATION" && eventType === "KEYCARD_ENCODE") {
             const reservation = await tx.reservation.findUnique({
@@ -5975,7 +6057,7 @@ export async function POST(req: NextRequest) {
             "CREATE", "WALK_IN", "CHECK_IN", "CHECK_OUT", "CANCEL", "NO_SHOW",
             "REINSTATE", "REASSIGN_ROOM", "EXTEND_STAY", "ROOM_STATUS_UPDATE",
           ]).has(eventType);
-          if (affectsInventory && !otaInventoryQueued.has(propertyId)) {
+          if (resultStatus === "SYNCED" && affectsInventory && !otaInventoryQueued.has(propertyId)) {
             otaInventoryQueued.add(propertyId);
             otaSyncEventIds.push(...await queueBeds24InventorySync(tx, {
               propertyId,

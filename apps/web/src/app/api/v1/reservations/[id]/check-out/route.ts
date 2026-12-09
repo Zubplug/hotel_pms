@@ -20,6 +20,7 @@ import { fulfilReachBooking } from '@/lib/reach-commission';
 import { hasEntitlement } from '@/lib/auth/entitlement';
 import { computeRateBreakdown, resolveBreakdownConfig } from '@/lib/room-rate-breakdown';
 import { resolveUser } from '@/lib/resolve-user';
+import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
 
 export async function POST(
   req: NextRequest,
@@ -550,21 +551,24 @@ export async function POST(
       // 5. Audit Logging
       const property = await tx.property.findUnique({ where: { id: reservation.propertyId } });
       if (property) {
-        await tx.auditLog.create({
-          data: {
-            organizationId: property.organizationId,
-            propertyId: property.id,
-            userId: actorId,
-            userEmail: actorEmail,
-            userRole: actorRole,
-            action: 'RESERVATION_CHECKED_OUT',
-            resource: 'Reservation',
-            resourceId: id,
-            newValue: { status: 'CHECKED_OUT', foliosClosed: folios.length, housekeepingTasksQueued: tasksCreated },
-            ipAddress: req.headers.get('x-forwarded-for') || '127.0.0.1',
-            userAgent: req.headers.get('user-agent') || 'Unknown',
-            requestId: req.headers.get('x-request-id') || crypto.randomUUID(),
-          }
+        const checkoutDate = today;
+        await recordReservationCheckoutAudit(tx, {
+          organizationId: property.organizationId,
+          propertyId: property.id,
+          reservationId: id,
+          operationId: req.headers.get('x-request-id') || crypto.randomUUID(),
+          operatorId: actorId,
+          operatorEmail: actorEmail,
+          operatorRole: actorRole,
+          businessDate: checkoutProperty.businessDate || checkoutDate,
+          occurredAt: new Date(),
+          source: emergency ? 'ONLINE_FRONTDESK_EMERGENCY' : 'ONLINE_FRONTDESK',
+          previousStatus: reservation.status,
+          previousCheckOut: reservation.checkOut,
+          checkOut: checkoutDate,
+          metadata: { foliosClosed: folios.length, housekeepingTasksQueued: tasksCreated, emergency },
+          ipAddress: req.headers.get('x-forwarded-for') || '127.0.0.1',
+          userAgent: req.headers.get('user-agent') || 'Unknown',
         });
       }
       return property;

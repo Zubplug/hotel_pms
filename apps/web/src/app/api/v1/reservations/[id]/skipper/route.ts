@@ -12,6 +12,7 @@ import { requireOrganizationContext } from "@/lib/organization-access";
 import { upsertCheckoutHousekeepingTask } from '@/lib/housekeeping-task';
 import { CityLedgerAccountingService } from '@/lib/services/city-ledger-accounting-service';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
+import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
 
 export async function POST(
   req: NextRequest,
@@ -36,6 +37,7 @@ export async function POST(
         id: true, 
         status: true, 
         propertyId: true, 
+        checkOut: true,
         primaryGuestId: true,
         confirmationNumber: true,
         primaryGuest: { select: { firstName: true, lastName: true, phone: true } },
@@ -212,6 +214,22 @@ export async function POST(
       // 5. Checkout Reservation
       if (!operationalCheckoutAlreadyCompleted) {
         await tx.reservation.update({ where: { id }, data: { status: 'CHECKED_OUT' } });
+        await recordReservationCheckoutAudit(tx, {
+          organizationId: property.organizationId,
+          propertyId: reservation.propertyId,
+          reservationId: id,
+          operationId: `SKIPPER_CHECKOUT_EXECUTED:${approval.id}`,
+          operatorId: session.user.id,
+          operatorEmail: session.user.email,
+          operatorRole: userRole,
+          businessDate,
+          occurredAt: new Date(),
+          source: 'SKIPPER_CHECKOUT_APPROVED',
+          previousStatus: reservation.status,
+          previousCheckOut: reservation.checkOut,
+          checkOut: businessDate,
+          metadata: { approvalId: approval.id, transferredAmount: totalBalance, reason },
+        });
       }
 
       // 6. Housekeeping Tasks

@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import { NotificationEngine } from '@/lib/notification-engine';
 import { requireOrganizationContext } from "@/lib/organization-access";
 import { upsertCheckoutHousekeepingTask } from '@/lib/housekeeping-task';
+import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
 
 export async function POST(
   req: NextRequest,
@@ -30,7 +31,7 @@ export async function POST(
 
     const reservation = await prisma.reservation.findUnique({
       where: { id },
-      select: { id: true, status: true, propertyId: true, primaryGuestId: true, reservationRooms: { include: { room: true } } },
+      select: { id: true, status: true, propertyId: true, checkOut: true, primaryGuestId: true, reservationRooms: { include: { room: true } } },
     });
 
     if (!reservation) return errorResponse('NOT_FOUND', 'Reservation not found', 404);
@@ -120,6 +121,24 @@ export async function POST(
         where: { id },
         data: { status: 'CHECKED_OUT' },
       });
+      const auditProperty = await tx.property.findUnique({ where: { id: reservation.propertyId }, select: { organizationId: true } });
+      if (auditProperty) {
+        await recordReservationCheckoutAudit(tx, {
+          organizationId: auditProperty.organizationId,
+          propertyId: reservation.propertyId,
+          reservationId: id,
+          operationId: idempotencyKey,
+          operatorId: session.user.id,
+          operatorEmail: session.user.email,
+          operatorRole: userRole,
+          businessDate,
+          occurredAt: new Date(),
+          source: 'ONLINE_CREDIT_RETAINED_CHECKOUT',
+          previousStatus: reservation.status,
+          previousCheckOut: reservation.checkOut,
+          metadata: { retainedAmount: creditAmount, reasonCode: reasonCode || 'EARLY_DEPARTURE', reason },
+        });
+      }
 
       // 4. Housekeeping Tasks
       let tasksCreated = 0;

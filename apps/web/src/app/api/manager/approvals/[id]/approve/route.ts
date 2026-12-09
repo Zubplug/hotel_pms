@@ -87,6 +87,94 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const roles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'ADMIN', 'SUPER_ADMIN'];
         if (!user.isSuperAdmin && !roles.includes(String(user.role).toUpperCase())) throw new Error('REINSTATEMENT_APPROVAL_REQUIRED');
         const details = (approval.details || {}) as Record<string, any>;
+
+        if (details.recoveryMode === 'CHECKED_OUT_EXTENSION') {
+          const reservation = await tx.reservation.findFirst({
+            where: { id: details.reservationId, propertyId: approval.propertyId },
+            include: { property: true, reservationRooms: { where: { status: { in: ['ACTIVE', 'NO_SHOW'] } } } },
+          });
+          if (!reservation || reservation.status !== 'CHECKED_OUT') throw new Error('REINSTATEMENT_NOT_ELIGIBLE');
+
+          const requestedCheckOut = String(details.newCheckOut || '').slice(0, 10);
+          const newCheckOut = new Date(`${requestedCheckOut}T00:00:00.000Z`);
+          const originalCheckIn = new Date(`${reservation.checkIn.toISOString().slice(0, 10)}T00:00:00.000Z`);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedCheckOut) || Number.isNaN(newCheckOut.getTime()) || newCheckOut <= originalCheckIn) {
+            throw new Error('REINSTATEMENT_DATE_INVALID');
+          }
+
+          for (const room of reservation.reservationRooms) {
+            if (!room.roomId) continue;
+            const occupied = await tx.reservationRoom.findFirst({
+              where: {
+                roomId: room.roomId,
+                reservationId: { not: reservation.id },
+                status: 'ACTIVE',
+                checkIn: { lt: newCheckOut },
+                checkOut: { gt: originalCheckIn },
+              },
+            });
+            if (occupied) throw new Error('REINSTATEMENT_ROOM_UNAVAILABLE');
+          }
+
+          const now = new Date();
+          const closedRoomFolios = await tx.folio.findMany({
+            where: { reservationId: reservation.id, propertyId: approval.propertyId, type: 'ROOM', status: 'CLOSED' },
+            select: { id: true },
+          });
+          if (closedRoomFolios.length > 0) {
+            await tx.folio.updateMany({
+              where: { id: { in: closedRoomFolios.map((folio: { id: string }) => folio.id) }, status: 'CLOSED' },
+              data: { status: 'OPEN', closedAt: null, closedBy: null, version: { increment: 1 } },
+            });
+          }
+          const updatedReservation = await tx.reservation.update({
+            where: { id: reservation.id, status: 'CHECKED_OUT' },
+            data: {
+              status: 'CHECKED_IN',
+              checkIn: originalCheckIn,
+              checkOut: newCheckOut,
+              reinstatedAt: now,
+              reinstatedBy: user.id,
+              reinstatementReason: approval.reason,
+            },
+          });
+          await tx.reservationRoom.updateMany({
+            where: { reservationId: reservation.id, status: { in: ['ACTIVE', 'NO_SHOW'] } },
+            data: { status: 'ACTIVE', checkIn: originalCheckIn, checkOut: newCheckOut },
+          });
+          for (const room of reservation.reservationRooms) {
+            if (room.roomId) await tx.room.update({ where: { id: room.roomId }, data: { status: 'OCCUPIED' } });
+          }
+
+          const updated = await tx.approvalRequest.update({
+            where: { id: approval.id, status: 'PENDING' },
+            data: {
+              status: 'APPROVED',
+              executionStatus: 'APPLIED',
+              reviewedBy: user.id,
+              reviewedAt: now,
+              details: { ...details, stage: 'APPLIED', approvedBy: user.id, approvedAt: now.toISOString(), appliedAt: now.toISOString() },
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              organizationId: reservation.property.organizationId,
+              propertyId: approval.propertyId,
+              userId: user.id,
+              userRole: user.role,
+              action: 'CHECKED_OUT_EXTENSION_APPROVED',
+              resource: 'Reservation',
+              resourceId: reservation.id,
+              previousValue: { status: 'CHECKED_OUT', checkIn: reservation.checkIn, checkOut: reservation.checkOut },
+              newValue: { status: 'CHECKED_IN', checkIn: originalCheckIn, checkOut: newCheckOut, approvalId: approval.id, sourceEventId: details.sourceEventId || null, reopenedRoomFolioIds: closedRoomFolios.map((folio: { id: string }) => folio.id) },
+              ipAddress: req.headers.get('x-forwarded-for') || '',
+              userAgent: req.headers.get('user-agent') || '',
+              requestId: crypto.randomUUID(),
+            },
+          });
+          return { status: 'APPROVED_AND_APPLIED', approval: updated, reservation: updatedReservation };
+        }
+
         const reservation = await tx.reservation.findFirst({ where: { id: details.reservationId, propertyId: approval.propertyId }, include: { property: true, reservationRooms: { where: { status: 'NO_SHOW' } } } });
         if (!reservation || reservation.status !== 'NO_SHOW') throw new Error('REINSTATEMENT_NOT_ELIGIBLE');
         const requestedCheckIn = String(details.newCheckIn || '').slice(0, 10);

@@ -7,6 +7,7 @@ import { NotificationEngine } from '@/lib/notification-engine';
 import { upsertCheckoutHousekeepingTask } from '@/lib/housekeeping-task';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { lockOrchestrator } from '@/lib/locks/orchestrator';
+import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
 
 const MIN_REASON_LENGTH = 10;
 
@@ -140,6 +141,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // remains OPEN until an authorized reviewer approves City Ledger transfer.
       await tx.reservation.update({ where: { id: reservationId }, data: { status: 'CHECKED_OUT', checkOut: businessDate } });
       await tx.reservationRoom.updateMany({ where: { reservationId }, data: { checkOut: businessDate } });
+      if (property?.organizationId) {
+        await recordReservationCheckoutAudit(tx, {
+          organizationId: property.organizationId,
+          propertyId: reservation.propertyId,
+          reservationId,
+          operationId: idempotencyKey,
+          operatorId: session.user.id,
+          operatorEmail: session.user.email,
+          operatorRole: actorRole,
+          businessDate,
+          occurredAt: new Date(),
+          source: emergency ? 'ONLINE_FRONTDESK_EMERGENCY' : 'ONLINE_FRONTDESK_SKIPPER_REQUEST',
+          previousStatus: reservation.status,
+          previousCheckOut: reservation.checkOut,
+          checkOut: businessDate,
+          metadata: { amount, currency, approvalId: approval.id, reason, operationalCheckout: true },
+          ipAddress: req.headers.get('x-forwarded-for') || null,
+          userAgent: req.headers.get('user-agent') || null,
+        });
+      }
       for (const roomAssignment of reservation.reservationRooms) {
         if (!roomAssignment.room) continue;
         await tx.room.update({ where: { id: roomAssignment.room.id }, data: { status: 'DIRTY', housekeepingStatus: 'CLEANING' } });

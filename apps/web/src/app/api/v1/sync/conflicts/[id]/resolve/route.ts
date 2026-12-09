@@ -9,6 +9,7 @@ import { CityLedgerAccountingService } from '@/lib/services/city-ledger-accounti
 import { applyAvailableFolioCredit } from '@/lib/finance/apply-folio-credit';
 import { hasExistingNightAuditRoomChargeForDayUse } from '@/lib/sync/folio-resolution';
 import type { PaymentMethod } from '@hotel-pms/db';
+import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -150,6 +151,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                   });
                 }
                 await tx.reservation.update({ where: { id: r.id }, data: { status: 'CHECKED_OUT', version: { increment: 1 } } });
+                const auditProperty = await tx.property.findUnique({ where: { id: conflict.propertyId }, select: { organizationId: true, businessDate: true, timezone: true } });
+                if (auditProperty) {
+                  await recordReservationCheckoutAudit(tx, {
+                    organizationId: auditProperty.organizationId,
+                    propertyId: conflict.propertyId,
+                    reservationId: r.id,
+                    operationId: `SYNC_CONFLICT_RESOLUTION:${conflict.id}`,
+                    operatorId: session.user.id,
+                    operatorEmail: session.user.email,
+                    operatorRole: userRole,
+                    businessDate: auditProperty.businessDate || new Date(),
+                    occurredAt: new Date(),
+                    source: 'SYNC_CONFLICT_FORCE_EDGE_EVENT',
+                    previousStatus: r.status,
+                    previousCheckOut: r.checkOut,
+                    checkOut: r.checkOut,
+                    metadata: { conflictId: conflict.id, edgeEventId: edgeEvent.id, resolutionComment: resolutionComment || null },
+                  });
+                }
              } else if (edgeEvent.eventType === 'KEYCARD_ENCODE') {
                 const roomId = payload.roomId || undefined;
                 if (!roomId) throw new Error('DOMAIN_ERROR: Keycard event has no room assignment.');

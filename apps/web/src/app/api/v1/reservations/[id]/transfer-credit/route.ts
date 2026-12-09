@@ -12,6 +12,7 @@ import { requireOrganizationContext } from "@/lib/organization-access";
 import { upsertCheckoutHousekeepingTask } from '@/lib/housekeeping-task';
 import { CityLedgerAccountingService } from '@/lib/services/city-ledger-accounting-service';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
+import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
 
 export async function POST(
   req: NextRequest,
@@ -32,7 +33,7 @@ export async function POST(
 
     const reservation = await prisma.reservation.findUnique({
       where: { id },
-      select: { id: true, status: true, propertyId: true, primaryGuestId: true, reservationRooms: { include: { room: true } } },
+      select: { id: true, status: true, propertyId: true, checkOut: true, primaryGuestId: true, reservationRooms: { include: { room: true } } },
     });
 
     if (!reservation) return errorResponse('NOT_FOUND', 'Reservation not found', 404);
@@ -169,6 +170,21 @@ export async function POST(
       await tx.reservation.update({
         where: { id },
         data: { status: 'CHECKED_OUT' },
+      });
+      await recordReservationCheckoutAudit(tx, {
+        organizationId: property.organizationId,
+        propertyId: reservation.propertyId,
+        reservationId: id,
+        operationId: idempotencyKey,
+        operatorId: session.user.id,
+        operatorEmail: session.user.email,
+        operatorRole: userRole,
+        businessDate,
+        occurredAt: new Date(),
+        source: 'ONLINE_CREDIT_TRANSFER_CHECKOUT',
+        previousStatus: reservation.status,
+        previousCheckOut: reservation.checkOut,
+        metadata: { transferredRefundAmount: creditAmount, cityLedgerEntryId: clEntry.id, reason },
       });
 
       // 6. Housekeeping Tasks

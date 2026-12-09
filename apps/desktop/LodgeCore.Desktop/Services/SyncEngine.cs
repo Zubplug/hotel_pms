@@ -3905,8 +3905,28 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             _logger.LogWarning("[PUSH-FD] Recovered {StaleCount} stale PROCESSING event(s).", staleProcessing.Count);
         }
 
+        // Older builds retried stale extensions until they became exhausted.
+        // Give those specific events one controlled replay so the cloud can
+        // convert them into a reinstatement approval under the new workflow.
+        var staleExtensionRecoveries = await dbContext.OutboxEvents
+            .Where(e => e.Status == "RETRY_EXHAUSTED"
+                && e.EventType == "EXTEND_STAY"
+                && (e.LastError ?? "").Contains("Cannot extend a CHECKED_OUT reservation"))
+            .ToListAsync(stoppingToken);
+        if (staleExtensionRecoveries.Any())
+        {
+            foreach (var evt in staleExtensionRecoveries)
+            {
+                evt.Status = "PENDING";
+                evt.LastError = "Replaying stale extension for controlled reinstatement approval.";
+                evt.NextAttemptAt = DateTime.UtcNow;
+            }
+            await dbContext.SaveChangesAsync(stoppingToken);
+            _logger.LogInformation("[PUSH-FD] Requeued {Count} stale checked-out extension(s) for approval recovery.", staleExtensionRecoveries.Count);
+        }
+
         var allPending = await dbContext.OutboxEvents
-            .Where(e => e.Status == "PENDING" || e.Status == "FAILED" || e.Status == "RETRY_EXHAUSTED" || e.Status == "CONFLICT"
+            .Where(e => e.Status == "PENDING" || e.Status == "FAILED" || e.Status == "CONFLICT"
                 || (e.Status == "DEAD_LETTER"
                     && e.EventType == "CHECK_OUT"))
             .ToListAsync(stoppingToken);
@@ -4746,7 +4766,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || error.Contains("NO_SKIPPER_ACCOUNT", StringComparison.OrdinalIgnoreCase)
             || error.Contains("NO_OUTSTANDING_BALANCE", StringComparison.OrdinalIgnoreCase)
             || error.Contains("SKIPPER_REQUEST_INVALID_STATE", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("SKIPPER_CURRENCY_MISMATCH", StringComparison.OrdinalIgnoreCase);
+            || error.Contains("SKIPPER_CURRENCY_MISMATCH", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Cannot extend a CHECKED_OUT reservation", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Cannot extend a CANCELLED reservation", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? GetReservationDependencyId(LocalOutboxEvent evt)
