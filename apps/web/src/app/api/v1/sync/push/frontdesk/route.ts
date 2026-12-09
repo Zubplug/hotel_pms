@@ -1291,6 +1291,35 @@ export async function POST(req: NextRequest) {
                     `(desktop v${aggregateVersion})`
                   );
                 }
+              } else if (updatedCount === 0 && eventType === "CHECK_IN") {
+                const current = await tx.reservation.findUnique({
+                  where: { id: aggregateId },
+                  select: { status: true },
+                });
+                if (current?.status === "CHECKED_IN" || current?.status === "CHECKED_OUT") {
+                  // The cloud already processed this arrival, or the guest
+                  // has since completed checkout. Treat the stale offline
+                  // arrival as idempotently reconciled; never reopen a stay
+                  // that the cloud has already closed.
+                  updatedCount = 1;
+                  console.log(
+                    `[sync/push] CHECK_IN stale event reconciled for ${aggregateId} ` +
+                    `(cloud status ${current.status})`
+                  );
+                } else if (current?.status === "CONFIRMED") {
+                  // The arrival is still valid; only the desktop version is
+                  // stale. Rebase onto the current cloud version and let the
+                  // normal CHECK_IN handler occupy the assigned room.
+                  await tx.reservation.updateMany({
+                    where: { id: aggregateId },
+                    data: { version: { increment: 1 } },
+                  });
+                  updatedCount = 1;
+                  console.log(
+                    `[sync/push] CHECK_IN version-mismatch auto-resolved for ${aggregateId} ` +
+                    `(desktop v${aggregateVersion})`
+                  );
+                }
               }
             }
           } else if (
@@ -2063,22 +2092,27 @@ export async function POST(req: NextRequest) {
             if (!reservation)
               throw new Error(`Reservation ${aggregateId} not found`);
 
-            await tx.reservation.update({
-              where: { id: aggregateId },
-              data: { status: "CHECKED_IN" },
-            });
-            let roomIdToOccupy = payload.roomId;
-            if (!roomIdToOccupy) {
-              const activeResRoom = await tx.reservationRoom.findFirst({ where: { reservationId: aggregateId, status: "ACTIVE" } });
-              if (activeResRoom && activeResRoom.roomId) {
-                roomIdToOccupy = activeResRoom.roomId;
-              }
-            }
-            if (roomIdToOccupy) {
-              await tx.room.update({
-                where: { id: roomIdToOccupy },
-                data: { status: "OCCUPIED" },
+            // A stale retry must never reopen a reservation that the cloud
+            // has already checked out. For an already checked-in reservation,
+            // the event is also a harmless duplicate.
+            if (reservation.status !== "CHECKED_OUT" && reservation.status !== "CHECKED_IN") {
+              await tx.reservation.update({
+                where: { id: aggregateId },
+                data: { status: "CHECKED_IN" },
               });
+              let roomIdToOccupy = payload.roomId;
+              if (!roomIdToOccupy) {
+                const activeResRoom = await tx.reservationRoom.findFirst({ where: { reservationId: aggregateId, status: "ACTIVE" } });
+                if (activeResRoom && activeResRoom.roomId) {
+                  roomIdToOccupy = activeResRoom.roomId;
+                }
+              }
+              if (roomIdToOccupy) {
+                await tx.room.update({
+                  where: { id: roomIdToOccupy },
+                  data: { status: "OCCUPIED" },
+                });
+              }
             }
           } else if (aggregateType === "RESERVATION" && eventType === "SKIPPER_CHECKOUT_REQUESTED") {
             const reservation = await tx.reservation.findUnique({
