@@ -2187,6 +2187,14 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 }
             }
 
+            // A checked-out extension is intentionally accepted by the cloud
+            // as PENDING_APPROVAL. Once an authorized reviewer approves it,
+            // the reservation is pulled back as CHECKED_IN with the approved
+            // checkout date. Reconcile the originating local event here so
+            // the desktop does not keep displaying a completed recovery as
+            // an unresolved approval or retry it on a later sync.
+            await ReconcileApprovedExtensionEventsAsync(dbContext, propertyId, stoppingToken);
+
             // 4.5. Night-Audit breakfast eligibility snapshot. This is the
             // authoritative offline guest list for complimentary breakfast on
             // the current property business date; it is not reconstructed from
@@ -5092,6 +5100,58 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             // A malformed local transaction snapshot must never prevent the
             // authoritative server folio from syncing.
             return serverJson;
+        }
+    }
+
+    private async Task ReconcileApprovedExtensionEventsAsync(
+        LocalDbContext dbContext,
+        string propertyId,
+        CancellationToken stoppingToken)
+    {
+        var awaitingApproval = await dbContext.OutboxEvents
+            .Where(evt => evt.PropertyId == propertyId
+                && evt.AggregateType == "RESERVATION"
+                && evt.EventType == "EXTEND_STAY"
+                && evt.Status == "PENDING_APPROVAL")
+            .ToListAsync(stoppingToken);
+
+        foreach (var evt in awaitingApproval)
+        {
+            var reservation = await dbContext.Reservations
+                .FirstOrDefaultAsync(item => item.Id == evt.AggregateId, stoppingToken);
+            if (reservation == null || reservation.Status != "CHECKED_IN") continue;
+
+            DateTime requestedCheckOut;
+            try
+            {
+                using var payload = JsonDocument.Parse(evt.PayloadJson ?? "{}");
+                if (!payload.RootElement.TryGetProperty("newCheckOutDate", out var checkout)
+                    || !DateTime.TryParse(checkout.GetString(), out requestedCheckOut))
+                {
+                    continue;
+                }
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+
+            // The reservation pull is authoritative. Requiring the approved
+            // checkout date to match the original request prevents an older
+            // or unrelated reservation update from completing this event.
+            if (Math.Abs((reservation.CheckOutDate.ToUniversalTime() - requestedCheckOut.ToUniversalTime()).TotalSeconds) > 1)
+                continue;
+
+            evt.Status = "SYNCED";
+            evt.SyncedAt = DateTime.UtcNow;
+            evt.NextAttemptAt = null;
+            evt.LastError = "Approved and applied in cloud; reservation restored and extension synchronized.";
+            ClearIsDirtyIfSafe(dbContext, evt);
+
+            _logger.LogInformation(
+                "[PULL] Reconciled approved checked-out extension {EventId} for reservation {ReservationId}.",
+                evt.Id,
+                evt.AggregateId);
         }
     }
 
