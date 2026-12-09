@@ -650,7 +650,6 @@ export class ShiftControlService {
             controlStatus: 'OPEN',
             approvalDecision: 'REJECTED',
             approvalNotes: notes,
-            closingAt: null,
             reviewStartedAt: null,
             reviewStartedBy: null,
             closedAt: null,
