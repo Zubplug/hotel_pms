@@ -309,18 +309,20 @@ public class OfflinePMSInterop
             var dependencyArgument = dependencyPaths.Length == 0
                 ? string.Empty
                 : $" -DependencyPath @({string.Join(", ", dependencyPaths.Select(ToPowerShellLiteral))})";
-            var script = $"""
-$processId = {Environment.ProcessId}
-while (Get-Process -Id $processId -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 500 }}
-try {{
-  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)}{dependencyArgument} -ForceApplicationShutdown -ErrorAction Stop
-  Start-Process -FilePath {ToPowerShellLiteral(executablePath)}
-}} catch {{
-  $_ | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8
-}} finally {{
-  Remove-Item -LiteralPath {ToPowerShellLiteral(updateDirectory)} -Recurse -Force -ErrorAction SilentlyContinue
-}}
-""";
+            var script = string.Join(Environment.NewLine, new[]
+            {
+                "$processId = " + Environment.ProcessId,
+                "while (Get-Process -Id $processId -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }",
+                "try {",
+                $"  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)}{dependencyArgument} -ForceApplicationShutdown -ErrorAction Stop",
+                $"  Start-Process -FilePath {ToPowerShellLiteral(executablePath)}",
+                "} catch {",
+                "  $_ | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8",
+                "} finally {",
+                $"  Remove-Item -LiteralPath {ToPowerShellLiteral(updateDirectory)} -Recurse -Force -ErrorAction SilentlyContinue",
+                "}",
+                string.Empty,
+            });
             await File.WriteAllTextAsync(scriptPath, script);
 
             SetUpdateStatus("READY", 1, 1, null);
