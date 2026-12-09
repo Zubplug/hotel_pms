@@ -371,7 +371,8 @@ public class OfflinePMSInterop
                 "}",
                 "Write-UpdateState 'INSTALLING'",
                 "$processId = " + Environment.ProcessId,
-                "while (Get-Process -Id $processId -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }",
+                "$waitUntil = [DateTime]::UtcNow.AddMinutes(3)",
+                "while ((Get-Process -Id $processId -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $waitUntil) { Start-Sleep -Milliseconds 500 }",
                 "try {",
                 $"  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)} -ForceApplicationShutdown -ErrorAction Stop",
                 "  Write-UpdateState 'INSTALLED'",
@@ -385,7 +386,12 @@ public class OfflinePMSInterop
                 "  $message = ($_ | Out-String).Trim()",
                 "  $message | Out-File -FilePath $errorPath -Encoding utf8",
                 "  $message | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8",
-                "  Write-UpdateState 'FAILED' $message",
+                // Keep the verified MSIX and surface the native installer when
+                // AppX deployment is blocked by Windows policy, a pending
+                // package operation, or a missing dependency. The user can
+                // complete the same update manually without losing local data.
+                "  Write-UpdateState 'ACTION_REQUIRED' $message",
+                $"  Start-Process -FilePath 'explorer.exe' -ArgumentList {ToPowerShellLiteral(mainPackagePath)} -ErrorAction SilentlyContinue",
                 "}",
                 string.Empty,
             });
