@@ -345,26 +345,15 @@ public class OfflinePMSInterop
                 packageUris.Add((uri, fileName, sha256!, package.TryGetProperty("isMain", out var isMain) && isMain.GetBoolean()));
             }
             if (packageUris.Count(item => item.IsMain) != 1) throw new InvalidOperationException("The update manifest must contain one main package.");
+            var mainPackage = packageUris.Single(item => item.IsMain);
+            if (packageUris.Count != 1)
+                throw new InvalidOperationException("The update manifest must contain exactly one package for an in-app update.");
 
             var updateDirectory = Path.Combine(Path.GetTempPath(), $"LodgeCore-update-{Guid.NewGuid():N}");
             Directory.CreateDirectory(updateDirectory);
-            var packagePaths = new List<string>();
-            foreach (var package in packageUris)
-            {
-                var packagePath = Path.Combine(updateDirectory, Path.GetFileName(package.FileName));
-                await DownloadVerifiedPackageAsync(client, package.Uri, packagePath, package.Sha256, package.FileName);
-                packagePaths.Add(packagePath);
-            }
-
-            var mainPackagePath = packagePaths[packageUris.FindIndex(item => item.IsMain)];
-            var dependencyPaths = packagePaths.Where((_, index) => !packageUris[index].IsMain).ToArray();
+            var mainPackagePath = Path.Combine(updateDirectory, Path.GetFileName(mainPackage.FileName));
+            await DownloadVerifiedPackageAsync(client, mainPackage.Uri, mainPackagePath, mainPackage.Sha256, mainPackage.FileName);
             var scriptPath = Path.Combine(updateDirectory, "install-update.ps1");
-            var executablePath = Environment.ProcessPath;
-            if (string.IsNullOrWhiteSpace(executablePath)) throw new InvalidOperationException("The desktop executable path is unavailable.");
-
-            var dependencyArgument = dependencyPaths.Length == 0
-                ? string.Empty
-                : $" -DependencyPath @({string.Join(", ", dependencyPaths.Select(ToPowerShellLiteral))})";
             var updateStateDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "LodgeCore");
@@ -384,9 +373,12 @@ public class OfflinePMSInterop
                 "$processId = " + Environment.ProcessId,
                 "while (Get-Process -Id $processId -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }",
                 "try {",
-                $"  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)}{dependencyArgument} -ForceApplicationShutdown -ErrorAction Stop",
+                $"  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)} -ForceApplicationShutdown -ErrorAction Stop",
                 "  Write-UpdateState 'INSTALLED'",
-                $"  Start-Process -FilePath {ToPowerShellLiteral(executablePath)}",
+                "  $installedPackage = Get-AppxPackage -Name 'com.lodgecore.frontdesk' | Sort-Object Version -Descending | Select-Object -First 1",
+                "  if (-not $installedPackage) { throw 'The updated LodgeCore package was not found after installation.' }",
+                "  $appUserModelId = $installedPackage.PackageFamilyName + '!App'",
+                "  Start-Process -FilePath 'explorer.exe' -ArgumentList ('shell:AppsFolder\\' + $appUserModelId) -ErrorAction Stop",
                 "  Write-UpdateState 'SUCCESS'",
                 $"  Remove-Item -LiteralPath {ToPowerShellLiteral(updateDirectory)} -Recurse -Force -ErrorAction SilentlyContinue",
             "} catch {",

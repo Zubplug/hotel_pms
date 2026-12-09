@@ -330,9 +330,12 @@ jobs:
           Copy-Item $dependencyPackage.File.FullName -Destination .\release-artifacts\ -Force
         }
 
-        # Publish a hash manifest for the local updater. Windows still
-        # validates the MSIX signature during installation; these hashes also
-        # detect a truncated or corrupted download before Add-AppxPackage runs.
+        # Publish a hash manifest for the local updater. The in-app updater
+        # intentionally downloads only the signed LodgeCore MSIX. The Windows
+        # App Runtime package remains a separate release asset for first-time
+        # installation, but must not be part of the normal update transaction.
+        # Windows still validates the MSIX signature during installation; this
+        # hash also detects a truncated or corrupted download first.
         $manifestPackages = @(
           [ordered]@{
             fileName = $msixFile.Name
@@ -341,15 +344,6 @@ jobs:
             isMain = $true
           }
         )
-        foreach ($dependencyPackage in $dependencyPackages) {
-          $dependencyFileName = $dependencyPackage.File.Name
-          $manifestPackages += [ordered]@{
-            fileName = $dependencyFileName
-            uri = "$desktopUpdateBaseUrl/$dependencyFileName"
-            sha256 = (Get-FileHash -Algorithm SHA256 -Path ".\release-artifacts\$dependencyFileName").Hash.ToLowerInvariant()
-            isMain = $false
-          }
-        }
         [ordered]@{
           version = $version
           generatedAt = [DateTime]::UtcNow.ToString('o')
@@ -384,23 +378,21 @@ jobs:
         body: |
           ## Highlights
 
-          - Checkout activity now records the responsible operator, device, business date, and operation source.
-          - Offline Front Desk synchronization now recovers stale extension events through controlled approval.
-          - Failed sync items no longer block unrelated operational events from reaching the cloud.
+          - The in-app desktop updater now downloads one verified LodgeCore MSIX package for a simpler, more reliable update.
+          - Offline operations remain protected while the signed update is downloaded and installed.
 
           ## Fixes
 
-          - Added an idempotent checkout audit trail across normal, offline, emergency, skipper, credit, and conflict-resolution flows.
-          - Fixed stale offline extensions against already checked-out reservations by creating a manager approval instead of retrying indefinitely.
-          - Prevented retry-exhausted extension events from starving other desktop synchronization work.
+          - Fixed updates failing partway through the download on slow hotel networks.
+          - Fixed the updated desktop app failing to relaunch after MSIX installation.
+          - Removed the Windows App Runtime dependency from the normal in-app update transaction.
 
           ## Operational notes
 
-          - Updates are distributed through the signed Windows App Installer feed.
-          - Existing offline work is preserved; update only when the terminal is ready to restart.
-          - If a stale extension requires approval, an authorized manager can review it from the approval control center.
+          - In LodgeCore Desktop, click Update this terminal when the terminal is ready.
+          - Existing offline work is preserved; synchronization continues after restart.
+          - The Windows App Runtime package remains available for first-time/manual installation when required.
           - For internal devices, download LodgeCore.cer and verify the SHA-256 fingerprint below before installing the MSIX.
           - Certificate SHA-256: ${{ steps.import_cert.outputs.certificate_sha256 }}
-          - Windows may reopen LodgeCore through the App Installer completion flow after installation.
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

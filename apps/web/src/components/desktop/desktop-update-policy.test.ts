@@ -4,6 +4,7 @@ import {
   isDesktopOperationalRoute,
   isNewerVersion,
   readAppInstallerVersion,
+  readUpdateManifestVersion,
   shouldShowDesktopUpdateNotice,
 } from './desktop-update-policy';
 
@@ -81,5 +82,10 @@ describe('desktop-update-policy', () => {
     expect(readAppInstallerVersion(xml)).toBe('1.2.129.0');
     expect(isNewerVersion('1.2.129.0', '1.2.128')).toBe(true);
     expect(isNewerVersion('1.2.128.0', '1.2.128')).toBe(false);
+  });
+
+  it('reads the direct MSIX update manifest version', () => {
+    expect(readUpdateManifestVersion({ version: '1.2.143.0', packages: [] })).toBe('1.2.143.0');
+    expect(readUpdateManifestVersion({ version: '' })).toBeNull();
   });
 });

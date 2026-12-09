@@ -21,6 +21,12 @@ export function readAppInstallerVersion(xml: string) {
   return xml.match(/<AppInstaller\b[^>]*\bVersion=["']([^"']+)["']/i)?.[1] ?? null;
 }
 
+export function readUpdateManifestVersion(payload: unknown) {
+  if (!payload || typeof payload !== 'object') return null;
+  const version = (payload as { version?: unknown }).version;
+  return typeof version === 'string' && version.trim() ? version : null;
+}
+
 /**
  * Operational workspaces use the compact bottom-right update card instead of the
  * full-width top launcher banner so active Front Desk, POS, Cash, and Night Audit

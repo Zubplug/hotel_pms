@@ -10,11 +10,11 @@ import {
   DESKTOP_UPDATE_SNOOZE_MS,
   isDesktopOperationalRoute,
   isNewerVersion,
-  readAppInstallerVersion,
+  readUpdateManifestVersion,
   shouldShowDesktopUpdateNotice,
 } from './desktop-update-policy';
 
-const UPDATE_FEED = 'https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller';
+const UPDATE_FEED = 'https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.update.json';
 
 function readSnoozedUntil(version: string) {
   try {
@@ -60,7 +60,7 @@ export default function DesktopUpdateBanner() {
         if (!current) return;
         const response = await fetch(UPDATE_FEED, { cache: 'no-store' });
         if (!response.ok) return;
-        const latest = readAppInstallerVersion(await response.text());
+        const latest = readUpdateManifestVersion(await response.json());
         if (!latest || !isNewerVersion(latest, current) || cancelled) return;
         setUpdate({ current, latest });
         setSnoozedUntilMs(readSnoozedUntil(latest));
