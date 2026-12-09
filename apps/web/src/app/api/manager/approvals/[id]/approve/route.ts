@@ -127,6 +127,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               data: { status: 'OPEN', closedAt: null, closedBy: null, version: { increment: 1 } },
             });
           }
+          const reopenedCorporateFolioIds: string[] = [];
+          if (reservation.corporateAccountId) {
+            const requestedCorporateFolioId = typeof details.corporateFolioId === 'string'
+              ? details.corporateFolioId
+              : null;
+            const corporateFolio = requestedCorporateFolioId
+              ? await tx.folio.findFirst({
+                  where: {
+                    id: requestedCorporateFolioId,
+                    propertyId: approval.propertyId,
+                    corporateAccountId: reservation.corporateAccountId,
+                    type: 'CITY_LEDGER',
+                    status: { not: 'VOID' },
+                  },
+                  select: { id: true, status: true },
+                })
+              : await tx.folio.findFirst({
+                  where: {
+                    propertyId: approval.propertyId,
+                    corporateAccountId: reservation.corporateAccountId,
+                    type: 'CITY_LEDGER',
+                    status: 'CLOSED',
+                  },
+                  orderBy: { updatedAt: 'desc' },
+                  select: { id: true, status: true },
+                });
+
+            if (corporateFolio?.status === 'CLOSED') {
+              await tx.folio.update({
+                where: { id: corporateFolio.id, status: 'CLOSED' },
+                data: { status: 'OPEN', closedAt: null, closedBy: null, version: { increment: 1 } },
+              });
+              reopenedCorporateFolioIds.push(corporateFolio.id);
+            }
+          }
           const updatedReservation = await tx.reservation.update({
             where: { id: reservation.id, status: 'CHECKED_OUT' },
             data: {
@@ -166,7 +201,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               resource: 'Reservation',
               resourceId: reservation.id,
               previousValue: { status: 'CHECKED_OUT', checkIn: reservation.checkIn, checkOut: reservation.checkOut },
-              newValue: { status: 'CHECKED_IN', checkIn: originalCheckIn, checkOut: newCheckOut, approvalId: approval.id, sourceEventId: details.sourceEventId || null, reopenedRoomFolioIds: closedRoomFolios.map((folio: { id: string }) => folio.id) },
+              newValue: {
+                status: 'CHECKED_IN',
+                checkIn: originalCheckIn,
+                checkOut: newCheckOut,
+                approvalId: approval.id,
+                sourceEventId: details.sourceEventId || null,
+                reopenedRoomFolioIds: closedRoomFolios.map((folio: { id: string }) => folio.id),
+                reopenedCorporateFolioIds,
+                corporateAccountId: reservation.corporateAccountId || null,
+              },
               ipAddress: req.headers.get('x-forwarded-for') || '',
               userAgent: req.headers.get('user-agent') || '',
               requestId: crypto.randomUUID(),

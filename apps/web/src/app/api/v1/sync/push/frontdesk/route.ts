@@ -4691,6 +4691,22 @@ export async function POST(req: NextRequest) {
               // folios, released the room, or transferred a balance. Create a
               // controlled reinstatement request instead and let an authorized
               // reviewer validate the room and financial state.
+              // Capture the current corporate ledger folio while the checkout
+              // context is still authoritative. Corporate stays use a shared
+              // CITY_LEDGER folio, so the approval must never guess by
+              // reopening an arbitrary historical folio later.
+              const corporateFolio = res.corporateAccountId
+                ? await tx.folio.findFirst({
+                    where: {
+                      propertyId,
+                      corporateAccountId: res.corporateAccountId,
+                      type: "CITY_LEDGER",
+                      status: { not: "VOID" },
+                    },
+                    orderBy: [{ status: "desc" }, { updatedAt: "desc" }],
+                    select: { id: true, status: true },
+                  })
+                : null;
               const requestKey = `RESERVATION_REINSTATEMENT:${aggregateId}:${newCheckOut.toISOString().slice(0, 10)}`;
               await tx.approvalRequest.upsert({
                 where: { idempotencyKey: requestKey },
@@ -4716,6 +4732,8 @@ export async function POST(req: NextRequest) {
                     sourceEventKey: idempotencyKey,
                     deviceId: device.id,
                     operatorId: event.operatorId,
+                    corporateFolioId: corporateFolio?.id || null,
+                    corporateFolioStatus: corporateFolio?.status || null,
                   },
                   snapshot: {
                     reservationId: aggregateId,
