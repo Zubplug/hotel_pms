@@ -5,6 +5,7 @@ const githubRepo = 'Zubplug/hotel_pms';
 function isAllowedDesktopFile(fileName: string) {
   return (
     fileName === 'LodgeCore.appinstaller' ||
+    fileName === 'LodgeCore.update.json' ||
     fileName === 'LodgeCore.cer' ||
     /^LodgeCore\.Desktop_\d+\.\d+\.\d+\.\d+_x86\.msix$/.test(fileName) ||
     fileName === 'Microsoft.WindowsAppRuntime.1.7.msix'
@@ -42,6 +43,7 @@ async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD', requ
   }
 
   const isAppInstaller = fileName.toLowerCase().endsWith('.appinstaller');
+  const isUpdateManifest = fileName === 'LodgeCore.update.json';
   const isCertificate = fileName.toLowerCase().endsWith('.cer');
   const contentLength = upstream.headers.get('content-length');
   const contentRange = upstream.headers.get('content-range');
@@ -49,9 +51,11 @@ async function proxyDesktopUpdate(fileName: string, method: 'GET' | 'HEAD', requ
   const responseHeaders = new Headers({
     'Content-Type': isAppInstaller
       ? 'application/appinstaller'
-      : isCertificate
-        ? 'application/pkix-cert'
-        : 'application/msix',
+      : isUpdateManifest
+        ? 'application/json'
+        : isCertificate
+          ? 'application/pkix-cert'
+          : 'application/msix',
     // App Installer is a document handler. Serving the XML inline avoids
     // Windows treating the downloaded response as a generic app package.
     ...(isAppInstaller

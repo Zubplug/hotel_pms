@@ -1249,8 +1249,10 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
           />
         </div>
         <AuditModalCallout tone="cyan">
-          Approval records your independent review and releases the shift for Night Audit. It does
-          not close, reopen, or alter the cashier&apos;s operational shift.
+          Approval records your independent review and advances the shift into its handover or
+          reconciliation stage. It does not alter posted transactions. Use “Return to cashier”
+          only for an active business date; after Night Audit rollover, correction must use the
+          controlled late-posting or recovery-shift workflow.
         </AuditModalCallout>
         {hasVariance && (
           <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-3.5 py-2.5 text-xs text-amber-200">

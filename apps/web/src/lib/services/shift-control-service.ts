@@ -544,8 +544,102 @@ export class ShiftControlService {
   ) {
     return prisma.$transaction(async tx => {
       const shift = await this.validateAndGetShift(ctx, tx, type, shiftId);
-      assertShiftTransition(shift.controlStatus, 'RETURNED');
       if (!notes) throw new ShiftControlError('Notes are required to return a shift', 'BAD_REQUEST');
+
+      const property = await tx.property.findUnique({
+        where: { id: shift.propertyId },
+        select: { businessDate: true, auditStatus: true },
+      });
+      if (!property) throw new ShiftControlError('Property not found', 'NOT_FOUND', 404);
+
+      const dayStamp = (value: Date | null | undefined) => value ? value.toISOString().slice(0, 10) : null;
+      const shiftBusinessDate = dayStamp(shift.businessDate);
+      const propertyBusinessDate = dayStamp(property.businessDate);
+      const completedAudit = shiftBusinessDate
+        ? await tx.nightAudit.findFirst({
+            where: {
+              propertyId: shift.propertyId,
+              businessDate: shift.businessDate,
+              status: { in: ['COMPLETED', 'COMPLETED_WITH_EXCEPTIONS'] },
+            },
+            select: { id: true, status: true },
+          })
+        : null;
+
+      if (
+        (propertyBusinessDate && shiftBusinessDate && propertyBusinessDate > shiftBusinessDate) ||
+        Boolean(completedAudit)
+      ) {
+        throw new ShiftControlError(
+          'This shift belongs to a closed business date. It cannot be reopened after Night Audit rollover; use the controlled late-posting or recovery-shift workflow.',
+          'CLOSED_BUSINESS_DATE',
+          409,
+        );
+      }
+      if (['IN_PROGRESS', 'POSTING'].includes(String(property.auditStatus || '').toUpperCase())) {
+        throw new ShiftControlError(
+          'Night Audit is in progress. Shift reopening is temporarily locked until the audit completes.',
+          'NIGHT_AUDIT_IN_PROGRESS',
+          409,
+        );
+      }
+
+      const canReturnNormally = ['SUBMITTED', 'UNDER_REVIEW'].includes(String(shift.controlStatus));
+      const canReopenApproved = ['APPROVED', 'APPROVED_WITH_VARIANCE', 'HANDOVER_PENDING'].includes(String(shift.controlStatus));
+      if (!canReturnNormally && !canReopenApproved) {
+        throw new ShiftControlError(
+          `Cannot reopen a shift from controlStatus '${shift.controlStatus}'. Only an unreceived handover can be cancelled.`,
+          'CONFLICT',
+          409,
+        );
+      }
+
+      // Approval creates a pending handover immediately. A supervisor may
+      // correct an accidental approval only while that handover is still
+      // pending; once cash is received or allocated to a deposit, the
+      // financial custody chain is immutable and a separate recovery shift is
+      // required instead.
+      if (canReopenApproved && shift.cashHandoverId) {
+        const handover = await tx.cashHandover.findUnique({
+          where: { id: shift.cashHandoverId },
+          include: {
+            posSessions: { select: { id: true } },
+            frontdeskSessions: { select: { id: true } },
+          },
+        });
+        if (!handover) {
+          throw new ShiftControlError('The linked cash handover could not be found.', 'CONFLICT', 409);
+        }
+        if (handover.status !== 'PENDING') {
+          throw new ShiftControlError(
+            `Cash handover is already ${handover.status}; the finalized shift cannot be reopened.`,
+            'CONFLICT',
+            409,
+          );
+        }
+        const linkedCount = handover.posSessions.length + handover.frontdeskSessions.length;
+        if (linkedCount !== 1) {
+          throw new ShiftControlError(
+            'This handover contains multiple shifts and cannot be partially reopened. Cancel the complete handover through Cash Management.',
+            'CONFLICT',
+            409,
+          );
+        }
+        const allocation = type === 'POS'
+          ? await tx.bankDepositAllocation.findFirst({ where: { posSessionId: shiftId }, select: { id: true } })
+          : await tx.bankDepositAllocation.findFirst({ where: { frontdeskSessionId: shiftId }, select: { id: true } });
+        if (allocation) {
+          throw new ShiftControlError(
+            'This shift has already been allocated to a bank deposit and cannot be reopened. Create a controlled recovery shift instead.',
+            'CONFLICT',
+            409,
+          );
+        }
+        await tx.cashHandover.update({
+          where: { id: handover.id },
+          data: { status: 'CANCELLED', notes: `${handover.notes || ''}\n[Cancelled for shift correction]: ${notes}`.trim() },
+        });
+      }
 
       let updated;
       if (type === 'POS') {
@@ -556,11 +650,17 @@ export class ShiftControlService {
             controlStatus: 'OPEN',
             approvalDecision: 'REJECTED',
             approvalNotes: notes,
+            closingAt: null,
+            reviewStartedAt: null,
+            reviewStartedBy: null,
             closedAt: null,
             submittedAt: null,
             submittedBy: null,
             approvedBy: null,
             approvedAt: null,
+            cashHandoverId: null,
+            handoverAt: null,
+            depositedAt: null,
           },
         });
         const settlement = await tx.posSettlement.findFirst({ where: { sessionId: shiftId }, orderBy: { settledAt: 'desc' } });
@@ -573,11 +673,17 @@ export class ShiftControlService {
             controlStatus: 'OPEN',
             approvalDecision: 'REJECTED',
             approvalNotes: notes,
+            closingAt: null,
+            reviewStartedAt: null,
+            reviewStartedBy: null,
             closedAt: null,
             submittedAt: null,
             submittedBy: null,
             approvedBy: null,
             approvedAt: null,
+            cashHandoverId: null,
+            handoverAt: null,
+            depositedAt: null,
           },
         });
       }
@@ -586,12 +692,16 @@ export class ShiftControlService {
         propertyId: shift.propertyId,
         posSessionId: type === 'POS' ? shiftId : undefined,
         frontdeskSessionId: type === 'FRONT_DESK' ? shiftId : undefined,
-        action: 'SHIFT_RETURNED',
+        action: canReopenApproved ? 'SHIFT_REOPENED_FOR_CORRECTION' : 'SHIFT_RETURNED',
         fromStatus: shift.controlStatus,
         toStatus: 'OPEN',
         performedBy: ctx.userId,
         reason: notes,
-        metadata: { notes, reopenedForOperationalCorrection: true },
+        metadata: {
+          notes,
+          reopenedForOperationalCorrection: true,
+          cancelledPendingHandover: Boolean(canReopenApproved && shift.cashHandoverId),
+        },
       });
 
       return updated;

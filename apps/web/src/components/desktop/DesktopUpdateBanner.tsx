@@ -40,6 +40,7 @@ export default function DesktopUpdateBanner() {
   const [snoozedUntilMs, setSnoozedUntilMs] = useState(0);
   const [launcherClosed, setLauncherClosed] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -114,6 +115,14 @@ export default function DesktopUpdateBanner() {
   const openUpdate = async () => {
     setOpening(true);
     setUpdateError(null);
+    setDownloadProgress(0);
+    const progressTimer = window.setInterval(() => {
+      const statusPromise = provider.system?.getDesktopUpdateStatus?.();
+      void statusPromise?.then((status) => {
+        if (typeof status?.progress === 'number') setDownloadProgress(status.progress);
+        if (status?.state === 'FAILED') setUpdateError(status.error || 'The package verification failed.');
+      }).catch(() => undefined);
+    }, 500);
     try {
       const prepare = await provider.system?.prepareDesktopUpdate?.();
       if (prepare?.safe === false) {
@@ -130,9 +139,16 @@ export default function DesktopUpdateBanner() {
     } catch {
       setUpdateError('The update could not start. Your current operations remain available.');
     } finally {
+      window.clearInterval(progressTimer);
       setOpening(false);
     }
   };
+
+  const updateActionLabel = opening
+    ? downloadProgress != null && downloadProgress < 100
+      ? `Downloading update… ${downloadProgress}%`
+      : 'Installing update…'
+    : 'Update this terminal';
 
   if (isOperationalScreen) {
     return (
@@ -146,7 +162,7 @@ export default function DesktopUpdateBanner() {
           <p className="mt-2 text-[11px] leading-4 text-slate-400">You can continue working. Update this terminal when it is convenient. Windows may ask you to confirm.</p>
           {updateError && <p className="mt-2 text-[11px] leading-4 text-amber-200">{updateError}</p>}
           <button type="button" onClick={() => void openUpdate()} disabled={opening} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-60">
-            <Download className="h-3.5 w-3.5" />{opening ? 'Preparing update…' : 'Update this terminal'}
+            <Download className="h-3.5 w-3.5" />{updateActionLabel}
           </button>
         </div>
       </div>
@@ -165,7 +181,7 @@ export default function DesktopUpdateBanner() {
           {updateError && <p className="mt-2 text-xs leading-5 text-amber-200">{updateError}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => void openUpdate()} disabled={opening} className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300 disabled:opacity-60">
-              <Download className="h-3.5 w-3.5" />{opening ? 'Preparing update…' : 'Update this terminal'}
+              <Download className="h-3.5 w-3.5" />{updateActionLabel}
             </button>
             <button type="button" onClick={remindLater} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/10">Remind me tomorrow</button>
           </div>

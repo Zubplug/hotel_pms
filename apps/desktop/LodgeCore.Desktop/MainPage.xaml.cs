@@ -218,6 +218,9 @@ public partial class MainPage : ContentPage
                 case "system.getAppVersion":
                     responseData = pmsInterop.GetAppVersion();
                     break;
+                case "system.getDesktopUpdateStatus":
+                    responseData = pmsInterop.GetDesktopUpdateStatus();
+                    break;
                 case "system.openDesktopUpdate":
                     responseData = await pmsInterop.OpenDesktopUpdateAsync();
                     break;

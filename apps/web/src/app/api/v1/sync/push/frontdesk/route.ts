@@ -87,6 +87,27 @@ function recoverySessionIdForScope(propertyId: string, staffId: string, business
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
+/**
+ * Recovery shifts are a controlled late-posting mechanism, not a way to
+ * bypass Night Audit. Keep the decision at the creation boundary so a
+ * reconnect racing the audit close cannot create a new financial session.
+ */
+async function assertFrontdeskRecoveryAllowed(propertyId: string): Promise<void> {
+  const property = await prisma.property.findUnique({
+    where: { id: propertyId },
+    select: { auditStatus: true },
+  });
+  if (!property) throw new Error("PROPERTY_NOT_FOUND");
+
+  const auditStatus = String(property.auditStatus || "OPEN").toUpperCase();
+  if (["IN_PROGRESS", "POSTING", "FAILED", "PENDING", "OVERDUE"].includes(auditStatus)) {
+    throw new Error(`RETRYABLE_SHIFT_REOPEN:Night Audit is not complete (${auditStatus})`);
+  }
+  if (await isNightAuditCutoverActive(propertyId)) {
+    throw new Error("RETRYABLE_SHIFT_REOPEN:Night Audit is in progress");
+  }
+}
+
 async function resolveBeneficiaryStaff(tx: any, value: unknown, propertyId: string) {
   if (!isUuid(value)) throw new Error("INVALID_BENEFICIARY_STAFF");
   const staff = await tx.staff.findFirst({
@@ -652,6 +673,7 @@ export async function POST(req: NextRequest) {
               payload.frontdeskSessionId = existingRecoveryShift.id;
               payload.__autoRecoveryShift = existingRecoveryShift.shiftReference.startsWith("FD-RECOVERY-");
             } else {
+              await assertFrontdeskRecoveryAllowed(propertyId);
               const till = await prisma.cashAccount.findFirst({ where: { propertyId, type: "FRONTDESK_TILL", isActive: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
               if (!till) throw new Error("FRONTDESK_TILL_REQUIRED: No active Front Desk Till is available for financial event recovery.");
               // Use the scope ID for the first recovery in this cashier/date
@@ -685,7 +707,7 @@ export async function POST(req: NextRequest) {
             throw new Error(
               "FRONTDESK_SHIFT_REQUIRED: Transaction has no cashier session.",
             );
-          const frontdeskSession = await prisma.frontdeskSession.findUnique({
+          let frontdeskSession = await prisma.frontdeskSession.findUnique({
             where: { id: frontdeskSessionId },
           });
           const frontdeskStaff = await prisma.staff.findFirst({
@@ -706,10 +728,69 @@ export async function POST(req: NextRequest) {
           if (frontdeskSession.status !== "OPEN") {
             const lockedControlStatuses = ["HANDOVER_PENDING", "HANDED_OVER", "DEPOSITED", "RECONCILED"];
             if (lockedControlStatuses.includes(String(frontdeskSession.controlStatus))) {
-              throw new Error(
-                "FRONTDESK_SHIFT_LOCKED: Cashier session has already progressed in the handover pipeline and cannot accept late sync events.",
-              );
+              // A finalized shift is immutable. Route a late event to a
+              // deterministic zero-float recovery shift instead of retrying
+              // forever against the closed cashier session. This preserves
+              // the original custody/audit chain while allowing the event's
+              // charge or payment to post on the correct business date.
+              const recoveryDate = frontdeskSession.businessDate;
+              const recoveryStaffId = frontdeskSession.staffId;
+              const scopedRecoveryId = recoverySessionIdForScope(propertyId, recoveryStaffId, recoveryDate);
+              const recoveryEventId = recoverySessionIdForEvent(String(idempotencyKey || ""), String(id));
+              const scopedRecoveryShift = await prisma.frontdeskSession.findUnique({
+                where: { id: scopedRecoveryId },
+                select: { id: true, shiftReference: true, status: true, controlStatus: true, approvalDecision: true },
+              });
+              const existingRecoveryShift = scopedRecoveryShift &&
+                !["RECONCILED", "APPROVED", "APPROVED_WITH_VARIANCE", "DEPOSIT_PENDING", "DEPOSITED", "HANDED_OVER"].includes(
+                  String(scopedRecoveryShift.controlStatus || scopedRecoveryShift.status || "").toUpperCase(),
+                )
+                ? scopedRecoveryShift
+                : await prisma.frontdeskSession.findFirst({
+                  where: {
+                    propertyId,
+                    staffId: recoveryStaffId,
+                    businessDate: recoveryDate,
+                    shiftReference: { startsWith: "FD-RECOVERY-" },
+                    status: { in: ["OPEN", "CLOSED", "RETURNED"] },
+                    controlStatus: { notIn: ["RECONCILED", "APPROVED", "APPROVED_WITH_VARIANCE", "DEPOSIT_PENDING", "DEPOSITED", "HANDED_OVER"] },
+                    OR: [{ approvalDecision: null }, { approvalDecision: { notIn: ["APPROVED", "APPROVED_WITH_VARIANCE"] } }],
+                  },
+                  orderBy: { updatedAt: "desc" },
+                  select: { id: true, shiftReference: true, status: true, controlStatus: true, approvalDecision: true },
+                });
+              const recoveryId = existingRecoveryShift?.id || (scopedRecoveryShift ? recoveryEventId : scopedRecoveryId);
+              if (!existingRecoveryShift) {
+                await assertFrontdeskRecoveryAllowed(propertyId);
+                const till = await prisma.cashAccount.findFirst({
+                  where: { propertyId, type: "FRONTDESK_TILL", isActive: true },
+                  orderBy: { createdAt: "asc" },
+                  select: { id: true },
+                });
+                if (!till) throw new Error("FRONTDESK_TILL_REQUIRED: No active Front Desk Till is available for financial event recovery.");
+                await prisma.frontdeskSession.upsert({
+                  where: { id: recoveryId },
+                  update: {},
+                  create: {
+                    id: recoveryId,
+                    propertyId,
+                    staffId: recoveryStaffId,
+                    cashAccountId: till.id,
+                    shiftReference: `FD-RECOVERY-${recoveryId.slice(0, 8).toUpperCase()}`,
+                    businessDate: recoveryDate,
+                    openingFloat: 0,
+                    systemExpectedCash: 0,
+                  },
+                });
+              }
+              payload.frontdeskSessionId = recoveryId;
+              payload.__autoRecoveryShift = true;
+              frontdeskSession = await prisma.frontdeskSession.findUnique({ where: { id: recoveryId } });
             }
+          }
+
+          if (!frontdeskSession) {
+            throw new Error("FRONTDESK_SHIFT_REQUIRED: Recovery cashier session could not be created.");
           }
 
           sessionBusinessDate = frontdeskSession.businessDate;

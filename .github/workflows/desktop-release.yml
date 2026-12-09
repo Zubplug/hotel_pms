@@ -330,12 +330,42 @@ jobs:
           Copy-Item $dependencyPackage.File.FullName -Destination .\release-artifacts\ -Force
         }
 
+        # Publish a hash manifest for the local updater. Windows still
+        # validates the MSIX signature during installation; these hashes also
+        # detect a truncated or corrupted download before Add-AppxPackage runs.
+        $manifestPackages = @(
+          [ordered]@{
+            fileName = $msixFile.Name
+            uri = "$desktopUpdateBaseUrl/$($msixFile.Name)"
+            sha256 = (Get-FileHash -Algorithm SHA256 -Path ".\release-artifacts\$($msixFile.Name)").Hash.ToLowerInvariant()
+            isMain = $true
+          }
+        )
+        foreach ($dependencyPackage in $dependencyPackages) {
+          $dependencyFileName = $dependencyPackage.File.Name
+          $manifestPackages += [ordered]@{
+            fileName = $dependencyFileName
+            uri = "$desktopUpdateBaseUrl/$dependencyFileName"
+            sha256 = (Get-FileHash -Algorithm SHA256 -Path ".\release-artifacts\$dependencyFileName").Hash.ToLowerInvariant()
+            isMain = $false
+          }
+        }
+        [ordered]@{
+          version = $version
+          generatedAt = [DateTime]::UtcNow.ToString('o')
+          packages = $manifestPackages
+        } | ConvertTo-Json -Depth 5 | Set-Content -Path .\release-artifacts\LodgeCore.update.json -Encoding utf8
+
     - name: Prepare Release Artifacts
       shell: powershell
       run: |
         $releaseMsixFiles = Get-ChildItem -Path .\release-artifacts -Filter "*.msix" -ErrorAction SilentlyContinue
         if (-not ($releaseMsixFiles | Where-Object { $_.Name -like "LodgeCore.Desktop_*.msix" })) {
           Write-Error "No staged main MSIX found!"
+          exit 1
+        }
+        if (-not (Test-Path .\release-artifacts\LodgeCore.update.json)) {
+          Write-Error "Desktop update manifest was not generated!"
           exit 1
         }
         Write-Host "=== Release artifacts ==="
@@ -348,6 +378,7 @@ jobs:
         files: |
           release-artifacts/*.msix
           release-artifacts/*.appinstaller
+          release-artifacts/LodgeCore.update.json
           release-artifacts/LodgeCore.cer
         generate_release_notes: true
         body: |

@@ -1,7 +1,12 @@
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml.Linq;
 using LodgeCore.Desktop.Data.Entities;
 using LodgeCore.Desktop.Services;
 using LodgeCore.Desktop.Security;
@@ -13,6 +18,13 @@ public class OfflinePMSInterop
 {
     private const string DesktopAppInstallerUrl =
         "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller";
+    private const string DesktopUpdateManifestUrl =
+        "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.update.json";
+
+    private static readonly object UpdateStatusLock = new();
+    private static DesktopUpdateStatus _updateStatus = new("IDLE", 0, 0, null);
+
+    private sealed record DesktopUpdateStatus(string State, long DownloadedBytes, long TotalBytes, string? Error);
 
     private readonly LocalRepository _repo;
     private readonly AuthManager _authManager;
@@ -122,28 +134,42 @@ public class OfflinePMSInterop
         }, _jsonOptions);
     }
 
+    public string GetDesktopUpdateStatus()
+    {
+        lock (UpdateStatusLock)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                success = true,
+                state = _updateStatus.State,
+                downloadedBytes = _updateStatus.DownloadedBytes,
+                totalBytes = _updateStatus.TotalBytes,
+                progress = _updateStatus.TotalBytes > 0
+                    ? Math.Min(100, (int)Math.Round(_updateStatus.DownloadedBytes * 100d / _updateStatus.TotalBytes))
+                    : 0,
+                error = _updateStatus.Error,
+            }, _jsonOptions);
+        }
+    }
+
     public async Task<string> OpenDesktopUpdateAsync()
     {
         try
         {
-            // A normal https URL is handled by the browser and usually causes
-            // the .appinstaller document to be downloaded. The Windows
-            // AppInstaller protocol hands the feed to the installed App
-            // Installer application so it can show the update window.
-            var accepted = await OpenWindowsAppInstallerAsync();
+            var accepted = await StartLocalPackageUpdateAsync();
             if (accepted)
             {
                 return JsonSerializer.Serialize(new
                 {
                     success = true,
-                    launchMode = "WINDOWS_APPINSTALLER"
+                    launchMode = "LOCAL_MSIX_INSTALLER"
                 }, _jsonOptions);
             }
 
             return JsonSerializer.Serialize(new
             {
                 success = false,
-                error = "Windows App Installer could not be opened."
+                error = "The signed local MSIX updater could not be started."
             }, _jsonOptions);
         }
         catch (Exception ex)
@@ -198,20 +224,20 @@ public class OfflinePMSInterop
     {
         try
         {
-            var accepted = await OpenWindowsAppInstallerAsync();
+            var accepted = await StartLocalPackageUpdateAsync();
             if (!accepted)
             {
                 return JsonSerializer.Serialize(new
                 {
                     success = false,
                     restarting = false,
-                    error = "Windows App Installer could not be opened. LodgeCore remains open."
+                    error = "The signed local MSIX updater could not be started. LodgeCore remains open."
                 }, _jsonOptions);
             }
 
             await Task.Delay(1200);
             Application.Current?.Quit();
-            return JsonSerializer.Serialize(new { success = true, restarting = true, launchMode = "WINDOWS_APPINSTALLER" }, _jsonOptions);
+            return JsonSerializer.Serialize(new { success = true, restarting = true, launchMode = "LOCAL_MSIX_INSTALLER" }, _jsonOptions);
         }
         catch (Exception ex)
         {
@@ -219,12 +245,121 @@ public class OfflinePMSInterop
         }
     }
 
-    private static Task<bool> OpenWindowsAppInstallerAsync()
+    private static async Task<bool> StartLocalPackageUpdateAsync()
     {
-        var source = Uri.EscapeDataString(DesktopAppInstallerUrl);
-        return Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(
-            new Uri($"ms-appinstaller:?source={source}"));
+        try
+        {
+            if (!OperatingSystem.IsWindows()) return false;
+            SetUpdateStatus("DOWNLOADING", 0, 0, null);
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            using var manifestResponse = await client.GetAsync(DesktopUpdateManifestUrl);
+            if (!manifestResponse.IsSuccessStatusCode) throw new InvalidOperationException($"Update manifest unavailable ({(int)manifestResponse.StatusCode}).");
+            using var manifest = JsonDocument.Parse(await manifestResponse.Content.ReadAsStreamAsync());
+            if (!manifest.RootElement.TryGetProperty("packages", out var packages) || packages.GetArrayLength() == 0)
+                throw new InvalidOperationException("The update manifest contains no packages.");
+
+            var packageUris = new List<(Uri Uri, string FileName, string Sha256, bool IsMain)>();
+            foreach (var package in packages.EnumerateArray())
+            {
+                var uri = ReadTrustedUpdateUri(package.GetProperty("uri").GetString());
+                var fileName = package.GetProperty("fileName").GetString();
+                var sha256 = package.GetProperty("sha256").GetString();
+                if (uri == null || string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".msix", StringComparison.OrdinalIgnoreCase) || !IsSha256(sha256))
+                    throw new InvalidOperationException("The update manifest contains an invalid package entry.");
+                packageUris.Add((uri, fileName, sha256!, package.TryGetProperty("isMain", out var isMain) && isMain.GetBoolean()));
+            }
+            if (packageUris.Count(item => item.IsMain) != 1) throw new InvalidOperationException("The update manifest must contain one main package.");
+
+            var updateDirectory = Path.Combine(Path.GetTempPath(), $"LodgeCore-update-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(updateDirectory);
+            var packagePaths = new List<string>();
+            foreach (var package in packageUris)
+            {
+                var packagePath = Path.Combine(updateDirectory, Path.GetFileName(package.FileName));
+                using var packageResponse = await client.GetAsync(package.Uri, HttpCompletionOption.ResponseHeadersRead);
+                packageResponse.EnsureSuccessStatusCode();
+                var totalBytes = packageResponse.Content.Headers.ContentLength ?? 0;
+                SetUpdateStatus("DOWNLOADING", 0, totalBytes, null);
+                await using var packageStream = await packageResponse.Content.ReadAsStreamAsync();
+                await using var fileStream = File.Create(packagePath);
+                var buffer = new byte[1024 * 128];
+                long downloadedBytes = 0;
+                int read;
+                while ((read = await packageStream.ReadAsync(buffer)) > 0)
+                {
+                    await fileStream.WriteAsync(buffer.AsMemory(0, read));
+                    downloadedBytes += read;
+                    SetUpdateStatus("DOWNLOADING", downloadedBytes, totalBytes, null);
+                }
+                await fileStream.FlushAsync();
+                using var hashStream = File.OpenRead(packagePath);
+                var actualSha256 = Convert.ToHexString(SHA256.HashData(hashStream));
+                if (!string.Equals(actualSha256, package.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Package integrity verification failed for {package.FileName}.");
+                packagePaths.Add(packagePath);
+            }
+
+            var mainPackagePath = packagePaths[packageUris.FindIndex(item => item.IsMain)];
+            var dependencyPaths = packagePaths.Where((_, index) => !packageUris[index].IsMain).ToArray();
+            var scriptPath = Path.Combine(updateDirectory, "install-update.ps1");
+            var executablePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(executablePath)) throw new InvalidOperationException("The desktop executable path is unavailable.");
+
+            var dependencyArgument = dependencyPaths.Length == 0
+                ? string.Empty
+                : $" -DependencyPath @({string.Join(", ", dependencyPaths.Select(ToPowerShellLiteral))})";
+            var script = $"""
+$processId = {Environment.ProcessId}
+while (Get-Process -Id $processId -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 500 }}
+try {{
+  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)}{dependencyArgument} -ForceApplicationShutdown -ErrorAction Stop
+  Start-Process -FilePath {ToPowerShellLiteral(executablePath)}
+}} catch {{
+  $_ | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8
+}} finally {{
+  Remove-Item -LiteralPath {ToPowerShellLiteral(updateDirectory)} -Recurse -Force -ErrorAction SilentlyContinue
+}}
+""";
+            await File.WriteAllTextAsync(scriptPath, script);
+
+            SetUpdateStatus("READY", 1, 1, null);
+            var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File {ToPowerShellLiteral(scriptPath)}",
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            });
+            if (process == null) throw new InvalidOperationException("The local installer process could not be started.");
+            SetUpdateStatus("INSTALLING", 1, 1, null);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetUpdateStatus("FAILED", 0, 0, ex.Message);
+            return false;
+        }
     }
+
+    private static bool IsSha256(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length == 64 && value.All(Uri.IsHexDigit);
+
+    private static void SetUpdateStatus(string state, long downloadedBytes, long totalBytes, string? error)
+    {
+        lock (UpdateStatusLock) _updateStatus = new DesktopUpdateStatus(state, downloadedBytes, totalBytes, error);
+    }
+
+    private static Uri? ReadTrustedUpdateUri(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(uri.Host, "pms.zubplug.com.ng", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return uri;
+    }
+
+    private static string ToPowerShellLiteral(string value) =>
+        $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
 
     public async Task<string> GetSessionAsync()
     {

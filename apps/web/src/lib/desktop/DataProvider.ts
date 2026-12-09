@@ -10,6 +10,7 @@ export interface LodgeCoreDataProvider {
   };
   system?: {
     getAppVersion?: () => Promise<any>;
+    getDesktopUpdateStatus?: () => Promise<any>;
     openDesktopUpdate?: () => Promise<any>;
     prepareDesktopUpdate?: () => Promise<any>;
     restartDesktopForUpdate?: () => Promise<any>;
