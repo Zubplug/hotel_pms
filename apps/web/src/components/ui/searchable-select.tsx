@@ -40,6 +40,7 @@ export function SearchableSelect({
   const [internalValue, setInternalValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const value = controlledValue ?? internalValue;
@@ -63,13 +64,40 @@ export function SearchableSelect({
 
   useEffect(() => {
     if (open) window.requestAnimationFrame(() => searchRef.current?.focus());
+    if (!open) setActiveIndex(0);
   }, [open]);
+
+  useEffect(() => {
+    setActiveIndex((current) => Math.min(current, Math.max(filteredOptions.length - 1, 0)));
+  }, [filteredOptions.length]);
 
   const choose = (nextValue: string) => {
     setInternalValue(nextValue);
     onChange?.(nextValue);
     setQuery('');
     setOpen(false);
+  };
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveIndex((current) => Math.min(current + 1, filteredOptions.length - 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((current) => Math.max(current - 1, 0));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setActiveIndex(Math.max(filteredOptions.length - 1, 0));
+    } else if (event.key === 'Enter' && filteredOptions[activeIndex]) {
+      event.preventDefault();
+      choose(filteredOptions[activeIndex].value);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+    }
   };
 
   return (
@@ -106,24 +134,27 @@ export function SearchableSelect({
               value={query}
               onPointerDown={(event) => event.stopPropagation()}
               onMouseDown={(event) => event.stopPropagation()}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
+              onKeyDown={handleSearchKeyDown}
               placeholder={searchPlaceholder}
               className={cn('h-9 min-w-0 flex-1 bg-transparent text-sm outline-none', dark ? 'text-[#F8F6F0] placeholder:text-zinc-500' : 'placeholder:text-muted-foreground')}
             />
           </div>
           <div role="listbox" className="mt-1 max-h-56 overflow-y-auto">
-            {filteredOptions.length ? filteredOptions.map((option) => (
+            {filteredOptions.length ? filteredOptions.map((option, index) => (
               <button
                 key={option.value}
                 type="button"
                 role="option"
                 aria-selected={option.value === value}
+                data-active={index === activeIndex ? 'true' : undefined}
+                onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => choose(option.value)}
                 className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition focus:outline-none',
+                  'flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition focus:outline-none',
                   dark
-                    ? 'text-zinc-200 hover:bg-[#E5C17B]/12 focus:bg-[#E5C17B]/12 hover:text-[#F8F6F0]'
-                    : 'hover:bg-orange-50 focus:bg-orange-50',
+                    ? 'text-zinc-200 hover:bg-[#E5C17B]/12 focus:bg-[#E5C17B]/12 data-[active=true]:bg-[#E5C17B]/12 hover:text-[#F8F6F0]'
+                    : 'hover:bg-orange-50 focus:bg-orange-50 data-[active=true]:bg-orange-50',
                 )}
               >
                 <span className="truncate">{option.label}</span>
