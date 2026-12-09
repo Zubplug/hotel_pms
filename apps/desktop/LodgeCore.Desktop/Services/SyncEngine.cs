@@ -17,6 +17,7 @@ namespace LodgeCore.Desktop.Services;
 public class SyncEngine : BackgroundService
 {
     private const long MaxCachedMenuImageBytes = 10 * 1024 * 1024;
+    private const int DeadLetterRetryCooldownMinutes = 15;
 
     private static string GetMenuImageCacheDirectory()
         => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LodgeCore", "pos-menu-images");
@@ -775,6 +776,32 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             }
             await dbContext.SaveChangesAsync(stoppingToken);
             _logger.LogInformation("[PUSH-POS] Requeued {EventCount} recoverable SHIFT_LOCKED event(s) for automatic shift recovery.", recoverableLockedEvents.Count);
+        }
+
+        // A transient failure must not become a permanent desktop tombstone.
+        // Requeue only after a cooldown so an unavailable service cannot cause
+        // a hot retry loop. Business-rule rejections remain dead-lettered for
+        // staff review and are never replayed automatically.
+        var posRetryCutoff = DateTime.UtcNow.AddMinutes(-DeadLetterRetryCooldownMinutes);
+        var cooledPosFailures = await dbContext.SyncEvents
+            .Where(e => e.Status == "DEAD_LETTER" || e.Status == "RETRY_EXHAUSTED")
+            .ToListAsync(stoppingToken);
+        var requeuedPosFailures = cooledPosFailures
+            .Where(e => (e.LastAttemptAt ?? e.CreatedAt) <= posRetryCutoff)
+            .Where(e => IsAutomaticallyRetryableError(e.ErrorMessage, e.ErrorCode))
+            .ToList();
+        if (requeuedPosFailures.Any())
+        {
+            foreach (var evt in requeuedPosFailures)
+            {
+                evt.Status = "FAILED";
+                evt.AttemptCount = 0;
+                evt.LastAttemptAt = null;
+                evt.NextAttemptAt = DateTime.UtcNow;
+                evt.ErrorMessage = $"TRANSIENT: Automatic retry after {DeadLetterRetryCooldownMinutes}-minute cooldown. Previous error: {FormatPushError(evt.ErrorMessage)}";
+            }
+            await dbContext.SaveChangesAsync(stoppingToken);
+            _logger.LogInformation("[PUSH-POS] Requeued {EventCount} cooled transient failure(s).", requeuedPosFailures.Count);
         }
 
         var deadEvents = await dbContext.SyncEvents
@@ -3921,6 +3948,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 && e.EventType == "EXTEND_STAY"
                 && (e.LastError ?? "").Contains("Cannot extend a CHECKED_OUT reservation"))
             .ToListAsync(stoppingToken);
+        staleExtensionRecoveries = staleExtensionRecoveries
+            .Where(e => (e.LastAttemptAt ?? e.CreatedAt) <= DateTime.UtcNow.AddMinutes(-DeadLetterRetryCooldownMinutes))
+            .ToList();
         if (staleExtensionRecoveries.Any())
         {
             foreach (var evt in staleExtensionRecoveries)
@@ -3931,6 +3961,31 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             }
             await dbContext.SaveChangesAsync(stoppingToken);
             _logger.LogInformation("[PUSH-FD] Requeued {Count} stale checked-out extension(s) for approval recovery.", staleExtensionRecoveries.Count);
+        }
+
+        // Retry cooled transient Front Desk failures automatically. Permanent
+        // payment, approval, authorization, and reservation-state rejections
+        // stay visible for intervention instead of being replayed forever.
+        var frontDeskRetryCutoff = DateTime.UtcNow.AddMinutes(-DeadLetterRetryCooldownMinutes);
+        var cooledFrontDeskFailures = await dbContext.OutboxEvents
+            .Where(e => e.Status == "DEAD_LETTER" || e.Status == "RETRY_EXHAUSTED")
+            .ToListAsync(stoppingToken);
+        var requeuedFrontDeskFailures = cooledFrontDeskFailures
+            .Where(e => (e.LastAttemptAt ?? e.CreatedAt) <= frontDeskRetryCutoff)
+            .Where(e => IsAutomaticallyRetryableError(e.LastError, null))
+            .ToList();
+        if (requeuedFrontDeskFailures.Any())
+        {
+            foreach (var evt in requeuedFrontDeskFailures)
+            {
+                evt.Status = "FAILED";
+                evt.AttemptCount = 0;
+                evt.LastAttemptAt = null;
+                evt.NextAttemptAt = DateTime.UtcNow;
+                evt.LastError = $"TRANSIENT: Automatic retry after {DeadLetterRetryCooldownMinutes}-minute cooldown. Previous error: {FormatPushError(evt.LastError)}";
+            }
+            await dbContext.SaveChangesAsync(stoppingToken);
+            _logger.LogInformation("[PUSH-FD] Requeued {Count} cooled transient failure(s).", requeuedFrontDeskFailures.Count);
         }
 
         var allPending = await dbContext.OutboxEvents
@@ -4777,6 +4832,31 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || error.Contains("SKIPPER_CURRENCY_MISMATCH", StringComparison.OrdinalIgnoreCase)
             || error.Contains("Cannot extend a CHECKED_OUT reservation", StringComparison.OrdinalIgnoreCase)
             || error.Contains("Cannot extend a CANCELLED reservation", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAutomaticallyRetryableError(string? error, string? errorCode)
+    {
+        if (IsNonRetryableFrontDeskError(error)) return false;
+
+        var value = $"{errorCode} {error}";
+        if (string.IsNullOrWhiteSpace(value)) return false;
+
+        return value.Contains("TRANSIENT", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("RETRYABLE", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("SHIFT_LOCKED", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("SHIFT_REOPEN_PENDING", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("connection", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("network", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("HTTP 408", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("HTTP 425", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("HTTP 429", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("HTTP 500", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("HTTP 502", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("HTTP 503", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("HTTP 504", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? GetReservationDependencyId(LocalOutboxEvent evt)

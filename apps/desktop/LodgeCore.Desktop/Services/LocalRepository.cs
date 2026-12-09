@@ -2550,12 +2550,22 @@ public class LocalRepository
         return await _dbContext.FrontdeskSessions.FirstOrDefaultAsync(session =>
             session.PropertyId == propertyId
             && session.StaffId == staffId
-            && session.Status == "OPEN"
-            && (string.IsNullOrWhiteSpace(session.ControlStatus) || session.ControlStatus == "OPEN"));
+            && (session.Status == "OPEN" || session.Status == "CLOSING"
+                || session.ControlStatus == "OPEN" || session.ControlStatus == "RETURNED")
+            && (string.IsNullOrWhiteSpace(session.ControlStatus)
+                || session.ControlStatus == "OPEN"
+                || session.ControlStatus == "RETURNED"));
     }
 
     public async Task<LocalFrontdeskSession?> GetLatestFrontdeskSessionAsync(string propertyId, string staffId)
     {
+        // A historical submitted/reconciled row can be newer than an open
+        // session after recovery or delayed cloud reconciliation. The live
+        // session must win so the cashier resumes the existing till instead
+        // of being shown the New Shift Setup screen.
+        var active = await GetActiveFrontdeskSessionAsync(propertyId, staffId);
+        if (active != null) return active;
+
         return await _dbContext.FrontdeskSessions
             .Where(session => session.PropertyId == propertyId && session.StaffId == staffId)
             .OrderByDescending(session => session.UpdatedAt)

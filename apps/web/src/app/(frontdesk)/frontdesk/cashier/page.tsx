@@ -207,7 +207,16 @@ export default function FrontdeskCashierPage() {
         ]);
 
     const nextAccounts = (accountData.data || []) as CashAccount[];
-    const rawNextSession = (sessionData.data?.sessions?.[0] ||
+    const sessionRows = Array.isArray(sessionData.data?.sessions)
+      ? (sessionData.data.sessions as FrontdeskSession[])
+      : [];
+    const isLiveSession = (session: FrontdeskSession) =>
+      session.status === 'OPEN' ||
+      session.status === 'CLOSING' ||
+      session.controlStatus === 'OPEN' ||
+      session.controlStatus === 'RETURNED';
+    const rawNextSession = (sessionRows.find(isLiveSession) ||
+      sessionRows[0] ||
       sessionData.data?.session ||
       null) as FrontdeskSession | null;
 

@@ -266,17 +266,21 @@ public class OfflinePMSInterop
                 var partialPath = packagePath + ".download";
                 if (File.Exists(partialPath)) File.Delete(partialPath);
 
-                using var packageResponse = await client.GetAsync(packageUri, HttpCompletionOption.ResponseHeadersRead);
+                using var downloadTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+                using var packageResponse = await client.GetAsync(
+                    packageUri,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    downloadTimeout.Token);
                 packageResponse.EnsureSuccessStatusCode();
                 var totalBytes = packageResponse.Content.Headers.ContentLength ?? 0;
                 SetUpdateStatus("DOWNLOADING", 0, totalBytes, null);
-                await using (var packageStream = await packageResponse.Content.ReadAsStreamAsync())
+                await using (var packageStream = await packageResponse.Content.ReadAsStreamAsync(downloadTimeout.Token))
                 await using (var fileStream = File.Create(partialPath))
                 {
                     var buffer = new byte[1024 * 128];
                     long downloadedBytes = 0;
                     int read;
-                    while ((read = await packageStream.ReadAsync(buffer)) > 0)
+                    while ((read = await packageStream.ReadAsync(buffer, downloadTimeout.Token)) > 0)
                     {
                         await fileStream.WriteAsync(buffer.AsMemory(0, read));
                         downloadedBytes += read;
@@ -319,7 +323,11 @@ public class OfflinePMSInterop
             if (!OperatingSystem.IsWindows()) return false;
             SetUpdateStatus("DOWNLOADING", 0, 0, null);
 
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+            // MSIX packages can be large and some hotel networks throttle long
+            // downloads. A whole-request five-minute timeout caused otherwise
+            // healthy updates to fail around the middle of the package. The
+            // per-package cancellation below provides the actual upper bound.
+            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             using var manifestResponse = await client.GetAsync(DesktopUpdateManifestUrl);
             if (!manifestResponse.IsSuccessStatusCode) throw new InvalidOperationException($"Update manifest unavailable ({(int)manifestResponse.StatusCode}).");
             using var manifest = JsonDocument.Parse(await manifestResponse.Content.ReadAsStreamAsync());
@@ -392,12 +400,16 @@ public class OfflinePMSInterop
             await File.WriteAllTextAsync(scriptPath, script);
 
             SetUpdateStatus("READY", 1, 1, null);
+            // Launch the helper independently from the MAUI process. A child
+            // PowerShell process can otherwise be torn down when the packaged
+            // app exits, leaving the user at 20% with no installer running.
             var process = Process.Start(new ProcessStartInfo
             {
                 FileName = "powershell.exe",
                 Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File {ToPowerShellLiteral(scriptPath)}",
-                CreateNoWindow = true,
-                UseShellExecute = false,
+                CreateNoWindow = false,
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
             });
             if (process == null) throw new InvalidOperationException("The local installer process could not be started.");
             SetUpdateStatus("INSTALLING", 1, 1, null);
