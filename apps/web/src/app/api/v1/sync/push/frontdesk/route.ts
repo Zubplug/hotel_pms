@@ -2093,7 +2093,8 @@ export async function POST(req: NextRequest) {
               await SharedReservationService.createReservationParty({
                 propertyId,
                 organizationId: property?.organizationId || "",
-                payerGuestId: String(payload.payerGuestId),
+                payerGuestId: payload.payerGuestId ? String(payload.payerGuestId) : undefined,
+                source: payload.source === 'RESERVATION' ? 'RESERVATION' : 'WALK_IN',
                 partyId: isUuid(partyId) ? partyId : undefined,
                 reference: payload.reference ? String(payload.reference) : undefined,
                 createdBy: operatorId,
@@ -2103,6 +2104,13 @@ export async function POST(req: NextRequest) {
                 requestId,
                 members: members.map((member: any) => ({
                   guestId: String(member.guestId),
+                  guestDetails: member.guest ? {
+                    firstName: String(member.guest.FirstName || member.guest.firstName || ''),
+                    lastName: String(member.guest.LastName || member.guest.lastName || ''),
+                    email: member.guest.Email || member.guest.email || undefined,
+                    phone: member.guest.Phone || member.guest.phone || undefined,
+                    gender: member.guest.Gender || member.guest.gender || undefined,
+                  } : undefined,
                   reservationId: isUuid(member.reservationId) ? member.reservationId : undefined,
                   folioId: isUuid(member.folioId) ? member.folioId : undefined,
                   confirmationNumber: member.confirmationNumber ? String(member.confirmationNumber) : undefined,

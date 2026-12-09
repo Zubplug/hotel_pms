@@ -1051,6 +1051,7 @@ public class LocalRepository
                     propertyId = party.PropertyId,
                     reference = party.Reference,
                     payerGuestId = party.PayerGuestId,
+                    source = reservations.FirstOrDefault()?.Source ?? "WALK_IN",
                     payerReservationId = party.PayerReservationId,
                     billingMode = party.BillingMode,
                     reservations = reservations.Select(reservation => new

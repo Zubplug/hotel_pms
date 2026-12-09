@@ -1,7 +1,5 @@
-'use client';
-
-import { FrontDeskReservationPartyForm } from '@/components/frontdesk/FrontDeskReservationPartyForm';
+import { redirect } from 'next/navigation';
 
 export default function NewReservationPartyPage() {
-  return <FrontDeskReservationPartyForm />;
+  redirect('/frontdesk/reservations/new?mode=party');
 }

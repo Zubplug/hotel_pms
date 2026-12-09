@@ -171,7 +171,7 @@ export default function FrontDeskReservationsPage() {
                 New Reservation
               </Button>
               <Button
-                onClick={() => router.push('/frontdesk/reservations/party/new')}
+                onClick={() => router.push('/frontdesk/reservations/new?mode=party')}
                 disabled={offlineBrowserBlocked}
                 title={offlineBrowserBlocked ? 'Internet Required' : 'Create separate reservations linked to one payer folio'}
                 className="h-10 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-5 text-xs font-bold text-cyan-100 hover:bg-cyan-300/20 disabled:opacity-50"

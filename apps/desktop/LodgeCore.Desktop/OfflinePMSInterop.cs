@@ -1814,7 +1814,9 @@ public class OfflinePMSInterop
             using var doc = JsonDocument.Parse(dataJson);
             var root = doc.RootElement;
             var propertyId = root.GetProperty("propertyId").GetString() ?? string.Empty;
-            var payerGuestId = root.GetProperty("payerGuestId").GetString() ?? string.Empty;
+            var payerGuestId = root.TryGetProperty("payerGuestId", out var payerGuestElement) && payerGuestElement.ValueKind == JsonValueKind.String
+                ? payerGuestElement.GetString() ?? string.Empty
+                : string.Empty;
             var party = new LocalReservationParty
             {
                 Id = root.TryGetProperty("partyId", out var partyId) && partyId.ValueKind == JsonValueKind.String
@@ -1837,15 +1839,32 @@ public class OfflinePMSInterop
                     Id = member.TryGetProperty("reservationId", out var reservationId) && reservationId.ValueKind == JsonValueKind.String
                         ? reservationId.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString(),
                     PropertyId = propertyId,
-                    GuestId = member.GetProperty("guestId").GetString(),
+                    GuestId = member.TryGetProperty("guestId", out var memberGuestId) && memberGuestId.ValueKind == JsonValueKind.String ? memberGuestId.GetString() : null,
                     RoomId = member.TryGetProperty("roomId", out var roomId) ? roomId.GetString() : null,
                     RoomNumber = member.TryGetProperty("roomNumber", out var roomNumber) ? roomNumber.GetString() : null,
                     RoomTypeId = member.TryGetProperty("roomTypeId", out var roomTypeId) ? roomTypeId.GetString() : null,
-                    Source = "WALK_IN",
+                    Source = root.TryGetProperty("source", out var partySource) && partySource.ValueKind == JsonValueKind.String ? partySource.GetString() : "WALK_IN",
                     Status = "CONFIRMED",
                     Adults = member.TryGetProperty("adults", out var adults) && adults.ValueKind == JsonValueKind.Number ? adults.GetInt32() : 1,
                     Children = member.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Number ? children.GetInt32() : 0,
                 };
+
+                if (member.TryGetProperty("guestDetails", out var partyGuestDetails) && partyGuestDetails.ValueKind == JsonValueKind.Object)
+                {
+                    var newGuest = new LodgeCore.Desktop.Data.Entities.LocalGuest
+                    {
+                        Id = reservation.GuestId ?? Guid.NewGuid().ToString(),
+                        OrganizationId = "",
+                        PropertyId = propertyId,
+                        FirstName = partyGuestDetails.TryGetProperty("firstName", out var firstName) ? firstName.GetString() ?? "" : "",
+                        LastName = partyGuestDetails.TryGetProperty("lastName", out var lastName) ? lastName.GetString() ?? "" : "",
+                        Email = partyGuestDetails.TryGetProperty("email", out var email) ? email.GetString() : null,
+                        Phone = partyGuestDetails.TryGetProperty("phone", out var phone) ? phone.GetString() : null,
+                        Gender = partyGuestDetails.TryGetProperty("gender", out var gender) ? gender.GetString() : null,
+                    };
+                    reservation.GuestId = newGuest.Id;
+                    reservation.Guest = newGuest;
+                }
 
                 var checkIn = member.GetProperty("checkIn").GetString() ?? string.Empty;
                 var checkOut = member.GetProperty("checkOut").GetString() ?? string.Empty;
@@ -1874,6 +1893,14 @@ public class OfflinePMSInterop
                 });
                 reservations.Add(reservation);
             }
+
+            if (string.IsNullOrWhiteSpace(payerGuestId))
+            {
+                payerGuestId = reservations.FirstOrDefault()?.GuestId ?? string.Empty;
+            }
+            if (string.IsNullOrWhiteSpace(payerGuestId))
+                throw new InvalidOperationException("The lead payer needs an existing guest or complete new guest details.");
+            party.PayerGuestId = payerGuestId;
 
             var ctx = await GetSecureContextAsync("reservation-party:create", "frontdesk:all");
             var created = await _repo.CreateReservationPartyAsync(party, reservations, ctx.UserId, ctx.DeviceId);

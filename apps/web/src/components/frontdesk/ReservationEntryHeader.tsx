@@ -2,22 +2,34 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CalendarPlus, Check, Clock3, ShieldCheck, Sparkles, UserRound, Wifi } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Check, Clock3, ShieldCheck, Sparkles, UserRound, Users, Wifi } from 'lucide-react';
 import { goBack } from '@/lib/frontdesk-navigation';
 
 interface ReservationEntryHeaderProps {
   isWalkIn: boolean;
   isReturningGuest?: boolean;
+  partyMode?: boolean;
 }
 
-export function ReservationEntryHeader({ isWalkIn, isReturningGuest = false }: ReservationEntryHeaderProps) {
+export function ReservationEntryHeader({ isWalkIn, isReturningGuest = false, partyMode = false }: ReservationEntryHeaderProps) {
   const router = useRouter();
-  const title = isWalkIn
-    ? (isReturningGuest ? 'New stay for a returning guest' : 'Welcome a walk-in guest')
-    : 'Create a new reservation';
-  const description = isWalkIn
-    ? 'Move from guest details to a ready room in one smooth desk-side flow.'
-    : 'Build a polished, fully traceable stay with live availability and pricing confidence.';
+  const switchMode = (nextPartyMode: boolean) => {
+    const params = new URLSearchParams(window.location.search);
+    if (nextPartyMode) params.set('mode', 'party');
+    else params.delete('mode');
+    const query = params.toString();
+    router.push(`${window.location.pathname}${query ? `?${query}` : ''}`);
+  };
+  const title = partyMode
+    ? (isWalkIn ? 'Welcome a payer-led walk-in party' : 'Create a payer-led reservation party')
+    : isWalkIn
+      ? (isReturningGuest ? 'New stay for a returning guest' : 'Welcome a walk-in guest')
+      : 'Create a new reservation';
+  const description = partyMode
+    ? 'Create separate guest reservations and rooms while routing the party stay charges to one lead payer folio.'
+    : isWalkIn
+      ? 'Move from guest details to a ready room in one smooth desk-side flow.'
+      : 'Build a polished, fully traceable stay with live availability and pricing confidence.';
 
   return (
     <header className="relative overflow-hidden border-b border-white/[0.08] bg-[#09090B] px-5 py-7 text-[#F8F6F0] sm:px-8 sm:py-9 lg:px-10">
@@ -51,6 +63,14 @@ export function ReservationEntryHeader({ isWalkIn, isReturningGuest = false }: R
             </div>
             <h1 className="text-3xl font-semibold tracking-[-0.045em] sm:text-4xl lg:text-[42px]">{title}</h1>
             <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">{description}</p>
+            <div className="mt-5 inline-flex rounded-xl border border-white/10 bg-white/[.04] p-1" role="tablist" aria-label="Reservation entry type">
+              <button type="button" role="tab" aria-selected={!partyMode} onClick={() => switchMode(false)} className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${!partyMode ? 'bg-[#E5C17B] text-[#09090B]' : 'text-slate-400 hover:text-white'}`}>
+                <UserRound className="h-3.5 w-3.5" /> Single reservation
+              </button>
+              <button type="button" role="tab" aria-selected={partyMode} onClick={() => switchMode(true)} className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${partyMode ? 'bg-cyan-300 text-[#07131c]' : 'text-slate-400 hover:text-white'}`}>
+                <Users className="h-3.5 w-3.5" /> Payer-led party
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3">

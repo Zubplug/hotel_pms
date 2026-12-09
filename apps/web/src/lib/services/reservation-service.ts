@@ -420,9 +420,16 @@ export const SharedReservationService = {
   async createReservationParty(params: {
     propertyId: string;
     organizationId: string;
-    payerGuestId: string;
+    payerGuestId?: string;
     members: Array<{
-      guestId: string;
+      guestId?: string;
+      guestDetails?: {
+        firstName: string;
+        lastName: string;
+        email?: string;
+        phone?: string;
+        gender?: string;
+      };
       checkIn: Date;
       checkOut: Date;
       roomTypeId: string;
@@ -450,36 +457,77 @@ export const SharedReservationService = {
     requestId?: string;
     partyId?: string;
     reference?: string;
+    source?: string;
     tx?: Prisma.TransactionClient;
   }) {
     if (!Array.isArray(params.members) || params.members.length < 2 || params.members.length > 20) {
       throw new Error('A linked reservation party must contain between 2 and 20 reservations');
     }
-    if (params.members[0]?.guestId !== params.payerGuestId) {
-      throw new Error('The first reservation must belong to the lead payer');
-    }
-    const guestIds = params.members.map((member) => member.guestId);
-    if (new Set(guestIds).size !== guestIds.length) {
-      throw new Error('Each linked reservation must have a different guest');
-    }
-
     const performTransaction = async (tx: Prisma.TransactionClient) => {
       const property = await tx.property.findUnique({
         where: { id: params.propertyId },
         select: { organizationId: true },
       });
       if (!property || property.organizationId !== params.organizationId) throw new Error('Property not found');
-      const guests = await tx.guest.findMany({
-        where: { id: { in: guestIds }, propertyId: params.propertyId, deletedAt: null },
-        select: { id: true },
-      });
-      if (guests.length !== guestIds.length) throw new Error('Every party member must have a guest profile at this property');
+
+      // Resolve all profiles inside the same transaction as the party. This
+      // keeps a new-guest party identical to the normal reservation flow and
+      // prevents a half-created party when one profile is invalid.
+      const resolvedMembers = [] as Array<typeof params.members[number] & { guestId: string }>;
+      for (const member of params.members) {
+        let resolvedGuestId = member.guestId;
+        if (resolvedGuestId) {
+          const existingGuest = await tx.guest.findFirst({
+            where: { id: resolvedGuestId, propertyId: params.propertyId, deletedAt: null },
+            select: { id: true },
+          });
+          if (!existingGuest) {
+            if (!member.guestDetails?.firstName || !member.guestDetails?.lastName) {
+              throw new Error('Guest not found or guest details are incomplete');
+            }
+            const createdGuest = await tx.guest.create({
+              data: {
+                id: resolvedGuestId,
+                organizationId: params.organizationId,
+                propertyId: params.propertyId,
+                firstName: member.guestDetails.firstName,
+                lastName: member.guestDetails.lastName,
+                email: member.guestDetails.email,
+                phone: member.guestDetails.phone,
+                gender: member.guestDetails.gender,
+              },
+              select: { id: true },
+            });
+            resolvedGuestId = createdGuest.id;
+          }
+        } else if (member.guestDetails?.firstName && member.guestDetails?.lastName) {
+          const createdGuest = await tx.guest.create({
+            data: {
+              organizationId: params.organizationId,
+              propertyId: params.propertyId,
+              firstName: member.guestDetails.firstName,
+              lastName: member.guestDetails.lastName,
+              email: member.guestDetails.email,
+              phone: member.guestDetails.phone,
+              gender: member.guestDetails.gender,
+            },
+            select: { id: true },
+          });
+          resolvedGuestId = createdGuest.id;
+        }
+        if (!resolvedGuestId) throw new Error('Every party member must have an existing guest or complete new guest details');
+        resolvedMembers.push({ ...member, guestId: resolvedGuestId });
+      }
+
+      const guestIds = resolvedMembers.map((member) => member.guestId);
+      if (new Set(guestIds).size !== guestIds.length) throw new Error('Each linked reservation must have a different guest');
+      if (params.payerGuestId && params.payerGuestId !== guestIds[0]) throw new Error('The first reservation must belong to the lead payer');
 
       const party = await tx.reservationParty.create({
         data: {
           ...(params.partyId ? { id: params.partyId } : {}),
           propertyId: params.propertyId,
-          payerGuestId: params.payerGuestId,
+          payerGuestId: guestIds[0],
           reference: params.reference || `PTY-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
           billingMode: 'LEAD_PAYER',
           status: 'OPEN',
@@ -488,8 +536,8 @@ export const SharedReservationService = {
       });
 
       const reservations = [];
-      for (let index = 0; index < params.members.length; index += 1) {
-        const member = params.members[index];
+      for (let index = 0; index < resolvedMembers.length; index += 1) {
+        const member = resolvedMembers[index];
         const reservation = await SharedReservationService.createReservation({
           propertyId: params.propertyId,
           organizationId: params.organizationId,
@@ -510,7 +558,7 @@ export const SharedReservationService = {
           compSettlementType: member.compSettlementType,
           specialRequests: member.specialRequests,
           confirmationNumber: member.confirmationNumber,
-          source: 'WALK_IN',
+          source: params.source || 'WALK_IN',
           createdBy: params.createdBy,
           createdByType: 'STAFF',
           userEmail: params.userEmail,

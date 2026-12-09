@@ -1014,6 +1014,18 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                         aria-checked={selected}
                         onClick={() => {
                           setBookingArrangement(option.value);
+                          if (option.value === 'CORPORATE') {
+                            // Corporate negotiated rates and approval-based
+                            // discounts/complimentary stays are mutually
+                            // exclusive on this reservation form.
+                            form.setValue('adjustmentType', 'NONE', { shouldValidate: true });
+                            form.setValue('adjustmentValue', undefined);
+                            form.setValue('adjustmentReason', undefined);
+                            form.setValue('acknowledgedByStaffId', undefined);
+                            form.setValue('compBeneficiaryType', undefined);
+                            form.setValue('compBeneficiaryStaffId', undefined);
+                            form.setValue('compSettlementType', undefined);
+                          }
                           if (option.value === 'STANDARD') form.setValue('corporateAccountId', 'none', { shouldValidate: true });
                         }}
                         className={`rounded-2xl border p-4 text-left transition ${selected
@@ -1058,14 +1070,14 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                         <FormMessage />
                       </FormItem>
                     )} />
-                    <p className="mt-3 text-xs leading-5 text-cyan-100/70">This applies the account&apos;s negotiated room rate. It is separate from discounts and complimentary approvals below.</p>
+                    <p className="mt-3 text-xs leading-5 text-cyan-100/70">This applies the account&apos;s negotiated room rate. Approval-based discounts and complimentary stays are not combined with a corporate rate.</p>
                   </div>
                 )}
               </div>
             </SectionCard>}
 
             {/* ── Section 4: Discount / Complimentary ── */}
-            <SectionCard>
+            {bookingArrangement !== 'CORPORATE' && <SectionCard>
               <SectionHeader step={corporateAccessEnabled ? 4 : 3} title="Discount or Complimentary Approval" hint="Optional — this is not a corporate rate and requires management acknowledgement" icon={<Tag className="h-5 w-5" />} />
               <div className="space-y-5 p-6">
                 <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2.5 text-xs leading-5 text-amber-100/80">
@@ -1227,7 +1239,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
                   </div>
                 )}
               </div>
-            </SectionCard>
+            </SectionCard>}
 
           </div>{/* end left column */}
 

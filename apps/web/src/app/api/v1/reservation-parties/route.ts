@@ -16,10 +16,11 @@ export async function POST(req: NextRequest) {
     const ctx = await requireOrganizationContext(actor.id);
     const body = await req.json();
     const propertyId = String(body?.propertyId || '');
-    const payerGuestId = String(body?.payerGuestId || '');
+    const source = body?.source === 'RESERVATION' ? 'RESERVATION' : 'WALK_IN';
+    const payerGuestId = body?.payerGuestId ? String(body.payerGuestId) : undefined;
     const members = Array.isArray(body?.members) ? body.members : [];
     if (!propertyId || !ctx.propertyIds.includes(propertyId)) return errorResponse('FORBIDDEN', 'No access to this property', 403);
-    if (!payerGuestId || members.length < 2) return errorResponse('BAD_REQUEST', 'A party requires a lead payer and at least one additional reservation', 400);
+    if (members.length < 2) return errorResponse('BAD_REQUEST', 'A party requires a lead payer and at least one additional reservation', 400);
     await assertPropertyAccess(actor.id, propertyId);
     if (await isNightAuditTransactionLocked(propertyId)) {
       return errorResponse('NIGHT_AUDIT_IN_PROGRESS', 'Night Audit is posting. Linked reservations can be created after the close is complete.', 409);
@@ -28,7 +29,14 @@ export async function POST(req: NextRequest) {
     if (!property) return errorResponse('NOT_FOUND', 'Property not found', 404);
 
     const normalizedMembers = members.map((member: any) => ({
-      guestId: String(member.guestId || ''),
+      guestId: member.guestId ? String(member.guestId) : undefined,
+      guestDetails: member.guestDetails ? {
+        firstName: String(member.guestDetails.firstName || '').trim(),
+        lastName: String(member.guestDetails.lastName || '').trim(),
+        email: member.guestDetails.email ? String(member.guestDetails.email).trim() : undefined,
+        phone: member.guestDetails.phone ? String(member.guestDetails.phone).trim() : undefined,
+        gender: member.guestDetails.gender ? String(member.guestDetails.gender) : undefined,
+      } : undefined,
       checkIn: new Date(member.checkIn),
       checkOut: new Date(member.checkOut),
       roomTypeId: String(member.roomTypeId || ''),
@@ -45,8 +53,8 @@ export async function POST(req: NextRequest) {
       compBeneficiaryStaffId: member.compBeneficiaryStaffId ? String(member.compBeneficiaryStaffId) : undefined,
       compSettlementType: member.compSettlementType === 'STAFF_PAY_LATER' ? 'STAFF_PAY_LATER' : member.compSettlementType === 'DUTY_MANAGER' ? 'DUTY_MANAGER' : undefined,
     }));
-    if (normalizedMembers.some((member: any) => !member.guestId || !member.roomTypeId || !member.roomId || Number.isNaN(member.checkIn.getTime()) || Number.isNaN(member.checkOut.getTime()) || member.checkOut <= member.checkIn)) {
-      return errorResponse('BAD_REQUEST', 'Each party reservation needs a guest, room, room type, and valid dates', 400);
+    if (normalizedMembers.some((member: any) => ((!member.guestId && !member.guestDetails?.firstName) || (member.guestDetails && (!member.guestDetails.firstName || !member.guestDetails.lastName)) || !member.roomTypeId || !member.roomId || Number.isNaN(member.checkIn.getTime()) || Number.isNaN(member.checkOut.getTime()) || member.checkOut <= member.checkIn))) {
+      return errorResponse('BAD_REQUEST', 'Each party reservation needs an existing guest or complete new guest details, room, room type, and valid dates', 400);
     }
     const propertyRecord = await prisma.property.findUnique({ where: { id: propertyId }, select: { businessDate: true, timezone: true } });
     const businessDate = propertyRecord?.businessDate || getPropertyBusinessDate(propertyRecord?.timezone || 'Africa/Lagos');
@@ -58,6 +66,7 @@ export async function POST(req: NextRequest) {
     }
     const result = await SharedReservationService.createReservationParty({
       propertyId,
+      source,
       organizationId: property.organizationId,
       payerGuestId,
       members: normalizedMembers,
