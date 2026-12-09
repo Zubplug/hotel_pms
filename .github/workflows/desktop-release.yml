@@ -14,6 +14,21 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
+    - name: Validate versioned release notes
+      shell: powershell
+      run: |
+        $notesPath = ".\docs\releases\${{ github.ref_name }}.md"
+        if (-not (Test-Path $notesPath)) {
+          throw "Missing required release notes file: $notesPath"
+        }
+        $notes = Get-Content $notesPath -Raw
+        foreach ($heading in @('## Highlights', '## Fixes', '## Operational notes')) {
+          if ($notes -notmatch [regex]::Escape($heading)) {
+            throw "Release notes must include the heading: $heading"
+          }
+        }
+        Write-Host "Using release notes: $notesPath"
+
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
@@ -365,6 +380,17 @@ jobs:
         Write-Host "=== Release artifacts ==="
         Get-ChildItem .\release-artifacts\
 
+    - name: Load release notes for GitHub Release
+      id: release_notes
+      shell: powershell
+      run: |
+        $notesPath = ".\docs\releases\${{ github.ref_name }}.md"
+        $notes = (Get-Content $notesPath -Raw).TrimEnd()
+        $notes += "`r`n`r`n---`r`n`r`nCertificate SHA-256: $env:CERTIFICATE_SHA256"
+        "body<<RELEASE_NOTES" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        $notes | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        "RELEASE_NOTES" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
     - name: Upload Release
       uses: softprops/action-gh-release@v2
       if: startsWith(github.ref, 'refs/tags/')
@@ -375,24 +401,6 @@ jobs:
           release-artifacts/LodgeCore.update.json
           release-artifacts/LodgeCore.cer
         generate_release_notes: true
-        body: |
-          ## Highlights
-
-          - The in-app desktop updater now downloads one verified LodgeCore MSIX package for a simpler, more reliable update.
-          - Offline operations remain protected while the signed update is downloaded and installed.
-
-          ## Fixes
-
-          - Fixed updates failing partway through the download on slow hotel networks.
-          - Fixed the updated desktop app failing to relaunch after MSIX installation.
-          - Removed the Windows App Runtime dependency from the normal in-app update transaction.
-
-          ## Operational notes
-
-          - In LodgeCore Desktop, click Update this terminal when the terminal is ready.
-          - Existing offline work is preserved; synchronization continues after restart.
-          - The Windows App Runtime package remains available for first-time/manual installation when required.
-          - For internal devices, download LodgeCore.cer and verify the SHA-256 fingerprint below before installing the MSIX.
-          - Certificate SHA-256: ${{ steps.import_cert.outputs.certificate_sha256 }}
+        body: ${{ steps.release_notes.outputs.body }}
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

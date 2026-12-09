@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -18,9 +17,6 @@ public class OfflinePMSInterop
 {
     private const string DesktopAppInstallerUrl =
         "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller";
-    private const string DesktopUpdateManifestUrl =
-        "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.update.json";
-
     private static readonly object UpdateStatusLock = new();
     private static readonly SemaphoreSlim UpdateOperationLock = new(1, 1);
     private static DesktopUpdateStatus _updateStatus = new("IDLE", 0, 0, null);
@@ -163,14 +159,14 @@ public class OfflinePMSInterop
                 return JsonSerializer.Serialize(new
                 {
                     success = true,
-                    launchMode = "LOCAL_MSIX_INSTALLER"
+                    launchMode = "NATIVE_APP_INSTALLER"
                 }, _jsonOptions);
             }
 
             return JsonSerializer.Serialize(new
             {
                 success = false,
-                error = "The signed local MSIX updater could not be started."
+                error = "The native Windows App Installer handoff could not be started."
             }, _jsonOptions);
         }
         catch (Exception ex)
@@ -224,7 +220,7 @@ public class OfflinePMSInterop
                 {
                     success = false,
                     restarting = false,
-                    error = "The signed local MSIX updater could not be started. LodgeCore remains open."
+                    error = "The native Windows App Installer handoff could not be started. LodgeCore remains open."
                 }, _jsonOptions);
             }
 
@@ -236,77 +232,12 @@ public class OfflinePMSInterop
                 await Task.Delay(1200);
                 Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(() => Application.Current?.Quit());
             });
-            return JsonSerializer.Serialize(new { success = true, restarting = true, launchMode = "LOCAL_MSIX_INSTALLER" }, _jsonOptions);
+            return JsonSerializer.Serialize(new { success = true, restarting = true, launchMode = "NATIVE_APP_INSTALLER" }, _jsonOptions);
         }
         catch (Exception ex)
         {
             return JsonSerializer.Serialize(new { success = false, restarting = false, error = ex.Message }, _jsonOptions);
         }
-    }
-
-    private static async Task DownloadVerifiedPackageAsync(
-        HttpClient client,
-        Uri packageUri,
-        string packagePath,
-        string expectedSha256,
-        string fileName)
-    {
-        Exception? lastError = null;
-        for (var attempt = 1; attempt <= 3; attempt++)
-        {
-            try
-            {
-                var partialPath = packagePath + ".download";
-                if (File.Exists(partialPath)) File.Delete(partialPath);
-
-                using var downloadTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
-                using var packageResponse = await client.GetAsync(
-                    packageUri,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    downloadTimeout.Token);
-                packageResponse.EnsureSuccessStatusCode();
-                var totalBytes = packageResponse.Content.Headers.ContentLength ?? 0;
-                SetUpdateStatus("DOWNLOADING", 0, totalBytes, null);
-                await using (var packageStream = await packageResponse.Content.ReadAsStreamAsync(downloadTimeout.Token))
-                await using (var fileStream = File.Create(partialPath))
-                {
-                    var buffer = new byte[1024 * 128];
-                    long downloadedBytes = 0;
-                    int read;
-                    while ((read = await packageStream.ReadAsync(buffer, downloadTimeout.Token)) > 0)
-                    {
-                        await fileStream.WriteAsync(buffer.AsMemory(0, read));
-                        downloadedBytes += read;
-                        SetUpdateStatus("DOWNLOADING", downloadedBytes, totalBytes, null);
-                    }
-                    await fileStream.FlushAsync();
-                }
-
-                using (var hashStream = File.OpenRead(partialPath))
-                {
-                    var actualSha256 = Convert.ToHexString(SHA256.HashData(hashStream));
-                    if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException($"Package integrity verification failed for {fileName}.");
-                }
-
-                File.Move(partialPath, packagePath, true);
-                return;
-            }
-            catch (Exception ex) when (attempt < 3)
-            {
-                lastError = ex;
-                SetUpdateStatus("RETRYING", 0, 0, $"Retrying {fileName} (attempt {attempt + 1} of 3)…");
-                await Task.Delay(TimeSpan.FromSeconds(attempt * 2));
-            }
-            catch (Exception ex)
-            {
-                lastError = ex;
-            }
-        }
-
-        throw new InvalidOperationException(
-            $"Unable to download and verify {fileName} after 3 attempts: {lastError?.Message}",
-            lastError);
     }
 
     private static async Task<bool> StartLocalPackageUpdateAsync()
@@ -322,36 +253,30 @@ public class OfflinePMSInterop
             if (!OperatingSystem.IsWindows()) return false;
             SetUpdateStatus("DOWNLOADING", 0, 0, null);
 
-            // MSIX packages can be large and some hotel networks throttle long
-            // downloads. A whole-request five-minute timeout caused otherwise
-            // healthy updates to fail around the middle of the package. The
-            // per-package cancellation below provides the actual upper bound.
-            using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            using var manifestResponse = await client.GetAsync(DesktopUpdateManifestUrl);
-            if (!manifestResponse.IsSuccessStatusCode) throw new InvalidOperationException($"Update manifest unavailable ({(int)manifestResponse.StatusCode}).");
-            using var manifest = JsonDocument.Parse(await manifestResponse.Content.ReadAsStreamAsync());
-            if (!manifest.RootElement.TryGetProperty("packages", out var packages) || packages.GetArrayLength() == 0)
-                throw new InvalidOperationException("The update manifest contains no packages.");
-
-            var packageUris = new List<(Uri Uri, string FileName, string Sha256, bool IsMain)>();
-            foreach (var package in packages.EnumerateArray())
-            {
-                var uri = ReadTrustedUpdateUri(package.GetProperty("uri").GetString());
-                var fileName = package.GetProperty("fileName").GetString();
-                var sha256 = package.GetProperty("sha256").GetString();
-                if (uri == null || string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".msix", StringComparison.OrdinalIgnoreCase) || !IsSha256(sha256))
-                    throw new InvalidOperationException("The update manifest contains an invalid package entry.");
-                packageUris.Add((uri, fileName, sha256!, package.TryGetProperty("isMain", out var isMain) && isMain.GetBoolean()));
-            }
-            if (packageUris.Count(item => item.IsMain) != 1) throw new InvalidOperationException("The update manifest must contain one main package.");
-            var mainPackage = packageUris.Single(item => item.IsMain);
-            if (packageUris.Count != 1)
-                throw new InvalidOperationException("The update manifest must contain exactly one package for an in-app update.");
+            // Let Windows App Installer own the package transaction. It knows
+            // how to resolve dependencies, present installation UI, defer a
+            // package that is still in use, and register the update correctly.
+            // The appinstaller file is downloaded locally and opened directly;
+            // this does not depend on the disabled ms-appinstaller URI scheme.
+            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+            using var installerResponse = await client.GetAsync(DesktopAppInstallerUrl, HttpCompletionOption.ResponseHeadersRead);
+            installerResponse.EnsureSuccessStatusCode();
+            var installerXml = XDocument.Parse(await installerResponse.Content.ReadAsStringAsync());
+            var installerRoot = installerXml.Root;
+            var mainPackageUri = installerRoot?
+                .Elements()
+                .FirstOrDefault(element => element.Name.LocalName == "MainPackage")?
+                .Attribute("Uri")?.Value;
+            var installerVersion = installerRoot?.Attribute("Version")?.Value;
+            if (installerRoot?.Name.LocalName != "AppInstaller"
+                || ReadTrustedUpdateUri(mainPackageUri) == null
+                || !Version.TryParse(installerVersion, out var targetVersion))
+                throw new InvalidOperationException("The App Installer manifest is invalid or points outside the LodgeCore update host.");
 
             var updateDirectory = Path.Combine(Path.GetTempPath(), $"LodgeCore-update-{Guid.NewGuid():N}");
             Directory.CreateDirectory(updateDirectory);
-            var mainPackagePath = Path.Combine(updateDirectory, Path.GetFileName(mainPackage.FileName));
-            await DownloadVerifiedPackageAsync(client, mainPackage.Uri, mainPackagePath, mainPackage.Sha256, mainPackage.FileName);
+            var appInstallerPath = Path.Combine(updateDirectory, "LodgeCore.appinstaller");
+            await File.WriteAllTextAsync(appInstallerPath, installerXml.ToString(SaveOptions.DisableFormatting));
             var scriptPath = Path.Combine(updateDirectory, "install-update.ps1");
             var updateStateDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -368,15 +293,26 @@ public class OfflinePMSInterop
                 "function Write-UpdateState([string] $state, [string] $error = '') {",
                 "  @{ state = $state; error = $error; updatedAt = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8",
                 "}",
-                "Write-UpdateState 'INSTALLING'",
+                $"$targetVersion = [Version]{ToPowerShellLiteral(targetVersion.ToString())}",
+                "Write-UpdateState 'WAITING_FOR_APP_EXIT'",
                 "$processId = " + Environment.ProcessId,
                 "$waitUntil = [DateTime]::UtcNow.AddMinutes(3)",
                 "while ((Get-Process -Id $processId -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $waitUntil) { Start-Sleep -Milliseconds 500 }",
                 "try {",
-                $"  Add-AppxPackage -Path {ToPowerShellLiteral(mainPackagePath)} -ForceApplicationShutdown -ErrorAction Stop",
-                "  Write-UpdateState 'INSTALLED'",
-                "  $installedPackage = Get-AppxPackage -Name 'com.lodgecore.frontdesk' | Sort-Object Version -Descending | Select-Object -First 1",
-                "  if (-not $installedPackage) { throw 'The updated LodgeCore package was not found after installation.' }",
+                // Opening the local .appinstaller launches the supported native
+                // App Installer UI. It remains visible after LodgeCore exits,
+                // so the user gets a real install result instead of a silent
+                // terminal shutdown.
+                $"  Start-Process -FilePath 'explorer.exe' -ArgumentList {ToPowerShellLiteral(appInstallerPath)} -ErrorAction Stop",
+                "  Write-UpdateState 'APP_INSTALLER_OPENED'",
+                "  $installDeadline = [DateTime]::UtcNow.AddMinutes(15)",
+                "  $installedPackage = $null",
+                "  while ([DateTime]::UtcNow -lt $installDeadline) {",
+                "    $installedPackage = Get-AppxPackage -Name 'com.lodgecore.frontdesk' | Sort-Object Version -Descending | Select-Object -First 1",
+                "    if ($installedPackage -and ([Version]$installedPackage.Version -ge $targetVersion)) { break }",
+                "    Start-Sleep -Seconds 2",
+                "  }",
+                "  if (-not $installedPackage -or ([Version]$installedPackage.Version -lt $targetVersion)) { throw 'Windows App Installer did not complete the LodgeCore update.' }",
                 "  $appUserModelId = $installedPackage.PackageFamilyName + '!App'",
                 "  Start-Process -FilePath 'explorer.exe' -ArgumentList ('shell:AppsFolder\\' + $appUserModelId) -ErrorAction Stop",
                 "  Write-UpdateState 'SUCCESS'",
@@ -385,12 +321,8 @@ public class OfflinePMSInterop
                 "  $message = ($_ | Out-String).Trim()",
                 "  $message | Out-File -FilePath $errorPath -Encoding utf8",
                 "  $message | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8",
-                // Keep the verified MSIX and surface the native installer when
-                // AppX deployment is blocked by Windows policy, a pending
-                // package operation, or a missing dependency. The user can
-                // complete the same update manually without losing local data.
                 "  Write-UpdateState 'ACTION_REQUIRED' $message",
-                $"  Start-Process -FilePath 'explorer.exe' -ArgumentList {ToPowerShellLiteral(mainPackagePath)} -ErrorAction SilentlyContinue",
+                $"  Start-Process -FilePath 'explorer.exe' -ArgumentList {ToPowerShellLiteral(appInstallerPath)} -ErrorAction SilentlyContinue",
                 "}",
                 string.Empty,
             });
@@ -425,8 +357,6 @@ public class OfflinePMSInterop
             UpdateOperationLock.Release();
         }
     }
-
-    private static bool IsSha256(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length == 64 && value.All(Uri.IsHexDigit);
 
     private static void SetUpdateStatus(string state, long downloadedBytes, long totalBytes, string? error)
     {

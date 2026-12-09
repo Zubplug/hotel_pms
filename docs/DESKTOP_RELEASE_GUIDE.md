@@ -4,16 +4,28 @@ This guide explains how to publish a LodgeCore Desktop release with a version ta
 
 ## Release flow
 
-The desktop release workflow runs when a tag matching `v*` is pushed:
+The desktop release workflow runs when a tag matching `v*` is pushed. Every
+release must have its own versioned release-note file before the tag is pushed:
+
+```text
+docs/releases/vMAJOR.MINOR.PATCH.md
+```
+
+The workflow validates this file and publishes it as the GitHub Release body.
+This prevents releases from reusing stale notes or showing only a version number.
+
+The release flow is:
 
 1. Update the desktop version.
-2. Commit the code and version change.
-3. Create an annotated Git tag.
-4. Push `main` and the tag.
-5. GitHub Actions builds and signs the Windows MSIX.
-6. GitHub Actions exports the public `LodgeCore.cer` certificate and includes it with the release assets.
-7. GitHub Actions creates the GitHub release and uploads the MSIX assets.
-8. The public downloads page reads the latest stable releases automatically.
+2. Write the matching versioned release note.
+3. Review and test the code and release note.
+4. Commit the code, version, and release note.
+5. Create an annotated Git tag.
+6. Push `main` and the tag.
+7. GitHub Actions builds and signs the Windows MSIX.
+8. GitHub Actions exports the public `LodgeCore.cer` certificate and includes it with the release assets.
+9. GitHub Actions creates the GitHub release using the matching release note and uploads the MSIX assets.
+10. The public downloads page reads the latest stable releases automatically.
 
 The public downloads page is:
 
@@ -64,7 +76,40 @@ Update both values:
 
 The release workflow also derives the Windows package version from the Git tag. The tag and the project version must therefore describe the same release.
 
-## 3. Review and test before committing
+## 3. Create the release note
+
+Copy the template and name it exactly after the tag you will push:
+
+```bash
+cp docs/releases/TEMPLATE.md docs/releases/v1.2.62.md
+```
+
+Replace the example text with the actual user-facing changes. Keep the three
+required headings exactly as written:
+
+```markdown
+## Highlights
+
+- The most important improvement for staff.
+
+## Fixes
+
+- The bug or operational problem fixed.
+
+## Operational notes
+
+- What staff should do after updating, if anything.
+```
+
+Rules:
+
+- The filename must exactly match the tag, for example `v1.2.62.md` for tag `v1.2.62`.
+- Write a new file for every release; never reuse a previous release note.
+- Describe the product impact in plain language, not only commit hashes or ticket numbers.
+- Do not include credentials, tokens, customer data, database details, or private signing material.
+- The workflow adds the public certificate fingerprint automatically after the build.
+
+## 4. Review and test before committing
 
 Review the changed files:
 
@@ -82,12 +127,12 @@ dotnet build apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj --no-restor
 
 If the required SDK or workload is unavailable locally, record that limitation and allow the Windows GitHub Actions runner to perform the official build.
 
-## 4. Commit the release
+## 5. Commit the release
 
 Stage only the files intended for the release:
 
 ```bash
-git add apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj <changed-files>
+git add apps/desktop/LodgeCore.Desktop/LodgeCore.Desktop.csproj docs/releases/v1.2.62.md <changed-files>
 git commit -m "Release v1.2.62"
 ```
 
@@ -97,7 +142,7 @@ Use a descriptive commit message when the release has a specific focus, for exam
 git commit -m "Release v1.2.62 guest search and sync fixes"
 ```
 
-## 5. Create and push the version tag
+## 6. Create and push the version tag
 
 Create an annotated tag pointing to the release commit:
 
@@ -118,11 +163,22 @@ git show -s --format='%h %D %s' v1.2.62
 git status --short
 ```
 
-## 6. Write proper release notes
+## 7. Release-note quality check
 
-The release body must describe the product changes. Do not leave the release body as only `v1.2.62`, and do not copy obsolete App Installer or automatic-update instructions into it.
+The release body is now loaded automatically from `docs/releases/v1.2.62.md`.
+Do not edit a different note and expect it to be published. Before pushing the
+tag, confirm the exact file is present:
 
-Use this structure:
+```bash
+test -f docs/releases/v1.2.62.md
+git diff --check
+```
+
+The release body must describe the product changes. Do not leave it as only
+`v1.2.62`, and do not copy obsolete App Installer or automatic-update
+instructions into it.
+
+Use this structure when writing the versioned file:
 
 ```markdown
 ## Highlights
@@ -148,7 +204,10 @@ The release notes should focus on what changed for staff and operators. Do not i
 - Private credentials, tokens, customer data, or database details.
 - Old `.appinstaller` auto-update instructions when the release is distributed as a manual MSIX update.
 
-The GitHub release is created by the workflow. After the workflow completes, open the release in GitHub and edit its body if the generated notes do not contain a useful product changelog. The downloads page displays the meaningful release body and removes obsolete installation sections.
+The GitHub release is created by the workflow. After the workflow completes,
+open the release in GitHub and verify that the matching note was published.
+Only edit the release body if an urgent correction is needed; fix the versioned
+file as well so the next release does not repeat the mistake.
 
 ## 7. Verify the published release
 
@@ -176,6 +235,8 @@ The page refreshes release data periodically. Confirm that:
 ## Release checklist
 
 - [ ] Version is new and consistent in the project and tag.
+- [ ] A new `docs/releases/vX.Y.Z.md` file exists and matches the tag exactly.
+- [ ] Release notes contain `Highlights`, `Fixes`, and `Operational notes`.
 - [ ] `git diff --check` passes.
 - [ ] Intended files only are committed.
 - [ ] Annotated tag was created.
