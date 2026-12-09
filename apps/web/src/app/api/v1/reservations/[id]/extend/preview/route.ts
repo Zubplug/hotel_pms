@@ -68,9 +68,10 @@ export async function POST(
         roomId: resRoom.roomId,
         reservationId: { not: reservation.id },
         status: { notIn: ['CANCELLED', 'NO_SHOW'] },
-        // Treat the next arrival date as occupied so the preview cannot
-        // approve an extension that reaches a future reservation boundary.
-        checkIn: { lte: requestedCheckOut },
+        // Hotel stays use a half-open interval: [check-in, check-out).
+        // A guest checking out on 10 Dec releases the room for a guest
+        // checking in on 10 Dec.
+        checkIn: { lt: requestedCheckOut },
         checkOut: { gt: currentCheckOut },
         reservation: {
           status: { notIn: ['CHECKED_OUT', 'CANCELLED', 'NO_SHOW'] },

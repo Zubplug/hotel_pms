@@ -1776,10 +1776,9 @@ public class LocalRepository
                          && rr.Reservation != null
                          && (rr.Reservation.Status == "CONFIRMED" || rr.Reservation.Status == "CHECKED_IN")
                          && rr.Status == "ACTIVE"
-                         // Treat the next arrival date as occupied. An
-                         // extension ending on that boundary leaves no safe
-                         // handover window for the future reservation.
-                         && rr.CheckInDate <= newCheckOut
+                         // Hotel stays use a half-open interval: [check-in,
+                         // check-out). An exact-date handoff is valid.
+                         && rr.CheckInDate < newCheckOut
                          && rr.CheckOutDate > res.CheckOutDate)
                 .AnyAsync();
 
@@ -1868,7 +1867,9 @@ public class LocalRepository
                          && rr.Reservation != null
                          && (rr.Reservation.Status == "CONFIRMED" || rr.Reservation.Status == "CHECKED_IN")
                          && rr.Status == "ACTIVE"
-                         && rr.CheckInDate <= newCheckOut
+                         // Hotel stays use a half-open interval: [check-in,
+                         // check-out). An exact-date handoff is valid.
+                         && rr.CheckInDate < newCheckOut
                          && rr.CheckOutDate > res.CheckOutDate)
                 .AnyAsync();
 
@@ -4308,6 +4309,45 @@ public class LocalRepository
                 }
             }
         }
+
+        await _dbContext.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Rolls back the optimistic local date change when the cloud rejects an
+    /// offline extension because the room is occupied for the requested
+    /// period. The extension is a business conflict, not a transient sync
+    /// failure, so the terminal must stop retrying it and show the original
+    /// stay date again.
+    /// </summary>
+    public async Task RevertRejectedOfflineExtensionAsync(string reservationId, string extensionPayloadJson)
+    {
+        var reservation = await _dbContext.Reservations
+            .Include(r => r.Rooms)
+            .FirstOrDefaultAsync(r => r.Id == reservationId);
+        if (reservation == null) return;
+
+        DateTime? previousCheckOutDate = null;
+        try
+        {
+            using var document = JsonDocument.Parse(extensionPayloadJson ?? "{}");
+            if (document.RootElement.TryGetProperty("previousCheckOutDate", out var previousDate)
+                && DateTime.TryParse(previousDate.GetString(), out var parsedDate))
+                previousCheckOutDate = parsedDate;
+        }
+        catch (JsonException)
+        {
+            // Preserve the dead-letter state if an older payload has no
+            // rollback metadata; never invent a checkout date.
+        }
+
+        if (!previousCheckOutDate.HasValue) return;
+
+        reservation.CheckOutDate = previousCheckOutDate.Value;
+        reservation.UpdatedAt = DateTime.UtcNow;
+        reservation.IsDirty = false;
+        foreach (var assignment in reservation.Rooms)
+            assignment.CheckOutDate = previousCheckOutDate.Value;
 
         await _dbContext.SaveChangesAsync();
     }

@@ -558,6 +558,9 @@ export async function POST(req: NextRequest) {
       try {
         const payload = JSON.parse(payloadJson || "{}");
         if (eventType === 'SUPPORT_SYNC_ERROR') {
+          const failedEventType = String(payload.failedEventType || 'UNKNOWN');
+          const failedAggregateType = String(payload.failedAggregateType || aggregateType);
+          const failedAggregateId = String(payload.failedAggregateId || aggregateId);
           await createOfflineSyncTicket(prisma, {
             organizationId: property.organizationId,
             propertyId,
@@ -565,13 +568,47 @@ export async function POST(req: NextRequest) {
             operatorId,
             channel: 'FRONTDESK',
             idempotencyKey,
-            eventType: String(payload.failedEventType || 'UNKNOWN'),
-            aggregateType: String(payload.failedAggregateType || aggregateType),
-            aggregateId: String(payload.failedAggregateId || aggregateId),
+            eventType: failedEventType,
+            aggregateType: failedAggregateType,
+            aggregateId: failedAggregateId,
             error: String(payload.error || 'Unknown offline synchronization error'),
             attemptCount: Number(payload.attemptCount || 0),
             occurredAt: payload.occurredAt || occurredAt,
           });
+
+          // A transport timeout can happen after the cloud transaction commits.
+          // Confirm that case from the immutable event log and close the
+          // diagnostic ticket immediately; the local retry remains idempotent.
+          const occurredAtDate = new Date(String(payload.occurredAt || occurredAt || ''));
+          const confirmedEvent = await prisma.hotelEvent.findFirst({
+            where: {
+              propertyId,
+              aggregateType: failedAggregateType,
+              aggregateId: failedAggregateId,
+              eventType: failedEventType,
+              ...(Number.isNaN(occurredAtDate.getTime())
+                ? {}
+                : {
+                    occurredAt: {
+                      gte: new Date(occurredAtDate.getTime() - 2 * 60 * 1000),
+                      lte: new Date(occurredAtDate.getTime() + 2 * 60 * 1000),
+                    },
+                  }),
+            },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+          });
+          if (confirmedEvent) {
+            await resolveOfflineSyncTicket(prisma, {
+              organizationId: property.organizationId,
+              propertyId,
+              channel: 'FRONTDESK',
+              eventId: confirmedEvent.id,
+              eventType: failedEventType,
+              aggregateType: failedAggregateType,
+              aggregateId: failedAggregateId,
+            });
+          }
           results.push({ id, status: 'SYNCED', error: 'Support ticket created' });
           continue;
         }
@@ -4846,9 +4883,9 @@ export async function POST(req: NextRequest) {
                   status: { notIn: ["INACTIVE", "CANCELLED", "NO_SHOW"] },
                   reservationId: { not: aggregateId },
                   AND: [
-                    // Do not extend through the next arrival boundary. An
-                    // exact-date handoff still needs a protected room ledger.
-                    { checkIn: { lte: newCheckOut } },
+                    // Hotel stays use a half-open interval: [check-in,
+                    // check-out). An exact-date handoff is valid.
+                    { checkIn: { lt: newCheckOut } },
                     { checkOut: { gt: res.checkOut } },
                   ],
                 },

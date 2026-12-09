@@ -4308,7 +4308,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                             else if (res.Status == "FAILED" && IsNonRetryableFrontDeskError(res.Error))
                             {
                                 // Business-rule rejections are not transient transport
-                                // failures. Retrying checkout cannot settle a folio and
+                                // failures. Retrying a rejected extension or checkout
+                                // cannot change the underlying business decision and
                                 // can leave the terminal showing an endless retry loop.
                                 evt.Status = "DEAD_LETTER";
                                 evt.NextAttemptAt = null;
@@ -4353,6 +4354,20 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                             requiresRefund
                                 ? "Cloud checkout found a guest credit requiring refund approval, so the reservation was restored to checked-in status. Process the refund, then retry checkout."
                                 : "Cloud checkout validation required payment, so the reservation was restored to checked-in status. Settle the folio, then retry checkout.");
+                    }
+
+                    // An offline extension changes the local checkout date before
+                    // the cloud validates availability. If the cloud rejects it
+                    // because the room is occupied, restore the prior date before
+                    // leaving the event in controlled resolution.
+                    foreach (var evt in pendingEvents.Where(evt =>
+                        evt.EventType == "EXTEND_STAY"
+                        && (evt.Status == "DEAD_LETTER" || evt.Status == "CONFLICT")
+                        && evt.LastError?.Contains("Room is not available for the extended period", StringComparison.OrdinalIgnoreCase) == true))
+                    {
+                        using var innerScope = _serviceProvider.CreateScope();
+                        var repo = innerScope.ServiceProvider.GetRequiredService<LocalRepository>();
+                        await repo.RevertRejectedOfflineExtensionAsync(evt.AggregateId, evt.PayloadJson);
                     }
 
                     foreach (var evt in pendingEvents.Where(evt => !resultIds.Contains(evt.Id)))
@@ -4831,7 +4846,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || error.Contains("SKIPPER_REQUEST_INVALID_STATE", StringComparison.OrdinalIgnoreCase)
             || error.Contains("SKIPPER_CURRENCY_MISMATCH", StringComparison.OrdinalIgnoreCase)
             || error.Contains("Cannot extend a CHECKED_OUT reservation", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("Cannot extend a CANCELLED reservation", StringComparison.OrdinalIgnoreCase);
+            || error.Contains("Cannot extend a CANCELLED reservation", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Room is not available for the extended period", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsAutomaticallyRetryableError(string? error, string? errorCode)

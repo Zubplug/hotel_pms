@@ -179,7 +179,19 @@ async function recoverLockedPosShift(tx: any, input: {
     orderBy: { openedAt: 'desc' },
     select: { id: true, approvalDecision: true, status: true, controlStatus: true },
   });
-  if (previous && !['APPROVED', 'APPROVED_WITH_VARIANCE'].includes(String(previous.approvalDecision || '').toUpperCase())) {
+  const previousControlStatus = String(previous?.controlStatus || '').toUpperCase();
+  const previousWasApproved = ['APPROVED', 'APPROVED_WITH_VARIANCE'].includes(
+    String(previous?.approvalDecision || '').toUpperCase(),
+  );
+  const previousWasFinalized = [
+    'APPROVED',
+    'APPROVED_WITH_VARIANCE',
+    'HANDOVER_PENDING',
+    'DEPOSITED',
+    'RECONCILED',
+    'HANDED_OVER',
+  ].includes(previousControlStatus);
+  if (previous && !previousWasApproved && !previousWasFinalized) {
     throw new Error('RETRYABLE_SHIFT_REOPEN:previous POS shift is awaiting approval');
   }
 
@@ -211,6 +223,29 @@ async function recoverLockedPosShift(tx: any, input: {
         status: 'OPEN',
         controlStatus: 'OPEN',
         reason: `Automatic offline recovery for queued POS event ${event.idempotencyKey}`,
+      },
+    });
+  }
+
+  // A recovered financial shift also needs the operator-session projection.
+  // POS_SETTLEMENT and POS_CASH_MOVEMENT resolve their source session through
+  // this table before writing the controlled ledger record. Reusing the
+  // recovery shift ID keeps both projections linked without reopening or
+  // mutating the original finalized shift.
+  const recoveryOperatorSession = await tx.posOperatorSession.findUnique({
+    where: { id: session.id },
+  });
+  if (!recoveryOperatorSession) {
+    await tx.posOperatorSession.create({
+      data: {
+        id: session.id,
+        terminalId: terminal.id,
+        outletId,
+        operatorId,
+        status: 'ACTIVE',
+        startedAt: new Date(event.occurredAt || Date.now()),
+        lastActivityAt: new Date(event.occurredAt || Date.now()),
+        deviceSessionId: localSessionId,
       },
     });
   }
@@ -448,6 +483,7 @@ export async function POST(req: NextRequest) {
             'ORDER_CREATED', 'ORDER_UPDATED', 'ORDER_ITEMS_ADDED', 'ORDER_COMPLETED',
             'ORDER_CLOSED', 'ORDER_CHECK_SPLIT', 'ORDER_CHECKS_MERGED', 'ORDER_TABLE_TRANSFERRED', 'ORDER_MERGED', 'ORDER_SHIFT_CARRIED_FORWARD', 'CHECK_PAID', 'PAYMENT_RECORDED', 'PAYMENT_PENDING_APPROVAL',
             'POS_PAYMENT', 'POS_ORDER_ITEM', 'POS_KOT', 'POS_VOID', 'POS_CASH_MOVEMENT',
+            'POS_SETTLEMENT',
             'CASH_MOVEMENT', 'REFUND_REQUESTED', 'DISCOUNT_APPLIED',
             'BREAKFAST_REDEEMED', 'BREAKFAST_REDEMPTION', 'POOL_ENTRY_CREATED', 'POOL_ENTRY_UPDATED', 'POOL_OPERATION'
           ]);
