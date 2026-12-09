@@ -45,7 +45,15 @@ export async function invokeDesktop<T = any>(method: string, params: Record<stri
     // Sync can hydrate a freshly provisioned terminal and may legitimately
     // take longer than an ordinary UI request. Keep every IPC call bounded,
     // but give the explicit sync command a longer window.
-    const timeoutMs = method === 'system.forceSync' ? 120000 : 30000;
+    // Updating the desktop package includes downloading and SHA-256
+    // verifying the MSIX. That can legitimately take several minutes on a
+    // hotel network, so do not report a false failure while the desktop
+    // updater is still progressing.
+    const timeoutMs = method === 'system.forceSync'
+      ? 120000
+      : method === 'system.restartDesktopForUpdate' || method === 'system.openDesktopUpdate'
+        ? 35 * 60 * 1000
+        : 30000;
     setTimeout(() => {
       if (pendingRequests.has(id)) {
         pendingRequests.delete(id);
