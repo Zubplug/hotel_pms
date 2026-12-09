@@ -4548,13 +4548,15 @@ public class LocalRepository
             .ToListAsync();
     }
 
-    public async Task<LocalReservation?> GetReservationByRoomNumberAsync(string roomNumber)
+    public async Task<LocalReservation?> GetReservationByRoomNumberAsync(string roomNumber, string propertyId)
     {
         return await _dbContext.Reservations
             .Include(r => r.Guest)
             .Include(r => r.Folio)
             .Include(r => r.Rooms).ThenInclude(rr => rr.Room)
-            .FirstOrDefaultAsync(r => r.Rooms.Any(rr => rr.Room != null && (rr.Room.Number == roomNumber || rr.Room.Code == roomNumber)) && (r.Status == "CHECKED_IN" || r.Status == "CONFIRMED"));
+            .FirstOrDefaultAsync(r => r.PropertyId == propertyId
+                && r.Rooms.Any(rr => rr.Room != null && (rr.Room.Number == roomNumber || rr.Room.Code == roomNumber))
+                && r.Status == "CHECKED_IN");
     }
 
     public async Task<List<LocalHousekeepingTask>> GetHousekeepingTasksAsync(string propertyId)

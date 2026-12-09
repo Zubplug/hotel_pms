@@ -27,7 +27,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
   const queryClient = useQueryClient();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
   const { isManualKeyMode } = useGuestAccessMode(propertyId);
-  const [step, setStep] = useState<'IDLE' | 'OFFLINE_REQUIRED' | 'EMERGENCY_REQUESTED' | 'APPROVAL_REQUESTED' | 'LOADING' | 'READING' | 'CONFIRMING' | 'CHECKING_OUT' | 'ERASING' | 'SUCCESS' | 'ERROR'>('IDLE');
+  const [step, setStep] = useState<'IDLE' | 'OFFLINE_REQUIRED' | 'EMERGENCY_REQUESTED' | 'APPROVAL_REQUESTED' | 'LOADING' | 'READING' | 'CONFIRMING' | 'REQUESTING_APPROVAL' | 'CHECKING_OUT' | 'ERASING' | 'SUCCESS' | 'ERROR'>('IDLE');
   const [errorMsg, setErrorMsg] = useState('');
   const [reservation, setReservation] = useState<any>(null);
   const [showManagerOverride, setShowManagerOverride] = useState(false);
@@ -135,7 +135,9 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
       if (!readData) throw new Error('Timed out waiting for card read');
       if (!readData.roomNo) throw new Error('Card does not contain a room number');
       const lData = await provider.reservations.lookupByRoom(readData.roomNo, propertyId);
-      if (!lData || lData.error) throw new Error(lData?.error?.message || 'Failed to lookup reservation');
+      if (!lData || lData.error) {
+        throw new Error(`No active checked-in reservation was found for room ${readData.roomNo}. Confirm the card belongs to the current guest stay and try again.`);
+      }
       const resolved = lData.data?.reservation || lData.data?.data || lData.data || lData.reservation || lData;
       if (!resolved?.id && !resolved?.reservationId) throw new Error(`No active reservation found for room ${readData.roomNo}`);
       setReservation({ ...resolved, id: resolved.id || resolved.reservationId, primaryGuest: resolved.primaryGuest || resolved.guest || null, reservationRooms: resolved.reservationRooms || resolved.rooms || [], folios: resolved.folios || (resolved.folio ? [resolved.folio] : []), balance: resolved.balance ?? resolved.folioBalance ?? 0 });
@@ -189,9 +191,12 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
   };
 
   const requestSkipperApproval = async () => {
-    if (!reservation) return;
+    if (!reservation || step === 'REQUESTING_APPROVAL') return;
     try {
       setErrorMsg('');
+      setCityLedgerReasonOpen(false);
+      setCityLedgerConfirmOpen(false);
+      setStep('REQUESTING_APPROVAL');
       const result = await provider.reservations.requestSkipperCheckoutApproval(reservation.id, cityLedgerReason);
       if (!result || result.error || result.success === false) throw new Error(result?.error?.message || result?.error || 'Unable to submit approval request');
       setStep('APPROVAL_REQUESTED');
@@ -336,7 +341,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
             )}
 
             {/* READING / CHECKING_OUT / ERASING */}
-            {(step === 'READING' || step === 'CHECKING_OUT' || step === 'ERASING') && (
+            {(step === 'READING' || step === 'REQUESTING_APPROVAL' || step === 'CHECKING_OUT' || step === 'ERASING') && (
               <div className="flex flex-col items-center text-center gap-6 animate-in fade-in duration-300">
                 <div className="relative w-24 h-24">
                   <div className="absolute inset-0 bg-[#E5C17B]/15 rounded-full animate-ping" />
@@ -347,10 +352,11 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 <div>
                   <h3 className="text-xl font-bold text-white mb-2">
                     {step === 'READING' && 'Connecting to Encoder…'}
+                    {step === 'REQUESTING_APPROVAL' && 'Submitting City Ledger request…'}
                     {step === 'CHECKING_OUT' && 'Processing Checkout…'}
                     {step === 'ERASING' && 'Erasing Keycard…'}
                   </h3>
-                  <p className="text-sm text-slate-400 font-medium">Please do not remove the card</p>
+                <p className="text-sm text-slate-400 font-medium">{step === 'REQUESTING_APPROVAL' ? 'The checkout is being recorded once and queued for synchronization.' : 'Please do not remove the card'}</p>
                 </div>
               </div>
             )}
@@ -375,9 +381,9 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                       <div className="flex-1">
                         <p className="font-bold text-red-300 text-sm">Outstanding Balance — {isDesktopMode ? 'Cloud Review' : 'Manager Required'}</p>
                         <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has a locally observed outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. The cloud will recheck the authoritative folio during synchronization.</p>
-                        {isDesktopMode && <p className="mb-3 text-xs leading-relaxed text-amber-200/80">Offline checkout may continue. The terminal records the operation and the server will apply, reconcile, or return a controlled financial exception without trusting this cached amount.</p>}
-                        <button onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-9 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2">
-                          Request City Ledger Approval
+                        <p className="mb-3 text-xs leading-relaxed text-amber-200/80">For an unpaid checkout, this single action checks the guest out locally, releases the room, and queues one City Ledger approval for cloud review. Do not submit a second checkout.</p>
+                        <button disabled={step === 'REQUESTING_APPROVAL'} onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-10 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] disabled:cursor-wait disabled:opacity-60 border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2">
+                          {step === 'REQUESTING_APPROVAL' ? 'Submitting request…' : 'Check Out & Request City Ledger Approval'}
                         </button>
                         <button onClick={() => onOpenChange(false)} className="w-full h-9 rounded-xl text-xs font-bold text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/20 transition-all">
                           Cancel & View Folio
@@ -412,14 +418,14 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 )}
 
                 {/* Actions */}
-                {(!isGuestUnpaid || isDesktopMode) && (
+                {!isGuestUnpaid && (
                   <div className="flex gap-3 pt-2">
                     <button onClick={() => setStep('IDLE')} className="flex-1 h-12 rounded-xl font-bold text-sm text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all">Cancel</button>
                     <button
                       onClick={() => handleCheckout()}
                       className="flex-[2] h-12 rounded-xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 shadow-[0_0_20px_-5px_rgba(16,185,129,0.4)] hover:shadow-[0_0_28px_-5px_rgba(16,185,129,0.6)] transition-all"
                     >
-                      {isDesktopMode && Math.abs(balance) > 0.01 ? 'Queue Checkout for Cloud Verification' : hasGuestCredit ? 'Check Out & Retain Credit' : 'Confirm Checkout'}
+                      {hasGuestCredit ? 'Check Out & Retain Credit' : 'Confirm Checkout'}
                     </button>
                   </div>
                 )}
@@ -430,7 +436,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
             {step === 'APPROVAL_REQUESTED' && (
               <div className="flex flex-col items-center text-center gap-6 animate-in zoom-in-95 duration-300">
                 <CheckCircle2 className="h-16 w-16 text-indigo-300" />
-                <div className="max-w-[320px]"><h3 className="text-xl font-bold text-white mb-2">Guest Checked Out</h3><p className="text-sm text-slate-400 leading-relaxed">The room has been released and sent to housekeeping. The unpaid folio remains open until Management, Accounting, or General Cashier approves the City Ledger transfer.</p></div>
+                <div className="max-w-[320px]"><h3 className="text-xl font-bold text-white mb-2">Checkout recorded — approval pending</h3><p className="text-sm text-slate-400 leading-relaxed">The room was released and sent to housekeeping. One City Ledger approval request has been queued for synchronization. The unpaid folio remains open until Management, Accounting, or General Cashier approves the transfer.</p></div>
                 <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] transition-all">Done</button>
               </div>
             )}

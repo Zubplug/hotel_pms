@@ -1852,8 +1852,8 @@ public class OfflinePMSInterop
     {
         try
         {
-            var res = await _repo.GetReservationByRoomNumberAsync(roomNo);
-            if (res == null || res.PropertyId != propertyId)
+            var res = await _repo.GetReservationByRoomNumberAsync(roomNo, propertyId);
+            if (res == null)
             {
                 return JsonSerializer.Serialize(new { success = false, error = "No active reservation found for this room" }, _jsonOptions);
             }
