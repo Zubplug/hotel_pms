@@ -369,6 +369,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
   const { provider, isOnline } = useLodgeCoreProvider();
 
   const [datesInitialized, setDatesInitialized] = useState(false);
+  const [bookingArrangement, setBookingArrangement] = useState<'STANDARD' | 'CORPORATE'>('STANDARD');
   const checkInTouchedRef = useRef(false);
   const checkOutTouchedRef = useRef(false);
   const lastAppliedBusinessDateKeyRef = useRef<string | null>(null);
@@ -468,6 +469,15 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
   const checkOut = form.watch('checkOut');
   const roomTypeId = form.watch('roomTypeId');
   const corporateAccountId = form.watch('corporateAccountId');
+
+  useEffect(() => {
+    if (!corporateAccessEnabled) {
+      setBookingArrangement('STANDARD');
+      if (corporateAccountId !== 'none') form.setValue('corporateAccountId', 'none');
+      return;
+    }
+    if (corporateAccountId !== 'none') setBookingArrangement('CORPORATE');
+  }, [corporateAccessEnabled, corporateAccountId, form]);
   const adjustmentType = form.watch('adjustmentType');
   const adjustmentValue = form.watch('adjustmentValue') || 0;
   const compBeneficiaryType = form.watch('compBeneficiaryType');
@@ -671,7 +681,13 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
     onError: (error) => { toast.error(error.message); },
   });
 
-  function onSubmit(values: z.infer<typeof formSchema>) { createReservation.mutate(values); }
+  function onSubmit(values: z.infer<typeof formSchema>) {
+    if (corporateAccessEnabled && bookingArrangement === 'CORPORATE' && values.corporateAccountId === 'none') {
+      toast.error('Select a corporate account or choose Standard guest booking.');
+      return;
+    }
+    createReservation.mutate(values);
+  }
 
   /* ── Pricing ── */
   const selectedRoomType = roomTypes?.find((rt: any) => rt.id === roomTypeId);
@@ -980,41 +996,81 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
               </div>
             </SectionCard>
 
-            {/* ── Section 3: Corporate Client ── */}
-            {corporateAccessEnabled && <SectionCard>
-              <SectionHeader step={3} title="Corporate Client" hint="Attach a corporate account to apply negotiated rates" icon={<Building2 className="h-5 w-5" />} />
+            {/* ── Section 3: Booking arrangement ── */}
+            {corporateAccessEnabled && <SectionCard className="border-cyan-400/15">
+              <SectionHeader step={3} title="Booking Arrangement" hint="Choose how the room rate should be established" icon={<Building2 className="h-5 w-5" />} />
               <div className="p-6">
-                <FormField control={form.control} name="corporateAccountId" render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <PremiumDropdown
-                        value={field.value || 'none'}
-                        onChange={field.onChange}
-                        loading={loadingCorporateAccounts}
-                        placeholder="No corporate account — standard rate"
-                        options={[
-                          { value: 'none', label: 'No corporate account', sublabel: 'Standard room rate applies', icon: <Building2 className="h-4 w-4" /> },
-                          ...corporateAccounts.map((ca: any) => ({
-                            value: ca.id,
-                            label: ca.name,
-                            sublabel: `Code: ${ca.code}`,
-                            badge: 'Corp',
-                            badgeColor: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/25',
-                            icon: <Building2 className="h-4 w-4" />,
-                          })),
-                        ]}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
+                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Booking arrangement">
+                  {[
+                    { value: 'STANDARD' as const, title: 'Standard guest booking', detail: 'Use the published room rate', icon: <Hotel className="h-4 w-4" /> },
+                    { value: 'CORPORATE' as const, title: 'Corporate / company booking', detail: 'Use a negotiated company rate', icon: <Building2 className="h-4 w-4" /> },
+                  ].map((option) => {
+                    const selected = bookingArrangement === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setBookingArrangement(option.value);
+                          if (option.value === 'STANDARD') form.setValue('corporateAccountId', 'none', { shouldValidate: true });
+                        }}
+                        className={`rounded-2xl border p-4 text-left transition ${selected
+                          ? option.value === 'CORPORATE'
+                            ? 'border-cyan-300/45 bg-cyan-400/10 ring-1 ring-cyan-300/20'
+                            : 'border-[#E5C17B]/45 bg-[#E5C17B]/10 ring-1 ring-[#E5C17B]/20'
+                          : 'border-white/[0.08] bg-[#09090B] hover:border-white/20'}`}
+                      >
+                        <span className="flex items-center gap-2 text-sm font-bold text-white">
+                          <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${selected ? option.value === 'CORPORATE' ? 'bg-cyan-400/15 text-cyan-200' : 'bg-[#E5C17B]/15 text-[#F3DDA8]' : 'bg-white/[0.06] text-slate-400'}`}>
+                            {option.icon}
+                          </span>
+                          {option.title}
+                        </span>
+                        <span className="mt-2 block pl-10 text-xs leading-5 text-slate-400">{option.detail}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {bookingArrangement === 'CORPORATE' && (
+                  <div className="mt-4 rounded-2xl border border-cyan-300/20 bg-cyan-400/[0.06] p-4">
+                    <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">Negotiated company rate</p>
+                    <FormField control={form.control} name="corporateAccountId" render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <PremiumDropdown
+                            value={field.value || 'none'}
+                            onChange={field.onChange}
+                            loading={loadingCorporateAccounts}
+                            placeholder="Select corporate account"
+                            options={corporateAccounts.map((ca: any) => ({
+                              value: ca.id,
+                              label: ca.name,
+                              sublabel: `Code: ${ca.code}`,
+                              badge: 'CORPORATE',
+                              badgeColor: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/25',
+                              icon: <Building2 className="h-4 w-4" />,
+                            }))}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <p className="mt-3 text-xs leading-5 text-cyan-100/70">This applies the account&apos;s negotiated room rate. It is separate from discounts and complimentary approvals below.</p>
+                  </div>
+                )}
               </div>
             </SectionCard>}
 
             {/* ── Section 4: Discount / Complimentary ── */}
             <SectionCard>
-              <SectionHeader step={4} title="Rate Adjustment" hint="Discounts and complimentary stays require management acknowledgement" icon={<Tag className="h-5 w-5" />} />
+              <SectionHeader step={corporateAccessEnabled ? 4 : 3} title="Discount or Complimentary Approval" hint="Optional — this is not a corporate rate and requires management acknowledgement" icon={<Tag className="h-5 w-5" />} />
               <div className="space-y-5 p-6">
+                <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2.5 text-xs leading-5 text-amber-100/80">
+                  Use this section only for an approved discount or complimentary stay. Corporate bookings are selected in the Booking Arrangement section above.
+                </div>
                 <FormField control={form.control} name="adjustmentType" render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-xs font-bold uppercase tracking-wider text-slate-400">Type</FormLabel>

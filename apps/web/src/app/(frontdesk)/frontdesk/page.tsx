@@ -348,7 +348,7 @@ export default function ReceptionistDashboardPage() {
   const { propertyId } = useProperty();
   const { isManualKeyMode } = useGuestAccessMode(propertyId);
   const { data: enabledModules = [] } = useNavigationModules(propertyId);
-  const operationsEnabled = enabledModules.includes('MODULE_OPERATIONS');
+  const corporateModuleEnabled = enabledModules.includes('MODULE_CORPORATE');
   const { data: session } = useLodgeCoreSession();
   const { provider, syncStatus } = useLodgeCoreProvider();
   const queryClient = useQueryClient();
@@ -826,7 +826,7 @@ export default function ReceptionistDashboardPage() {
             { label: 'Guest Credit',   icon: Wallet,      action: () => router.push('/frontdesk/guest-credits'), color: 'text-amber-400' },
             ...(!isManualKeyMode ? [{ label: 'Re-Encode Card', icon: KeySquare, action: () => setReencodeCardOpen(true), color: 'text-rose-400' }] : []),
             { label: 'Quick Checkout', icon: KeySquare,   action: () => setQuickCheckoutOpen(true),            color: 'text-violet-400' },
-            ...(operationsEnabled ? [
+            ...(corporateModuleEnabled ? [
               { label: 'Event Invoice', icon: ReceiptText, action: () => router.push('/frontdesk/event-invoices'), color: 'text-cyan-400' },
             ] : []),
           ].map(({ label, icon: Icon, action, color }) => (
