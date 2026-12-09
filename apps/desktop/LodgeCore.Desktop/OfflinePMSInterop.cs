@@ -22,6 +22,7 @@ public class OfflinePMSInterop
         "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.update.json";
 
     private static readonly object UpdateStatusLock = new();
+    private static readonly SemaphoreSlim UpdateOperationLock = new(1, 1);
     private static DesktopUpdateStatus _updateStatus = new("IDLE", 0, 0, null);
 
     private sealed record DesktopUpdateStatus(string State, long DownloadedBytes, long TotalBytes, string? Error);
@@ -183,29 +184,21 @@ public class OfflinePMSInterop
         try
         {
             var syncEngine = SyncEngine.Instance;
-            if (syncEngine == null)
-                return Task.FromResult(JsonSerializer.Serialize(new
-                {
-                    success = false,
-                    safe = false,
-                    error = "The local sync service is not running. Keep LodgeCore open and try again."
-                }, _jsonOptions));
-
             // Updating must not depend on cloud synchronization. Offline
             // operations are committed to SQLite first, and the sync engine
             // will retry the durable queue after the new version starts. This
             // is important when the current release is being replaced to fix
             // the very sync failure that would otherwise block the update.
-            var health = syncEngine.GetCurrentHealth();
+            var health = syncEngine?.GetCurrentHealth();
             return Task.FromResult(JsonSerializer.Serialize(new
             {
                 success = true,
                 safe = true,
                 updateMode = "LOCAL_QUEUE_PRESERVED",
                 syncDeferred = true,
-                network = health.Network.ToString(),
-                syncState = health.Sync.ToString(),
-                pendingOperations = health.PendingOperations,
+                network = health?.Network.ToString() ?? "UNKNOWN",
+                syncState = health?.Sync.ToString() ?? "NOT_RUNNING",
+                pendingOperations = health?.PendingOperations ?? 0,
                 message = "Local operations are preserved. Cloud synchronization will continue after restart."
             }, _jsonOptions));
         }
@@ -318,6 +311,12 @@ public class OfflinePMSInterop
 
     private static async Task<bool> StartLocalPackageUpdateAsync()
     {
+        if (!await UpdateOperationLock.WaitAsync(0))
+        {
+            SetUpdateStatus("FAILED", 0, 0, "An update is already in progress. Wait for the current installer handoff to finish.");
+            return false;
+        }
+
         try
         {
             if (!OperatingSystem.IsWindows()) return false;
@@ -404,8 +403,11 @@ public class OfflinePMSInterop
             var process = Process.Start(new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File {ToPowerShellLiteral(scriptPath)}",
-                CreateNoWindow = false,
+                Arguments = $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File {ToPowerShellLiteral(scriptPath)}",
+                // UseShellExecute creates an independent Windows process rather
+                // than a child WebView process. The installer must survive the
+                // MAUI process closing immediately after the IPC response.
+                CreateNoWindow = true,
                 UseShellExecute = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
             });
@@ -417,6 +419,10 @@ public class OfflinePMSInterop
         {
             SetUpdateStatus("FAILED", 0, 0, ex.Message);
             return false;
+        }
+        finally
+        {
+            UpdateOperationLock.Release();
         }
     }
 
