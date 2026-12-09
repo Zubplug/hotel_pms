@@ -224,19 +224,37 @@ export async function POST(
 
         const folio = await tx.folio.findUnique({
           where: { id: folioId },
-          include: { reservation: true, credits: true },
+          include: {
+            reservation: {
+              include: {
+                party: {
+                  include: {
+                    payerReservation: {
+                      include: {
+                        folios: { where: { type: { in: ['MAIN', 'ROOM'] }, status: 'OPEN' }, orderBy: { createdAt: 'asc' }, take: 1 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            credits: true,
+          },
         });
         if (!folio || folio.propertyId !== order.propertyId) throw new Error('The selected folio is not available for this property.');
-        if (folio.status !== 'OPEN') throw new Error('The selected folio is closed.');
+        const billingFolio = folio.reservation?.party?.billingMode === 'LEAD_PAYER'
+          ? folio.reservation.party.payerReservation?.folios?.[0] || folio
+          : folio;
+        if (billingFolio.status !== 'OPEN') throw new Error('The selected folio is closed.');
         if (folio.reservation && folio.reservation.status !== 'CHECKED_IN') throw new Error('Guest is not currently in-house.');
 
         const operationId = `folio_chg_${payment.id}`;
         const isFoodOutlet = ['RESTAURANT', 'FNB', 'BAR'].includes(String(order.outlet?.type || '').toUpperCase());
         await tx.folioItem.create({
           data: {
-            folioId: folio.id,
+            folioId: billingFolio.id,
             reservationId: folio.reservationId || parsed.data.reservationId || order.reservationId,
-            guestId: folio.guestId,
+            guestId: billingFolio.guestId,
             businessDate: order.businessDate,
             type: 'CHARGE',
             source: 'POS',
@@ -246,7 +264,7 @@ export async function POST(
             quantity: 1,
             unitAmount: amount,
             amount,
-            currency: folio.currency || currency,
+            currency: billingFolio.currency || currency,
             baseAmount: amount,
             posTransactionId: payment.id,
             // Operator tokens normally carry the staff UUID. The payment UUID
@@ -257,7 +275,7 @@ export async function POST(
           },
         });
         await tx.folio.update({
-          where: { id: folio.id },
+          where: { id: billingFolio.id },
           data: { totalCharges: { increment: amount }, balance: { increment: amount } },
         });
 
@@ -267,34 +285,34 @@ export async function POST(
         });
         const creditBusinessDate = property?.businessDate || order.businessDate;
         const sameFolioApplied = await applyAvailableFolioCredit(tx, {
-          folioId: folio.id,
+          folioId: billingFolio.id,
           propertyId: order.propertyId,
-          guestId: folio.guestId,
+          guestId: billingFolio.guestId,
           reservationId: folio.reservationId || order.reservationId,
           amount,
-          currency: folio.currency || currency,
+          currency: billingFolio.currency || currency,
           source: 'POS',
           description: `Applied folio credit to POS charge - Order #${order.orderNumber}`,
           appliedBy: staffId || payment.id,
           operationKey: `POS_CREDIT:${payment.id}`,
           businessDate: creditBusinessDate,
         });
-        if (property?.organizationId && folio.guestId && (folio.reservationId || order.reservationId)) {
+        if (property?.organizationId && billingFolio.guestId && (folio.reservationId || order.reservationId)) {
           await applyAvailableGuestLedgerCredit(tx, {
-            folioId: folio.id,
+            folioId: billingFolio.id,
             propertyId: order.propertyId,
             organizationId: property.organizationId,
-            guestId: folio.guestId,
+            guestId: billingFolio.guestId,
             reservationId: folio.reservationId || order.reservationId!,
             amount: Math.max(0, amount - sameFolioApplied),
-            currency: folio.currency || currency,
+            currency: billingFolio.currency || currency,
             appliedBy: staffId || payment.id,
             operationKey: `POS_CREDIT:${payment.id}`,
             businessDate: creditBusinessDate,
             description: `Applied previous-stay guest credit to POS charge - Order #${order.orderNumber}`,
           });
         }
-        await reconcileFolioBalanceFromCounters(tx, folio.id);
+        await reconcileFolioBalanceFromCounters(tx, billingFolio.id);
       }
 
       if (method.toUpperCase() === 'COMPLIMENTARY' && complimentary && !parsed.data.breakfastRedemption) {

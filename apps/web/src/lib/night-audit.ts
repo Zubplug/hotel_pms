@@ -346,6 +346,13 @@ export async function executeNightAudit(
         orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       },
       folios: { where: { type: { in: ['MAIN', 'ROOM', 'CITY_LEDGER'] }, status: 'OPEN' } },
+      party: {
+        include: {
+          payerReservation: {
+            include: { folios: { where: { type: { in: ['MAIN', 'ROOM'] }, status: 'OPEN' } } },
+          },
+        },
+      },
       ratePlan: true,
       corporateAccount: { include: { ratePlan: true } },
     }
@@ -403,9 +410,12 @@ export async function executeNightAudit(
                   },
                 })
               : null;
+            const payerFolio = reservation.party?.billingMode === 'LEAD_PAYER'
+              ? reservation.party.payerReservation?.folios?.[0]
+              : null;
             const mainFolio = reservation.corporateAccountId
               ? sharedCorporateFolio
-              : reservation.folios[0];
+              : payerFolio || reservation.folios[0];
             if (!mainFolio) {
               throw new Error(
                 reservation.corporateAccountId

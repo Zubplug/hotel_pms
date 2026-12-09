@@ -4,6 +4,7 @@ import { Prisma } from '@hotel-pms/db';
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
 
 export interface CreateReservationParams {
+  id?: string;
   propertyId: string;
   organizationId: string;
   guestId?: string;
@@ -41,6 +42,9 @@ export interface CreateReservationParams {
   status?: string;
   confirmationNumber?: string;
   specialRequests?: string;
+  partyId?: string | null;
+  partyRole?: string | null;
+  folioId?: string | null;
 
   // Audit
   createdBy?: string;  // Null/undefined allowed for GUEST and SYSTEM actors
@@ -167,6 +171,7 @@ export const SharedReservationService = {
 
       const newRes = await tx.reservation.create({
         data: { 
+          ...(params.id ? { id: params.id } : {}),
           propertyId,
           primaryGuestId: finalGuestId as string,
           confirmationNumber: finalConfirmation,
@@ -183,6 +188,8 @@ export const SharedReservationService = {
           corporateBookingApplicationId: corporateBookingApplicationId || null,
           createdBy: createdBy || null,
           createdByType: createdByType as any,
+          partyId: params.partyId || null,
+          partyRole: params.partyRole || null,
         },
       });
 
@@ -354,6 +361,7 @@ export const SharedReservationService = {
       
       const newFolio = existingCorporateFolio ?? await tx.folio.create({
         data: {
+          ...(params.folioId && !corporateAccountId ? { id: params.folioId } : {}),
           reservationId: corporateAccountId ? null : newRes.id,
           corporateAccountId: corporateAccountId || null,
           propertyId,
@@ -407,6 +415,161 @@ export const SharedReservationService = {
     } else {
         return prisma.$transaction(performTransaction);
     }
+  },
+
+  async createReservationParty(params: {
+    propertyId: string;
+    organizationId: string;
+    payerGuestId: string;
+    members: Array<{
+      guestId: string;
+      checkIn: Date;
+      checkOut: Date;
+      roomTypeId: string;
+      roomId: string;
+      reservationId?: string;
+      folioId?: string;
+      confirmationNumber?: string;
+      adults?: number;
+      children?: number;
+      ratePlanId?: string;
+      specialRequests?: string;
+      adjustmentType?: string;
+      adjustmentValue?: number;
+      adjustmentReason?: string;
+      acknowledgedByStaffId?: string;
+      compBeneficiaryType?: 'GUEST' | 'STAFF';
+      compBeneficiaryStaffId?: string;
+      compSettlementType?: 'DUTY_MANAGER' | 'STAFF_PAY_LATER';
+    }>;
+    createdBy?: string;
+    userEmail?: string;
+    userRole?: string;
+    ipAddress?: string;
+    userAgent?: string;
+    requestId?: string;
+    partyId?: string;
+    reference?: string;
+    tx?: Prisma.TransactionClient;
+  }) {
+    if (!Array.isArray(params.members) || params.members.length < 2 || params.members.length > 20) {
+      throw new Error('A linked reservation party must contain between 2 and 20 reservations');
+    }
+    if (params.members[0]?.guestId !== params.payerGuestId) {
+      throw new Error('The first reservation must belong to the lead payer');
+    }
+    const guestIds = params.members.map((member) => member.guestId);
+    if (new Set(guestIds).size !== guestIds.length) {
+      throw new Error('Each linked reservation must have a different guest');
+    }
+
+    const performTransaction = async (tx: Prisma.TransactionClient) => {
+      const property = await tx.property.findUnique({
+        where: { id: params.propertyId },
+        select: { organizationId: true },
+      });
+      if (!property || property.organizationId !== params.organizationId) throw new Error('Property not found');
+      const guests = await tx.guest.findMany({
+        where: { id: { in: guestIds }, propertyId: params.propertyId, deletedAt: null },
+        select: { id: true },
+      });
+      if (guests.length !== guestIds.length) throw new Error('Every party member must have a guest profile at this property');
+
+      const party = await tx.reservationParty.create({
+        data: {
+          ...(params.partyId ? { id: params.partyId } : {}),
+          propertyId: params.propertyId,
+          payerGuestId: params.payerGuestId,
+          reference: params.reference || `PTY-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+          billingMode: 'LEAD_PAYER',
+          status: 'OPEN',
+          createdBy: params.createdBy || null,
+        },
+      });
+
+      const reservations = [];
+      for (let index = 0; index < params.members.length; index += 1) {
+        const member = params.members[index];
+        const reservation = await SharedReservationService.createReservation({
+          propertyId: params.propertyId,
+          organizationId: params.organizationId,
+          guestId: member.guestId,
+          checkIn: member.checkIn,
+          checkOut: member.checkOut,
+          roomTypeId: member.roomTypeId,
+          roomId: member.roomId,
+          adults: member.adults ?? 1,
+          children: member.children ?? 0,
+          ratePlanId: member.ratePlanId,
+          adjustmentType: member.adjustmentType,
+          adjustmentValue: member.adjustmentValue,
+          adjustmentReason: member.adjustmentReason,
+          acknowledgedByStaffId: member.acknowledgedByStaffId,
+          compBeneficiaryType: member.compBeneficiaryType,
+          compBeneficiaryStaffId: member.compBeneficiaryStaffId,
+          compSettlementType: member.compSettlementType,
+          specialRequests: member.specialRequests,
+          confirmationNumber: member.confirmationNumber,
+          source: 'WALK_IN',
+          createdBy: params.createdBy,
+          createdByType: 'STAFF',
+          userEmail: params.userEmail,
+          userRole: params.userRole,
+          ipAddress: params.ipAddress,
+          userAgent: params.userAgent,
+          requestId: `${params.requestId || crypto.randomUUID()}:member:${index}`,
+          id: member.reservationId,
+          folioId: member.folioId,
+          partyId: party.id,
+          partyRole: index === 0 ? 'LEAD_PAYER' : 'MEMBER',
+          tx,
+        });
+        reservations.push(reservation);
+      }
+
+      await tx.reservation.updateMany({
+        where: { id: { in: reservations.map((reservation) => reservation.id) } },
+        data: { partyId: party.id, partyRole: 'MEMBER' },
+      });
+      await tx.reservation.update({
+        where: { id: reservations[0].id },
+        data: { partyRole: 'LEAD_PAYER' },
+      });
+      await tx.reservationParty.update({
+        where: { id: party.id },
+        data: { payerReservationId: reservations[0].id },
+      });
+      const payerFolio = await tx.folio.findFirst({
+        where: { reservationId: reservations[0].id, type: { in: ['ROOM', 'MAIN'] }, status: 'OPEN' },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      });
+      if (payerFolio) {
+        await tx.folio.updateMany({
+          where: { reservationId: { in: reservations.slice(1).map((reservation) => reservation.id) }, type: { in: ['ROOM', 'MAIN'] } },
+          data: { billingFolioId: payerFolio.id },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          organizationId: params.organizationId,
+          propertyId: params.propertyId,
+          userId: params.createdBy,
+          userEmail: params.userEmail || 'system',
+          userRole: params.userRole || 'SYSTEM',
+          action: 'RESERVATION_PARTY_CREATED',
+          resource: 'ReservationParty',
+          resourceId: party.id,
+          newValue: { reference: party.reference, payerGuestId: params.payerGuestId, reservationIds: reservations.map((reservation) => reservation.id), billingMode: 'LEAD_PAYER' },
+          ipAddress: params.ipAddress || '127.0.0.1',
+          userAgent: params.userAgent || 'System',
+          requestId: params.requestId || crypto.randomUUID(),
+        },
+      });
+      return { party, reservations };
+    };
+
+    return params.tx ? performTransaction(params.tx) : prisma.$transaction(performTransaction);
   },
 
   async modifyReservation(reservationId: string, params: Partial<CreateReservationParams> & { tx?: Prisma.TransactionClient }) {

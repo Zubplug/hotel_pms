@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { goBack } from '@/lib/frontdesk-navigation';
-import { Search, User, LogIn, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, Clock3, UserPlus, CreditCard, CalendarCheck } from 'lucide-react';
+import { Search, User, LogIn, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, Clock3, UserPlus, CreditCard, CalendarCheck, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProperty } from '@/components/PropertyProvider';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
@@ -169,6 +169,14 @@ export default function FrontDeskReservationsPage() {
                 className="h-10 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-5 text-xs sm:text-sm font-bold text-[#F6DFB0] hover:bg-[#E5C17B]/20 disabled:opacity-50"
               >
                 New Reservation
+              </Button>
+              <Button
+                onClick={() => router.push('/frontdesk/reservations/party/new')}
+                disabled={offlineBrowserBlocked}
+                title={offlineBrowserBlocked ? 'Internet Required' : 'Create separate reservations linked to one payer folio'}
+                className="h-10 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-5 text-xs font-bold text-cyan-100 hover:bg-cyan-300/20 disabled:opacity-50"
+              >
+                <Users className="mr-2 h-4 w-4" /> Payer-led party
               </Button>
             </div>
           }

@@ -41,13 +41,40 @@ export async function POST(req: NextRequest) {
       return successResponse(existingPayment, 200);
     }
     // 2. Load Folio and Validate
-    const folio = await prisma.folio.findUnique({
+    const requestedFolio = await prisma.folio.findUnique({
       where: { id: folioId },
-      include: { property: true }
+      include: {
+        property: true,
+        reservation: {
+          include: {
+            party: {
+              include: {
+                payerReservation: {
+                  include: {
+                    folios: {
+                      where: { type: { in: ['MAIN', 'ROOM'] }, status: 'OPEN' },
+                      orderBy: { createdAt: 'asc' },
+                      take: 1,
+                      include: { property: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     });
-    if (!folio) {
+    if (!requestedFolio) {
       return errorResponse('NOT_FOUND', 'Folio not found', 404);
     }
+    // A payer-led party has one financial owner. If a member folio is used by
+    // POS/front desk payment UI, route the payment to the lead payer folio
+    // rather than creating a second, orphaned financial balance.
+    const payerFolio = requestedFolio.reservation?.party?.billingMode === 'LEAD_PAYER'
+      ? requestedFolio.reservation.party.payerReservation?.folios?.[0]
+      : null;
+    const folio = payerFolio || requestedFolio;
     if (folio.type === 'CITY_LEDGER') {
       return errorResponse('BAD_REQUEST', 'Direct payments to corporate folios are not permitted via this endpoint.', 400);
     }

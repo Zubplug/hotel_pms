@@ -18,6 +18,7 @@ import { FrontDeskQuickCheckoutDialog } from './FrontDeskQuickCheckoutDialog';
 import { FrontDeskReceiptDialog } from './FrontDeskReceiptDialog';
 import { FrontDeskDiscountModal } from './FrontDeskDiscountModal';
 import { FrontDeskComplimentaryModal } from './FrontDeskComplimentaryModal';
+import { FrontDeskAddPartyMemberDialog } from './FrontDeskAddPartyMemberDialog';
 import { PaymentCorrectionDialog } from './PaymentCorrectionDialog';
 import { FolioSection } from '../reservations/FolioSection';
 import { FrontDeskCardInformationSection } from './FrontDeskCardInformationSection';
@@ -73,6 +74,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
   const [isComplimentaryOpen, setIsComplimentaryOpen] = useState(false);
   const [correctionPayment, setCorrectionPayment] = useState<any>(null);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isAddPartyMemberOpen, setIsAddPartyMemberOpen] = useState(false);
 
   const resRoom = reservation.reservationRooms?.[0];
   const room = resRoom?.room;
@@ -80,6 +82,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
   const corporateAccount = reservation.corporateAccount;
   const folio = reservation.folio || reservation.folios?.[0];
   const websitePromotion = reservation.ratePlanSnapshot?.promotion;
+  const party = reservation.party;
 
   const { data: creditsData } = useQuery({
     queryKey: ['guest-credits', guest?.id],
@@ -294,8 +297,19 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
           }}
         />
       )}
+      {party && <FrontDeskAddPartyMemberDialog partyId={party.id} propertyId={reservation.propertyId} open={isAddPartyMemberOpen} onClose={() => setIsAddPartyMemberOpen(false)} onSuccess={() => queryClient.invalidateQueries({ queryKey: ['reservation', reservation.id] })} />}
     </>
   );
+
+  const partyPanel = party ? (
+    <div className={`rounded-2xl border p-5 ${darkMode ? 'border-cyan-300/15 bg-cyan-300/[.04]' : 'border-cyan-200 bg-cyan-50'}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><p className={`text-[9px] font-bold uppercase tracking-[.18em] ${darkMode ? 'text-cyan-300' : 'text-cyan-700'}`}>Payer-led party · {party.reference}</p><h3 className={`mt-1 text-base font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>Lead payer billing control</h3><p className={`mt-1 text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>Each guest keeps an independent reservation and checkout. Room and POS charges route to the lead payer folio.</p></div>
+        {!readOnly && <button onClick={() => setIsAddPartyMemberOpen(true)} className="rounded-xl bg-[#E5C17B] px-3 py-2 text-xs font-bold text-[#09090B]">Add guest</button>}
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">{(party.reservations || []).map((member: any) => <div key={member.id} className={`rounded-xl border px-3 py-2 ${darkMode ? 'border-white/10 bg-black/10' : 'border-cyan-100 bg-white'}`}><div className="flex items-center justify-between gap-2"><span className={`text-sm font-semibold ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>{member.primaryGuest?.firstName} {member.primaryGuest?.lastName}</span><span className={`text-[10px] font-bold ${member.partyRole === 'LEAD_PAYER' ? 'text-[#E5C17B]' : darkMode ? 'text-slate-500' : 'text-slate-500'}`}>{member.partyRole === 'LEAD_PAYER' ? 'PAYER' : member.status?.replace(/_/g, ' ')}</span></div><p className="mt-1 text-[11px] text-slate-500">Room {member.reservationRooms?.[0]?.room?.number || 'Unassigned'} · {member.confirmationNumber || member.id?.slice(0, 8)}</p></div>)}</div>
+    </div>
+  ) : null;
 
   /* ══════════════════════════════════════════════════════════════════
      DARK MODE — Night Audit
@@ -318,6 +332,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left */}
           <div className="space-y-4 lg:sticky lg:top-6 lg:col-span-4 lg:self-start">
+            {partyPanel}
             {/* Guest card */}
             <div className={`overflow-hidden rounded-[20px] ${GLASS_BORDER}`} style={GLASS}>
               <div className="flex items-center gap-4 border-b border-white/[0.06] px-6 py-5" style={{ background: 'rgba(255,255,255,0.03)' }}>
@@ -634,6 +649,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
         <div className="lg:col-span-8">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden h-full flex flex-col">
             <div className="p-8 flex-1 bg-slate-50 space-y-8">
+              {partyPanel}
               {(reservation.status === 'CONFIRMED' || reservation.status === 'NO_SHOW') && (
                 <NoShowActions reservation={reservation} onUpdated={() => queryClient.invalidateQueries({ queryKey: ['reservation', reservation.id] })} />
               )}

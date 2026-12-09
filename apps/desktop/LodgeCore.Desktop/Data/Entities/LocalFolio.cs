@@ -8,6 +8,8 @@ public class LocalFolio
     public string PropertyId { get; set; } = string.Empty;
     public string? ReservationId { get; set; }
     public LocalReservation? Reservation { get; set; }
+    /// <summary>For payer-led parties, points a member folio at the lead payer's billing folio.</summary>
+    public string? BillingFolioId { get; set; }
     public string? CorporateAccountId { get; set; }
     public LocalCorporateAccount? CorporateAccount { get; set; }
     public string Type { get; set; } = "ROOM";

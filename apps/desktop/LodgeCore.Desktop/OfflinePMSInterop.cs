@@ -1806,6 +1806,117 @@ public class OfflinePMSInterop
             return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
         }
     }
+
+    public async Task<string> CreateReservationPartyAsync(string dataJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(dataJson);
+            var root = doc.RootElement;
+            var propertyId = root.GetProperty("propertyId").GetString() ?? string.Empty;
+            var payerGuestId = root.GetProperty("payerGuestId").GetString() ?? string.Empty;
+            var party = new LocalReservationParty
+            {
+                Id = root.TryGetProperty("partyId", out var partyId) && partyId.ValueKind == JsonValueKind.String
+                    ? partyId.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString(),
+                PropertyId = propertyId,
+                Reference = root.TryGetProperty("reference", out var reference) ? reference.GetString() ?? string.Empty : string.Empty,
+                PayerGuestId = payerGuestId,
+                BillingMode = "LEAD_PAYER",
+                Status = "OPEN",
+            };
+
+            if (!root.TryGetProperty("members", out var members) || members.ValueKind != JsonValueKind.Array)
+                throw new InvalidOperationException("At least two party reservations are required.");
+
+            var reservations = new List<LocalReservation>();
+            foreach (var member in members.EnumerateArray())
+            {
+                var reservation = new LocalReservation
+                {
+                    Id = member.TryGetProperty("reservationId", out var reservationId) && reservationId.ValueKind == JsonValueKind.String
+                        ? reservationId.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString(),
+                    PropertyId = propertyId,
+                    GuestId = member.GetProperty("guestId").GetString(),
+                    RoomId = member.TryGetProperty("roomId", out var roomId) ? roomId.GetString() : null,
+                    RoomNumber = member.TryGetProperty("roomNumber", out var roomNumber) ? roomNumber.GetString() : null,
+                    RoomTypeId = member.TryGetProperty("roomTypeId", out var roomTypeId) ? roomTypeId.GetString() : null,
+                    Source = "WALK_IN",
+                    Status = "CONFIRMED",
+                    Adults = member.TryGetProperty("adults", out var adults) && adults.ValueKind == JsonValueKind.Number ? adults.GetInt32() : 1,
+                    Children = member.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Number ? children.GetInt32() : 0,
+                };
+
+                var checkIn = member.GetProperty("checkIn").GetString() ?? string.Empty;
+                var checkOut = member.GetProperty("checkOut").GetString() ?? string.Empty;
+                reservation.CheckInDate = ParseBusinessDateOnly(checkIn);
+                reservation.CheckOutDate = ParseBusinessDateOnly(checkOut);
+                reservation.ConfirmationNumber = member.TryGetProperty("confirmationNumber", out var confirmation)
+                    ? confirmation.GetString() : null;
+                reservation.Rooms.Add(new LocalReservationRoom
+                {
+                    Id = member.TryGetProperty("reservationRoomId", out var roomRowId) && roomRowId.ValueKind == JsonValueKind.String
+                        ? roomRowId.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString(),
+                    ReservationId = reservation.Id,
+                    RoomId = reservation.RoomId,
+                    RoomTypeId = reservation.RoomTypeId ?? string.Empty,
+                    CheckInDate = reservation.CheckInDate,
+                    CheckOutDate = reservation.CheckOutDate,
+                    Adults = reservation.Adults,
+                    Children = reservation.Children,
+                    Status = "ACTIVE",
+                    DiscountType = member.TryGetProperty("adjustmentType", out var adjustmentType) && adjustmentType.ValueKind == JsonValueKind.String && adjustmentType.GetString() is { } adjustment && adjustment != "NONE"
+                        ? adjustment switch { "DISCOUNT_PERCENTAGE" => "PERCENTAGE", "DISCOUNT_FIXED" => "FIXED_AMOUNT", _ => null } : null,
+                    DiscountAmount = member.TryGetProperty("adjustmentType", out var adjustmentKind) && adjustmentKind.GetString() == "DISCOUNT_FIXED" && member.TryGetProperty("adjustmentValue", out var fixedValue) && fixedValue.TryGetDecimal(out var fixedAmount) ? fixedAmount : null,
+                    DiscountPercent = member.TryGetProperty("adjustmentType", out var percentageKind) && percentageKind.GetString() == "DISCOUNT_PERCENTAGE" && member.TryGetProperty("adjustmentValue", out var percentageValue) && percentageValue.TryGetDecimal(out var percentage) ? percentage : null,
+                    DiscountReason = member.TryGetProperty("adjustmentReason", out var adjustmentReason) ? adjustmentReason.GetString() : null,
+                    DiscountApprovingManagerId = member.TryGetProperty("acknowledgedByStaffId", out var approvingStaff) ? approvingStaff.GetString() : null,
+                });
+                reservations.Add(reservation);
+            }
+
+            var ctx = await GetSecureContextAsync("reservation-party:create", "frontdesk:all");
+            var created = await _repo.CreateReservationPartyAsync(party, reservations, ctx.UserId, ctx.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data = new { party = created.Party, reservations = created.Reservations } }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> GetReservationPartyAsync(string partyId)
+    {
+        try
+        {
+            var party = await _repo.GetReservationPartyAsync(partyId);
+            if (party == null) return JsonSerializer.Serialize(new { success = false, error = "Reservation party not found" }, _jsonOptions);
+            return JsonSerializer.Serialize(new { success = true, data = new { party, reservations = party.Reservations } }, _jsonOptions);
+        }
+        catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
+    }
+
+    public async Task<string> AddReservationPartyMemberAsync(string partyId, string dataJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(dataJson);
+            var root = doc.RootElement;
+            var party = await _repo.GetReservationPartyAsync(partyId) ?? throw new InvalidOperationException("Reservation party not found");
+            var reservation = new LocalReservation
+            {
+                Id = root.TryGetProperty("reservationId", out var reservationId) && reservationId.ValueKind == JsonValueKind.String ? reservationId.GetString() ?? Guid.NewGuid().ToString() : Guid.NewGuid().ToString(),
+                PropertyId = party.PropertyId, GuestId = root.GetProperty("guestId").GetString(), RoomId = root.GetProperty("roomId").GetString(), RoomTypeId = root.GetProperty("roomTypeId").GetString(), Status = "CONFIRMED", Source = "WALK_IN", Adults = 1, Children = 0,
+                CheckInDate = ParseBusinessDateOnly(root.GetProperty("checkIn").GetString() ?? string.Empty), CheckOutDate = ParseBusinessDateOnly(root.GetProperty("checkOut").GetString() ?? string.Empty),
+            };
+            reservation.Rooms.Add(new LocalReservationRoom { ReservationId = reservation.Id, RoomId = reservation.RoomId, RoomTypeId = reservation.RoomTypeId ?? string.Empty, CheckInDate = reservation.CheckInDate, CheckOutDate = reservation.CheckOutDate, Status = "ACTIVE", DiscountType = root.TryGetProperty("adjustmentType", out var kind) && kind.GetString() == "DISCOUNT_PERCENTAGE" ? "PERCENTAGE" : root.TryGetProperty("adjustmentType", out var fixedKind) && fixedKind.GetString() == "DISCOUNT_FIXED" ? "FIXED_AMOUNT" : null, DiscountAmount = root.TryGetProperty("adjustmentType", out var amountKind) && amountKind.GetString() == "DISCOUNT_FIXED" && root.TryGetProperty("adjustmentValue", out var amount) && amount.TryGetDecimal(out var fixedAmount) ? fixedAmount : null, DiscountPercent = root.TryGetProperty("adjustmentType", out var percentKind) && percentKind.GetString() == "DISCOUNT_PERCENTAGE" && root.TryGetProperty("adjustmentValue", out var percent) && percent.TryGetDecimal(out var percentValue) ? percentValue : null, DiscountReason = root.TryGetProperty("adjustmentReason", out var reason) ? reason.GetString() : null, DiscountApprovingManagerId = root.TryGetProperty("acknowledgedByStaffId", out var approver) ? approver.GetString() : null });
+            var ctx = await GetSecureContextAsync("reservation-party:add-member", "frontdesk:all");
+            var created = await _repo.AddReservationPartyMemberAsync(party, reservation, ctx.UserId, ctx.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data = created }, _jsonOptions);
+        }
+        catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
+    }
+
     public async Task<string> CreateReservationAsync(string dataJson)
     {
         try

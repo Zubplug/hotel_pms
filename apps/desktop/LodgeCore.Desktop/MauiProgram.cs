@@ -116,6 +116,7 @@ public static class MauiProgram
             db.Database.EnsureCreated();
             db.ApplyNoShowSchemaAsync().GetAwaiter().GetResult();
             db.ApplyGuestProfileSchemaAsync().GetAwaiter().GetResult();
+            db.ApplyReservationPartySchemaAsync().GetAwaiter().GetResult();
             db.ApplyGuestSyncCheckpointSchemaAsync().GetAwaiter().GetResult();
             db.ApplySyncEventSchemaAsync().GetAwaiter().GetResult();
             db.ApplySyncIncidentSchemaAsync().GetAwaiter().GetResult();

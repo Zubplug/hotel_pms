@@ -371,6 +371,17 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     }
   },
   
+  reservationParties: {
+    async create(data: any) {
+      return invokeDesktop('reservationParties.create', { data: JSON.stringify(data) });
+    },
+    async get(id: string) {
+      return invokeDesktop('reservationParties.get', { partyId: id });
+    },
+    async addMember(id: string, data: any) {
+      return invokeDesktop('reservationParties.addMember', { partyId: id, data: JSON.stringify(data) });
+    },
+  },
   rooms: {
     list: async (propertyId: string, params?: any) => {
       return invokeDesktop('rooms.list', { propertyId, params });

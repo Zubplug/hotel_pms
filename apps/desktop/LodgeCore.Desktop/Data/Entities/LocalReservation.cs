@@ -17,6 +17,10 @@ public class LocalReservation
     public string PropertyId { get; set; } = string.Empty;
     public string? GuestId { get; set; }
     public LocalGuest? Guest { get; set; }
+
+    public string? PartyId { get; set; }
+    public LocalReservationParty? Party { get; set; }
+    public string? PartyRole { get; set; }
     
     public string? CorporateAccountId { get; set; }
     public LocalCorporateAccount? CorporateAccount { get; set; }

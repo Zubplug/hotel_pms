@@ -29,6 +29,8 @@ import { emitShiftDecisionNotification } from '@/lib/services/shift-notification
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
 import { createOfflineSyncTicket, resolveOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
 import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
+import { SharedReservationService } from '@/lib/services/reservation-service';
+import { addReservationPartyMember } from '@/lib/services/reservation-party-service';
 import {
   hasExistingNightAuditRoomChargeForDayUse,
   resolveCloudFolioIdForEvent,
@@ -1322,6 +1324,8 @@ export async function POST(req: NextRequest) {
                 }
               }
             }
+          } else if (aggregateType === "RESERVATION_PARTY") {
+            updatedCount = 1;
           } else if (
             aggregateType === "HOUSEKEEPING_TASK" ||
             aggregateType === "MAINTENANCE_TICKET" ||
@@ -2055,6 +2059,68 @@ export async function POST(req: NextRequest) {
               },
             });
 
+          } else if (aggregateType === "RESERVATION_PARTY" && eventType === "ADD_MEMBER") {
+            const partyId = String(payload.partyId || aggregateId);
+            const party = await tx.reservationParty.findUnique({ where: { id: partyId }, select: { id: true, propertyId: true } });
+            if (!party) throw new Error('Reservation party must sync before its new member');
+            const existing = await tx.reservation.findUnique({ where: { id: String(payload.reservationId) }, select: { id: true } });
+            if (!existing) {
+              await addReservationPartyMember(tx, partyId, {
+                guestId: String(payload.guestId), checkIn: parseLocalDateString(payload.checkIn)!, checkOut: parseLocalDateString(payload.checkOut)!, roomTypeId: String(payload.roomTypeId), roomId: String(payload.roomId || ''),
+                adults: Number(payload.adults || 1), children: Number(payload.children || 0), adjustmentType: payload.adjustmentType, adjustmentValue: payload.adjustmentValue == null ? undefined : Number(payload.adjustmentValue), adjustmentReason: payload.adjustmentReason, acknowledgedByStaffId: payload.acknowledgedByStaffId,
+                organizationId: property?.organizationId || '', requestId,
+              } as any);
+            }
+            updatedCount = 1;
+          } else if (aggregateType === "RESERVATION_PARTY" && eventType === "CREATE_PARTY") {
+            const partyId = String(payload.partyId || payload.PartyId || aggregateId);
+            const existingParty = await tx.reservationParty.findFirst({
+              where: {
+                OR: [
+                  ...(isUuid(partyId) ? [{ id: partyId }] : []),
+                  ...(payload.reference ? [{ reference: String(payload.reference) }] : []),
+                ],
+              },
+              select: { id: true },
+            });
+
+            if (existingParty) {
+              updatedCount = 1;
+            } else {
+              const members = Array.isArray(payload.reservations) ? payload.reservations : [];
+              if (members.length < 2) throw new Error("A payer-led party requires at least two reservations");
+
+              await SharedReservationService.createReservationParty({
+                propertyId,
+                organizationId: property?.organizationId || "",
+                payerGuestId: String(payload.payerGuestId),
+                partyId: isUuid(partyId) ? partyId : undefined,
+                reference: payload.reference ? String(payload.reference) : undefined,
+                createdBy: operatorId,
+                userEmail: "offline-terminal",
+                userRole: "SYSTEM",
+                userAgent: "LodgeCore Desktop Offline Sync",
+                requestId,
+                members: members.map((member: any) => ({
+                  guestId: String(member.guestId),
+                  reservationId: isUuid(member.reservationId) ? member.reservationId : undefined,
+                  folioId: isUuid(member.folioId) ? member.folioId : undefined,
+                  confirmationNumber: member.confirmationNumber ? String(member.confirmationNumber) : undefined,
+                  checkIn: parseLocalDateString(member.checkIn)!,
+                  checkOut: parseLocalDateString(member.checkOut)!,
+                  roomTypeId: String(member.roomTypeId),
+                  roomId: member.roomId ? String(member.roomId) : "",
+                  adults: Number(member.adults || 1),
+                  children: Number(member.children || 0),
+                  adjustmentType: member.adjustmentType || (member.discountType === 'PERCENTAGE' ? 'DISCOUNT_PERCENTAGE' : member.discountType === 'FIXED_AMOUNT' ? 'DISCOUNT_FIXED' : undefined),
+                  adjustmentValue: member.adjustmentValue ?? member.discountValue,
+                  adjustmentReason: member.adjustmentReason || member.discountReason,
+                  acknowledgedByStaffId: member.acknowledgedByStaffId || member.discountApprovingManagerId,
+                })),
+                tx,
+              });
+              updatedCount = 1;
+            }
           } else if (aggregateType === "RESERVATION" && eventType === "CHECKIN_BYPASS") {
             const bypassOpId = payload.operationId || randomUUID();
 

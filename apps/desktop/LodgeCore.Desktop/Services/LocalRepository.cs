@@ -969,6 +969,137 @@ public class LocalRepository
         return reservation;
     }
 
+    /// <summary>
+    /// Creates a payer-led party completely offline. The member reservations,
+    /// their folios, the billing relationship, and one composite outbox event
+    /// commit in a single SQLite transaction. This prevents a partially
+    /// created party if the terminal loses power between members.
+    /// </summary>
+    public async Task<(LocalReservationParty Party, List<LocalReservation> Reservations)> CreateReservationPartyAsync(
+        LocalReservationParty party,
+        IReadOnlyList<LocalReservation> reservations,
+        string userId,
+        string deviceId)
+    {
+        if (reservations.Count < 2 || reservations.Count > 20)
+            throw new InvalidOperationException("A payer-led party must contain between 2 and 20 reservations.");
+        if (string.IsNullOrWhiteSpace(party.PayerGuestId))
+            throw new InvalidOperationException("A payer guest is required.");
+        if (reservations.Any(r => r.PropertyId != party.PropertyId))
+            throw new InvalidOperationException("All party reservations must belong to the same property.");
+        if (reservations.Select(r => r.GuestId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != reservations.Count)
+            throw new InvalidOperationException("Each party reservation must have a different guest.");
+        if (!string.Equals(reservations[0].GuestId, party.PayerGuestId, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The first reservation must belong to the payer guest.");
+        var guestIds = reservations.Select(r => r.GuestId).Where(id => !string.IsNullOrWhiteSpace(id)).Cast<string>().ToList();
+        var cachedGuestCount = await _dbContext.Guests.CountAsync(g => guestIds.Contains(g.Id) && g.PropertyId == party.PropertyId);
+        if (cachedGuestCount != guestIds.Count)
+            throw new InvalidOperationException("Every party member must have a guest profile available on this terminal.");
+
+        party.Reference = string.IsNullOrWhiteSpace(party.Reference)
+            ? $"PTY-{DateTime.UtcNow:yyyyMMddHHmmss}-{Random.Shared.Next(100, 999)}"
+            : party.Reference.Trim();
+        party.CreatedBy ??= userId;
+        party.UpdatedAt = DateTime.UtcNow;
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+        try
+        {
+            foreach (var reservation in reservations)
+            {
+                await CreateReservationAsync(reservation, userId, deviceId);
+            }
+
+            party.PayerReservationId = reservations[0].Id;
+            foreach (var (reservation, index) in reservations.Select((value, index) => (value, index)))
+            {
+                reservation.PartyId = party.Id;
+                reservation.PartyRole = index == 0 ? "PAYER" : "MEMBER";
+                reservation.UpdatedAt = DateTime.UtcNow;
+            }
+            var payerFolioId = reservations[0].Folio?.Id;
+            if (!string.IsNullOrWhiteSpace(payerFolioId))
+            {
+                foreach (var reservation in reservations.Skip(1))
+                {
+                    if (reservation.Folio != null) reservation.Folio.BillingFolioId = payerFolioId;
+                }
+            }
+
+            // Replace the individual reservation-create events with one
+            // composite event. Cloud reconciliation can then create the party
+            // and all reservations atomically and idempotently.
+            var individualEvents = await _dbContext.OutboxEvents
+                .Where(e => e.AggregateType == "RESERVATION" && reservations.Select(r => r.Id).Contains(e.AggregateId) && e.EventType == "CREATE")
+                .ToListAsync();
+            _dbContext.OutboxEvents.RemoveRange(individualEvents);
+
+            _dbContext.ReservationParties.Add(party);
+            _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+            {
+                PropertyId = party.PropertyId,
+                DeviceId = deviceId,
+                OperatorId = userId,
+                AggregateType = "RESERVATION_PARTY",
+                AggregateId = party.Id,
+                AggregateVersion = 1,
+                EventType = "CREATE_PARTY",
+                IdempotencyKey = $"reservation-party-create:{party.Id}",
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    partyId = party.Id,
+                    propertyId = party.PropertyId,
+                    reference = party.Reference,
+                    payerGuestId = party.PayerGuestId,
+                    payerReservationId = party.PayerReservationId,
+                    billingMode = party.BillingMode,
+                    reservations = reservations.Select(reservation => new
+                    {
+                        reservationId = reservation.Id,
+                        reservation.PartyRole,
+                        propertyId = reservation.PropertyId,
+                        guestId = reservation.GuestId,
+                        folioId = reservation.Folio?.Id,
+                        reservationRoomId = reservation.Rooms.FirstOrDefault()?.Id,
+                        roomId = reservation.RoomId,
+                        roomNumber = reservation.RoomNumber,
+                        roomTypeId = reservation.RoomTypeId,
+                        checkIn = reservation.CheckInDate,
+                        checkOut = reservation.CheckOutDate,
+                        adults = reservation.Adults,
+                        children = reservation.Children,
+                        status = reservation.Status,
+                        source = reservation.Source,
+                        currency = reservation.Currency,
+                        confirmationNumber = reservation.ConfirmationNumber,
+                        adjustmentType = reservation.Rooms.FirstOrDefault()?.DiscountType == "PERCENTAGE" ? "DISCOUNT_PERCENTAGE" : reservation.Rooms.FirstOrDefault()?.DiscountType == "FIXED_AMOUNT" ? "DISCOUNT_FIXED" : null,
+                        adjustmentValue = reservation.Rooms.FirstOrDefault()?.DiscountType == "PERCENTAGE" ? reservation.Rooms.FirstOrDefault()?.DiscountPercent : reservation.Rooms.FirstOrDefault()?.DiscountAmount,
+                        adjustmentReason = reservation.Rooms.FirstOrDefault()?.DiscountReason,
+                        acknowledgedByStaffId = reservation.Rooms.FirstOrDefault()?.DiscountApprovingManagerId,
+                        guest = reservation.Guest == null ? null : new
+                        {
+                            reservation.Guest.Id,
+                            reservation.Guest.OrganizationId,
+                            reservation.Guest.FirstName,
+                            reservation.Guest.LastName,
+                            reservation.Guest.Email,
+                            reservation.Guest.Phone,
+                            reservation.Guest.Gender,
+                        },
+                    }),
+                }),
+            });
+            await _dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return (party, reservations.ToList());
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
     public async Task<List<LocalOutboxEvent>> GetOutboxEventsAsync()
     {
         var events = await _dbContext.OutboxEvents
@@ -1258,6 +1389,8 @@ public class LocalRepository
         var query = _dbContext.Reservations
             .Include(r => r.Guest)
             .Include(r => r.CorporateAccount).ThenInclude(c => c.CorporateFolio)
+            .Include(r => r.Party).ThenInclude(p => p!.Reservations).ThenInclude(member => member.Guest)
+            .Include(r => r.Party).ThenInclude(p => p!.Reservations).ThenInclude(member => member.Rooms).ThenInclude(room => room.Room)
             .Include(r => r.Folio)
             .Include(r => r.Rooms).ThenInclude(rr => rr.Room)
             .Where(r => includeCancelled || r.Status != "CANCELLED");
@@ -1270,6 +1403,8 @@ public class LocalRepository
         var reservation = await _dbContext.Reservations
             .Include(r => r.Guest)
             .Include(r => r.CorporateAccount).ThenInclude(c => c.CorporateFolio)
+            .Include(r => r.Party).ThenInclude(p => p!.Reservations).ThenInclude(member => member.Guest)
+            .Include(r => r.Party).ThenInclude(p => p!.Reservations).ThenInclude(member => member.Rooms).ThenInclude(room => room.Room)
             .Include(r => r.Folio)
             .Include(r => r.LockCredentials)
             .Include(r => r.LockOperations)
@@ -1277,6 +1412,43 @@ public class LocalRepository
             .FirstOrDefaultAsync(r => r.Id == id);
 
         return reservation;
+    }
+
+    public async Task<LocalReservationParty?> GetReservationPartyAsync(string id)
+    {
+        return await _dbContext.ReservationParties
+            .Include(p => p.Reservations).ThenInclude(r => r.Guest)
+            .Include(p => p.Reservations).ThenInclude(r => r.Rooms).ThenInclude(r => r.Room)
+            .Include(p => p.Reservations).ThenInclude(r => r.Folio)
+            .FirstOrDefaultAsync(p => p.Id == id);
+    }
+
+    public async Task<LocalReservation> AddReservationPartyMemberAsync(LocalReservationParty party, LocalReservation reservation, string userId, string deviceId)
+    {
+        if (party.Status is "CLOSED" or "CANCELLED") throw new InvalidOperationException("This reservation party is closed.");
+        if (party.Reservations.Any(existing => existing.GuestId == reservation.GuestId)) throw new InvalidOperationException("This guest is already linked to the party.");
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+        try
+        {
+            reservation.PartyId = party.Id;
+            reservation.PartyRole = "MEMBER";
+            await CreateReservationAsync(reservation, userId, deviceId);
+            var payerFolio = await _dbContext.Folios.FirstOrDefaultAsync(f => f.Id == party.PayerReservationId || f.ReservationId == party.PayerReservationId);
+            if (reservation.Folio != null && payerFolio != null) reservation.Folio.BillingFolioId = payerFolio.Id;
+            var createEvent = await _dbContext.OutboxEvents.FirstOrDefaultAsync(e => e.AggregateType == "RESERVATION" && e.AggregateId == reservation.Id && e.EventType == "CREATE");
+            if (createEvent != null) _dbContext.OutboxEvents.Remove(createEvent);
+            _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+            {
+                PropertyId = party.PropertyId, DeviceId = deviceId, OperatorId = userId,
+                AggregateType = "RESERVATION_PARTY", AggregateId = party.Id, AggregateVersion = 1,
+                EventType = "ADD_MEMBER", IdempotencyKey = $"reservation-party-add:{party.Id}:{reservation.Id}",
+                PayloadJson = JsonSerializer.Serialize(new { partyId = party.Id, propertyId = party.PropertyId, reservationId = reservation.Id, guestId = reservation.GuestId, folioId = reservation.Folio?.Id, roomId = reservation.RoomId, roomTypeId = reservation.RoomTypeId, checkIn = reservation.CheckInDate, checkOut = reservation.CheckOutDate, adults = reservation.Adults, children = reservation.Children, confirmationNumber = reservation.ConfirmationNumber, adjustmentType = reservation.Rooms.FirstOrDefault()?.DiscountType == "PERCENTAGE" ? "DISCOUNT_PERCENTAGE" : reservation.Rooms.FirstOrDefault()?.DiscountType == "FIXED_AMOUNT" ? "DISCOUNT_FIXED" : null, adjustmentValue = reservation.Rooms.FirstOrDefault()?.DiscountType == "PERCENTAGE" ? reservation.Rooms.FirstOrDefault()?.DiscountPercent : reservation.Rooms.FirstOrDefault()?.DiscountAmount, adjustmentReason = reservation.Rooms.FirstOrDefault()?.DiscountReason, acknowledgedByStaffId = reservation.Rooms.FirstOrDefault()?.DiscountApprovingManagerId })
+            });
+            await _dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return reservation;
+        }
+        catch { await transaction.RollbackAsync(); throw; }
     }
 
     public async Task<LocalProperty?> GetPropertyAsync(string id)
@@ -2072,6 +2244,10 @@ public class LocalRepository
     {
         var folio = await _dbContext.Folios.FindAsync(folioId);
         if (folio == null) return false;
+        var memberFolioId = folio.Id;
+        if (!string.IsNullOrWhiteSpace(folio.BillingFolioId))
+            folio = await _dbContext.Folios.FindAsync(folio.BillingFolioId) ?? folio;
+        reservationId ??= (await _dbContext.Folios.AsNoTracking().FirstOrDefaultAsync(f => f.Id == memberFolioId))?.ReservationId;
         source = string.IsNullOrWhiteSpace(source) ? "ROOM_CHARGE" : source.Trim().ToUpperInvariant();
         await AssertNightAuditAllowsAsync(folio.PropertyId);
 
@@ -3123,6 +3299,8 @@ public class LocalRepository
     {
         var folio = await _dbContext.Folios.FindAsync(folioId);
         if (folio == null) return false;
+        if (!string.IsNullOrWhiteSpace(folio.BillingFolioId))
+            folio = await _dbContext.Folios.FindAsync(folio.BillingFolioId) ?? folio;
         await AssertNightAuditAllowsAsync(folio.PropertyId);
 
         var frontdeskSession = await GetActiveFrontdeskSessionAsync(folio.PropertyId, userId);
@@ -3480,6 +3658,8 @@ public class LocalRepository
         // offline check-in and financial guards.
         if (res.CorporateAccountId != null && res.Folio == null)
             res.Folio = await GetCorporateFolioAsync(res);
+        if (res.Folio != null && !string.IsNullOrWhiteSpace(res.Folio.BillingFolioId))
+            res.Folio = await _dbContext.Folios.FirstOrDefaultAsync(f => f.Id == res.Folio!.BillingFolioId) ?? res.Folio;
         if (res.CorporateAccountId != null && res.Folio == null)
             throw new InvalidOperationException("Corporate shared CITY_LEDGER folio is missing.");
         
@@ -3796,6 +3976,8 @@ public class LocalRepository
 
         if (res.CorporateAccountId != null && res.Folio == null)
             res.Folio = await GetCorporateFolioAsync(res);
+        if (res.Folio != null && !string.IsNullOrWhiteSpace(res.Folio.BillingFolioId))
+            res.Folio = await _dbContext.Folios.FirstOrDefaultAsync(f => f.Id == res.Folio!.BillingFolioId) ?? res.Folio;
         if (res.CorporateAccountId != null && res.Folio == null)
             throw new InvalidOperationException("Corporate shared CITY_LEDGER folio is missing.");
 

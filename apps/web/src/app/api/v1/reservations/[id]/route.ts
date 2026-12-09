@@ -38,6 +38,20 @@ export async function GET(
           }
         },
         property: { select: { id: true, name: true, city: true } },
+        party: {
+          include: {
+            payerGuest: { select: { id: true, firstName: true, lastName: true } },
+            reservations: {
+              orderBy: { createdAt: 'asc' },
+              select: {
+                id: true, confirmationNumber: true, status: true, partyRole: true, primaryGuestId: true,
+                primaryGuest: { select: { id: true, firstName: true, lastName: true } },
+                reservationRooms: { select: { room: { select: { id: true, number: true } } } },
+                folios: { where: { type: { in: ['ROOM', 'MAIN'] } }, select: { id: true, billingFolioId: true, status: true, balance: true } },
+              },
+            },
+          },
+        },
         noShowPolicy: true,
         corporateAccount: {
           select: {

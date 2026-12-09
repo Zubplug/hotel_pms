@@ -256,6 +256,17 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       });
     }
   },
+  reservationParties: {
+    async create(data: any) {
+      return apiFetch('/api/v1/reservation-parties', { method: 'POST', body: JSON.stringify(data) });
+    },
+    async get(id: string) {
+      return apiFetch(`/api/v1/reservation-parties/${id}`);
+    },
+    async addMember(id: string, data: any) {
+      return apiFetch(`/api/v1/reservation-parties/${id}/members`, { method: 'POST', body: JSON.stringify(data) });
+    },
+  },
   rooms: {
     async list(propertyId: string, params?: any) {
       const qs = params ? new URLSearchParams(params).toString() : '';

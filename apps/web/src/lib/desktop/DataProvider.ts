@@ -97,6 +97,11 @@ export interface LodgeCoreDataProvider {
     previewExtendStay(id: string, newCheckOutDate: string): Promise<any>;
     reassignRoom(id: string, data: any): Promise<any>;
   };
+  reservationParties: {
+    create(data: any): Promise<any>;
+    get(id: string): Promise<any>;
+    addMember(id: string, data: any): Promise<any>;
+  };
   rooms: {
     list(propertyId: string, params?: { filter?: string; page?: string; pageSize?: string }): Promise<any>;
     getAvailable(propertyId: string, roomTypeId: string, checkIn: string, checkOut: string): Promise<any>;

@@ -1002,7 +1002,7 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
               <div className="p-6">
                 <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Booking arrangement">
                   {[
-                    { value: 'STANDARD' as const, title: 'Standard guest booking', detail: 'Use the published room rate', icon: <Hotel className="h-4 w-4" /> },
+                    { value: 'STANDARD' as const, title: 'Standard guest booking', detail: 'Use the published room rate', icon: <BedDouble className="h-4 w-4" /> },
                     { value: 'CORPORATE' as const, title: 'Corporate / company booking', detail: 'Use a negotiated company rate', icon: <Building2 className="h-4 w-4" /> },
                   ].map((option) => {
                     const selected = bookingArrangement === option.value;

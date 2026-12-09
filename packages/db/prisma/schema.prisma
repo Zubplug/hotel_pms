@@ -135,6 +135,7 @@ model Property {
   apiPartnerCorporateAccounts      ApiPartnerCorporateAccount[]
   corporatePaymentGroups           CorporatePaymentGroup[]
   corporateBookingApplications     CorporateBookingApplication[]
+  reservationParties               ReservationParty[]
 
   name         String
   code         String  @unique
@@ -843,6 +844,7 @@ model Guest {
   folios            Folio[]
   guestServiceReqs  GuestServiceRequest[]
   reservationGuests ReservationGuest[]
+  payerReservationParties ReservationParty[] @relation("ReservationPartyPayerGuest")
   lockCredentials   LockCredential[]
 
   createdAt       DateTime          @default(now()) @db.Timestamptz
@@ -1123,6 +1125,10 @@ model Reservation {
   corporateAccount              CorporateAccount?            @relation(fields: [corporateAccountId], references: [id])
   corporateBookingApplicationId String?                      @db.Uuid
   corporateBookingApplication   CorporateBookingApplication? @relation(fields: [corporateBookingApplicationId], references: [id])
+  partyId                       String?         @db.Uuid
+  party                         ReservationParty? @relation("ReservationPartyReservations", fields: [partyId], references: [id])
+  partyRole                     String?         // LEAD_PAYER | MEMBER
+  payerParty                    ReservationParty? @relation("ReservationPartyPayerReservation")
 
   source           ReservationSource
   channelRef       String?
@@ -1215,6 +1221,27 @@ model Reservation {
   nightAuditMovementSnapshots   NightAuditMovementSnapshot[]
 
   @@index([propertyId, status, checkIn, checkOut])
+  @@index([partyId, status])
+}
+
+model ReservationParty {
+  id                 String       @id @default(uuid()) @db.Uuid
+  propertyId         String       @db.Uuid
+  property           Property     @relation(fields: [propertyId], references: [id])
+  reference          String       @unique
+  payerGuestId       String       @db.Uuid
+  payerGuest         Guest        @relation("ReservationPartyPayerGuest", fields: [payerGuestId], references: [id])
+  payerReservationId String?      @unique @db.Uuid
+  payerReservation   Reservation? @relation("ReservationPartyPayerReservation", fields: [payerReservationId], references: [id])
+  billingMode        String       @default("LEAD_PAYER")
+  status             String       @default("OPEN") // OPEN | PARTIALLY_CHECKED_OUT | CLOSED | CANCELLED
+  reservations      Reservation[] @relation("ReservationPartyReservations")
+  createdBy          String?      @db.Uuid
+  createdAt          DateTime     @default(now()) @db.Timestamptz
+  updatedAt          DateTime     @updatedAt @db.Timestamptz
+
+  @@index([propertyId, status])
+  @@index([payerGuestId])
 }
 
 model ReservationGuest {
@@ -1341,6 +1368,9 @@ model Folio {
   property           Property          @relation(fields: [propertyId], references: [id])
   guestId            String?           @db.Uuid
   guest              Guest?            @relation(fields: [guestId], references: [id])
+  /// Financial owner for payer-led parties. The member folio remains visible
+  /// for audit, while charges and payments are posted to this folio.
+  billingFolioId     String?           @db.Uuid
 
   folioNumber String @unique
   type        String // 'ROOM' | 'MASTER' | 'CITY_LEDGER'
@@ -1372,6 +1402,7 @@ model Folio {
   poolEntries     PoolEntry[]
 
   @@index([propertyId, corporateAccountId, type])
+  @@index([billingFolioId])
 }
 
 model FolioCredit {

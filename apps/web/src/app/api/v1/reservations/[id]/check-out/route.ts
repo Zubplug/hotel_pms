@@ -21,6 +21,7 @@ import { hasEntitlement } from '@/lib/auth/entitlement';
 import { computeRateBreakdown, resolveBreakdownConfig } from '@/lib/room-rate-breakdown';
 import { resolveUser } from '@/lib/resolve-user';
 import { recordReservationCheckoutAudit } from '@/lib/audit/reservation-checkout-audit';
+import { refreshReservationPartyStatus } from '@/lib/services/reservation-party-service';
 
 export async function POST(
   req: NextRequest,
@@ -59,7 +60,7 @@ export async function POST(
     const reservation = await prisma.reservation.findUnique({
       where: { id },
       select: { 
-        id: true, status: true, propertyId: true, corporateAccountId: true, corporateBookingApplicationId: true, primaryGuestId: true, confirmationNumber: true, checkIn: true, checkOut: true, ratePlanSnapshot: true,
+        id: true, status: true, propertyId: true, partyId: true, corporateAccountId: true, corporateBookingApplicationId: true, primaryGuestId: true, confirmationNumber: true, checkIn: true, checkOut: true, ratePlanSnapshot: true,
         primaryGuest: { select: { firstName: true, lastName: true, phone: true } },
         corporateAccount: {
           select: {
@@ -456,6 +457,9 @@ export async function POST(
         where: { id },
         data: { status: 'CHECKED_OUT', checkOut: today },
       });
+      if (reservation.partyId) {
+        await refreshReservationPartyStatus(tx, reservation.partyId);
+      }
       await tx.reservationRoom.updateMany({
         where: { reservationId: id },
         data: { checkOut: today },

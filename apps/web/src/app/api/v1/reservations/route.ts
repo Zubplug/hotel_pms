@@ -117,6 +117,7 @@ export async function GET(req: NextRequest) {
               room: { select: { number: true, status: true, roomType: { select: { name: true } } } },
             },
           },
+          party: { select: { id: true, reference: true, payerGuestId: true, payerReservationId: true, billingMode: true, status: true } },
         },
       }),
       prisma.reservation.groupBy({ where: analyticsWhere, by: ['status'], _count: { _all: true } }),

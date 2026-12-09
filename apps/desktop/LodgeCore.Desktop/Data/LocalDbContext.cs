@@ -8,6 +8,7 @@ public class LocalDbContext : DbContext
 {
     private static readonly object SyncEventSequenceLock = new();
     public DbSet<LocalReservation> Reservations { get; set; } = null!;
+    public DbSet<LocalReservationParty> ReservationParties { get; set; } = null!;
     public DbSet<LocalReservationRoom> ReservationRooms { get; set; } = null!;
     public DbSet<LocalGuest> Guests { get; set; } = null!;
     public DbSet<LocalCorporateAccount> CorporateAccounts { get; set; } = null!;
@@ -313,6 +314,26 @@ public class LocalDbContext : DbContext
         try { await Database.ExecuteSqlRawAsync("ALTER TABLE SyncMetadata ADD COLUMN LastGuestSyncCursor TEXT NULL"); }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
             when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+    }
+
+    /// <summary>
+    /// Adds payer-led party storage to existing terminals without recreating
+    /// the SQLite database. New installations receive the same shape through
+    /// EnsureCreated and this method remains idempotent.
+    /// </summary>
+    public async Task ApplyReservationPartySchemaAsync()
+    {
+        await Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS ReservationParties (Id TEXT PRIMARY KEY, PropertyId TEXT NOT NULL, Reference TEXT NOT NULL, PayerGuestId TEXT NOT NULL, PayerReservationId TEXT NULL, BillingMode TEXT NOT NULL DEFAULT 'LEAD_PAYER', Status TEXT NOT NULL DEFAULT 'OPEN', CreatedBy TEXT NULL, CreatedAt TEXT NOT NULL, UpdatedAt TEXT NOT NULL);");
+        await Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX IF NOT EXISTS IX_ReservationParties_PropertyId_Reference ON ReservationParties(PropertyId, Reference);");
+        await Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_ReservationParties_PropertyId_PayerReservationId ON ReservationParties(PropertyId, PayerReservationId);");
+
+        try { await Database.ExecuteSqlRawAsync("ALTER TABLE Reservations ADD COLUMN PartyId TEXT NULL"); }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+        try { await Database.ExecuteSqlRawAsync("ALTER TABLE Reservations ADD COLUMN PartyRole TEXT NULL"); }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+        await Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_Reservations_PartyId ON Reservations(PartyId);");
+        try { await Database.ExecuteSqlRawAsync("ALTER TABLE Folios ADD COLUMN BillingFolioId TEXT NULL"); }
+        catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
     }
 
     public async Task ApplyGuestSyncCheckpointSchemaAsync()
@@ -904,6 +925,19 @@ public class LocalDbContext : DbContext
             .WithMany()
             .HasForeignKey(r => r.CorporateAccountId)
             .IsRequired(false);
+
+        modelBuilder.Entity<LocalReservation>()
+            .HasOne(r => r.Party)
+            .WithMany(p => p.Reservations)
+            .HasForeignKey(r => r.PartyId)
+            .IsRequired(false);
+
+        modelBuilder.Entity<LocalReservationParty>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.HasIndex(p => new { p.PropertyId, p.Reference }).IsUnique();
+            entity.HasIndex(p => new { p.PropertyId, p.PayerReservationId });
+        });
 
         modelBuilder.Entity<LocalReservationRoom>()
             .HasOne(rr => rr.Reservation)

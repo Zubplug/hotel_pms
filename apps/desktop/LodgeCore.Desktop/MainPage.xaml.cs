@@ -476,6 +476,15 @@ public partial class MainPage : ContentPage
                 case "reservations.create":
                     responseData = await pmsInterop.CreateReservationAsync(parameters?["data"]?.ToString() ?? "");
                     break;
+                case "reservationParties.create":
+                    responseData = await pmsInterop.CreateReservationPartyAsync(parameters?["data"]?.ToString() ?? "");
+                    break;
+                case "reservationParties.get":
+                    responseData = await pmsInterop.GetReservationPartyAsync(parameters?["partyId"]?.ToString() ?? "");
+                    break;
+                case "reservationParties.addMember":
+                    responseData = await pmsInterop.AddReservationPartyMemberAsync(parameters?["partyId"]?.ToString() ?? "", parameters?["data"]?.ToString() ?? "{}");
+                    break;
                 case "rooms.list":
                     responseData = await pmsInterop.GetRoomsAsync(parameters?["propertyId"]?.ToString() ?? "");
                     break;
