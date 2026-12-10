@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     const [arrivalsCount, departuresCount, inHouseCount, hardwareAgent, rooms] = await Promise.all([
       // Arrivals: checking in today
       prisma.reservation.count({
-        where: { propertyId, checkIn: todayDateRange, status: { notIn: ['CANCELLED', 'NO_SHOW', 'CHECKED_OUT', 'EXPIRED'] } }
+        where: { propertyId, checkIn: todayDateRange, status: 'CONFIRMED' }
       }),
       // Departures: checked-in guests whose stay expires today
       prisma.reservation.count({
@@ -84,11 +84,12 @@ export async function GET(req: NextRequest) {
 
     // 3. Fetch Detailed Arrivals List
     const arrivals = await prisma.reservation.findMany({
-      where: { propertyId, checkIn: todayDateRange, status: { notIn: ['CANCELLED', 'NO_SHOW', 'CHECKED_OUT', 'EXPIRED'] } },
+      where: { propertyId, checkIn: todayDateRange, status: 'CONFIRMED' },
       include: {
         primaryGuest: true,
         reservationRooms: { include: { room: { include: { roomType: true } } } },
-        folios: { include: { credits: true } }
+        folios: { include: { credits: true } },
+        corporateAccount: { select: { name: true, code: true } },
       }
     });
 
@@ -99,7 +100,8 @@ export async function GET(req: NextRequest) {
       include: {
         primaryGuest: true,
         reservationRooms: { include: { room: { include: { roomType: true } } } },
-        folios: { include: { credits: true } }
+        folios: { include: { credits: true } },
+        corporateAccount: { select: { name: true, code: true } },
       }
     });
 
@@ -109,7 +111,8 @@ export async function GET(req: NextRequest) {
       include: {
         primaryGuest: true,
         reservationRooms: { include: { room: true } },
-        folios: { include: { credits: true } }
+        folios: { include: { credits: true } },
+        corporateAccount: { select: { name: true, code: true } },
       }
     });
 
@@ -120,13 +123,28 @@ export async function GET(req: NextRequest) {
       include: {
         primaryGuest: true,
         reservationRooms: { include: { room: true } },
-        folios: { include: { credits: true } }
+        folios: { include: { credits: true } },
+        corporateAccount: { select: { name: true, code: true } },
       }
     });
+    const departingRoomIdsToday = new Set(
+      departures.flatMap((departure: any) =>
+        (departure.reservationRooms || []).map((assignment: any) => assignment.room?.id).filter(Boolean),
+      ),
+    );
+
     const formatGuestList = (resList: any[]) => resList.map(res => {
       const folio = res.folios?.[0];
       const balance = folio ? getFolioBalance(folio).signedBalance : null;
       const availableCredit = folio?.credits?.reduce((sum: number, credit: any) => sum + Math.max(0, Number(credit.remainingAmount || 0)), 0) || 0;
+      const assignedRoom = res.reservationRooms?.[0]?.room;
+      const corporateBilling = Boolean(res.corporateAccountId || res.corporateBookingApplicationId);
+      const billingLabel = corporateBilling
+        ? `City Ledger · ${res.corporateAccount?.name || res.corporateAccount?.code || 'Corporate account'}`
+        : null;
+      const turnoverToday = res.status === 'CONFIRMED'
+        && assignedRoom?.status === 'OCCUPIED'
+        && departingRoomIdsToday.has(assignedRoom.id);
       
       let arrivalStatus = 'Ready';
       let arrivalColor = 'green';
@@ -145,7 +163,7 @@ export async function GET(req: NextRequest) {
         arrivalColor = 'red';
       }
 
-      const roomStatus = res.reservationRooms?.[0]?.room?.status || 'UNKNOWN';
+      const roomStatus = turnoverToday ? 'TURNOVER_TODAY' : assignedRoom?.status || 'UNKNOWN';
 
       return {
         id: res.id,
@@ -159,6 +177,7 @@ export async function GET(req: NextRequest) {
         checkOutTime: property.checkOutTime || '12:00',
         stayEndsToday: res.status === 'CHECKED_IN' && res.checkOut >= businessDate && res.checkOut < businessTomorrow,
         balance,
+        billingLabel,
         availableCredit,
         status: res.status,
         lateArrivalExpected: res.lateArrivalExpected === true,
@@ -173,6 +192,7 @@ export async function GET(req: NextRequest) {
       const balance = folio ? getFolioBalance(folio).signedBalance : 0;
       if (balance <= 0.01) return [];
       const room = res.reservationRooms?.[0]?.room;
+      const corporateBilling = Boolean(res.corporateAccountId || res.corporateBookingApplicationId);
       return [{
         id: res.id,
         guestName: res.primaryGuest ? `${res.primaryGuest.firstName} ${res.primaryGuest.lastName}` : 'Unknown',
@@ -185,7 +205,10 @@ export async function GET(req: NextRequest) {
         extensionNights: 0,
         extensionCharge: 0,
         amountDue: balance,
-        status: res.status
+        status: res.status,
+        billingLabel: corporateBilling
+          ? `City Ledger · ${res.corporateAccount?.name || res.corporateAccount?.code || 'Corporate account'}`
+          : null,
       }];
     });
 

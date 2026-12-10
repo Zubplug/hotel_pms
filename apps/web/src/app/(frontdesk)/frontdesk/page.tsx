@@ -72,6 +72,7 @@ const STATUS_CLASSES: Record<string, string> = {
   OUT_OF_ORDER:'bg-rose-500/12 text-rose-300 border border-rose-400/25',
   MAINTENANCE: 'bg-rose-500/12 text-rose-300 border border-rose-400/25',
   OCCUPIED:    'bg-[#E5C17B]/12 text-[#F3DDA8] border border-[#E5C17B]/30',
+  TURNOVER_TODAY: 'bg-amber-500/12 text-amber-300 border border-amber-400/25',
   RESERVED:    'bg-sky-500/12 text-sky-300 border border-sky-400/25',
   BLOCKED:     'bg-zinc-500/12 text-zinc-400 border border-zinc-500/20',
 };
@@ -83,6 +84,7 @@ const STATUS_LABEL: Record<string, string> = {
   OUT_OF_ORDER: 'Out of Order',
   MAINTENANCE:  'Maintenance',
   OCCUPIED:     'Occupied',
+  TURNOVER_TODAY: 'Turnover today',
   RESERVED:     'Reserved',
   BLOCKED:      'Blocked',
 };
@@ -226,8 +228,9 @@ function PulseItem({ icon: Icon, label, value, tone = 'indigo', onClick }: {
   );
 }
 
-function GuestRow({ name, room, balance, availableCredit, roomStatus, status, checkOutTime, extensionCharge, amountDue, extensionNights, mode, onAction, onViewFolio }: {
+function GuestRow({ name, room, balance, billingLabel, availableCredit, roomStatus, status, checkOutTime, extensionCharge, amountDue, extensionNights, mode, onAction, onViewFolio }: {
   name: string; room: string; balance: number | null; availableCredit?: number;
+  billingLabel?: string | null;
   roomStatus?: string; status: string; checkOutTime?: string; extensionCharge?: number; amountDue?: number; extensionNights?: number;
   mode: 'arrival' | 'departure' | 'payment';
   onAction: () => void; onViewFolio: () => void;
@@ -267,7 +270,10 @@ function GuestRow({ name, room, balance, availableCredit, roomStatus, status, ch
         <div className="flex flex-wrap items-center gap-2">
           {/* Balance */}
           {balance === null ? (
-            <span className="text-[11px] text-slate-500 flex items-center gap-1"><Info className="w-3 h-3" />Unknown</span>
+            <span className={cn('text-[11px] flex items-center gap-1 font-semibold', billingLabel ? 'text-cyan-300' : 'text-slate-500')}>
+              {billingLabel ? <Landmark className="w-3 h-3" /> : <Info className="w-3 h-3" />}
+              {billingLabel || 'Unknown'}
+            </span>
           ) : isPaid && creditBalance <= 0.01 ? (
             <span className="text-[11px] text-emerald-400 flex items-center gap-1 font-semibold"><CheckCircle2 className="w-3 h-3" />Settled</span>
           ) : isPaid ? (
@@ -752,6 +758,7 @@ export default function ReceptionistDashboardPage() {
                   name={item.guestName}
                   room={item.roomName}
                   balance={item.balance}
+                  billingLabel={item.billingLabel}
                   availableCredit={item.availableCredit}
                   roomStatus={item.roomStatus}
                   status={item.status}
