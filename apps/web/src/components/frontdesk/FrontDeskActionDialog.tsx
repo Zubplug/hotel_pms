@@ -85,7 +85,7 @@ export function FrontDeskReviewDialog({
           {note && <FrontDeskModalCallout tone={tone === 'danger' ? 'danger' : tone === 'warning' ? 'warning' : 'info'}>{note}</FrontDeskModalCallout>}
         </div>
         <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
-          <button type="button" onClick={() => onOpenChange(false)} disabled={submitting} className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50">Review again</button>
+          <button type="button" onClick={() => onOpenChange(false)} disabled={submitting} className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50">Back to edit</button>
           <button type="button" onClick={() => void handleConfirm()} disabled={submitting} className={cn('inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition disabled:opacity-50', tone === 'danger' ? 'bg-rose-600 text-white hover:bg-rose-500' : tone === 'warning' ? 'bg-amber-500 text-[#09090B] hover:bg-amber-400' : 'bg-[#E5C17B] text-[#09090B] hover:bg-[#F3DDA8]')}>
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {submitting ? 'Processing…' : confirmLabel}

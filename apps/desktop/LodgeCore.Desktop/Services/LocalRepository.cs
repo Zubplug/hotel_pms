@@ -2196,17 +2196,17 @@ public class LocalRepository
             if (hasPostedCharges)
                 throw new InvalidOperationException("This stay already has posted charges. Use the financial correction workflow.");
 
-            var currentRoom = res.Rooms.FirstOrDefault(rr => rr.Status == "ACTIVE") ?? res.Rooms.FirstOrDefault();
-            if (currentRoom != null)
-                await AssertLocalRoomAvailableAsync(reservationId, currentRoom.RoomId, currentRoom.CheckInDate, correctedCheckOut);
+            var correctionRoom = res.Rooms.FirstOrDefault(rr => rr.Status == "ACTIVE") ?? res.Rooms.FirstOrDefault();
+            if (correctionRoom != null)
+                await AssertLocalRoomAvailableAsync(reservationId, correctionRoom.RoomId, correctionRoom.CheckInDate, correctedCheckOut);
 
             var previousCheckOut = res.CheckOutDate;
             res.CheckOutDate = correctedCheckOut;
-            if (currentRoom != null) currentRoom.CheckOutDate = correctedCheckOut;
+            if (correctionRoom != null) correctionRoom.CheckOutDate = correctedCheckOut;
             res.UpdatedAt = DateTime.UtcNow;
             res.IsDirty = true;
             res.LocalSequence++;
-            var eventVersion = res.Version;
+            var correctionEventVersion = res.Version;
             res.Version++;
             _dbContext.OutboxEvents.Add(new LocalOutboxEvent
             {
@@ -2215,7 +2215,7 @@ public class LocalRepository
                 OperatorId = userId,
                 AggregateType = "RESERVATION",
                 AggregateId = reservationId,
-                AggregateVersion = eventVersion,
+                AggregateVersion = correctionEventVersion,
                 EventType = "EDIT",
                 Sequence = res.LocalSequence,
                 PayloadJson = JsonSerializer.Serialize(new
