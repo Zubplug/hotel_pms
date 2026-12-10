@@ -5155,10 +5155,76 @@ export async function POST(req: NextRequest) {
               },
             });
             if (!res) throw new Error("Reservation not found or unauthorized");
+            const p = payload;
+            const isCheckoutCorrection = res.status === "CHECKED_IN"
+              && typeof p.correctionReason === "string"
+              && p.correctionReason.trim().length >= 3
+              && p.checkOut
+              && !p.checkIn && !p.roomId && !p.roomTypeId && !p.guestId
+              && p.adults == null && p.children == null && p.specialRequests == null;
+            if (isCheckoutCorrection) {
+              const correctedCheckOut = parseLocalDateString(p.checkOut);
+              if (!correctedCheckOut) throw new Error("Invalid corrected checkout date");
+              if (correctedCheckOut >= res.checkOut) throw new Error("Correction date must be before the current checkout date");
+              if (correctedCheckOut <= res.checkIn) throw new Error("Check-out must be after check-in");
+              const businessDate = new Date(authoritativeBusinessDate);
+              businessDate.setHours(0, 0, 0, 0);
+              if (correctedCheckOut <= businessDate) throw new Error("Only future checkout dates can be corrected. Use the financial correction workflow for a current or past stay.");
+
+              const linkedFolios = await tx.folio.findMany({
+                where: { reservationId: aggregateId, propertyId },
+                select: { id: true },
+              });
+              const postedCharge = await tx.folioItem.findFirst({
+                where: {
+                  OR: [
+                    { reservationId: aggregateId },
+                    { folioId: { in: linkedFolios.map((folio: any) => folio.id) } },
+                  ],
+                  type: { in: ["CHARGE", "TAX"] },
+                  voidedAt: null,
+                },
+                select: { id: true },
+              });
+              if (postedCharge) throw new Error("This stay already has posted charges. Use the financial correction workflow.");
+
+              const roomAssignment = res.reservationRooms[0];
+              if (roomAssignment) {
+                const overlap = await tx.reservationRoom.findFirst({
+                  where: {
+                    roomId: roomAssignment.roomId,
+                    reservationId: { not: aggregateId },
+                    status: { notIn: ["INACTIVE", "CANCELLED", "NO_SHOW"] },
+                    reservation: { propertyId, status: { in: ["CONFIRMED", "CHECKED_IN"] } },
+                    checkIn: { lt: correctedCheckOut },
+                    checkOut: { gt: roomAssignment.checkIn },
+                  },
+                  select: { id: true },
+                });
+                if (overlap) throw new Error("The room is not available through the corrected checkout date");
+              }
+
+              await tx.reservation.update({ where: { id: aggregateId }, data: { checkOut: correctedCheckOut, version: { increment: 1 } } });
+              if (roomAssignment) await tx.reservationRoom.update({ where: { id: roomAssignment.id }, data: { checkOut: correctedCheckOut } });
+              await tx.auditLog.create({
+                data: {
+                  organizationId: property.organizationId,
+                  propertyId,
+                  userId: actorId,
+                  userEmail: null,
+                  userRole: "FRONT_DESK",
+                  action: "RESERVATION_CHECKOUT_CORRECTED",
+                  resource: "Reservation",
+                  resourceId: aggregateId,
+                  previousValue: { checkOut: res.checkOut },
+                  newValue: { checkOut: correctedCheckOut, reason: p.correctionReason.trim(), financialAdjustment: "NONE", source: "DESKTOP" },
+                  requestId,
+                },
+              });
+            } else {
             if (res.status !== "CONFIRMED")
               throw new Error(`Edit Details is only available for confirmed reservations; current status is ${res.status}`);
 
-            const p = payload;
             const newCheckIn = p.checkIn ? parseLocalDateString(p.checkIn)! : res.checkIn;
             const newCheckOut = p.checkOut
               ? parseLocalDateString(p.checkOut)!
@@ -5257,6 +5323,7 @@ export async function POST(req: NextRequest) {
             });
             if (folio && (p.checkIn || p.checkOut || p.roomTypeId)) {
               // We no longer recreate room charges here in the incremental model.
+            }
             }
           } else if (eventType === "EDIT_GUEST" && aggregateType === "GUEST") {
             const guestId = payload.guestId;

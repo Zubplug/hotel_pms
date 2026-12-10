@@ -68,6 +68,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
   const [isExtendStayOpen, setIsExtendStayOpen] = useState(false);
+  const [isCheckoutCorrectionOpen, setIsCheckoutCorrectionOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isQuickCheckoutOpen, setIsQuickCheckoutOpen] = useState(false);
   const [isDiscountOpen, setIsDiscountOpen] = useState(false);
@@ -116,8 +117,12 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
   const canExtendStay = reservation.status === 'CHECKED_IN';
   const canReassignRoom = ['CONFIRMED', 'CHECKED_IN'].includes(reservation.status);
   const canEditReservation = reservation.status === 'CONFIRMED';
+  const hasPostedCharges = (reservation.folios || []).some((item: any) =>
+    (item.items || []).some((folioItem: any) => ['CHARGE', 'TAX'].includes(folioItem.type) && !folioItem.voidedAt),
+  );
+  const canCorrectCheckout = reservation.status === 'CHECKED_IN' && !hasPostedCharges && !!resRoom?.checkOut;
   const canCancelReservation = reservation.status === 'CONFIRMED';
-  const canManageReservation = canEditReservation || canReassignRoom || canCancelReservation;
+  const canManageReservation = canEditReservation || canReassignRoom || canCancelReservation || canCorrectCheckout;
   const hasRoomAdjustment = Boolean(resRoom && (
     resRoom.discountType === 'COMPLIMENTARY' || resRoom.discountType === 'FIXED_AMOUNT' ||
     resRoom.discountType === 'PERCENTAGE' || Number(resRoom.discountAmount || 0) > 0 ||
@@ -262,6 +267,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
       {isCancelDialogOpen && <FrontDeskCancelReservationDialog reservation={reservation} open={isCancelDialogOpen} onOpenChange={setIsCancelDialogOpen} />}
       {isAddPaymentOpen && folio && <FrontDeskAddPaymentDialog folio={folio} mode="deposit" open={isAddPaymentOpen} onOpenChange={setIsAddPaymentOpen} />}
       {isExtendStayOpen && <FrontDeskExtendStayDialog reservation={reservation} open={isExtendStayOpen} onOpenChange={setIsExtendStayOpen} />}
+      {isCheckoutCorrectionOpen && <FrontDeskExtendStayDialog reservation={reservation} open={isCheckoutCorrectionOpen} onOpenChange={setIsCheckoutCorrectionOpen} correctionMode />}
       {isReceiptOpen && latestPayment && (
         <FrontDeskReceiptDialog paymentId={latestPayment.id} open={isReceiptOpen} onOpenChange={setIsReceiptOpen}
           localData={{
@@ -454,6 +460,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
                     <DropdownMenuTrigger className="col-span-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-[#14161D] text-sm font-semibold text-zinc-200 transition-all hover:border-[#E5C17B]/35 hover:bg-[#191C26] hover:text-[#F8F6F0]">Manage Reservation <ChevronDown className="h-4 w-4" /></DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-56 rounded-xl border border-white/[0.12] bg-[#111216] text-[#F8F6F0] p-2 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
                       {canEditReservation && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsEditDialogOpen(true)}><Edit3 className="mr-2 h-4 w-4 text-slate-400" /> Edit Details</DropdownMenuItem>}
+                      {canCorrectCheckout && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsCheckoutCorrectionOpen(true)}><Edit3 className="mr-2 h-4 w-4 text-amber-300" /> Correct future checkout</DropdownMenuItem>}
                       {canRequestDiscount && <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsDiscountOpen(true)}><Percent className="mr-2 h-4 w-4 text-slate-400" /> {hasRoomAdjustment ? 'Replace Discount' : 'Apply Discount'}</DropdownMenuItem>}
                       {canAddRoomAdjustment && <>
                         <DropdownMenuItem className="cursor-pointer rounded-lg p-3 font-medium text-slate-200 hover:bg-white/[0.06] focus:bg-white/[0.06] focus:text-white" onClick={() => setIsComplimentaryOpen(true)}><Gift className="mr-2 h-4 w-4 text-emerald-400" /> Set as Complimentary</DropdownMenuItem>
@@ -630,6 +637,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
                   <DropdownMenuTrigger className="col-span-2 h-12 rounded-xl font-semibold border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-sm shadow-sm transition-colors w-full">Manage Reservation <ChevronDown className="w-4 h-4 ml-2" /></DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56 p-2 rounded-xl border-slate-200 shadow-xl">
                     {canEditReservation && <DropdownMenuItem className="rounded-lg p-3 cursor-pointer font-medium" onClick={() => setIsEditDialogOpen(true)}><Edit3 className="w-4 h-4 mr-2 text-slate-500" /> Edit Details</DropdownMenuItem>}
+                    {canCorrectCheckout && <DropdownMenuItem className="rounded-lg p-3 cursor-pointer font-medium" onClick={() => setIsCheckoutCorrectionOpen(true)}><Edit3 className="w-4 h-4 mr-2 text-amber-600" /> Correct future checkout</DropdownMenuItem>}
                     {canRequestDiscount && <DropdownMenuItem className="rounded-lg p-3 cursor-pointer font-medium" onClick={() => setIsDiscountOpen(true)}><Percent className="w-4 h-4 mr-2 text-slate-500" /> {hasRoomAdjustment ? 'Replace Discount' : 'Apply Discount'}</DropdownMenuItem>}
                     {canAddRoomAdjustment && <>
                       <DropdownMenuItem className="rounded-lg p-3 cursor-pointer font-medium" onClick={() => setIsComplimentaryOpen(true)}><Gift className="w-4 h-4 mr-2 text-emerald-600" /> Set as Complimentary</DropdownMenuItem>

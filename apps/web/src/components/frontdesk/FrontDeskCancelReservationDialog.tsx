@@ -21,6 +21,7 @@ import {
   FrontDeskModalField,
   FrontDeskModalHeader,
 } from './frontdesk-modal-shell';
+import { FrontDeskReviewDialog } from './FrontDeskActionDialog';
 
 interface FrontDeskCancelReservationDialogProps {
   reservation: any;
@@ -32,6 +33,7 @@ export function FrontDeskCancelReservationDialog({ reservation, open, onOpenChan
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   const { provider } = useLodgeCoreProvider();
 
@@ -59,8 +61,9 @@ export function FrontDeskCancelReservationDialog({ reservation, open, onOpenChan
   const room = resRoom?.room;
   const guest = reservation.primaryGuest;
 
-  return (
-    <Dialog open={open} onOpenChange={(val) => {
+    return (
+      <>
+      <Dialog open={open} onOpenChange={(val) => {
       if (!cancelMutation.isPending) {
         onOpenChange(val);
         if (!val) {
@@ -115,7 +118,7 @@ export function FrontDeskCancelReservationDialog({ reservation, open, onOpenChan
           </Button>
           <Button
             variant="destructive"
-            onClick={() => cancelMutation.mutate()}
+            onClick={() => setReviewOpen(true)}
             disabled={cancelMutation.isPending || reason.trim().length < 3}
             className="h-10 rounded-xl font-bold px-6 bg-rose-600 hover:bg-rose-500 text-white"
           >
@@ -128,5 +131,23 @@ export function FrontDeskCancelReservationDialog({ reservation, open, onOpenChan
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <FrontDeskReviewDialog
+      open={reviewOpen}
+      onOpenChange={setReviewOpen}
+      title="Review reservation cancellation"
+      subtitle="This releases the reservation and room inventory immediately."
+      tone="danger"
+      items={[
+        { label: 'Guest', value: `${guest?.firstName || ''} ${guest?.lastName || ''}`.trim() || 'Guest' },
+        { label: 'Confirmation', value: reservation.confirmationNumber || '—' },
+        { label: 'Room', value: formatRoomNumber(room?.number) || 'Unassigned' },
+        { label: 'Stay', value: `${resRoom?.checkIn ? format(new Date(resRoom.checkIn), 'MMM d, yyyy') : 'N/A'} → ${resRoom?.checkOut ? format(new Date(resRoom.checkOut), 'MMM d, yyyy') : 'N/A'}` },
+        { label: 'Reason', value: reason.trim() },
+      ]}
+      note="Cancellation cannot be undone from this screen. Any deposit, refund, or financial exception remains subject to the property's approval workflow."
+      confirmLabel="Cancel reservation"
+      onConfirm={async () => { await cancelMutation.mutateAsync(); }}
+    />
+      </>
   );
 }

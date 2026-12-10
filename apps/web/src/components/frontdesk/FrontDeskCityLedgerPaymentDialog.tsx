@@ -19,6 +19,7 @@ import {
   FrontDeskModalCallout,
   FrontDeskModalHeader,
 } from './frontdesk-modal-shell';
+import { FrontDeskReviewDialog } from './FrontDeskActionDialog';
 
 export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireActualAmount = false }: { entry: any; onComplete: () => Promise<any> | void; requireActualAmount?: boolean }) {
   const { provider, isOnline } = useLodgeCoreProvider();
@@ -27,6 +28,7 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
   const [amount, setAmount] = useState(requireActualAmount ? '' : String(Number(entry.outstandingAmount || 0)));
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const isCorporate = entry.accountType === 'CORPORATE';
   const isAdvance = entry.entryKind === 'CORPORATE_ADVANCE' || entry.entryKind === 'CORPORATE_ACCOUNT';
 
@@ -34,8 +36,8 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
     if (open) setAmount(requireActualAmount ? '' : String(Number(entry.outstandingAmount || 0)));
   }, [open, entry.outstandingAmount, requireActualAmount]);
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function submit(event?: React.FormEvent, approved = false) {
+    event?.preventDefault();
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0 || (!isAdvance && numericAmount > Number(entry.outstandingAmount) + 0.01)) {
       toast.error(isAdvance ? 'Enter a positive advance amount.' : 'Enter an amount within the outstanding balance.');
@@ -43,6 +45,10 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
     }
     if (!reference.trim()) {
       toast.error('Payment reference is required.');
+      return;
+    }
+    if (!approved) {
+      setReviewOpen(true);
       return;
     }
     setBusy(true);
@@ -65,6 +71,7 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button size="sm" className={isCorporate ? 'rounded-xl bg-sky-600 font-bold text-white hover:bg-sky-500' : 'rounded-xl bg-[#E5C17B] font-bold text-[#09090B] hover:bg-[#F3DDA8]'} />}>
         <ReceiptText className="mr-1.5 h-4 w-4" />{isAdvance ? 'Receive corporate advance' : isCorporate ? 'Post corporate payment' : 'Settle invoice'}
@@ -133,5 +140,26 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
         </form>
       </DialogContent>
     </Dialog>
+    <FrontDeskReviewDialog
+      open={reviewOpen}
+      onOpenChange={setReviewOpen}
+      title={isAdvance ? 'Review corporate advance' : 'Review city ledger payment'}
+      subtitle="Confirm the account, amount, method, and reference before posting."
+      items={[
+        { label: isCorporate ? 'Corporate account' : 'Invoice', value: isCorporate ? entry.accountName : entry.invoiceNumber || String(entry.entryId || '').slice(0, 8) || 'Unreferenced invoice' },
+        { label: 'Amount', value: `${entry.currency || 'NGN'} ${numericReviewAmount(amount)}`, tone: 'positive' },
+        { label: 'Method', value: ({ BANK_TRANSFER: 'Bank transfer', CASH: 'Cash office', POS: 'POS', CARD: 'Card', CHEQUE: 'Cheque', OTHER: 'Other' } as Record<string, string>)[method] || method },
+        { label: 'Reference', value: reference.trim() },
+      ]}
+      note="This posts to the city ledger and active Front Desk shift. Corporate payments may be allocated FIFO across open invoices."
+      confirmLabel="Post payment"
+      tone="warning"
+      onConfirm={async () => { await submit(undefined, true); }}
+    />
+    </>
   );
+}
+
+function numericReviewAmount(value: string) {
+  return (Number(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2 });
 }

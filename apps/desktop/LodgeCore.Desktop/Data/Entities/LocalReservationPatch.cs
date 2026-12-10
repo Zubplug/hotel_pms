@@ -15,4 +15,5 @@ public class LocalReservationPatch
     public int?      Adults          { get; set; }
     public int?      Children        { get; set; }
     public string?   SpecialRequests { get; set; }
+    public string?   CorrectionReason { get; set; }
 }

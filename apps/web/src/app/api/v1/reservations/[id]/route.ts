@@ -230,6 +230,7 @@ export async function PATCH(
       where: { id },
       include: {
         reservationRooms: true,
+        folios: { select: { id: true, billingFolioId: true, items: { select: { type: true, voidedAt: true } } } },
         property: { select: { organizationId: true, businessDate: true, timezone: true } }
       }
     });
@@ -248,7 +249,8 @@ export async function PATCH(
       roomTypeId,
       adults,
       children,
-      specialRequests
+      specialRequests,
+      correctionReason
     } = body;
     const isRoomReassignment = (!!roomId || !!roomTypeId)
       && checkIn === undefined
@@ -257,6 +259,90 @@ export async function PATCH(
       && adults === undefined
       && children === undefined
       && specialRequests === undefined;
+
+    // A synced extension can be corrected safely while the shortened dates
+    // are still future and no folio charge has been posted. This is a
+    // controlled correction, not a general checked-in reservation edit.
+    const isCheckoutCorrection = existingReservation.status === 'CHECKED_IN'
+      && typeof checkOut === 'string'
+      && typeof correctionReason === 'string'
+      && correctionReason.trim().length >= 3
+      && checkIn === undefined
+      && roomId === undefined
+      && roomTypeId === undefined
+      && guestId === undefined
+      && adults === undefined
+      && children === undefined
+      && specialRequests === undefined;
+
+    if (isCheckoutCorrection) {
+      const currentCheckOut = existingReservation.reservationRooms[0]?.checkOut || existingReservation.checkOut;
+      const correctedCheckOut = new Date(checkOut);
+      currentCheckOut.setHours(0, 0, 0, 0);
+      correctedCheckOut.setHours(0, 0, 0, 0);
+      if (Number.isNaN(correctedCheckOut.getTime())) return errorResponse('BAD_REQUEST', 'Check-out must be a valid date', 400);
+      if (correctedCheckOut >= currentCheckOut) return errorResponse('BAD_REQUEST', 'Correction date must be before the current checkout date', 400);
+      if (correctedCheckOut <= existingReservation.checkIn) return errorResponse('BAD_REQUEST', 'Check-out must be after check-in', 400);
+      const propertyBusinessDate = new Date(existingReservation.property.businessDate ?? new Date());
+      propertyBusinessDate.setHours(0, 0, 0, 0);
+      if (correctedCheckOut <= propertyBusinessDate) {
+        return errorResponse('CONFLICT', 'Only future checkout dates can be corrected. Use the financial correction workflow for a current or past stay.', 409);
+      }
+
+      const folioIds = existingReservation.folios.flatMap((folio: any) => [folio.id, folio.billingFolioId]).filter(Boolean);
+      const postedCharge = existingReservation.folios.some((folio: any) =>
+        folio.items.some((item: any) => ['CHARGE', 'TAX'].includes(item.type) && !item.voidedAt),
+      );
+      if (folioIds.length > 0) {
+        const linkedCharge = await prisma.folioItem.findFirst({
+          where: { folioId: { in: folioIds }, type: { in: ['CHARGE', 'TAX'] }, voidedAt: null },
+          select: { id: true },
+        });
+        if (postedCharge || linkedCharge) return errorResponse('CONFLICT', 'This stay already has posted charges. Use the financial correction workflow.', 409);
+      }
+
+      const roomIdForCorrection = existingReservation.reservationRooms[0]?.roomId;
+      if (roomIdForCorrection) {
+        const overlap = await prisma.reservationRoom.findFirst({
+          where: {
+            roomId: roomIdForCorrection,
+            reservationId: { not: id },
+            status: { notIn: ['CANCELLED', 'NO_SHOW', 'INACTIVE'] },
+            reservation: { propertyId: existingReservation.propertyId, status: { in: ['CONFIRMED', 'CHECKED_IN'] } },
+            checkIn: { lt: correctedCheckOut },
+            checkOut: { gt: existingReservation.reservationRooms[0]?.checkIn || existingReservation.checkIn },
+          },
+          select: { id: true },
+        });
+        if (overlap) return errorResponse('CONFLICT', 'The room is not available through the corrected checkout date', 409);
+      }
+
+      const requestId = req.headers.get('x-request-id') || crypto.randomUUID();
+      await prisma.$transaction(async (tx: any) => {
+        await tx.reservation.update({ where: { id }, data: { checkOut: correctedCheckOut, version: { increment: 1 } } });
+        if (existingReservation.reservationRooms[0]) {
+          await tx.reservationRoom.update({ where: { id: existingReservation.reservationRooms[0].id }, data: { checkOut: correctedCheckOut } });
+        }
+        await tx.auditLog.create({
+          data: {
+            organizationId: existingReservation.property.organizationId,
+            propertyId: existingReservation.propertyId,
+            userId: session.user.id,
+            userEmail: session.user.email || '',
+            userRole: (session.user as any).role || 'STAFF',
+            action: 'RESERVATION_CHECKOUT_CORRECTED',
+            resource: 'Reservation',
+            resourceId: id,
+            previousValue: { checkOut: currentCheckOut },
+            newValue: { checkOut: correctedCheckOut, reason: correctionReason.trim(), financialAdjustment: 'NONE' },
+            ipAddress: req.headers.get('x-forwarded-for') || '127.0.0.1',
+            userAgent: req.headers.get('user-agent') || '',
+            requestId,
+          },
+        });
+      });
+      return successResponse({ success: true, corrected: true, checkOut: correctedCheckOut, financialAdjustment: 'NONE' });
+    }
 
     // The Edit Details contract is intentionally limited to confirmed
     // reservations. Checked-in guests use the dedicated room reassignment,

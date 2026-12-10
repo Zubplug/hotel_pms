@@ -1525,6 +1525,7 @@ public class LocalRepository
     {
         var res = await _dbContext.Reservations
             .Include(r => r.Rooms)
+            .Include(r => r.Folio)
             .FirstOrDefaultAsync(r => r.Id == reservationId);
         if (res == null) return false;
         await AssertNightAuditAllowsAsync(res.PropertyId);
@@ -2064,6 +2065,7 @@ public class LocalRepository
     {
         var res = await _dbContext.Reservations
             .Include(r => r.Rooms)
+            .Include(r => r.Folio)
             .FirstOrDefaultAsync(r => r.Id == reservationId);
         if (res == null) throw new InvalidOperationException("Reservation not found.");
         if (res.RoomId != roomId) throw new InvalidOperationException("The reservation is not assigned to this room.");
@@ -2159,6 +2161,73 @@ public class LocalRepository
             .FirstOrDefaultAsync(r => r.Id == reservationId);
         if (res == null) return false;
         await AssertNightAuditAllowsAsync(res.PropertyId);
+
+        var isCheckoutCorrection = res.Status == "CHECKED_IN"
+            && patch.CheckOut.HasValue
+            && !string.IsNullOrWhiteSpace(patch.CorrectionReason)
+            && patch.GuestId == null
+            && patch.CheckIn == null
+            && patch.RoomId == null
+            && patch.RoomTypeId == null
+            && patch.Adults == null
+            && patch.Children == null
+            && patch.SpecialRequests == null;
+
+        if (isCheckoutCorrection)
+        {
+            var currentCheckOut = res.CheckOutDate.Date;
+            var correctedCheckOut = patch.CheckOut!.Value.Date;
+            if (correctedCheckOut >= currentCheckOut)
+                throw new InvalidOperationException("Correction date must be before the current checkout date.");
+            if (correctedCheckOut <= res.CheckInDate.Date)
+                throw new InvalidOperationException("Check-out must be after check-in.");
+            var property = await _dbContext.Properties.FirstOrDefaultAsync(p => p.Id == res.PropertyId);
+            var businessDate = property?.BusinessDate.Date ?? DateTime.UtcNow.Date;
+            if (correctedCheckOut <= businessDate)
+                throw new InvalidOperationException("Only future checkout dates can be corrected. Use the financial correction workflow for a current or past stay.");
+
+            var linkedFolioIds = await _dbContext.Folios
+                .Where(f => f.ReservationId == reservationId || (res.Folio != null && f.Id == res.Folio.BillingFolioId))
+                .Select(f => f.Id)
+                .ToListAsync();
+            var hasPostedCharges = await _dbContext.Folios
+                .Where(f => linkedFolioIds.Contains(f.Id))
+                .AnyAsync(f => f.TotalCharges > 0.01m);
+            if (hasPostedCharges)
+                throw new InvalidOperationException("This stay already has posted charges. Use the financial correction workflow.");
+
+            var currentRoom = res.Rooms.FirstOrDefault(rr => rr.Status == "ACTIVE") ?? res.Rooms.FirstOrDefault();
+            if (currentRoom != null)
+                await AssertLocalRoomAvailableAsync(reservationId, currentRoom.RoomId, currentRoom.CheckInDate, correctedCheckOut);
+
+            var previousCheckOut = res.CheckOutDate;
+            res.CheckOutDate = correctedCheckOut;
+            if (currentRoom != null) currentRoom.CheckOutDate = correctedCheckOut;
+            res.UpdatedAt = DateTime.UtcNow;
+            res.IsDirty = true;
+            res.LocalSequence++;
+            var eventVersion = res.Version;
+            res.Version++;
+            _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+            {
+                PropertyId = res.PropertyId,
+                DeviceId = deviceId,
+                OperatorId = userId,
+                AggregateType = "RESERVATION",
+                AggregateId = reservationId,
+                AggregateVersion = eventVersion,
+                EventType = "EDIT",
+                Sequence = res.LocalSequence,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    checkOut = correctedCheckOut.ToString("o"),
+                    correctionReason = patch.CorrectionReason!.Trim(),
+                    previousCheckOut = previousCheckOut.ToString("o"),
+                }),
+            });
+            await _dbContext.SaveChangesAsync();
+            return true;
+        }
 
         if (res.Status != "CONFIRMED")
             throw new InvalidOperationException($"Edit Details is only available for confirmed reservations; current status is {res.Status}.");

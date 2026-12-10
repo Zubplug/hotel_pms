@@ -6,6 +6,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogClose
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { format, startOfDay } from 'date-fns';
 import { Loader2, CheckCircle2, AlertCircle, CalendarClock, ArrowRight, CreditCard, Monitor } from 'lucide-react';
@@ -16,6 +17,7 @@ import {
   FrontDeskModalCallout,
   FrontDeskModalHeader,
 } from './frontdesk-modal-shell';
+import { FrontDeskReviewDialog } from './FrontDeskActionDialog';
 import { useGuestAccessMode } from './useGuestAccessMode';
 
 interface FrontDeskExtendStayDialogProps {
@@ -23,9 +25,10 @@ interface FrontDeskExtendStayDialogProps {
   onOpenChange: (open: boolean) => void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   reservation: any;
+  correctionMode?: boolean;
 }
 
-export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: FrontDeskExtendStayDialogProps) {
+export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation, correctionMode = false }: FrontDeskExtendStayDialogProps) {
   const router = useRouter();
 
   const [phase, setPhase] = useState<'SELECT' | 'CARD_UPDATE_REQUIRED' | 'PREVIEW' | 'PROCESSING' | 'PROMPT_ENCODE' | 'ENCODING' | 'SUCCESS' | 'FAILED'>('SELECT');
@@ -34,9 +37,11 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
   const [previewData, setPreviewData] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [extensionApplied, setExtensionApplied] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionReviewOpen, setCorrectionReviewOpen] = useState(false);
 
   const currentCheckOut = new Date(reservation.checkOut);
-  const minDate = startOfDay(currentCheckOut);
+  const minDate = startOfDay(correctionMode ? new Date(reservation.checkIn) : currentCheckOut);
 
   // Reset state on open
   useEffect(() => {
@@ -46,6 +51,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
       setPreviewData(null);
       setErrorMsg(null);
       setExtensionApplied(false);
+      setCorrectionReason('');
     }
   }, [open]);
 
@@ -114,10 +120,38 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
     }
   };
 
+  const handleCorrectCheckout = async () => {
+    if (!newCheckoutDate || correctionReason.trim().length < 3) return;
+    setPhase('PROCESSING');
+    setErrorMsg(null);
+    try {
+      const res = await provider.reservations.update(reservation.id, {
+        checkOut: newCheckoutDate.toISOString(),
+        correctionReason: correctionReason.trim(),
+      });
+      if (!res.success) {
+        setPhase('FAILED');
+        setErrorMsg(res.error?.message || res.error || 'Checkout correction failed');
+        return;
+      }
+      setPhase('SUCCESS');
+      router.refresh();
+    } catch (err: unknown) {
+      setPhase('FAILED');
+      setErrorMsg(err instanceof Error ? err.message : 'Checkout correction failed');
+    }
+  };
+
+  const requestCorrectionReview = () => {
+    if (!newCheckoutDate || correctionReason.trim().length < 3) return;
+    setCorrectionReviewOpen(true);
+  };
+
   const formatMoney = (amount: number, currency?: string | null) =>
     new Intl.NumberFormat('en-NG', { style: 'currency', currency: currency || 'NGN', maximumFractionDigits: 0 }).format(amount);
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(val) => {
@@ -170,7 +204,7 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
               </div>
 
               <div className="space-y-2.5">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-300">Select New Check-Out Date</label>
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-300">{correctionMode ? 'Select Correct Check-Out Date' : 'Select New Check-Out Date'}</label>
                 <div className="w-full">
                   <DatePicker
                     value={newCheckoutDate}
@@ -180,8 +214,20 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                     className="h-11 rounded-xl border-white/[0.1] bg-[#14161D] text-[#F8F6F0] hover:bg-[#191C26]"
                   />
                 </div>
-                <p className="text-xs text-slate-400">Must be after the current check-out date.</p>
+                <p className="text-xs text-slate-400">{correctionMode ? 'Only future, unbilled date corrections are allowed.' : 'Must be after the current check-out date.'}</p>
               </div>
+              {correctionMode && (
+                <div className="space-y-2.5">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-300">Correction reason</label>
+                  <Input
+                    value={correctionReason}
+                    onChange={(event) => setCorrectionReason(event.target.value)}
+                    placeholder="Front Desk selected the wrong future date"
+                    disabled={phase !== 'SELECT'}
+                    className="h-11 rounded-xl border-white/[0.1] bg-[#14161D] text-[#F8F6F0]"
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -243,9 +289,9 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                 <CheckCircle2 className="w-8 h-8 text-emerald-300" />
               </div>
               <div>
-                <p className="font-bold text-xl text-white tracking-tight">Stay Extended!</p>
+                <p className="font-bold text-xl text-white tracking-tight">{correctionMode ? 'Checkout corrected' : 'Stay Extended!'}</p>
                 <p className="text-slate-400 text-sm mt-2 max-w-[300px] mx-auto leading-relaxed">
-                  The reservation has been successfully extended and {isManualKeyMode ? 'the manual room-key procedure is complete.' : 'the keycard updated.'}
+                  {correctionMode ? 'The future checkout date was corrected. No financial adjustment was created.' : `The reservation has been successfully extended and ${isManualKeyMode ? 'the manual room-key procedure is complete.' : 'the keycard updated.'}`}
                 </p>
               </div>
             </div>
@@ -277,11 +323,11 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
                   <Button variant="outline" className="rounded-xl h-11 px-6 font-semibold border-white/[0.12] bg-white/[0.04] text-slate-200 hover:bg-white/[0.08] hover:text-white">Cancel</Button>
                 } />
                 <Button
-                  onClick={handlePreview}
-                  disabled={!newCheckoutDate || newCheckoutDate <= minDate}
+                  onClick={correctionMode ? requestCorrectionReview : handlePreview}
+                  disabled={!newCheckoutDate || newCheckoutDate <= minDate || (correctionMode && correctionReason.trim().length < 3)}
                   className="rounded-xl h-11 px-6 font-bold bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] ml-auto"
                 >
-                  Calculate Charges
+                  {correctionMode ? 'Save Correction' : 'Calculate Charges'}
                 </Button>
               </>
             )}
@@ -324,5 +370,22 @@ export function FrontDeskExtendStayDialog({ open, onOpenChange, reservation }: F
         </div>
       </DialogContent>
     </Dialog>
+    <FrontDeskReviewDialog
+      open={correctionReviewOpen}
+      onOpenChange={setCorrectionReviewOpen}
+      title="Review checkout correction"
+      subtitle="Confirm the future date before the correction is written to the reservation and sync audit."
+      tone="warning"
+      items={[
+        { label: 'Guest', value: `${reservation.primaryGuest?.firstName || ''} ${reservation.primaryGuest?.lastName || ''}`.trim() || 'Guest' },
+        { label: 'Current checkout', value: format(currentCheckOut, 'EEE, MMM d, yyyy') },
+        { label: 'Corrected checkout', value: newCheckoutDate ? format(newCheckoutDate, 'EEE, MMM d, yyyy') : 'Not selected', tone: 'positive' },
+        { label: 'Reason', value: correctionReason.trim() },
+      ]}
+      note="No charge or refund will be created. The correction is allowed only while the corrected date is future and the stay has no posted room or tax charges."
+      confirmLabel="Save checkout correction"
+      onConfirm={handleCorrectCheckout}
+    />
+    </>
   );
 }

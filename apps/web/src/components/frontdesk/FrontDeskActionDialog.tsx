@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, FileText, Loader2 } from 'lucide-react';
+import { AlertTriangle, FileText, Loader2, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -9,8 +9,92 @@ import {
   FRONTDESK_TEXTAREA_CLASS,
   FrontDeskModalCallout,
   FrontDeskModalHeader,
+  type FrontDeskModalTone,
 } from '@/components/frontdesk/frontdesk-modal-shell';
 import { cn } from '@/lib/utils';
+
+export interface FrontDeskReviewItem {
+  label: string;
+  value: string;
+  tone?: 'default' | 'positive' | 'warning' | 'danger';
+}
+
+interface FrontDeskReviewDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  subtitle?: string;
+  items: FrontDeskReviewItem[];
+  note?: string;
+  confirmLabel?: string;
+  tone?: 'default' | 'warning' | 'danger';
+  onConfirm: () => void | Promise<void>;
+}
+
+/** Final, read-only review gate for consequential front-desk actions. */
+export function FrontDeskReviewDialog({
+  open,
+  onOpenChange,
+  title,
+  subtitle = 'Review the details carefully before this action is recorded.',
+  items,
+  note,
+  confirmLabel = 'Confirm action',
+  tone = 'default',
+  onConfirm,
+}: FrontDeskReviewDialogProps) {
+  const [submitting, setSubmitting] = useState(false);
+  const accent: FrontDeskModalTone = tone === 'danger' ? 'rose' : tone === 'warning' ? 'amber' : 'indigo';
+
+  const handleConfirm = async () => {
+    setSubmitting(true);
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(nextOpen) => !submitting && onOpenChange(nextOpen)}>
+      <DialogContent className={cn(FRONTDESK_DIALOG_CLASS, 'sm:max-w-[520px]')} showCloseButton={false}>
+        <FrontDeskModalHeader
+          icon={<ShieldCheck className="h-5 w-5" />}
+          eyebrow="Final review"
+          title={title}
+          subtitle={subtitle}
+          tone={accent}
+          onClose={() => !submitting && onOpenChange(false)}
+        />
+        <div className="space-y-4 px-6 py-5">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#14161D]">
+            {items.map((item, index) => (
+              <div key={`${item.label}-${index}`} className="flex items-start justify-between gap-5 border-b border-white/[0.06] px-4 py-3.5 last:border-b-0">
+                <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">{item.label}</span>
+                <span className={cn(
+                  'max-w-[62%] text-right text-sm font-semibold',
+                  item.tone === 'positive' && 'text-emerald-300',
+                  item.tone === 'warning' && 'text-amber-300',
+                  item.tone === 'danger' && 'text-rose-300',
+                  (!item.tone || item.tone === 'default') && 'text-white',
+                )}>{item.value}</span>
+              </div>
+            ))}
+          </div>
+          {note && <FrontDeskModalCallout tone={tone === 'danger' ? 'danger' : tone === 'warning' ? 'warning' : 'info'}>{note}</FrontDeskModalCallout>}
+        </div>
+        <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <button type="button" onClick={() => onOpenChange(false)} disabled={submitting} className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50">Review again</button>
+          <button type="button" onClick={() => void handleConfirm()} disabled={submitting} className={cn('inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold transition disabled:opacity-50', tone === 'danger' ? 'bg-rose-600 text-white hover:bg-rose-500' : tone === 'warning' ? 'bg-amber-500 text-[#09090B] hover:bg-amber-400' : 'bg-[#E5C17B] text-[#09090B] hover:bg-[#F3DDA8]')}>
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {submitting ? 'Processing…' : confirmLabel}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 interface FrontDeskConfirmDialogProps {
   open: boolean;

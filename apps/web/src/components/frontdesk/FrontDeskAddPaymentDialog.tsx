@@ -19,6 +19,7 @@ import {
   FrontDeskModalCallout,
   FrontDeskModalHeader,
 } from './frontdesk-modal-shell';
+import { FrontDeskReviewDialog } from './FrontDeskActionDialog';
 
 export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAmount, onPaymentSuccess, mode = 'payment', eventInvoiceId, requireActualAmount = false }: { open: boolean, onOpenChange: (open: boolean) => void, folio: any, initialAmount?: number, onPaymentSuccess?: () => void, mode?: 'payment' | 'deposit', eventInvoiceId?: string, requireActualAmount?: boolean }) {
   type PaymentLine = { id: string; method: string; amount: string; notes: string };
@@ -38,6 +39,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
   const [successPaymentId, setSuccessPaymentId] = useState<string | null>(null);
   const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
   const [printStatus, setPrintStatus] = useState<'IDLE' | 'PRINTING' | 'SUCCESS' | 'FAILED'>('IDLE');
+  const [reviewOpen, setReviewOpen] = useState(false);
   
   const queryClient = useQueryClient();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
@@ -82,8 +84,8 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent, approved = false) => {
+    e?.preventDefault();
     setIsSubmitting(true);
     setError(null);
     let recordedCount = 0;
@@ -111,6 +113,11 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
 
       if (!isDeposit && totalAmount > outstandingBalance + 0.01) {
         throw new Error('Payment amount cannot exceed the outstanding balance');
+      }
+
+      if (!approved) {
+        setReviewOpen(true);
+        return;
       }
 
       const isGateway = !isSplit && !isDeposit && method === 'PAYMENT_GATEWAY';
@@ -195,6 +202,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
   ];
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false} className={`${FRONTDESK_DIALOG_CLASS} sm:max-w-[640px] flex flex-col max-h-[90vh]`}>
         <FrontDeskModalHeader
@@ -237,7 +245,7 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
           )}
 
           {!successPaymentId ? (
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={(event) => void handleSubmit(event)} className="space-y-5">
 
               <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-500/[0.06] px-4 py-3">
                 <div>
@@ -447,5 +455,23 @@ export function FrontDeskAddPaymentDialog({ open, onOpenChange, folio, initialAm
         </div>
       </DialogContent>
     </Dialog>
+    <FrontDeskReviewDialog
+      open={reviewOpen}
+      onOpenChange={setReviewOpen}
+      title={isDeposit ? 'Review advance deposit' : 'Review payment'}
+      subtitle="Confirm the amount, destination folio, and payment method before posting."
+      items={[
+        { label: 'Guest', value: `${folio?.reservation?.primaryGuest?.firstName || ''} ${folio?.reservation?.primaryGuest?.lastName || ''}`.trim() || 'Guest' },
+        { label: 'Folio', value: `#${folio?.id?.slice(0, 8)?.toUpperCase() || '—'}` },
+        { label: 'Amount', value: `${folio?.currency || 'NGN'} ${(isSplit ? paymentLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0) : Number(amount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, tone: 'positive' },
+        { label: 'Method', value: isSplit ? paymentLines.map((line) => line.method.replaceAll('_', ' ')).join(' + ') : method.replaceAll('_', ' ') },
+        { label: 'Reference', value: isSplit ? paymentLines.map((line) => line.notes).filter(Boolean).join(' · ') || 'Not supplied' : notes || 'Not supplied' },
+      ]}
+      note="This action records a financial ledger entry and may be queued for cloud synchronization or approval. Review the details before continuing."
+      confirmLabel={isDeposit ? 'Post deposit' : 'Post payment'}
+      tone="warning"
+      onConfirm={() => handleSubmit(undefined, true)}
+    />
+    </>
   );
 }

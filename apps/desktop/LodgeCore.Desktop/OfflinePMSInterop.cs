@@ -2228,6 +2228,7 @@ public class OfflinePMSInterop
                 Adults         = root.TryGetProperty("adults",         out var ad)   ? ad.GetInt32()    : (int?)null,
                 Children       = root.TryGetProperty("children",       out var ch)   ? ch.GetInt32()    : (int?)null,
                 SpecialRequests = root.TryGetProperty("specialRequests", out var sp) ? sp.GetString()   : null,
+                CorrectionReason = root.TryGetProperty("correctionReason", out var reason) ? reason.GetString() : null,
             };
 
             var ctx = await GetSecureContextAsync();

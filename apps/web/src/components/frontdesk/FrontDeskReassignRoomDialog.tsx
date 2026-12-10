@@ -12,7 +12,7 @@ import {
 import { RefreshCw, MapPin, Loader2, Check, Monitor } from 'lucide-react';
 import { toast } from 'sonner';
 import { showActionSuccess } from '@/components/ui/action-success-dialog';
-import { FrontDeskConfirmDialog } from './FrontDeskActionDialog';
+import { FrontDeskReviewDialog } from './FrontDeskActionDialog';
 import { useGuestAccessMode } from './useGuestAccessMode';
 import {
   FRONTDESK_DIALOG_CLASS,
@@ -146,11 +146,7 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
   };
 
   const handleReassign = () => {
-    if (upgradeAmount > 0) {
-      setUpgradeConfirmationOpen(true);
-      return;
-    }
-    reassignMutation.mutate();
+    if (selectedRoomId) setUpgradeConfirmationOpen(true);
   };
 
   const handleOpenChange = (val: boolean) => {
@@ -296,14 +292,21 @@ export function FrontDeskReassignRoomDialog({ reservation, open, onOpenChange }:
         </DialogFooter>
       </DialogContent>
       </Dialog>
-      <FrontDeskConfirmDialog
+      <FrontDeskReviewDialog
         open={upgradeConfirmationOpen}
         onOpenChange={setUpgradeConfirmationOpen}
-        title="Confirm room rate change"
-        description={`The selected room changes the remaining-night rate by ${selectedRoomPreview?.roomType?.currency || 'NGN'} ${upgradeAmount.toLocaleString()}. No charge will be posted now. Night Audit will calculate and post the approved remaining-night difference.`}
+        title="Review room reassignment"
+        subtitle="Confirm the destination room and any remaining-stay rate impact."
+        items={[
+          { label: 'Current room', value: `Room ${currentRoom?.number || 'Unassigned'} · ${currentRoom?.roomType?.name || 'Unknown'}` },
+          { label: 'New room', value: `Room ${selectedRoomPreview?.number || 'Unassigned'} · ${selectedRoomPreview?.roomType?.name || 'Unknown'}`, tone: 'positive' },
+          { label: 'Stay window', value: `${checkIn || '—'} → ${checkOut || '—'}` },
+          { label: upgradeAmount > 0 ? 'Estimated upgrade' : downgradeCredit > 0 ? 'Estimated credit' : 'Rate impact', value: upgradeAmount > 0 ? `${selectedRoomPreview?.roomType?.currency || 'NGN'} ${upgradeAmount.toLocaleString()}` : downgradeCredit > 0 ? `-${selectedRoomPreview?.roomType?.currency || 'NGN'} ${downgradeCredit.toLocaleString()}` : 'No change', tone: upgradeAmount > 0 ? 'warning' : 'positive' },
+        ]}
+        note="No charge or credit is posted during reassignment. Night Audit calculates the eligible remaining-night difference. If checked in, the new room key must also be encoded."
         confirmLabel="Confirm room move"
         tone="warning"
-        onConfirm={() => { reassignMutation.mutate(); }}
+        onConfirm={async () => { await reassignMutation.mutateAsync(); }}
       />
     </>
   );
