@@ -177,7 +177,7 @@ export function FrontDeskMasterCardModal({ isOpen, onClose }: FrontDeskMasterCar
               <FrontDeskModalField label="Acknowledged By" required>
                 <Select value={acknowledgedByStaffId} onValueChange={(val) => setAcknowledgedByStaffId(val || '')}>
                   <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
-                    <SelectValue placeholder="Select staff member" />
+                    <SelectValue placeholder="Select staff member">{(value) => { const staff = activeStaff.find((candidate) => candidate.id === value); return staff ? `${staff.firstName} ${staff.lastName}` : 'Select staff member'; }}</SelectValue>
                   </SelectTrigger>
                   <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
                     {activeStaff.map((staff) => (

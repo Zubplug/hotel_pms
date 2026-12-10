@@ -65,7 +65,7 @@ export function BypassCheckInModal({ isOpen, onClose, onAuthorized, propertyId }
           <FrontDeskModalField label="Acknowledged By" required>
             <Select value={acknowledgedByStaffId} onValueChange={(val) => setAcknowledgedByStaffId(val || '')}>
               <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
-                <SelectValue placeholder={isLoading ? 'Loading staff...' : 'Select staff member'} />
+                <SelectValue placeholder={isLoading ? 'Loading staff...' : 'Select staff member'}>{(value) => { const staff = staffList.find((candidate) => candidate.id === value); return staff ? `${staff.firstName} ${staff.lastName}` : (isLoading ? 'Loading staff...' : 'Select staff member'); }}</SelectValue>
               </SelectTrigger>
               <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
                 {staffList.map((staff) => (

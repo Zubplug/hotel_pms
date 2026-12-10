@@ -102,7 +102,7 @@ export function FrontDeskCityLedgerPaymentDialog({ entry, onComplete, requireAct
               <Label className="text-xs font-bold uppercase tracking-wider text-slate-300">Payment method</Label>
               <Select value={method} onValueChange={(val) => setMethod(val || 'BANK_TRANSFER')}>
                 <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
-                  <SelectValue />
+                  <SelectValue>{(value) => ({ BANK_TRANSFER: 'Bank transfer', CASH: 'Cash office', POS: 'POS', CARD: 'Card', CHEQUE: 'Cheque', OTHER: 'Other' } as Record<string, string>)[value] || 'Select payment method'}</SelectValue>
                 </SelectTrigger>
                 <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
                   <SelectItem value="BANK_TRANSFER" className="focus:bg-white/[0.08] focus:text-white">Bank transfer</SelectItem>

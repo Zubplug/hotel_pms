@@ -522,7 +522,7 @@ export default function ReceptionistDashboardPage() {
             <FrontDeskModalField label="Cashier Till" required>
               <Select value={cashAccountId} onValueChange={(val) => setCashAccountId(val ?? '')}>
                 <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
-                  <SelectValue placeholder="Select a cashier till" />
+                  <SelectValue placeholder="Select a cashier till">{(value) => cashAccounts.find((account) => account.id === value) ? `${cashAccounts.find((account) => account.id === value).name} · ${cashAccounts.find((account) => account.id === value).type}` : 'Select a cashier till'}</SelectValue>
                 </SelectTrigger>
                 <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
                   {cashAccounts.map((a) => (

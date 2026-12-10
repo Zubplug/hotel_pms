@@ -148,7 +148,7 @@ export function ComplimentaryModal({ isOpen, orderId, orderTotal, onClose, onSuc
               </label>
               <Select value={beneficiaryStaffId} onValueChange={(val) => setBeneficiaryStaffId(val || "")}>
                 <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200">
-                  <SelectValue placeholder="Select staff member" />
+                  <SelectValue placeholder="Select staff member">{(value) => { const staff = activeStaff.find((candidate: any) => candidate.id === value); return staff ? `${staff.firstName} ${staff.lastName}` : 'Select staff member'; }}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {activeStaff.map((staff: any) => (
@@ -167,7 +167,7 @@ export function ComplimentaryModal({ isOpen, orderId, orderTotal, onClose, onSuc
             </label>
             <Select value={benefitType} onValueChange={(val: any) => setBenefitType(val)}>
               <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200">
-                <SelectValue placeholder="Select type" />
+                <SelectValue placeholder="Select type">{(value) => value === 'FULL' ? 'Full Complimentary (100%)' : value === 'PARTIAL' ? 'Partial Complimentary' : 'Select type'}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="FULL">Full Complimentary (100%)</SelectItem>
@@ -205,7 +205,7 @@ export function ComplimentaryModal({ isOpen, orderId, orderTotal, onClose, onSuc
               </label>
               <Select value={settlementType} onValueChange={(val: any) => setSettlementType(val)}>
                 <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200">
-                  <SelectValue placeholder="Select settlement" />
+                  <SelectValue placeholder="Select settlement">{(value) => value === 'STAFF_PAY_LATER' ? 'Staff Pay Later' : value === 'PAY_NOW' ? 'Pay Now' : 'Select settlement'}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="STAFF_PAY_LATER">Staff Pay Later</SelectItem>
@@ -221,7 +221,7 @@ export function ComplimentaryModal({ isOpen, orderId, orderTotal, onClose, onSuc
             </label>
             <Select value={reasonCode} onValueChange={(val) => setReasonCode(val || "")}>
               <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200">
-                <SelectValue placeholder="Select reason" />
+                <SelectValue placeholder="Select reason">{(value) => value === 'OTHER' ? 'Other' : value || 'Select reason'}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="Management Comp">Management Comp</SelectItem>
@@ -254,7 +254,7 @@ export function ComplimentaryModal({ isOpen, orderId, orderTotal, onClose, onSuc
             </label>
             <Select value={acknowledgedByStaffId} onValueChange={(val) => setAcknowledgedByStaffId(val || "")}>
               <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200">
-                <SelectValue placeholder="Select authorizer" />
+              <SelectValue placeholder="Select authorizer">{(value) => { const staff = activeStaff.find((candidate: any) => candidate.id === value); return staff ? `${staff.firstName} ${staff.lastName}` : 'Select authorizer'; }}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {activeStaff.map((staff: any) => (

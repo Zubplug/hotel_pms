@@ -8,6 +8,7 @@ import { useProperty } from '@/components/PropertyProvider';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { isConcessionManagementPosition } from '@/lib/concession-accountability';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 
 type Guest = { id: string; firstName: string; lastName: string; phone?: string | null; email?: string | null };
 type RoomType = { id: string; name: string; baseRate?: number; currency?: string };
@@ -79,7 +80,11 @@ export function FrontDeskReservationPartyForm({ embedded = false, isWalkIn = fal
 
   useEffect(() => {
     if (!propertyId) return;
-    void provider.roomTypes.list(propertyId).then((result: any) => setRoomTypes(unwrap(result)));
+    void provider.roomTypes.list(propertyId).then((result: any) => setRoomTypes(unwrap(result).map((type: any) => ({
+      ...type,
+      id: String(type.id),
+      name: String(type.name || type.label || type.code || type.id),
+    }))));
   }, [propertyId, provider]);
 
   useEffect(() => {
@@ -124,7 +129,10 @@ export function FrontDeskReservationPartyForm({ embedded = false, isWalkIn = fal
     setLoadingRooms((current) => ({ ...current, [index]: true }));
     try {
       const result = await provider.rooms.getAvailable(propertyId, roomTypeId, `${checkIn}T00:00:00.000Z`, `${checkOut}T00:00:00.000Z`);
-      setAvailability((current) => ({ ...current, [index]: unwrap(result) }));
+      setAvailability((current) => ({
+        ...current,
+        [index]: unwrap(result).map((room: any) => ({ ...room, id: String(room.id), number: String(room.number) })),
+      }));
     } catch {
       setAvailability((current) => ({ ...current, [index]: [] }));
     } finally {
@@ -226,24 +234,37 @@ export function FrontDeskReservationPartyForm({ embedded = false, isWalkIn = fal
                   <label className="text-xs font-semibold text-slate-300">Check-in<input type="date" value={member.checkIn} onChange={(event) => { const value = event.target.value; updateMember(index, { checkIn: value, roomId: '', roomNumber: undefined }); if (member.roomTypeId) void loadRooms(index, member.roomTypeId, value, member.checkOut); }} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm text-white" /></label>
                   <label className="text-xs font-semibold text-slate-300">Check-out<input type="date" value={member.checkOut} onChange={(event) => { const value = event.target.value; updateMember(index, { checkOut: value, roomId: '', roomNumber: undefined }); if (member.roomTypeId) void loadRooms(index, member.roomTypeId, member.checkIn, value); }} className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm text-white" /></label>
                   <label className="text-xs font-semibold text-slate-300">Room type
-                    <Select value={member.roomTypeId || '__NONE__'} onValueChange={(value) => void loadRooms(index, value === '__NONE__' || !value ? '' : value, member.checkIn, member.checkOut)}>
-                      <SelectTrigger className="mt-1.5 w-full border-white/10 bg-[#09090B] text-white"><SelectValue placeholder="Select room type" /></SelectTrigger>
-                      <SelectContent className="border-white/10 bg-[#17181E] text-white">{roomTypes.length ? roomTypes.map((type) => <SelectItem key={type.id} value={type.id}>{type.name}</SelectItem>) : <SelectItem value="__NONE__">No room types available</SelectItem>}</SelectContent>
-                    </Select>
+                    <SearchableSelect
+                      value={member.roomTypeId}
+                      onChange={(value) => void loadRooms(index, value, member.checkIn, member.checkOut)}
+                      options={roomTypes.map((type) => ({ value: type.id, label: type.name }))}
+                      placeholder="Select room type"
+                      searchPlaceholder="Search room types…"
+                      emptyMessage="No room types available"
+                      dark
+                      className="mt-1.5"
+                    />
                   </label>
                   <label className="text-xs font-semibold text-slate-300">Assigned room
-                    <Select value={member.roomId || '__NONE__'} onValueChange={(value) => updateMember(index, { roomId: value === '__NONE__' || !value ? '' : value, roomNumber: rooms.find((room: any) => room.id === value)?.number })} disabled={!member.roomTypeId || loadingRooms[index]}>
-                      <SelectTrigger className="mt-1.5 w-full border-white/10 bg-[#09090B] text-white"><SelectValue placeholder={loadingRooms[index] ? 'Checking availability…' : 'Select available room'} /></SelectTrigger>
-                      <SelectContent className="border-white/10 bg-[#17181E] text-white">{rooms.length ? rooms.map((room: any) => <SelectItem key={room.id} value={room.id}>Room {room.number}</SelectItem>) : <SelectItem value="__NONE__">{loadingRooms[index] ? 'Checking availability…' : 'No rooms available'}</SelectItem>}</SelectContent>
-                    </Select>
+                    <SearchableSelect
+                      value={member.roomId}
+                      onChange={(value) => updateMember(index, { roomId: value, roomNumber: rooms.find((room: any) => room.id === value)?.number })}
+                      options={rooms.map((room: any) => ({ value: String(room.id), label: `Room ${room.number}` }))}
+                      placeholder={loadingRooms[index] ? 'Checking availability…' : 'Select available room'}
+                      searchPlaceholder="Search rooms…"
+                      emptyMessage={loadingRooms[index] ? 'Checking availability…' : 'No rooms available'}
+                      disabled={!member.roomTypeId || loadingRooms[index]}
+                      dark
+                      className="mt-1.5"
+                    />
                   </label>
                 </div>
                 <div className="mt-5 rounded-2xl border border-amber-300/15 bg-amber-300/[.04] p-4">
                   <p className="mb-3 text-[10px] font-bold uppercase tracking-[.16em] text-amber-200">Optional room discount</p>
                   <div className="grid gap-3 md:grid-cols-3">
-                    <Select value={member.adjustmentType} onValueChange={(value) => updateMember(index, { adjustmentType: value as PartyMember['adjustmentType'] })}><SelectTrigger className="w-full border-white/10 bg-[#09090B] text-white"><SelectValue /></SelectTrigger><SelectContent className="border-white/10 bg-[#17181E] text-white"><SelectItem value="NONE">No discount</SelectItem><SelectItem value="DISCOUNT_PERCENTAGE">Percentage</SelectItem><SelectItem value="DISCOUNT_FIXED">Fixed amount</SelectItem></SelectContent></Select>
+                    <Select value={member.adjustmentType} onValueChange={(value) => updateMember(index, { adjustmentType: value as PartyMember['adjustmentType'] })}><SelectTrigger className="w-full border-white/10 bg-[#09090B] text-white"><SelectValue>{(value) => value === 'NONE' ? 'No discount' : value === 'DISCOUNT_PERCENTAGE' ? 'Percentage' : 'Fixed amount'}</SelectValue></SelectTrigger><SelectContent className="border-white/10 bg-[#17181E] text-white"><SelectItem value="NONE">No discount</SelectItem><SelectItem value="DISCOUNT_PERCENTAGE">Percentage</SelectItem><SelectItem value="DISCOUNT_FIXED">Fixed amount</SelectItem></SelectContent></Select>
                     {member.adjustmentType !== 'NONE' && <input type="number" min="0" value={member.adjustmentValue} onChange={(event) => updateMember(index, { adjustmentValue: event.target.value })} placeholder={member.adjustmentType === 'DISCOUNT_PERCENTAGE' ? 'Percent' : 'Amount'} className="rounded-xl border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm text-white" />}
-                    {member.adjustmentType !== 'NONE' && <Select value={member.acknowledgedByStaffId || '__NONE__'} onValueChange={(value) => updateMember(index, { acknowledgedByStaffId: value === '__NONE__' || !value ? '' : value })}><SelectTrigger className="w-full border-white/10 bg-[#09090B] text-white"><SelectValue placeholder="Acknowledging manager" /></SelectTrigger><SelectContent className="border-white/10 bg-[#17181E] text-white"><SelectItem value="__NONE__">Acknowledging manager</SelectItem>{activeStaff.map((staff: any) => <SelectItem key={staff.id} value={staff.id}>{staff.firstName} {staff.lastName}</SelectItem>)}</SelectContent></Select>}
+                    {member.adjustmentType !== 'NONE' && <Select value={member.acknowledgedByStaffId || '__NONE__'} onValueChange={(value) => updateMember(index, { acknowledgedByStaffId: value === '__NONE__' || !value ? '' : value })}><SelectTrigger className="w-full border-white/10 bg-[#09090B] text-white"><SelectValue placeholder="Acknowledging manager">{(value) => value === '__NONE__' ? 'Acknowledging manager' : activeStaff.find((staff: any) => staff.id === value) ? `${activeStaff.find((staff: any) => staff.id === value).firstName} ${activeStaff.find((staff: any) => staff.id === value).lastName}` : 'Acknowledging manager'}</SelectValue></SelectTrigger><SelectContent className="border-white/10 bg-[#17181E] text-white"><SelectItem value="__NONE__">Acknowledging manager</SelectItem>{activeStaff.map((staff: any) => <SelectItem key={staff.id} value={staff.id}>{staff.firstName} {staff.lastName}</SelectItem>)}</SelectContent></Select>}
                   </div>
                   {member.adjustmentType !== 'NONE' && <input value={member.adjustmentReason} onChange={(event) => updateMember(index, { adjustmentReason: event.target.value })} placeholder="Discount reason — approval is recorded per reservation" className="mt-3 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm text-white" />}
                 </div>

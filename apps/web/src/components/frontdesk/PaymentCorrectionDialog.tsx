@@ -156,7 +156,7 @@ export function PaymentCorrectionDialog({ open, onOpenChange, payment, onSubmitt
                 <ArrowRight className="h-4 w-4 text-slate-500 shrink-0" />
                 <Select value={method || '__KEEP__'} onValueChange={(val) => setMethod(!val || val === '__KEEP__' ? '' : val)}>
                   <SelectTrigger className={`${FRONTDESK_SELECT_TRIGGER_CLASS} h-9 flex-1`}>
-                    <SelectValue placeholder="Keep current method" />
+                    <SelectValue placeholder="Keep current method">{(value) => value === '__KEEP__' ? 'Keep current method' : methods.find(([methodValue]) => methodValue === value)?.[1] || 'Keep current method'}</SelectValue>
                   </SelectTrigger>
                   <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
                     <SelectItem value="__KEEP__" className="focus:bg-white/[0.08] focus:text-white">Keep current method</SelectItem>

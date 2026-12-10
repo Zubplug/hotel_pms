@@ -164,7 +164,7 @@ export function DiscountModal({ isOpen, orderId, orderTotal, onClose, onSuccess 
               </label>
               <Select value={reasonCode} onValueChange={(val) => setReasonCode(val || "")}>
                 <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200">
-                  <SelectValue placeholder="Select reason" />
+                  <SelectValue placeholder="Select reason">{(value) => value || 'Select reason'}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Loyalty Member">Loyalty Member</SelectItem>
@@ -203,7 +203,7 @@ export function DiscountModal({ isOpen, orderId, orderTotal, onClose, onSuccess 
               </div>
               {beneficiaryType === 'STAFF' && (
                 <Select value={beneficiaryStaffId} onValueChange={(val) => setBeneficiaryStaffId(val || '')}>
-                  <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200"><SelectValue placeholder="Select beneficiary staff" /></SelectTrigger>
+                  <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200"><SelectValue placeholder="Select beneficiary staff">{(value) => { const staff = activeStaff.find((candidate: any) => candidate.id === value); return staff ? `${staff.firstName} ${staff.lastName}` : 'Select beneficiary staff'; }}</SelectValue></SelectTrigger>
                   <SelectContent>{activeStaff.map((staff: any) => <SelectItem key={staff.id} value={staff.id}>{staff.firstName} {staff.lastName}</SelectItem>)}</SelectContent>
                 </Select>
               )}
@@ -215,7 +215,7 @@ export function DiscountModal({ isOpen, orderId, orderTotal, onClose, onSuccess 
               </label>
               <Select value={acknowledgedByStaffId} onValueChange={(val) => setAcknowledgedByStaffId(val || "")}>
                 <SelectTrigger className="w-full h-12 rounded-xl bg-slate-50 border-slate-200">
-                  <SelectValue placeholder="Select staff member" />
+                  <SelectValue placeholder="Select staff member">{(value) => { const staff = activeStaff.find((candidate: any) => candidate.id === value); return staff ? `${staff.firstName} ${staff.lastName}` : 'Select staff member'; }}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {activeStaff.map((staff: any) => (
