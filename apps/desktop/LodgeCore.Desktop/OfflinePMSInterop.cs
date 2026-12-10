@@ -159,7 +159,9 @@ public class OfflinePMSInterop
                 return JsonSerializer.Serialize(new
                 {
                     success = true,
-                    launchMode = "NATIVE_APP_INSTALLER"
+                    launchMode = "NATIVE_APP_INSTALLER",
+                    installerOpened = true,
+                    message = "Windows App Installer was opened. Complete the update in the Windows prompt."
                 }, _jsonOptions);
             }
 
@@ -224,15 +226,19 @@ public class OfflinePMSInterop
                 }, _jsonOptions);
             }
 
-            // Return the IPC response before closing the WebView. Waiting here
-            // can make the browser bridge report a transport failure even
-            // though PowerShell has already accepted the installer job.
-            _ = Task.Run(async () =>
+            // Do not close LodgeCore here. Windows App Installer is an external
+            // process and a forced application exit can occur before Windows
+            // has accepted the local manifest. The operator can complete the
+            // installation in the Windows prompt and close/relaunch LodgeCore
+            // when Windows requests it.
+            return JsonSerializer.Serialize(new
             {
-                await Task.Delay(1200);
-                Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(() => Application.Current?.Quit());
-            });
-            return JsonSerializer.Serialize(new { success = true, restarting = true, launchMode = "NATIVE_APP_INSTALLER" }, _jsonOptions);
+                success = true,
+                restarting = false,
+                installerOpened = true,
+                launchMode = "NATIVE_APP_INSTALLER",
+                message = "Windows App Installer was opened. Complete the update in the Windows prompt."
+            }, _jsonOptions);
         }
         catch (Exception ex)
         {
@@ -277,74 +283,17 @@ public class OfflinePMSInterop
             Directory.CreateDirectory(updateDirectory);
             var appInstallerPath = Path.Combine(updateDirectory, "LodgeCore.appinstaller");
             await File.WriteAllTextAsync(appInstallerPath, installerXml.ToString(SaveOptions.DisableFormatting));
-            var scriptPath = Path.Combine(updateDirectory, "install-update.ps1");
-            var updateStateDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LodgeCore");
-            Directory.CreateDirectory(updateStateDirectory);
-            var updateStatePath = Path.Combine(updateStateDirectory, "desktop-update-status.json");
-            var updateErrorPath = Path.Combine(updateStateDirectory, "desktop-update-error.log");
-            var script = string.Join(Environment.NewLine, new[]
-            {
-                "$statePath = " + ToPowerShellLiteral(updateStatePath),
-                "$errorPath = " + ToPowerShellLiteral(updateErrorPath),
-                "$stateDirectory = Split-Path -Parent $statePath",
-                "New-Item -ItemType Directory -Force -Path $stateDirectory | Out-Null",
-                "function Write-UpdateState([string] $state, [string] $error = '') {",
-                "  @{ state = $state; error = $error; updatedAt = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8",
-                "}",
-                $"$targetVersion = [Version]{ToPowerShellLiteral(targetVersion.ToString())}",
-                "Write-UpdateState 'WAITING_FOR_APP_EXIT'",
-                "$processId = " + Environment.ProcessId,
-                "$waitUntil = [DateTime]::UtcNow.AddMinutes(3)",
-                "while ((Get-Process -Id $processId -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $waitUntil) { Start-Sleep -Milliseconds 500 }",
-                "try {",
-                // Opening the local .appinstaller launches the supported native
-                // App Installer UI. It remains visible after LodgeCore exits,
-                // so the user gets a real install result instead of a silent
-                // terminal shutdown.
-                $"  Start-Process -FilePath 'explorer.exe' -ArgumentList {ToPowerShellLiteral(appInstallerPath)} -ErrorAction Stop",
-                "  Write-UpdateState 'APP_INSTALLER_OPENED'",
-                "  $installDeadline = [DateTime]::UtcNow.AddMinutes(15)",
-                "  $installedPackage = $null",
-                "  while ([DateTime]::UtcNow -lt $installDeadline) {",
-                "    $installedPackage = Get-AppxPackage -Name 'com.lodgecore.frontdesk' | Sort-Object Version -Descending | Select-Object -First 1",
-                "    if ($installedPackage -and ([Version]$installedPackage.Version -ge $targetVersion)) { break }",
-                "    Start-Sleep -Seconds 2",
-                "  }",
-                "  if (-not $installedPackage -or ([Version]$installedPackage.Version -lt $targetVersion)) { throw 'Windows App Installer did not complete the LodgeCore update.' }",
-                "  $appUserModelId = $installedPackage.PackageFamilyName + '!App'",
-                "  Start-Process -FilePath 'explorer.exe' -ArgumentList ('shell:AppsFolder\\' + $appUserModelId) -ErrorAction Stop",
-                "  Write-UpdateState 'SUCCESS'",
-                $"  Remove-Item -LiteralPath {ToPowerShellLiteral(updateDirectory)} -Recurse -Force -ErrorAction SilentlyContinue",
-            "} catch {",
-                "  $message = ($_ | Out-String).Trim()",
-                "  $message | Out-File -FilePath $errorPath -Encoding utf8",
-                "  $message | Out-File -FilePath (Join-Path $env:TEMP 'LodgeCore-update-error.log') -Encoding utf8",
-                "  Write-UpdateState 'ACTION_REQUIRED' $message",
-                $"  Start-Process -FilePath 'explorer.exe' -ArgumentList {ToPowerShellLiteral(appInstallerPath)} -ErrorAction SilentlyContinue",
-                "}",
-                string.Empty,
-            });
-            await File.WriteAllTextAsync(scriptPath, script);
-
-            SetUpdateStatus("READY", 1, 1, null);
-            // Launch the helper independently from the MAUI process. A child
-            // PowerShell process can otherwise be torn down when the packaged
-            // app exits, leaving the user at 20% with no installer running.
+            // Launch the local manifest through its Windows file association.
+            // This is deliberately synchronous from LodgeCore's perspective:
+            // if Windows cannot open the file, the exception is returned while
+            // the terminal remains open and usable.
             var process = Process.Start(new ProcessStartInfo
             {
-                FileName = "powershell.exe",
-                Arguments = $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File {ToPowerShellLiteral(scriptPath)}",
-                // UseShellExecute creates an independent Windows process rather
-                // than a child WebView process. The installer must survive the
-                // MAUI process closing immediately after the IPC response.
-                CreateNoWindow = true,
+                FileName = appInstallerPath,
                 UseShellExecute = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
             });
-            if (process == null) throw new InvalidOperationException("The local installer process could not be started.");
-            SetUpdateStatus("INSTALLING", 1, 1, null);
+            if (process == null) throw new InvalidOperationException("Windows App Installer could not be opened.");
+            SetUpdateStatus("APP_INSTALLER_OPENED", 1, 1, null);
             return true;
         }
         catch (Exception ex)

@@ -5429,6 +5429,7 @@ public class LocalRepository
         var reservations = await _dbContext.Reservations
             .Include(r => r.Guest)
             .Include(r => r.Folio)
+            .Include(r => r.CorporateAccount)
             .Include(r => r.Rooms).ThenInclude(rr => rr.Room)
             .Where(r => r.PropertyId == propertyId && r.Status != "CANCELLED" && r.Status != "NO_SHOW" && r.Status != "EXPIRED")
             .ToListAsync();
@@ -5445,11 +5446,21 @@ public class LocalRepository
         var roomTypeDict = roomTypes.ToDictionary(rt => rt.Id);
 
         var arrivalsRaw = reservations
-            .Where(r => r.CheckInDate.Date == today && r.Status != "CHECKED_OUT")
+            .Where(r => r.CheckInDate.Date == today && r.Status == "CONFIRMED")
             .ToList();
         var departuresRaw = reservations
             .Where(r => r.CheckOutDate.Date == today && r.Status == "CHECKED_IN")
             .ToList();
+
+        // A confirmed arrival may be assigned to a room whose current guest
+        // departs today. Keep the arrival visible, but expose the same
+        // handover state as the cloud dashboard instead of reporting the
+        // physical room status as simply OCCUPIED.
+        var departingRoomIdsToday = departuresRaw
+            .SelectMany(r => r.Rooms)
+            .Where(rr => rr.Status == "ACTIVE" && !string.IsNullOrWhiteSpace(rr.RoomId))
+            .Select(rr => rr.RoomId!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var inHouseCount = reservations.Count(r => r.Status == "CHECKED_IN");
         var totalRooms = rooms.Count;
@@ -5463,6 +5474,17 @@ public class LocalRepository
             var room = r.RoomId != null && roomDict.ContainsKey(r.RoomId) ? roomDict[r.RoomId] : null;
             var roomType = room != null && room.RoomTypeId != null && roomTypeDict.ContainsKey(room.RoomTypeId) ? roomTypeDict[room.RoomTypeId] : null;
             var roomStatus = room?.Status ?? "UNKNOWN";
+            if (r.Status == "CONFIRMED"
+                && room != null
+                && string.Equals(room.Status, "OCCUPIED", StringComparison.OrdinalIgnoreCase)
+                && departingRoomIdsToday.Contains(room.Id))
+            {
+                roomStatus = "TURNOVER_TODAY";
+            }
+
+            var billingLabel = r.CorporateAccountId != null
+                ? $"City Ledger · {r.CorporateAccount?.Name ?? r.CorporateAccount?.Code ?? "Corporate account"}"
+                : null;
             
             string arrivalStatus = "Ready";
             string arrivalColor = "green";
@@ -5490,6 +5512,7 @@ public class LocalRepository
                 roomTypeName = roomType?.Name ?? "",
                 arrivalTime = "14:00", // Fallback, would normally use property.checkInTime
                 balance = balance,
+                billingLabel = billingLabel,
                 availableCredit = availableCredit,
                 status = r.Status,
                 lateArrivalExpected = r.LateArrivalExpected,
@@ -5523,6 +5546,9 @@ public class LocalRepository
                 checkOutTime = "12:00",
                 stayEndsToday = true,
                 balance = balance,
+                billingLabel = r.CorporateAccountId != null
+                    ? $"City Ledger · {r.CorporateAccount?.Name ?? r.CorporateAccount?.Code ?? "Corporate account"}"
+                    : null,
                 availableCredit = availableCredit,
                 status = r.Status,
                 roomStatus = room?.Status ?? "UNKNOWN"
@@ -5548,7 +5574,10 @@ public class LocalRepository
                     extensionNights = 0,
                     extensionCharge = 0m,
                     amountDue = balance,
-                    status = r.Status
+                    status = r.Status,
+                    billingLabel = r.CorporateAccountId != null
+                        ? $"City Ledger · {r.CorporateAccount?.Name ?? r.CorporateAccount?.Code ?? "Corporate account"}"
+                        : null
                 };
             })
             .ToList();
