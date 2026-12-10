@@ -13,10 +13,27 @@ import { postGuestAmenityPackInTransaction } from './services/guest-amenity-serv
 import { hasEntitlement } from '@/lib/auth/entitlement';
 
 const BATCH_SIZE = 50;
-// Keep database pressure bounded while allowing independent reservations to
-// post concurrently. This avoids serial per-reservation transactions without
-// creating an unbounded connection/lock storm on larger properties.
-const ROOM_CHARGE_CONCURRENCY = 6;
+// Production Neon currently provisions a very small application pool for the
+// web process (the affected property reported connection_limit=3). A room
+// charge and its amenity fulfilment each use an interactive transaction, so a
+// six-wide wave can request more connections than the pool can provide and
+// make the audit fail before accounting finalization. Leave one connection
+// available for progress/finalization and ordinary staff requests.
+function getAuditConcurrency() {
+  const configuredLimit = Number(
+    process.env.PRISMA_CONNECTION_LIMIT ||
+    process.env.DATABASE_CONNECTION_LIMIT ||
+    process.env.DATABASE_URL?.match(/[?&]connection_limit=(\d+)/)?.[1] ||
+    3,
+  );
+  const poolLimit = Number.isFinite(configuredLimit) && configuredLimit > 0 ? configuredLimit : 3;
+  // With a pool of three, leave two connections available for the audit
+  // heartbeat/finalization and normal property traffic. A retry must never
+  // turn a transient pool shortage into another failed audit.
+  return Math.max(1, Math.min(2, poolLimit - 2));
+}
+
+const ROOM_CHARGE_CONCURRENCY = getAuditConcurrency();
 const STALE_AUDIT_TIMEOUT_MS = 10 * 60 * 1000;
 
 async function markNightAuditStage(auditId: string, stage: string, details?: string) {
@@ -456,7 +473,12 @@ export async function executeNightAudit(
                     // for the same folio/date. Treat either source as the
                     // idempotent charge so the guest is never billed twice.
                     OR: [
-                      { source: 'ROOM_CHARGE', businessDate, nightAuditRunId: auditRun.id, voidedAt: null },
+                      // The operation key is stable across failed-audit
+                      // recovery runs and is the primary duplicate guard.
+                      { operationId: roomChargeKey, voidedAt: null },
+                      // Reservation-scoped fallbacks support rows written by
+                      // older builds before operationId was consistently set.
+                      { reservationId: reservation.id, source: 'ROOM_CHARGE', businessDate, voidedAt: null },
                       { source: 'DAY_USE_ROOM_CHARGE', businessDate, voidedAt: null },
                       // Compatibility with the short-lived extension posting
                       // path. Do not duplicate a legacy late extension charge

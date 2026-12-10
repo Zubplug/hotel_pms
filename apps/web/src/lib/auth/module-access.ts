@@ -20,12 +20,17 @@ const PROFESSIONAL_OR_ABOVE_PLANS = new Set([
  * legacy Professional/Business/Enterprise plans retain their existing
  * operational access while their feature rows are being reconciled.
  */
-export async function hasCommercialModuleAccess(organizationId: string, productCode: string, propertyId?: string | null) {
-  if (await hasEntitlement(organizationId, productCode, propertyId)) return true;
+export async function hasCommercialModuleAccess(
+  organizationId: string,
+  productCode: string,
+  propertyId?: string | null,
+  db: typeof prisma = prisma,
+) {
+  if (await hasEntitlement(organizationId, productCode, propertyId, db)) return true;
   if (!TIERED_FEATURES.has(productCode)) return false;
 
   const now = new Date();
-  const subscriptions = await prisma.subscription.findMany({
+  const subscriptions = await db.subscription.findMany({
     where: {
       organizationId,
       status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE'] },

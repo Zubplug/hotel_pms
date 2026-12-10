@@ -4,8 +4,13 @@ import prisma, { getEffectiveLimit as readEffectiveLimit, hasEntitlement as read
  * Validates that an organization has an active entitlement for a specific product.
  * Returns true if entitled, false otherwise.
  */
-export async function hasEntitlement(organizationId: string, productCode: string, propertyId?: string | null): Promise<boolean> {
-  return readEntitlement(prisma, { organizationId, productCode, propertyId });
+export async function hasEntitlement(
+  organizationId: string,
+  productCode: string,
+  propertyId?: string | null,
+  db: typeof prisma = prisma,
+): Promise<boolean> {
+  return readEntitlement(db, { organizationId, productCode, propertyId });
 }
 
 /**

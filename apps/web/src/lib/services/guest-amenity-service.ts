@@ -9,9 +9,9 @@ const LEGACY_GUEST_AMENITY_PLANS = [
   'PLAN_ENTERPRISE_PLUS',
 ];
 
-async function hasLegacyGuestAmenityPlan(organizationId: string, propertyId: string) {
+async function hasLegacyGuestAmenityPlan(organizationId: string, propertyId: string, db: any = prisma) {
   for (const planCode of LEGACY_GUEST_AMENITY_PLANS) {
-    if (await hasEntitlement(organizationId, planCode, propertyId)) return true;
+    if (await hasEntitlement(organizationId, planCode, propertyId, db)) return true;
   }
   return false;
 }
@@ -23,20 +23,21 @@ async function hasLegacyGuestAmenityPlan(organizationId: string, propertyId: str
  * defaulted the absent setting to enabled, so an explicit false still disables
  * them but an absent setting remains compatible.
  */
-export async function hasGuestAmenityEntitlement(organizationId: string, propertyId: string) {
-  if (await hasCommercialModuleAccess(organizationId, 'MODULE_ADVANCED_INVENTORY', propertyId)) {
+export async function hasGuestAmenityEntitlement(organizationId: string, propertyId: string, db: any = prisma) {
+  if (await hasCommercialModuleAccess(organizationId, 'MODULE_ADVANCED_INVENTORY', propertyId, db)) {
     return true;
   }
 
-  return hasLegacyGuestAmenityPlan(organizationId, propertyId);
+  return hasLegacyGuestAmenityPlan(organizationId, propertyId, db);
 }
 
 export async function hasGuestAmenityAccess(
   organizationId: string,
   propertyId: string,
   settings: unknown,
+  db: any = prisma,
 ) {
-  if (!(await hasGuestAmenityEntitlement(organizationId, propertyId))) return false;
+  if (!(await hasGuestAmenityEntitlement(organizationId, propertyId, db))) return false;
   const guestAmenities = ((settings || {}) as any).guestAmenities;
   if (guestAmenities?.enabled === true) return true;
   if (guestAmenities?.enabled === false) return false;
@@ -44,7 +45,7 @@ export async function hasGuestAmenityAccess(
   // Legacy professional-and-above properties historically used the default
   // pack and warehouse discovery without persisting a guestAmenities block.
   // Preserve that operational behavior for existing properties only.
-  return hasLegacyGuestAmenityPlan(organizationId, propertyId);
+  return hasLegacyGuestAmenityPlan(organizationId, propertyId, db);
 }
 
 export type AmenityDefinition = {
@@ -261,7 +262,7 @@ export async function postGuestAmenityPackInTransaction(
 
   const settings = (property.settings || {}) as any;
   const guestAmenities = settings.guestAmenities || {};
-  if (!(await hasGuestAmenityAccess(property.organizationId, input.propertyId, settings))) {
+  if (!(await hasGuestAmenityAccess(property.organizationId, input.propertyId, settings, tx))) {
     return { itemCount: 0, issuedQuantity: 0, shortageQuantity: 0, totalCost: 0, shortages: [] };
   }
 
