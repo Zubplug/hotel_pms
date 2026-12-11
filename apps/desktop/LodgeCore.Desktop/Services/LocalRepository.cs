@@ -3713,6 +3713,49 @@ public class LocalRepository
         }
     }
 
+    private static decimal ReadReservationStayTotal(string? snapshotJson)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotJson)) return 0m;
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(snapshotJson);
+            var root = doc.RootElement;
+            var total = root.TryGetProperty("total", out var totalElement) && totalElement.TryGetDecimal(out var totalValue)
+                ? Math.Max(0m, totalValue)
+                : (root.TryGetProperty("subtotal", out var subtotalElement) && subtotalElement.TryGetDecimal(out var subtotalValue)
+                    ? Math.Max(0m, subtotalValue)
+                    : 0m);
+
+            if (!root.TryGetProperty("promotion", out var promotion) || promotion.ValueKind != JsonValueKind.Object)
+                return total;
+
+            var discountedSubtotal = promotion.TryGetProperty("subtotal", out var discountedElement) && discountedElement.TryGetDecimal(out var discountedValue)
+                ? Math.Max(0m, discountedValue)
+                : 0m;
+            var originalSubtotal = promotion.TryGetProperty("originalSubtotal", out var originalElement) && originalElement.TryGetDecimal(out var originalValue)
+                ? Math.Max(0m, originalValue)
+                : 0m;
+            var discountAmount = promotion.TryGetProperty("discountAmount", out var discountElement) && discountElement.TryGetDecimal(out var discountValue)
+                ? Math.Max(0m, discountValue)
+                : 0m;
+
+            // Online booking promotions are authoritative commercial pricing.
+            // Prefer the stored net subtotal so an old/gross `total` cannot
+            // block a guest whose discounted deposit has already been paid.
+            if (promotion.TryGetProperty("subtotal", out _) || originalSubtotal > 0m)
+                return discountedSubtotal > 0m || originalSubtotal == 0m
+                    ? discountedSubtotal
+                    : Math.Max(0m, originalSubtotal - discountAmount);
+
+            return total;
+        }
+        catch
+        {
+            return 0m;
+        }
+    }
+
     public async Task<bool> ProcessCheckInAsync(string reservationId, string userId, string deviceId, string? encodeData = null, bool overrideDeposit = false, string? acknowledgedByStaffId = null, string? reason = null, string? operationId = null)
     {
         var res = await _dbContext.Reservations
@@ -3736,15 +3779,7 @@ public class LocalRepository
         bool waiveDeposit = (res.CorporateAccount != null && res.CorporateAccount.DepositPolicy == "WAIVED");
         if (!waiveDeposit)
         {
-            decimal expectedCost = 0;
-            if (!string.IsNullOrEmpty(res.RatePlanSnapshotJson))
-            {
-                try {
-                    using var doc = System.Text.Json.JsonDocument.Parse(res.RatePlanSnapshotJson);
-                    if (doc.RootElement.TryGetProperty("total", out var totalEl) && totalEl.TryGetDecimal(out var totalDec))
-                        expectedCost = totalDec;
-                } catch { }
-            }
+            decimal expectedCost = ReadReservationStayTotal(res.RatePlanSnapshotJson);
             if (expectedCost == 0 && res.Rooms.Any())
             {
                 var roomType = await _dbContext.RoomTypes.FirstOrDefaultAsync(rt => rt.Id == res.Rooms.First().RoomTypeId);
@@ -3830,15 +3865,7 @@ public class LocalRepository
         
         if (res.CorporateAccount != null && res.CorporateAccount.CreditLimit > 0)
         {
-            decimal projectedCharges = 0;
-            if (!string.IsNullOrEmpty(res.RatePlanSnapshotJson))
-            {
-                try {
-                    using var doc = System.Text.Json.JsonDocument.Parse(res.RatePlanSnapshotJson);
-                    if (doc.RootElement.TryGetProperty("total", out var totalEl) && totalEl.TryGetDecimal(out var totalDec))
-                        projectedCharges = totalDec;
-                } catch { }
-            }
+            decimal projectedCharges = ReadReservationStayTotal(res.RatePlanSnapshotJson);
             if (projectedCharges == 0 && res.Rooms.Any())
             {
                 var roomType = await _dbContext.RoomTypes.FirstOrDefaultAsync(rt => rt.Id == res.Rooms.First().RoomTypeId);

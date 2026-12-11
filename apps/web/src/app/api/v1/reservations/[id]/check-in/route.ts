@@ -10,6 +10,7 @@ import { CityLedgerAccountingService } from '@/lib/services/city-ledger-accounti
 import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { NotificationEngine } from '@/lib/notification-engine';
 import { getApprovedRoomDiscount } from '@/lib/finance/approved-room-discount';
+import { getReservationStayTotal } from '@/lib/finance/reservation-pricing';
 
 export async function POST(
   req: NextRequest,
@@ -176,7 +177,7 @@ export async function POST(
 
       if (requireDeposit && reservation.ratePlanSnapshot) {
         const snapshot = reservation.ratePlanSnapshot as any;
-        const grossExpectedCost = Math.max(0, Number(snapshot.total || 0));
+        const grossExpectedCost = getReservationStayTotal(snapshot);
         const roomDiscount = await getApprovedRoomDiscount(
           tx,
           reservation.reservationRooms[0],

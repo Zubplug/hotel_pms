@@ -13,6 +13,7 @@ import { FrontDeskAddPaymentDialog } from './FrontDeskAddPaymentDialog';
 import { formatCurrency, cn } from '@/lib/utils';
 import { BypassCheckInModal } from './BypassCheckInModal';
 import { FrontDeskPromptDialog } from './FrontDeskActionDialog';
+import { getReservationStayTotal } from '@/lib/finance/reservation-pricing';
 
 interface FrontDeskCheckInDialogProps {
   open: boolean;
@@ -199,8 +200,8 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   );
   const isFullComplimentary = resRoom?.discountType === 'COMPLIMENTARY' && hasValidRoomDiscount;
   
-  let expectedCost = Number(reservation?.ratePlanSnapshot?.total ?? 0);
-  if (reservation?.ratePlanSnapshot?.total == null && resRoom) {
+  let expectedCost = getReservationStayTotal(reservation?.ratePlanSnapshot);
+  if (expectedCost <= 0 && resRoom) {
     const baseRate = Number(reservation?.ratePlanSnapshot?.baseRate ?? resRoom?.rateAmount ?? room?.roomType?.baseRate ?? 0);
     const checkIn = reservation?.checkIn || resRoom?.checkIn;
     const checkOut = reservation?.checkOut || resRoom?.checkOut;
