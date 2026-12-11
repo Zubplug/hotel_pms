@@ -3790,10 +3790,11 @@ public class LocalRepository
             if (expectedCost > 0 && res.Rooms.Any())
             {
                 var resRoom = res.Rooms.First();
+                var nights = Math.Max(1, (res.CheckOutDate - res.CheckInDate).Days);
                 var hasRoomDiscount = !string.IsNullOrWhiteSpace(resRoom.DiscountApprovalId);
                 if (hasRoomDiscount && resRoom.DiscountType == "FIXED_AMOUNT")
                 {
-                    expectedCost -= resRoom.DiscountAmount ?? 0m;
+                    expectedCost -= (resRoom.DiscountAmount ?? 0m) * nights;
                 }
                 else if (hasRoomDiscount && resRoom.DiscountType == "PERCENTAGE")
                 {
@@ -3803,7 +3804,7 @@ public class LocalRepository
                 {
                     if ((resRoom.DiscountAmount ?? 0m) > 0)
                     {
-                        expectedCost -= resRoom.DiscountAmount ?? 0m;
+                        expectedCost -= (resRoom.DiscountAmount ?? 0m) * nights;
                     }
                     else
                     {

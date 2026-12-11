@@ -182,7 +182,10 @@ export async function POST(
           tx,
           reservation.reservationRooms[0],
           grossExpectedCost,
-          { includePending: true },
+          {
+            includePending: true,
+            nights: Math.max(1, Math.ceil((reservation.checkOut.getTime() - reservation.checkIn.getTime()) / 86_400_000)),
+          },
         );
         const expectedCost = Math.max(0, grossExpectedCost - roomDiscount);
         
@@ -530,14 +533,21 @@ export async function POST(
     });
 
     if (emergency) {
-      await NotificationEngine.emit({
-        type: 'CHECK_IN',
-        organizationId: reservation.property.organizationId,
-        propertyId,
-        entityType: 'reservation',
-        entityId: reservationId,
-        idempotencyKey: `emergency_checkin_${reservationId}`,
-      });
+      // The reservation transaction is authoritative. Notification delivery
+      // is secondary and must not turn a completed emergency check-in into a
+      // false HTTP 500 (which would invite the operator to submit it again).
+      try {
+        await NotificationEngine.emit({
+          type: 'CHECK_IN',
+          organizationId: reservation.property.organizationId,
+          propertyId,
+          entityType: 'reservation',
+          entityId: reservationId,
+          idempotencyKey: `emergency_checkin_${reservationId}`,
+        });
+      } catch (notificationError) {
+        console.warn('[Check-In API] Emergency check-in completed; notification delivery deferred.', notificationError);
+      }
     }
 
     return successResponse({

@@ -209,9 +209,12 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
     expectedCost = baseRate * nights;
   }
   if (expectedCost > 0 && resRoom && hasValidRoomDiscount) {
-    if (resRoom.discountType === 'FIXED_AMOUNT') expectedCost -= Number(resRoom.discountAmount || 0);
+    const nights = reservation?.checkIn && reservation?.checkOut
+      ? Math.max(1, Math.ceil((new Date(reservation.checkOut).getTime() - new Date(reservation.checkIn).getTime()) / 86400000))
+      : 1;
+    if (resRoom.discountType === 'FIXED_AMOUNT') expectedCost -= Number(resRoom.discountAmount || 0) * nights;
     else if (resRoom.discountType === 'PERCENTAGE') expectedCost -= expectedCost * (Number(resRoom.discountPercent || 0) / 100);
-    else if (resRoom.discountType === 'COMPLIMENTARY') expectedCost = Math.max(0, expectedCost - Number(resRoom.discountAmount || 0));
+    else if (resRoom.discountType === 'COMPLIMENTARY') expectedCost = Math.max(0, expectedCost - Number(resRoom.discountAmount || 0) * nights);
     if (expectedCost < 0) expectedCost = 0;
   }
   const folio = reservation?.folios?.[0];
