@@ -9,6 +9,7 @@ import { requireOrganizationContext } from "@/lib/organization-access";
 import { CityLedgerAccountingService } from '@/lib/services/city-ledger-accounting-service';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { NotificationEngine } from '@/lib/notification-engine';
+import { getApprovedRoomDiscount } from '@/lib/finance/approved-room-discount';
 
 export async function POST(
   req: NextRequest,
@@ -175,7 +176,14 @@ export async function POST(
 
       if (requireDeposit && reservation.ratePlanSnapshot) {
         const snapshot = reservation.ratePlanSnapshot as any;
-        const expectedCost = snapshot.total || 0;
+        const grossExpectedCost = Math.max(0, Number(snapshot.total || 0));
+        const roomDiscount = await getApprovedRoomDiscount(
+          tx,
+          reservation.reservationRooms[0],
+          grossExpectedCost,
+          { includePending: true },
+        );
+        const expectedCost = Math.max(0, grossExpectedCost - roomDiscount);
         
         let totalCredit = 0;
         let totalDebt = 0;

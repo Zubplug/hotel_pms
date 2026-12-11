@@ -4,8 +4,6 @@ import prisma from '@hotel-pms/db';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { assertPropertyAccess, ForbiddenError } from '@/lib/property-access';
 import { requireOrganizationContext } from "@/lib/organization-access";
-import { getPropertyBusinessDate } from '@/lib/kpi';
-import { activeOccupancyWhere } from '@/lib/room-occupancy';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -22,17 +20,20 @@ export async function GET(_req: NextRequest, { params }: Params) {
     });
 
     if (!room) return errorResponse('NOT_FOUND', 'Room not found', 404);
-    const businessDate = await getPropertyBusinessDate(room.propertyId);
-
     // Enforce property/organization authorization server-side
     await assertPropertyAccess(session.user.id, room.propertyId);
 
-    // Find the ACTIVE reservation room assignment for this room
-    // where the parent reservation is currently CHECKED_IN
+    // Find the active reservation room assignment for this room. Reserved
+    // rooms use the same inspector, but must not expose in-house actions.
     const activeAssignment = await prisma.reservationRoom.findFirst({
       where: {
-        ...activeOccupancyWhere(room.propertyId),
         roomId: id,
+        status: 'ACTIVE',
+        reservation: {
+          propertyId: room.propertyId,
+          deletedAt: null,
+          status: { in: ['CONFIRMED', 'CHECKED_IN'] },
+        },
       },
       include: {
         reservation: {

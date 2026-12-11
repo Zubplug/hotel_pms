@@ -3755,15 +3755,16 @@ public class LocalRepository
             if (expectedCost > 0 && res.Rooms.Any())
             {
                 var resRoom = res.Rooms.First();
-                if (resRoom.DiscountType == "FIXED_AMOUNT")
+                var hasRoomDiscount = !string.IsNullOrWhiteSpace(resRoom.DiscountApprovalId);
+                if (hasRoomDiscount && resRoom.DiscountType == "FIXED_AMOUNT")
                 {
                     expectedCost -= resRoom.DiscountAmount ?? 0m;
                 }
-                else if (resRoom.DiscountType == "PERCENTAGE")
+                else if (hasRoomDiscount && resRoom.DiscountType == "PERCENTAGE")
                 {
                     expectedCost -= expectedCost * ((resRoom.DiscountPercent ?? 0m) / 100m);
                 }
-                else if (resRoom.DiscountType == "COMPLIMENTARY")
+                else if (hasRoomDiscount && resRoom.DiscountType == "COMPLIMENTARY")
                 {
                     if ((resRoom.DiscountAmount ?? 0m) > 0)
                     {
@@ -4847,8 +4848,8 @@ public class LocalRepository
             .Include(r => r.Folio)
             .Include(r => r.Rooms).ThenInclude(rr => rr.Room)
             .FirstOrDefaultAsync(r => r.PropertyId == propertyId
-                && r.Rooms.Any(rr => rr.Room != null && (rr.Room.Number == roomNumber || rr.Room.Code == roomNumber))
-                && r.Status == "CHECKED_IN");
+                && r.Rooms.Any(rr => rr.Room != null && rr.Status == "ACTIVE" && (rr.Room.Number == roomNumber || rr.Room.Code == roomNumber))
+                && (r.Status == "CHECKED_IN" || r.Status == "CONFIRMED"));
     }
 
     public async Task<List<LocalHousekeepingTask>> GetHousekeepingTasksAsync(string propertyId)
@@ -5260,7 +5261,8 @@ public class LocalRepository
         var reservation = await _dbContext.Reservations
             .Include(r => r.Guest)
             .Include(r => r.Folio)
-            .Where(r => r.Rooms.Any(reservationRoom => reservationRoom.RoomId == room.Id) && r.Status == "CHECKED_IN")
+            .Where(r => r.Rooms.Any(reservationRoom => reservationRoom.RoomId == room.Id && reservationRoom.Status == "ACTIVE")
+                && (r.Status == "CHECKED_IN" || r.Status == "CONFIRMED"))
             .FirstOrDefaultAsync();
 
         if (reservation == null) return null;
@@ -5284,7 +5286,8 @@ public class LocalRepository
                 email = reservation.Guest.Email,
                 phone = reservation.Guest.Phone
             } : null,
-            lockCredentials = (string[]?)null
+            lockCredentials = (string[]?)null,
+            reservationStatus = reservation.Status
         };
     }
 

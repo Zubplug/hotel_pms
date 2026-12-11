@@ -191,7 +191,13 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const guest = reservation?.primaryGuest;
   const corporateAccount = reservation?.corporateAccount;
   const isCorporateDepositWaived = corporateAccount?.depositPolicy === 'WAIVED';
-  const isFullComplimentary = resRoom?.discountType === 'COMPLIMENTARY';
+  const hasValidRoomDiscount = Boolean(
+    resRoom?.discountType && resRoom?.discountApprovalId,
+  );
+  const isPendingRoomDiscount = Boolean(
+    hasValidRoomDiscount && String(resRoom?.discountApprovalId).startsWith('PENDING:'),
+  );
+  const isFullComplimentary = resRoom?.discountType === 'COMPLIMENTARY' && hasValidRoomDiscount;
   
   let expectedCost = Number(reservation?.ratePlanSnapshot?.total ?? 0);
   if (reservation?.ratePlanSnapshot?.total == null && resRoom) {
@@ -201,7 +207,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
     const nights = checkIn && checkOut ? Math.max(1, Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)) : 1;
     expectedCost = baseRate * nights;
   }
-  if (expectedCost > 0 && resRoom) {
+  if (expectedCost > 0 && resRoom && hasValidRoomDiscount) {
     if (resRoom.discountType === 'FIXED_AMOUNT') expectedCost -= Number(resRoom.discountAmount || 0);
     else if (resRoom.discountType === 'PERCENTAGE') expectedCost -= expectedCost * (Number(resRoom.discountPercent || 0) / 100);
     else if (resRoom.discountType === 'COMPLIMENTARY') expectedCost = Math.max(0, expectedCost - Number(resRoom.discountAmount || 0));
@@ -335,6 +341,12 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                       <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs">
                         <p className="font-bold text-emerald-300">Full complimentary authorization recorded</p>
                         <p className="mt-1 text-emerald-400/80">Check in normally. Night Audit will review the complimentary record before room charges are finalized.</p>
+                      </div>
+                    )}
+                    {isPendingRoomDiscount && !isFullComplimentary && (
+                      <div className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs">
+                        <p className="font-bold text-amber-300">Discount pending Night Audit approval</p>
+                        <p className="mt-1 text-amber-400/80">The provisional discounted amount is used for check-in. Night Audit will approve or reconcile the concession later.</p>
                       </div>
                     )}
                   </div>

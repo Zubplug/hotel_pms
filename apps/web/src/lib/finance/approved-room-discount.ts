@@ -5,14 +5,21 @@ type DiscountRoom = {
   discountApprovalId?: string | null;
 };
 
-/** Resolve only discounts that have an approved manager/auditor request. */
-export async function getApprovedRoomDiscount(tx: any, room: DiscountRoom, grossAmount: number) {
+/** Resolve an applied room discount, optionally including a pending request
+ * during check-in. Pending concessions remain subject to Night Audit review. */
+export async function getApprovedRoomDiscount(
+  tx: any,
+  room: DiscountRoom,
+  grossAmount: number,
+  options: { includePending?: boolean } = {},
+) {
   if (grossAmount <= 0 || !room.discountType || !room.discountApprovalId) return 0;
   const approval = await tx.approvalRequest.findUnique({
     where: { id: room.discountApprovalId.replace(/^PENDING:/, '') },
     select: { status: true },
   });
-  if (approval?.status !== 'APPROVED') return 0;
+  const allowedStatuses = options.includePending ? ['APPROVED', 'PENDING'] : ['APPROVED'];
+  if (!approval || !allowedStatuses.includes(approval.status)) return 0;
   if (room.discountType === 'FIXED_AMOUNT') return Math.min(grossAmount, Number(room.discountAmount || 0));
   if (room.discountType === 'PERCENTAGE') return Math.min(grossAmount, grossAmount * Number(room.discountPercent || 0) / 100);
   if (room.discountType === 'COMPLIMENTARY') {

@@ -68,10 +68,12 @@ export function FrontDeskOccupiedRoomDialog({
       }
       return res.data;
     },
-    enabled: !!room?.id && isOpen && room.status === 'OCCUPIED',
+    enabled: !!room?.id && isOpen && ['OCCUPIED', 'RESERVED'].includes(room.status),
   });
 
-  if (!room || room.status !== 'OCCUPIED') return null;
+  if (!room || !['OCCUPIED', 'RESERVED'].includes(room.status)) return null;
+  const isReserved = room.status === 'RESERVED';
+  const isCheckedIn = resData?.reservationStatus === 'CHECKED_IN' || room.status === 'OCCUPIED';
 
   const handleViewReservation = (reservationId: string) => {
     onClose();
@@ -92,17 +94,19 @@ export function FrontDeskOccupiedRoomDialog({
         >
           <FrontDeskModalHeader
             icon={<BedDouble className="h-5 w-5" />}
-            eyebrow={isAuditorMode ? 'Occupied Room · Read-Only' : 'In-House Room Command'}
+            eyebrow={isAuditorMode ? 'Room · Read-Only' : isReserved ? 'Reserved Room · Reservation Inspector' : 'In-House Room Command'}
             title={`Room ${formatRoomNumber(room.number)}`}
             subtitle={
               isAuditorMode
                 ? 'Read-only guest occupancy & folio summary'
-                : 'Live stay profile, key status & rapid checkout controls'
+                : isReserved
+                  ? 'Reservation profile and assigned-room details'
+                  : 'Live stay profile, key status & rapid checkout controls'
             }
             tone="cyan"
             badge={
               <span className="rounded-full border border-cyan-400/30 bg-cyan-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-cyan-200">
-                Occupied
+                {isReserved ? 'Reserved' : 'Occupied'}
               </span>
             }
             onClose={onClose}
@@ -123,7 +127,7 @@ export function FrontDeskOccupiedRoomDialog({
                 </div>
                 <h3 className="text-sm font-bold text-white">Occupancy record unavailable</h3>
                 <p className="mt-1.5 max-w-[240px] text-xs leading-relaxed text-slate-400">
-                  This room is marked occupied, but no active reservation record responded.
+                  This room is assigned to a reservation, but no active reservation record responded.
                 </p>
                 <button
                   type="button"
@@ -214,7 +218,7 @@ export function FrontDeskOccupiedRoomDialog({
                 )}
 
                 {/* Operational or Audit Actions */}
-                {isAuditorMode ? (
+                {isAuditorMode || !isCheckedIn ? (
                   resData.folioId && (
                     <button
                       type="button"
@@ -222,7 +226,7 @@ export function FrontDeskOccupiedRoomDialog({
                       className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 text-xs font-bold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 hover:text-[#F8F6F0]"
                     >
                       <FileText className="h-4 w-4" />
-                      View Folio
+                      {isReserved ? 'View Reservation Folio' : 'View Folio'}
                       <ExternalLink className="h-3.5 w-3.5" />
                     </button>
                   )
@@ -300,7 +304,7 @@ export function FrontDeskOccupiedRoomDialog({
         </Dialog>
       )}
 
-      {!isAuditorMode && resData && (
+      {!isAuditorMode && resData && isCheckedIn && (
         <>
           <FrontDeskExtendStayDialog
             open={showExtendStay}

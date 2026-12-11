@@ -325,7 +325,7 @@ export default function FrontDeskRoomsPage() {
 
       <FrontDeskRoomStatusDialog
         room={selectedRoom}
-        isOpen={Boolean(selectedRoom && selectedRoom.status !== 'OCCUPIED')}
+        isOpen={Boolean(selectedRoom && !['OCCUPIED', 'RESERVED'].includes(selectedRoom.status))}
         onClose={() => setSelectedRoom(null)}
         onSuccess={() => {
           void queryClient.invalidateQueries({ queryKey: ['frontdesk', 'rooms'] });
@@ -334,7 +334,7 @@ export default function FrontDeskRoomsPage() {
 
       <FrontDeskOccupiedRoomDialog
         room={selectedRoom}
-        isOpen={Boolean(selectedRoom && selectedRoom.status === 'OCCUPIED')}
+        isOpen={Boolean(selectedRoom && ['OCCUPIED', 'RESERVED'].includes(selectedRoom.status))}
         onClose={() => setSelectedRoom(null)}
       />
     </div>
