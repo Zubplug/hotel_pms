@@ -1055,7 +1055,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         var events = failedEvents.Where(evt => evt.OperationType != "SUPPORT_SYNC_ERROR").Take(20).ToList();
         if (events.Count == 0) return;
         var detailedError = string.Join("\n", new[] { error }.Concat(events.Select(evt => evt.ErrorMessage).Where(message => !string.IsNullOrWhiteSpace(message))).Distinct());
-        var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|POS|{string.Join(',', events.Select(evt => evt.OperationId))}|{detailedError}";
+        // Keep the incident key independent of the current transport/error
+        // text. DNS failures often change wording between attempts; the same
+        // business events must still produce one consolidated support case.
+        var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|POS|{string.Join(',', events.Select(evt => evt.OperationId).OrderBy(id => id, StringComparer.Ordinal))}";
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
         var idempotencyKey = $"SUPPORT_SYNC_ERROR:POS:{digest}";
         if (await dbContext.SyncEvents.AnyAsync(evt => evt.OperationId == idempotencyKey, stoppingToken)) return;
@@ -4570,7 +4573,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         var events = failedEvents.Where(evt => evt.EventType != "SUPPORT_SYNC_ERROR").Take(20).ToList();
         if (events.Count == 0) return;
         var detailedError = string.Join("\n", new[] { error }.Concat(events.Select(evt => evt.LastError).Where(message => !string.IsNullOrWhiteSpace(message))).Distinct());
-        var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|FRONTDESK|{string.Join(',', events.Select(evt => evt.Id))}|{detailedError}";
+        // Transport wording is not identity. Keep repeated DNS, timeout, and
+        // gateway failures for the same events in one consolidated incident.
+        var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|FRONTDESK|{string.Join(',', events.Select(evt => evt.Id).OrderBy(id => id))}";
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
         var idempotencyKey = $"SUPPORT_SYNC_ERROR:FRONTDESK:{digest}";
         if (await dbContext.OutboxEvents.AnyAsync(evt => evt.IdempotencyKey == idempotencyKey, stoppingToken)) return;
@@ -4865,6 +4870,11 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || value.Contains("timeout", StringComparison.OrdinalIgnoreCase)
             || value.Contains("connection", StringComparison.OrdinalIgnoreCase)
             || value.Contains("network", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("DNS", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("No such host", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("host not found", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("name or service not known", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("EAI_AGAIN", StringComparison.OrdinalIgnoreCase)
             || value.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase)
             || value.Contains("HTTP 408", StringComparison.OrdinalIgnoreCase)
             || value.Contains("HTTP 425", StringComparison.OrdinalIgnoreCase)

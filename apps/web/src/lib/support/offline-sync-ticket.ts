@@ -24,7 +24,7 @@ export async function createOfflineSyncTicket(db: any, input: {
   if (existing) return existing;
 
   const isPermanentFailure = /DEAD.?LETTER|PERMANENT|UNAUTHORIZED|REJECTED|INVALID/i.test(input.error);
-  const isTransientTransportFailure = /TIMEOUT|TIMED\s+OUT|NETWORK|GATEWAY|503|502|504|HTTPREQUESTEXCEPTION|SOCKETEXCEPTION|CONNECTION.*(?:RESET|CLOSED)|FORCIBLY CLOSED|OPERATION\s+(?:WAS\s+)?CANCEL(?:L)?ED|TRANSPORT|SSL|TLS|EPIPE|ECONNRESET/i.test(input.error);
+  const isTransientTransportFailure = /TIMEOUT|TIMED\s+OUT|NETWORK|GATEWAY|503|502|504|HTTPREQUESTEXCEPTION|SOCKETEXCEPTION|CONNECTION.*(?:RESET|CLOSED)|FORCIBLY CLOSED|OPERATION\s+(?:WAS\s+)?CANCEL(?:L)?ED|TRANSPORT|SSL|TLS|EPIPE|ECONNRESET|DNS|NO\s+SUCH\s+HOST|HOST\s+NOT\s+FOUND|NAME\s+OR\s+SERVICE\s+NOT\s+KNOWN|EAI_AGAIN/i.test(input.error);
   const priority = isPermanentFailure
     ? 'HIGH'
     : isTransientTransportFailure ? 'NORMAL' : 'HIGH';

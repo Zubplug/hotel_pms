@@ -2097,17 +2097,28 @@ export async function POST(req: NextRequest) {
                     data: {
                       propertyId: propertyId,
                       type: 'SHIFT_RECONCILIATION',
-                      targetType: 'POS_SESSION',
-                      targetId: session.id,
                       status: 'PENDING',
                       requestedBy: isUuid(payload.OperatorId || payload.operatorId) ? (payload.OperatorId || payload.operatorId) : operatorId,
-                          reason: `POS shift reconciliation for session ${session.id}`,
-                          metadata: {
+                      reason: `POS shift reconciliation for session ${session.id}`,
+                      idempotencyKey: `POS_SHIFT_RECONCILIATION:${session.id}:${operationId}`,
+                      details: {
+                        targetType: 'POS_SESSION',
+                        targetId: session.id,
                         variance: calculatedVariance,
                         expectedCash: expectedCash,
                         actualCash: declaredCash,
                         businessDate: payload.BusinessDate ? new Date(payload.BusinessDate).toISOString() : session.startedAt.toISOString()
-                      }
+                      },
+                      snapshot: {
+                        targetType: 'POS_SESSION',
+                        targetId: session.id,
+                        variance: calculatedVariance,
+                        expectedCash,
+                        actualCash: declaredCash,
+                        businessDate: payload.BusinessDate ? new Date(payload.BusinessDate).toISOString() : session.startedAt.toISOString(),
+                        source: 'OFFLINE_POS_SETTLEMENT',
+                        deviceId: payload.DeviceId || payload.deviceId || event.deviceId,
+                      },
                     }
                   });
               }

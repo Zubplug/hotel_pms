@@ -95,8 +95,13 @@ export async function POST(
       return errorResponse('BAD_REQUEST', 'Reservation must be in CONFIRMED status to check in.', 400);
     }
 
-    // 2. Validate Room Assignment
-    const resRoom = reservation.reservationRooms[0];
+    // 2. Validate Room Assignment. Historical assignments are retained for
+    // audit, so pricing and check-in must use the live assignment. Fall back
+    // to the first row for legacy records that predate assignment statuses.
+    const activeReservationRoom = reservation.reservationRooms.find(
+      room => room.status === 'ACTIVE'
+    ) ?? reservation.reservationRooms[0];
+    const resRoom = activeReservationRoom;
     if (!resRoom || !resRoom.room) {
       return errorResponse('BAD_REQUEST', 'A specific room must be assigned before checking in.', 400);
     }
@@ -152,7 +157,7 @@ export async function POST(
       // We must check if the wallet's available credit covers the expected cost.
       
       let requireDeposit = true;
-      const reservationRoom = reservation.reservationRooms[0];
+      const reservationRoom = resRoom;
       const fullComplimentaryRecord = reservationRoom?.discountType === 'COMPLIMENTARY'
         ? await tx.complimentaryRecord.findFirst({
             where: {
@@ -180,7 +185,7 @@ export async function POST(
         const grossExpectedCost = getReservationStayTotal(snapshot);
         const roomDiscount = await getApprovedRoomDiscount(
           tx,
-          reservation.reservationRooms[0],
+          resRoom,
           grossExpectedCost,
           {
             includePending: true,
@@ -530,6 +535,13 @@ export async function POST(
       });
 
       return updatedOp;
+    }, {
+      // Emergency check-in performs the financial guard and several durable
+      // hardware/audit writes in one atomic transaction. Neon latency can
+      // exceed Prisma's default interactive-transaction window, which would
+      // otherwise return a generic 500 after rolling everything back.
+      maxWait: 10_000,
+      timeout: 30_000,
     });
 
     if (emergency) {
@@ -559,6 +571,18 @@ export async function POST(
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[Check-In API Error]', err);
+
+    const prismaCode = typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+
+    if (prismaCode === 'P2028' || message.includes('Transaction already closed')) {
+      return errorResponse(
+        'CHECK_IN_RETRYABLE',
+        'Check-in could not finish because the database transaction timed out. No check-in was committed. Please retry once.',
+        503,
+      );
+    }
 
     if (message.includes('PAYMENT_REQUIRED')) {
       return errorResponse('PAYMENT_REQUIRED', `Check-in blocked: Outstanding balance must be paid first.`, 402);

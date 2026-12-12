@@ -3766,6 +3766,14 @@ public class LocalRepository
         if (res == null || (res.Status != "PENDING" && res.Status != "CONFIRMED")) return false;
         await AssertNightAuditAllowsAsync(res.PropertyId);
 
+        // Room assignments are retained for audit after a reassignment. The
+        // active assignment is the only one whose room type and Front Desk
+        // discount should affect check-in deposit validation. Keep the
+        // fallback for older local databases that did not persist status.
+        var activeReservationRoom = res.Rooms.FirstOrDefault(room =>
+            string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            ?? res.Rooms.FirstOrDefault();
+
         // Corporate reservations use one shared CITY_LEDGER folio and do not
         // have a reservationId on that folio. Resolve it explicitly for all
         // offline check-in and financial guards.
@@ -3780,16 +3788,16 @@ public class LocalRepository
         if (!waiveDeposit)
         {
             decimal expectedCost = ReadReservationStayTotal(res.RatePlanSnapshotJson);
-            if (expectedCost == 0 && res.Rooms.Any())
+            if (expectedCost == 0 && activeReservationRoom != null)
             {
-                var roomType = await _dbContext.RoomTypes.FirstOrDefaultAsync(rt => rt.Id == res.Rooms.First().RoomTypeId);
+                var roomType = await _dbContext.RoomTypes.FirstOrDefaultAsync(rt => rt.Id == activeReservationRoom.RoomTypeId);
                 if (roomType != null) {
                     expectedCost = roomType.BasePrice * Math.Max(1, (res.CheckOutDate - res.CheckInDate).Days);
                 }
             }
-            if (expectedCost > 0 && res.Rooms.Any())
+            if (expectedCost > 0 && activeReservationRoom != null)
             {
-                var resRoom = res.Rooms.First();
+                var resRoom = activeReservationRoom;
                 var nights = Math.Max(1, (res.CheckOutDate - res.CheckInDate).Days);
                 var hasRoomDiscount = !string.IsNullOrWhiteSpace(resRoom.DiscountApprovalId);
                 if (hasRoomDiscount && resRoom.DiscountType == "FIXED_AMOUNT")
@@ -3867,9 +3875,9 @@ public class LocalRepository
         if (res.CorporateAccount != null && res.CorporateAccount.CreditLimit > 0)
         {
             decimal projectedCharges = ReadReservationStayTotal(res.RatePlanSnapshotJson);
-            if (projectedCharges == 0 && res.Rooms.Any())
+            if (projectedCharges == 0 && activeReservationRoom != null)
             {
-                var roomType = await _dbContext.RoomTypes.FirstOrDefaultAsync(rt => rt.Id == res.Rooms.First().RoomTypeId);
+                var roomType = await _dbContext.RoomTypes.FirstOrDefaultAsync(rt => rt.Id == activeReservationRoom.RoomTypeId);
                 if (roomType != null) {
                     projectedCharges = roomType.BasePrice * Math.Max(1, (res.CheckOutDate - res.CheckInDate).Days);
                 }

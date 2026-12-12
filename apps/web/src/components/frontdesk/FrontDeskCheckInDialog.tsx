@@ -187,7 +187,11 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
     } catch { setPrintStatus('FAILED'); }
   };
 
-  const resRoom = reservation?.reservationRooms?.[0];
+  // Reassignments leave historical room rows for audit. Use the live room
+  // assignment so the preview uses the same Front Desk discount and rate as
+  // the check-in transaction; retain a legacy fallback for older records.
+  const resRoom = reservation?.reservationRooms?.find(room => room.status === 'ACTIVE')
+    ?? reservation?.reservationRooms?.[0];
   const room = resRoom?.room;
   const guest = reservation?.primaryGuest;
   const corporateAccount = reservation?.corporateAccount;
