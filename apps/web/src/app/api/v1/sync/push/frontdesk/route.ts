@@ -3915,9 +3915,11 @@ export async function POST(req: NextRequest) {
             if (advanceDeposit.status !== "AVAILABLE" || Number(advanceDeposit.remainingAmount) < Number(advanceDeposit.amount) - 0.01) {
               throw new Error("This advance deposit has already been used and can no longer be corrected");
             }
-            const businessDateKey = (value: Date | string) => new Date(value).toISOString().slice(0, 10);
-            if (businessDateKey(originalPayment.businessDate) !== businessDateKey(originalPayment.property.businessDate)
-              || businessDateKey(advanceDeposit.businessDate) !== businessDateKey(originalPayment.property.businessDate)) {
+            const businessDateKey = (value: Date | string | null) => value ? new Date(value).toISOString().slice(0, 10) : null;
+            const propertyBusinessDateKey = businessDateKey(originalPayment.property.businessDate);
+            if (!propertyBusinessDateKey
+              || businessDateKey(originalPayment.businessDate) !== propertyBusinessDateKey
+              || businessDateKey(advanceDeposit.businessDate) !== propertyBusinessDateKey) {
               throw new Error("Advance deposit corrections are available only on the current business date");
             }
             const correctedMethod = correctedMethodInput || String(originalPayment.method).toUpperCase();
