@@ -2767,23 +2767,6 @@ public class LocalRepository
             createdAt = DateTime.UtcNow
         });
 
-        // Keep the local payment mirror aligned with the cloud deposit payment.
-        // FolioSection hides this backing row beneath the advance-deposit row,
-        // but needs it there to expose the correction control offline.
-        if (!requiresApproval)
-        {
-            UpdateFolioTransactionsJson(folio, "payments", new
-            {
-                id = Guid.NewGuid().ToString(),
-                amount,
-                method,
-                status = "COMPLETED",
-                idempotencyKey = $"dep_pay_{idempotencyKey}",
-                businessDate = frontdeskSession.BusinessDate,
-                createdAt = DateTime.UtcNow
-            });
-        }
-
         if (!requiresApproval && folio.NetBalance > 0m)
         {
             var debitAmount = Math.Min(folio.NetBalance, amount);
@@ -3603,6 +3586,23 @@ public class LocalRepository
             frontdeskSessionId = frontdeskSession.Id,
             createdAt = DateTime.UtcNow
         });
+
+        // Keep the local payment mirror aligned with the cloud deposit payment.
+        // FolioSection hides this backing row beneath the advance-deposit row,
+        // but needs it there to expose the correction control offline.
+        if (!requiresApproval)
+        {
+            UpdateFolioTransactionsJson(folio, "payments", new
+            {
+                id = Guid.NewGuid().ToString(),
+                amount,
+                method,
+                status = "COMPLETED",
+                idempotencyKey = $"dep_pay_{idempotencyKey}",
+                businessDate = frontdeskSession.BusinessDate,
+                createdAt = DateTime.UtcNow
+            });
+        }
 
         if (!requiresApproval && frontdeskSession != null && string.Equals(method, "CASH", StringComparison.OrdinalIgnoreCase))
         {
