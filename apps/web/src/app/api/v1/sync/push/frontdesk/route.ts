@@ -3901,13 +3901,25 @@ export async function POST(req: NextRequest) {
                 propertyId,
                 OR: [
                   ...(payload.paymentId ? [{ id: String(payload.paymentId) }] : []),
-                  ...(payload.paymentIdempotencyKey ? [{ idempotencyKey: `pay_${String(payload.paymentIdempotencyKey)}` }] : []),
+                  ...(payload.paymentIdempotencyKey ? [{ idempotencyKey: String(payload.paymentIdempotencyKey) }] : []),
                 ],
               },
-              include: { folio: true },
-            });
+                include: { folio: { include: { credits: true } }, property: true },
+              });
             if (!originalPayment || originalPayment.folioId !== aggregateId) throw new Error("Payment not found or unauthorized");
             if (originalPayment.status !== "COMPLETED") throw new Error("Only completed payments can be corrected");
+            const advanceDeposit = originalPayment.folio.credits.find((credit: any) =>
+              credit.idempotencyKey && originalPayment.idempotencyKey === `dep_pay_${credit.idempotencyKey}`
+            );
+            if (!advanceDeposit) throw new Error("Only an unused advance deposit can be corrected");
+            if (advanceDeposit.status !== "AVAILABLE" || Number(advanceDeposit.remainingAmount) < Number(advanceDeposit.amount) - 0.01) {
+              throw new Error("This advance deposit has already been used and can no longer be corrected");
+            }
+            const businessDateKey = (value: Date | string) => new Date(value).toISOString().slice(0, 10);
+            if (businessDateKey(originalPayment.businessDate) !== businessDateKey(originalPayment.property.businessDate)
+              || businessDateKey(advanceDeposit.businessDate) !== businessDateKey(originalPayment.property.businessDate)) {
+              throw new Error("Advance deposit corrections are available only on the current business date");
+            }
             const correctedMethod = correctedMethodInput || String(originalPayment.method).toUpperCase();
             const correctedAmount = Number(payload.correctedAmount ?? originalPayment.amount);
             if (!Number.isFinite(correctedAmount) || correctedAmount <= 0) throw new Error("Invalid corrected payment amount");

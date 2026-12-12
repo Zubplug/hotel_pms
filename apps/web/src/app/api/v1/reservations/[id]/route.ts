@@ -37,7 +37,7 @@ export async function GET(
             }
           }
         },
-        property: { select: { id: true, name: true, city: true } },
+        property: { select: { id: true, name: true, city: true, businessDate: true } },
         party: {
           include: {
             payerGuest: { select: { id: true, firstName: true, lastName: true } },

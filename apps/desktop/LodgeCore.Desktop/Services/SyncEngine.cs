@@ -4125,10 +4125,31 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
 
         foreach (var group in allPending.GroupBy(e => e.AggregateId))
         {
-             foreach (var evt in group.OrderBy(e => e.Sequence))
+             var orderedGroup = group.OrderBy(e => e.Sequence).ThenBy(e => e.CreatedAt).ToList();
+             var sessionOpenEvent = orderedGroup.FirstOrDefault(e =>
+                 e.AggregateType == "FRONTDESK_SESSION" &&
+                 e.EventType == "FRONTDESK_SESSION_OPENED");
+
+             foreach (var evt in orderedGroup)
              {
                  if (evt.Status == "CONFLICT") break; // Aggregate is blocked requiring manager resolution
                  if (evt.NextAttemptAt != null && evt.NextAttemptAt > DateTime.UtcNow) break; // Aggregate is in backoff
+
+                 // A close or review is meaningless until the matching open
+                 // event exists in the cloud. Keep it queued locally even if
+                 // an older desktop has already marked the open event as a
+                 // retry-exhausted/dead-letter item; this prevents a child
+                 // event from becoming a misleading permanent failure.
+                 if (sessionOpenEvent != null
+                     && evt.AggregateType == "FRONTDESK_SESSION"
+                     && (evt.EventType is "FRONTDESK_SESSION_CLOSED" or "FRONTDESK_SESSION_REVIEWED")
+                     && !IsAcknowledgedSyncStatus(sessionOpenEvent.Status))
+                 {
+                     _logger.LogInformation(
+                         "[PUSH-FD] Deferring {EventType} {EventId}; Front Desk session open event {OpenEventId} is not synchronized yet.",
+                         evt.EventType, evt.Id, sessionOpenEvent.Id);
+                     break;
+                 }
 
                  var dependencyReservationId = GetReservationDependencyId(evt);
                  if (dependencyReservationId != null
@@ -4306,7 +4327,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                                 evt.Status = "FAILED";
                                 evt.LastAttemptAt = DateTime.UtcNow;
                                 evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(
-                                    Math.Min(300, Math.Max(15, (int)Math.Pow(2, Math.Min(evt.AttemptCount, 5)) * 5)));
+                                    IsDependencyNotReadyError(res.Error)
+                                        ? 60
+                                        : Math.Min(300, Math.Max(15, (int)Math.Pow(2, Math.Min(evt.AttemptCount, 5)) * 5)));
                             }
                             else if (res.Status == "FAILED" && IsNonRetryableFrontDeskError(res.Error))
                             {
@@ -4385,7 +4408,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     await QueueFrontDeskSyncSupportTicketAsync(
                         dbContext,
                         identity,
-                        pendingEvents.Where(evt => evt.Status is "FAILED" or "DEAD_LETTER" or "RETRY_EXHAUSTED" or "CONFLICT"),
+                        pendingEvents.Where(evt =>
+                            (evt.Status is "FAILED" or "DEAD_LETTER" or "RETRY_EXHAUSTED" or "CONFLICT")
+                            && !IsDependencyNotReadyError(evt.LastError)),
                         "Cloud returned a failed or conflicted Front Desk synchronization result.",
                         stoppingToken);
                 }
@@ -4504,7 +4529,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 await QueueFrontDeskSyncSupportTicketAsync(
                     dbContext,
                     identity,
-                    pendingEvents.Where(evt => evt.Status is "FAILED" or "DEAD_LETTER" or "RETRY_EXHAUSTED" or "CONFLICT"),
+                    pendingEvents.Where(evt =>
+                        (evt.Status is "FAILED" or "DEAD_LETTER" or "RETRY_EXHAUSTED" or "CONFLICT")
+                        && !IsDependencyNotReadyError(evt.LastError)),
                     $"Front Desk sync endpoint returned HTTP {statusCode}: {FormatPushError(errorBody)}",
                     stoppingToken);
             }
@@ -4570,7 +4597,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         CancellationToken stoppingToken)
     {
         if (identity == null) return;
-        var events = failedEvents.Where(evt => evt.EventType != "SUPPORT_SYNC_ERROR").Take(20).ToList();
+        var events = failedEvents.Where(evt =>
+            evt.EventType != "SUPPORT_SYNC_ERROR"
+            && !IsDependencyNotReadyError(evt.LastError)).Take(20).ToList();
         if (events.Count == 0) return;
         var detailedError = string.Join("\n", new[] { error }.Concat(events.Select(evt => evt.LastError).Where(message => !string.IsNullOrWhiteSpace(message))).Distinct());
         // Transport wording is not identity. Keep repeated DNS, timeout, and
@@ -4836,6 +4865,17 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
 
         var normalized = value.Replace("\r", " ").Replace("\n", " ").Trim();
         return normalized.Length <= 1000 ? normalized : normalized[..1000] + "...";
+    }
+
+    private static bool IsDependencyNotReadyError(string? error)
+    {
+        return !string.IsNullOrWhiteSpace(error)
+            && error.StartsWith("DEPENDENCY_NOT_READY:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAcknowledgedSyncStatus(string? status)
+    {
+        return status is "SYNCED" or "CLOUD_WON" or "PENDING_APPROVAL";
     }
 
     private static bool IsNonRetryableFrontDeskError(string? error)

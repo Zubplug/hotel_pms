@@ -16,6 +16,31 @@ function isMethod(value: unknown): value is (typeof METHODS)[number] {
   return typeof value === 'string' && (METHODS as readonly string[]).includes(value);
 }
 
+function dateKey(value: Date | string | null | undefined) {
+  return value ? new Date(value).toISOString().slice(0, 10) : null;
+}
+
+function advanceDepositForPayment(payment: any) {
+  return (payment.folio?.credits || []).find((credit: any) => {
+    const exactLink = credit.idempotencyKey && payment.idempotencyKey === `dep_pay_${credit.idempotencyKey}`;
+    const legacyLink = !credit.idempotencyKey && !payment.idempotencyKey
+      && Math.abs(Number(credit.amount) - Number(payment.amount)) < 0.005
+      && Math.abs(new Date(credit.createdAt).getTime() - new Date(payment.createdAt).getTime()) < 10000;
+    return exactLink || legacyLink;
+  }) || null;
+}
+
+function assertAdvanceDepositIsCorrectable(payment: any, credit: any) {
+  if (!credit) throw new Error('PAYMENT_NOT_ADVANCE_DEPOSIT');
+  if (credit.status !== 'AVAILABLE' || Number(credit.remainingAmount) < Number(credit.amount) - 0.01) {
+    throw new Error('ADVANCE_DEPOSIT_ALREADY_USED');
+  }
+  if (dateKey(payment.businessDate) !== dateKey(payment.property?.businessDate)
+    || dateKey(credit.businessDate) !== dateKey(payment.property?.businessDate)) {
+    throw new Error('ADVANCE_DEPOSIT_BUSINESS_DATE_CLOSED');
+  }
+}
+
 async function managerForProperty(userId: string, propertyId: string) {
   const staff = await prisma.staff.findFirst({
     where: { userId, propertyAccess: { has: propertyId }, isActive: true },
@@ -63,7 +88,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const payment = await prisma.payment.findUnique({
       where: { id: paymentId },
-      include: { folio: true, property: true, frontdeskSession: true, refunds: true, refundRequests: true },
+      include: { folio: { include: { credits: true } }, property: true, frontdeskSession: true, refunds: true, refundRequests: true },
     });
     if (!payment) return errorResponse('NOT_FOUND', 'Payment not found', 404);
     await assertPropertyAccess(session.user.id, payment.propertyId);
@@ -71,6 +96,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return errorResponse('FORBIDDEN', 'You do not have permission to request a payment correction.', 403);
     }
     if (payment.status !== 'COMPLETED') return errorResponse('CONFLICT', 'Only completed payments can be corrected.', 409);
+    try {
+      assertAdvanceDepositIsCorrectable(payment, advanceDepositForPayment(payment));
+    } catch (error: any) {
+      if (error.message === 'PAYMENT_NOT_ADVANCE_DEPOSIT') return errorResponse('CONFLICT', 'Only an unused advance deposit can be corrected. Online and ordinary payments are not correctable here.', 409);
+      if (error.message === 'ADVANCE_DEPOSIT_ALREADY_USED') return errorResponse('CONFLICT', 'This advance deposit has already been used and can no longer be corrected.', 409);
+      if (error.message === 'ADVANCE_DEPOSIT_BUSINESS_DATE_CLOSED') return errorResponse('CONFLICT', 'Advance deposit corrections are available only on the current business date.', 409);
+      throw error;
+    }
     const nextMethod = correctedMethod || payment.method;
     if (payment.method === nextMethod && Math.abs(Number(payment.amount) - correctedAmount) < 0.005) return errorResponse('BAD_REQUEST', 'The payment method and amount are unchanged.', 400);
     if (payment.folio.status === 'CLOSED') return errorResponse('CONFLICT', 'This folio is closed.', 409);
@@ -170,8 +203,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const result = await prisma.$transaction(async (tx: any) => {
       const locked = await tx.paymentCorrection.findUnique({ where: { id: correction.id } });
       if (!locked || locked.status !== 'REQUESTED') throw new Error('CORRECTION_ALREADY_DECIDED');
-      const payment = await tx.payment.findUnique({ where: { id: locked.originalPaymentId }, include: { folio: true, property: true, frontdeskSession: true, refunds: true } });
+      const payment = await tx.payment.findUnique({ where: { id: locked.originalPaymentId }, include: { folio: { include: { credits: true } }, property: true, frontdeskSession: true, refunds: true } });
       if (!payment || payment.status !== 'COMPLETED') throw new Error('PAYMENT_NOT_CORRECTABLE');
+      assertAdvanceDepositIsCorrectable(payment, advanceDepositForPayment(payment));
       if (payment.folio.status === 'CLOSED' || payment.refunds.length) throw new Error('PAYMENT_NOT_CORRECTABLE');
       if (payment.frontdeskSession && (payment.frontdeskSession.status !== 'OPEN' || payment.frontdeskSession.controlStatus !== 'OPEN')) throw new Error('PAYMENT_NOT_CORRECTABLE');
       const sourceLine = await tx.journalEntryLine.findFirst({ where: { sourceType: 'PAYMENT', sourceId: payment.id, entry: { status: 'POSTED' } }, include: { entry: true }, orderBy: { entry: { createdAt: 'desc' } } });
@@ -235,6 +269,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   } catch (error: any) {
     const message = error?.message || '';
     if (message === 'CORRECTION_ALREADY_DECIDED') return errorResponse('CONFLICT', 'This correction has already been decided.', 409);
+    if (message === 'PAYMENT_NOT_ADVANCE_DEPOSIT') return errorResponse('CONFLICT', 'Only an unused advance deposit can be corrected.', 409);
+    if (message === 'ADVANCE_DEPOSIT_ALREADY_USED') return errorResponse('CONFLICT', 'This advance deposit has already been used and can no longer be corrected.', 409);
+    if (message === 'ADVANCE_DEPOSIT_BUSINESS_DATE_CLOSED') return errorResponse('CONFLICT', 'Advance deposit corrections are available only on the current business date.', 409);
     if (message === 'PAYMENT_NOT_CORRECTABLE' || message === 'PAYMENT_JOURNAL_NOT_FOUND') return errorResponse('CONFLICT', 'This payment can no longer be corrected.', 409);
     console.error('[Payment correction approval]', error);
     return errorResponse('INTERNAL_ERROR', 'Unable to post payment correction', 500);

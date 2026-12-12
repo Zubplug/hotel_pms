@@ -196,8 +196,15 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const guest = reservation?.primaryGuest;
   const corporateAccount = reservation?.corporateAccount;
   const isCorporateDepositWaived = corporateAccount?.depositPolicy === 'WAIVED';
+  // Offline-created Front Desk reservations carry discount values and the
+  // manager acknowledgement before synchronization creates the cloud
+  // approval ID. The preview must therefore not require that ID.
   const hasValidRoomDiscount = Boolean(
-    resRoom?.discountType && resRoom?.discountApprovalId,
+    resRoom?.discountType && (
+      resRoom?.discountApprovalId ||
+      (resRoom.discountType === 'FIXED_AMOUNT' && Number(resRoom.discountAmount || 0) > 0) ||
+      (resRoom.discountType === 'PERCENTAGE' && Number(resRoom.discountPercent || 0) > 0)
+    ),
   );
   const isPendingRoomDiscount = Boolean(
     hasValidRoomDiscount && String(resRoom?.discountApprovalId).startsWith('PENDING:'),

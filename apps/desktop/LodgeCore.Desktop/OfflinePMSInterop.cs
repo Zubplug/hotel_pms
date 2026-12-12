@@ -1455,6 +1455,7 @@ public class OfflinePMSInterop
                         (pAmt.ValueKind == System.Text.Json.JsonValueKind.Number ? pAmt.GetDecimal() : 0)) : 0m,
                     status = p.TryGetProperty("status", out var st) ? st.GetString() : "COMPLETED",
                     method = p.TryGetProperty("method", out var meth) ? meth.GetString() : null,
+                    businessDate = p.TryGetProperty("businessDate", out var pDate) ? pDate.GetString() : null,
                     createdAt = p.TryGetProperty("createdAt", out var ts) ? ts.GetDateTime() : DateTime.UtcNow
                 }).ToArray<object>()
                 : Array.Empty<object>();
@@ -1474,6 +1475,7 @@ public class OfflinePMSInterop
                     reference = c.TryGetProperty("reference", out var cReference) ? cReference.GetString() : null,
                     description = c.TryGetProperty("notes", out var cNotes) ? cNotes.GetString() : null,
                     status = c.TryGetProperty("status", out var cStatus) ? cStatus.GetString() : "AVAILABLE",
+                    businessDate = c.TryGetProperty("businessDate", out var cDate) ? cDate.GetString() : null,
                     createdAt = c.TryGetProperty("createdAt", out var cCreated) && cCreated.ValueKind == System.Text.Json.JsonValueKind.String && DateTime.TryParse(cCreated.GetString(), out var createdAt) ? createdAt : DateTime.UtcNow
                 }).ToArray<object>()
                 : Array.Empty<object>();
@@ -1503,6 +1505,7 @@ public class OfflinePMSInterop
                 checkOut = r.CheckOutDate,
                 createdAt = r.CreatedAt,
                 updatedAt = r.UpdatedAt,
+                businessDate = property?.BusinessDate,
                 noShowPolicy = property == null ? null : new {
                     cutoffTime = property.NoShowCutoffTime,
                     gracePeriodMinutes = property.NoShowGracePeriodMinutes,

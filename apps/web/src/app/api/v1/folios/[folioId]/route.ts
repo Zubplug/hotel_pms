@@ -15,6 +15,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     where: { id: folioId },
     include: {
       guest: true,
+      property: { select: { businessDate: true } },
       reservation: { include: { reservationRooms: { include: { room: true } } } },
       items: { orderBy: { businessDate: 'asc' } },
       // Fetch ALL credits regardless of status so the UI can show total deposits
@@ -23,7 +24,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
         select: { id: true, amount: true, remainingAmount: true, currency: true, method: true, status: true, reference: true, businessDate: true, createdAt: true, notes: true, idempotencyKey: true },
         orderBy: { createdAt: 'asc' },
       },
-      payments: { orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, currency: true, method: true, status: true, receiptNumber: true, reference: true, collectionSource: true, receivedBy: true, createdAt: true, idempotencyKey: true } }
+      payments: { orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, currency: true, method: true, status: true, receiptNumber: true, reference: true, collectionSource: true, receivedBy: true, createdAt: true, idempotencyKey: true, businessDate: true } }
     }
   });
   if (!folio) return errorResponse('NOT_FOUND', 'Folio not found', 404);

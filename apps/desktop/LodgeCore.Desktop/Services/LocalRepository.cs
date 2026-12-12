@@ -2767,6 +2767,23 @@ public class LocalRepository
             createdAt = DateTime.UtcNow
         });
 
+        // Keep the local payment mirror aligned with the cloud deposit payment.
+        // FolioSection hides this backing row beneath the advance-deposit row,
+        // but needs it there to expose the correction control offline.
+        if (!requiresApproval)
+        {
+            UpdateFolioTransactionsJson(folio, "payments", new
+            {
+                id = Guid.NewGuid().ToString(),
+                amount,
+                method,
+                status = "COMPLETED",
+                idempotencyKey = $"dep_pay_{idempotencyKey}",
+                businessDate = frontdeskSession.BusinessDate,
+                createdAt = DateTime.UtcNow
+            });
+        }
+
         if (!requiresApproval && folio.NetBalance > 0m)
         {
             var debitAmount = Math.Min(folio.NetBalance, amount);
@@ -3480,6 +3497,29 @@ public class LocalRepository
         var paymentStatus = payment.TryGetProperty("status", out var statusValue) ? statusValue.GetString() ?? string.Empty : string.Empty;
         var paymentKey = payment.TryGetProperty("idempotencyKey", out var keyValue) ? keyValue.GetString() : null;
         if (!string.Equals(paymentStatus, "COMPLETED", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Only completed payments can be corrected.");
+        var advanceDeposit = document.RootElement.TryGetProperty("credits", out var credits) && credits.ValueKind == JsonValueKind.Array
+            ? credits.EnumerateArray().FirstOrDefault(credit =>
+                credit.TryGetProperty("idempotencyKey", out var creditKey)
+                && !string.IsNullOrWhiteSpace(paymentKey)
+                && creditKey.GetString() != null
+                && paymentKey.Equals($"dep_pay_{creditKey.GetString()}", StringComparison.Ordinal))
+            : default;
+        if (advanceDeposit.ValueKind == JsonValueKind.Undefined)
+            throw new InvalidOperationException("Only an unused advance deposit can be corrected. Online and ordinary payments are not correctable here.");
+        var creditStatus = advanceDeposit.TryGetProperty("status", out var creditStatusValue) ? creditStatusValue.GetString() : null;
+        var creditAmount = advanceDeposit.TryGetProperty("amount", out var creditAmountValue) && creditAmountValue.TryGetDecimal(out var parsedCreditAmount) ? parsedCreditAmount : 0m;
+        var remainingAmount = advanceDeposit.TryGetProperty("remainingAmount", out var remainingValue) && remainingValue.TryGetDecimal(out var parsedRemainingAmount) ? parsedRemainingAmount : 0m;
+        if (!(string.Equals(creditStatus, "AVAILABLE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(creditStatus, "PENDING_SYNC", StringComparison.OrdinalIgnoreCase))
+            || remainingAmount < creditAmount - 0.01m)
+            throw new InvalidOperationException("This advance deposit has already been used and can no longer be corrected.");
+        var paymentBusinessDate = payment.TryGetProperty("businessDate", out var paymentDateValue) ? paymentDateValue.GetString() : null;
+        var creditBusinessDate = advanceDeposit.TryGetProperty("businessDate", out var creditDateValue) ? creditDateValue.GetString() : null;
+        if (!DateTime.TryParse(paymentBusinessDate, out var parsedPaymentBusinessDate)
+            || !DateTime.TryParse(creditBusinessDate, out var parsedCreditBusinessDate)
+            || parsedPaymentBusinessDate.Date != session.BusinessDate.Date
+            || parsedCreditBusinessDate.Date != session.BusinessDate.Date)
+            throw new InvalidOperationException("Advance deposit corrections are available only on the current business date.");
         if (string.Equals(originalMethod, correctedMethod, StringComparison.OrdinalIgnoreCase) && Math.Abs(originalAmount - correctedAmount) < 0.005m) throw new InvalidOperationException("The payment method and amount are unchanged.");
         if (await _dbContext.OutboxEvents.AnyAsync(item => item.IdempotencyKey == idempotencyKey)) return true;
 
@@ -3558,6 +3598,7 @@ public class LocalRepository
             notes,
             type = "ADVANCE_DEPOSIT",
             status = requiresApproval ? "PENDING_APPROVAL" : "PENDING_SYNC",
+            businessDate = frontdeskSession.BusinessDate,
             idempotencyKey,
             frontdeskSessionId = frontdeskSession.Id,
             createdAt = DateTime.UtcNow
@@ -3799,7 +3840,22 @@ public class LocalRepository
             {
                 var resRoom = activeReservationRoom;
                 var nights = Math.Max(1, (res.CheckOutDate - res.CheckInDate).Days);
-                var hasRoomDiscount = !string.IsNullOrWhiteSpace(resRoom.DiscountApprovalId);
+                // Offline Front Desk reservations persist the discount values
+                // and acknowledging manager before synchronization creates the
+                // cloud approval ID. Do not require DiscountApprovalId here.
+                // The cloud remains authoritative when the event is posted.
+                var hasRoomDiscount =
+                    (string.Equals(resRoom.DiscountType, "FIXED_AMOUNT", StringComparison.OrdinalIgnoreCase) &&
+                        ((resRoom.DiscountAmount ?? 0m) > 0m ||
+                         !string.IsNullOrWhiteSpace(resRoom.DiscountApprovalId) ||
+                         !string.IsNullOrWhiteSpace(resRoom.DiscountApprovingManagerId)))
+                    || (string.Equals(resRoom.DiscountType, "PERCENTAGE", StringComparison.OrdinalIgnoreCase) &&
+                        ((resRoom.DiscountPercent ?? 0m) > 0m ||
+                         !string.IsNullOrWhiteSpace(resRoom.DiscountApprovalId) ||
+                         !string.IsNullOrWhiteSpace(resRoom.DiscountApprovingManagerId)))
+                    || (string.Equals(resRoom.DiscountType, "COMPLIMENTARY", StringComparison.OrdinalIgnoreCase) &&
+                        (!string.IsNullOrWhiteSpace(resRoom.DiscountApprovalId) ||
+                         !string.IsNullOrWhiteSpace(resRoom.DiscountApprovingManagerId)));
                 if (hasRoomDiscount && resRoom.DiscountType == "FIXED_AMOUNT")
                 {
                     expectedCost -= (resRoom.DiscountAmount ?? 0m) * nights;

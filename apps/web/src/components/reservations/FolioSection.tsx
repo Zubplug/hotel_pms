@@ -65,18 +65,19 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
   // represents the same money. We match by same idempotencyKey suffix convention
   // (server uses `dep_pay_${key}`) or by same amount + within 10s of the credit.
   const advanceDepositPaymentIds = new Set<string>();
-  (folio.credits || []).forEach((credit: any) => {
+  const findAdvanceDepositPayment = (credit: any) => (folio.payments || []).find((payment: any) => {
+    const exactDepositLink = credit.idempotencyKey
+      && payment.idempotencyKey === `dep_pay_${credit.idempotencyKey}`;
     const creditTime = new Date(credit.createdAt || 0).getTime();
-    (folio.payments || []).forEach((payment: any) => {
-      const exactDepositLink = credit.idempotencyKey
-        && payment.idempotencyKey === `dep_pay_${credit.idempotencyKey}`;
-      const paymentTime = new Date(payment.createdAt || 0).getTime();
-      const sameAmount = Math.abs(Number(payment.amount)) === Math.abs(Number(credit.amount));
-      const withinWindow = Math.abs(paymentTime - creditTime) < 10000; // 10 seconds
-      if (exactDepositLink || (sameAmount && withinWindow && !credit.idempotencyKey && !payment.idempotencyKey)) {
-        advanceDepositPaymentIds.add(payment.id);
-      }
-    });
+    const paymentTime = new Date(payment.createdAt || 0).getTime();
+    const sameAmount = Math.abs(Number(payment.amount)) === Math.abs(Number(credit.amount));
+    const withinWindow = Math.abs(paymentTime - creditTime) < 10000;
+    return exactDepositLink || (sameAmount && withinWindow && !credit.idempotencyKey && !payment.idempotencyKey);
+  });
+
+  (folio.credits || []).forEach((credit: any) => {
+    const payment = findAdvanceDepositPayment(credit);
+    if (payment) advanceDepositPaymentIds.add(payment.id);
   });
 
   // Desktop stores payments in the folio payments collection while some
@@ -99,6 +100,7 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
         status: payment.status,
         method: payment.method,
         reference: payment.reference,
+        paymentId: payment.id,
       })),
     ...(folio.credits || []).map((credit: any) => ({
       id: 'credit-' + credit.id,
@@ -110,14 +112,27 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
       createdAt: credit.createdAt,
       creditStatus: credit.status,
       creditRemainingAmount: credit.remainingAmount,
+      paymentId: findAdvanceDepositPayment(credit)?.id,
+      advanceDepositPayment: findAdvanceDepositPayment(credit),
     })),
   ].sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
-  const findLinkedPayment = (item: any) => item.type === 'PAYMENT'
-    ? folio.payments.find((payment: any) =>
-      Math.abs(Number(payment.amount)) === Math.abs(Number(item.amount)) &&
-      Math.abs(new Date(payment.createdAt).getTime() - new Date(item.createdAt).getTime()) < 5000,
-    )
+  const dateKey = (value: any) => value ? new Date(value).toISOString().slice(0, 10) : null;
+  const currentBusinessDate = dateKey(reservation.property?.businessDate || reservation.businessDate || folio.property?.businessDate);
+  const canCorrectAdvanceDeposit = (item: any, payment: any) => {
+    if (item.type !== 'ADVANCE_DEPOSIT' || !payment || payment.status !== 'COMPLETED') return false;
+    // A deposit may only be corrected before any part of its credit is used.
+    if (!['AVAILABLE', 'PENDING_SYNC'].includes(String(item.creditStatus).toUpperCase())
+      || Number(item.creditRemainingAmount) < Number(item.amount * -1) - 0.01) return false;
+    // Deposit corrections are same-business-day controls. Once the date rolls,
+    // the deposit is part of the closed accounting record and is not editable.
+    const depositBusinessDate = dateKey((folio.credits || []).find((credit: any) => `credit-${credit.id}` === item.id)?.businessDate);
+    return Boolean(currentBusinessDate && (payment.businessDate || reservation.businessDate) && dateKey(payment.businessDate || reservation.businessDate) === currentBusinessDate
+      && (!depositBusinessDate || depositBusinessDate === currentBusinessDate));
+  };
+
+  const findLinkedPayment = (item: any) => item.paymentId
+    ? folio.payments.find((payment: any) => payment.id === item.paymentId) || null
     : null;
 
   const printFolio = async () => {
@@ -208,14 +223,14 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
             <Printer className="mr-1 h-3 w-3" /> Reprint receipt
           </Button>
         )}
-        {onCorrectPayment && linkedPayment.status === 'COMPLETED' && (
+        {onCorrectPayment && canCorrectAdvanceDeposit(item, linkedPayment) && (
           <Button
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-xs text-amber-700 hover:bg-amber-50 hover:text-amber-800"
             onClick={() => onCorrectPayment(linkedPayment)}
           >
-            Correct payment
+            Correct advance deposit
           </Button>
         )}
       </div>

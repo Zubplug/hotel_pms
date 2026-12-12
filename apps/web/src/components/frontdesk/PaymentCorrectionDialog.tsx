@@ -101,8 +101,8 @@ export function PaymentCorrectionDialog({ open, onOpenChange, payment, onSubmitt
         <FrontDeskModalHeader
           icon={<AlertTriangle className="h-5 w-5" />}
           eyebrow="Payment Audit Control"
-          title="Correct payment"
-          subtitle="Original receipt stays in audit history. Manager approval required."
+          title="Correct advance deposit"
+          subtitle="Only an unused deposit from the current business date can be corrected. Manager approval required."
           tone="amber"
           onClose={() => onOpenChange(false)}
         />
@@ -181,7 +181,7 @@ export function PaymentCorrectionDialog({ open, onOpenChange, payment, onSubmitt
                 className="w-full h-11 rounded-xl bg-[#E5C17B] hover:bg-[#F3DDA8] text-[#09090B] font-bold"
                 disabled={submitting || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || (!method && Math.abs(Number(amount) - Number(payment.amount)) < 0.005) || reason.trim().length < 10}
               >
-                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit for approval
+                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit deposit correction
               </Button>
             </form>
           )}
