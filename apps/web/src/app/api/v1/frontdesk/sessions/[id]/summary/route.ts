@@ -101,13 +101,17 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const room = folioItems.filter(item => item.source === 'ROOM_CHARGE' || item.source === 'DAY_USE_ROOM_CHARGE').reduce((sum, item) => sum + Math.max(0, number(item.amount)), 0);
     const laundry = folioItems.filter(item => String(item.source).includes('LAUNDRY')).reduce((sum, item) => sum + Math.max(0, number(item.amount)), 0);
     const otherCharges = folioItems.filter(item => item.source !== 'ROOM_CHARGE' && item.source !== 'DAY_USE_ROOM_CHARGE' && !String(item.source).includes('LAUNDRY') && item.type !== 'PAYMENT').reduce((sum, item) => sum + Math.max(0, number(item.amount)), 0);
+    const [pendingArrivals, pendingDepartures] = await Promise.all([
+      prisma.reservation.count({ where: { propertyId: current.propertyId, checkIn: current.businessDate, status: 'CONFIRMED', lateArrivalExpected: false } }),
+      prisma.reservation.count({ where: { propertyId: current.propertyId, checkOut: current.businessDate, status: 'CHECKED_IN' } }),
+    ]);
     return successResponse({
       property,
       session: { shiftReference: current.shiftReference, status: current.status, staffName: `${current.staff.firstName} ${current.staff.lastName}`.trim(), till: current.cashAccount.name, businessDate: current.businessDate, openingFloat: number(current.openingFloat), expectedCash: expected, declaredCash: current.declaredCash == null ? null : number(current.declaredCash), variance: current.variance == null ? (current.declaredCash == null ? null : number(current.declaredCash) - expected) : number(current.variance), openedAt: current.openedAt, closedAt: current.closedAt },
       payments: { count: payments.length, cash, card, bankTransfer, other, total: cash + card + bankTransfer + other },
       charges: { count: folioItems.length, room, laundry, other: otherCharges, total: room + laundry + otherCharges },
       cash: { openingFloat: number(current.openingFloat), cashIn, cashDrops, paidOuts, transfersOut, refunds, expected, declared: current.declaredCash == null ? null : number(current.declaredCash), variance: current.variance == null ? (current.declaredCash == null ? null : number(current.declaredCash) - expected) : number(current.variance) },
-      exceptions: { pendingSync: 0, failedSync: 0, reconciliation: current.exceptions.length },
+      exceptions: { pendingSync: 0, failedSync: 0, reconciliation: current.exceptions.length, pendingArrivals, pendingDepartures },
       rows,
     });
   } catch (error) {

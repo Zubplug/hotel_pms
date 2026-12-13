@@ -127,7 +127,7 @@ type ShiftSummary = {
     declared?: number | null;
     variance?: number | null;
   };
-  exceptions: { pendingSync: number; failedSync: number };
+  exceptions: { pendingSync: number; failedSync: number; pendingArrivals?: number; pendingDepartures?: number };
   rows: ShiftRow[];
 };
 
@@ -371,6 +371,44 @@ export default function FrontdeskCashierPage() {
     const variance = Number(summary?.cash.variance ?? 0);
     return variance === 0 ? 'text-emerald-300' : variance > 0 ? 'text-cyan-300' : 'text-rose-300';
   }, [summary]);
+
+  const shiftReadiness = useMemo(() => {
+    if (!summary) {
+      return { blockers: 0, warnings: 0, checks: [] as Array<{ label: string; detail: string; tone: 'ok' | 'warning' | 'blocked' }> };
+    }
+    const checks: Array<{ label: string; detail: string; tone: 'ok' | 'warning' | 'blocked' }> = [];
+    const failedSync = Number(summary.exceptions.failedSync || 0);
+    const pendingSync = Number(summary.exceptions.pendingSync || 0);
+    const cashDeclared = declaredCash.trim() !== '';
+    const variance = summary.cash.variance == null ? null : Number(summary.cash.variance);
+
+    checks.push(failedSync > 0
+      ? { label: 'Failed synchronization', detail: `${failedSync} local event${failedSync === 1 ? '' : 's'} require resolution`, tone: 'blocked' }
+      : { label: 'Synchronization health', detail: pendingSync > 0 ? `${pendingSync} event${pendingSync === 1 ? '' : 's'} queued locally` : 'No failed events in this shift', tone: pendingSync > 0 ? 'warning' : 'ok' });
+    const pendingArrivals = Number(summary.exceptions.pendingArrivals || 0);
+    const pendingDepartures = Number(summary.exceptions.pendingDepartures || 0);
+    const pendingOperations = pendingArrivals + pendingDepartures;
+    checks.push(pendingOperations > 0
+      ? { label: 'Front Desk operations', detail: `${pendingArrivals ? `${pendingArrivals} pending arrival${pendingArrivals === 1 ? '' : 's'}` : ''}${pendingArrivals && pendingDepartures ? ' and ' : ''}${pendingDepartures ? `${pendingDepartures} pending departure${pendingDepartures === 1 ? '' : 's'}` : ''} require resolution`, tone: 'blocked' }
+      : { label: 'Front Desk operations', detail: "Today's arrivals and departures are resolved", tone: 'ok' });
+    checks.push(cashDeclared
+      ? { label: 'Physical cash count', detail: `Declared ${money(Number(declaredCash))}`, tone: 'ok' }
+      : { label: 'Physical cash count', detail: 'Enter the amount counted in the till before submission', tone: 'blocked' });
+    checks.push(variance == null
+      ? { label: 'Cash reconciliation', detail: 'Complete the physical count to calculate variance', tone: 'warning' }
+      : variance === 0
+      ? { label: 'Cash reconciliation', detail: 'Declared cash matches expected cash', tone: 'ok' }
+      : { label: 'Cash reconciliation', detail: `${variance > 0 ? 'Overage' : 'Shortage'} of ${money(Math.abs(variance))} will be recorded for review`, tone: 'warning' });
+    checks.push(canSubmitShift
+      ? { label: 'Shift control state', detail: effectiveControlStatus === 'RETURNED' ? 'Returned shift can be corrected and resubmitted' : 'Shift is open for submission', tone: 'ok' }
+      : { label: 'Shift control state', detail: 'This shift is already submitted or under financial control', tone: 'blocked' });
+
+    return {
+      checks,
+      blockers: checks.filter((check) => check.tone === 'blocked').length,
+      warnings: checks.filter((check) => check.tone === 'warning').length,
+    };
+  }, [canSubmitShift, declaredCash, effectiveControlStatus, summary]);
 
   if (loading) {
     return (
@@ -1452,6 +1490,48 @@ export default function FrontdeskCashierPage() {
                       strong
                       valueClass={varianceTone}
                     />
+                  </FrontDeskPanel>
+
+                  <FrontDeskPanel
+                    eyebrow="Pre-submit control"
+                    title="Shift Readiness"
+                    icon={<ShieldCheck className="h-4 w-4" />}
+                    tone={shiftReadiness.blockers > 0 ? 'rose' : shiftReadiness.warnings > 0 ? 'amber' : 'emerald'}
+                    action={
+                      <span className={cn(
+                        'rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em]',
+                        shiftReadiness.blockers > 0
+                          ? 'border-rose-400/25 bg-rose-500/10 text-rose-200'
+                          : shiftReadiness.warnings > 0
+                          ? 'border-amber-400/25 bg-amber-500/10 text-amber-200'
+                          : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
+                      )}>
+                        {shiftReadiness.blockers > 0 ? `${shiftReadiness.blockers} blocker${shiftReadiness.blockers === 1 ? '' : 's'}` : shiftReadiness.warnings > 0 ? `${shiftReadiness.warnings} review item${shiftReadiness.warnings === 1 ? '' : 's'}` : 'Ready to submit'}
+                      </span>
+                    }
+                    bodyClassName="space-y-3 p-5 sm:p-6"
+                  >
+                    <p className="max-w-3xl text-xs leading-5 text-slate-400">
+                      Local checks are calculated from this desktop&apos;s shift ledger and outbox. Queued offline events remain visible for follow-up; they do not disappear when the terminal is offline.
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {shiftReadiness.checks.map((check) => {
+                        const blocked = check.tone === 'blocked';
+                        const warning = check.tone === 'warning';
+                        return (
+                          <div key={check.label} className={cn(
+                            'flex items-start gap-3 rounded-xl border px-3.5 py-3',
+                            blocked ? 'border-rose-400/20 bg-rose-500/[0.07]' : warning ? 'border-amber-400/20 bg-amber-500/[0.06]' : 'border-emerald-400/15 bg-emerald-500/[0.05]'
+                          )}>
+                            {blocked ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" /> : warning ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />}
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white">{check.label}</p>
+                              <p className="mt-0.5 text-[11px] leading-4 text-slate-400">{check.detail}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </FrontDeskPanel>
 
                   <FrontDeskPanel

@@ -2828,6 +2828,18 @@ public class LocalRepository
         var staff = await _dbContext.Staff.FirstOrDefaultAsync(item => item.Id == session.StaffId);
         var account = await _dbContext.CashAccounts.FirstOrDefaultAsync(item => item.Id == session.CashAccountId);
         var property = await _dbContext.Properties.FirstOrDefaultAsync(item => item.Id == session.PropertyId);
+        var businessDate = session.BusinessDate.Date;
+        var operationalReservations = await _dbContext.Reservations
+            .Where(reservation => reservation.PropertyId == session.PropertyId
+                && ((reservation.CheckInDate.Date == businessDate
+                    && reservation.Status == "CONFIRMED"
+                    && !reservation.LateArrivalExpected)
+                || (reservation.CheckOutDate.Date == businessDate
+                    && reservation.Status == "CHECKED_IN")))
+            .Select(reservation => new { reservation.CheckInDate, reservation.CheckOutDate, reservation.Status, reservation.LateArrivalExpected })
+            .ToListAsync();
+        var pendingArrivals = operationalReservations.Count(reservation => reservation.CheckInDate.Date == businessDate && reservation.Status == "CONFIRMED" && !reservation.LateArrivalExpected);
+        var pendingDepartures = operationalReservations.Count(reservation => reservation.CheckOutDate.Date == businessDate && reservation.Status == "CHECKED_IN");
         var movements = await _dbContext.PosCashMovements
             .Where(item => item.FrontdeskSessionId == sessionId || (item.FrontdeskSessionId == null && item.PropertyId == session.PropertyId && item.CreatedAt >= session.OpenedAt && item.CreatedAt <= (session.ClosedAt ?? DateTime.UtcNow)))
             .OrderByDescending(item => item.CreatedAt)
@@ -3000,7 +3012,7 @@ public class LocalRepository
             payments = new { count = paymentCount, cash = cashPayments, card = cardPayments, bankTransfer = bankTransfers, other = otherPayments, total = totalPayments },
             charges = new { count = chargeCount, room = roomCharges, laundry = laundryCharges, other = otherCharges, total = totalCharges },
             cash = new { openingFloat = session.OpeningFloat, cashIn, cashDrops, paidOuts, transfersOut, refunds = cashRefunds, expected = expectedCash, declared = session.DeclaredCash, variance = session.Variance ?? (session.DeclaredCash.HasValue ? session.DeclaredCash.Value - expectedCash : (decimal?)null) },
-            exceptions = new { pendingSync = await _dbContext.OutboxEvents.CountAsync(item => item.PropertyId == session.PropertyId && (item.Status == "PENDING" || item.Status == "FAILED" || item.Status == "CONFLICT") && item.CreatedAt >= session.OpenedAt), failedSync = await _dbContext.OutboxEvents.CountAsync(item => item.PropertyId == session.PropertyId && (item.Status == "FAILED" || item.Status == "CONFLICT") && item.CreatedAt >= session.OpenedAt) },
+            exceptions = new { pendingSync = await _dbContext.OutboxEvents.CountAsync(item => item.PropertyId == session.PropertyId && (item.Status == "PENDING" || item.Status == "FAILED" || item.Status == "CONFLICT") && item.CreatedAt >= session.OpenedAt), failedSync = await _dbContext.OutboxEvents.CountAsync(item => item.PropertyId == session.PropertyId && (item.Status == "FAILED" || item.Status == "CONFLICT") && item.CreatedAt >= session.OpenedAt), pendingArrivals, pendingDepartures },
             rows = rows.OrderByDescending(item => item["date"]).ToList()
         };
     }

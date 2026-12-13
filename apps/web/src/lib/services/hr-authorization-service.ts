@@ -152,7 +152,7 @@ export class HrAuthorizationService {
     }
 
     // Grant default role capabilities
-    if (['SUPER_ADMIN', 'OWNER', 'ADMIN', 'HR_MANAGER'].includes(effectiveRole)) {
+    if (['SUPER_ADMIN', 'OWNER', 'ADMIN', 'HR_MANAGER', 'ACCOUNTANT', 'GENERAL_CASHIER'].includes(effectiveRole)) {
       permissions.add('hr.employee.view');
       permissions.add('hr.employee.manage');
       permissions.add('hr.employee.sensitive.view');
@@ -167,7 +167,7 @@ export class HrAuthorizationService {
       permissions.add('hr.remittance.manage');
     }
 
-    if (['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PAYROLL_APPROVER', 'GENERAL_MANAGER', 'FINANCIAL_CONTROLLER'].includes(effectiveRole)) {
+    if (['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PAYROLL_APPROVER', 'GENERAL_MANAGER', 'FINANCIAL_CONTROLLER', 'ACCOUNTANT', 'GENERAL_CASHIER'].includes(effectiveRole)) {
       permissions.add('hr.payroll.approve');
       permissions.add('hr.payroll.release');
       permissions.add('hr.payroll.reverse');
