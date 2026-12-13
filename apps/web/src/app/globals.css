@@ -85,6 +85,7 @@ body:has(.ess-shell) [data-slot='dialog-content'] [data-slot='dialog-close']:hov
 @keyframes ess-page-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ess-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes ess-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes loading-bar { 0% { transform: translateX(-140%); } 100% { transform: translateX(360%); } }
 .ess-sheet-in { animation: ess-sheet-up .28s cubic-bezier(.2,.8,.2,1) both; }
 
 /* Mobile-first employee portal: touch ergonomics, no iOS zoom, bottom-sheet dialogs. */

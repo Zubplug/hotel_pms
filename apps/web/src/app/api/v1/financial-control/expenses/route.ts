@@ -7,6 +7,7 @@ import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 const GENERAL_CASHIER = ['GENERAL_CASHIER', 'SUPER_ADMIN'];
 const REQUESTERS = ['HOUSEKEEPING_MAINTENANCE_MANAGER', 'HOUSEKEEPING_MANAGER', 'MAINTENANCE_MANAGER', ...GENERAL_CASHIER];
 const APPROVERS = ['GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'CEO', ...GENERAL_CASHIER];
+const READ_ONLY_AUDITORS = ['NIGHT_AUDITOR'];
 async function actorContext() {
   const session = await auth();
   if (!session?.user) return null;
@@ -20,8 +21,14 @@ export async function GET() {
   try {
     const actor = await actorContext();
     if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    if (!APPROVERS.includes(actor.role) && !REQUESTERS.includes(actor.role)) return NextResponse.json({ error: 'Expense access denied' }, { status: 403 });
-    return NextResponse.json({ data: await CashExpenseService.list(actor.ctx, actor.propertyIds as string[]) });
+    if (!APPROVERS.includes(actor.role) && !REQUESTERS.includes(actor.role) && !READ_ONLY_AUDITORS.includes(actor.role)) return NextResponse.json({ error: 'Expense access denied' }, { status: 403 });
+    // Night Audit can open the shared approval center without being granted
+    // authority to approve or submit operating expenses. The center uses the
+    // response to keep the expense panel out of the Night Audit queue.
+    return NextResponse.json({
+      data: READ_ONLY_AUDITORS.includes(actor.role) ? [] : await CashExpenseService.list(actor.ctx, actor.propertyIds as string[]),
+      readOnly: READ_ONLY_AUDITORS.includes(actor.role),
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Unable to load expenses' }, { status: 500 });
   }

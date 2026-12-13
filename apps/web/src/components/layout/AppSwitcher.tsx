@@ -54,7 +54,7 @@ export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOpera
               {/* Always show Hub Home */}
               <NavigationLoadingLink
                 href="/hub?pick=1"
-                onClick={() => setIsOpen(false)}
+                loadingLabel="Opening Hub…"
                 className="flex flex-col items-center justify-center p-4 rounded-xl hover:bg-slate-700 border border-transparent hover:border-slate-600 transition-colors group"
               >
                 <div className="bg-slate-700 group-hover:bg-indigo-500 w-12 h-12 rounded-full flex items-center justify-center mb-3 transition-colors">
@@ -67,7 +67,7 @@ export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOpera
                 <NavigationLoadingLink
                   key={tile.href}
                   href={tile.href} 
-                  onClick={() => setIsOpen(false)}
+                  loadingLabel={`Opening ${tile.label}…`}
                   className="flex flex-col items-center justify-center p-4 rounded-xl hover:bg-slate-700 border border-transparent hover:border-slate-600 transition-colors group"
                 >
                   <div className="bg-slate-700 group-hover:bg-slate-600 w-12 h-12 rounded-full flex items-center justify-center mb-3 transition-colors">
