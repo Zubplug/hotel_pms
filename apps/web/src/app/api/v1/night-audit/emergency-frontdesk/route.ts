@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     const session = await auth();
     if (!session?.user?.id) return errorResponse('UNAUTHORIZED', 'Authentication required', 401);
     const role = String((session.user as any).role || '').toUpperCase();
-    if (!['NIGHT_AUDITOR', 'ACCOUNTANT', 'MANAGER', 'HOTEL_MANAGER', 'GENERAL_MANAGER', 'SUPER_ADMIN'].includes(role)) {
+    if (!['NIGHT_AUDITOR', 'ACCOUNTANT', 'GENERAL_CASHIER', 'FINANCE_MANAGER', 'MANAGER', 'HOTEL_MANAGER', 'GENERAL_MANAGER', 'DIRECTOR', 'CEO', 'ADMIN', 'SUPER_ADMIN'].includes(role)) {
       return errorResponse('FORBIDDEN', 'Insufficient permissions', 403);
     }
 
