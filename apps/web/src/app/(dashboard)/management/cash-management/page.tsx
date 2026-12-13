@@ -1,5 +1,5 @@
-import GeneralManagerCashManagement from '@/components/cash-management/GeneralManagerCashManagement';
+import { redirect } from 'next/navigation';
 
 export default function GeneralManagerCashManagementPage() {
-  return <GeneralManagerCashManagement />;
+  redirect('/cash-management');
 }

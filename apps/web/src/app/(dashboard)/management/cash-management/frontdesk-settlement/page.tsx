@@ -1,6 +1,5 @@
-import FrontdeskReconciliationPage from '@/app/(dashboard)/reports/frontdesk/page';
-import { GeneralManagerCashManagementShell } from '@/components/cash-management/GeneralManagerCashManagementShell';
+import { redirect } from 'next/navigation';
 
 export default function GeneralManagerFrontdeskSettlementPage() {
-  return <GeneralManagerCashManagementShell section="Front desk settlement"><FrontdeskReconciliationPage /></GeneralManagerCashManagementShell>;
+  redirect('/cash-management/frontdesk-settlement');
 }

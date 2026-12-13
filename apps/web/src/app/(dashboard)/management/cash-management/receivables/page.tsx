@@ -1,6 +1,5 @@
-import ReceivablesReportPage from '@/app/(dashboard)/reports/receivables/page';
-import { GeneralManagerCashManagementShell } from '@/components/cash-management/GeneralManagerCashManagementShell';
+import { redirect } from 'next/navigation';
 
 export default function GeneralManagerReceivablesPage() {
-  return <GeneralManagerCashManagementShell section="Collection queue"><ReceivablesReportPage readOnly /></GeneralManagerCashManagementShell>;
+  redirect('/cash-management/receivables');
 }

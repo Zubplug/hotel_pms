@@ -156,7 +156,7 @@ export default function GeneralManagerNightAudit() {
   const controlMap: Array<{ label: string; count: number; icon: LucideIcon; href: string }> = [
     { label: 'System & integrations', count: systemCount, icon: ScanLine, href: '/management/night-audit/reconciliation' },
     { label: 'Financial integrity', count: financialCount, icon: CircleDollarSign, href: '/management/night-audit/reports' },
-    { label: 'Cash & settlements', count: cashCount, icon: Banknote, href: '/management/cash-management' },
+    { label: 'Cash & settlements', count: cashCount, icon: Banknote, href: '/cash-management' },
     { label: 'F&B / outlet close', count: fnbCount, icon: WalletCards, href: '/management/fnb' },
   ];
 

@@ -1,6 +1,5 @@
-import ShiftReportPage from '@/app/(dashboard)/reports/shift/page';
-import { GeneralManagerCashManagementShell } from '@/components/cash-management/GeneralManagerCashManagementShell';
+import { redirect } from 'next/navigation';
 
 export default function GeneralManagerCashierShiftsPage() {
-  return <GeneralManagerCashManagementShell section="Cashier shifts"><ShiftReportPage readOnly managementBasePath="/management/cash-management/cashier-shifts" /></GeneralManagerCashManagementShell>;
+  redirect('/cash-management/shifts');
 }

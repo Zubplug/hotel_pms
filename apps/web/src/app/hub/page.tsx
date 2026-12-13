@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import Link from 'next/link';
+import { NavigationLoadingLink } from '@/components/navigation/NavigationLoadingLink';
 import { getNavigationModules } from '@/lib/auth/navigation-entitlements';
 import { filterWorkspaceTiles } from '@/lib/auth/workspace-tiles';
 
@@ -251,7 +251,7 @@ export default async function HubPage({
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {visibleTiles.map(tile => (
-                <Link key={tile.id} href={tile.href} className={`
+                <NavigationLoadingLink key={tile.id} href={tile.href} className={`
                   ${tile.color} group relative min-h-[190px] overflow-hidden rounded-3xl border border-white/10 p-5 text-white shadow-[0_14px_35px_rgba(0,0,0,.16)] transition-all duration-200 hover:-translate-y-1 hover:border-white/25 hover:shadow-[0_20px_45px_rgba(0,0,0,.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900
                 `}>
                   <div className="absolute -right-7 -top-7 h-28 w-28 rounded-full bg-white/10 transition-transform duration-300 group-hover:scale-125" />
@@ -267,7 +267,7 @@ export default async function HubPage({
                       <p className="mt-2 max-w-[18rem] text-xs leading-5 text-white/70">{tileDescriptions[tile.id] || tile.label}</p>
                     </div>
                   </div>
-                </Link>
+                </NavigationLoadingLink>
               ))}
               
               {visibleTiles.length === 0 && (

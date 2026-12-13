@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { Grid3X3, X, Home, Lock } from 'lucide-react';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLock } from '@/components/auth/LockProvider';
 import { filterWorkspaceTiles } from '@/lib/auth/workspace-tiles';
+import { NavigationLoadingLink } from '@/components/navigation/NavigationLoadingLink';
 
 export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOperations?: boolean; enabledModules?: readonly string[] }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -52,7 +52,7 @@ export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOpera
 
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
               {/* Always show Hub Home */}
-              <Link
+              <NavigationLoadingLink
                 href="/hub?pick=1"
                 onClick={() => setIsOpen(false)}
                 className="flex flex-col items-center justify-center p-4 rounded-xl hover:bg-slate-700 border border-transparent hover:border-slate-600 transition-colors group"
@@ -61,10 +61,10 @@ export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOpera
                   <Home className="w-6 h-6 text-white" />
                 </div>
                 <span className="text-sm font-medium text-slate-300 group-hover:text-white text-center">Hub Home</span>
-              </Link>
+              </NavigationLoadingLink>
 
               {availableTiles.map(tile => (
-                <Link 
+                <NavigationLoadingLink
                   key={tile.href}
                   href={tile.href} 
                   onClick={() => setIsOpen(false)}
@@ -74,7 +74,7 @@ export function AppSwitcher({ hideOperations, enabledModules = [] }: { hideOpera
                     <tile.icon className="w-6 h-6 text-slate-300 group-hover:text-white" />
                   </div>
                   <span className="text-sm font-medium text-slate-300 group-hover:text-white text-center">{tile.label}</span>
-                </Link>
+                </NavigationLoadingLink>
               ))}
             </div>
 
