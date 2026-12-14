@@ -173,7 +173,7 @@ export async function postNightAuditJournal(tx: any, input: {
         type: { in: ['CHARGE', 'TAX', 'DISCOUNT', 'ADJUSTMENT', 'COMPLIMENTARY'] },
         source: { notIn: ['POS', 'CITY_LEDGER'] }
       },
-      select: { id: true, type: true, amount: true, source: true, revenueCategory: true, revenueClass: true, description: true, folio: { select: { type: true } } },
+      select: { id: true, type: true, amount: true, source: true, revenueCategory: true, revenueClass: true, description: true, posTransactionId: true, folio: { select: { type: true } } },
     }),
     tx.payment.findMany({
       where: {
@@ -214,6 +214,8 @@ export async function postNightAuditJournal(tx: any, input: {
 
   const lines: PostingLine[] = [];
   for (const item of folioItems) {
+    // Spa POS room charges already recognize separated 4150/4160 revenue at POS settlement time.
+    if (item.source === 'SPA' && item.posTransactionId) continue;
     const amount = Math.abs(Number(item.amount));
     if (!amount) continue;
     const receivableAccount = item.folio?.type === 'CITY_LEDGER'
@@ -235,14 +237,17 @@ export async function postNightAuditJournal(tx: any, input: {
         addLine(lines, { accountId: account('serviceCharge').id, debit: 0, credit: amount, description: item.description, sourceType: 'FOLIO_ITEM', sourceId: item.id, departmentId: roomDepartment?.id });
         continue;
       }
-      // 2. Event-hall and F&B breakdown lines resolved via dynamic event codes
-      const eventCode = item.revenueClass === 'FOOD' || item.revenueCategory === 'FNB'
-        ? (typeof revenueMap.FOOD === 'string' ? revenueMap.FOOD : '4250')
-        : item.revenueClass === 'HALL'
-          ? (typeof revenueMap.EVENT_HALL === 'string' ? revenueMap.EVENT_HALL : '4300')
-          : item.revenueClass === 'EQUIPMENT'
-            ? (typeof revenueMap.EVENT_EQUIPMENT === 'string' ? revenueMap.EVENT_EQUIPMENT : '4300')
-            : null;
+      // 2. Event-hall, Spa, and F&B breakdown lines resolved via dynamic codes
+      const spaAccountCode = typeof revenueMap.SPA_SERVICE === 'string' ? revenueMap.SPA_SERVICE : '4150';
+      const eventCode = item.source === 'SPA' || item.revenueClass === 'SPA'
+        ? (byCode.has(spaAccountCode) ? spaAccountCode : null)
+        : item.revenueClass === 'FOOD' || item.revenueCategory === 'FNB'
+          ? (typeof revenueMap.FOOD === 'string' ? revenueMap.FOOD : '4250')
+          : item.revenueClass === 'HALL'
+            ? (typeof revenueMap.EVENT_HALL === 'string' ? revenueMap.EVENT_HALL : '4300')
+            : item.revenueClass === 'EQUIPMENT'
+              ? (typeof revenueMap.EVENT_EQUIPMENT === 'string' ? revenueMap.EVENT_EQUIPMENT : '4300')
+              : null;
       const eventAccount = eventCode ? byCode.get(eventCode) : undefined;
       // Missing dynamic account is an explicit misconfiguration — stop the journal.
       if ((item.revenueClass === 'HALL' || item.revenueClass === 'EQUIPMENT') && !eventAccount) {

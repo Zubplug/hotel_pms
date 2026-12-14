@@ -3,6 +3,7 @@ import { reconcileOrganizationEntitlements } from './billing';
 
 export const TRIAL_DURATION_HOURS = 168;
 export const DEFAULT_TRIAL_PLAN_CODE = 'ESSENTIAL';
+export const DEFAULT_SPA_TRIAL_PLAN_CODE = 'SPA_STARTER_2026';
 export const TRIALING_SUBSCRIPTION_STATUS = 'TRIALING';
 export const EXPIRED_SUBSCRIPTION_STATUS = 'EXPIRED';
 
@@ -80,12 +81,25 @@ export async function activateTrial(
   },
 ) {
   const now = input.now ?? new Date();
-  const planCode = (input.planCode ?? DEFAULT_TRIAL_PLAN_CODE).trim().toUpperCase();
+  let requestedPlanCode = input.planCode?.trim().toUpperCase() || '';
   const idempotencyKey = input.idempotencyKey?.trim() || null;
   const source = input.source ?? 'SELF_SERVE';
 
   try {
     return await db.$transaction(async (tx) => {
+      if (!requestedPlanCode) {
+        const orgProps = tx.property?.findMany
+          ? await tx.property.findMany({
+              where: { organizationId: input.organizationId, isActive: true },
+              select: { propertyType: true },
+            })
+          : [];
+        const isStandaloneSpaOrg =
+          orgProps.length > 0 && orgProps.every((p) => p.propertyType === 'STANDALONE_SPA');
+        requestedPlanCode = isStandaloneSpaOrg ? DEFAULT_SPA_TRIAL_PLAN_CODE : DEFAULT_TRIAL_PLAN_CODE;
+      }
+      const planCode = requestedPlanCode;
+
       const existingHistory = await tx.trialHistory.findUnique({
         where: { organizationId: input.organizationId },
         include: { subscription: true },

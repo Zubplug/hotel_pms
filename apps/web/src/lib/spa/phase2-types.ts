@@ -1,0 +1,250 @@
+import { recommendIntelligentSlots, type OperatingHoursMap, type RankedSlotSuggestion } from './scheduler-engine';
+
+export type SpaLocationLite = {
+  id: string;
+  name: string;
+  code: string;
+  timezone?: string;
+  defaultTurnaroundMinutes?: number;
+  allowOnlineBooking?: boolean;
+  operatingHours?: OperatingHoursMap | null;
+};
+
+export type SpaServiceLite = {
+  id: string;
+  name: string;
+  code?: string | null;
+  treatmentType?: string;
+  durationMinutes: number;
+  bufferMinutes: number;
+  price: string | number;
+  requiresRoomType?: string | null;
+  allowPause?: boolean;
+  isActive?: boolean;
+  category?: { id: string; name: string } | null;
+  productRecommendations?: Array<{
+    id?: string;
+    posProductId: string;
+    reasonNote?: string | null;
+    posProduct?: { id: string; name: string; price: string | number; itemCode?: string | null } | null;
+  }>;
+};
+
+export type SpaTherapistScheduleLite = {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  isWorking: boolean;
+};
+
+export type SpaTherapistLeaveLite = {
+  id?: string;
+  leaveType?: string;
+  startsAt: string;
+  endsAt: string;
+  status?: string;
+};
+
+export type SpaTherapistLite = {
+  id: string;
+  staffId?: string | null;
+  userId?: string | null;
+  displayName: string;
+  specialties?: string[];
+  isActive?: boolean;
+  acceptingWalkIns?: boolean;
+  user?: { id?: string; firstName?: string; lastName?: string; email?: string } | null;
+  services?: Array<{ spaServiceId: string }>;
+  schedules?: SpaTherapistScheduleLite[];
+  leaves?: SpaTherapistLeaveLite[];
+};
+
+export type SpaRoomLite = {
+  id: string;
+  name: string;
+  code?: string | null;
+  roomType?: string | null;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE' | string;
+  capacity?: number;
+  isActive?: boolean;
+};
+
+export type SpaSessionLite = {
+  id: string;
+  status: 'READY' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | string;
+  startedAt?: string | null;
+  pausedAt?: string | null;
+  resumedAt?: string | null;
+  completedAt?: string | null;
+  totalPausedSeconds?: number | null;
+  therapistId?: string | null;
+  roomId?: string | null;
+  therapistNotes?: string | null;
+  recommendedProductNote?: string | null;
+};
+
+export type SpaAppointmentItemLite = {
+  id: string;
+  spaServiceId: string;
+  therapistId?: string | null;
+  roomId?: string | null;
+  equipmentId?: string | null;
+  scheduledStart: string;
+  scheduledEnd: string;
+  bufferMinutes?: number;
+  durationMinutes?: number;
+  price?: string | number;
+  unitPrice?: string | number;
+  status: string;
+  service?: { id: string; name: string; code?: string | null; durationMinutes: number; bufferMinutes: number; allowPause?: boolean } | null;
+  therapist?: { id: string; displayName: string } | null;
+  room?: { id: string; name: string; code?: string | null; status?: string } | null;
+  equipment?: { id: string; name: string; serialCode?: string | null } | null;
+  session?: SpaSessionLite | null;
+};
+
+export type SpaAppointmentLite = {
+  id: string;
+  appointmentNumber?: string;
+  spaLocationId: string;
+  source: string;
+  customerType: 'HOTEL_GUEST' | 'EXTERNAL' | string;
+  guestId?: string | null;
+  reservationId?: string | null;
+  roomNumber?: string | null;
+  roomNumberSnapshot?: string | null;
+  customerName: string;
+  customerPhone?: string | null;
+  customerEmail?: string | null;
+  status: 'BOOKED' | 'CONFIRMED' | 'CHECKED_IN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW' | string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  notes?: string | null;
+  reminderSentAt?: string | null;
+  checkedInAt?: string | null;
+  completedAt?: string | null;
+  posOrderId?: string | null;
+  items: SpaAppointmentItemLite[];
+};
+
+export type SpaSnapshotPayload = {
+  operatingMode: 'STANDALONE' | 'HOTEL_INTEGRATED';
+  propertyId: string;
+  defaultLocationId: string;
+  locations: SpaLocationLite[];
+  services: SpaServiceLite[];
+  therapists: SpaTherapistLite[];
+  rooms: SpaRoomLite[];
+  equipment: Array<{
+    id: string;
+    name: string;
+    code?: string | null;
+    serialCode?: string | null;
+    quantity?: number;
+    status?: string;
+    isActive?: boolean;
+    totalUnits?: number;
+    availableUnits?: number;
+  }>;
+  appointments: SpaAppointmentLite[];
+};
+
+export function formatNaira(amount: string | number | null | undefined): string {
+  const num = Number(amount ?? 0);
+  return `₦${Number.isFinite(num) ? num.toLocaleString('en-NG', { maximumFractionDigits: 0 }) : '0'}`;
+}
+
+export function formatTimeShort(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+export function computeSessionElapsedSeconds(session: SpaSessionLite | null | undefined, nowMs: number): number {
+  if (!session?.startedAt) return 0;
+  const startedMs = new Date(session.startedAt).getTime();
+  if (Number.isNaN(startedMs)) return 0;
+  const endMs =
+    session.status === 'COMPLETED' && session.completedAt
+      ? new Date(session.completedAt).getTime()
+      : session.status === 'PAUSED' && session.pausedAt
+        ? new Date(session.pausedAt).getTime()
+        : nowMs;
+  const rawSeconds = Math.max(0, Math.floor((endMs - startedMs) / 1000));
+  const pausedSeconds = Math.max(0, Number(session.totalPausedSeconds ?? 0));
+  return Math.max(0, rawSeconds - pausedSeconds);
+}
+
+export function formatDurationClock(totalSeconds: number): string {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function statusBadgeClass(status: string): string {
+  switch (status) {
+    case 'BOOKED':
+      return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+    case 'CONFIRMED':
+      return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+    case 'CHECKED_IN':
+      return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+    case 'IN_PROGRESS':
+      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    case 'PAUSED':
+      return 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+    case 'COMPLETED':
+      return 'bg-teal-500/15 text-teal-300 border-teal-500/30';
+    case 'CANCELLED':
+    case 'NO_SHOW':
+      return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+    case 'AVAILABLE':
+      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    case 'OCCUPIED':
+      return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+    case 'CLEANING':
+      return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+    case 'MAINTENANCE':
+      return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+    default:
+      return 'bg-slate-800 text-slate-300 border-slate-700';
+  }
+}
+
+export function windowsOverlap(startA: number, endA: number, startB: number, endB: number): boolean {
+  return startA < endB && endA > startB;
+}
+
+export type SlotSuggestion = {
+  startIso: string;
+  label: string;
+  therapistId: string;
+  therapistName: string;
+  roomId: string;
+  roomName: string;
+};
+
+/**
+ * Computes conflict-free therapist + room + slot recommendations for a requested service on a target date.
+ * Delegates to the Phase 7 intelligent scheduler engine so online and offline modes share ranking logic.
+ */
+export function suggestAppointmentSlots(params: {
+  dateStr: string;
+  service: SpaServiceLite;
+  therapists: SpaTherapistLite[];
+  rooms: SpaRoomLite[];
+  appointments: SpaAppointmentLite[];
+  operatingHours?: OperatingHoursMap | null;
+  defaultTurnaroundMinutes?: number;
+  preferredTherapistId?: string | null;
+  preferredTimeHm?: string | null;
+  bookingSource?: string;
+  limit?: number;
+}): RankedSlotSuggestion[] {
+  return recommendIntelligentSlots(params);
+}

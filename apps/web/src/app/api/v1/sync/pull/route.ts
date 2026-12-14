@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
 import { authenticateSyncRequest } from '@/lib/sync-auth';
 import { resolveBreakdownConfig } from '@/lib/room-rate-breakdown';
+import { getOrDefaultSpaLoyaltyProgram } from '@/lib/spa/loyalty-service';
 
 /**
  * GET /api/v1/sync/pull
@@ -1029,6 +1030,7 @@ export async function GET(req: NextRequest) {
           'FNBMANAGER', 'MANAGER', 'HOTELMANAGER', 'POOLOPERATOR', 'POOLMANAGER',
           'SWIMMINGPOOLOPERATOR', 'SWIMMINGPOOLMANAGER',
           'RECEPTIONIST', 'FRONTDESK', 'FRONTDESKOPERATOR', 'FRONTDESKMANAGER',
+          'SPARECEPTIONIST', 'SPACASHIER', 'SPAFRONTDESK', 'SPAMANAGER', 'SPATHERAPIST',
           'GENERALCASHIER', 'NIGHTAUDITOR', 'ADMIN', 'SUPERADMIN', 'CEO', 'OWNER',
         ]).has(normalizedPosition);
         let hasPosAccess = roleProvidesPosAccess;
@@ -1045,7 +1047,7 @@ export async function GET(req: NextRequest) {
           roleName = userRoles[0]?.role?.name ?? staff.position;
 
           hasPosAccess = roleProvidesPosAccess || permissions.some(p =>
-            p === 'ACCESS_POS' || p === 'ACCESS_FRONT_DESK' || p.startsWith('ACCESS_KEYCARD')
+            p === 'ACCESS_POS' || p === 'ACCESS_FRONT_DESK' || p === 'ACCESS_SPA' || p.startsWith('spa.') || p.startsWith('ACCESS_KEYCARD')
           );
         }
 
@@ -1076,9 +1078,178 @@ export async function GET(req: NextRequest) {
 
     const settings = (property.settings as Record<string, unknown>) ?? {};
     const financialControls = (settings.financialControls as Record<string, unknown>) ?? {};
+    const spaWindowStart = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const [
+      spaLocations,
+      spaServiceCategories,
+      spaServices,
+      spaTherapists,
+      spaRooms,
+      spaEquipment,
+      spaAppointments,
+      spaRetailProducts,
+    ] = await Promise.all([
+      prisma.spaLocation.findMany({ where: { propertyId }, orderBy: { createdAt: 'asc' } }),
+      prisma.spaServiceCategory.findMany({ where: { propertyId }, orderBy: { sortOrder: 'asc' } }),
+      prisma.spaService.findMany({
+        where: { propertyId },
+        include: {
+          consumables: { include: { stockItem: { select: { id: true, name: true, baseUnit: true, costPrice: true, quantityOnHand: true } } } },
+          productRecommendations: {
+            where: { isActive: true },
+            include: { posProduct: { select: { id: true, name: true, price: true, itemCode: true } } },
+            orderBy: { priority: 'asc' },
+          },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.spaTherapist.findMany({
+        where: { propertyId },
+        include: { qualifiedServices: { select: { serviceId: true } } },
+        orderBy: { displayName: 'asc' },
+      }),
+      prisma.spaRoom.findMany({ where: { propertyId }, orderBy: { code: 'asc' } }),
+      prisma.spaEquipment.findMany({ where: { propertyId }, orderBy: { name: 'asc' } }),
+      prisma.spaAppointment.findMany({
+        where: {
+          propertyId,
+          OR: [
+            { scheduledStart: { gte: spaWindowStart } },
+            { updatedAt: { gt: since ?? new Date(0), lte: watermark } },
+          ],
+        },
+        include: {
+          items: {
+            include: { session: true },
+            orderBy: { scheduledStart: 'asc' },
+          },
+          resourceBookings: true,
+        },
+        orderBy: { scheduledStart: 'asc' },
+        take: 400,
+      }),
+      prisma.spaRetailProduct.findMany({
+        where: { propertyId, isActive: true },
+        include: {
+          posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true } },
+          stockItem: { select: { id: true, name: true, baseUnit: true, quantityOnHand: true, costPrice: true, reorderLevel: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const spaOutletIds = spaLocations.map((l) => l.posOutletId).filter((o): o is string => Boolean(o));
+    const spaRecentOrders = spaOutletIds.length
+      ? await prisma.posOrder.findMany({
+          where: { propertyId, outletId: { in: spaOutletIds } },
+          include: {
+            items: { select: { id: true, productName: true, quantity: true, unitPrice: true, total: true } },
+            payments: { select: { id: true, method: true, amount: true, status: true, paidAt: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        })
+      : [];
+    const spaWarehouseIds = spaLocations.map((l) => l.warehouseId).filter((w): w is string => Boolean(w));
+    const [
+      spaStockItems,
+      spaBatches,
+      spaTransactions,
+      spaAlerts,
+      spaMembershipPlans,
+      spaMemberships,
+      spaPackages,
+      spaPackagePurchases,
+      spaCreditLedger,
+      spaVouchers,
+      spaLoyaltyProgramRaw,
+      spaLoyaltyAccounts,
+      spaLoyaltyTransactions,
+    ] =
+      await Promise.all([
+        spaWarehouseIds.length
+          ? prisma.stockItem.findMany({
+              where: { propertyId, warehouseId: { in: spaWarehouseIds }, isActive: true },
+              include: { spaRetailProducts: { where: { isActive: true }, take: 1 } },
+              orderBy: { name: 'asc' },
+            })
+          : [],
+        spaWarehouseIds.length
+          ? prisma.stockBatch.findMany({
+              where: { propertyId, warehouseId: { in: spaWarehouseIds } },
+              include: { stockItem: { select: { id: true, name: true, baseUnit: true, stockType: true } } },
+              orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'desc' }],
+              take: 150,
+            })
+          : [],
+        spaWarehouseIds.length
+          ? prisma.stockTransaction.findMany({
+              where: { propertyId, warehouseId: { in: spaWarehouseIds } },
+              include: {
+                stockItem: { select: { id: true, name: true, baseUnit: true } },
+                stockBatch: { select: { id: true, batchNumber: true } },
+              },
+              orderBy: { timestamp: 'desc' },
+              take: 60,
+            })
+          : [],
+        spaWarehouseIds.length
+          ? prisma.inventoryAlert.findMany({
+              where: { propertyId, status: 'OPEN', stockItem: { warehouseId: { in: spaWarehouseIds } } },
+              include: { stockItem: { select: { id: true, name: true, quantityOnHand: true, reorderLevel: true, baseUnit: true } } },
+              orderBy: { createdAt: 'desc' },
+            })
+          : [],
+        prisma.spaMembershipPlan.findMany({ where: { propertyId, isActive: true }, orderBy: { price: 'asc' } }),
+        prisma.spaMembership.findMany({
+          where: { propertyId, status: 'ACTIVE' },
+          include: { plan: { select: { id: true, name: true, billingCycle: true, discountPercent: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+        }),
+        prisma.spaPackage.findMany({
+          where: { propertyId, isActive: true },
+          include: { eligibleService: { select: { id: true, name: true, price: true } } },
+          orderBy: { price: 'asc' },
+        }),
+        prisma.spaPackagePurchase.findMany({
+          where: { propertyId, status: 'ACTIVE' },
+          include: { spaPackage: { select: { id: true, name: true, packageType: true, isShareable: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+        }),
+        prisma.spaCreditLedger.findMany({ where: { propertyId }, orderBy: { createdAt: 'desc' }, take: 80 }),
+        prisma.spaVoucher.findMany({ where: { propertyId, isActive: true }, orderBy: { createdAt: 'desc' }, take: 50 }),
+        getOrDefaultSpaLoyaltyProgram(prisma, property.organizationId, propertyId),
+        prisma.spaLoyaltyAccount.findMany({
+          where: { propertyId },
+          include: {
+            guest: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, isVip: true, vipLevel: true } },
+          },
+          orderBy: [{ pointsBalance: 'desc' }, { updatedAt: 'desc' }],
+          take: 500,
+        }),
+        prisma.spaLoyaltyTransaction.findMany({
+          where: { propertyId },
+          include: {
+            guest: { select: { id: true, firstName: true, lastName: true, phone: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 120,
+        }),
+      ]);
+
+    const spaLoyaltyProgram = {
+      ...spaLoyaltyProgramRaw,
+      earnCurrencyUnit: Number(spaLoyaltyProgramRaw.earnCurrencyUnit),
+      earnPointsPerUnit: Number(spaLoyaltyProgramRaw.earnPointsPerUnit),
+      nairaPerPoint: Number(spaLoyaltyProgramRaw.nairaPerPoint),
+    };
+
     const propertyPayload = {
       id: property.id,
       name: property.name,
+      propertyType: property.propertyType,
       address: property.address,
       city: property.city,
       state: property.state,
@@ -1160,6 +1331,32 @@ export async function GET(req: NextRequest) {
       cityLedgerEntries,
       cityLedgerAllocations,
       onlineBookingNotifications,
+      spaSnapshot: {
+        propertyType: property.propertyType,
+        locations: spaLocations,
+        categories: spaServiceCategories,
+        services: spaServices,
+        therapists: spaTherapists,
+        rooms: spaRooms,
+        equipment: spaEquipment,
+        appointments: spaAppointments,
+        stockItems: spaStockItems,
+        retailProducts: spaRetailProducts,
+        batches: spaBatches,
+        transactions: spaTransactions,
+        alerts: spaAlerts,
+        recentOrders: spaRecentOrders,
+        membershipPlans: spaMembershipPlans,
+        memberships: spaMemberships,
+        packages: spaPackages,
+        packagePurchases: spaPackagePurchases,
+        creditLedger: spaCreditLedger,
+        vouchers: spaVouchers,
+        loyaltyProgram: spaLoyaltyProgram,
+        loyaltyAccounts: spaLoyaltyAccounts,
+        loyaltyTransactions: spaLoyaltyTransactions.map((t) => ({ ...t, nairaValue: Number(t.nairaValue) })),
+        capturedAt: watermark,
+      },
     });
 
   } catch (error: any) {

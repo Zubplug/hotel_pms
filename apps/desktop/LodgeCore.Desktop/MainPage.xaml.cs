@@ -255,7 +255,8 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.ActivateTerminalAsync(
                         parameters?["enrollmentKey"]?.ToString() ?? "",
                         parameters?["outletId"]?.ToString() ?? "",
-                        parameters?["terminalName"]?.ToString() ?? ""
+                        parameters?["terminalName"]?.ToString() ?? "",
+                        parameters?["terminalType"]?.ToString()
                     );
                     break;
                 case "system.getTerminalActivationOptions":
@@ -740,6 +741,97 @@ public partial class MainPage : ContentPage
                 case "pool.applyOperation":
                     responseData = await pmsInterop.ApplyPoolOperationAsync(
                         parameters?["action"]?.ToString() ?? "",
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.getSnapshot":
+                    responseData = await pmsInterop.SpaGetSnapshotAsync(
+                        parameters?["spaLocationId"]?.ToString(),
+                        parameters?["date"]?.ToString());
+                    break;
+                case "spa.searchCustomers":
+                    responseData = await pmsInterop.SpaSearchCustomersAsync(
+                        parameters?["query"]?.ToString() ?? "",
+                        parameters?["propertyId"]?.ToString());
+                    break;
+                case "spa.registerCustomer":
+                    responseData = await pmsInterop.SpaRegisterCustomerAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.createAppointment":
+                    responseData = await pmsInterop.SpaCreateAppointmentAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.updateAppointmentStatus":
+                    responseData = await pmsInterop.SpaUpdateAppointmentStatusAsync(
+                        parameters?["appointmentId"]?.ToString() ?? "",
+                        parameters?["action"]?.ToString() ?? "",
+                        parameters?["reason"]?.ToString());
+                    break;
+                case "spa.transitionSession":
+                    responseData = await pmsInterop.SpaTransitionSessionAsync(
+                        parameters?["sessionId"]?.ToString() ?? "",
+                        parameters?["action"]?.ToString() ?? "",
+                        parameters?["payloadJson"]?.ToString() ?? "{}");
+                    break;
+                case "spa.updateRoomStatus":
+                    responseData = await pmsInterop.SpaUpdateRoomStatusAsync(
+                        parameters?["roomId"]?.ToString() ?? "",
+                        parameters?["status"]?.ToString() ?? "AVAILABLE");
+                    break;
+                case "spa.getInventory":
+                    responseData = await pmsInterop.SpaGetInventoryAsync(
+                        parameters?["spaLocationId"]?.ToString());
+                    break;
+                case "spa.upsertInventoryItem":
+                    responseData = await pmsInterop.SpaUpsertInventoryItemAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.receiveStockBatch":
+                    responseData = await pmsInterop.SpaReceiveStockBatchAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.adjustStock":
+                    responseData = await pmsInterop.SpaAdjustStockAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.saveServiceBom":
+                    responseData = await pmsInterop.SpaSaveServiceBomAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.getPosWorkspace":
+                    responseData = await pmsInterop.SpaGetPosWorkspaceAsync(
+                        parameters?["spaLocationId"]?.ToString());
+                    break;
+                case "spa.checkoutPosOrder":
+                    responseData = await pmsInterop.SpaCheckoutPosOrderAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.refundPosOrder":
+                    responseData = await pmsInterop.SpaRefundPosOrderAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.getMemberships":
+                    responseData = await pmsInterop.SpaGetMembershipsAsync(
+                        parameters?["spaLocationId"]?.ToString());
+                    break;
+                case "spa.createMembershipAction":
+                    responseData = await pmsInterop.SpaCreateMembershipActionAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.redeemCredit":
+                    responseData = await pmsInterop.SpaRedeemCreditAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.getLoyalty":
+                    responseData = await pmsInterop.SpaGetLoyaltyAsync(
+                        parameters?["guestId"]?.ToString());
+                    break;
+                case "spa.updateLoyaltyProgram":
+                    responseData = await pmsInterop.SpaUpdateLoyaltyProgramAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
+                case "spa.adjustLoyaltyPoints":
+                    responseData = await pmsInterop.SpaAdjustLoyaltyPointsAsync(
                         parameters?["data"]?.ToString() ?? "{}");
                     break;
                 case "pos.splitCheck":

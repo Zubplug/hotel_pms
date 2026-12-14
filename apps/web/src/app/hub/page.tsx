@@ -1,5 +1,6 @@
 import React from 'react';
 import { auth } from '@/lib/auth';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import prisma from '@hotel-pms/db';
 import { HubStatusBanner } from '@/components/hub/HubStatusBanner';
@@ -15,93 +16,9 @@ import {
 import { NavigationLoadingLink } from '@/components/navigation/NavigationLoadingLink';
 import { getNavigationModules } from '@/lib/auth/navigation-entitlements';
 import { filterWorkspaceTiles } from '@/lib/auth/workspace-tiles';
+import { getRequestHostname, isSpaHostname, resolveRoleLandingPath } from '@/lib/domain-brand';
 
 export const dynamic = 'force-dynamic';
-
-/**
- * Role-based landing page resolver.
- * Returns the direct dashboard URL for roles that should open a focused
- * workspace immediately. Finance and audit roles intentionally remain on
- * the Hub so they can choose between their permitted workspaces without
- * bypassing the workspace switcher.
- */
-function getDirectLandingUrl(
-  role: string,
-  capabilities: string[],
-  isLodgeCoreAdmin: boolean
-): string | null {
-  if (isLodgeCoreAdmin) {
-    return '/hq';
-  }
-
-  // Super admins and management roles → Management Dashboard
-  if (
-    ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'DIRECTOR'].includes(role)
-  ) {
-    return '/management';
-  }
-
-  // Front desk roles → Front Desk workspace
-  if (['RECEPTIONIST', 'FRONT_DESK'].includes(role)) {
-    return '/frontdesk';
-  }
-
-  // Accountants, general cashiers and night auditors use the Hub as their
-  // landing page. Their role-scoped tiles still expose only the workspaces
-  // they are authorized to use.
-  if (['ACCOUNTANT', 'GENERAL_CASHIER', 'NIGHT_AUDITOR'].includes(role)) {
-    return null;
-  }
-
-  // HR roles → HR & Payroll workspace
-  if (['HR_MANAGER', 'PAYROLL_OFFICER', 'PAYROLL_APPROVER', 'HR_OFFICER'].includes(role)) {
-    return '/hr';
-  }
-
-  // Stock / Procurement roles → Inventory dashboard
-  if (['STOCK_MANAGER', 'STOCK_KEEPER', 'PROCUREMENT_MANAGER', 'OUTLET_HEAD'].includes(role)) {
-    return '/inventory';
-  }
-
-  // Pool operators → Swimming Pool operations
-  if (role === 'POOL_OPERATOR') {
-    return '/pos/swimming-pool';
-  }
-
-  // Combined housekeeping and maintenance managers get a dedicated operating shell.
-  if (role === 'HOUSEKEEPING_MAINTENANCE_MANAGER' ||
-      (capabilities.includes('ACCESS_HOUSEKEEPING') && capabilities.includes('ACCESS_MAINTENANCE'))) {
-    return '/housekeeping-manager';
-  }
-
-  // F&B Roles → F&B Dashboard
-  if (['FNB_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER', 'EVENT_MANAGER'].includes(role)) {
-    return '/fnb/dashboard';
-  }
-
-  // Kitchen staff → Kitchen workspace
-  if (['KITCHEN_STAFF', 'CHEF', 'HEAD_CHEF', 'KITCHEN_MANAGER'].includes(role) ||
-      capabilities.includes('ACCESS_KITCHEN')) {
-    return '/fnb/kitchen';
-  }
-
-  // Single-capability staff (e.g. housekeeping-only, POS-only)
-  if (capabilities.length === 1) {
-    const singleCapMap: Record<string, string> = {
-      ACCESS_FRONT_DESK: '/frontdesk',
-      ACCESS_HOUSEKEEPING: '/housekeeping',
-      ACCESS_POS: '/pos',
-      ACCESS_CASH_MANAGEMENT: '/cash-management',
-      ACCESS_INVENTORY: '/inventory',
-      ACCESS_MAINTENANCE: '/maintenance',
-      ACCESS_NIGHT_AUDIT: '/night-audit',
-    };
-    return singleCapMap[capabilities[0]] ?? null;
-  }
-
-  // Multi-capability staff → show hub tile picker
-  return null;
-}
 
 export default async function HubPage({
   searchParams,
@@ -113,14 +30,17 @@ export default async function HubPage({
     redirect('/login');
   }
 
+  const requestHeaders = await headers();
+  const isSpaDomain = isSpaHostname(getRequestHostname(requestHeaders));
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
   const isPickerRequested = resolvedSearchParams?.pick === '1';
 
   const { id: userId, email, role, capabilities = [], propertyId, isLodgeCoreAdmin, isSuperAdmin } = session.user as any;
   const userName = session.user.name || email?.split('@')[0] || 'User';
-  // Smart role-based redirect on initial sign-in unless the operator explicitly opened the Hub picker.
-  const directUrl = !isPickerRequested
-    ? getDirectLandingUrl(role, capabilities, isLodgeCoreAdmin)
+  // On the dedicated Spa domain, always keep users inside their Spa role workspace.
+  // On PMS, smart-redirect on initial sign-in unless the operator opened the Hub picker.
+  const directUrl = isSpaDomain || !isPickerRequested
+    ? resolveRoleLandingPath({ role, capabilities, isLodgeCoreAdmin, isSpaDomain })
     : null;
   if (directUrl) {
     redirect(directUrl);

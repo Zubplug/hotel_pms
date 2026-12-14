@@ -464,6 +464,14 @@ public class SyncEngine : BackgroundService
                 );
             }
             catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
+            try
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE SyncMetadata ADD COLUMN SpaSnapshotJson TEXT;",
+                    stoppingToken
+                );
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase)) { }
 
             var meta = await dbContext.SyncMetadata.FirstOrDefaultAsync(stoppingToken);
             if (meta != null && meta.LastSuccessfulSyncAt.HasValue)
@@ -513,6 +521,7 @@ public class SyncEngine : BackgroundService
 
                     try { await PushPendingEventsAsync(stoppingToken); } catch (Exception ex) { _logger.LogError(ex, "Failed to push POS events"); }
                     try { await PushFrontDeskOutboxAsync(stoppingToken); } catch (Exception ex) { _logger.LogError(ex, "Failed to push Front Desk events"); }
+                    try { await PushSpaOutboxAsync(stoppingToken); } catch (Exception ex) { _logger.LogError(ex, "Failed to push Spa events"); }
                     try { await PushKeycardAuditsAsync(stoppingToken); } catch (Exception ex) { _logger.LogError(ex, "Failed to push Keycard events"); }
 
                     // Pushes happen after the control-state pull above. Pull
@@ -1539,6 +1548,16 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     dbContext.SyncMetadata.Add(poolMeta);
                 }
                 poolMeta.PoolSnapshotJson = poolSnapshot.GetRawText();
+            }
+            if (root.TryGetProperty("spaSnapshot", out var spaSnapshot) && spaSnapshot.ValueKind == JsonValueKind.Object)
+            {
+                var spaMeta = await dbContext.SyncMetadata.FirstOrDefaultAsync(m => m.Id == "singleton", stoppingToken);
+                if (spaMeta == null)
+                {
+                    spaMeta = new LodgeCore.Desktop.Data.Entities.LocalSyncMetadata { Id = "singleton", SchemaVersion = "1.0" };
+                    dbContext.SyncMetadata.Add(spaMeta);
+                }
+                spaMeta.SpaSnapshotJson = spaSnapshot.GetRawText();
             }
 
             if (root.TryGetProperty("cashAccounts", out var cashAccountsArray) && cashAccountsArray.ValueKind == System.Text.Json.JsonValueKind.Array)
@@ -3992,9 +4011,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         }
 
         var allPending = await dbContext.OutboxEvents
-            .Where(e => e.Status == "PENDING" || e.Status == "FAILED" || e.Status == "CONFLICT"
+            .Where(e => e.AggregateType != "SPA" && (e.Status == "PENDING" || e.Status == "FAILED" || e.Status == "CONFLICT"
                 || (e.Status == "DEAD_LETTER"
-                    && e.EventType == "CHECK_OUT"))
+                    && e.EventType == "CHECK_OUT")))
             .ToListAsync(stoppingToken);
 
         // SQLite cannot translate the StringComparison overload of Contains
@@ -5412,6 +5431,123 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         finally
         {
             OfflineNotificationStore.Gate.Release();
+        }
+    }
+
+    private async Task PushSpaOutboxAsync(CancellationToken stoppingToken)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<LocalDbContext>();
+        if (!await HasUsableLocalLicenseAsync(dbContext, stoppingToken))
+        {
+            return;
+        }
+
+        var pending = await dbContext.OutboxEvents
+            .Where(e => e.AggregateType == "SPA" && (e.Status == "PENDING" || e.Status == "FAILED"))
+            .OrderBy(e => e.CreatedAt)
+            .Take(25)
+            .ToListAsync(stoppingToken);
+
+        if (!pending.Any()) return;
+
+        var identity = await GetSyncIdentityAsync(stoppingToken);
+        var token = await GetActiveTokenAsync();
+        if (identity == null || string.IsNullOrEmpty(token))
+        {
+            return;
+        }
+
+        foreach (var evt in pending)
+        {
+            evt.Status = "PROCESSING";
+            evt.AttemptCount++;
+            evt.LastAttemptAt = DateTime.UtcNow;
+            evt.LastError = null;
+        }
+        await dbContext.SaveChangesAsync(stoppingToken);
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "sync/push/spa");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Add("Idempotency-Key", $"spa_batch_{Guid.NewGuid()}");
+            request.Content = JsonContent.Create(new
+            {
+                propertyId = identity.PropertyId,
+                deviceId = identity.DeviceId,
+                events = pending.Select(e => new
+                {
+                    id = e.Id,
+                    eventId = e.Id,
+                    operationId = e.IdempotencyKey,
+                    eventType = e.EventType,
+                    aggregateId = e.AggregateId,
+                    operatorId = e.OperatorId,
+                    payloadJson = e.PayloadJson
+                }).ToList()
+            });
+
+            using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            requestTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            var response = await _httpClient.SendAsync(request, requestTimeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                foreach (var evt in pending)
+                {
+                    evt.Status = evt.AttemptCount >= 5 ? "DEAD_LETTER" : "FAILED";
+                    evt.LastError = $"HTTP {(int)response.StatusCode}";
+                    evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(Math.Min(300, 15 * evt.AttemptCount));
+                }
+                await dbContext.SaveChangesAsync(stoppingToken);
+                return;
+            }
+
+            var rawBody = await response.Content.ReadAsStringAsync(stoppingToken);
+            using var doc = JsonDocument.Parse(rawBody);
+            if (doc.RootElement.TryGetProperty("results", out var resultsEl) && resultsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var res in resultsEl.EnumerateArray())
+                {
+                    var eventId = res.TryGetProperty("eventId", out var eid) ? eid.GetString() : null;
+                    var status = res.TryGetProperty("status", out var st) ? st.GetString() : "FAILED";
+                    var err = res.TryGetProperty("error", out var er) ? er.GetString() : null;
+                    var evt = pending.FirstOrDefault(e => e.Id == eventId);
+                    if (evt == null) continue;
+
+                    if (status == "APPLIED")
+                    {
+                        evt.Status = "SYNCED";
+                        evt.SyncedAt = DateTime.UtcNow;
+                        evt.LastError = null;
+                        evt.NextAttemptAt = null;
+                    }
+                    else if (status == "CONFLICT")
+                    {
+                        evt.Status = "CONFLICT";
+                        evt.LastError = err;
+                        evt.NextAttemptAt = null;
+                    }
+                    else
+                    {
+                        evt.Status = evt.AttemptCount >= 5 ? "DEAD_LETTER" : "FAILED";
+                        evt.LastError = err;
+                        evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(Math.Min(300, 15 * evt.AttemptCount));
+                    }
+                }
+            }
+            await dbContext.SaveChangesAsync(stoppingToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[PUSH-SPA] Network or serialization failure while syncing Spa outbox.");
+            foreach (var evt in pending)
+            {
+                evt.Status = "FAILED";
+                evt.LastError = ex.Message;
+                evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(30);
+            }
+            await dbContext.SaveChangesAsync(stoppingToken);
         }
     }
 }

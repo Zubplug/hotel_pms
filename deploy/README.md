@@ -79,3 +79,25 @@ The first deployment should be tested over HTTP using temporary DNS records.
 After that, issue certificates with Certbot and change the Nginx configuration
 to HTTPS. Do not change production DNS or disable Vercel until login, booking,
 payments, uploads, desktop sync, webhooks, and cron jobs have passed.
+
+## Three-domain setup (`lodgecore`, `pms`, `spa`)
+
+Under Option 3, `website` serves `lodgecore.zubplug.com.ng` while `pms` serves both
+`pms.zubplug.com.ng` and `spa.zubplug.com.ng` via Nginx hostname routing:
+
+1. **EC2 pre-check (read-only):** Verify `free -h`, `df -h`, `docker compose ps`,
+   and live `/opt/hotel_pms/deploy/nginx/conf.d/lodgecore.conf`.
+2. **DNS (HarmonWeb):** Add `A` record `spa.zubplug.com.ng -> 13.63.250.157`.
+3. **HTTP ACME + Certbot SAN expansion:** Add `spa.zubplug.com.ng` to the port 80
+   `server_name` list, reload Nginx, and expand the certificate:
+   ```bash
+   sudo certbot certonly --webroot -w /opt/hotel_pms/deploy/nginx/certbot/www \
+     --expand -d pms.zubplug.com.ng -d lodgecore.zubplug.com.ng -d spa.zubplug.com.ng \
+     -d stanzelgrandresort.org -d www.stanzelgrandresort.org
+   ```
+4. **Enable HTTPS block:** Add the `spa.zubplug.com.ng` HTTPS server block from
+   `deploy/nginx/conf.d/lodgecore.conf.example` (including `proxy_set_header X-Forwarded-Host $host;`),
+   verify `sudo docker exec deploy-nginx-1 nginx -t`, and reload Nginx.
+5. **Option 2B fallback:** If process-level isolation between PMS and Spa is ever needed
+   and EC2 memory allows an extra container, add a `spa` service in
+   `docker-compose.aws.yml` using the same `${PMS_IMAGE}` with `NEXTAUTH_URL: https://spa.zubplug.com.ng`.

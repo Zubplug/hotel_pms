@@ -10,9 +10,11 @@ import {
   ArrowRight,
   BadgeCheck,
   BedDouble,
+  CalendarDays,
   Delete,
   Eye,
   EyeOff,
+  Flower2,
   Hotel,
   KeyRound,
   Loader2,
@@ -21,9 +23,12 @@ import {
   MoonStar,
   Search,
   ShieldCheck,
+  ShoppingBag,
+  Sparkles,
   Store,
   User,
 } from 'lucide-react';
+import { useIsSpaDomain } from '@/lib/use-is-spa-domain';
 
 // Compile-time constant — no runtime mismatch
 const IS_DESKTOP = process.env.NEXT_PUBLIC_IS_DESKTOP === 'true';
@@ -65,9 +70,31 @@ const CAPABILITY_PILLARS = [
   },
 ];
 
+const SPA_CAPABILITY_PILLARS = [
+  {
+    icon: CalendarDays,
+    title: 'Smart Spa Scheduling',
+    detail: 'Intelligent slot matching across qualified therapists, rooms, and equipment.',
+    accent: 'text-rose-300 border-rose-400/25 bg-rose-400/10',
+  },
+  {
+    icon: ShoppingBag,
+    title: 'Unified Spa POS & Packages',
+    detail: 'Check out treatments, retail skincare, memberships, and loyalty redemptions.',
+    accent: 'text-teal-300 border-teal-400/25 bg-teal-400/10',
+  },
+  {
+    icon: Sparkles,
+    title: 'Therapists & Consumables',
+    detail: 'Commission rules, treatment consumption tracking, and live command metrics.',
+    accent: 'text-amber-300 border-amber-400/25 bg-amber-400/10',
+  },
+];
+
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const isSpaDomain = useIsSpaDomain('Sign in · LodgeCore Spa & Wellness');
 
   // Web state
   const [email, setEmail] = useState('');
@@ -186,7 +213,9 @@ function LoginContent() {
         return;
       }
 
-      const defaultDest = loginMode === 'employee' ? '/hr/self-service' : '/hub';
+      const defaultDest = loginMode === 'employee'
+        ? (isSpaDomain ? '/spa' : '/hr/self-service')
+        : (isSpaDomain ? '/hub' : '/hub');
       const destination = getSafeCallbackUrl(callbackParam, defaultDest);
       router.push(destination);
       router.refresh();
@@ -449,15 +478,23 @@ function LoginContent() {
                 isEmployee ? 'bg-emerald-400' : 'bg-indigo-400'
               }`}
             />
-            {isEmployee ? 'HR Self-Service Portal' : 'Operations Console'}
+            {isEmployee
+              ? (isSpaDomain ? 'Spa Team Access' : 'HR Self-Service Portal')
+              : (isSpaDomain ? 'Spa & Wellness Console' : 'Operations Console')}
           </div>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-white">
-            {isEmployee ? 'Employee Sign In' : 'Sign in to LodgeCore'}
+            {isEmployee
+              ? 'Employee Sign In'
+              : (isSpaDomain ? 'Sign in to LodgeCore Spa' : 'Sign in to LodgeCore')}
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-400">
             {isEmployee
-              ? 'Access payslips, schedules, leave requests, and staff self-service.'
-              : 'Enter your hotel credentials to launch your property command workspace.'}
+              ? (isSpaDomain
+                  ? 'Sign in with your Employer ID to open your Spa workspace.'
+                  : 'Access payslips, schedules, leave requests, and staff self-service.')
+              : (isSpaDomain
+                  ? 'Enter your spa credentials to manage appointments, therapists, and Spa POS.'
+                  : 'Enter your hotel credentials to launch your property command workspace.')}
           </p>
         </div>
 
@@ -562,7 +599,7 @@ function LoginContent() {
                     setEmail(e.target.value);
                     if (error) setError('');
                   }}
-                  placeholder="manager@hotel-property.com"
+                  placeholder={isSpaDomain ? 'manager@serenityspa.com' : 'manager@hotel-property.com'}
                   className="w-full rounded-xl border border-white/[0.1] bg-[#04070f] py-3 pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
@@ -674,40 +711,76 @@ function LoginContent() {
           <div className="space-y-6">
             <div className="inline-flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-2 pr-4 backdrop-blur-md">
               <span
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-400/30"
+                className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
+                  isSpaDomain ? 'border-rose-400/30' : 'border-indigo-400/30'
+                }`}
                 style={{
-                  background:
-                    'linear-gradient(135deg, rgba(99,102,241,0.35), rgba(59,130,246,0.22))',
-                  boxShadow: '0 0 24px rgba(99,102,241,0.3)',
+                  background: isSpaDomain
+                    ? 'linear-gradient(135deg, rgba(244,63,94,0.35), rgba(20,184,166,0.22))'
+                    : 'linear-gradient(135deg, rgba(99,102,241,0.35), rgba(59,130,246,0.22))',
+                  boxShadow: isSpaDomain
+                    ? '0 0 24px rgba(244,63,94,0.3)'
+                    : '0 0 24px rgba(99,102,241,0.3)',
                 }}
               >
-                <Hotel className="h-5 w-5 text-indigo-200" />
+                {isSpaDomain ? (
+                  <Flower2 className="h-5 w-5 text-rose-200" />
+                ) : (
+                  <Hotel className="h-5 w-5 text-indigo-200" />
+                )}
               </span>
               <div>
-                <p className="text-sm font-bold tracking-tight text-white">LodgeCore PMS</p>
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-300/80">
-                  {IS_DESKTOP ? 'Offline Workstation' : 'Hospitality Cloud Platform'}
+                <p className="text-sm font-bold tracking-tight text-white">
+                  {isSpaDomain ? 'LodgeCore Spa & Wellness' : 'LodgeCore PMS'}
+                </p>
+                <p
+                  className={`text-[10px] font-bold uppercase tracking-[0.18em] ${
+                    isSpaDomain ? 'text-rose-300/80' : 'text-indigo-300/80'
+                  }`}
+                >
+                  {IS_DESKTOP
+                    ? 'Offline Workstation'
+                    : isSpaDomain
+                      ? 'Standalone Spa Platform'
+                      : 'Hospitality Cloud Platform'}
                 </p>
               </div>
             </div>
 
-            <h1 className="max-w-xl text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-[2.85rem]">
-              Every room, guest folio, and night audit in{' '}
-              <span className="bg-gradient-to-r from-indigo-300 via-sky-200 to-emerald-300 bg-clip-text text-transparent">
-                one command surface.
-              </span>
-            </h1>
-
-            <p className="max-w-lg text-sm leading-relaxed text-slate-400">
-              Built for high-velocity hotel operations—unifying reservations, point-of-sale
-              outlets, housekeeping readiness, and audited financial controls across every
-              department.
-            </p>
+            {isSpaDomain ? (
+              <>
+                <h1 className="max-w-xl text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-[2.85rem]">
+                  Every treatment, therapist, and retail checkout in{' '}
+                  <span className="bg-gradient-to-r from-rose-300 via-teal-200 to-amber-200 bg-clip-text text-transparent">
+                    one calm workspace.
+                  </span>
+                </h1>
+                <p className="max-w-lg text-sm leading-relaxed text-slate-400">
+                  Built for independent spas and wellness centers—unifying appointment
+                  calendars, treatment room readiness, packages, loyalty, commissions, and
+                  retail POS.
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="max-w-xl text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-[2.85rem]">
+                  Every room, guest folio, and night audit in{' '}
+                  <span className="bg-gradient-to-r from-indigo-300 via-sky-200 to-emerald-300 bg-clip-text text-transparent">
+                    one command surface.
+                  </span>
+                </h1>
+                <p className="max-w-lg text-sm leading-relaxed text-slate-400">
+                  Built for high-velocity hotel operations—unifying reservations, point-of-sale
+                  outlets, housekeeping readiness, and audited financial controls across every
+                  department.
+                </p>
+              </>
+            )}
           </div>
 
           {/* Domain Capability Cards */}
           <div className="grid gap-3">
-            {CAPABILITY_PILLARS.map((pillar) => {
+            {(isSpaDomain ? SPA_CAPABILITY_PILLARS : CAPABILITY_PILLARS).map((pillar) => {
               const Icon = pillar.icon;
               return (
                 <div
@@ -736,7 +809,7 @@ function LoginContent() {
               Role-scoped access control
             </span>
             <span className="h-1 w-1 rounded-full bg-slate-600" />
-            <span>Property-isolated ledger integrity</span>
+            <span>{isSpaDomain ? 'Treatment & retail revenue separation' : 'Property-isolated ledger integrity'}</span>
             <span className="h-1 w-1 rounded-full bg-slate-600" />
             <span>Audit-logged sessions</span>
           </div>
@@ -747,18 +820,29 @@ function LoginContent() {
           {/* Mobile Brand Header */}
           <div className="mb-7 flex flex-col items-center text-center lg:hidden">
             <div
-              className="mb-3 flex h-13 w-13 items-center justify-center rounded-2xl border border-indigo-400/30"
+              className={`mb-3 flex h-13 w-13 items-center justify-center rounded-2xl border ${
+                isSpaDomain ? 'border-rose-400/30' : 'border-indigo-400/30'
+              }`}
               style={{
-                background:
-                  'linear-gradient(135deg, rgba(99,102,241,0.35), rgba(59,130,246,0.2))',
-                boxShadow: '0 0 28px rgba(99,102,241,0.3)',
+                background: isSpaDomain
+                  ? 'linear-gradient(135deg, rgba(244,63,94,0.35), rgba(20,184,166,0.2))'
+                  : 'linear-gradient(135deg, rgba(99,102,241,0.35), rgba(59,130,246,0.2))',
+                boxShadow: isSpaDomain
+                  ? '0 0 28px rgba(244,63,94,0.3)'
+                  : '0 0 28px rgba(99,102,241,0.3)',
               }}
             >
-              <Hotel className="h-6 w-6 text-indigo-200" />
+              {isSpaDomain ? (
+                <Flower2 className="h-6 w-6 text-rose-200" />
+              ) : (
+                <Hotel className="h-6 w-6 text-indigo-200" />
+              )}
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">LodgeCore PMS</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-white">
+              {isSpaDomain ? 'LodgeCore Spa & Wellness' : 'LodgeCore PMS'}
+            </h1>
             <p className="mt-1 text-xs text-slate-400">
-              Hospitality Property Management Console
+              {isSpaDomain ? 'Spa Operations & Retail Console' : 'Hospitality Property Management Console'}
             </p>
           </div>
 
@@ -772,7 +856,7 @@ function LoginContent() {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
-            <span>© {CURRENT_YEAR} LodgeCore PMS</span>
+            <span>© {CURRENT_YEAR} {isSpaDomain ? 'LodgeCore Spa & Wellness' : 'LodgeCore PMS'}</span>
             <span className="inline-flex items-center gap-1.5 text-slate-400">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400/80" />
               Encrypted session

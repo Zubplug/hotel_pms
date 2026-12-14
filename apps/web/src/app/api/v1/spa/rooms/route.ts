@@ -1,0 +1,199 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import prisma from '@hotel-pms/db';
+import { requirePlanLimit } from '@/lib/auth/entitlement';
+import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+
+const createRoomSchema = z.object({
+  kind: z.literal('ROOM').optional().default('ROOM'),
+  spaLocationId: z.string().uuid(),
+  name: z.string().trim().min(2).max(100),
+  code: z.string().trim().min(1).max(32),
+  roomType: z.enum(['SINGLE', 'COUPLES', 'SUITE', 'STEAM_SAUNA', 'HYDRO']).default('SINGLE'),
+  capacity: z.number().int().min(1).max(20).default(1),
+  turnaroundMinutes: z.number().int().min(0).max(120).default(15),
+  notes: z.string().trim().max(300).nullable().optional(),
+});
+
+const createEquipmentSchema = z.object({
+  kind: z.literal('EQUIPMENT'),
+  spaLocationId: z.string().uuid(),
+  name: z.string().trim().min(2).max(100),
+  serialCode: z.string().trim().max(60).nullable().optional(),
+  quantity: z.number().int().min(1).max(500).default(1),
+  notes: z.string().trim().max(300).nullable().optional(),
+});
+
+const updateRoomOrEquipmentSchema = z.object({
+  kind: z.enum(['ROOM', 'EQUIPMENT']).default('ROOM'),
+  id: z.string().uuid(),
+  name: z.string().trim().min(2).max(100).optional(),
+  status: z.enum(['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE', 'IN_USE', 'RETIRED']).optional(),
+  roomType: z.enum(['SINGLE', 'COUPLES', 'SUITE', 'STEAM_SAUNA', 'HYDRO']).optional(),
+  capacity: z.number().int().min(1).max(20).optional(),
+  turnaroundMinutes: z.number().int().min(0).max(120).optional(),
+  quantity: z.number().int().min(1).max(500).optional(),
+  notes: z.string().trim().max(300).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export async function GET(request: NextRequest) {
+  const locationId = request.nextUrl.searchParams.get('spaLocationId');
+  const propertyId = request.nextUrl.searchParams.get('propertyId');
+  const authResult = await authorizeSpaApi({ propertyId });
+  if ('error' in authResult) return authResult.error;
+  const { ctx } = authResult;
+
+  const whereScope = {
+    organizationId: ctx.organizationId,
+    ...(ctx.propertyId ? { propertyId: ctx.propertyId } : {}),
+    ...(locationId ? { spaLocationId: locationId } : {}),
+  };
+
+  const [rooms, equipment] = await Promise.all([
+    prisma.spaRoom.findMany({ where: whereScope, orderBy: [{ code: 'asc' }, { name: 'asc' }] }),
+    prisma.spaEquipment.findMany({ where: whereScope, orderBy: [{ name: 'asc' }] }),
+  ]);
+
+  return NextResponse.json({ rooms, equipment });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+
+    if (body?.kind === 'EQUIPMENT') {
+      const parsed = createEquipmentSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid equipment payload' }, { status: 400 });
+      }
+      const location = await prisma.spaLocation.findUnique({ where: { id: parsed.data.spaLocationId } });
+      if (!location) return NextResponse.json({ error: 'Spa location not found' }, { status: 404 });
+
+      const authResult = await authorizeSpaApi({
+        propertyId: location.propertyId,
+        permission: { resource: 'spa.rooms', action: 'manage' },
+      });
+      if ('error' in authResult) return authResult.error;
+      if (location.organizationId !== authResult.ctx.organizationId) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      const equipment = await prisma.spaEquipment.create({
+        data: {
+          organizationId: location.organizationId,
+          propertyId: location.propertyId,
+          spaLocationId: location.id,
+          name: parsed.data.name,
+          serialCode: parsed.data.serialCode || null,
+          quantity: parsed.data.quantity,
+          notes: parsed.data.notes || null,
+        },
+      });
+      return NextResponse.json({ equipment }, { status: 201 });
+    }
+
+    const parsed = createRoomSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid room payload' }, { status: 400 });
+    }
+
+    const location = await prisma.spaLocation.findUnique({ where: { id: parsed.data.spaLocationId } });
+    if (!location) return NextResponse.json({ error: 'Spa location not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: location.propertyId,
+      permission: { resource: 'spa.rooms', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (location.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const activeRooms = await prisma.spaRoom.count({
+      where: { organizationId: location.organizationId, isActive: true },
+    });
+    await requirePlanLimit(location.organizationId, 'maxTreatmentRooms', activeRooms);
+
+    const room = await prisma.spaRoom.create({
+      data: {
+        organizationId: location.organizationId,
+        propertyId: location.propertyId,
+        spaLocationId: location.id,
+        name: parsed.data.name,
+        code: parsed.data.code.toUpperCase().replace(/[^A-Z0-9_-]/g, '-'),
+        roomType: parsed.data.roomType,
+        capacity: parsed.data.capacity,
+        turnaroundMinutes: parsed.data.turnaroundMinutes,
+        notes: parsed.data.notes || null,
+      },
+    });
+    return NextResponse.json({ room }, { status: 201 });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to create Spa room or equipment');
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const parsed = updateRoomOrEquipmentSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid update payload' }, { status: 400 });
+    }
+
+    if (parsed.data.kind === 'EQUIPMENT') {
+      const existing = await prisma.spaEquipment.findUnique({ where: { id: parsed.data.id } });
+      if (!existing) return NextResponse.json({ error: 'Equipment not found' }, { status: 404 });
+
+      const authResult = await authorizeSpaApi({
+        propertyId: existing.propertyId,
+        permission: { resource: 'spa.rooms', action: 'manage' },
+      });
+      if ('error' in authResult) return authResult.error;
+      if (existing.organizationId !== authResult.ctx.organizationId) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      const equipment = await prisma.spaEquipment.update({
+        where: { id: existing.id },
+        data: {
+          ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+          ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+          ...(parsed.data.quantity !== undefined ? { quantity: parsed.data.quantity } : {}),
+          ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+          ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+        },
+      });
+      return NextResponse.json({ equipment });
+    }
+
+    const existing = await prisma.spaRoom.findUnique({ where: { id: parsed.data.id } });
+    if (!existing) return NextResponse.json({ error: 'Treatment room not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: existing.propertyId,
+      permission: { resource: 'spa.rooms', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (existing.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const room = await prisma.spaRoom.update({
+      where: { id: existing.id },
+      data: {
+        ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+        ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+        ...(parsed.data.roomType !== undefined ? { roomType: parsed.data.roomType } : {}),
+        ...(parsed.data.capacity !== undefined ? { capacity: parsed.data.capacity } : {}),
+        ...(parsed.data.turnaroundMinutes !== undefined ? { turnaroundMinutes: parsed.data.turnaroundMinutes } : {}),
+        ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+        ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+      },
+    });
+    return NextResponse.json({ room });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to update Spa room or equipment');
+  }
+}

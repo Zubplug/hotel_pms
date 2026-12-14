@@ -408,15 +408,28 @@ export async function validateCheckoutSelection(
     });
     if (activeEntitlements.length) {
       const alreadyActive = new Set(activeEntitlements.map((item) => item.propertyId));
-      throw new Error(`Beds24 is already active for ${alreadyActive.size} selected propert${alreadyActive.size === 1 ? 'y' : 'ies'}`);
+      const matchedProduct = propertyScopedAddOns.find((p) => p.product.code === activeEntitlements[0].productCode);
+      const label = matchedProduct?.product.name ?? activeEntitlements[0].productCode;
+      throw new Error(`${label} is already active for ${alreadyActive.size} selected propert${alreadyActive.size === 1 ? 'y' : 'ies'}`);
     }
   }
   return { prices, plan, propertyIds };
 }
 
+export type BillingLimitKey =
+  | 'maxProperties'
+  | 'maxRooms'
+  | 'maxUsers'
+  | 'maxOutlets'
+  | 'maxIntegrations'
+  | 'maxTerminals'
+  | 'maxSpaLocations'
+  | 'maxTherapists'
+  | 'maxTreatmentRooms';
+
 export async function getEffectiveLimit(
   db: PrismaClient,
-  input: { organizationId: string; limit: 'maxProperties' | 'maxRooms' | 'maxUsers' | 'maxOutlets' | 'maxIntegrations' | 'maxTerminals' },
+  input: { organizationId: string; limit: BillingLimitKey },
 ): Promise<number | null> {
   const now = new Date();
   const subscriptions = (await db.subscription.findMany({
@@ -490,11 +503,25 @@ export async function reconcileOrganizationEntitlements(
   });
   const active = new Map<string, { productCode: string; propertyId: string | null; expiresAt: Date | null; startsAt: Date; quantity: number | null; additive: boolean }>();
   for (const subscription of subscriptions) {
-    const quantities = new Map<string, { quantity: number | null; additive: boolean; permanent: boolean }>(subscription.items.map((item) => {
+    const quantities = new Map<string, { quantity: number | null; additive: boolean; permanent: boolean }>();
+    for (const item of subscription.items) {
       const metadata = item.price.product.metadata;
-      const additive = Boolean(metadata && typeof metadata === 'object' && !Array.isArray(metadata) && (metadata as Record<string, unknown>).capacityKey);
-      return [item.price.product.code, { quantity: item.quantity, additive, permanent: item.price.interval === 'one_time' }] as const;
-    }));
+      const metaObj = metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+        ? (metadata as Record<string, unknown>)
+        : null;
+      const additive = Boolean(metaObj?.capacityKey);
+      const permanent = item.price.interval === 'one_time';
+      quantities.set(item.price.product.code, { quantity: item.quantity, additive, permanent });
+      // Materialize bundled capability modules declared on add-on metadata (e.g., Hotel Spa add-ons -> MODULE_SPA_*).
+      const includedModules = Array.isArray(metaObj?.includedModules)
+        ? metaObj.includedModules.filter((code): code is string => typeof code === 'string' && code.length > 0)
+        : [];
+      for (const modCode of includedModules) {
+        if (!quantities.has(modCode)) {
+          quantities.set(modCode, { quantity: item.quantity, additive: false, permanent });
+        }
+      }
+    }
     for (const item of subscription.plan?.items ?? []) quantities.set(item.product.code, { quantity: item.includedQty ?? null, additive: false, permanent: false });
     for (const propertyId of (subscription.scopePropertyIds.length ? subscription.scopePropertyIds : [null])) {
       for (const [productCode, entry] of quantities) {
@@ -526,7 +553,7 @@ export async function reconcileOrganizationEntitlements(
 
 export async function requirePlanLimit(
   db: PrismaClient,
-  input: { organizationId: string; limit: 'maxProperties' | 'maxRooms' | 'maxUsers' | 'maxOutlets' | 'maxIntegrations' | 'maxTerminals'; currentQuantity: number; requestedQuantity?: number },
+  input: { organizationId: string; limit: BillingLimitKey; currentQuantity: number; requestedQuantity?: number },
 ): Promise<void> {
   const limit = await getEffectiveLimit(db, input);
   if (limit === null) return;

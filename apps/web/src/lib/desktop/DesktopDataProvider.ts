@@ -735,5 +735,164 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     deliverOrder: async (orderId: string) => {
       return invokeDesktop('laundry.deliverOrder', { orderId });
     }
-  }
+  },
+  spa: {
+    getSnapshot: async (params) => invokeDesktop('spa.getSnapshot', params ?? {}),
+    searchCustomers: async (query: string, propertyId?: string | null) =>
+      invokeDesktop('spa.searchCustomers', { query, propertyId }),
+    registerCustomer: async (data: any) => invokeDesktop('spa.registerCustomer', { data: JSON.stringify(data) }),
+    createAppointment: async (data: any) => invokeDesktop('spa.createAppointment', { data: JSON.stringify(data) }),
+    updateAppointmentStatus: async (appointmentId: string, action, reason?: string) =>
+      invokeDesktop('spa.updateAppointmentStatus', { appointmentId, action, reason }),
+    transitionSession: async (sessionId: string, action, payload) =>
+      invokeDesktop('spa.transitionSession', { sessionId, action, payloadJson: JSON.stringify(payload ?? {}) }),
+    updateRoomStatus: async (roomId: string, status) =>
+      invokeDesktop('spa.updateRoomStatus', { roomId, status }),
+    getInventory: async (params) =>
+      invokeDesktop('spa.getInventory', params ?? {}),
+    upsertInventoryItem: async (data: any) =>
+      invokeDesktop('spa.upsertInventoryItem', { data: JSON.stringify(data) }),
+    receiveStockBatch: async (data: any) =>
+      invokeDesktop('spa.receiveStockBatch', { data: JSON.stringify(data) }),
+    adjustStock: async (data: any) =>
+      invokeDesktop('spa.adjustStock', { data: JSON.stringify(data) }),
+    saveServiceBom: async (data: any) =>
+      invokeDesktop('spa.saveServiceBom', { data: JSON.stringify(data) }),
+    getPosWorkspace: async (params) =>
+      invokeDesktop('spa.getPosWorkspace', params ?? {}),
+    checkoutPosOrder: async (data: any) =>
+      invokeDesktop('spa.checkoutPosOrder', { data: JSON.stringify(data) }),
+    refundPosOrder: async (data: any) =>
+      invokeDesktop('spa.refundPosOrder', { data: JSON.stringify(data) }),
+    getMemberships: async (params) =>
+      invokeDesktop('spa.getMemberships', params ?? {}),
+    createMembershipAction: async (data: any) =>
+      invokeDesktop('spa.createMembershipAction', { data: JSON.stringify(data) }),
+    redeemCredit: async (data: any) =>
+      invokeDesktop('spa.redeemCredit', { data: JSON.stringify(data) }),
+    getLoyalty: async (params) =>
+      invokeDesktop('spa.getLoyalty', params ?? {}),
+    updateLoyaltyProgram: async (data: any) =>
+      invokeDesktop('spa.updateLoyaltyProgram', { data: JSON.stringify(data) }),
+    adjustLoyaltyPoints: async (data: any) =>
+      invokeDesktop('spa.adjustLoyaltyPoints', { data: JSON.stringify(data) }),
+    sendAppointmentReminder: async () => ({
+      data: null,
+      error: 'Reminder dispatch requires the web portal or an online connection.',
+    }),
+    evaluateVoucher: async () => ({
+      data: null,
+      error: 'Offline voucher lookup uses the local POS cache.',
+    }),
+    createVoucher: async () => ({
+      data: null,
+      error: 'Promo voucher management requires an active web portal session.',
+    }),
+    toggleVoucher: async () => ({
+      data: null,
+      error: 'Promo voucher management requires an active web portal session.',
+    }),
+    transferStock: async () => ({
+      data: null,
+      error: 'Cross-warehouse stock transfers require the web portal.',
+    }),
+    getCatalogAndResources: async () => {
+      const snapRes = await invokeDesktop('spa.getSnapshot', {});
+      if (snapRes.error || !snapRes.data) {
+        return { data: null, error: snapRes.error || 'Unable to load offline Spa snapshot' };
+      }
+      const snap = snapRes.data;
+      return {
+        data: {
+          defaultLocationId: snap.defaultLocationId ?? snap.locations?.[0]?.id ?? '',
+          rooms: snap.rooms ?? [],
+          equipment: snap.equipment ?? [],
+          categories: snap.categories ?? [],
+          services: snap.services ?? [],
+          therapists: snap.therapists ?? [],
+        },
+        error: null,
+      };
+    },
+    getSettingsOverview: async () => {
+      const snapRes = await invokeDesktop('spa.getSnapshot', {});
+      if (snapRes.error || !snapRes.data) {
+        return { data: null, error: snapRes.error || 'Unable to load offline Spa snapshot' };
+      }
+      const snap = snapRes.data;
+      return {
+        data: {
+          locations: snap.locations ?? [],
+          publicSlug: null,
+          customDomain: null,
+          websiteOrigin: null,
+          propertyType: snap.propertyType ?? null,
+          domainInfo: null,
+          payInfo: null,
+        },
+        error: null,
+      };
+    },
+    mutateSetup: async () => ({
+      data: null,
+      error: 'Branch, catalog, therapist roster, domain, and gateway setup are managed from the web manager portal.',
+    }),
+    getCommissions: async () => ({
+      data: null,
+      error: 'Spa commissions management requires an online connection.',
+    }),
+    createCommissionRule: async () => ({
+      data: null,
+      error: 'Creating commission rules requires an online connection.',
+    }),
+    approveCommissions: async () => ({
+      data: null,
+      error: 'Approving therapist commissions for payroll requires an online connection.',
+    }),
+    getReports: async () => ({
+      data: null,
+      error: 'Spa financial analytics & GL reports require an online connection.',
+    }),
+    getCommandCenter: async (params) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const snapRes = await invokeDesktop('spa.getSnapshot', { ...(params ?? {}), date: today });
+      if (snapRes.error || !snapRes.data) {
+        return { data: null, error: snapRes.error || 'Unable to load offline Spa snapshot' };
+      }
+      const snap = snapRes.data;
+      const { computeCommandCenterState } = await import('@/lib/spa/scheduler-engine');
+      const opsBoard = computeCommandCenterState({
+        appointments: snap.appointments ?? [],
+        therapists: snap.therapists ?? [],
+        rooms: snap.rooms ?? [],
+      });
+      return {
+        data: {
+          operatingMode: snap.operatingMode ?? 'STANDALONE',
+          propertyId: snap.propertyId,
+          defaultLocationId: snap.defaultLocationId,
+          locations: snap.locations ?? [],
+          rooms: snap.rooms ?? [],
+          setupCounts: {
+            services: (snap.services ?? []).length,
+            therapists: (snap.therapists ?? []).length,
+            rooms: (snap.rooms ?? []).length,
+            equipment: (snap.equipment ?? []).length,
+          },
+          kpis: {
+            todayServiceRevenue: 0,
+            todayRetailRevenue: 0,
+            membershipRedemptionsToday: 0,
+            outstandingCommissionLiability: 0,
+            lowStockCount: 0,
+            expiringBatchesCount: 0,
+            posConversionPct: 0,
+          },
+          opsBoard,
+          offlineSnapshot: true,
+        },
+        error: null,
+      };
+    },
+  },
 };

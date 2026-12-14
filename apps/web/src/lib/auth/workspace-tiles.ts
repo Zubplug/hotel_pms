@@ -12,6 +12,7 @@ import {
   Users,
   Waves,
   Landmark,
+  Flower2,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -21,7 +22,7 @@ export interface WorkspaceTileDefinition {
   hubLabel: string;
   href: string;
   icon: LucideIcon;
-  module: 'MODULE_PMS' | 'MODULE_OPERATIONS' | 'MODULE_ENTERPRISE' | 'MODULE_ADVANCED_INVENTORY' | 'MODULE_CORPORATE' | 'MODULE_ADVANCED_FNB';
+  module: 'MODULE_PMS' | 'MODULE_OPERATIONS' | 'MODULE_ENTERPRISE' | 'MODULE_ADVANCED_INVENTORY' | 'MODULE_CORPORATE' | 'MODULE_ADVANCED_FNB' | 'MODULE_SPA_CORE';
   color: string;
   cap: readonly string[];
   roles?: readonly string[];
@@ -59,6 +60,14 @@ const HR_ROLES = [
   'HOD',
   'DEPARTMENT_HEAD',
   ...MANAGEMENT_ROLES,
+] as const;
+const SPA_ROLES = [
+  'SPA_MANAGER',
+  'SPA_RECEPTIONIST',
+  'SPA_CASHIER',
+  'SPA_FRONT_DESK',
+  'SPA_THERAPIST',
+  'SPA_STOCK_KEEPER',
 ] as const;
 
 export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
@@ -206,6 +215,17 @@ export const WORKSPACE_TILES: readonly WorkspaceTileDefinition[] = [
     color: 'bg-purple-600 hover:bg-purple-700',
     cap: ['ACCESS_NIGHT_AUDIT'],
     roles: [...MANAGEMENT_ROLES, 'ACCOUNTANT', 'NIGHT_AUDITOR', 'GENERAL_CASHIER'],
+  },
+  {
+    id: 'spa',
+    label: 'Spa & Wellness',
+    hubLabel: 'SPA & WELLNESS',
+    href: '/spa',
+    icon: Flower2,
+    module: 'MODULE_SPA_CORE',
+    color: 'bg-rose-600 hover:bg-rose-700',
+    cap: ['ACCESS_SPA', 'spa.dashboard.view', 'spa.appointments.view', 'spa.pos.operate', 'spa.sessions.execute', 'spa.inventory.manage'],
+    roles: [...SPA_ROLES, ...MANAGEMENT_ROLES],
   },
   {
     id: 'sync-center',

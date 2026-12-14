@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import prisma from '@hotel-pms/db';
-import { assertTerminalCapacity, requirePropertyOperationsLicense, verifyPropertyEnrollmentKey } from '@/lib/pos/property-licensing';
+import { assertTerminalCapacity, requirePropertyOperationsLicense, requireSpaOutletLicense, verifyPropertyEnrollmentKey } from '@/lib/pos/property-licensing';
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,6 +10,7 @@ export async function POST(request: NextRequest) {
     const enrollmentKey = typeof body?.enrollmentKey === 'string' ? body.enrollmentKey.trim() : '';
     const outletId = typeof body?.outletId === 'string' ? body.outletId.trim() : '';
     const terminalName = typeof body?.terminalName === 'string' ? body.terminalName.trim() : '';
+    const requestedTerminalType = typeof body?.terminalType === 'string' ? body.terminalType.trim() : '';
     if (!enrollmentKey || !outletId || !terminalName) return NextResponse.json({ error: 'enrollmentKey, outletId and terminalName are required' }, { status: 400 });
 
     const deviceCredential = randomBytes(32).toString('hex');
@@ -21,9 +22,15 @@ export async function POST(request: NextRequest) {
 
       const outlet = await tx.posOutlet.findFirst({ where: { id: outletId, propertyId: verified.property.id, isActive: true, desktopTerminalEnabled: true }, select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } });
       if (!outlet) throw new Error('Outlet is inactive or does not belong to this property');
-      if (outlet.posType !== 'FRONT_DESK') {
+      const isSpaOutlet = outlet.type === 'SPA' || outlet.posType === 'SPA_POS' || outlet.posType === 'SPA_RECEPTION';
+      if (isSpaOutlet) {
+        await requireSpaOutletLicense(tx, verified.property.id, verified.property.organizationId);
+      } else if (outlet.posType !== 'FRONT_DESK') {
         await requirePropertyOperationsLicense(tx, verified.property.id, verified.property.organizationId);
       }
+      const resolvedTerminalType = isSpaOutlet && (requestedTerminalType === 'SPA_RECEPTION' || requestedTerminalType === 'SPA_POS')
+        ? requestedTerminalType
+        : outlet.posType;
       const duplicate = await tx.posTerminal.findFirst({
         where: {
           organisationId: verified.property.organizationId,
@@ -68,7 +75,7 @@ export async function POST(request: NextRequest) {
               data: {
                 terminalCode: `TERM-${Math.floor(1000 + Math.random() * 9000)}`,
                 name: terminalName,
-                terminalType: outlet.posType,
+                terminalType: resolvedTerminalType,
                 organisationId: verified.property.organizationId,
                 propertyId: verified.property.id,
                 outletId,
@@ -110,7 +117,7 @@ export async function POST(request: NextRequest) {
           enabledModules: result.entitlements
             .filter((item) => item.status === 'ACTIVE' && item.startsAt <= new Date() && (item.expiresAt === null || item.expiresAt > new Date()))
             .map((item) => item.productCode)
-            .filter((code) => ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE', 'MODULE_ADVANCED_INVENTORY', 'MODULE_CORPORATE', 'MODULE_ADVANCED_FNB'].includes(code)),
+            .filter((code) => ['MODULE_PMS', 'MODULE_OPERATIONS', 'MODULE_ENTERPRISE', 'MODULE_ADVANCED_INVENTORY', 'MODULE_CORPORATE', 'MODULE_ADVANCED_FNB', 'MODULE_SPA_CORE', 'MODULE_SPA_PACKAGES', 'MODULE_SPA_COMMISSIONS', 'MODULE_SPA_CONSUMABLES', 'MODULE_SPA_ONLINE_BOOKING', 'MODULE_SPA_MULTI_BRANCH'].includes(code)),
           entitlements: result.entitlements,
           entitlementsCapturedAt: new Date(),
           onlineOrdersEnabled: false,

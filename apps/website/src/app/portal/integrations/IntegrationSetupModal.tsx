@@ -10,16 +10,30 @@ type Property = {
   account: { id: string; provider: string; mode: string; target: string; currency: string; configured: boolean } | null;
 };
 
-export function IntegrationSetupModal({ onClose, onSaved, payrollOnly = false }: { onClose: () => void; onSaved?: () => void; payrollOnly?: boolean }) {
+export function IntegrationSetupModal({
+  onClose,
+  onSaved,
+  payrollOnly = false,
+  initialProvider = "FLUTTERWAVE",
+}: {
+  onClose: () => void;
+  onSaved?: () => void;
+  payrollOnly?: boolean;
+  initialProvider?: "PAYSTACK" | "FLUTTERWAVE";
+}) {
   const [properties, setProperties] = useState<Property[]>([]);
   const [propertyId, setPropertyId] = useState("");
+  const [provider, setProvider] = useState<"PAYSTACK" | "FLUTTERWAVE">(payrollOnly ? "FLUTTERWAVE" : initialProvider);
   const [target, setTarget] = useState(payrollOnly ? "PAYROLL" : "STANDALONE_API");
+  const [publicKey, setPublicKey] = useState("");
   const [secret, setSecret] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const [status, setStatus] = useState("Loading properties…");
   const [saving, setSaving] = useState(false);
+  const [origin, setOrigin] = useState("https://lodgecore.zubplug.com.ng");
 
   useEffect(() => {
+    if (typeof window !== "undefined") setOrigin(window.location.origin);
     fetch("/api/portal/integrations/properties")
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load properties");
@@ -53,11 +67,12 @@ export function IntegrationSetupModal({ onClose, onSaved, payrollOnly = false }:
     try {
       const form = new FormData(event.currentTarget);
       form.set("accountId", payrollOnly ? "00000000-0000-0000-0000-000000000000" : (property.account?.id ?? "00000000-0000-0000-0000-000000000000"));
-      form.set("provider", "FLUTTERWAVE");
+      form.set("provider", payrollOnly ? "FLUTTERWAVE" : provider);
       form.set("mode", "CUSTOMER");
       form.set("target", target);
+      if (publicKey) form.set("publicKey", publicKey);
       await saveBookingPaymentAccount(property.id, form);
-      setStatus("Flutterwave payment settings saved securely.");
+      setStatus(`${provider === "PAYSTACK" ? "Paystack" : "Flutterwave"} payment settings saved securely.`);
       setSecret("");
       setWebhookSecret("");
       onSaved?.();
@@ -74,9 +89,11 @@ export function IntegrationSetupModal({ onClose, onSaved, payrollOnly = false }:
         <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
           <div>
             <div className="portal-page-kicker">Customer-owned gateway</div>
-            <h2 id="payment-setup-title" style={{ margin: "6px 0 8px" }}>Configure Flutterwave</h2>
+            <h2 id="payment-setup-title" style={{ margin: "6px 0 8px" }}>
+              Configure {payrollOnly || provider === "FLUTTERWAVE" ? "Flutterwave" : "Paystack"}
+            </h2>
             <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.6 }}>
-              Payments go directly to your Flutterwave account. Credentials are encrypted before they are stored.
+              Payments go directly to your merchant account. Credentials are encrypted with AES-256-GCM before storage.
             </p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="btn btn-outline btn-sm">×</button>
@@ -86,13 +103,44 @@ export function IntegrationSetupModal({ onClose, onSaved, payrollOnly = false }:
 
         {properties.length > 0 && (
           <form onSubmit={submit}>
+            {!payrollOnly && (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 14 }}>
+                {(["PAYSTACK", "FLUTTERWAVE"] as const).map((gw) => (
+                  <button
+                    key={gw}
+                    type="button"
+                    onClick={() => setProvider(gw)}
+                    className={`btn btn-sm ${provider === gw ? "btn-primary" : "btn-outline"}`}
+                  >
+                    {gw === "PAYSTACK" ? "Paystack" : "Flutterwave"}
+                  </button>
+                ))}
+              </div>
+            )}
             <label className="be-field"><span className="be-field-label">Property</span><select value={propertyId} onChange={(event) => changeProperty(event.target.value)}><option value="">Select property</option>{properties.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            {!payrollOnly && <div style={{ marginTop: 16 }}><span className="be-field-label">Payment target</span><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginTop: 8 }}>{targets.map((value) => <label key={value} style={{ display: "block", padding: 14, border: `1px solid ${target === value ? "var(--accent)" : "var(--border)"}`, borderRadius: 8, cursor: "pointer" }}><input type="radio" name="paymentTarget" value={value} checked={target === value} onChange={() => setTarget(value)} style={{ marginRight: 8 }} />{value === "STANDALONE_API" ? "Standalone API" : value === "PMS_WEBSITE" ? "PMS Website" : "Booking Engine"}<small style={{ display: "block", color: "var(--text-muted)", margin: "6px 0 0 22px" }}>{value === "STANDALONE_API" ? "Your custom website reservations" : value === "PMS_WEBSITE" ? "Your LodgeCore PMS website" : "LodgeCore booking site reservations"}</small></label>)}</div></div>}
+            {!payrollOnly && <div style={{ marginTop: 16 }}><span className="be-field-label">Payment target</span><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginTop: 8 }}>{targets.map((value) => <label key={value} style={{ display: "block", padding: 14, border: `1px solid ${target === value ? "var(--accent)" : "var(--border)"}`, borderRadius: 8, cursor: "pointer" }}><input type="radio" name="paymentTarget" value={value} checked={target === value} onChange={() => setTarget(value)} style={{ marginRight: 8 }} />{value === "STANDALONE_API" ? "Standalone API" : value === "PMS_WEBSITE" ? "PMS Website" : "Booking & Spa Portal"}<small style={{ display: "block", color: "var(--text-muted)", margin: "6px 0 0 22px" }}>{value === "STANDALONE_API" ? "Your custom website reservations" : value === "PMS_WEBSITE" ? "Your LodgeCore PMS website" : "Online booking & Spa storefront payments"}</small></label>)}</div></div>}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
-              <label className="be-field"><span className="be-field-label">Flutterwave secret key</span><input name="customerSecret" value={secret} onChange={(event) => setSecret(event.target.value)} type="password" autoComplete="new-password" placeholder={property?.account?.configured ? "Leave blank to keep saved key" : "FLWSECK-…"} /></label>
-              <label className="be-field"><span className="be-field-label">Webhook secret hash</span><input name="customerWebhookSecret" value={webhookSecret} onChange={(event) => setWebhookSecret(event.target.value)} type="password" autoComplete="new-password" placeholder={property?.account?.configured ? "Leave blank to keep saved secret" : "Secret hash"} /></label>
+              <label className="be-field">
+                <span className="be-field-label">{provider === "PAYSTACK" ? "Paystack secret key" : "Flutterwave secret key"}</span>
+                <input name="customerSecret" value={secret} onChange={(event) => setSecret(event.target.value)} type="password" autoComplete="new-password" placeholder={property?.account?.configured ? "Leave blank to keep saved key" : provider === "PAYSTACK" ? "sk_live_…" : "FLWSECK-…"} />
+              </label>
+              {provider === "PAYSTACK" ? (
+                <label className="be-field">
+                  <span className="be-field-label">Paystack public key (optional)</span>
+                  <input name="publicKey" value={publicKey} onChange={(event) => setPublicKey(event.target.value)} type="text" placeholder="pk_live_…" />
+                </label>
+              ) : (
+                <label className="be-field">
+                  <span className="be-field-label">Webhook secret hash</span>
+                  <input name="customerWebhookSecret" value={webhookSecret} onChange={(event) => setWebhookSecret(event.target.value)} type="password" autoComplete="new-password" placeholder={property?.account?.configured ? "Leave blank to keep saved secret" : "Secret hash"} />
+                </label>
+              )}
             </div>
-            <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 14 }}>{payrollOnly ? "This configures the property’s payroll payout account. Payroll can operate independently of booking-engine or website add-ons." : <>Set your Flutterwave webhook URL to <code>https://pms.zubplug.com.ng/api/v1/public/payment/webhook</code>.</>}</p>
+            <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 14 }}>
+              {payrollOnly
+                ? "This configures the property’s payroll payout account. Payroll can operate independently of booking-engine or website add-ons."
+                : <>Set your {provider === "PAYSTACK" ? "Paystack" : "Flutterwave"} webhook URL to <code>{origin}/api/v1/public/payment/webhook</code>.</>}
+            </p>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}><button type="button" className="btn btn-outline btn-sm" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary btn-sm" disabled={saving || !propertyId || !target}>{saving ? "Saving…" : "Save configuration"}</button></div>
           </form>
         )}

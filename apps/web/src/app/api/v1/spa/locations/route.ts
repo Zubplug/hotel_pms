@@ -1,0 +1,205 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import prisma from '@hotel-pms/db';
+import { requirePlanLimit } from '@/lib/auth/entitlement';
+import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { hasSpaCapability } from '@/lib/spa/spa-access';
+
+const createLocationSchema = z.object({
+  propertyId: z.string().uuid().optional(),
+  name: z.string().trim().min(2).max(120),
+  code: z.string().trim().min(2).max(32),
+  timezone: z.string().trim().min(2).max(80).default('Africa/Lagos'),
+  defaultTurnaroundMinutes: z.number().int().min(0).max(120).default(15),
+  allowOnlineBooking: z.boolean().default(false),
+});
+
+const updateLocationSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(2).max(120).optional(),
+  timezone: z.string().trim().min(2).max(80).optional(),
+  defaultTurnaroundMinutes: z.number().int().min(0).max(120).optional(),
+  allowOnlineBooking: z.boolean().optional(),
+  operatingHours: z.record(z.unknown()).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export async function GET(request: NextRequest) {
+  const propertyId = request.nextUrl.searchParams.get('propertyId');
+  const authResult = await authorizeSpaApi({ propertyId });
+  if ('error' in authResult) return authResult.error;
+
+  const { ctx } = authResult;
+  const [locations, property] = await Promise.all([
+    prisma.spaLocation.findMany({
+      where: {
+        organizationId: ctx.organizationId,
+        ...(ctx.propertyId ? { propertyId: ctx.propertyId } : {}),
+      },
+      include: {
+        posOutlet: { select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } },
+        warehouse: { select: { id: true, name: true, isActive: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    }),
+    ctx.propertyId
+      ? prisma.property.findUnique({
+          where: { id: ctx.propertyId },
+          select: {
+            code: true,
+            propertyType: true,
+            organization: { select: { slug: true } },
+            bookingEngineConfig: { select: { publicSlug: true } },
+            bookingSite: {
+              select: { publicSlug: true, customDomain: true, domainStatus: true },
+            },
+          },
+        })
+      : Promise.resolve(null),
+  ]);
+  const publicSlug =
+    property?.bookingSite?.publicSlug ||
+    property?.bookingEngineConfig?.publicSlug ||
+    property?.organization?.slug ||
+    property?.code ||
+    null;
+  const customDomain =
+    property?.bookingSite?.customDomain &&
+    ['VERIFIED', 'ACTIVE'].includes(String(property.bookingSite.domainStatus || '').toUpperCase())
+      ? property.bookingSite.customDomain
+      : null;
+  const websiteOrigin = (process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://lodgecore.zubplug.com.ng').replace(/\/$/, '');
+  return NextResponse.json({
+    locations,
+    publicSlug,
+    customDomain,
+    websiteOrigin,
+    propertyType: property?.propertyType ?? null,
+  });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const parsed = createLocationSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid location payload' }, { status: 400 });
+    }
+
+    const authResult = await authorizeSpaApi({
+      propertyId: parsed.data.propertyId,
+      capability: parsed.data.allowOnlineBooking ? 'MODULE_SPA_ONLINE_BOOKING' : 'MODULE_SPA_CORE',
+      permission: { resource: 'spa.settings', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    const { ctx } = authResult;
+    if (!ctx.propertyId) return NextResponse.json({ error: 'Missing propertyId' }, { status: 400 });
+
+    const activeLocations = await prisma.spaLocation.count({
+      where: { organizationId: ctx.organizationId, isActive: true },
+    });
+    if (activeLocations >= 1) {
+      const canMultiBranch = await hasSpaCapability(ctx.organizationId, 'MODULE_SPA_MULTI_BRANCH', ctx.propertyId);
+      if (!canMultiBranch) {
+        return NextResponse.json(
+          { error: 'Payment Required: active entitlement MODULE_SPA_MULTI_BRANCH was not found' },
+          { status: 402 },
+        );
+      }
+    }
+    await requirePlanLimit(ctx.organizationId, 'maxSpaLocations', activeLocations);
+
+    const normalizedCode = parsed.data.code.toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+
+    const location = await prisma.$transaction(async (tx) => {
+      const posOutlet = await tx.posOutlet.create({
+        data: {
+          propertyId: ctx.propertyId!,
+          name: parsed.data.name,
+          type: 'SPA',
+          posType: 'SPA_RECEPTION',
+          taxMode: 'INCLUSIVE',
+          desktopTerminalEnabled: true,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+
+      const warehouse = await tx.warehouse.create({
+        data: {
+          propertyId: ctx.propertyId!,
+          name: `${parsed.data.name} Store`,
+          location: parsed.data.name,
+          posOutletId: posOutlet.id,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+
+      return tx.spaLocation.create({
+        data: {
+          organizationId: ctx.organizationId,
+          propertyId: ctx.propertyId!,
+          posOutletId: posOutlet.id,
+          warehouseId: warehouse.id,
+          name: parsed.data.name,
+          code: normalizedCode,
+          timezone: parsed.data.timezone,
+          defaultTurnaroundMinutes: parsed.data.defaultTurnaroundMinutes,
+          allowOnlineBooking: parsed.data.allowOnlineBooking,
+        },
+        include: {
+          posOutlet: { select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } },
+          warehouse: { select: { id: true, name: true, isActive: true } },
+        },
+      });
+    });
+
+    return NextResponse.json({ location }, { status: 201 });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to create Spa location');
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const parsed = updateLocationSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid update payload' }, { status: 400 });
+    }
+
+    const existing = await prisma.spaLocation.findUnique({ where: { id: parsed.data.id } });
+    if (!existing) return NextResponse.json({ error: 'Spa location not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: existing.propertyId,
+      capability: parsed.data.allowOnlineBooking === true ? 'MODULE_SPA_ONLINE_BOOKING' : 'MODULE_SPA_CORE',
+      permission: { resource: 'spa.settings', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (existing.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const location = await prisma.spaLocation.update({
+      where: { id: existing.id },
+      data: {
+        ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+        ...(parsed.data.timezone !== undefined ? { timezone: parsed.data.timezone } : {}),
+        ...(parsed.data.defaultTurnaroundMinutes !== undefined ? { defaultTurnaroundMinutes: parsed.data.defaultTurnaroundMinutes } : {}),
+        ...(parsed.data.allowOnlineBooking !== undefined ? { allowOnlineBooking: parsed.data.allowOnlineBooking } : {}),
+        ...(parsed.data.operatingHours !== undefined ? { operatingHours: parsed.data.operatingHours as any } : {}),
+        ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+      },
+      include: {
+        posOutlet: { select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } },
+        warehouse: { select: { id: true, name: true, isActive: true } },
+      },
+    });
+
+    return NextResponse.json({ location });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to update Spa location');
+  }
+}

@@ -5,10 +5,16 @@ services:
       - .env.aws
     environment:
       PORT: 3000
-      # PMS owns the web session. Keep its public origin and legacy secret
-      # alias aligned with the canonical Auth.js secret.
-      NEXT_PUBLIC_SITE_URL: https://pms.zubplug.com.ng
-      NEXTAUTH_URL: https://pms.zubplug.com.ng
+      # Option 3 multi-host serving: clear NEXTAUTH_URL / AUTH_URL so Auth.js
+      # relies on trustHost + Nginx X-Forwarded-Host across both pms.* and spa.*.
+      NEXTAUTH_URL: ""
+      AUTH_URL: ""
+      PMS_APP_URL: https://pms.zubplug.com.ng
+      SPA_APP_URL: https://spa.zubplug.com.ng
+      NEXT_PUBLIC_PMS_URL: https://pms.zubplug.com.ng
+      NEXT_PUBLIC_SPA_URL: https://spa.zubplug.com.ng
+      NEXT_PUBLIC_SPA_HOSTS: spa.zubplug.com.ng
+      NEXT_PUBLIC_WEBSITE_URL: https://lodgecore.zubplug.com.ng
       NEXTAUTH_SECRET: ${AUTH_SECRET}
     restart: unless-stopped
     expose:
@@ -26,6 +32,10 @@ services:
     environment:
       PORT: 3000
       NEXT_PUBLIC_SITE_URL: https://lodgecore.zubplug.com.ng
+      PMS_APP_URL: https://pms.zubplug.com.ng
+      SPA_APP_URL: https://spa.zubplug.com.ng
+      NEXT_PUBLIC_PMS_URL: https://pms.zubplug.com.ng
+      NEXT_PUBLIC_SPA_URL: https://spa.zubplug.com.ng
       # The customer portal is served by this container. Do not inherit the
       # PMS hostname from the shared env file, or Auth.js will send portal
       # login, callback, and logout URLs to the PMS service.

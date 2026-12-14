@@ -289,6 +289,35 @@ export async function POST(req: NextRequest) {
       referralByStaff.set(commission.partner.staffId, current);
     }
 
+    const spaCommissions = await prisma.spaCommission.findMany({
+      where: {
+        organizationId: context.organizationId,
+        propertyId: context.propertyId,
+        status: 'APPROVED',
+        payslipId: null,
+        earnedAt: { lte: endDate },
+        therapist: {
+          staff: {
+            is: {
+              organizationId: context.organizationId,
+              propertyAccess: { has: context.propertyId },
+              isActive: true,
+              deletedAt: null,
+            },
+          },
+        },
+      },
+      select: { id: true, commissionAmount: true, therapist: { select: { staffId: true } } },
+    });
+    const spaCommissionByStaff = new Map<string, { total: number; ids: string[] }>();
+    for (const comm of spaCommissions) {
+      if (!comm.therapist.staffId) continue;
+      const cur = spaCommissionByStaff.get(comm.therapist.staffId) || { total: 0, ids: [] };
+      cur.total += Number(comm.commissionAmount);
+      cur.ids.push(comm.id);
+      spaCommissionByStaff.set(comm.therapist.staffId, cur);
+    }
+
     // 4. Prepare calculation inputs
     const engineInputs: EmployeePayrollInput[] = staffList.map((s) => {
       const salary = payrollSalaryForPeriod(s, startDate, endDate);
@@ -307,6 +336,7 @@ export async function POST(req: NextRequest) {
       const salaryAdvanceRepayment = s.salaryAdvances.reduce((sum, a) => sum + Number(a.amount || 0), 0);
       const penaltyDeduction = penaltiesByStaff.get(s.id)?.amount || 0;
       const referralCommission = referralByStaff.get(s.id)?.total || 0;
+      const spaCommission = spaCommissionByStaff.get(s.id)?.total || 0;
 
       return {
         staffId: s.id,
@@ -338,7 +368,7 @@ export async function POST(req: NextRequest) {
         loanRepayment,
         salaryAdvanceRepayment,
         penaltyDeduction,
-        bonuses: referralCommission,
+        bonuses: referralCommission + spaCommission,
       };
     });
 
@@ -389,6 +419,9 @@ export async function POST(req: NextRequest) {
 
       // Save individual payslips
       for (const p of calculatedBatch.payslips) {
+        const referralCommissionAmt = referralByStaff.get(p.staffId)?.total || 0;
+        const spaCommissionAmt = spaCommissionByStaff.get(p.staffId)?.total || 0;
+
         const payslip = await tx.payslip.create({
           data: {
             payrollPeriodId: period.id,
@@ -416,7 +449,8 @@ export async function POST(req: NextRequest) {
             rsaPin: p.rsaPin || null,
             pfaName: p.pfaName || null,
             status: 'DRAFT',
-            referralCommission: p.bonuses,
+            referralCommission: referralCommissionAmt,
+            spaCommission: spaCommissionAmt,
           },
         });
 
@@ -426,7 +460,8 @@ export async function POST(req: NextRequest) {
           { name: 'Housing Allowance', type: 'EARNING', amount: p.housingAllowance },
           { name: 'Transport Allowance', type: 'EARNING', amount: p.transportAllowance },
           { name: 'Overtime Pay', type: 'EARNING', amount: p.overtimePay },
-          ...(p.bonuses > 0 ? [{ name: 'Referral Commission', type: 'EARNING', amount: p.bonuses }] : []),
+          ...(referralCommissionAmt > 0 ? [{ name: 'Referral Commission', type: 'EARNING', amount: referralCommissionAmt }] : []),
+          ...(spaCommissionAmt > 0 ? [{ name: 'Spa Therapist Commission', type: 'EARNING', amount: spaCommissionAmt }] : []),
           { name: 'PAYE Tax (PITA)', type: 'DEDUCTION', amount: p.payeTax },
           { name: 'Pension Employee (8%)', type: 'DEDUCTION', amount: p.pensionEmployee },
           { name: 'Pension Employer (10%)', type: 'EMPLOYER_CONTRIBUTION', amount: p.pensionEmployer },
@@ -454,6 +489,16 @@ export async function POST(req: NextRequest) {
             data: { payslipId: payslip.id, payslipInjectedAt: new Date() },
           });
           if (claimed.count !== commissionIds.length) throw new Error('Referral commission claim conflict; payroll was not generated');
+        }
+        const spaCommIds = spaCommissionByStaff.get(p.staffId)?.ids || [];
+        if (spaCommIds.length) {
+          const claimedSpa = await tx.spaCommission.updateMany({
+            where: { id: { in: spaCommIds }, status: 'APPROVED', payslipId: null },
+            data: { status: 'PAID', payslipId: payslip.id, paidAt: new Date() },
+          });
+          if (claimedSpa.count !== spaCommIds.length) {
+            throw new Error('Spa commission claim conflict; payroll was not generated');
+          }
         }
         const penaltyIds = penaltiesByStaff.get(p.staffId)?.ids || [];
         if (penaltyIds.length) {

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { sendPortalVerificationEmail } from '@/lib/email/send-portal-verification';
 
-const schema = z.object({ firstName: z.string().trim().min(1).max(60), middleName: z.string().trim().max(60).optional().or(z.literal('')), lastName: z.string().trim().min(1).max(60), email: z.string().trim().email().max(254), organizationName: z.string().trim().min(2).max(160), propertyName: z.string().trim().min(2).max(160), address: z.string().trim().min(3).max(240), city: z.string().trim().min(2).max(100), state: z.string().trim().min(2).max(100), country: z.string().trim().min(2).max(100), phone: z.string().trim().min(7).max(30), website: z.string().trim().max(200).optional().or(z.literal('')), password: z.string().min(12).max(200), consent: z.literal(true) });
+const schema = z.object({ firstName: z.string().trim().min(1).max(60), middleName: z.string().trim().max(60).optional().or(z.literal('')), lastName: z.string().trim().min(1).max(60), email: z.string().trim().email().max(254), organizationName: z.string().trim().min(2).max(160), propertyName: z.string().trim().min(2).max(160), productTrack: z.enum(['HOTEL', 'SPA']).optional().default('HOTEL'), address: z.string().trim().min(3).max(240), city: z.string().trim().min(2).max(100), state: z.string().trim().min(2).max(100), country: z.string().trim().min(2).max(100), phone: z.string().trim().min(7).max(30), website: z.string().trim().max(200).optional().or(z.literal('')), password: z.string().min(12).max(200), consent: z.literal(true) });
 function slugify(value: string) { return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'customer'; }
 
 export async function POST(request: NextRequest) {
@@ -25,10 +25,12 @@ export async function POST(request: NextRequest) {
       const organization = await tx.organization.create({ data: { name: parsed.data.organizationName, slug } });
       const user = await tx.user.create({ data: { email, firstName: parsed.data.firstName, middleName: parsed.data.middleName || null, lastName: parsed.data.lastName, passwordHash, emailVerifiedAt: null } });
       await tx.organizationMembership.create({ data: { userId: user.id, organizationId: organization.id, role: 'OWNER', status: 'ACTIVE' } });
+      const isSpaTrack = parsed.data.productTrack === 'SPA';
       const property = await tx.property.create({ data: {
         organizationId: organization.id,
         name: parsed.data.propertyName,
-        code: `PROP-${randomUUID().slice(0, 8).toUpperCase()}`,
+        code: `${isSpaTrack ? 'SPA' : 'PROP'}-${randomUUID().slice(0, 8).toUpperCase()}`,
+        propertyType: isSpaTrack ? 'STANDALONE_SPA' : 'HOTEL',
         address: parsed.data.address,
         city: parsed.data.city,
         state: parsed.data.state,
@@ -40,36 +42,52 @@ export async function POST(request: NextRequest) {
         supportedCurrencies: ['NGN'],
         businessDate: new Date(),
         auditStatus: 'OPEN',
-        settings: { onboarding: { needsCompletion: true, source: 'PORTAL_REGISTRATION' } },
+        settings: { onboarding: { needsCompletion: true, source: 'PORTAL_REGISTRATION', productTrack: parsed.data.productTrack } },
       }, select: { id: true, name: true } });
       await tx.implementationProject.create({
         data: {
           organizationId: organization.id,
-          name: `LodgeCore implementation — ${property.name}`,
+          name: `${isSpaTrack ? 'LodgeCore Spa' : 'LodgeCore'} implementation — ${property.name}`,
           status: 'DISCOVERY',
-          metadata: { source: 'PORTAL_REGISTRATION', onboardingVersion: 1 },
+          metadata: { source: 'PORTAL_REGISTRATION', onboardingVersion: 1, productTrack: parsed.data.productTrack },
           propertySetups: {
             create: {
               propertyId: property.id,
               status: 'PENDING',
-              checklist: {
-                propertyProfile: 'PENDING',
-                roomTypesAndRooms: 'PENDING',
-                staffAndRoles: 'PENDING',
-                outletsAndTerminals: 'PENDING',
-                taxAndAccounting: 'PENDING',
-                offlineDesktop: 'PENDING',
-                goLiveReview: 'PENDING',
-              },
+              checklist: isSpaTrack
+                ? {
+                    spaProfile: 'PENDING',
+                    servicesAndPricing: 'PENDING',
+                    therapistsAndRooms: 'PENDING',
+                    productsAndInventory: 'PENDING',
+                    staffAndRoles: 'PENDING',
+                    offlineDesktop: 'PENDING',
+                    goLiveReview: 'PENDING',
+                  }
+                : {
+                    propertyProfile: 'PENDING',
+                    roomTypesAndRooms: 'PENDING',
+                    staffAndRoles: 'PENDING',
+                    outletsAndTerminals: 'PENDING',
+                    taxAndAccounting: 'PENDING',
+                    offlineDesktop: 'PENDING',
+                    goLiveReview: 'PENDING',
+                  },
             },
           },
           dataMigrations: { create: { type: 'STANDARD_IMPORT', status: 'PLANNED' } },
           trainings: {
-            create: [
-              { topic: 'Front Desk and Reservations', status: 'PLANNED' },
-              { topic: 'POS and Outlet Operations', status: 'PLANNED' },
-              { topic: 'Night Audit and Financial Controls', status: 'PLANNED' },
-            ],
+            create: isSpaTrack
+              ? [
+                  { topic: 'Spa Reception, Calendar & Bookings', status: 'PLANNED' },
+                  { topic: 'Spa POS, Retail & Packages', status: 'PLANNED' },
+                  { topic: 'Therapist Sessions, Consumables & Reports', status: 'PLANNED' },
+                ]
+              : [
+                  { topic: 'Front Desk and Reservations', status: 'PLANNED' },
+                  { topic: 'POS and Outlet Operations', status: 'PLANNED' },
+                  { topic: 'Night Audit and Financial Controls', status: 'PLANNED' },
+                ],
           },
         },
       });

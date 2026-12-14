@@ -30,9 +30,23 @@ export async function GET(request: NextRequest) {
       domainStatus: { in: ["VERIFIED", "ACTIVE"] },
       status: "PUBLISHED",
     },
-    select: { publicSlug: true },
+    select: {
+      publicSlug: true,
+      propertyId: true,
+    },
   });
 
   if (!site) return NextResponse.json({ found: false }, { status: 404 });
-  return NextResponse.json({ found: true, slug: site.publicSlug }, { headers: { "Cache-Control": "private, max-age=30" } });
+  const property = await prisma.property.findUnique({
+    where: { id: site.propertyId },
+    select: { propertyType: true },
+  });
+  return NextResponse.json(
+    {
+      found: true,
+      slug: site.publicSlug,
+      propertyType: property?.propertyType ?? "HOTEL",
+    },
+    { headers: { "Cache-Control": "private, max-age=30" } },
+  );
 }

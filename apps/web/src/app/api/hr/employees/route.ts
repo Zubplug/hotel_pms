@@ -5,6 +5,7 @@ import { hash } from 'bcryptjs';
 import { HrAuthorizationService } from '@/lib/services/hr-authorization-service';
 import { PiiMaskingService } from '@/lib/services/pii-masking-service';
 import { sendEmployeeInvitationEmail } from '@/lib/email/send-employee-invitation';
+import { getAppSurfaceBrand, resolveTrustedRequestOrigin } from '@/lib/domain-brand';
 import { redactProfileChangeRequest } from '@/lib/hr/profile-change-request-redaction';
 
 export async function GET(req: NextRequest) {
@@ -336,10 +337,11 @@ export async function POST(req: NextRequest) {
     try {
       await sendEmployeeInvitationEmail({
         to: newStaff.staff.email,
-        inviteUrl: `${req.nextUrl.origin}/employee/invite/${rawToken}`,
+        inviteUrl: `${resolveTrustedRequestOrigin(req)}/employee/invite/${rawToken}`,
         expiresAt: invitationExpiresAt,
         employeeName: `${newStaff.staff.firstName} ${newStaff.staff.lastName}`.trim(),
         organizationName: newStaff.organizationName,
+        brand: getAppSurfaceBrand(req),
       });
     } catch (emailError) {
       invitationSent = false;

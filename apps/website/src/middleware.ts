@@ -16,7 +16,14 @@ function hostname(request: Request) {
 }
 
 function isAssetOrSpecialPath(pathname: string) {
-  return pathname.startsWith("/_next/") || pathname.startsWith("/api/") || pathname.startsWith("/book/") || pathname === "/favicon.ico" || pathname.includes(".");
+  return (
+    pathname.startsWith("/_next/") ||
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/book/") ||
+    pathname.startsWith("/spa-book/") ||
+    pathname === "/favicon.ico" ||
+    pathname.includes(".")
+  );
 }
 
 async function rewriteVerifiedCustomDomain(request: Request) {
@@ -25,10 +32,7 @@ async function rewriteVerifiedCustomDomain(request: Request) {
   if (PLATFORM_HOSTS.has(host) || isAssetOrSpecialPath(url.pathname)) return null;
 
   // A custom domain enters at / and is rewritten internally to the existing
-  // property booking route. Once on /book/[slug], all existing booking pages,
-  // forms, API calls, and confirmation links continue to work unchanged.
-  // Resolve the domain lookup on the active deployment first. This keeps
-  // preview/custom-domain traffic from depending on a stale canonical host.
+  // property booking route (or /spa-book/[slug] for Standalone Spas / /spa subpath).
   const lookupOrigin = new URL(request.url).origin || process.env.NEXT_PUBLIC_BOOKING_URL || "https://lodgecore.zubplug.com.ng";
   try {
     const lookup = await fetch(
@@ -36,14 +40,27 @@ async function rewriteVerifiedCustomDomain(request: Request) {
       { cache: "no-store", headers: { "x-booking-domain-host": host } }
     );
     if (!lookup.ok) return null;
-    const result = await lookup.json() as { found?: boolean; slug?: string, projectId?: string };
+    const result = await lookup.json() as {
+      found?: boolean;
+      slug?: string;
+      projectId?: string;
+      propertyType?: string;
+    };
     if (!result.found) return null;
 
     const target = new URL(request.url);
     if (result.projectId) {
       target.pathname = `/cms/${result.projectId}${url.pathname === "/" ? "" : url.pathname}`;
     } else if (result.slug) {
-      target.pathname = `/book/${result.slug}${url.pathname === "/" ? "" : url.pathname}`;
+      if (result.propertyType === "STANDALONE_SPA") {
+        const cleanSubpath = url.pathname === "/" || url.pathname === "/spa" ? "" : url.pathname;
+        target.pathname = `/spa-book/${result.slug}${cleanSubpath}`;
+      } else if (url.pathname === "/spa" || url.pathname.startsWith("/spa/")) {
+        const spaSubpath = url.pathname === "/spa" ? "" : url.pathname.slice(4);
+        target.pathname = `/spa-book/${result.slug}${spaSubpath}`;
+      } else {
+        target.pathname = `/book/${result.slug}${url.pathname === "/" ? "" : url.pathname}`;
+      }
     } else {
       return null;
     }

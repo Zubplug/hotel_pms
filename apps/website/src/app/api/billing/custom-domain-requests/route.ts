@@ -20,7 +20,23 @@ export async function POST(request: Request) {
     if (existing) return NextResponse.json({ error: 'A request for this domain already exists.' }, { status: 409 });
     const domainPrice = await prisma.billingPrice.findFirst({ where: { product: { code: 'ADDON_CUSTOM_DOMAIN', active: true }, interval: 'month' }, select: { id: true, amount: true, currency: true } }) ?? await prisma.billingPrice.findFirst({ where: { product: { code: 'ADDON_CUSTOM_DOMAIN', active: true }, interval: 'year' }, select: { id: true, amount: true, currency: true } });
     if (!domainPrice) return NextResponse.json({ error: 'Custom-domain pricing is not configured.' }, { status: 503 });
-    const bookingEngine = await prisma.entitlement.findFirst({ where: { organizationId: user.organizationId, productCode: 'ADDON_BOOKING_ENGINE', status: 'ACTIVE', OR: [{ propertyId }, { propertyId: null }] }, select: { id: true } });
+    const bookingEngine = await prisma.entitlement.findFirst({
+      where: {
+        organizationId: user.organizationId,
+        productCode: {
+          in: [
+            'ADDON_BOOKING_ENGINE',
+            'MODULE_SPA_ONLINE_BOOKING',
+            'ADDON_HOTEL_SPA_PRO',
+            'ADDON_HOTEL_SPA_BUSINESS',
+            'ADDON_HOTEL_SPA_ENTERPRISE',
+          ],
+        },
+        status: 'ACTIVE',
+        OR: [{ propertyId }, { propertyId: null }],
+      },
+      select: { id: true },
+    });
     let bookingEnginePriceId: string | null = null;
     if (!bookingEngine) {
       const price = await prisma.billingPrice.findFirst({ where: { product: { code: 'ADDON_BOOKING_ENGINE', active: true }, interval: 'month' }, orderBy: { amount: 'asc' }, select: { id: true } });

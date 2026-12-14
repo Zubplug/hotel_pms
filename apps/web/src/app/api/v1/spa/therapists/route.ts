@@ -1,0 +1,190 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import prisma from '@hotel-pms/db';
+import { requirePlanLimit } from '@/lib/auth/entitlement';
+import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+
+const createTherapistSchema = z.object({
+  spaLocationId: z.string().uuid(),
+  staffId: z.string().uuid().nullable().optional(),
+  displayName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().nullable().optional().or(z.literal('')),
+  phone: z.string().trim().max(30).nullable().optional(),
+  bio: z.string().trim().max(500).nullable().optional(),
+  specialties: z.array(z.string().trim().min(1).max(60)).default([]),
+  qualifiedServiceIds: z.array(z.string().uuid()).default([]),
+  acceptingWalkIns: z.boolean().default(true),
+});
+
+const updateTherapistSchema = z.object({
+  id: z.string().uuid(),
+  displayName: z.string().trim().min(2).max(120).optional(),
+  email: z.string().trim().email().nullable().optional().or(z.literal('')),
+  phone: z.string().trim().max(30).nullable().optional(),
+  bio: z.string().trim().max(500).nullable().optional(),
+  specialties: z.array(z.string().trim().min(1).max(60)).optional(),
+  qualifiedServiceIds: z.array(z.string().uuid()).optional(),
+  acceptingWalkIns: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export async function GET(request: NextRequest) {
+  const locationId = request.nextUrl.searchParams.get('spaLocationId');
+  const propertyId = request.nextUrl.searchParams.get('propertyId');
+  const authResult = await authorizeSpaApi({ propertyId });
+  if ('error' in authResult) return authResult.error;
+  const { ctx } = authResult;
+
+  const therapists = await prisma.spaTherapist.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      ...(ctx.propertyId ? { propertyId: ctx.propertyId } : {}),
+      ...(locationId ? { spaLocationId: locationId } : {}),
+    },
+    include: {
+      staff: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+      qualifiedServices: {
+        include: { service: { select: { id: true, name: true, code: true } } },
+      },
+      schedules: { orderBy: [{ dayOfWeek: 'asc' }] },
+      leaves: { where: { status: 'APPROVED', endsAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) } }, orderBy: [{ startsAt: 'asc' }] },
+    },
+    orderBy: [{ displayName: 'asc' }],
+  });
+
+  return NextResponse.json({ therapists });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const parsed = createTherapistSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid therapist payload' }, { status: 400 });
+    }
+
+    const location = await prisma.spaLocation.findUnique({ where: { id: parsed.data.spaLocationId } });
+    if (!location) return NextResponse.json({ error: 'Spa location not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: location.propertyId,
+      permission: { resource: 'spa.therapists', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (location.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const activeTherapists = await prisma.spaTherapist.count({
+      where: { organizationId: location.organizationId, isActive: true },
+    });
+    await requirePlanLimit(location.organizationId, 'maxTherapists', activeTherapists);
+
+    const therapist = await prisma.$transaction(async (tx) => {
+      const created = await tx.spaTherapist.create({
+        data: {
+          organizationId: location.organizationId,
+          propertyId: location.propertyId,
+          spaLocationId: location.id,
+          staffId: parsed.data.staffId ?? null,
+          displayName: parsed.data.displayName,
+          email: parsed.data.email || null,
+          phone: parsed.data.phone || null,
+          bio: parsed.data.bio || null,
+          specialties: parsed.data.specialties,
+          acceptingWalkIns: parsed.data.acceptingWalkIns,
+        },
+      });
+
+      if (parsed.data.qualifiedServiceIds.length) {
+        const validServices = await tx.spaService.findMany({
+          where: { id: { in: parsed.data.qualifiedServiceIds }, spaLocationId: location.id },
+          select: { id: true },
+        });
+        for (const svc of validServices) {
+          await tx.spaTherapistService.create({
+            data: { therapistId: created.id, serviceId: svc.id },
+          });
+        }
+      }
+
+      return tx.spaTherapist.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          staff: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+          qualifiedServices: {
+            include: { service: { select: { id: true, name: true, code: true } } },
+          },
+        },
+      });
+    });
+
+    return NextResponse.json({ therapist }, { status: 201 });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to create therapist');
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const parsed = updateTherapistSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid therapist update' }, { status: 400 });
+    }
+
+    const existing = await prisma.spaTherapist.findUnique({ where: { id: parsed.data.id } });
+    if (!existing) return NextResponse.json({ error: 'Therapist not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: existing.propertyId,
+      permission: { resource: 'spa.therapists', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (existing.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const therapist = await prisma.$transaction(async (tx) => {
+      await tx.spaTherapist.update({
+        where: { id: existing.id },
+        data: {
+          ...(parsed.data.displayName !== undefined ? { displayName: parsed.data.displayName } : {}),
+          ...(parsed.data.email !== undefined ? { email: parsed.data.email || null } : {}),
+          ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone || null } : {}),
+          ...(parsed.data.bio !== undefined ? { bio: parsed.data.bio || null } : {}),
+          ...(parsed.data.specialties !== undefined ? { specialties: parsed.data.specialties } : {}),
+          ...(parsed.data.acceptingWalkIns !== undefined ? { acceptingWalkIns: parsed.data.acceptingWalkIns } : {}),
+          ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+        },
+      });
+
+      if (parsed.data.qualifiedServiceIds !== undefined) {
+        await tx.spaTherapistService.deleteMany({ where: { therapistId: existing.id } });
+        const validServices = await tx.spaService.findMany({
+          where: { id: { in: parsed.data.qualifiedServiceIds }, spaLocationId: existing.spaLocationId },
+          select: { id: true },
+        });
+        for (const svc of validServices) {
+          await tx.spaTherapistService.create({
+            data: { therapistId: existing.id, serviceId: svc.id },
+          });
+        }
+      }
+
+      return tx.spaTherapist.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: {
+          staff: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+          qualifiedServices: {
+            include: { service: { select: { id: true, name: true, code: true } } },
+          },
+        },
+      });
+    });
+
+    return NextResponse.json({ therapist });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to update therapist');
+  }
+}

@@ -130,8 +130,37 @@ export class GLMappingService {
     return account.id;
   }
 
+  private static readonly SPA_GL_DEFAULTS = [
+    { code: '4150', name: 'Spa Service Revenue', type: 'REVENUE' as const, category: 'Operating Revenue', normalBalance: 'CREDIT' },
+    { code: '4160', name: 'Spa Retail Revenue', type: 'REVENUE' as const, category: 'Operating Revenue', normalBalance: 'CREDIT' },
+    { code: '2350', name: 'Spa Prepaid & Package Liability', type: 'LIABILITY' as const, category: 'Current Liabilities', normalBalance: 'CREDIT' },
+    { code: '2155', name: 'Accrued Spa Commissions Payable', type: 'LIABILITY' as const, category: 'Current Liabilities', normalBalance: 'CREDIT' },
+    { code: '5050', name: 'Cost of Spa Retail Goods', type: 'EXPENSE' as const, category: 'Cost of Goods Sold', normalBalance: 'DEBIT' },
+    { code: '5060', name: 'Cost of Spa Treatment Consumables', type: 'EXPENSE' as const, category: 'Cost of Goods Sold', normalBalance: 'DEBIT' },
+    { code: '6150', name: 'Spa Commission Expense', type: 'EXPENSE' as const, category: 'Operating Expenses', normalBalance: 'DEBIT' },
+  ];
+
+  static async ensureSpaGlAccounts(propertyId: string, tx?: any): Promise<void> {
+    const db = tx ?? prisma;
+    for (const acc of this.SPA_GL_DEFAULTS) {
+      await db.chartOfAccount.upsert({
+        where: { propertyId_code: { propertyId, code: acc.code } },
+        update: {},
+        create: {
+          propertyId,
+          code: acc.code,
+          name: acc.name,
+          type: acc.type,
+          category: acc.category,
+          normalBalance: acc.normalBalance,
+          isActive: true,
+        },
+      });
+    }
+  }
+
   /**
-   * Resolves the Revenue GL Account dynamically based on FnbClass.
+   * Resolves the Revenue GL Account dynamically based on FnbClass / Spa revenue class.
    * Do not guess or fallback to wildcards.
    */
   static async getPosRevenueAccount(propertyId: string, fnbClass: string): Promise<string> {
@@ -147,9 +176,17 @@ export class GLMappingService {
     // not silently fall through to Other Operating Revenue; only recreation
     // items should use the pool mapping, while unclassified F&B is FOOD.
     const normalizedFnbClass = fnbClass === 'OTHER' ? 'FOOD' : fnbClass;
+    if (normalizedFnbClass === 'SPA_SERVICE' || normalizedFnbClass === 'SPA_RETAIL') {
+      await this.ensureSpaGlAccounts(propertyId);
+    }
+
     const configuredCode = normalizedFnbClass === 'POOL'
       ? (revenueMap.POOL || '4100')
-      : revenueMap[normalizedFnbClass];
+      : normalizedFnbClass === 'SPA_SERVICE'
+        ? (revenueMap.SPA_SERVICE || '4150')
+        : normalizedFnbClass === 'SPA_RETAIL'
+          ? (revenueMap.SPA_RETAIL || '4160')
+          : revenueMap[normalizedFnbClass];
 
     if (!configuredCode) {
       throw new Error(`Revenue GL mapping required for class: ${normalizedFnbClass}. Please configure Property Settings (accountingConfig.revenueAccounts).`);
@@ -327,5 +364,28 @@ export class GLMappingService {
     }
 
     return account.id;
+  }
+
+  static async getSpaPrepaidLiabilityAccount(propertyId: string): Promise<string> {
+    await this.ensureSpaGlAccounts(propertyId);
+    const property = await prisma.property.findUnique({ where: { id: propertyId } });
+    const settings = (property?.settings as any) || {};
+    const code = settings?.accountingConfig?.liabilityAccounts?.SPA_PREPAID || '2350';
+    const account = await prisma.chartOfAccount.findFirst({ where: { propertyId, code, isActive: true } });
+    if (!account) throw new Error(`Spa Prepaid Liability GL Account ${code} is missing or inactive.`);
+    return account.id;
+  }
+
+  static async getSpaCommissionAccounts(propertyId: string, tx?: any): Promise<{ expenseId: string; payableId: string }> {
+    const db = tx ?? prisma;
+    await this.ensureSpaGlAccounts(propertyId, db);
+    const [expense, payable] = await Promise.all([
+      db.chartOfAccount.findFirst({ where: { propertyId, code: '6150', isActive: true }, select: { id: true } }),
+      db.chartOfAccount.findFirst({ where: { propertyId, code: '2155', isActive: true }, select: { id: true } }),
+    ]);
+    if (!expense || !payable) {
+      throw new Error('Spa Commission GL accounts (6150 / 2155) are missing or inactive for this property.');
+    }
+    return { expenseId: expense.id, payableId: payable.id };
   }
 }

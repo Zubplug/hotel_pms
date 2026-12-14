@@ -5,6 +5,7 @@ import { z } from 'zod';
 import prisma, { getEffectiveLimit, Prisma } from '@hotel-pms/db';
 import { requirePortalAdmin } from '@/lib/portal-authorization';
 import { sendEmployeeInvitationEmail } from '@/lib/email/send-employee-invitation';
+import { resolveOrganizationAppTarget } from '@/lib/app-origins';
 
 const schema = z.object({ firstName: z.string().trim().min(1).max(60), middleName: z.string().trim().max(60).optional().or(z.literal('')), lastName: z.string().trim().min(1).max(60), email: z.string().trim().email().max(254), phone: z.string().trim().max(30).optional().or(z.literal('')), propertyIds: z.array(z.string().uuid()).min(1) });
 
@@ -45,10 +46,10 @@ export async function POST(request: NextRequest) {
       const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
       return { staff, organizationName: organization?.name || 'LodgeCore' };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-    const appOrigin = process.env.PMS_APP_URL || process.env.NEXT_PUBLIC_PMS_URL || 'https://pms.zubplug.com.ng';
+    const appTarget = await resolveOrganizationAppTarget(prisma, { organizationId, propertyIds: parsed.data.propertyIds });
     let invitationSent = true;
     let invitationWarning: string | undefined;
-    try { await sendEmployeeInvitationEmail({ to: email, inviteUrl: `${appOrigin}/employee/invite/${token}`, expiresAt, employeeName: `${parsed.data.firstName} ${parsed.data.lastName}`, organizationName: result.organizationName, roleTitle: 'Property Administrator' }); }
+    try { await sendEmployeeInvitationEmail({ to: email, inviteUrl: `${appTarget.origin}/employee/invite/${token}`, expiresAt, employeeName: `${parsed.data.firstName} ${parsed.data.lastName}`, organizationName: result.organizationName, roleTitle: appTarget.brand === 'SPA' ? 'Spa Administrator' : 'Property Administrator', productLabel: appTarget.productLabel }); }
     catch (emailError) { invitationSent = false; invitationWarning = emailError instanceof Error ? emailError.message : 'Unable to send the activation email.'; console.error('[portal.property-admin.email]', emailError); }
     return NextResponse.json({ ok: true, staffId: result.staff.id, invitationExpiresAt: expiresAt, invitationSent, invitationWarning });
   } catch (error) {

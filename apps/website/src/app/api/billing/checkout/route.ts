@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { auth } from "@/auth";
 import prisma from "@hotel-pms/db";
-import { billingMetadata, billingPriceIds, billingTotal, createFlutterwaveCheckout, createFlutterwavePaymentPlan, validateCheckoutSelection } from "@hotel-pms/db";
+import { billingMetadata, billingPriceIds, billingTotal, createFlutterwaveCheckout, createFlutterwavePaymentPlan, isSpaPlanCode, validateCheckoutSelection } from "@hotel-pms/db";
 
 function sameOrigin(value: unknown, fallback: string) { try { const url = new URL(String(value || fallback)); if (url.origin !== new URL(process.env.NEXT_PUBLIC_SITE_URL || fallback).origin) return fallback; return url.toString(); } catch { return fallback; } }
 function planRank(code: string) {
@@ -81,12 +81,13 @@ export async function POST(request: NextRequest) {
   });
   if (plan) {
     const current = await prisma.subscription.findFirst({ where: { organizationId, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE"] }, planId: { not: null } }, orderBy: { createdAt: "desc" }, include: { plan: { select: { code: true } }, items: { include: { price: { include: { product: { select: { code: true } } } } } } } });
-    if (current?.plan && planRank(current.plan.code) > planRank(plan.code)) {
+    const sameFamily = current?.plan ? isSpaPlanCode(current.plan.code) === isSpaPlanCode(plan.code) : false;
+    if (current?.plan && sameFamily && planRank(current.plan.code) > planRank(plan.code)) {
       return NextResponse.json({ error: "Downgrades are not available from the subscription portal. Contact billing support to change to a lower plan." }, { status: 409 });
     }
     const targetAmount = prices.reduce((sum, price) => sum + price.amount, 0);
     const now = new Date();
-    const canProrate = Boolean(current?.plan && planRank(plan.code) > planRank(current.plan.code) && current.currentPeriodEnd > now && current.currentPeriodStart < now);
+    const canProrate = Boolean(current?.plan && sameFamily && planRank(plan.code) > planRank(current.plan.code) && current.currentPeriodEnd > now && current.currentPeriodStart < now);
     const currentAmount = canProrate ? current!.items.filter((item) => item.price.interval === prices[0]?.interval && item.price.product.code.toUpperCase().startsWith("PLAN_")).reduce((sum, item) => sum + item.price.amount, 0) : 0;
     const periodLength = current ? current.currentPeriodEnd.getTime() - current.currentPeriodStart.getTime() : 0;
     const remaining = current ? Math.max(0, current.currentPeriodEnd.getTime() - now.getTime()) : 0;

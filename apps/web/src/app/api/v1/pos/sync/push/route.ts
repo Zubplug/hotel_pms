@@ -1472,7 +1472,7 @@ export async function POST(req: NextRequest) {
                 where: { id: orderId },
                 include: {
                   property: { select: { organizationId: true } },
-                  items: { include: { product: { include: { category: true } } } }
+                  items: { include: { product: { include: { category: true, spaRetailProduct: { select: { id: true } } } } } }
                 }
               });
 

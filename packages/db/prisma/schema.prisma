@@ -114,6 +114,33 @@ model Organization {
   // Food Commerce
   commerceStores               CommerceStore[]
 
+  // Spa & Wellness
+  spaLocations         SpaLocation[]
+  spaServiceCategories SpaServiceCategory[]
+  spaServices          SpaService[]
+  spaTherapists        SpaTherapist[]
+  spaRooms             SpaRoom[]
+  spaEquipment         SpaEquipment[]
+  spaAppointments      SpaAppointment[]
+  spaResourceBookings  SpaResourceBooking[]
+  spaTreatmentSessions SpaTreatmentSession[]
+  spaRetailProducts       SpaRetailProduct[]
+  spaServiceConsumables   SpaServiceConsumable[]
+  spaProductRecommendations SpaProductRecommendation[]
+  spaMembershipPlans      SpaMembershipPlan[]
+  spaMemberships          SpaMembership[]
+  spaPackages             SpaPackage[]
+  spaPackagePurchases     SpaPackagePurchase[]
+  spaCreditLedger         SpaCreditLedger[]
+  spaCommissionRules      SpaCommissionRule[]
+  spaCommissions          SpaCommission[]
+  spaTherapistSchedules   SpaTherapistSchedule[]
+  spaTherapistLeaves      SpaTherapistLeave[]
+  spaVouchers             SpaVoucher[]
+  spaLoyaltyPrograms      SpaLoyaltyProgram[]
+  spaLoyaltyAccounts      SpaLoyaltyAccount[]
+  spaLoyaltyTransactions  SpaLoyaltyTransaction[]
+
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
 }
@@ -168,6 +195,8 @@ model Property {
   lockConfiguration Json? // { provider: "DELUNS", dlsCoID: 12345, encoderPort: 1 }
   /// Guest room access workflow. Existing properties default to the encoder flow.
   keyAccessMode     String   @default("HARDWARE_ENCODER")
+  /// Property operating classification: HOTEL | STANDALONE_SPA | HYBRID
+  propertyType      String   @default("HOTEL")
 
   demoAccounts DemoAccount[]
 
@@ -358,6 +387,34 @@ model Property {
 
   // Food Commerce
   commerceStores               CommerceStore[]
+
+  // Spa & Wellness
+  spaLocations         SpaLocation[]
+  spaServiceCategories SpaServiceCategory[]
+  spaServices          SpaService[]
+  spaTherapists        SpaTherapist[]
+  spaRooms             SpaRoom[]
+  spaEquipment         SpaEquipment[]
+  spaAppointments      SpaAppointment[]
+  spaResourceBookings  SpaResourceBooking[]
+  spaTreatmentSessions SpaTreatmentSession[]
+  stockBatches            StockBatch[]
+  spaRetailProducts       SpaRetailProduct[]
+  spaServiceConsumables   SpaServiceConsumable[]
+  spaProductRecommendations SpaProductRecommendation[]
+  spaMembershipPlans      SpaMembershipPlan[]
+  spaMemberships          SpaMembership[]
+  spaPackages             SpaPackage[]
+  spaPackagePurchases     SpaPackagePurchase[]
+  spaCreditLedger         SpaCreditLedger[]
+  spaCommissionRules      SpaCommissionRule[]
+  spaCommissions          SpaCommission[]
+  spaTherapistSchedules   SpaTherapistSchedule[]
+  spaTherapistLeaves      SpaTherapistLeave[]
+  spaVouchers             SpaVoucher[]
+  spaLoyaltyProgram       SpaLoyaltyProgram?
+  spaLoyaltyAccounts      SpaLoyaltyAccount[]
+  spaLoyaltyTransactions  SpaLoyaltyTransaction[]
 }
 
 model OrganizationApprovalRequest {
@@ -591,6 +648,7 @@ model Room {
   updatedAt     DateTime       @updatedAt @db.Timestamptz
   deletedAt     DateTime?      @db.Timestamptz
   laundryOrders LaundryOrder[]
+  spaAppointments SpaAppointment[]
 
   @@unique([propertyId, number])
 }
@@ -854,7 +912,12 @@ model Guest {
   CityLedgerEntry CityLedgerEntry[]
   folioItems      FolioItem[]
   events          Event[]
-  poolEntries     PoolEntry[]
+  poolEntries         PoolEntry[]
+  spaAppointments     SpaAppointment[]
+  spaMemberships      SpaMembership[]
+  spaPackagePurchases SpaPackagePurchase[]
+  spaLoyaltyAccounts  SpaLoyaltyAccount[]
+  spaLoyaltyTxs       SpaLoyaltyTransaction[]
 
   @@index([propertyId])
   @@index([propertyId, email])
@@ -1216,6 +1279,7 @@ model Reservation {
   folioItems                    FolioItem[]
   breakfastRedemptions          BreakfastRedemption[]
   poolEntries                   PoolEntry[]
+  spaAppointments               SpaAppointment[]
   guestAmenityStockTransactions StockTransaction[]           @relation("GuestAmenityStock")
   guestAmenityFulfillments      GuestAmenityFulfillment[]
   nightAuditMovementSnapshots   NightAuditMovementSnapshot[]
@@ -1400,6 +1464,7 @@ model Folio {
   CityLedgerEntry CityLedgerEntry[]
   eventInvoices   EventInvoice[]
   poolEntries     PoolEntry[]
+  spaAppointments SpaAppointment[]
 
   @@index([propertyId, corporateAccountId, type])
   @@index([billingFolioId])
@@ -2607,6 +2672,7 @@ model Staff {
   employeeMovements            EmployeeMovement[]
   policyAcknowledgements       PolicyAcknowledgement[]
   demoAccount                  DemoAccount?
+  spaTherapist                 SpaTherapist?
 }
 
 /// Temporary management accounts provisioned from the public demo request.
@@ -3611,6 +3677,8 @@ model Warehouse {
   transfersFrom            StockTransfer[]           @relation("TransferFrom")
   transfersTo              StockTransfer[]           @relation("TransferTo")
   stocktakes               Stocktake[]
+  stockBatches             StockBatch[]
+  spaLocation              SpaLocation?
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -3656,10 +3724,12 @@ model StockItem {
   quantityOnHand Decimal  @default(0) @db.Decimal(18, 4)
   reorderLevel   Decimal? @db.Decimal(18, 4)
 
-  isActive Boolean @default(true)
+  trackBatches Boolean @default(false)
+  isActive     Boolean @default(true)
 
   recipeIngredients        RecipeIngredient[]
   transactions             StockTransaction[]
+  batches                  StockBatch[]
   guestAmenityFulfillments GuestAmenityFulfillment[]
   alerts                   InventoryAlert[]
   transferItems            StockTransferItem[]
@@ -3668,6 +3738,8 @@ model StockItem {
   stocktakeItems           StocktakeItem[]
   stockUnits               StockItemUnit[]
   modifierLinks            PosProductModifier[]      @relation("ModifierStockItem")
+  spaRetailProducts        SpaRetailProduct[]
+  spaServiceConsumables    SpaServiceConsumable[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -3717,6 +3789,7 @@ enum StockTransactionSource {
   RETURN
   POS_VOID
   POS_REFUND
+  SPA_CONSUMPTION
 }
 
 enum KitchenWasteStatus {
@@ -3779,8 +3852,14 @@ model StockTransaction {
   transferId String?        @db.Uuid
   transfer   StockTransfer? @relation(fields: [transferId], references: [id])
 
+  stockBatchId          String?              @db.Uuid
+  stockBatch            StockBatch?          @relation(fields: [stockBatchId], references: [id], onDelete: SetNull)
+  spaTreatmentSessionId String?              @db.Uuid
+  spaTreatmentSession   SpaTreatmentSession? @relation(fields: [spaTreatmentSessionId], references: [id], onDelete: SetNull)
+
   @@index([propertyId, reservationId, businessDate])
   @@index([propertyId, roomId, businessDate])
+  @@index([spaTreatmentSessionId])
 }
 
 model KitchenWasteEntry {
@@ -4013,6 +4092,7 @@ model PosOutlet {
   CashAccount       CashAccount[]
   warehouse         Warehouse?
   journalLines      JournalEntryLine[]
+  spaLocation       SpaLocation?
 }
 
 model PosFloorPlan {
@@ -4095,6 +4175,9 @@ model PosProduct {
   updatedBy           String?              @db.Uuid
   PosOrderItem        PosOrderItem[]
   banquetPackageItems BanquetPackageItem[]
+  spaService          SpaService?
+  spaRetailProduct    SpaRetailProduct?
+  spaRecommendations  SpaProductRecommendation[]
 }
 
 model PosProductModifier {
@@ -4754,6 +4837,10 @@ model PosOrder {
   productionBatches    PosProductionBatch[]
   breakfastRedemptions BreakfastRedemption[]
   poolEntries          PoolEntry[]
+  spaAppointments      SpaAppointment[]
+  spaMemberships       SpaMembership[]
+  spaPackagePurchases  SpaPackagePurchase[]
+  spaCreditLedger      SpaCreditLedger[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -4995,6 +5082,8 @@ enum PosTerminalType {
   FRONT_DESK
   KITCHEN_DISPLAY
   BACK_OFFICE
+  SPA_POS
+  SPA_RECEPTION
 }
 
 enum PosRegistrationState {
@@ -6706,6 +6795,7 @@ model Payslip {
   overtime           Decimal @default(0) @db.Decimal(18, 4)
   grossEarnings      Decimal @db.Decimal(18, 4)
   referralCommission Decimal @default(0) @db.Decimal(18, 4)
+  spaCommission      Decimal @default(0) @db.Decimal(18, 4)
 
   // Statutory Deductions (Nigeria)
   payeTax         Decimal @default(0) @db.Decimal(18, 4) // PAYE — progressive bands
@@ -6734,6 +6824,7 @@ model Payslip {
 
   components          PayslipComponent[]
   referralCommissions ReferralCommission[]
+  spaCommissions      SpaCommission[]
   payout              PayrollPayout?
 
   createdAt DateTime @default(now()) @db.Timestamptz
@@ -11087,4 +11178,899 @@ model CommerceNetworkEnrollment {
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
+}
+
+// -----------------------------------------------------------------------------
+// SPA & WELLNESS MANAGEMENT (Phase 1 Foundation)
+// -----------------------------------------------------------------------------
+
+model SpaLocation {
+  id                       String       @id @default(uuid()) @db.Uuid
+  organizationId           String       @db.Uuid
+  organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId               String       @db.Uuid
+  property                 Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  posOutletId              String?      @unique @db.Uuid
+  posOutlet                PosOutlet?   @relation(fields: [posOutletId], references: [id], onDelete: SetNull)
+  warehouseId              String?      @unique @db.Uuid
+  warehouse                Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+
+  name                     String
+  code                     String
+  timezone                 String       @default("Africa/Lagos")
+  operatingHours           Json?
+  defaultTurnaroundMinutes Int          @default(15)
+  allowOnlineBooking       Boolean      @default(false)
+  isActive                 Boolean      @default(true)
+
+  serviceCategories        SpaServiceCategory[]
+  services                 SpaService[]
+  therapists               SpaTherapist[]
+  rooms                    SpaRoom[]
+  equipment                SpaEquipment[]
+  appointments             SpaAppointment[]
+  resourceBookings         SpaResourceBooking[]
+  treatmentSessions        SpaTreatmentSession[]
+  retailProducts           SpaRetailProduct[]
+  membershipPlans          SpaMembershipPlan[]
+  memberships              SpaMembership[]
+  packages                 SpaPackage[]
+  packagePurchases         SpaPackagePurchase[]
+  commissionRules          SpaCommissionRule[]
+  commissions              SpaCommission[]
+  therapistSchedules       SpaTherapistSchedule[]
+  vouchers                 SpaVoucher[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([propertyId, code])
+  @@index([organizationId, propertyId])
+}
+
+model SpaServiceCategory {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String       @db.Uuid
+  spaLocation    SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+
+  name      String
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(true)
+
+  services SpaService[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([spaLocationId, name])
+  @@index([organizationId, propertyId])
+}
+
+model SpaService {
+  id               String              @id @default(uuid()) @db.Uuid
+  organizationId   String              @db.Uuid
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId       String              @db.Uuid
+  property         Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId    String              @db.Uuid
+  spaLocation      SpaLocation         @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  categoryId       String?             @db.Uuid
+  category         SpaServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  posProductId     String?             @unique @db.Uuid
+  posProduct       PosProduct?         @relation(fields: [posProductId], references: [id], onDelete: SetNull)
+
+  name             String
+  code             String
+  description      String?
+  /// MASSAGE | FACIAL | BODY_TREATMENT | SCRUB | AROMATHERAPY | HYDROTHERAPY | OTHER
+  treatmentType    String              @default("MASSAGE")
+  durationMinutes  Int                 @default(60)
+  bufferMinutes    Int                 @default(15)
+  price            Decimal             @db.Decimal(18, 4)
+  taxRate          Decimal             @default(0) @db.Decimal(5, 2)
+  /// STANDARD | ZERO_RATED | EXEMPT
+  taxTreatment     String              @default("STANDARD")
+  requiresRoomType String?
+  allowPause       Boolean             @default(true)
+  isActive         Boolean             @default(true)
+
+  therapistQualifications SpaTherapistService[]
+  appointmentItems        SpaAppointmentItem[]
+  consumables             SpaServiceConsumable[]
+  productRecommendations  SpaProductRecommendation[]
+  packages                SpaPackage[]
+  commissionRules         SpaCommissionRule[]
+  commissions             SpaCommission[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([spaLocationId, code])
+  @@index([organizationId, propertyId])
+}
+
+model SpaTherapist {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId       String       @db.Uuid
+  property         Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId    String       @db.Uuid
+  spaLocation      SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  staffId          String?      @unique @db.Uuid
+  staff            Staff?       @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  displayName      String
+  email            String?
+  phone            String?
+  bio              String?
+  specialties      String[]     @default([])
+  acceptingWalkIns Boolean      @default(true)
+  isActive         Boolean      @default(true)
+
+  qualifiedServices SpaTherapistService[]
+  appointmentItems  SpaAppointmentItem[]
+  resourceBookings  SpaResourceBooking[]
+  treatmentSessions SpaTreatmentSession[]
+  commissionRules   SpaCommissionRule[]
+  commissions       SpaCommission[]
+  schedules         SpaTherapistSchedule[]
+  leaves            SpaTherapistLeave[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, spaLocationId])
+}
+
+model SpaTherapistService {
+  id          String       @id @default(uuid()) @db.Uuid
+  therapistId String       @db.Uuid
+  therapist   SpaTherapist @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+  serviceId   String       @db.Uuid
+  service     SpaService   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+
+  @@unique([therapistId, serviceId])
+}
+
+model SpaRoom {
+  id                String       @id @default(uuid()) @db.Uuid
+  organizationId    String       @db.Uuid
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId        String       @db.Uuid
+  property          Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId     String       @db.Uuid
+  spaLocation       SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+
+  name              String
+  code              String
+  /// SINGLE | COUPLES | SUITE | STEAM_SAUNA | HYDRO
+  roomType          String       @default("SINGLE")
+  capacity          Int          @default(1)
+  /// AVAILABLE | OCCUPIED | CLEANING | MAINTENANCE
+  status            String       @default("AVAILABLE")
+  turnaroundMinutes Int          @default(15)
+  notes             String?
+  isActive          Boolean      @default(true)
+
+  appointmentItems  SpaAppointmentItem[]
+  resourceBookings  SpaResourceBooking[]
+  treatmentSessions SpaTreatmentSession[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([spaLocationId, code])
+  @@index([organizationId, propertyId])
+}
+
+model SpaEquipment {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String       @db.Uuid
+  spaLocation    SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+
+  name       String
+  serialCode String?
+  quantity   Int     @default(1)
+  /// AVAILABLE | IN_USE | MAINTENANCE | RETIRED
+  status     String  @default("AVAILABLE")
+  notes      String?
+  isActive   Boolean @default(true)
+
+  resourceBookings SpaResourceBooking[]
+  appointmentItems SpaAppointmentItem[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, spaLocationId])
+}
+
+// -----------------------------------------------------------------------------
+// SPA & WELLNESS (Phase 2: Appointments, Resource Allocation & Treatment Sessions)
+// -----------------------------------------------------------------------------
+
+model SpaAppointment {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @db.Uuid
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId         String       @db.Uuid
+  property           Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId      String       @db.Uuid
+  spaLocation        SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+
+  appointmentNumber  String
+  /// WALK_IN | PHONE | FRONT_DESK | ONLINE
+  source             String       @default("WALK_IN")
+  /// HOTEL_GUEST | EXTERNAL
+  customerType       String       @default("EXTERNAL")
+  guestId            String?      @db.Uuid
+  guest              Guest?       @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  reservationId      String?      @db.Uuid
+  reservation        Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  roomId             String?      @db.Uuid
+  room               Room?        @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  folioId            String?      @db.Uuid
+  folio              Folio?       @relation(fields: [folioId], references: [id], onDelete: SetNull)
+  posOrderId         String?      @db.Uuid
+  posOrder           PosOrder?    @relation(fields: [posOrderId], references: [id], onDelete: SetNull)
+
+  customerName       String
+  customerPhone      String?
+  customerEmail      String?
+  roomNumberSnapshot String?
+
+  scheduledStart     DateTime     @db.Timestamptz
+  scheduledEnd       DateTime     @db.Timestamptz
+  /// PENDING | CONFIRMED | CHECKED_IN | IN_PROGRESS | COMPLETED | NO_SHOW | CANCELLED
+  status             String       @default("CONFIRMED")
+  notes              String?
+  operationId        String?      @unique
+  deviceId           String?
+  createdBy          String?      @db.Uuid
+
+  checkedInAt        DateTime?    @db.Timestamptz
+  completedAt        DateTime?    @db.Timestamptz
+  cancelledAt        DateTime?    @db.Timestamptz
+  cancelReason       String?
+  reminderSentAt     DateTime?    @db.Timestamptz
+
+  items              SpaAppointmentItem[]
+  resourceBookings   SpaResourceBooking[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([propertyId, appointmentNumber])
+  @@index([organizationId, propertyId, spaLocationId, scheduledStart])
+  @@index([spaLocationId, status, scheduledStart])
+}
+
+model SpaAppointmentItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  appointmentId   String         @db.Uuid
+  appointment     SpaAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  spaServiceId    String         @db.Uuid
+  service         SpaService     @relation(fields: [spaServiceId], references: [id], onDelete: Restrict)
+  therapistId     String?        @db.Uuid
+  therapist       SpaTherapist?  @relation(fields: [therapistId], references: [id], onDelete: SetNull)
+  roomId          String?        @db.Uuid
+  room            SpaRoom?       @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  equipmentId     String?        @db.Uuid
+  equipment       SpaEquipment?  @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+
+  scheduledStart  DateTime       @db.Timestamptz
+  scheduledEnd    DateTime       @db.Timestamptz
+  durationMinutes Int
+  bufferMinutes   Int            @default(15)
+  unitPrice       Decimal        @db.Decimal(18, 4)
+  taxRate         Decimal        @default(0) @db.Decimal(5, 2)
+  /// CONFIRMED | CHECKED_IN | IN_PROGRESS | PAUSED | COMPLETED | CANCELLED
+  status            String              @default("CONFIRMED")
+  packagePurchaseId String?             @db.Uuid
+  packagePurchase   SpaPackagePurchase? @relation(fields: [packagePurchaseId], references: [id], onDelete: SetNull)
+  membershipId      String?             @db.Uuid
+  membership        SpaMembership?      @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+  creditRedeemedAt  DateTime?           @db.Timestamptz
+
+  session             SpaTreatmentSession?
+  resourceBookings    SpaResourceBooking[]
+  creditLedgerEntries SpaCreditLedger[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([appointmentId])
+  @@index([therapistId, scheduledStart])
+  @@index([roomId, scheduledStart])
+}
+
+model SpaResourceBooking {
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String              @db.Uuid
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId        String              @db.Uuid
+  property          Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId     String              @db.Uuid
+  spaLocation       SpaLocation         @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  appointmentId     String              @db.Uuid
+  appointment       SpaAppointment      @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointmentItemId String?             @db.Uuid
+  appointmentItem   SpaAppointmentItem? @relation(fields: [appointmentItemId], references: [id], onDelete: Cascade)
+  roomId            String?             @db.Uuid
+  room              SpaRoom?            @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  therapistId       String?             @db.Uuid
+  therapist         SpaTherapist?       @relation(fields: [therapistId], references: [id], onDelete: SetNull)
+  equipmentId       String?             @db.Uuid
+  equipment         SpaEquipment?       @relation(fields: [equipmentId], references: [id], onDelete: SetNull)
+
+  startsAt          DateTime            @db.Timestamptz
+  endsAt            DateTime            @db.Timestamptz
+  bufferEndsAt      DateTime            @db.Timestamptz
+  /// HELD | CONFIRMED | IN_USE | RELEASED | CANCELLED
+  status            String              @default("CONFIRMED")
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([spaLocationId, therapistId, startsAt, bufferEndsAt])
+  @@index([spaLocationId, roomId, startsAt, bufferEndsAt])
+  @@index([appointmentId])
+}
+
+model SpaTreatmentSession {
+  id                     String             @id @default(uuid()) @db.Uuid
+  appointmentItemId      String             @unique @db.Uuid
+  appointmentItem        SpaAppointmentItem @relation(fields: [appointmentItemId], references: [id], onDelete: Cascade)
+  organizationId         String             @db.Uuid
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId             String             @db.Uuid
+  property               Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId          String             @db.Uuid
+  spaLocation            SpaLocation        @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  therapistId            String?            @db.Uuid
+  therapist              SpaTherapist?      @relation(fields: [therapistId], references: [id], onDelete: SetNull)
+  roomId                 String?            @db.Uuid
+  room                   SpaRoom?           @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  /// READY | IN_PROGRESS | PAUSED | COMPLETED | ABORTED
+  status                 String             @default("READY")
+  startedAt              DateTime?          @db.Timestamptz
+  pausedAt               DateTime?          @db.Timestamptz
+  totalPausedSeconds     Int                @default(0)
+  completedAt            DateTime?          @db.Timestamptz
+  therapistNotes         String?
+  recommendedProductNote String?
+  consumablesDeductedAt  DateTime?          @db.Timestamptz
+  consumableCostTotal    Decimal            @default(0) @db.Decimal(18, 4)
+  commissionCalculatedAt DateTime?          @db.Timestamptz
+  operationId            String?            @unique
+
+  stockTransactions      StockTransaction[]
+  creditLedgerEntries    SpaCreditLedger[]
+  commission             SpaCommission?
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, spaLocationId, status])
+  @@index([therapistId, status])
+}
+
+// -----------------------------------------------------------------------------
+// SPA & WELLNESS PHASE 3 (Retail Inventory, Stock Batches & Treatment Consumables)
+// -----------------------------------------------------------------------------
+
+model StockBatch {
+  id          String    @id @default(uuid()) @db.Uuid
+  propertyId  String    @db.Uuid
+  property    Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  warehouseId String    @db.Uuid
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  stockItemId String    @db.Uuid
+  stockItem   StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+
+  batchNumber       String
+  expiryDate        DateTime? @db.Date
+  quantityReceived  Decimal   @db.Decimal(18, 4)
+  quantityRemaining Decimal   @db.Decimal(18, 4)
+  unitCost          Decimal   @default(0) @db.Decimal(18, 4)
+  supplierName      String?
+  notes             String?
+  receivedAt        DateTime  @default(now()) @db.Timestamptz
+  isExpired         Boolean   @default(false)
+
+  transactions StockTransaction[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([stockItemId, batchNumber])
+  @@index([propertyId, warehouseId, expiryDate])
+  @@index([stockItemId, expiryDate, receivedAt])
+}
+
+model SpaRetailProduct {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String       @db.Uuid
+  spaLocation    SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  posProductId   String       @unique @db.Uuid
+  posProduct     PosProduct   @relation(fields: [posProductId], references: [id], onDelete: Cascade)
+  stockItemId    String?      @db.Uuid
+  stockItem      StockItem?   @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
+
+  brand            String?
+  variantLabel     String?
+  barcode          String?
+  retailPrice      Decimal @db.Decimal(18, 4)
+  isSellableOnline Boolean @default(false)
+  isActive         Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, spaLocationId])
+  @@index([barcode])
+}
+
+model SpaServiceConsumable {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaServiceId   String       @db.Uuid
+  spaService     SpaService   @relation(fields: [spaServiceId], references: [id], onDelete: Cascade)
+  stockItemId    String       @db.Uuid
+  stockItem      StockItem    @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+
+  quantity             Decimal       @db.Decimal(18, 4)
+  unitOfMeasure        UnitOfMeasure
+  /// CONSUMABLE | DISPOSABLE | LAUNDRY_ALLOCATION
+  consumptionType      String        @default("CONSUMABLE")
+  autoDeductOnComplete Boolean       @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([spaServiceId, stockItemId])
+  @@index([organizationId, propertyId])
+}
+
+model SpaProductRecommendation {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaServiceId   String       @db.Uuid
+  spaService     SpaService   @relation(fields: [spaServiceId], references: [id], onDelete: Cascade)
+  posProductId   String       @db.Uuid
+  posProduct     PosProduct   @relation(fields: [posProductId], references: [id], onDelete: Cascade)
+
+  reasonNote String?
+  priority   Int     @default(0)
+  isActive   Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([spaServiceId, posProductId])
+  @@index([organizationId, propertyId])
+}
+
+// -----------------------------------------------------------------------------
+// SPA & WELLNESS PHASE 5 (Memberships, Packages & Prepaid Credit Liability)
+// -----------------------------------------------------------------------------
+
+model SpaMembershipPlan {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String       @db.Uuid
+  spaLocation    SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+
+  name                    String
+  code                    String
+  description             String?
+  /// MONTHLY | QUARTERLY | ANNUAL
+  billingCycle            String   @default("MONTHLY")
+  price                   Decimal  @db.Decimal(18, 4)
+  includedCreditsPerCycle Int      @default(1)
+  discountPercent         Decimal  @default(10) @db.Decimal(5, 2)
+  eligibleServiceTypes    String[] @default([])
+  isActive                Boolean  @default(true)
+
+  memberships SpaMembership[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([spaLocationId, code])
+  @@index([organizationId, propertyId])
+}
+
+model SpaMembership {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizationId   String            @db.Uuid
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId       String            @db.Uuid
+  property         Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId    String            @db.Uuid
+  spaLocation      SpaLocation       @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  membershipPlanId String            @db.Uuid
+  plan             SpaMembershipPlan @relation(fields: [membershipPlanId], references: [id], onDelete: Restrict)
+  guestId          String?           @db.Uuid
+  guest            Guest?            @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  posOrderId       String?           @db.Uuid
+  posOrder         PosOrder?         @relation(fields: [posOrderId], references: [id], onDelete: SetNull)
+
+  membershipNumber      String
+  customerName          String
+  customerPhone         String?
+  /// ACTIVE | PAUSED | EXPIRED | CANCELLED
+  status                String    @default("ACTIVE")
+  startDate             DateTime  @db.Timestamptz
+  endDate               DateTime  @db.Timestamptz
+  nextRenewalDate       DateTime? @db.Timestamptz
+  totalCycleCredits     Int       @default(1)
+  remainingCycleCredits Int       @default(1)
+  purchasePrice         Decimal   @db.Decimal(18, 4)
+  unitAllocatedValue    Decimal   @default(0) @db.Decimal(18, 4)
+  discountPercent       Decimal   @default(0) @db.Decimal(5, 2)
+  operationId           String?   @unique
+
+  appointmentItems SpaAppointmentItem[]
+  creditLedger     SpaCreditLedger[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([propertyId, membershipNumber])
+  @@index([organizationId, propertyId, status])
+}
+
+model SpaPackage {
+  id                String       @id @default(uuid()) @db.Uuid
+  organizationId    String       @db.Uuid
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId        String       @db.Uuid
+  property          Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId     String       @db.Uuid
+  spaLocation       SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  eligibleServiceId String?      @db.Uuid
+  eligibleService   SpaService?  @relation(fields: [eligibleServiceId], references: [id], onDelete: SetNull)
+
+  name         String
+  code         String
+  description  String?
+  /// SESSION_BUNDLE | COUPLES | FAMILY | CORPORATE
+  packageType  String  @default("SESSION_BUNDLE")
+  totalCredits Int     @default(5)
+  validityDays Int     @default(180)
+  price        Decimal @db.Decimal(18, 4)
+  isShareable  Boolean @default(false)
+  isActive     Boolean @default(true)
+
+  purchases SpaPackagePurchase[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([spaLocationId, code])
+  @@index([organizationId, propertyId])
+}
+
+model SpaPackagePurchase {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String       @db.Uuid
+  spaLocation    SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  spaPackageId   String       @db.Uuid
+  spaPackage     SpaPackage   @relation(fields: [spaPackageId], references: [id], onDelete: Restrict)
+  guestId        String?      @db.Uuid
+  guest          Guest?       @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  posOrderId     String?      @db.Uuid
+  posOrder       PosOrder?    @relation(fields: [posOrderId], references: [id], onDelete: SetNull)
+
+  packageCode        String
+  customerName       String
+  customerPhone      String?
+  /// ACTIVE | EXHAUSTED | EXPIRED | CANCELLED
+  status             String    @default("ACTIVE")
+  totalCredits       Int
+  remainingCredits   Int
+  purchasePrice      Decimal   @db.Decimal(18, 4)
+  unitAllocatedValue Decimal   @db.Decimal(18, 4)
+  purchasedAt        DateTime  @default(now()) @db.Timestamptz
+  expiresAt          DateTime? @db.Timestamptz
+  operationId        String?   @unique
+
+  appointmentItems SpaAppointmentItem[]
+  creditLedger     SpaCreditLedger[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([propertyId, packageCode])
+  @@index([organizationId, propertyId, status])
+}
+
+model SpaCreditLedger {
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String              @db.Uuid
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId        String              @db.Uuid
+  property          Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  membershipId      String?             @db.Uuid
+  membership        SpaMembership?      @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  packagePurchaseId String?             @db.Uuid
+  packagePurchase   SpaPackagePurchase? @relation(fields: [packagePurchaseId], references: [id], onDelete: Cascade)
+  appointmentItemId String?             @db.Uuid
+  appointmentItem   SpaAppointmentItem? @relation(fields: [appointmentItemId], references: [id], onDelete: SetNull)
+  sessionId         String?             @db.Uuid
+  session           SpaTreatmentSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  posOrderId        String?             @db.Uuid
+  posOrder          PosOrder?           @relation(fields: [posOrderId], references: [id], onDelete: SetNull)
+
+  /// PURCHASE | RENEWAL | REDEMPTION | REVERSAL | EXPIRY | ADJUSTMENT
+  entryType      String
+  creditsDelta   Int
+  amountDelta    Decimal @db.Decimal(18, 4)
+  journalEntryId String? @db.Uuid
+  notes          String?
+  actorId        String? @db.Uuid
+  operationId    String? @unique
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@index([organizationId, propertyId, createdAt])
+  @@index([membershipId])
+  @@index([packagePurchaseId])
+}
+
+// -----------------------------------------------------------------------------
+// SPA & WELLNESS PHASE 6 (Therapist Commission Rules, Accruals & Payroll Bridge)
+// -----------------------------------------------------------------------------
+
+model SpaCommissionRule {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String        @db.Uuid
+  property       Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String        @db.Uuid
+  spaLocation    SpaLocation   @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  therapistId    String?       @db.Uuid
+  therapist      SpaTherapist? @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+  spaServiceId   String?       @db.Uuid
+  service        SpaService?   @relation(fields: [spaServiceId], references: [id], onDelete: Cascade)
+
+  name          String
+  /// PERCENTAGE | FIXED_AMOUNT
+  ruleType      String  @default("PERCENTAGE")
+  rate          Decimal @db.Decimal(10, 4)
+  /// NET_SERVICE_ONLY | GROSS_SERVICE
+  eligibleBasis String  @default("NET_SERVICE_ONLY")
+  isActive      Boolean @default(true)
+
+  commissions SpaCommission[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, spaLocationId, isActive])
+}
+
+model SpaCommission {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String              @db.Uuid
+  property       Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String              @db.Uuid
+  spaLocation    SpaLocation         @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  therapistId    String              @db.Uuid
+  therapist      SpaTherapist        @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+  sessionId      String              @unique @db.Uuid
+  session        SpaTreatmentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  spaServiceId   String?             @db.Uuid
+  service        SpaService?         @relation(fields: [spaServiceId], references: [id], onDelete: SetNull)
+  ruleId         String?             @db.Uuid
+  rule           SpaCommissionRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  payslipId      String?             @db.Uuid
+  payslip        Payslip?            @relation(fields: [payslipId], references: [id], onDelete: SetNull)
+
+  eligibleRevenue  Decimal   @db.Decimal(18, 4)
+  commissionAmount Decimal   @db.Decimal(18, 4)
+  /// ACCRUED | APPROVED | PAID | REVERSED
+  status           String    @default("ACCRUED")
+  earnedAt         DateTime  @default(now()) @db.Timestamptz
+  approvedBy       String?   @db.Uuid
+  approvedAt       DateTime? @db.Timestamptz
+  paidAt           DateTime? @db.Timestamptz
+  journalEntryId   String?   @db.Uuid
+  notes            String?
+  operationId      String?   @unique
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, status])
+  @@index([therapistId, earnedAt])
+}
+
+// -----------------------------------------------------------------------------
+// SPA & WELLNESS (Shifts, Leave, Promo Vouchers & Equipment Completion)
+// -----------------------------------------------------------------------------
+
+model SpaTherapistSchedule {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String       @db.Uuid
+  spaLocation    SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  therapistId    String       @db.Uuid
+  therapist      SpaTherapist @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+
+  /// 0 (Sunday) .. 6 (Saturday)
+  dayOfWeek Int
+  startTime String  @default("09:00")
+  endTime   String  @default("18:00")
+  isWorking Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([therapistId, dayOfWeek])
+  @@index([organizationId, propertyId, spaLocationId])
+}
+
+model SpaTherapistLeave {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  therapistId    String       @db.Uuid
+  therapist      SpaTherapist @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+
+  /// ANNUAL | SICK | OFF | TRAINING
+  leaveType String   @default("OFF")
+  startsAt  DateTime @db.Timestamptz
+  endsAt    DateTime @db.Timestamptz
+  reason    String?
+  /// APPROVED | CANCELLED
+  status    String   @default("APPROVED")
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([therapistId, status, startsAt, endsAt])
+}
+
+model SpaVoucher {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId  String?      @db.Uuid
+  spaLocation    SpaLocation? @relation(fields: [spaLocationId], references: [id], onDelete: SetNull)
+
+  code         String
+  name         String
+  /// PERCENTAGE | FIXED_AMOUNT
+  discountType String    @default("PERCENTAGE")
+  value        Decimal   @db.Decimal(18, 4)
+  minSpend     Decimal?  @db.Decimal(18, 4)
+  maxUses      Int?
+  usedCount    Int       @default(0)
+  expiresAt    DateTime? @db.Timestamptz
+  isActive     Boolean   @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([organizationId, code])
+  @@index([organizationId, propertyId, isActive])
+}
+
+model SpaLoyaltyProgram {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @unique @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  isEnabled              Boolean @default(false)
+  programName            String  @default("Wellness Rewards")
+  earnCurrencyUnit       Decimal @default(1000) @db.Decimal(18, 4)
+  earnPointsPerUnit      Decimal @default(10) @db.Decimal(18, 4)
+  earnOnServices         Boolean @default(true)
+  earnOnRetail           Boolean @default(true)
+  earnOnPackages         Boolean @default(true)
+  earnOnMemberships      Boolean @default(true)
+  welcomeBonusPoints     Int     @default(0)
+  nairaPerPoint          Decimal @default(10) @db.Decimal(18, 4)
+  minRedeemPoints        Int     @default(50)
+  maxRedeemPercentOfBill Int     @default(100)
+  allowPartialRedemption Boolean @default(true)
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId])
+}
+
+model SpaLoyaltyAccount {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  guestId        String       @db.Uuid
+  guest          Guest        @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  pointsBalance          Int       @default(0)
+  lifetimePointsEarned   Int       @default(0)
+  lifetimePointsRedeemed Int       @default(0)
+  tierName               String    @default("BRONZE")
+  lastActivityAt         DateTime? @db.Timestamptz
+
+  transactions SpaLoyaltyTransaction[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@unique([propertyId, guestId])
+  @@index([organizationId, propertyId, pointsBalance])
+}
+
+model SpaLoyaltyTransaction {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String            @db.Uuid
+  property       Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  accountId      String            @db.Uuid
+  account        SpaLoyaltyAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  guestId        String            @db.Uuid
+  guest          Guest             @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  /// EARN | REDEEM | BONUS | ADJUST | REFUND_CLAWBACK | REFUND_RESTORE
+  type          String
+  points        Int
+  nairaValue    Decimal  @default(0) @db.Decimal(18, 4)
+  balanceAfter  Int
+  referenceType String?
+  referenceId   String?
+  description   String
+  actorId       String?
+  operationId   String?  @unique
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@index([accountId, createdAt])
+  @@index([propertyId, referenceType, referenceId])
 }

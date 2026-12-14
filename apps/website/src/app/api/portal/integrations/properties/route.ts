@@ -13,7 +13,21 @@ export async function GET() {
       id: true,
       name: true,
       entitlements: {
-        where: { organizationId: user.organizationId, status: 'ACTIVE', productCode: { in: ['ADDON_BOOKING_ENGINE', 'ADDON_CUSTOM_WEBSITE_API', 'ADDON_CUSTOM_WEBSITE_PMS'] } },
+        where: {
+          organizationId: user.organizationId,
+          status: 'ACTIVE',
+          productCode: {
+            in: [
+              'ADDON_BOOKING_ENGINE',
+              'ADDON_CUSTOM_WEBSITE_API',
+              'ADDON_CUSTOM_WEBSITE_PMS',
+              'MODULE_SPA_ONLINE_BOOKING',
+              'ADDON_HOTEL_SPA_PRO',
+              'ADDON_HOTEL_SPA_BUSINESS',
+              'ADDON_HOTEL_SPA_ENTERPRISE',
+            ],
+          },
+        },
         select: { productCode: true },
       },
       bookingPaymentAccounts: {

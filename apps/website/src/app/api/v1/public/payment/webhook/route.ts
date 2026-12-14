@@ -16,6 +16,7 @@ import { NotificationEngine } from '@/lib/notification-engine';
 import { getFlutterwaveTransfer } from '@hotel-pms/db';
 import { GeneralLedgerService } from '@/lib/services/general-ledger-service';
 import type { TenantContext } from '@/lib/organization-access';
+import { verifyAndFulfillSpaCheckout } from '@/lib/spa-online-checkout';
 
 function validFlutterwaveSignature(
   rawBody: string,
@@ -205,6 +206,14 @@ export async function POST(req: NextRequest) {
         data: { status: 'FAILED', webhookVerified: true, webhookPayload: event, metadata: { reason: 'AMOUNT_OR_CURRENCY_MISMATCH', verifiedAmount, verifiedCurrency } as any },
       });
       await notifyPaymentFailure(verifiedAmount, verifiedCurrency);
+      return new NextResponse('OK', { status: 200 });
+    }
+
+    if ((bpt.metadata as any)?.kind === 'SPA_ONLINE_CHECKOUT') {
+      await verifyAndFulfillSpaCheckout({
+        slug: String((bpt.metadata as any).slug || ''),
+        reference: providerRef,
+      });
       return new NextResponse('OK', { status: 200 });
     }
 

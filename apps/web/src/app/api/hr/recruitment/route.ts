@@ -4,6 +4,7 @@ import { hash } from 'bcryptjs';
 import prisma from '@hotel-pms/db';
 import { HrAuthorizationService } from '@/lib/services/hr-authorization-service';
 import { sendEmployeeInvitationEmail } from '@/lib/email/send-employee-invitation';
+import { getAppSurfaceBrand, resolveTrustedRequestOrigin } from '@/lib/domain-brand';
 
 const GM_ROLES = new Set(['GENERAL_MANAGER', 'HOTEL_MANAGER', 'CEO', 'ADMIN', 'SUPER_ADMIN', 'OWNER']);
 
@@ -295,7 +296,14 @@ export async function POST(req: NextRequest) {
       let invitationSent = true;
       let invitationWarning: string | undefined;
       try {
-        await sendEmployeeInvitationEmail({ to: result.staff.email, inviteUrl: `${req.nextUrl.origin}/employee/invite/${rawToken}`, expiresAt: invitationExpiresAt, employeeName: `${result.staff.firstName} ${result.staff.lastName}`.trim(), organizationName: result.organizationName });
+        await sendEmployeeInvitationEmail({
+          to: result.staff.email,
+          inviteUrl: `${resolveTrustedRequestOrigin(req)}/employee/invite/${rawToken}`,
+          expiresAt: invitationExpiresAt,
+          employeeName: `${result.staff.firstName} ${result.staff.lastName}`.trim(),
+          organizationName: result.organizationName,
+          brand: getAppSurfaceBrand(req),
+        });
       } catch (emailError) {
         invitationSent = false;
         invitationWarning = emailError instanceof Error ? emailError.message : 'Unable to send activation email';

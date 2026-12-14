@@ -10,7 +10,7 @@ import { AlertTriangle, ServerOff, ShieldAlert, Loader2 } from 'lucide-react';
 
 type TerminalState = {
   registrationState: 'UNREGISTERED' | 'ACTIVE' | 'CORRUPTED' | 'UNKNOWN';
-  desktopMode?: 'FRONT_DESK' | 'POS' | 'UNKNOWN';
+  desktopMode?: 'FRONT_DESK' | 'POS' | 'SPA_RECEPTION' | 'SPA_POS' | 'UNKNOWN';
   error?: string;
   terminalId?: string;
   name?: string;
@@ -125,34 +125,40 @@ export default function DesktopEntryPage() {
   }
 
   if (terminalState.desktopMode === 'POS') {
-    // Render the POS shell in place. Navigating from this bootstrap page to
-    // /pos can leave WebView2 waiting on a client-side route transition,
-    // which presents as an endless "Opening offline POS" screen. PosApp owns
-    // waiter authentication and local session restoration, so no global auth
-    // screen is needed here.
+    // Render the Restaurant/Bar POS shell in place. Navigating from this bootstrap
+    // page to /pos can leave WebView2 waiting on a client-side route transition.
+    // Dedicated SPA_POS terminals fall through to TerminalAuthScreen below and
+    // route directly into /spa/pos.
     return <PosApp />;
   }
 
   // ── Active & configured → unified GLOBAL auth screen ────────────────────
+  const allowedRoles =
+    terminalState.desktopMode === 'FRONT_DESK'
+      ? ['RECEPTIONIST', 'FRONT_DESK']
+      : terminalState.desktopMode === 'SPA_RECEPTION'
+        ? ['SPA_RECEPTIONIST', 'SPA_FRONT_DESK', 'SPA_CASHIER', 'SPA_MANAGER', 'MANAGER', 'SUPER_ADMIN']
+        : terminalState.desktopMode === 'SPA_POS'
+          ? ['SPA_CASHIER', 'SPA_FRONT_DESK', 'SPA_MANAGER', 'MANAGER', 'SUPER_ADMIN']
+          : ['WAITER', 'WAITRESS', 'CASHIER', 'FNB_MANAGER'];
+
   return (
     <div className="flex h-screen bg-slate-900">
       <TerminalAuthScreen
         authMode="GLOBAL"
         isOpen={true}
         cancellable={false}
-        allowedRoles={terminalState.desktopMode === 'FRONT_DESK' ? ['RECEPTIONIST', 'FRONT_DESK'] : ['WAITER', 'WAITRESS', 'CASHIER', 'FNB_MANAGER']}
+        allowedRoles={allowedRoles}
         onAuthenticated={(desktopMode) => {
-          if (desktopMode === 'FRONT_DESK') {
+          const resolvedMode = desktopMode || terminalState.desktopMode;
+          if (resolvedMode === 'FRONT_DESK') {
             router.push('/frontdesk');
-          } else if (desktopMode === 'POS') {
-            router.push('/pos');
+          } else if (resolvedMode === 'SPA_RECEPTION') {
+            router.push('/spa/calendar');
+          } else if (resolvedMode === 'SPA_POS') {
+            router.push('/spa/pos');
           } else {
-            // Fallback: use the terminalState config we already have
-            if (terminalState.desktopMode === 'FRONT_DESK') {
-              router.push('/frontdesk');
-            } else {
-              router.push('/pos');
-            }
+            router.push('/pos');
           }
         }}
       />

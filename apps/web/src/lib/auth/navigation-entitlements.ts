@@ -3,6 +3,7 @@ import { requireOrganizationContext } from '@/lib/organization-access';
 import { NAVIGATION_MODULES, type NavigationModule } from './navigation-modules';
 import prisma from '@hotel-pms/db';
 import { hasCommercialModuleAccess } from './module-access';
+import { hasSpaAccess } from '@/lib/spa/spa-access';
 
 export { NAVIGATION_MODULES } from './navigation-modules';
 export type { NavigationModule } from './navigation-modules';
@@ -15,9 +16,11 @@ export async function getNavigationModules(userId: string, propertyId?: string |
   const results = await Promise.all(
     NAVIGATION_MODULES.map(async (module) => ({
       module,
-      enabled: ['MODULE_ADVANCED_INVENTORY', 'MODULE_CORPORATE', 'MODULE_ADVANCED_FNB'].includes(module)
-        ? await hasCommercialModuleAccess(context.organizationId, module, selectedPropertyId)
-        : await hasEntitlement(context.organizationId, module, selectedPropertyId),
+      enabled: module === 'MODULE_SPA_CORE'
+        ? await hasSpaAccess(context.organizationId, selectedPropertyId)
+        : ['MODULE_ADVANCED_INVENTORY', 'MODULE_CORPORATE', 'MODULE_ADVANCED_FNB'].includes(module)
+          ? await hasCommercialModuleAccess(context.organizationId, module, selectedPropertyId)
+          : await hasEntitlement(context.organizationId, module, selectedPropertyId),
     })),
   );
 

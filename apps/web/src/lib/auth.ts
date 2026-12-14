@@ -235,6 +235,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
+    async redirect({ url, baseUrl }) {
+      if (url.startsWith('/') && !url.startsWith('//')) {
+        return `${baseUrl}${url}`;
+      }
+      try {
+        if (new URL(url).origin === baseUrl) {
+          return url;
+        }
+      } catch {
+        // Fall back to baseUrl on malformed redirect targets
+      }
+      return baseUrl;
+    },
     async jwt({ token, user }) {
       if (user) {
         // Initial sign-in

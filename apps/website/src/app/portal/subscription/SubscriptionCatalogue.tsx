@@ -47,6 +47,10 @@ function addOnFeatures(product: Product): string[] {
     ADDON_EXTRA_TERMINAL: ["One additional licensed POS terminal", "Assigned to one outlet and property", "Offline terminal identity preservation", "Activation after confirmed payment"],
     ADDON_FOOD_COMMERCE: ["Branded online food ordering", "Live menu and category management", "Secure checkout and payment collection", "Offline-first POS order bridge", "Delivery operations and fulfilment", "Advanced food analytics", "Meal pass management"],
     ADDON_FOOD_STANDALONE: ["Standalone restaurant ordering channel", "Menu, modifier and product management", "Customer order tracking", "POS-ready order synchronization", "Delivery operations and fulfilment", "Advanced food analytics", "Meal pass management"],
+    ADDON_HOTEL_SPA_STARTER: ["Spa appointments & treatment calendar", "Therapists & treatment rooms", "Offline Desktop Reception & Spa POS", "Hotel guest room folio charging"],
+    ADDON_HOTEL_SPA_PRO: ["Everything in Hotel Spa Starter", "Therapist commissions & payroll bridge", "Memberships & prepaid packages", "Treatment consumables & batch expiry", "Online spa booking widget", "Hotel guest room folio charging"],
+    ADDON_HOTEL_SPA_BUSINESS: ["Everything in Hotel Spa Pro", "Multi-location spa management", "Centralized spa inventory & transfers", "Branch analytics & reporting"],
+    ADDON_HOTEL_SPA_ENTERPRISE: ["Multi-property hotel group spa suite", "Custom therapist & room limits", "Dedicated onboarding & SLA"],
     SERVICE_STANDARD_SETUP: ["Property configuration review", "Initial operating checklist", "Core outlet and user setup guidance", "Go-live readiness review"],
     SERVICE_PROFESSIONAL_ONBOARDING: ["Guided property configuration", "Front Desk and POS workflow setup", "Staff onboarding sessions", "Go-live support and handover"],
     SERVICE_ENTERPRISE_ONBOARDING: ["Multi-property implementation planning", "Governance and permissions design", "Data and integration coordination", "Milestone-based enterprise go-live"],
@@ -111,8 +115,29 @@ function isStandaloneEligible(product: Product) {
     && (product.metadata as Record<string, unknown>).standaloneEligible === true);
 }
 
-function planFeatures(plan: Plan): { feature: string; included: boolean }[] {
+function planFeatures(plan: Plan): { feature: string; included: boolean | string }[] {
   const code = plan.code.toUpperCase();
+  if (code.startsWith("SPA_") || code.startsWith("PLAN_SPA_")) {
+    const isStarter = code.includes("STARTER");
+    const isProfessional = code.includes("PROFESSIONAL");
+    const isBusiness = code.includes("BUSINESS");
+    const isEnterprise = code.includes("ENTERPRISE");
+    const all = [
+      { feature: "Spa appointments & calendar", starter: true, pro: true, biz: true, ent: true },
+      { feature: "Therapists & treatment rooms", starter: "Up to 3 / 2", pro: "Up to 10 / 5", biz: "Up to 25 / 15", ent: "Custom" },
+      { feature: "Offline Desktop Reception & Spa POS", starter: true, pro: true, biz: true, ent: true },
+      { feature: "Retail products & inventory", starter: true, pro: true, biz: true, ent: true },
+      { feature: "Therapist commissions", starter: false, pro: true, biz: true, ent: true },
+      { feature: "Memberships & prepaid packages", starter: false, pro: true, biz: true, ent: true },
+      { feature: "Consumables & batch/expiry tracking", starter: false, pro: true, biz: true, ent: true },
+      { feature: "Online spa appointment booking", starter: false, pro: true, biz: true, ent: true },
+      { feature: "Multi-branch & central inventory", starter: false, pro: false, biz: "Up to 3 locations", ent: "Unlimited" },
+    ];
+    return all.map((f) => {
+      const val = isEnterprise ? f.ent : isBusiness ? f.biz : isProfessional ? f.pro : isStarter ? f.starter : f.starter;
+      return { feature: typeof val === "string" ? `${f.feature}: ${val}` : f.feature, included: Boolean(val) };
+    });
+  }
   const isStarter = code.includes("ESSENTIAL") || code.includes("STARTER");
   const isProfessional = code.includes("PROFESSIONAL");
   const isBusiness = code.includes("BUSINESS");
@@ -260,10 +285,21 @@ function DetailDrawer({
                   <div>
                     <div style={{ color: tier.color, fontSize: 13, fontWeight: 700 }}>{tier.badge}</div>
                     <div style={{ color: "rgba(255,255,255,0.4)", fontSize: 11 }}>
-                      {plan.code.toUpperCase() === "ESSENTIAL" || plan.code.toUpperCase() === "STARTER" ? "Up to 20 rooms · Up to 10 users"
-                        : plan.code.toUpperCase() === "PROFESSIONAL" ? "Up to 50 rooms · Up to 30 users"
-                        : plan.code.toUpperCase() === "BUSINESS" ? "Up to 100 rooms · Up to 60 users"
-                        : "Custom room and user limits"}
+                      {plan.code.toUpperCase().startsWith("SPA_") || plan.code.toUpperCase().startsWith("PLAN_SPA_")
+                        ? plan.code.toUpperCase().includes("STARTER")
+                          ? "1 spa location · Up to 3 therapists · 2 rooms"
+                          : plan.code.toUpperCase().includes("PROFESSIONAL")
+                            ? "1 spa location · Up to 10 therapists · 5 rooms"
+                            : plan.code.toUpperCase().includes("BUSINESS")
+                              ? "Up to 3 spa locations · Up to 25 therapists · 15 rooms"
+                              : "Custom spa locations, therapists and room limits"
+                        : plan.code.toUpperCase() === "ESSENTIAL" || plan.code.toUpperCase() === "STARTER"
+                          ? "Up to 20 rooms · Up to 10 users"
+                          : plan.code.toUpperCase() === "PROFESSIONAL"
+                            ? "Up to 50 rooms · Up to 30 users"
+                            : plan.code.toUpperCase() === "BUSINESS"
+                              ? "Up to 100 rooms · Up to 60 users"
+                              : "Custom room and user limits"}
                     </div>
                   </div>
                 </div>

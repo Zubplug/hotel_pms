@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash, randomBytes } from 'node:crypto';
 import prisma from '@hotel-pms/db';
 import { sendPasswordResetEmail } from '@/lib/email/send-password-reset';
+import { getAppSurfaceBrand, resolveTrustedRequestOrigin } from '@/lib/domain-brand';
 
 const genericResponse = { ok: true, message: 'If an account exists for that email, a password reset link has been sent.' };
 
@@ -27,9 +28,10 @@ export async function POST(request: NextRequest) {
     await tx.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } });
   });
 
-  const origin = process.env.PMS_APP_URL || process.env.NEXT_PUBLIC_PMS_URL || request.nextUrl.origin;
+  const origin = resolveTrustedRequestOrigin(request);
+  const brand = getAppSurfaceBrand(request);
   try {
-    await sendPasswordResetEmail({ to: user.email, resetUrl: `${origin}/reset-password/${rawToken}`, expiresAt });
+    await sendPasswordResetEmail({ to: user.email, resetUrl: `${origin}/reset-password/${rawToken}`, expiresAt, brand });
   } catch (error) {
     console.error('[pms.forgot-password] email delivery failed', error);
   }

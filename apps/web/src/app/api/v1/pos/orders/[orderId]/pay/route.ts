@@ -87,7 +87,7 @@ export async function POST(
       include: {
         property: true,
         outlet: { select: { type: true, taxMode: true, serviceChargeRate: true, roomServiceFee: true } },
-        items: { include: { product: { include: { category: true } } } },
+        items: { include: { product: { include: { category: true, spaRetailProduct: { select: { id: true } } } } } },
         checks: true,
         payments: true,
       }

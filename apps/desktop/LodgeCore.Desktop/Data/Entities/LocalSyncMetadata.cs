@@ -14,4 +14,5 @@ public class LocalSyncMetadata
     public string? SchemaVersion { get; set; }
     public string? OfflineNotificationsJson { get; set; }
     public string? PoolSnapshotJson { get; set; }
+    public string? SpaSnapshotJson { get; set; }
 }

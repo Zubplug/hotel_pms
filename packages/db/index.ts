@@ -23,6 +23,8 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
 export * from '@prisma/client';
 export * from './src/crypto';
 export * from './src/billing';
+export * from './src/spa-billing';
+export * from './src/spa-loyalty';
 export * from './src/billing-lifecycle';
 export * from './src/billing-revenue';
 export * from './src/trials';

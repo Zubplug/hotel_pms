@@ -1,10 +1,11 @@
 import { effectiveSubscriptionDeadline, getPosEligibleSubscription, hasEntitlement, prisma, requirePlanLimit } from '@hotel-pms/db';
 import { createPropertyEnrollmentSecret, enrollmentKeyMatches, hashEnrollmentKey, parseEnrollmentKey } from './property-licensing-keys';
 const REQUIRED_PRODUCT = 'MODULE_PMS';
+const SPA_REQUIRED_PRODUCT = 'MODULE_SPA_CORE';
 
 export class PropertyLicenseError extends Error {
   constructor(
-    public readonly code: 'PROPERTY_INACTIVE' | 'SUBSCRIPTION_EXPIRED' | 'PROPERTY_PMS_ENTITLEMENT_MISSING' | 'PROPERTY_OPERATIONS_ENTITLEMENT_MISSING',
+    public readonly code: 'PROPERTY_INACTIVE' | 'SUBSCRIPTION_EXPIRED' | 'PROPERTY_PMS_ENTITLEMENT_MISSING' | 'PROPERTY_OPERATIONS_ENTITLEMENT_MISSING' | 'PROPERTY_SPA_ENTITLEMENT_MISSING',
     message: string,
   ) {
     super(message);
@@ -21,12 +22,16 @@ export async function requirePropertyLicense(
 ) {
   const property = await db.property.findUnique({
     where: { id: propertyId },
-    select: { id: true, organizationId: true, name: true, code: true, isActive: true },
+    select: { id: true, organizationId: true, name: true, code: true, isActive: true, propertyType: true },
   });
   if (!property || !property.isActive) throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
 
   const subscription = await getPosEligibleSubscription(db, property.organizationId, now);
   if (!subscription) throw new PropertyLicenseError('SUBSCRIPTION_EXPIRED', 'An active subscription or trial is required for this property.');
+
+  const allowedProducts = property.propertyType === 'STANDALONE_SPA'
+    ? [SPA_REQUIRED_PRODUCT]
+    : [REQUIRED_PRODUCT, SPA_REQUIRED_PRODUCT];
 
   // POS requires an entitlement explicitly scoped to this property. The
   // general billing helper intentionally supports organization-wide fallback
@@ -35,7 +40,7 @@ export async function requirePropertyLicense(
     where: {
       organizationId: property.organizationId,
       propertyId,
-      productCode: REQUIRED_PRODUCT,
+      productCode: { in: allowedProducts },
       status: 'ACTIVE',
       startsAt: { lte: now },
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
@@ -43,7 +48,10 @@ export async function requirePropertyLicense(
     orderBy: [{ expiresAt: 'desc' }],
   });
   if (!entitlement || (entitlement.expiresAt !== null && entitlement.expiresAt > effectiveSubscriptionDeadline(subscription))) {
-    throw new PropertyLicenseError('PROPERTY_PMS_ENTITLEMENT_MISSING', `Property is not entitled to ${REQUIRED_PRODUCT}`);
+    throw new PropertyLicenseError(
+      property.propertyType === 'STANDALONE_SPA' ? 'PROPERTY_SPA_ENTITLEMENT_MISSING' : 'PROPERTY_PMS_ENTITLEMENT_MISSING',
+      `Property is not entitled to ${allowedProducts.join(' or ')}`,
+    );
   }
 
   return {
@@ -51,6 +59,22 @@ export async function requirePropertyLicense(
     subscription,
     expiresAt: effectiveSubscriptionDeadline(subscription),
   };
+}
+
+export async function requireSpaOutletLicense(
+  db: any,
+  propertyId: string,
+  organizationId: string,
+  now = new Date(),
+) {
+  const license = await requirePropertyLicense(db, propertyId, now);
+  if (license.property.organizationId !== organizationId) {
+    throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
+  }
+  if (!(await hasEntitlement(db, { organizationId, productCode: SPA_REQUIRED_PRODUCT, propertyId, now }))) {
+    throw new PropertyLicenseError('PROPERTY_SPA_ENTITLEMENT_MISSING', 'Property is not entitled to MODULE_SPA_CORE for Spa terminal access');
+  }
+  return license;
 }
 
 export async function requirePropertyOperationsLicense(
@@ -86,7 +110,7 @@ export async function requireExistingTerminalLicense(
 ) {
   const property = await db.property.findUnique({
     where: { id: propertyId },
-    select: { id: true, organizationId: true, isActive: true },
+    select: { id: true, organizationId: true, isActive: true, propertyType: true },
   });
   if (!property || !property.isActive || property.organizationId !== organizationId) {
     throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
@@ -97,11 +121,15 @@ export async function requireExistingTerminalLicense(
     throw new PropertyLicenseError('SUBSCRIPTION_EXPIRED', 'An active subscription or trial is required for this property.');
   }
 
+  const allowedProducts = property.propertyType === 'STANDALONE_SPA'
+    ? [SPA_REQUIRED_PRODUCT]
+    : [REQUIRED_PRODUCT, SPA_REQUIRED_PRODUCT];
+
   const propertyEntitlement = await db.entitlement.findFirst({
     where: {
       organizationId,
       propertyId,
-      productCode: REQUIRED_PRODUCT,
+      productCode: { in: allowedProducts },
       status: 'ACTIVE',
       startsAt: { lte: now },
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
@@ -114,7 +142,7 @@ export async function requireExistingTerminalLicense(
     where: {
       organizationId,
       propertyId: null,
-      productCode: REQUIRED_PRODUCT,
+      productCode: { in: allowedProducts },
       status: 'ACTIVE',
       startsAt: { lte: now },
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
@@ -124,7 +152,10 @@ export async function requireExistingTerminalLicense(
   });
 
   if (!entitlement) {
-    throw new PropertyLicenseError('PROPERTY_PMS_ENTITLEMENT_MISSING', `Property is not entitled to ${REQUIRED_PRODUCT}`);
+    throw new PropertyLicenseError(
+      property.propertyType === 'STANDALONE_SPA' ? 'PROPERTY_SPA_ENTITLEMENT_MISSING' : 'PROPERTY_PMS_ENTITLEMENT_MISSING',
+      `Property is not entitled to ${allowedProducts.join(' or ')}`,
+    );
   }
 
   const subscriptionExpiry = effectiveSubscriptionDeadline(subscription);

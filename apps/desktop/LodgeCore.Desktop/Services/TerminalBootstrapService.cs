@@ -73,6 +73,12 @@ public class TerminalBootstrapService
                 {
                     desktopMode = "FRONT_DESK";
                 }
+                else if (outletType == "SPA")
+                {
+                    desktopMode = string.Equals(terminal.TerminalType, "SPA_POS", StringComparison.OrdinalIgnoreCase)
+                        ? "SPA_POS"
+                        : "SPA_RECEPTION";
+                }
                 else if (outletType == "RESTAURANT" || outletType == "BAR" || outletType == "POOL" || outletType == "ROOM_SERVICE")
                 {
                     desktopMode = "POS";
@@ -128,7 +134,7 @@ public class TerminalBootstrapService
         return payload;
     }
 
-    public async Task<object> ActivateTerminalAsync(string enrollmentKey, string outletId, string terminalName)
+    public async Task<object> ActivateTerminalAsync(string enrollmentKey, string outletId, string terminalName, string? terminalType = null)
     {
         // The property enrollment key authorizes joining the property. The
         // cloud then issues a separate device credential for this terminal.
@@ -136,7 +142,8 @@ public class TerminalBootstrapService
         {
             enrollmentKey,
             outletId,
-            terminalName
+            terminalName,
+            terminalType
         };
 
         var response = await _httpClient.PostAsJsonAsync("pos/activation", requestPayload);

@@ -13,7 +13,17 @@ async function requireBookingEntitlement(organizationId: string, propertyId: str
     where: {
       organizationId,
       OR: [{ propertyId }, { propertyId: null }],
-      productCode: { in: ["ADDON_BOOKING_ENGINE", "ADDON_CUSTOM_WEBSITE_API", "ADDON_CUSTOM_WEBSITE_PMS"] },
+      productCode: {
+        in: [
+          "ADDON_BOOKING_ENGINE",
+          "ADDON_CUSTOM_WEBSITE_API",
+          "ADDON_CUSTOM_WEBSITE_PMS",
+          "MODULE_SPA_ONLINE_BOOKING",
+          "ADDON_HOTEL_SPA_PRO",
+          "ADDON_HOTEL_SPA_BUSINESS",
+          "ADDON_HOTEL_SPA_ENTERPRISE",
+        ],
+      },
       status: "ACTIVE",
     },
     select: { id: true },

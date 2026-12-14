@@ -1,0 +1,227 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeCommandCenterState, recommendIntelligentSlots } from './scheduler-engine';
+import type { SpaAppointmentLite, SpaRoomLite, SpaServiceLite, SpaTherapistLite } from './phase2-types';
+
+const service: SpaServiceLite = {
+  id: 'svc-1',
+  name: '60m Deep Tissue',
+  treatmentType: 'MASSAGE',
+  durationMinutes: 60,
+  bufferMinutes: 15,
+  price: 35000,
+  requiresRoomType: 'SINGLE',
+};
+
+const therapists: SpaTherapistLite[] = [
+  { id: 't1', displayName: 'Adaeze', specialties: ['MASSAGE'], isActive: true, services: [{ spaServiceId: 'svc-1' }] },
+  { id: 't2', displayName: 'Chidi', specialties: ['FACIAL'], isActive: true, services: [{ spaServiceId: 'svc-1' }] },
+];
+
+const rooms: SpaRoomLite[] = [
+  { id: 'r1', name: 'Suite 1', roomType: 'SINGLE', status: 'AVAILABLE', isActive: true },
+  { id: 'r2', name: 'Suite 2', roomType: 'SINGLE', status: 'AVAILABLE', isActive: true },
+];
+
+test('recommendIntelligentSlots balances workload away from already-booked therapist', () => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const existingApps: SpaAppointmentLite[] = [
+    {
+      id: 'app-1',
+      spaLocationId: 'loc-1',
+      source: 'WALK_IN',
+      customerType: 'EXTERNAL',
+      customerName: 'Ngozi',
+      status: 'CONFIRMED',
+      scheduledStart: `${tomorrow}T11:00:00`,
+      scheduledEnd: `${tomorrow}T12:00:00`,
+      items: [
+        {
+          id: 'item-1',
+          spaServiceId: 'svc-1',
+          therapistId: 't1',
+          roomId: 'r1',
+          scheduledStart: `${tomorrow}T11:00:00`,
+          scheduledEnd: `${tomorrow}T12:00:00`,
+          bufferMinutes: 15,
+          status: 'CONFIRMED',
+        },
+      ],
+    },
+  ];
+
+  const slots = recommendIntelligentSlots({
+    dateStr: tomorrow,
+    service,
+    therapists,
+    rooms,
+    appointments: existingApps,
+    preferredTimeHm: '10:00',
+    limit: 5,
+  });
+
+  assert.ok(slots.length > 0);
+  // 10:00 should prefer Chidi (0 bookings today) over Adaeze (already 1 booking today), and match target time.
+  const tenAm = slots[0];
+  assert.equal(tenAm.therapistId, 't2');
+  assert.ok(tenAm.matchReasons.includes('Balanced Workload'));
+});
+
+test('recommendIntelligentSlots returns empty on closed operating hours weekday', () => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const weekdayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const dayKey = weekdayNames[new Date(`${tomorrow}T12:00:00`).getDay()];
+
+  const slots = recommendIntelligentSlots({
+    dateStr: tomorrow,
+    service,
+    therapists,
+    rooms,
+    appointments: [],
+    operatingHours: { [dayKey]: { open: '09:00', close: '18:00', closed: true } },
+  });
+
+  assert.equal(slots.length, 0);
+});
+
+test('computeCommandCenterState classifies delayed, waiting, active, and awaiting-checkout queues', () => {
+  const nowMs = Date.now();
+  const pastIso = new Date(nowMs - 20 * 60_000).toISOString();
+  const futureIso = new Date(nowMs + 60 * 60_000).toISOString();
+
+  const apps: SpaAppointmentLite[] = [
+    {
+      id: 'delayed',
+      spaLocationId: 'loc-1',
+      source: 'PHONE',
+      customerType: 'EXTERNAL',
+      customerName: 'Late Guest',
+      status: 'CONFIRMED',
+      scheduledStart: pastIso,
+      scheduledEnd: futureIso,
+      items: [
+        {
+          id: 'i-del',
+          spaServiceId: 'svc-1',
+          therapistId: 't1',
+          roomId: 'r1',
+          scheduledStart: pastIso,
+          scheduledEnd: futureIso,
+          status: 'CONFIRMED',
+          session: { id: 's-del', status: 'READY' },
+        },
+      ],
+    },
+    {
+      id: 'active',
+      spaLocationId: 'loc-1',
+      source: 'WALK_IN',
+      customerType: 'HOTEL_GUEST',
+      customerName: 'In Session Guest',
+      status: 'IN_PROGRESS',
+      scheduledStart: pastIso,
+      scheduledEnd: futureIso,
+      items: [
+        {
+          id: 'i-act',
+          spaServiceId: 'svc-1',
+          therapistId: 't2',
+          roomId: 'r2',
+          scheduledStart: pastIso,
+          scheduledEnd: futureIso,
+          status: 'IN_PROGRESS',
+          service: { id: 'svc-1', name: 'Hot Stone', durationMinutes: 60, bufferMinutes: 15 },
+          session: { id: 's-act', status: 'IN_PROGRESS', startedAt: pastIso },
+        },
+      ],
+    },
+    {
+      id: 'unpaid',
+      spaLocationId: 'loc-1',
+      source: 'WALK_IN',
+      customerType: 'EXTERNAL',
+      customerName: 'Finished Guest',
+      status: 'COMPLETED',
+      scheduledStart: pastIso,
+      scheduledEnd: pastIso,
+      posOrderId: null,
+      items: [],
+    },
+  ];
+
+  const cc = computeCommandCenterState({
+    appointments: apps,
+    therapists,
+    rooms: [
+      { id: 'r1', name: 'Suite 1', status: 'CLEANING', isActive: true },
+      { id: 'r2', name: 'Suite 2', status: 'OCCUPIED', isActive: true },
+    ],
+    nowMs,
+  });
+
+  assert.equal(cc.counts.delayedAppointments, 1);
+  assert.equal(cc.counts.activeTreatments, 1);
+  assert.equal(cc.counts.completedAwaitingCheckout, 1);
+  assert.equal(cc.counts.workingTherapists, 1);
+  assert.equal(cc.counts.availableTherapists, 1);
+  assert.equal(cc.counts.cleaningRooms, 1);
+  assert.equal(cc.counts.roomUtilizationPct, 50);
+});
+
+test('recommendIntelligentSlots enforces weekly shift schedules and approved leave blocks', () => {
+  const futureDate = new Date(Date.now() + 2 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const dow = new Date(`${futureDate}T12:00:00`).getDay();
+
+  const shiftTherapists: SpaTherapistLite[] = [
+    {
+      id: 't1',
+      displayName: 'Adaeze',
+      isActive: true,
+      services: [{ spaServiceId: 'svc-1' }],
+      schedules: [{ dayOfWeek: dow, startTime: '14:00', endTime: '19:00', isWorking: true }],
+      leaves: [],
+    },
+    {
+      id: 't2',
+      displayName: 'Chidi',
+      isActive: true,
+      services: [{ spaServiceId: 'svc-1' }],
+      schedules: [{ dayOfWeek: dow, startTime: '09:00', endTime: '18:00', isWorking: true }],
+      leaves: [
+        {
+          leaveType: 'DAY_OFF',
+          startsAt: `${futureDate}T09:00:00`,
+          endsAt: `${futureDate}T15:00:00`,
+          status: 'APPROVED',
+        },
+      ],
+    },
+  ];
+
+  // Morning slot 10:00 -> Adaeze starts at 14:00; Chidi is on APPROVED leave 09:00-15:00
+  const morningSlots = recommendIntelligentSlots({
+    dateStr: futureDate,
+    service,
+    therapists: shiftTherapists,
+    rooms,
+    appointments: [],
+    preferredTimeHm: '10:00',
+    limit: 20,
+  });
+  assert.equal(
+    morningSlots.some((s) => s.startIso.includes('T10:00')),
+    false,
+  );
+
+  // Afternoon 15:30 slot -> Both Adaeze (14:00-19:00) and Chidi (back from leave at 15:00) are eligible
+  const afternoonSlots = recommendIntelligentSlots({
+    dateStr: futureDate,
+    service,
+    therapists: shiftTherapists,
+    rooms,
+    appointments: [],
+    preferredTimeHm: '15:30',
+    limit: 5,
+  });
+  assert.ok(afternoonSlots.length > 0);
+});

@@ -43,6 +43,7 @@ export class PaymentService {
       const propertyId = order.propertyId;
       const outletType = String(order.outlet?.type || '').toUpperCase();
       const isFoodOutlet = ['RESTAURANT', 'FNB', 'BAR'].includes(outletType);
+      const isSpaOutlet = outletType === 'SPA';
 
       // 3. Room Charge Validation
       if (params.method === 'ROOM_CHARGE') {
@@ -80,10 +81,10 @@ export class PaymentService {
             folioId: folio.id,
             businessDate: order.businessDate,
             type: 'CHARGE',
-            source: 'POS' as FolioItemSource,
+            source: (isSpaOutlet ? 'SPA' : 'POS') as FolioItemSource,
             revenueCategory: isFoodOutlet ? 'FNB' : 'OTHER',
-            revenueClass: isFoodOutlet ? 'FOOD' : undefined,
-            description: `POS Room Charge - Order #${order.orderNumber}`,
+            revenueClass: isSpaOutlet ? 'SPA' : isFoodOutlet ? 'FOOD' : undefined,
+            description: `${isSpaOutlet ? 'Spa' : 'POS'} Room Charge - Order #${order.orderNumber}`,
             quantity: 1,
             unitAmount: params.amount,
             amount: params.amount,

@@ -157,10 +157,17 @@ export class PosPaymentAccountingService {
         select: { type: true }
       });
       const isRecreationOutlet = outlet?.type === 'RECREATION';
+      const isSpaOutlet = outlet?.type === 'SPA';
       const department = await tx.department.findFirst({
         where: {
           propertyId: order.propertyId,
-          name: { in: isRecreationOutlet ? ['Recreation', 'Pool'] : ['F&B', 'Food & Beverage', 'Food and Beverage'] },
+          name: {
+            in: isSpaOutlet
+              ? ['Spa', 'Spa & Wellness', 'Wellness']
+              : isRecreationOutlet
+                ? ['Recreation', 'Pool']
+                : ['F&B', 'Food & Beverage', 'Food and Beverage'],
+          },
         },
         select: { id: true },
       });
@@ -172,12 +179,21 @@ export class PosPaymentAccountingService {
         const isPoolItem = isRecreationOutlet
           || item.product?.itemCode?.startsWith('REC-POOL')
           || categoryName.toLowerCase().includes('pool');
+        const isSpaItem = isSpaOutlet || categoryName.toLowerCase().startsWith('spa');
+        const isSpaRetail = isSpaItem && (
+          Boolean((item.product as any)?.spaRetailProduct)
+          || categoryName === 'Spa Retail'
+          || Boolean(item.product?.itemCode?.startsWith('SPAR-'))
+        );
         // POS categories historically defaulted to OTHER. For a normal F&B
         // outlet that is an unclassified food item, not Other Revenue. Keep
-        // recreation/pool items on the pool account, but never silently route
-        // an unclassified restaurant/bar item to 4400.
+        // recreation/pool items on 4100 and Spa service/retail on 4150/4160.
         const rawFnbClass = item.product?.category?.fnbClass || 'OTHER';
-        const fnbClass = isPoolItem ? 'POOL' : (rawFnbClass === 'OTHER' ? 'FOOD' : rawFnbClass);
+        const fnbClass = isSpaItem
+          ? (isSpaRetail ? 'SPA_RETAIL' : 'SPA_SERVICE')
+          : isPoolItem
+            ? 'POOL'
+            : (rawFnbClass === 'OTHER' ? 'FOOD' : rawFnbClass);
         const itemTotal = Number(item.quantity) * Number(item.unitPrice);
         classTotals.set(fnbClass, (classTotals.get(fnbClass) || 0) + itemTotal);
         orderTotalFromItems += itemTotal;
@@ -186,7 +202,7 @@ export class PosPaymentAccountingService {
       // Fallback if no items but subtotal exists
       if (orderTotalFromItems === 0) {
         orderTotalFromItems = Number(order.subtotal) > 0 ? Number(order.subtotal) : amount;
-        classTotals.set(isRecreationOutlet ? 'POOL' : 'OTHER', orderTotalFromItems);
+        classTotals.set(isSpaOutlet ? 'SPA_SERVICE' : isRecreationOutlet ? 'POOL' : 'OTHER', orderTotalFromItems);
       }
       if (orderTotalRoomServiceFee > 0) {
         classTotals.set('ROOM_SERVICE_FEE', orderTotalRoomServiceFee);

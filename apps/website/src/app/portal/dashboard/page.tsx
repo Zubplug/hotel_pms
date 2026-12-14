@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import prisma from "@hotel-pms/db";
 import { PortalShell } from "@/components/portal-shell";
 import { ReachWalletCard } from "@/components/reach-wallet-card";
+import { getPmsAppOrigin, resolveOrganizationAppTarget } from "@/lib/app-origins";
 
 type SessionUser = { organizationId?: string; name?: string | null; email?: string | null };
 
@@ -41,14 +42,13 @@ export default async function PortalDashboard() {
   const session = await auth();
   const user = session?.user as SessionUser & { isLodgeCoreAdmin?: boolean } | undefined;
   if (user?.isLodgeCoreAdmin) {
-    const webUrl = process.env.NEXTAUTH_URL || "https://pms.zubplug.com.ng";
-    redirect(`${webUrl}/hq`);
+    redirect(`${getPmsAppOrigin()}/hq`);
   }
   if (!user?.organizationId) redirect("/portal/login");
 
   const { organizationId } = user;
 
-  const [org, subscription, properties, openTickets, hardware, pendingInstalls] =
+  const [org, subscription, properties, openTickets, hardware, pendingInstalls, appTarget] =
     await Promise.all([
       prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true, slug: true } }),
       prisma.subscription.findFirst({
@@ -60,6 +60,7 @@ export default async function PortalDashboard() {
       prisma.supportTicket.count({ where: { organizationId, status: { not: "CLOSED" } } }),
       prisma.hardwareInventory.count({ where: { organizationId } }),
       prisma.hardwareInstallation.count({ where: { organizationId, status: { not: "COMPLETED" } } }),
+      resolveOrganizationAppTarget(prisma, { organizationId }),
     ]);
 
   const now = new Date();
@@ -200,7 +201,10 @@ export default async function PortalDashboard() {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Link href="/portal/support" className="btn btn-primary btn-sm" style={{ border: "none" }}>Open a ticket →</Link>
+          <a href={`${appTarget.origin}/login`} className="btn btn-primary btn-sm" style={{ border: "none" }}>
+            {appTarget.brand === "SPA" ? "Open Spa App ↗" : "Open PMS Console ↗"}
+          </a>
+          <Link href="/portal/support" className="btn btn-outline btn-sm">Open a ticket →</Link>
           <Link href="/portal/properties" className="btn btn-outline btn-sm">View properties</Link>
           <Link href="/portal/implementation" className="btn btn-outline btn-sm">Implementation</Link>
           <Link href="/portal/billing" className="btn btn-outline btn-sm">Billing</Link>

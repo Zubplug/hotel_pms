@@ -34,12 +34,23 @@ type VerifiedProperty = {
   name: string;
 };
 
-function formatTerminalMode(posType: string): 'Front Desk' | 'POS' {
-  return posType === 'FRONT_DESK' ? 'Front Desk' : 'POS';
+function formatTerminalMode(posType: string): 'Front Desk' | 'Spa Reception' | 'Spa POS' | 'POS' {
+  if (posType === 'FRONT_DESK') return 'Front Desk';
+  if (posType === 'SPA_RECEPTION') return 'Spa Reception';
+  if (posType === 'SPA_POS') return 'Spa POS';
+  return 'POS';
 }
 
-function suggestTerminalName(outlet: Outlet): string {
+function isSpaOutlet(outlet: Outlet | null | undefined): boolean {
+  if (!outlet) return false;
+  return outlet.type === 'SPA' || outlet.posType === 'SPA_POS' || outlet.posType === 'SPA_RECEPTION';
+}
+
+function suggestTerminalName(outlet: Outlet, spaMode?: 'SPA_RECEPTION' | 'SPA_POS'): string {
   if (outlet.posType === 'FRONT_DESK') return 'FRONT-DESK-01';
+  if (isSpaOutlet(outlet)) {
+    return spaMode === 'SPA_POS' ? 'SPA-POS-01' : 'SPA-DESK-01';
+  }
   const slug = outlet.name
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '-')
@@ -58,6 +69,7 @@ export default function ProvisionTerminalPage() {
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | null>(null);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [outletId, setOutletId] = useState('');
+  const [spaTerminalType, setSpaTerminalType] = useState<'SPA_RECEPTION' | 'SPA_POS'>('SPA_RECEPTION');
   const [outletQuery, setOutletQuery] = useState('');
   const [terminalName, setTerminalName] = useState('MAIN-POS-01');
   const [hasCustomName, setHasCustomName] = useState(false);
@@ -120,8 +132,10 @@ export default function ProvisionTerminalPage() {
       setSubscriptionExpiresAt(result.data.subscriptionExpiresAt ?? null);
       setOutlets(nextOutlets);
       setOutletId(nextOutlets[0].id);
+      const defaultSpaMode = nextOutlets[0].posType === 'SPA_POS' ? 'SPA_POS' : 'SPA_RECEPTION';
+      setSpaTerminalType(defaultSpaMode);
       if (!hasCustomName) {
-        setTerminalName(suggestTerminalName(nextOutlets[0]));
+        setTerminalName(suggestTerminalName(nextOutlets[0], defaultSpaMode));
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to verify the enrollment key.');
@@ -133,8 +147,10 @@ export default function ProvisionTerminalPage() {
   function handleSelectOutlet(outlet: Outlet) {
     setOutletId(outlet.id);
     setError('');
+    const defaultSpaMode = outlet.posType === 'SPA_POS' ? 'SPA_POS' : 'SPA_RECEPTION';
+    setSpaTerminalType(defaultSpaMode);
     if (!hasCustomName) {
-      setTerminalName(suggestTerminalName(outlet));
+      setTerminalName(suggestTerminalName(outlet, defaultSpaMode));
     }
   }
 
@@ -155,6 +171,7 @@ export default function ProvisionTerminalPage() {
         enrollmentKey: enrollmentKey.trim(),
         outletId,
         terminalName: terminalName.trim(),
+        ...(isSpaOutlet(selectedOutlet) ? { terminalType: spaTerminalType } : {}),
       });
       if (result?.success === false) {
         throw new Error(result.error || 'Activation failed.');
@@ -186,15 +203,18 @@ export default function ProvisionTerminalPage() {
   const currentStep = !property ? 1 : !selectedOutlet || !terminalName.trim() ? 2 : 3;
 
   const quickNameSuggestions = useMemo(() => {
-    if (!selectedOutlet) return ['FRONT-DESK-01', 'MAIN-POS-01', 'RECEPTION-02'];
-    const base = suggestTerminalName(selectedOutlet);
+    if (!selectedOutlet) return ['FRONT-DESK-01', 'MAIN-POS-01', 'SPA-DESK-01'];
+    const base = suggestTerminalName(selectedOutlet, spaTerminalType);
     if (selectedOutlet.posType === 'FRONT_DESK') {
       return [base, 'RECEPTION-01', 'CONCIERGE-01'];
+    }
+    if (isSpaOutlet(selectedOutlet)) {
+      return [base, 'SPA-DESK-01', 'SPA-POS-01'].filter((v, i, arr) => arr.indexOf(v) === i);
     }
     return [base, `${base.replace(/-01$/, '')}-02`, 'BAR-TILL-01'].filter(
       (v, i, arr) => arr.indexOf(v) === i
     );
-  }, [selectedOutlet]);
+  }, [selectedOutlet, spaTerminalType]);
 
   const formattedExpiry = useMemo(() => {
     if (!subscriptionExpiresAt) return null;
@@ -342,7 +362,7 @@ export default function ProvisionTerminalPage() {
                         : 'border border-cyan-400/30 bg-cyan-400/10 text-cyan-300'
                     }`}
                   >
-                    {formatTerminalMode(selectedOutlet.posType)}
+                    {formatTerminalMode(isSpaOutlet(selectedOutlet) ? spaTerminalType : selectedOutlet.posType)}
                   </span>
                 ) : (
                   <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
@@ -556,6 +576,58 @@ export default function ProvisionTerminalPage() {
                   </div>
                 )}
               </div>
+
+              {/* Spa Terminal Mode Picker (only for SPA outlets) */}
+              {isSpaOutlet(selectedOutlet) && (
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <label className="text-xs font-mono font-bold uppercase tracking-[0.14em] text-slate-300">
+                      Spa workstation mode
+                    </label>
+                    <span className="text-[11px] text-slate-400">Shares the same Spa outlet &amp; stock</span>
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSpaTerminalType('SPA_RECEPTION');
+                        if (!hasCustomName && selectedOutlet) {
+                          setTerminalName(suggestTerminalName(selectedOutlet, 'SPA_RECEPTION'));
+                        }
+                      }}
+                      className={`rounded-xl border p-3 text-left transition ${
+                        spaTerminalType === 'SPA_RECEPTION'
+                          ? 'border-cyan-400/60 bg-cyan-400/10'
+                          : 'border-white/10 bg-[#060c16]/70 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold text-white">Spa Reception &amp; Desk</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        Calendar, walk-ins, room/therapist assignment &amp; combined checkout
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSpaTerminalType('SPA_POS');
+                        if (!hasCustomName && selectedOutlet) {
+                          setTerminalName(suggestTerminalName(selectedOutlet, 'SPA_POS'));
+                        }
+                      }}
+                      className={`rounded-xl border p-3 text-left transition ${
+                        spaTerminalType === 'SPA_POS'
+                          ? 'border-cyan-400/60 bg-cyan-400/10'
+                          : 'border-white/10 bg-[#060c16]/70 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold text-white">Dedicated Spa POS</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">
+                        Fast cashier checkout, retail barcodes, shifts &amp; receipts
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Step 3: Terminal Name */}
               <div className={!property ? 'opacity-50 pointer-events-none select-none' : ''}>

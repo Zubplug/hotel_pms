@@ -1,0 +1,73 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { resolveBookingOrigin } from "@/lib/booking-engine/request-origin";
+import { readCustomerSessionFromRequest } from "@/lib/spa-customer-auth";
+import { initializeSpaOnlineCheckout } from "@/lib/spa-online-checkout";
+
+const CheckoutSchema = z.object({
+  locationCode: z.string().optional().nullable(),
+  kind: z.enum(["STOREFRONT_CART", "APPOINTMENT_PREPAY"]),
+  customerName: z.string().trim().min(2).max(120),
+  customerPhone: z.string().trim().min(5).max(40),
+  customerEmail: z.string().trim().email(),
+  redeemPoints: z.coerce.number().int().min(0).optional().nullable(),
+  items: z
+    .array(
+      z.object({
+        type: z.enum(["PACKAGE", "MEMBERSHIP", "RETAIL"]),
+        id: z.string().uuid(),
+        quantity: z.coerce.number().int().min(1).max(20).default(1),
+      }),
+    )
+    .optional(),
+  appointment: z
+    .object({
+      spaServiceId: z.string().uuid(),
+      therapistId: z.string().uuid().optional().nullable(),
+      roomId: z.string().uuid().optional().nullable(),
+      scheduledStartIso: z.string().datetime(),
+      customerType: z.enum(["EXTERNAL", "HOTEL_GUEST"]).optional(),
+      roomNumber: z.string().trim().max(24).optional().nullable(),
+      notes: z.string().trim().max(400).optional().nullable(),
+    })
+    .optional(),
+});
+
+export async function POST(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> },
+) {
+  const { slug } = await context.params;
+  let body: z.infer<typeof CheckoutSchema>;
+  try {
+    body = CheckoutSchema.parse(await req.json());
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Invalid checkout request" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const origin = resolveBookingOrigin(req.headers, process.env.NEXT_PUBLIC_BOOKING_URL);
+    const initialized = await initializeSpaOnlineCheckout({
+      slug,
+      origin,
+      locationCode: body.locationCode,
+      kind: body.kind,
+      customerName: body.customerName,
+      customerPhone: body.customerPhone,
+      customerEmail: body.customerEmail,
+      redeemPoints: body.redeemPoints ?? null,
+      resolveSessionEmail: (orgId, propId) => readCustomerSessionFromRequest(req, orgId, propId)?.email ?? null,
+      items: body.items,
+      appointment: body.appointment,
+    });
+    return NextResponse.json(initialized, { status: 201 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Unable to start online payment" },
+      { status: 400 },
+    );
+  }
+}

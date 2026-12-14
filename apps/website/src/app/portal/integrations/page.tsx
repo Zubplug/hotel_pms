@@ -8,8 +8,8 @@ import { CancellationPolicyIntegrationPanel } from "./CancellationPolicyIntegrat
 import { ReachIntegrationPanel } from "@/components/reach-integration-panel";
 
 const INTEGRATIONS = [
-  { id: "paystack",    name: "Paystack",     type: "Payments",         icon: "💳", status: "not-connected", desc: "Legacy reservation payment provider." },
-  { id: "flutterwave", name: "Flutterwave",  type: "Payments",         icon: "🔄", status: "available",     desc: "Connect your own Flutterwave account for reservations and automatic payroll salary payments." },
+  { id: "paystack",    name: "Paystack",     type: "Payments",         icon: "💳", status: "available",     desc: "Connect your own Paystack account for online bookings, packages, and storefront checkout." },
+  { id: "flutterwave", name: "Flutterwave",  type: "Payments",         icon: "🔄", status: "available",     desc: "Connect your own Flutterwave account for online payments and automatic payroll salary payouts." },
   { id: "booking-com", name: "Booking.com",  type: "Distribution",     icon: "🌐", status: "not-connected", desc: "Two-way channel sync." },
   { id: "expedia",     name: "Expedia",      type: "Distribution",     icon: "✈️", status: "not-connected", desc: "Expedia Group network." },
   { id: "whatsapp",    name: "WhatsApp",     type: "Communications",   icon: "💬", status: "not-connected", desc: "Automated guest messaging." },
@@ -40,6 +40,7 @@ type IntegrationProperty = {
 export default function PortalIntegrationsPage() {
   const [requesting, setRequesting] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [setupProvider, setSetupProvider] = useState<"PAYSTACK" | "FLUTTERWAVE">("FLUTTERWAVE");
   const [payrollSetupOpen, setPayrollSetupOpen] = useState(false);
   const [properties, setProperties] = useState<IntegrationProperty[]>([]);
 
@@ -53,6 +54,12 @@ export default function PortalIntegrationsPage() {
   useEffect(() => {
     loadIntegrationProperties();
   }, []);
+
+  const configuredPaystackProperties = useMemo(
+    () => properties.filter((property) => property.account?.provider === "PAYSTACK" && property.account.configured),
+    [properties]
+  );
+  const paystackConfigured = configuredPaystackProperties.length > 0;
 
   const configuredFlutterwaveProperties = useMemo(
     () => properties.filter((property) => property.account?.provider === "FLUTTERWAVE" && property.account.configured),
@@ -126,18 +133,30 @@ export default function PortalIntegrationsPage() {
                 </td>
                 <td><span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--text-muted)" }}>{int.type}</span></td>
                 <td style={{ fontSize: 12 }}>
-                  {int.id === "flutterwave" && flutterwaveConfigured
-                    ? <>{int.desc}<div style={{ marginTop: 5, color: "var(--success)", fontSize: 11 }}>Configured for {configuredFlutterwaveProperties.length} {configuredFlutterwaveProperties.length === 1 ? "property" : "properties"}</div></>
-                    : int.desc}
+                  {int.id === "paystack" && paystackConfigured
+                    ? <>{int.desc}<div style={{ marginTop: 5, color: "var(--success)", fontSize: 11 }}>Configured for {configuredPaystackProperties.length} {configuredPaystackProperties.length === 1 ? "property" : "properties"}</div></>
+                    : int.id === "flutterwave" && flutterwaveConfigured
+                      ? <>{int.desc}<div style={{ marginTop: 5, color: "var(--success)", fontSize: 11 }}>Configured for {configuredFlutterwaveProperties.length} {configuredFlutterwaveProperties.length === 1 ? "property" : "properties"}</div></>
+                      : int.desc}
                 </td>
                 <td>
-                  <span className={`portal-badge ${statusClass[int.id === "flutterwave" && flutterwaveConfigured ? "live" : int.status]}`}>
-                  {int.id === "flutterwave" && flutterwaveConfigured ? "Connected" : int.status === "not-connected" ? "Not connected" : int.status === "available" ? "Available" : int.status}
+                  <span className={`portal-badge ${statusClass[(int.id === "paystack" && paystackConfigured) || (int.id === "flutterwave" && flutterwaveConfigured) ? "live" : int.status]}`}>
+                  {(int.id === "paystack" && paystackConfigured) || (int.id === "flutterwave" && flutterwaveConfigured) ? "Connected" : int.status === "not-connected" ? "Not connected" : int.status === "available" ? "Available" : int.status}
                   </span>
                 </td>
                 <td>
-                  {int.id === "flutterwave" ? (
-                    <button type="button" onClick={() => setSetupOpen(true)} className={`btn btn-${flutterwaveConfigured ? "outline" : "primary"} btn-sm`} style={{ fontSize: 10, padding: "4px 10px" }}>{flutterwaveConfigured ? "Edit configuration" : "Configure"}</button>
+                  {int.id === "paystack" || int.id === "flutterwave" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSetupProvider(int.id === "paystack" ? "PAYSTACK" : "FLUTTERWAVE");
+                        setSetupOpen(true);
+                      }}
+                      className={`btn btn-${(int.id === "paystack" ? paystackConfigured : flutterwaveConfigured) ? "outline" : "primary"} btn-sm`}
+                      style={{ fontSize: 10, padding: "4px 10px" }}
+                    >
+                      {(int.id === "paystack" ? paystackConfigured : flutterwaveConfigured) ? "Edit configuration" : "Configure"}
+                    </button>
                   ) : int.status === "live" ? (
                     <Link href="/portal/support" className="btn btn-outline btn-sm" style={{ fontSize: 10, padding: "4px 10px" }}>Manage</Link>
                   ) : (
@@ -179,7 +198,7 @@ export default function PortalIntegrationsPage() {
           <button type="button" onClick={() => setSetupOpen(true)} className="btn btn-outline btn-sm" style={{ marginTop: 14 }}>Edit Flutterwave settings →</button>
         </div>
       )}
-      {setupOpen && <IntegrationSetupModal onClose={() => setSetupOpen(false)} onSaved={loadIntegrationProperties} />}
+      {setupOpen && <IntegrationSetupModal initialProvider={setupProvider} onClose={() => setSetupOpen(false)} onSaved={loadIntegrationProperties} />}
       {payrollSetupOpen && <IntegrationSetupModal payrollOnly onClose={() => setPayrollSetupOpen(false)} onSaved={() => { setPayrollSetupOpen(false); loadIntegrationProperties(); }} />}
     </PortalShell>
   );

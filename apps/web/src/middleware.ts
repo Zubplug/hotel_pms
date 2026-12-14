@@ -2,6 +2,13 @@ import NextAuth from 'next-auth';
 import { NextResponse } from 'next/server';
 
 import { isPwaEligiblePath, isPwaExcludedPath } from '@/lib/pwa/route-policy';
+import {
+  getRequestHostname,
+  isHotelOnlyApiPath,
+  isHotelOnlyUiPath,
+  isSpaHostname,
+  resolveRoleLandingPath,
+} from '@/lib/domain-brand';
 
 // Minimal edge-compatible NextAuth config for middleware
 // Must include secret to avoid #missingsecret error
@@ -72,6 +79,7 @@ const INVENTORY_ROLES = ['STOCK_MANAGER', 'STOCK_KEEPER', 'PROCUREMENT_MANAGER',
 const FNB_ROLES = ['FNB_MANAGER', 'RESTAURANT_MANAGER', 'BANQUET_MANAGER', 'EVENT_MANAGER', ...MANAGEMENT_ROLES];
 const KITCHEN_ROLES = ['KITCHEN_STAFF', 'CHEF', 'HEAD_CHEF', 'KITCHEN_MANAGER'];
 const HR_ROLES = ['HR_MANAGER', 'PAYROLL_OFFICER', 'PAYROLL_APPROVER', 'HR_OFFICER', 'HOD', 'DEPARTMENT_HEAD', 'GENERAL_CASHIER', ...MANAGEMENT_ROLES];
+const SPA_ROLES = ['SPA_MANAGER', 'SPA_RECEPTIONIST', 'SPA_CASHIER', 'SPA_FRONT_DESK', 'SPA_THERAPIST', 'SPA_STOCK_KEEPER', ...MANAGEMENT_ROLES];
 
 function hasModuleAccess(req: any, pathname: string): { allowed: boolean; redirectTo?: string } {
   const user = req.auth?.user as any;
@@ -195,6 +203,10 @@ function hasModuleAccess(req: any, pathname: string): { allowed: boolean; redire
       role === 'HOUSEKEEPING_MAINTENANCE_MANAGER'
       ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
   }
+  if (pathname === '/spa' || pathname.startsWith('/spa/') || pathname === '/api/v1/spa' || pathname.startsWith('/api/v1/spa/')) {
+    return can('ACCESS_SPA', SPA_ROLES) || capabilities.some((value: string) => value.startsWith('spa.'))
+      ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
+  }
   if (pathname === '/hr' || pathname.startsWith('/hr/')) {
     // Employee self-service sub-route is accessible to any authenticated employee
     if (pathname === '/hr/self-service' || pathname.startsWith('/hr/self-service/')) {
@@ -217,6 +229,10 @@ function isPublic(pathname: string): boolean {
 export default auth((req) => {
   const { nextUrl } = req;
   const isLoggedIn = !!req.auth;
+  const isDesktop = process.env.NEXT_PUBLIC_IS_DESKTOP === 'true';
+  const requestHost = getRequestHostname(req);
+  const isSpaDomain = !isDesktop && isSpaHostname(requestHost);
+  const domainBrandHeader = isSpaDomain ? 'spa' : 'pms';
 
   // Allow static assets through
   if (
@@ -229,12 +245,21 @@ export default auth((req) => {
     return;
   }
 
-  // Keep existing management bookmarks and emailed links working after the
-  // public workspace route was renamed from /general-manager to /management.
+  // Keep existing management bookmarks and emailed links working on PMS;
+  // on the standalone Spa domain, keep users inside /spa.
   if (nextUrl.pathname === '/general-manager' || nextUrl.pathname.startsWith('/general-manager/')) {
-    const managementUrl = nextUrl.clone();
-    managementUrl.pathname = `/management${nextUrl.pathname.slice('/general-manager'.length)}`;
-    return NextResponse.redirect(managementUrl, 308);
+    const targetUrl = nextUrl.clone();
+    targetUrl.pathname = isSpaDomain
+      ? '/spa'
+      : `/management${nextUrl.pathname.slice('/general-manager'.length)}`;
+    return NextResponse.redirect(targetUrl, isSpaDomain ? 307 : 308);
+  }
+
+  if (isSpaDomain && isHotelOnlyApiPath(nextUrl.pathname)) {
+    return NextResponse.json(
+      { error: 'Hotel PMS endpoint is disabled on the standalone Spa domain.' },
+      { status: 403, headers: { 'X-LodgeCore-Domain-Brand': domainBrandHeader } },
+    );
   }
 
   // Public routes — no auth needed
@@ -245,15 +270,16 @@ export default auth((req) => {
       !nextUrl.pathname.startsWith('/api/auth') && nextUrl.pathname !== '/login') {
       return new Response('Forbidden', { status: 403 });
     }
-    // If already logged in and hitting /login, send to /hub.
-    // /hub will then smart-redirect based on role:
-    //   MANAGER / CEO / SUPER_ADMIN  → /management
-    //   RECEPTIONIST / FRONT_DESK   → /frontdesk
-    //   STOCK_MANAGER / PROCUREMENT → /inventory
-    //   NIGHT_AUDITOR               → /night-audit
-    //   Single-cap staff            → their one workspace
-    //   Multi-cap staff             → hub tile picker
     if (nextUrl.pathname === '/login' && isLoggedIn) {
+      if (isSpaDomain) {
+        const spaDest = resolveRoleLandingPath({
+          role: (req.auth?.user as any)?.role,
+          capabilities: (req.auth?.user as any)?.capabilities,
+          isLodgeCoreAdmin: (req.auth?.user as any)?.isLodgeCoreAdmin,
+          isSpaDomain: true,
+        }) || '/spa';
+        return Response.redirect(new URL(spaDest, nextUrl));
+      }
       if ((req.auth?.user as any)?.isLodgeCoreAdmin) {
         return Response.redirect(new URL('/hq', nextUrl));
       }
@@ -265,7 +291,9 @@ export default auth((req) => {
       }
       return Response.redirect(new URL('/hub', nextUrl));
     }
-    return;
+    const publicResponse = NextResponse.next();
+    publicResponse.headers.set('X-LodgeCore-Domain-Brand', domainBrandHeader);
+    return publicResponse;
   }
 
   // Protected route — redirect to login if not authenticated
@@ -277,13 +305,25 @@ export default auth((req) => {
     }
     // If we are on the desktop app, auth is handled by client-side guards (useLodgeCoreSession)
     // because NextAuth cookies do not exist in the WebView2 session.
-    if (process.env.NEXT_PUBLIC_IS_DESKTOP === 'true') {
+    if (isDesktop) {
       return;
     }
 
     const loginUrl = new URL('/login', nextUrl);
-    loginUrl.searchParams.set('callbackUrl', nextUrl.pathname);
+    if (!isSpaDomain || !isHotelOnlyUiPath(nextUrl.pathname)) {
+      loginUrl.searchParams.set('callbackUrl', nextUrl.pathname);
+    }
     return Response.redirect(loginUrl);
+  }
+
+  if (isSpaDomain && (nextUrl.pathname === '/' || nextUrl.pathname === '/hub' || isHotelOnlyUiPath(nextUrl.pathname))) {
+    const spaDest = resolveRoleLandingPath({
+      role: (req.auth?.user as any)?.role,
+      capabilities: (req.auth?.user as any)?.capabilities,
+      isLodgeCoreAdmin: (req.auth?.user as any)?.isLodgeCoreAdmin,
+      isSpaDomain: true,
+    }) || '/spa';
+    return Response.redirect(new URL(spaDest, nextUrl));
   }
 
   // Night Auditors must stay inside the Night Audit shell for City Ledger
@@ -312,6 +352,7 @@ export default auth((req) => {
   // observable in production and prevents future navigation-shell code from
   // accidentally treating desktop-owned routes as PWA routes.
   const response = NextResponse.next();
+  response.headers.set('X-LodgeCore-Domain-Brand', domainBrandHeader);
   if (isPwaExcludedPath(nextUrl.pathname)) {
     response.headers.set('X-LodgeCore-PWA-Route', 'excluded');
     response.headers.set('Cache-Control', 'no-store');
@@ -322,5 +363,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/auth).*)'],
 };

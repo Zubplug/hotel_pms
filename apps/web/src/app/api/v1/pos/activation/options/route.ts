@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
-import { requirePropertyOperationsLicense, verifyPropertyEnrollmentKey } from '@/lib/pos/property-licensing';
+import { requirePropertyOperationsLicense, requireSpaOutletLicense, verifyPropertyEnrollmentKey } from '@/lib/pos/property-licensing';
 
 /**
  * Resolves a property enrollment key into safe activation choices. The key is
@@ -22,12 +22,36 @@ export async function POST(request: NextRequest) {
       orderBy: { name: 'asc' },
     });
 
-    // Front Desk is included with MODULE_PMS. Restaurant/POS outlets require
-    // the additional operations entitlement and are omitted when unavailable.
-    const hasOperationsLicense = outlets.some((outlet) => outlet.posType !== 'FRONT_DESK')
-      ? await requirePropertyOperationsLicense(prisma, verified.property.id, verified.property.organizationId)
-      : null;
-    const eligibleOutlets = outlets.filter((outlet) => outlet.posType === 'FRONT_DESK' || hasOperationsLicense);
+    const isSpaOutlet = (outlet: { type: string; posType: string }) =>
+      outlet.type === 'SPA' || outlet.posType === 'SPA_POS' || outlet.posType === 'SPA_RECEPTION';
+
+    // Front Desk is included with MODULE_PMS; Spa outlets require MODULE_SPA_CORE;
+    // Restaurant/POS outlets require MODULE_OPERATIONS.
+    let hasOperationsLicense = false;
+    if (outlets.some((outlet) => outlet.posType !== 'FRONT_DESK' && !isSpaOutlet(outlet))) {
+      try {
+        await requirePropertyOperationsLicense(prisma, verified.property.id, verified.property.organizationId);
+        hasOperationsLicense = true;
+      } catch {
+        hasOperationsLicense = false;
+      }
+    }
+
+    let hasSpaLicense = false;
+    if (outlets.some(isSpaOutlet)) {
+      try {
+        await requireSpaOutletLicense(prisma, verified.property.id, verified.property.organizationId);
+        hasSpaLicense = true;
+      } catch {
+        hasSpaLicense = false;
+      }
+    }
+
+    const eligibleOutlets = outlets.filter((outlet) => {
+      if (isSpaOutlet(outlet)) return hasSpaLicense;
+      if (outlet.posType === 'FRONT_DESK') return true;
+      return hasOperationsLicense;
+    });
 
     return NextResponse.json({
       success: true,

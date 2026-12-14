@@ -10,7 +10,7 @@ namespace LodgeCore.Desktop.Services;
 /// <summary>
 /// Handles local database mutations and automatically records SyncEvents for cloud replication.
 /// </summary>
-public class LocalRepository
+public partial class LocalRepository
 {
     private static readonly SemaphoreSlim PosShiftOpenLock = new(1, 1);
     private readonly LocalDbContext _dbContext;

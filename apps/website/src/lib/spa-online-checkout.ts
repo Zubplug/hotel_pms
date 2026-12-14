@@ -1,0 +1,1224 @@
+import crypto from 'node:crypto';
+import prisma, {
+  calculateSpaPointsEarned,
+  calculateSpaPointsRedemption,
+  PaymentMethod,
+  resolveLoyaltyTier,
+  StockTransactionSource,
+  type Prisma,
+} from '@hotel-pms/db';
+import { getBookingPaymentAccount, resolveSecretRef } from '@/lib/payment-providers/booking-account';
+import { PaystackProvider } from '@/lib/payment-providers/paystack';
+import { FlutterwaveProvider } from '@/lib/payment-providers/flutterwave';
+import { buildAppointmentIcs, resolvePublicSpaTarget, windowsOverlap } from '@/lib/spa-booking';
+import { checkPackageEntitlement } from '@/lib/spa-entitlements';
+
+export type SpaCheckoutCartItemInput = {
+  type: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL';
+  id: string;
+  quantity: number;
+};
+
+export type SpaResolvedGateway = {
+  providerName: 'PAYSTACK' | 'FLUTTERWAVE';
+  provider: PaystackProvider | FlutterwaveProvider;
+};
+
+export async function resolveSpaGatewayProvider(propertyId: string): Promise<SpaResolvedGateway | null> {
+  const account = await getBookingPaymentAccount(propertyId, 'BOOKING_ENGINE');
+  if (account) {
+    if (account.provider === 'FLUTTERWAVE') {
+      const secret =
+        account.secret ??
+        (account.secretRef ? resolveSecretRef(account.secretRef, 'FLUTTERWAVE_SECRET_KEY') : process.env.FLUTTERWAVE_SECRET_KEY);
+      const webhookSecret =
+        account.webhookSecret ??
+        (account.webhookSecretRef
+          ? resolveSecretRef(account.webhookSecretRef, 'FLW_WEBHOOK_SECRET_HASH')
+          : process.env.FLW_WEBHOOK_SECRET_HASH || '');
+      if (secret) {
+        return {
+          providerName: 'FLUTTERWAVE',
+          provider: new FlutterwaveProvider(secret, webhookSecret),
+        };
+      }
+    } else {
+      const secret =
+        account.secret ??
+        (account.secretRef ? resolveSecretRef(account.secretRef, 'PAYSTACK_SECRET_KEY') : process.env.PAYSTACK_SECRET_KEY);
+      if (secret) {
+        return {
+          providerName: 'PAYSTACK',
+          provider: new PaystackProvider(secret),
+        };
+      }
+    }
+  }
+
+  if (process.env.PAYSTACK_SECRET_KEY) {
+    return {
+      providerName: 'PAYSTACK',
+      provider: new PaystackProvider(process.env.PAYSTACK_SECRET_KEY),
+    };
+  }
+  return null;
+}
+
+function makeCode(prefix: string): string {
+  const d = new Date();
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `${prefix}-${y}${m}${day}-${rand}`;
+}
+
+export function computeEndDateForCycle(startDate: Date, billingCycle: string): Date {
+  const d = new Date(startDate.getTime());
+  if (billingCycle === 'ANNUAL') {
+    d.setFullYear(d.getFullYear() + 1);
+  } else if (billingCycle === 'QUARTERLY') {
+    d.setMonth(d.getMonth() + 3);
+  } else {
+    d.setMonth(d.getMonth() + 1);
+  }
+  return d;
+}
+
+export function computeOnlineCartSummary(
+  lines: Array<{ label: string; unitPrice: number; quantity: number; kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT' }>,
+) {
+  const normalized = lines.map((l) => {
+    const qty = Math.max(1, Math.floor(Number(l.quantity) || 1));
+    const unit = Math.max(0, Number(l.unitPrice) || 0);
+    return {
+      ...l,
+      quantity: qty,
+      unitPrice: Number(unit.toFixed(2)),
+      lineTotal: Number((unit * qty).toFixed(2)),
+    };
+  });
+  const totalAmount = Number(normalized.reduce((sum, l) => sum + l.lineTotal, 0).toFixed(2));
+  return { lines: normalized, totalAmount };
+}
+
+async function ensurePrepaidProduct(tx: any, propertyId: string, outletId: string) {
+  let cat = await tx.productCategory.findFirst({ where: { outletId, name: 'Spa Online & Prepaid' } });
+  if (!cat) {
+    cat = await tx.productCategory.create({
+      data: { outletId, name: 'Spa Online & Prepaid', sortOrder: 95, fnbClass: 'OTHER', isActive: true },
+    });
+  }
+  let prod = await tx.posProduct.findFirst({ where: { categoryId: cat.id, itemCode: 'SPA-ONLINE-ITEM' } });
+  if (!prod) {
+    prod = await tx.posProduct.create({
+      data: {
+        propertyId,
+        categoryId: cat.id,
+        name: 'Spa Online Booking / Prepaid Service',
+        itemCode: 'SPA-ONLINE-ITEM',
+        price: 0,
+        taxTreatment: 'EXEMPT',
+        inventoryMode: 'NON_STOCK',
+        isActive: true,
+      },
+    });
+  }
+  return prod;
+}
+
+async function ensureGlAccount(
+  tx: any,
+  propertyId: string,
+  code: string,
+  name: string,
+  type: 'ASSET' | 'LIABILITY' | 'REVENUE' | 'EXPENSE',
+  category: string,
+  normalBalance: 'DEBIT' | 'CREDIT',
+): Promise<string> {
+  const existing = await tx.chartOfAccount.findUnique({
+    where: { propertyId_code: { propertyId, code } },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+  const created = await tx.chartOfAccount.create({
+    data: { propertyId, code, name, type, category, normalBalance, isActive: true },
+    select: { id: true },
+  });
+  return created.id;
+}
+
+export async function initializeSpaOnlineCheckout(params: {
+  slug: string;
+  origin: string;
+  locationCode?: string | null;
+  kind: 'STOREFRONT_CART' | 'APPOINTMENT_PREPAY';
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  redeemPoints?: number | null;
+  resolveSessionEmail?: (organizationId: string, propertyId: string) => string | null;
+  items?: SpaCheckoutCartItemInput[];
+  appointment?: {
+    spaServiceId: string;
+    therapistId?: string | null;
+    roomId?: string | null;
+    scheduledStartIso: string;
+    customerType?: 'EXTERNAL' | 'HOTEL_GUEST';
+    roomNumber?: string | null;
+    notes?: string | null;
+  };
+}) {
+  const resolved = await resolvePublicSpaTarget(params.slug, params.locationCode);
+  if (!resolved) {
+    throw new Error('Online Spa storefront is not available for this location');
+  }
+  const { property, organization, location } = resolved;
+  const gateway = await resolveSpaGatewayProvider(property.id);
+
+  let linesToCharge: Array<{
+    kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT';
+    id: string;
+    posProductId?: string | null;
+    stockItemId?: string | null;
+    label: string;
+    unitPrice: number;
+    quantity: number;
+  }> = [];
+
+  if (params.kind === 'APPOINTMENT_PREPAY') {
+    if (!params.appointment) throw new Error('Appointment details are required for online booking payment');
+    const start = new Date(params.appointment.scheduledStartIso);
+    if (Number.isNaN(start.getTime()) || start.getTime() < Date.now() - 5 * 60_000) {
+      throw new Error('Selected appointment slot must be in the future');
+    }
+    const service = await prisma.spaService.findFirst({
+      where: {
+        id: params.appointment.spaServiceId,
+        organizationId: organization.id,
+        propertyId: property.id,
+        spaLocationId: location.id,
+        isActive: true,
+      },
+    });
+    if (!service) throw new Error('Selected treatment is no longer active');
+    linesToCharge.push({
+      kind: 'TREATMENT',
+      id: service.id,
+      posProductId: service.posProductId,
+      label: service.name,
+      unitPrice: Number(service.price),
+      quantity: 1,
+    });
+  } else {
+    const requested = params.items ?? [];
+    if (requested.length === 0) throw new Error('Cart is empty');
+    const hasPackagesEntitlement = await checkPackageEntitlement(organization.id, property.id);
+
+    for (const item of requested) {
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      if (item.type === 'PACKAGE') {
+        if (!hasPackagesEntitlement) throw new Error('Online package sales require Spa Professional plan or higher');
+        const pkg = await prisma.spaPackage.findFirst({
+          where: { id: item.id, organizationId: organization.id, propertyId: property.id, spaLocationId: location.id, isActive: true },
+        });
+        if (!pkg) throw new Error('Selected Spa package is no longer available');
+        linesToCharge.push({ kind: 'PACKAGE', id: pkg.id, label: pkg.name, unitPrice: Number(pkg.price), quantity: qty });
+      } else if (item.type === 'MEMBERSHIP') {
+        if (!hasPackagesEntitlement) throw new Error('Online membership sign-ups require Spa Professional plan or higher');
+        const plan = await prisma.spaMembershipPlan.findFirst({
+          where: { id: item.id, organizationId: organization.id, propertyId: property.id, spaLocationId: location.id, isActive: true },
+        });
+        if (!plan) throw new Error('Selected membership plan is no longer available');
+        linesToCharge.push({ kind: 'MEMBERSHIP', id: plan.id, label: `${plan.name} Membership`, unitPrice: Number(plan.price), quantity: qty });
+      } else if (item.type === 'RETAIL') {
+        const retail = await prisma.spaRetailProduct.findFirst({
+          where: {
+            id: item.id,
+            organizationId: organization.id,
+            propertyId: property.id,
+            spaLocationId: location.id,
+            isActive: true,
+            isSellableOnline: true,
+          },
+          include: {
+            posProduct: { select: { id: true, name: true } },
+            stockItem: { select: { id: true, name: true, quantityOnHand: true } },
+          },
+        });
+        if (!retail) throw new Error('Selected retail product is not available online');
+        const availableStock = Number(retail.stockItem?.quantityOnHand ?? 0);
+        if (retail.stockItem && availableStock < qty) {
+          throw new Error(`Insufficient stock for ${retail.posProduct?.name || retail.stockItem.name} (${availableStock} remaining)`);
+        }
+        linesToCharge.push({
+          kind: 'RETAIL',
+          id: retail.id,
+          posProductId: retail.posProductId,
+          stockItemId: retail.stockItemId,
+          label: retail.posProduct?.name || retail.stockItem?.name || 'Spa Product',
+          unitPrice: Number(retail.retailPrice),
+          quantity: qty,
+        });
+      }
+    }
+  }
+
+  const summary = computeOnlineCartSummary(linesToCharge);
+  if (summary.totalAmount <= 0) {
+    throw new Error('Checkout total must be greater than zero');
+  }
+
+  let payableAmount = summary.totalAmount;
+  let loyaltyDiscountAmount = 0;
+  let redeemedPoints = 0;
+  let loyaltyGuestId: string | null = null;
+  const sessionEmail = params.resolveSessionEmail?.(organization.id, property.id) ?? null;
+
+  if (params.redeemPoints && params.redeemPoints > 0) {
+    if (!sessionEmail) {
+      throw new Error('Sign in with your email in My Dashboard before redeeming loyalty points online');
+    }
+    const loyaltyProgram = await prisma.spaLoyaltyProgram.findUnique({ where: { propertyId: property.id } });
+    if (!loyaltyProgram || !loyaltyProgram.isEnabled) {
+      throw new Error('Loyalty points redemption is currently paused by this spa');
+    }
+    const signedInGuests = await prisma.guest.findMany({
+      where: {
+        organizationId: organization.id,
+        propertyId: property.id,
+        email: { equals: sessionEmail, mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+    const signedInGuestIds = signedInGuests.map((g) => g.id);
+    const loyaltyAccount =
+      signedInGuestIds.length > 0
+        ? await prisma.spaLoyaltyAccount.findFirst({
+            where: { organizationId: organization.id, propertyId: property.id, guestId: { in: signedInGuestIds } },
+            orderBy: [{ pointsBalance: 'desc' }, { updatedAt: 'desc' }],
+          })
+        : null;
+    if (!loyaltyAccount || loyaltyAccount.pointsBalance <= 0) {
+      throw new Error('No loyalty points balance available on your account');
+    }
+    const redemption = calculateSpaPointsRedemption({
+      billTotal: summary.totalAmount,
+      pointsBalance: loyaltyAccount.pointsBalance,
+      requestedPoints: params.redeemPoints,
+      program: {
+        isEnabled: loyaltyProgram.isEnabled,
+        nairaPerPoint: Number(loyaltyProgram.nairaPerPoint),
+        minRedeemPoints: loyaltyProgram.minRedeemPoints,
+        maxRedeemPercentOfBill: loyaltyProgram.maxRedeemPercentOfBill,
+      },
+    });
+    redeemedPoints = redemption.pointsUsed;
+    loyaltyDiscountAmount = redemption.discountAmount;
+    payableAmount = redemption.remainingPayable;
+    loyaltyGuestId = loyaltyAccount.guestId;
+  }
+
+  if (payableAmount > 0 && !gateway) {
+    throw new Error(
+      'Online card payment is not configured yet for this Spa property. Please select Reserve & Pay at Spa or configure Paystack/Flutterwave in Portal Payment Settings.',
+    );
+  }
+
+  const currency = property.baseCurrency || 'NGN';
+  const providerRef = `SPAONL-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  const idempotencyKey = `spa_online_${property.id}_${providerRef}`;
+
+  const metadataPayload = {
+    kind: 'SPA_ONLINE_CHECKOUT',
+    checkoutType: params.kind,
+    slug: params.slug,
+    organizationId: organization.id,
+    propertyId: property.id,
+    spaLocationId: location.id,
+    locationName: location.name,
+    customerName: params.customerName.trim(),
+    customerPhone: params.customerPhone.trim(),
+    customerEmail: (sessionEmail || params.customerEmail).trim().toLowerCase(),
+    grossAmount: summary.totalAmount,
+    loyaltyDiscountAmount,
+    redeemPoints: redeemedPoints,
+    loyaltyGuestId,
+    lines: linesToCharge,
+    appointment: params.appointment ?? null,
+    fulfilled: false,
+  };
+
+  if (payableAmount <= 0 && redeemedPoints > 0) {
+    const receipt = await prisma.$transaction(async (tx) => {
+      const bpt = await tx.bookingPaymentTransaction.create({
+        data: {
+          organizationId: organization.id,
+          propertyId: property.id,
+          provider: 'LOYALTY_POINTS',
+          providerRef,
+          amount: 0,
+          currency,
+          status: 'PENDING',
+          idempotencyKey,
+          metadata: metadataPayload as any,
+        },
+        select: { id: true },
+      });
+      return fulfillSpaOnlineTx(tx, { bptId: bpt.id, providerTransactionId: providerRef });
+    });
+
+    return {
+      instantPaidByPoints: true,
+      provider: 'LOYALTY_POINTS',
+      providerRef,
+      authorizationUrl: null,
+      amount: 0,
+      currency,
+      receipt,
+    };
+  }
+
+  const bpt = await prisma.bookingPaymentTransaction.create({
+    data: {
+      organizationId: organization.id,
+      propertyId: property.id,
+      provider: gateway!.providerName,
+      providerRef,
+      amount: payableAmount,
+      currency,
+      status: 'PENDING',
+      idempotencyKey,
+      metadata: metadataPayload as any,
+    },
+    select: { id: true },
+  });
+
+  try {
+    const callbackUrl = `${params.origin.replace(/\/$/, '')}/spa-book/${encodeURIComponent(params.slug)}?location=${encodeURIComponent(location.code)}&paymentRef=${encodeURIComponent(providerRef)}`;
+    const initialized = await gateway!.provider.initializeTransaction({
+      amount: payableAmount,
+      currency,
+      email: params.customerEmail.trim(),
+      customerName: params.customerName.trim(),
+      customerPhone: params.customerPhone.trim(),
+      reference: providerRef,
+      callbackUrl,
+    });
+    return {
+      instantPaidByPoints: false,
+      provider: gateway!.providerName,
+      providerRef: initialized.providerRef || providerRef,
+      authorizationUrl: initialized.authorizationUrl,
+      amount: payableAmount,
+      currency,
+    };
+  } catch (err) {
+    await prisma.bookingPaymentTransaction.update({
+      where: { id: bpt.id },
+      data: { status: 'FAILED', metadata: { error: err instanceof Error ? err.message : 'Init failed' } as any },
+    });
+    throw err;
+  }
+}
+
+async function redeemPointsOnlineInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    organizationId: string;
+    propertyId: string;
+    guestId: string;
+    billTotal: number;
+    requestedPoints: number;
+    referenceId: string;
+    description: string;
+    operationId: string;
+  },
+) {
+  const program = await tx.spaLoyaltyProgram.findUnique({ where: { propertyId: params.propertyId } });
+  if (!program || !program.isEnabled) {
+    throw new Error('Loyalty program is disabled');
+  }
+  await tx.$queryRaw`SELECT id FROM "Guest" WHERE id = ${params.guestId}::uuid FOR UPDATE`;
+  const account = await tx.spaLoyaltyAccount.findUnique({
+    where: { propertyId_guestId: { propertyId: params.propertyId, guestId: params.guestId } },
+  });
+  const result = calculateSpaPointsRedemption({
+    billTotal: params.billTotal,
+    pointsBalance: account?.pointsBalance ?? 0,
+    requestedPoints: params.requestedPoints,
+    program: {
+      isEnabled: program.isEnabled,
+      nairaPerPoint: Number(program.nairaPerPoint),
+      minRedeemPoints: program.minRedeemPoints,
+      maxRedeemPercentOfBill: program.maxRedeemPercentOfBill,
+    },
+  });
+  if (result.pointsUsed <= 0 || !account) return { ...result, pointsBalance: account?.pointsBalance ?? 0 };
+  const nextBalance = Math.max(0, (account?.pointsBalance ?? 0) - result.pointsUsed);
+  await tx.spaLoyaltyAccount.update({
+    where: { id: account.id },
+    data: {
+      pointsBalance: nextBalance,
+      lifetimePointsRedeemed: { increment: result.pointsUsed },
+    },
+  });
+  await tx.spaLoyaltyTransaction.create({
+    data: {
+      organizationId: params.organizationId,
+      propertyId: params.propertyId,
+      accountId: account.id,
+      guestId: params.guestId,
+      type: 'REDEEM',
+      points: -result.pointsUsed,
+      nairaValue: result.discountAmount,
+      balanceAfter: nextBalance,
+      referenceType: 'ONLINE_CHECKOUT',
+      referenceId: params.referenceId,
+      description: params.description,
+      operationId: params.operationId,
+    },
+  });
+  return { ...result, pointsBalance: nextBalance };
+}
+
+async function awardPointsOnlineInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    organizationId: string;
+    propertyId: string;
+    guestId: string;
+    paidServiceRevenue: number;
+    paidRetailRevenue: number;
+    paidPackageRevenue: number;
+    paidMembershipRevenue: number;
+    referenceId: string;
+    description: string;
+    operationId: string;
+  },
+) {
+  const program = await tx.spaLoyaltyProgram.findUnique({ where: { propertyId: params.propertyId } });
+  if (!program || !program.isEnabled) return null;
+
+  await tx.$queryRaw`SELECT id FROM "Guest" WHERE id = ${params.guestId}::uuid FOR UPDATE`;
+  let account = await tx.spaLoyaltyAccount.findUnique({
+    where: { propertyId_guestId: { propertyId: params.propertyId, guestId: params.guestId } },
+  });
+  if (!account) {
+    const welcome = Math.max(0, Number(program.welcomeBonusPoints ?? 0));
+    const initialTier = resolveLoyaltyTier(welcome);
+    account = await tx.spaLoyaltyAccount.create({
+      data: {
+        organizationId: params.organizationId,
+        propertyId: params.propertyId,
+        guestId: params.guestId,
+        pointsBalance: welcome,
+        lifetimePointsEarned: welcome,
+        lifetimePointsRedeemed: 0,
+        tierName: initialTier.name,
+      },
+    });
+    if (welcome > 0) {
+      await tx.spaLoyaltyTransaction.create({
+        data: {
+          organizationId: params.organizationId,
+          propertyId: params.propertyId,
+          accountId: account.id,
+          guestId: params.guestId,
+          type: 'ADJUSTMENT',
+          points: welcome,
+          nairaValue: Number((welcome * Number(program.nairaPerPoint)).toFixed(2)),
+          balanceAfter: welcome,
+          referenceType: 'WELCOME_BONUS',
+          referenceId: account.id,
+          description: `${program.programName} welcome bonus`,
+          operationId: `${params.operationId}_welcome`,
+        },
+      });
+    }
+  }
+
+  let eligibleNetPaid = 0;
+  if (program.earnOnServices) eligibleNetPaid += Math.max(0, params.paidServiceRevenue);
+  if (program.earnOnRetail) eligibleNetPaid += Math.max(0, params.paidRetailRevenue);
+  if (program.earnOnPackages) eligibleNetPaid += Math.max(0, params.paidPackageRevenue);
+  if (program.earnOnMemberships) eligibleNetPaid += Math.max(0, params.paidMembershipRevenue);
+
+  const earned = calculateSpaPointsEarned({
+    eligibleNetPaid,
+    lifetimePointsEarned: account.lifetimePointsEarned,
+    program: {
+      isEnabled: program.isEnabled,
+      earnCurrencyUnit: Number(program.earnCurrencyUnit),
+      earnPointsPerUnit: Number(program.earnPointsPerUnit),
+    },
+  });
+
+  if (earned.pointsEarned <= 0) {
+    return { pointsEarned: 0, tierName: earned.tierName, pointsBalance: account.pointsBalance };
+  }
+
+  const nextBalance = account.pointsBalance + earned.pointsEarned;
+  const nextLifetime = account.lifetimePointsEarned + earned.pointsEarned;
+  const nextTier = resolveLoyaltyTier(nextLifetime);
+
+  await tx.spaLoyaltyAccount.update({
+    where: { id: account.id },
+    data: {
+      pointsBalance: nextBalance,
+      lifetimePointsEarned: nextLifetime,
+      tierName: nextTier.name,
+    },
+  });
+  await tx.guest.updateMany({
+    where: { id: params.guestId, propertyId: params.propertyId },
+    data: {
+      isVip: nextTier.name !== 'BRONZE' ? true : undefined,
+      vipLevel: nextTier.name !== 'BRONZE' ? nextTier.name : undefined,
+    },
+  });
+  const earnValue = Number((earned.pointsEarned * Number(program.nairaPerPoint)).toFixed(2));
+  await tx.spaLoyaltyTransaction.create({
+    data: {
+      organizationId: params.organizationId,
+      propertyId: params.propertyId,
+      accountId: account.id,
+      guestId: params.guestId,
+      type: 'EARN',
+      points: earned.pointsEarned,
+      nairaValue: earnValue,
+      balanceAfter: nextBalance,
+      referenceType: 'ONLINE_CHECKOUT',
+      referenceId: params.referenceId,
+      description: `${params.description} (${nextTier.multiplier}x ${nextTier.name})`,
+      operationId: params.operationId,
+    },
+  });
+  return { pointsEarned: earned.pointsEarned, tierName: nextTier.name, pointsBalance: nextBalance };
+}
+
+export async function verifyAndFulfillSpaCheckout(params: { slug: string; reference: string }) {
+  const bpt = await prisma.bookingPaymentTransaction.findFirst({
+    where: { providerRef: params.reference.trim() },
+  });
+  if (!bpt) {
+    throw new Error('Payment transaction reference not found');
+  }
+  const meta = (bpt.metadata as Record<string, any> | null) ?? {};
+  if (meta.kind !== 'SPA_ONLINE_CHECKOUT') {
+    throw new Error('Reference does not belong to a Spa online checkout');
+  }
+  if (bpt.status === 'SUCCESS' && meta.fulfilled === true && meta.receipt) {
+    return { alreadyProcessed: true, receipt: meta.receipt };
+  }
+
+  const gateway = await resolveSpaGatewayProvider(bpt.propertyId);
+  if (!gateway) {
+    throw new Error('Payment gateway credentials unavailable to verify transaction');
+  }
+
+  const verified = await gateway.provider.verifyTransaction(bpt.providerRef!);
+  if (!verified.isSuccessful) {
+    await prisma.bookingPaymentTransaction.update({
+      where: { id: bpt.id },
+      data: { status: 'FAILED', providerTxId: verified.providerTransactionId },
+    });
+    throw new Error('Payment has not succeeded yet. Please complete payment or retry verification.');
+  }
+  if (verified.amount + 0.01 < Number(bpt.amount)) {
+    throw new Error('Verified payment amount is less than the order total');
+  }
+
+  const receipt = await prisma.$transaction((tx) =>
+    fulfillSpaOnlineTx(tx, { bptId: bpt.id, providerTransactionId: verified.providerTransactionId }),
+  );
+
+  return { alreadyProcessed: false, receipt };
+}
+
+async function fulfillSpaOnlineTx(
+  tx: Prisma.TransactionClient,
+  input: { bptId: string; providerTransactionId?: string | null },
+) {
+  const freshTx = await tx.bookingPaymentTransaction.findUniqueOrThrow({ where: { id: input.bptId } });
+  const freshMeta = (freshTx.metadata as Record<string, any> | null) ?? {};
+  if (freshTx.status === 'SUCCESS' && freshMeta.fulfilled === true && freshMeta.receipt) {
+    return freshMeta.receipt;
+  }
+
+  const spaLocationId = String(freshMeta.spaLocationId);
+  await tx.$queryRaw`SELECT id FROM "SpaLocation" WHERE id = ${spaLocationId}::uuid FOR UPDATE`;
+
+  const [property, location] = await Promise.all([
+    tx.property.findUniqueOrThrow({ where: { id: freshTx.propertyId } }),
+    tx.spaLocation.findUniqueOrThrow({ where: { id: spaLocationId } }),
+  ]);
+  if (!location.posOutletId) {
+    throw new Error('Spa location does not have a linked POS outlet');
+  }
+
+  const customerName = String(freshMeta.customerName || 'Online Spa Guest');
+  const customerPhone = String(freshMeta.customerPhone || '');
+  const customerEmail = String(freshMeta.customerEmail || '');
+  const parts = customerName.trim().split(/\s+/);
+  let guest = freshMeta.loyaltyGuestId
+    ? await tx.guest.findUnique({ where: { id: String(freshMeta.loyaltyGuestId) }, select: { id: true } })
+    : null;
+  if (!guest) {
+    guest = await tx.guest.findFirst({
+      where: {
+        organizationId: freshTx.organizationId,
+        propertyId: freshTx.propertyId,
+        OR: [
+          ...(customerPhone ? [{ phone: customerPhone }] : []),
+          ...(customerEmail ? [{ email: customerEmail }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+  }
+  if (!guest) {
+    guest = await tx.guest.create({
+      data: {
+        organizationId: freshTx.organizationId,
+        propertyId: freshTx.propertyId,
+        firstName: parts[0] || customerName,
+        lastName: parts.slice(1).join(' ') || 'Guest',
+        phone: customerPhone || null,
+        email: customerEmail || null,
+      },
+      select: { id: true },
+    });
+  }
+
+    const businessDate = property.businessDate ?? new Date();
+    let posSession = await tx.posSession.findFirst({
+      where: { propertyId: freshTx.propertyId, outletId: location.posOutletId, controlStatus: 'OPEN' },
+      orderBy: [{ openedAt: 'desc' }],
+    });
+    if (!posSession) {
+      const staff = await tx.staff.findFirst({
+        where: { organizationId: freshTx.organizationId, userId: { not: null } },
+        select: { userId: true },
+      });
+      posSession = await tx.posSession.create({
+        data: {
+          propertyId: freshTx.propertyId,
+          outletId: location.posOutletId,
+          businessDate,
+          controlStatus: 'OPEN',
+          bankType: 'CENTRAL',
+          bankingModel: 'CENTRAL_CASHIER',
+          openingCash: 0,
+          openedBy: staff?.userId || freshTx.organizationId,
+        },
+      });
+    }
+
+    const prepaidFallbackProd = await ensurePrepaidProduct(tx, freshTx.propertyId, location.posOutletId);
+    const lines = (freshMeta.lines as Array<{
+      kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT';
+      id: string;
+      posProductId?: string | null;
+      stockItemId?: string | null;
+      label: string;
+      unitPrice: number;
+      quantity: number;
+    }>) ?? [];
+
+    const orderItemsPayload = lines.map((line) => ({
+      productId: line.posProductId || prepaidFallbackProd.id,
+      productName: line.label,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      subtotal: Number((line.unitPrice * line.quantity).toFixed(2)),
+      taxRate: 0,
+      taxAmount: 0,
+      total: Number((line.unitPrice * line.quantity).toFixed(2)),
+      kitchenStatus: 'COMPLETED',
+    }));
+
+    const orderNumber = makeCode('SPAO');
+    const grossAmount = Number(freshMeta.grossAmount ?? freshTx.amount);
+    const requestedRedeem = Number(freshMeta.redeemPoints ?? 0);
+    let loyaltyRedemption: { pointsUsed: number; discountAmount: number; pointsBalance: number } | null = null;
+    if (requestedRedeem > 0) {
+      loyaltyRedemption = await redeemPointsOnlineInTx(tx, {
+        organizationId: freshTx.organizationId,
+        propertyId: freshTx.propertyId,
+        guestId: guest.id,
+        billTotal: grossAmount,
+        requestedPoints: requestedRedeem,
+        referenceId: freshTx.providerRef || freshTx.id,
+        description: `Redeemed on Online Spa Checkout #${orderNumber}`,
+        operationId: `spa_onl_redeem_${freshTx.id}`,
+      });
+    }
+
+    const loyaltyDiscountAmount = Number(freshMeta.loyaltyDiscountAmount ?? loyaltyRedemption?.discountAmount ?? 0);
+    const netPaid = Number(freshTx.amount);
+
+    const order = await tx.posOrder.create({
+      data: {
+        propertyId: freshTx.propertyId,
+        outletId: location.posOutletId,
+        sessionId: posSession.id,
+        orderNumber,
+        orderType: 'WALK_IN',
+        status: 'CLOSED',
+        paymentStatus: 'PAID',
+        businessDate,
+        subtotal: grossAmount,
+        taxAmount: 0,
+        discount: loyaltyDiscountAmount,
+        serviceCharge: 0,
+        total: netPaid,
+        displayName: customerName,
+        notes: `Online Spa Checkout (${freshTx.provider}: ${freshTx.providerRef})`,
+        operationId: `spa_onl_ord_${freshTx.id}`,
+        closedAt: new Date(),
+        items: { create: orderItemsPayload },
+      },
+    });
+
+    if (netPaid > 0) {
+      await tx.posPayment.create({
+        data: {
+          orderId: order.id,
+          method: PaymentMethod.PAYMENT_GATEWAY,
+          status: 'CONFIRMED',
+          amount: netPaid,
+          currency: freshTx.currency,
+          sessionId: posSession.id,
+          reference: freshTx.providerRef,
+          gateway: freshTx.provider,
+          gatewayTransactionId: input.providerTransactionId || freshTx.providerRef,
+          operationId: `spa_onl_pay_${freshTx.id}`,
+          businessDate,
+          paidAt: new Date(),
+        },
+      });
+    }
+
+    const issuedPackages: Array<{ id: string; packageCode: string; name: string; totalCredits: number; expiresAt: string | null }> = [];
+    const issuedMemberships: Array<{ id: string; membershipNumber: string; name: string; credits: number; endDate: string }> = [];
+    let createdAppointment: {
+      id: string;
+      appointmentNumber: string;
+      serviceName: string;
+      scheduledStart: string;
+      confirmationIcs: string;
+    } | null = null;
+
+    let serviceRevenue = 0;
+    let retailRevenue = 0;
+    let packageRevenue = 0;
+    let membershipRevenue = 0;
+    let deferredLiability = 0;
+    let totalCogs = 0;
+
+    for (const line of lines) {
+      const lineTotal = Number((line.unitPrice * line.quantity).toFixed(2));
+      if (line.kind === 'PACKAGE') {
+        packageRevenue += lineTotal;
+        deferredLiability += lineTotal;
+        const pkg = await tx.spaPackage.findUniqueOrThrow({ where: { id: line.id } });
+        const validityDays = pkg.validityDays || 180;
+        const expiresAt = new Date(Date.now() + validityDays * 86_400_000);
+        const unitAllocated = Number((Number(pkg.price) / Math.max(1, pkg.totalCredits)).toFixed(4));
+        for (let i = 0; i < line.quantity; i++) {
+          const packageCode = makeCode('PKG');
+          const purchase = await tx.spaPackagePurchase.create({
+            data: {
+              organizationId: freshTx.organizationId,
+              propertyId: freshTx.propertyId,
+              spaLocationId: location.id,
+              spaPackageId: pkg.id,
+              guestId: guest.id,
+              posOrderId: order.id,
+              packageCode,
+              customerName,
+              customerPhone: customerPhone || null,
+              status: 'ACTIVE',
+              totalCredits: pkg.totalCredits,
+              remainingCredits: pkg.totalCredits,
+              purchasePrice: pkg.price,
+              unitAllocatedValue: unitAllocated,
+              expiresAt,
+            },
+          });
+          issuedPackages.push({
+            id: purchase.id,
+            packageCode: purchase.packageCode,
+            name: pkg.name,
+            totalCredits: purchase.totalCredits,
+            expiresAt: purchase.expiresAt?.toISOString() ?? null,
+          });
+        }
+      } else if (line.kind === 'MEMBERSHIP') {
+        membershipRevenue += lineTotal;
+        deferredLiability += lineTotal;
+        const plan = await tx.spaMembershipPlan.findUniqueOrThrow({ where: { id: line.id } });
+        const startDate = new Date();
+        const endDate = computeEndDateForCycle(startDate, plan.billingCycle);
+        for (let i = 0; i < line.quantity; i++) {
+          const membershipNumber = makeCode('MBR');
+          const mbr = await tx.spaMembership.create({
+            data: {
+              organizationId: freshTx.organizationId,
+              propertyId: freshTx.propertyId,
+              spaLocationId: location.id,
+              membershipPlanId: plan.id,
+              guestId: guest.id,
+              posOrderId: order.id,
+              membershipNumber,
+              customerName,
+              customerPhone: customerPhone || null,
+              status: 'ACTIVE',
+              startDate,
+              endDate,
+              nextRenewalDate: endDate,
+              totalCycleCredits: plan.includedCreditsPerCycle,
+              remainingCycleCredits: plan.includedCreditsPerCycle,
+              purchasePrice: plan.price,
+            },
+          });
+          issuedMemberships.push({
+            id: mbr.id,
+            membershipNumber: mbr.membershipNumber,
+            name: plan.name,
+            credits: mbr.remainingCycleCredits,
+            endDate: mbr.endDate.toISOString(),
+          });
+        }
+      } else if (line.kind === 'RETAIL') {
+        retailRevenue += lineTotal;
+        if (line.stockItemId && location.warehouseId) {
+          const stockItem = await tx.stockItem.findUnique({ where: { id: line.stockItemId } });
+          if (stockItem) {
+            const qtyBefore = Number(stockItem.quantityOnHand);
+            const qtyToDeduct = Math.min(qtyBefore, line.quantity);
+            const unitCost = Number(stockItem.costPrice || 0);
+            const lineCogs = Number((unitCost * qtyToDeduct).toFixed(4));
+            totalCogs += lineCogs;
+
+            if (qtyToDeduct > 0) {
+              await tx.stockItem.update({
+                where: { id: stockItem.id },
+                data: { quantityOnHand: { decrement: qtyToDeduct } },
+              });
+              const batches = await tx.stockBatch.findMany({
+                where: {
+                  stockItemId: stockItem.id,
+                  warehouseId: location.warehouseId,
+                  quantityRemaining: { gt: 0 },
+                },
+                orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
+              });
+              let remaining = qtyToDeduct;
+              for (const batch of batches) {
+                if (remaining <= 0) break;
+                const take = Math.min(remaining, Number(batch.quantityRemaining));
+                await tx.stockBatch.update({
+                  where: { id: batch.id },
+                  data: { quantityRemaining: { decrement: take } },
+                });
+                remaining -= take;
+              }
+              await tx.stockTransaction.create({
+                data: {
+                  propertyId: freshTx.propertyId,
+                  stockItemId: stockItem.id,
+                  warehouseId: location.warehouseId,
+                  source: StockTransactionSource.SALE,
+                  quantity: -qtyToDeduct,
+                  unitCost,
+                  quantityBefore: qtyBefore,
+                  quantityAfter: Number((qtyBefore - qtyToDeduct).toFixed(4)),
+                  totalValue: -lineCogs,
+                  reference: order.orderNumber,
+                  notes: `Online Spa storefront order #${order.orderNumber}`,
+                  businessDate,
+                  operationId: `spa_onl_stk_${order.id}_${stockItem.id}`,
+                },
+              });
+            }
+          }
+        }
+      } else if (line.kind === 'TREATMENT' && freshMeta.appointment) {
+        serviceRevenue += lineTotal;
+        const apptInput = freshMeta.appointment as {
+          spaServiceId: string;
+          therapistId?: string | null;
+          roomId?: string | null;
+          scheduledStartIso: string;
+          customerType?: 'EXTERNAL' | 'HOTEL_GUEST';
+          roomNumber?: string | null;
+          notes?: string | null;
+        };
+        const service = await tx.spaService.findUniqueOrThrow({ where: { id: apptInput.spaServiceId } });
+        const start = new Date(apptInput.scheduledStartIso);
+        const durationMs = (service.durationMinutes || 60) * 60_000;
+        const turnaround = Math.max(service.bufferMinutes ?? 0, location.defaultTurnaroundMinutes);
+        const end = new Date(start.getTime() + durationMs);
+        const bufferEnd = new Date(end.getTime() + turnaround * 60_000);
+
+        const dayStart = new Date(start.getTime() - 24 * 60 * 60_000);
+        const dayEnd = new Date(start.getTime() + 24 * 60 * 60_000);
+        const overlapping = await tx.spaAppointment.findMany({
+          where: {
+            spaLocationId: location.id,
+            scheduledStart: { gte: dayStart, lte: dayEnd },
+            status: { notIn: ['CANCELLED', 'NO_SHOW'] },
+          },
+          include: { items: true },
+        });
+        const busyWindows = overlapping.flatMap((a) =>
+          a.items
+            .filter((i) => i.status !== 'CANCELLED')
+            .map((i) => ({
+              therapistId: i.therapistId,
+              roomId: i.roomId,
+              start: i.scheduledStart.getTime(),
+              end: i.scheduledEnd.getTime() + Math.max(i.bufferMinutes ?? 0, turnaround) * 60_000,
+            })),
+        );
+
+        let chosenTherapistId = apptInput.therapistId || null;
+        if (
+          !chosenTherapistId ||
+          busyWindows.some((w) => w.therapistId === chosenTherapistId && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end))
+        ) {
+          const allTh = await tx.spaTherapist.findMany({
+            where: { spaLocationId: location.id, isActive: true },
+            include: { qualifiedServices: { select: { serviceId: true } } },
+          });
+          const free = allTh.find(
+            (t) =>
+              (t.qualifiedServices.length === 0 || t.qualifiedServices.some((q) => q.serviceId === service.id)) &&
+              !busyWindows.some((w) => w.therapistId === t.id && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end)),
+          );
+          chosenTherapistId = free?.id ?? null;
+        }
+
+        let chosenRoomId = apptInput.roomId || null;
+        if (
+          !chosenRoomId ||
+          busyWindows.some((w) => w.roomId === chosenRoomId && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end))
+        ) {
+          const rooms = await tx.spaRoom.findMany({
+            where: { spaLocationId: location.id, isActive: true, status: { not: 'MAINTENANCE' } },
+          });
+          const freeRoom = rooms.find(
+            (r) => !busyWindows.some((w) => w.roomId === r.id && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end)),
+          );
+          chosenRoomId = freeRoom?.id ?? null;
+        }
+
+        const appointmentNumber = makeCode('SPA');
+        const isHotelGuest = property.propertyType !== 'STANDALONE_SPA' && apptInput.customerType === 'HOTEL_GUEST';
+        const appt = await tx.spaAppointment.create({
+          data: {
+            organizationId: freshTx.organizationId,
+            propertyId: freshTx.propertyId,
+            spaLocationId: location.id,
+            appointmentNumber,
+            source: 'ONLINE',
+            customerType: isHotelGuest ? 'HOTEL_GUEST' : 'EXTERNAL',
+            guestId: guest.id,
+            posOrderId: order.id,
+            roomNumberSnapshot: isHotelGuest && apptInput.roomNumber ? apptInput.roomNumber : null,
+            customerName,
+            customerPhone: customerPhone || null,
+            customerEmail: customerEmail || null,
+            status: 'CONFIRMED',
+            scheduledStart: start,
+            scheduledEnd: end,
+            notes: apptInput.notes ? `${apptInput.notes} (Paid Online: ${freshTx.providerRef})` : `Paid Online (${freshTx.providerRef})`,
+          },
+        });
+        const appItem = await tx.spaAppointmentItem.create({
+          data: {
+            appointmentId: appt.id,
+            spaServiceId: service.id,
+            therapistId: chosenTherapistId,
+            roomId: chosenRoomId,
+            scheduledStart: start,
+            scheduledEnd: end,
+            durationMinutes: service.durationMinutes || 60,
+            bufferMinutes: turnaround,
+            unitPrice: service.price,
+            taxRate: service.taxRate,
+            status: 'CONFIRMED',
+          },
+        });
+        if (chosenTherapistId || chosenRoomId) {
+          await tx.spaResourceBooking.createMany({
+            data: [
+              ...(chosenTherapistId
+                ? [{ organizationId: freshTx.organizationId, propertyId: freshTx.propertyId, spaLocationId: location.id, appointmentId: appt.id, appointmentItemId: appItem.id, therapistId: chosenTherapistId, startsAt: start, endsAt: end, bufferEndsAt: bufferEnd, status: 'CONFIRMED' }]
+                : []),
+              ...(chosenRoomId
+                ? [{ organizationId: freshTx.organizationId, propertyId: freshTx.propertyId, spaLocationId: location.id, appointmentId: appt.id, appointmentItemId: appItem.id, roomId: chosenRoomId, startsAt: start, endsAt: end, bufferEndsAt: bufferEnd, status: 'CONFIRMED' }]
+                : []),
+            ],
+          });
+        }
+        await tx.spaTreatmentSession.create({
+          data: {
+            organizationId: freshTx.organizationId,
+            propertyId: freshTx.propertyId,
+            spaLocationId: location.id,
+            appointmentItemId: appItem.id,
+            therapistId: chosenTherapistId,
+            roomId: chosenRoomId,
+            status: 'READY',
+          },
+        });
+        createdAppointment = {
+          id: appt.id,
+          appointmentNumber: appt.appointmentNumber,
+          serviceName: service.name,
+          scheduledStart: appt.scheduledStart.toISOString(),
+          confirmationIcs: buildAppointmentIcs({
+            id: appt.id,
+            appointmentNumber: appt.appointmentNumber,
+            spaName: location.name,
+            serviceName: service.name,
+            customerName,
+            startIso: appt.scheduledStart.toISOString(),
+            endIso: appt.scheduledEnd.toISOString(),
+          }),
+        };
+      }
+    }
+
+    // Balanced GL Journal entry (1110 Payment Gateway Clearing -> 4150 Service / 4160 Retail / 2350 Deferred Liability)
+    const payRatio = grossAmount > 0 ? netPaid / grossAmount : 0;
+    let scaledSvc = Number((serviceRevenue * payRatio).toFixed(2));
+    let scaledRet = Number((retailRevenue * payRatio).toFixed(2));
+    let scaledLiab = Number((deferredLiability * payRatio).toFixed(2));
+
+    const creditDiff = Number((netPaid - (scaledSvc + scaledRet + scaledLiab)).toFixed(2));
+    if (netPaid > 0 && creditDiff !== 0) {
+      if (scaledLiab >= scaledSvc && scaledLiab >= scaledRet && scaledLiab > 0) {
+        scaledLiab = Number((scaledLiab + creditDiff).toFixed(2));
+      } else if (scaledSvc >= scaledRet && scaledSvc > 0) {
+        scaledSvc = Number((scaledSvc + creditDiff).toFixed(2));
+      } else if (scaledRet > 0) {
+        scaledRet = Number((scaledRet + creditDiff).toFixed(2));
+      }
+    }
+
+    const glLines: Array<{ accountId: string; debit: number; credit: number; description: string }> = [];
+    if (netPaid > 0) {
+      const gatewayGl = await ensureGlAccount(tx, freshTx.propertyId, '1110', 'Credit Card & Gateway Receivable', 'ASSET', 'Current Assets', 'DEBIT');
+      glLines.push({
+        accountId: gatewayGl,
+        debit: netPaid,
+        credit: 0,
+        description: `Online Spa Checkout (${freshTx.provider} ${freshTx.providerRef})`,
+      });
+      if (scaledSvc > 0) {
+        const svcGl = await ensureGlAccount(tx, freshTx.propertyId, '4150', 'Spa Service Revenue', 'REVENUE', 'Operating Revenue', 'CREDIT');
+        glLines.push({ accountId: svcGl, debit: 0, credit: scaledSvc, description: 'Online Spa service revenue' });
+      }
+      if (scaledRet > 0) {
+        const retGl = await ensureGlAccount(tx, freshTx.propertyId, '4160', 'Spa Retail Revenue', 'REVENUE', 'Operating Revenue', 'CREDIT');
+        glLines.push({ accountId: retGl, debit: 0, credit: scaledRet, description: 'Online Spa retail revenue' });
+      }
+      if (scaledLiab > 0) {
+        const liabGl = await ensureGlAccount(tx, freshTx.propertyId, '2350', 'Spa Prepaid & Package Liability', 'LIABILITY', 'Current Liabilities', 'CREDIT');
+        glLines.push({ accountId: liabGl, debit: 0, credit: scaledLiab, description: 'Online Spa prepaid package/membership liability' });
+      }
+    }
+    if (totalCogs > 0) {
+      const cogsGl = await ensureGlAccount(tx, freshTx.propertyId, '5050', 'Cost of Spa Retail Goods', 'EXPENSE', 'Cost of Goods Sold', 'DEBIT');
+      const invGl = await ensureGlAccount(tx, freshTx.propertyId, '1200', 'Inventory', 'ASSET', 'Current Assets', 'CREDIT');
+      glLines.push({ accountId: cogsGl, debit: Number(totalCogs.toFixed(2)), credit: 0, description: 'Online Spa retail COGS' });
+      glLines.push({ accountId: invGl, debit: 0, credit: Number(totalCogs.toFixed(2)), description: 'Online Spa inventory release' });
+    }
+
+    if (glLines.length > 0) {
+      const totalDebit = Number(glLines.reduce((s, l) => s + l.debit, 0).toFixed(4));
+      const totalCredit = Number(glLines.reduce((s, l) => s + l.credit, 0).toFixed(4));
+      await tx.journalEntry.create({
+        data: {
+          propertyId: freshTx.propertyId,
+          entryNumber: `JE-SPA-${order.orderNumber}`,
+          entryDate: businessDate,
+          reference: order.orderNumber,
+          description: `Online Spa Checkout #${order.orderNumber}`,
+          source: 'AUTO_REVENUE',
+          status: 'POSTED',
+          totalDebit,
+          totalCredit,
+          createdBy: posSession.openedBy,
+          postedBy: posSession.openedBy,
+          postedAt: new Date(),
+          lines: {
+            create: glLines.map((line) => ({
+              accountId: line.accountId,
+              debit: line.debit,
+              credit: line.credit,
+              description: line.description,
+            })),
+          },
+        },
+      });
+    }
+
+    const loyaltyAward = await awardPointsOnlineInTx(tx, {
+      organizationId: freshTx.organizationId,
+      propertyId: freshTx.propertyId,
+      guestId: guest.id,
+      paidServiceRevenue: Number((serviceRevenue * payRatio).toFixed(2)),
+      paidRetailRevenue: Number((retailRevenue * payRatio).toFixed(2)),
+      paidPackageRevenue: Number((packageRevenue * payRatio).toFixed(2)),
+      paidMembershipRevenue: Number((membershipRevenue * payRatio).toFixed(2)),
+      referenceId: order.id,
+      description: `Earned on Online Spa order #${order.orderNumber}`,
+      operationId: `spa_onl_earn_${freshTx.id}`,
+    });
+
+    const receiptPayload = {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      provider: freshTx.provider,
+      reference: freshTx.providerRef,
+      amount: netPaid,
+      grossAmount,
+      loyaltyDiscountAmount,
+      currency: freshTx.currency,
+      customerName,
+      locationName: location.name,
+      paidAt: new Date().toISOString(),
+      issuedPackages,
+      issuedMemberships,
+      appointment: createdAppointment,
+      loyalty: {
+        redeemedPoints: loyaltyRedemption?.pointsUsed ?? 0,
+        discountAmount: loyaltyDiscountAmount,
+        pointsEarned: loyaltyAward?.pointsEarned ?? 0,
+        tierName: loyaltyAward?.tierName ?? null,
+        pointsBalance: loyaltyAward?.pointsBalance ?? loyaltyRedemption?.pointsBalance ?? null,
+      },
+      items: lines.map((l) => ({ label: l.label, kind: l.kind, quantity: l.quantity, unitPrice: l.unitPrice })),
+    };
+
+    await tx.bookingPaymentTransaction.update({
+      where: { id: freshTx.id },
+      data: {
+        status: 'SUCCESS',
+        webhookVerified: true,
+        providerTxId: input.providerTransactionId || freshTx.providerRef,
+        metadata: {
+          ...freshMeta,
+          fulfilled: true,
+          receipt: receiptPayload,
+        } as any,
+      },
+    });
+
+    return receiptPayload;
+}

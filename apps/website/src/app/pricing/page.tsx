@@ -101,6 +101,7 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
 export default function PricingPage() {
   const [liveLoaded, setLiveLoaded] = useState(false);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [productLine, setProductLine] = useState<"hotel" | "spa">("hotel");
   const [billingInterval, setBillingInterval] = useState<"month" | "year">("month");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
@@ -112,9 +113,64 @@ export default function PricingPage() {
       .catch(() => setLiveLoaded(true));
   }, []);
 
-  const displayPlans = plans.map((plan, index) => {
+  const isSpaPlan = (plan: Plan) =>
+    plan.code.startsWith("SPA_") || plan.metadata?.productFamily === "SPA";
+
+  const scopedPlans = plans.filter((plan) =>
+    productLine === "spa" ? isSpaPlan(plan) : !isSpaPlan(plan),
+  );
+
+  const spaStaticFallback = [
+    {
+      id: "spa_starter_2026",
+      name: "Spa Starter",
+      description: "For independent massage centres and boutique spas.",
+      features: ["1 spa location", "Up to 3 therapists", "Up to 2 treatment rooms", "Appointments & calendar", "Offline-first Spa POS & Retail inventory"],
+      featured: false,
+      cta: "Start Spa 7-day trial →",
+      priceLabel: billingInterval === "year" ? "NGN 200,000 / year" : "NGN 20,000 / month",
+      live: true,
+      index: 0,
+    },
+    {
+      id: "spa_professional_2026",
+      name: "Spa Professional",
+      description: "For established spas & wellness centres.",
+      features: ["1 spa location", "Up to 10 therapists", "Up to 5 treatment rooms", "Memberships & prepaid packages", "Therapist commissions & consumables"],
+      featured: true,
+      cta: "Start Spa 7-day trial →",
+      priceLabel: billingInterval === "year" ? "NGN 350,000 / year" : "NGN 35,000 / month",
+      live: true,
+      index: 1,
+    },
+    {
+      id: "spa_business_2026",
+      name: "Spa Business",
+      description: "For multi-branch wellness brands and day spas.",
+      features: ["Up to 3 spa locations", "Up to 25 therapists", "Up to 15 treatment rooms", "Cross-branch inventory transfers", "Central analytics & staff roles"],
+      featured: false,
+      cta: "Start Spa 7-day trial →",
+      priceLabel: billingInterval === "year" ? "NGN 650,000 / year" : "NGN 65,000 / month",
+      live: true,
+      index: 2,
+    },
+    {
+      id: "spa_enterprise_2026",
+      name: "Spa Enterprise",
+      description: "Custom chains, resort collectives, and white-glove rollout.",
+      features: ["Custom spa locations & rooms", "Unlimited therapists & terminals", "Group reporting & API access", "Hybrid Hotel + Spa expansion", "Dedicated SLA onboarding"],
+      featured: false,
+      cta: "Request a quote →",
+      priceLabel: "Pricing on request",
+      live: true,
+      index: 3,
+    },
+  ];
+
+  const liveDisplayPlans = scopedPlans.map((plan, index) => {
         const price = plan.items.filter((item) => item.required).flatMap((item) => item.product.prices).find((item) => item.interval === billingInterval)
           ?? plan.items.filter((item) => item.required).flatMap((item) => item.product.prices).find((item) => item.interval === "month");
+        const isCustom = Boolean(plan.metadata && typeof plan.metadata === "object" && plan.metadata.customPricing === true);
         return {
           id: plan.code.toLowerCase(),
           name: plan.name,
@@ -122,51 +178,85 @@ export default function PricingPage() {
           features: (() => {
             const metadata = plan.metadata && typeof plan.metadata === "object" ? plan.metadata : {};
             const includedCore = Array.isArray(metadata.includedCore) ? metadata.includedCore.filter((value): value is string => typeof value === "string") : [];
-            const limits = [
-              typeof metadata.maxRooms === "number" ? `Up to ${metadata.maxRooms} rooms` : null,
-              typeof metadata.maxProperties === "number" ? `${metadata.maxProperties} property${metadata.maxProperties === 1 ? "" : "ies"}` : null,
-              typeof metadata.maxUsers === "number" ? `Up to ${metadata.maxUsers} users` : null,
-              typeof metadata.maxOutlets === "number" ? `${metadata.maxOutlets} POS outlets` : null,
-              typeof metadata.maxTerminals === "number" ? `${metadata.maxTerminals} POS terminals` : null,
-            ].filter((value): value is string => Boolean(value));
+            const limits = productLine === "spa"
+              ? [
+                  typeof metadata.maxSpaLocations === "number" ? `${metadata.maxSpaLocations} spa location${metadata.maxSpaLocations === 1 ? "" : "s"}` : null,
+                  typeof metadata.maxTherapists === "number" ? `Up to ${metadata.maxTherapists} therapists` : null,
+                  typeof metadata.maxTreatmentRooms === "number" ? `Up to ${metadata.maxTreatmentRooms} treatment rooms` : null,
+                  typeof metadata.maxUsers === "number" ? `Up to ${metadata.maxUsers} staff users` : null,
+                  typeof metadata.maxTerminals === "number" ? `${metadata.maxTerminals} POS terminals` : null,
+                ].filter((value): value is string => Boolean(value))
+              : [
+                  typeof metadata.maxRooms === "number" ? `Up to ${metadata.maxRooms} rooms` : null,
+                  typeof metadata.maxProperties === "number" ? `${metadata.maxProperties} property${metadata.maxProperties === 1 ? "" : "ies"}` : null,
+                  typeof metadata.maxUsers === "number" ? `Up to ${metadata.maxUsers} users` : null,
+                  typeof metadata.maxOutlets === "number" ? `${metadata.maxOutlets} POS outlets` : null,
+                  typeof metadata.maxTerminals === "number" ? `${metadata.maxTerminals} POS terminals` : null,
+                ].filter((value): value is string => Boolean(value));
             return [...limits, ...includedCore].slice(0, 8);
           })(),
           featured: plan.code.includes("PROFESSIONAL"),
-          cta: plan.code.includes("ENTERPRISE") ? "Request a quote →" : "Start your 7-day trial →",
-          priceLabel: price ? `${price.currency.toUpperCase()} ${(price.amount / 100).toLocaleString()} / ${price.interval}` : "Pricing on request",
+          cta: plan.code.includes("ENTERPRISE") ? "Request a quote →" : productLine === "spa" ? "Start Spa 7-day trial →" : "Start your 7-day trial →",
+          priceLabel: isCustom
+            ? "Pricing on request"
+            : price
+              ? `${price.currency.toUpperCase()} ${(price.amount / 100).toLocaleString()} / ${price.interval}`
+              : "Pricing on request",
           live: true,
           index,
         };
       });
 
-  const comparisonColumns = plans.map((plan) => ({ id: plan.code, name: plan.name }));
+  const displayPlans =
+    productLine === "spa" && liveDisplayPlans.length === 0
+      ? spaStaticFallback
+      : liveDisplayPlans;
+
+  const comparisonColumns = scopedPlans.map((plan) => ({ id: plan.code, name: plan.name }));
   const comparisonRows: ComparisonRow[] = (() => {
     const rows: ComparisonRow[] = [];
-    const limits: Array<[string, keyof Record<string, unknown>, string]> = [
-      ["Room capacity", "maxRooms", "room"],
-      ["Properties", "maxProperties", "property"],
-      ["Staff users", "maxUsers", "user"],
-      ["POS outlets", "maxOutlets", "outlet"],
-      ["POS terminals", "maxTerminals", "terminal"],
-    ];
+    const limits: Array<[string, keyof Record<string, unknown>, string]> = productLine === "spa"
+      ? [
+          ["Spa locations", "maxSpaLocations", "location"],
+          ["Therapists", "maxTherapists", "therapist"],
+          ["Treatment rooms", "maxTreatmentRooms", "room"],
+          ["Staff users", "maxUsers", "user"],
+          ["POS terminals", "maxTerminals", "terminal"],
+        ]
+      : [
+          ["Room capacity", "maxRooms", "room"],
+          ["Properties", "maxProperties", "property"],
+          ["Staff users", "maxUsers", "user"],
+          ["POS outlets", "maxOutlets", "outlet"],
+          ["POS terminals", "maxTerminals", "terminal"],
+        ];
     for (const [feature, key, noun] of limits) {
-      rows.push({ feature, values: plans.map((plan) => formatLimit(plan.metadata?.[key], noun)) });
+      rows.push({ feature, values: scopedPlans.map((plan) => formatLimit(plan.metadata?.[key], noun)) });
     }
-    const included = [...new Set(plans.flatMap((plan) => Array.isArray(plan.metadata?.includedCore)
+    const included = [...new Set(scopedPlans.flatMap((plan) => Array.isArray(plan.metadata?.includedCore)
       ? plan.metadata.includedCore.filter((value): value is string => typeof value === "string")
       : []))];
     for (const feature of included) {
-      rows.push({ feature, values: plans.map((plan) => Array.isArray(plan.metadata?.includedCore) && plan.metadata.includedCore.includes(feature) ? "Included" : "—") });
+      rows.push({ feature, values: scopedPlans.map((plan) => Array.isArray(plan.metadata?.includedCore) && plan.metadata.includedCore.includes(feature) ? "Included" : "—") });
     }
-    const moduleLabels = new Map<string, string>([
-      ["MODULE_OPERATIONS", "Operations, POS & outlet workflows"],
-      ["MODULE_ADVANCED_INVENTORY", "Advanced inventory operations"],
-      ["MODULE_CORPORATE", "Corporate accounts & city ledger"],
-      ["MODULE_ADVANCED_FNB", "Advanced food & beverage operations"],
-      ["MODULE_ENTERPRISE", "Multi-property control plane"],
-    ]);
+    const moduleLabels = productLine === "spa"
+      ? new Map<string, string>([
+          ["MODULE_SPA_CORE", "Appointments, rooms, POS & spa inventory"],
+          ["MODULE_SPA_PACKAGES", "Memberships & prepaid packages"],
+          ["MODULE_SPA_COMMISSIONS", "Therapist commissions & shifts"],
+          ["MODULE_SPA_CONSUMABLES", "Treatment BOM & consumable deduction"],
+          ["MODULE_SPA_ONLINE_BOOKING", "Online guest self-booking portal"],
+          ["MODULE_SPA_MULTI_BRANCH", "Multi-branch management & transfers"],
+        ])
+      : new Map<string, string>([
+          ["MODULE_OPERATIONS", "Operations, POS & outlet workflows"],
+          ["MODULE_ADVANCED_INVENTORY", "Advanced inventory operations"],
+          ["MODULE_CORPORATE", "Corporate accounts & city ledger"],
+          ["MODULE_ADVANCED_FNB", "Advanced food & beverage operations"],
+          ["MODULE_ENTERPRISE", "Multi-property control plane"],
+        ]);
     for (const [code, feature] of moduleLabels) {
-      rows.push({ feature, values: plans.map((plan) => plan.items.some((item) => item.product.code === code) ? "Included" : "—") });
+      rows.push({ feature, values: scopedPlans.map((plan) => plan.items.some((item) => item.product.code === code) ? "Included" : "—") });
     }
     return rows;
   })();
@@ -227,9 +317,40 @@ export default function PricingPage() {
       <section className="section-gap" style={{ paddingTop: 0 }}>
         <div className="contain">
           <Reveal>
-            {plans.length > 0 && <div style={{ display: "flex", justifyContent: "center", gap: 6, marginBottom: 20 }} role="group" aria-label="Billing interval">
+            <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 16, flexWrap: "wrap" }} role="group" aria-label="Product line">
+              <button
+                type="button"
+                onClick={() => setProductLine("hotel")}
+                className={`btn btn-sm ${productLine === "hotel" ? "btn-primary" : "btn-outline"}`}
+              >
+                LodgeCore Hotel PMS
+              </button>
+              <button
+                type="button"
+                onClick={() => setProductLine("spa")}
+                className={`btn btn-sm ${productLine === "spa" ? "btn-primary" : "btn-outline"}`}
+                style={productLine === "spa" ? { background: "linear-gradient(135deg,#f43f5e,#e11d48)", border: "none", color: "#fff" } : undefined}
+              >
+                LodgeCore Spa &amp; Wellness (Standalone)
+              </button>
+            </div>
+            {(plans.length > 0 || productLine === "spa") && <div style={{ display: "flex", justifyContent: "center", gap: 6, marginBottom: 20 }} role="group" aria-label="Billing interval">
               {(["month", "year"] as const).map((interval) => <button key={interval} type="button" onClick={() => setBillingInterval(interval)} className={`btn btn-sm ${billingInterval === interval ? "btn-primary" : "btn-outline"}`}>{interval === "month" ? "Monthly" : "Annual · save two months"}</button>)}
             </div>}
+            {productLine === "spa" && (
+              <div style={{
+                marginBottom: 24,
+                padding: "14px 18px",
+                borderRadius: "var(--radius-lg)",
+                border: "1px solid rgba(244,63,94,.25)",
+                background: "rgba(244,63,94,.06)",
+                fontSize: 13,
+                color: "var(--text-secondary)",
+                textAlign: "center",
+              }}>
+                Already running LodgeCore Hotel PMS? Activate <strong style={{ color: "var(--text-primary)" }}>Hotel Spa &amp; Wellness Add-on</strong> from ₦15,000/mo inside your billing settings for automatic room folio charging.
+              </div>
+            )}
             <div className="pricing-grid" style={{ marginBottom: 40 }}>
               {displayPlans.map((plan) => (
                 <article key={plan.id} className={`pricing-card${plan.featured ? " featured" : ""}`}>
@@ -248,7 +369,13 @@ export default function PricingPage() {
                   </ul>
                   <div className="plan-cta" style={{ marginTop: 20 }}>
                     <Link
-                      href={plan.id.includes("enterprise") ? "/book-demo" : "/portal/register"}
+                      href={
+                        plan.id.includes("enterprise")
+                          ? "/book-demo"
+                          : productLine === "spa"
+                            ? `/portal/register?product=spa&track=spa&plan=${encodeURIComponent(plan.id.toUpperCase())}`
+                            : "/portal/register"
+                      }
                       className={`btn${plan.featured ? " btn-primary" : " btn-outline"}`}
                       style={{ width: "100%", justifyContent: "center", ...(plan.featured ? { background: "linear-gradient(135deg,#00d4e8,#0099aa)", border: "none" } : {}) }}
                     >
@@ -261,8 +388,8 @@ export default function PricingPage() {
                 </article>
               ))}
             </div>
-            {!liveLoaded && <p style={{ padding: "18px", textAlign: "center", color: "var(--text-muted)" }}>Loading the published catalogue…</p>}
-            {liveLoaded && !plans.length && <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", border: "1px solid var(--border-card)", borderRadius: "var(--radius-xl)" }}>Published pricing is temporarily unavailable. Please contact LodgeCore sales for the current catalogue.</div>}
+            {!liveLoaded && productLine === "hotel" && <p style={{ padding: "18px", textAlign: "center", color: "var(--text-muted)" }}>Loading the published catalogue…</p>}
+            {liveLoaded && productLine === "hotel" && !scopedPlans.length && <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", border: "1px solid var(--border-card)", borderRadius: "var(--radius-xl)" }}>Published pricing is temporarily unavailable. Please contact LodgeCore sales for the current catalogue.</div>}
           </Reveal>
 
           {/* Hardware add-on banner */}

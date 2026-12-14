@@ -5,6 +5,7 @@ import prisma from '@hotel-pms/db';
 import { z } from 'zod';
 import { requirePortalAdmin } from '@/lib/portal-authorization';
 import { sendEmployeeInvitationEmail } from '@/lib/email/send-employee-invitation';
+import { resolveOrganizationAppTarget } from '@/lib/app-origins';
 
 const schema = z.object({ email: z.string().trim().email().max(254) });
 
@@ -19,7 +20,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
     const token = randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
     const result = await prisma.$transaction(async tx => {
-      const staff = await tx.staff.findFirst({ where: { id: staffId, organizationId, position: { in: ['Property Administrator', 'General Manager'] }, isActive: true, deletedAt: null }, select: { id: true, userId: true, firstName: true, lastName: true, email: true } });
+      const staff = await tx.staff.findFirst({ where: { id: staffId, organizationId, position: { in: ['Property Administrator', 'General Manager'] }, isActive: true, deletedAt: null }, select: { id: true, userId: true, firstName: true, lastName: true, email: true, propertyAccess: true } });
       if (!staff?.userId) throw new Error('Property administrator account not found.');
       const invitation = await tx.employeeInvitation.findFirst({ where: { staffId: staff.id, acceptedAt: null, expiresAt: { gt: new Date() } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
       if (!invitation) throw new Error('Email can only be changed while the invitation is pending.');
@@ -32,12 +33,12 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
       await tx.employeeInvitation.update({ where: { id: invitation.id }, data: { expiresAt: new Date() } });
       await tx.employeeInvitation.create({ data: { staffId: staff.id, userId: staff.userId, organizationId, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt, invitedById: userId } });
       const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
-      return { employeeName: `${staff.firstName} ${staff.lastName}`, organizationName: organization?.name || 'LodgeCore' };
+      return { employeeName: `${staff.firstName} ${staff.lastName}`, organizationName: organization?.name || 'LodgeCore', propertyAccess: staff.propertyAccess };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-    const appOrigin = process.env.PMS_APP_URL || process.env.NEXT_PUBLIC_PMS_URL || 'https://pms.zubplug.com.ng';
+    const appTarget = await resolveOrganizationAppTarget(prisma, { organizationId, propertyIds: result.propertyAccess });
     try {
-      await sendEmployeeInvitationEmail({ to: email, inviteUrl: `${appOrigin}/employee/invite/${token}`, expiresAt, employeeName: result.employeeName, organizationName: result.organizationName, roleTitle: 'Property Administrator' });
+      await sendEmployeeInvitationEmail({ to: email, inviteUrl: `${appTarget.origin}/employee/invite/${token}`, expiresAt, employeeName: result.employeeName, organizationName: result.organizationName, roleTitle: appTarget.brand === 'SPA' ? 'Spa Administrator' : 'Property Administrator', productLabel: appTarget.productLabel });
       return NextResponse.json({ ok: true, invitationSent: true, invitationExpiresAt: expiresAt });
     } catch (emailError) {
       console.error('[portal.property-admin.email-update]', emailError);

@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LodgeCore.Desktop;
 
-public class OfflinePMSInterop
+public partial class OfflinePMSInterop
 {
     private const string DesktopAppInstallerUrl =
         "https://pms.zubplug.com.ng/api/desktop-update/LodgeCore.appinstaller";
@@ -96,11 +96,11 @@ public class OfflinePMSInterop
         catch (Exception ex) { return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions); }
     }
 
-    public async Task<string> ActivateTerminalAsync(string enrollmentKey, string outletId, string terminalName)
+    public async Task<string> ActivateTerminalAsync(string enrollmentKey, string outletId, string terminalName, string? terminalType = null)
     {
         try
         {
-            var result = await _terminalBootstrap.ActivateTerminalAsync(enrollmentKey, outletId, terminalName);
+            var result = await _terminalBootstrap.ActivateTerminalAsync(enrollmentKey, outletId, terminalName, terminalType);
             return JsonSerializer.Serialize(result, _jsonOptions);
         }
         catch (Exception ex)
