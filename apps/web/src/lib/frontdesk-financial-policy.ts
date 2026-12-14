@@ -54,6 +54,10 @@ export const CLOUD_AUTHORITATIVE_OPERATIONAL_EVENTS = new Set([
   "ROOM_STATUS_UPDATE",
   "UPDATE_STATUS",
   "KEYCARD_ENCODE",
+  // A stale edit/cancel must never rewrite a terminal cloud reservation.
+  // The cloud state wins and is pulled back to the offline terminal.
+  "EDIT",
+  "CANCEL",
 ]);
 
 export function requiresFrontdeskSession(eventType: string, frontdeskTransaction: unknown): boolean {

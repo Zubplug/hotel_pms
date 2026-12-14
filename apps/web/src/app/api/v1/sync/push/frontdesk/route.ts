@@ -6784,14 +6784,29 @@ export async function POST(req: NextRequest) {
               });
             }
         } else if (
-          (err.message === "CONCURRENCY_CONFLICT" || err.code === "P2002") &&
+          (
+            err.message === "CONCURRENCY_CONFLICT" ||
+            err.code === "P2002" ||
+            (
+              aggregateType === "RESERVATION" &&
+              (eventType === "EDIT" || eventType === "CANCEL") &&
+              /checked[ -]?out|cancelled/i.test(String(err.message || ""))
+            )
+          ) &&
           cloudWinsOperationalConflict(eventType)
         ) {
           // The cloud is authoritative for operational projections. Preserve
           // the rejected edge event as resolved evidence, then let the next
-          // pull replace the terminal state. Financial and arrival/departure
-          // mutations deliberately do not enter this branch.
-          const expectedVersion = err.currentVersion || aggregateVersion;
+          // pull replace the terminal state. Financial mutations deliberately
+          // do not enter this branch.
+          let expectedVersion = err.currentVersion || aggregateVersion;
+          if (aggregateType === "RESERVATION") {
+            const authoritativeReservation = await prisma.reservation.findUnique({
+              where: { id: rawAggregateId, propertyId },
+              select: { version: true },
+            });
+            if (authoritativeReservation) expectedVersion = authoritativeReservation.version;
+          }
           try {
             await prisma.$transaction(async (tx2) => {
               const parsedPayload = JSON.parse(payloadJson || "{}");

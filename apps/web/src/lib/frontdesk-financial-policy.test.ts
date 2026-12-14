@@ -25,6 +25,8 @@ describe("front-desk financial recovery policy", () => {
   it("lets the cloud win stale operational projections only", () => {
     expect(cloudWinsOperationalConflict("ROOM_STATUS_UPDATE")).toBe(true);
     expect(cloudWinsOperationalConflict("EDIT_GUEST")).toBe(true);
+    expect(cloudWinsOperationalConflict("EDIT")).toBe(true);
+    expect(cloudWinsOperationalConflict("CANCEL")).toBe(true);
     expect(cloudWinsOperationalConflict("POST_PAYMENT")).toBe(false);
     expect(cloudWinsOperationalConflict("CHECK_OUT")).toBe(false);
   });
