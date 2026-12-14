@@ -60,20 +60,22 @@
 }
 
 /* ── RESET ──────────────────────────────────────────────── */
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
-body {
-  background: var(--bg-base);
-  color: var(--text-secondary);
-  font-family: var(--font-body);
-  font-size: 15px;
-  line-height: 1.6;
-  overflow-x: hidden;
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+  body {
+    background: var(--bg-base);
+    color: var(--text-secondary);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; border: none; background: none; cursor: pointer; }
+  img, video { display: block; max-width: 100%; }
+  ul, ol { list-style: none; }
 }
-a { color: inherit; text-decoration: none; }
-button { font: inherit; border: none; background: none; cursor: pointer; }
-img, video { display: block; max-width: 100%; }
-ul, ol { list-style: none; }
 
 /* ── UTILITY ────────────────────────────────────────────── */
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
@@ -328,7 +330,9 @@ ul, ol { list-style: none; }
 }
 
 /* ── TYPOGRAPHY ─────────────────────────────────────────── */
-h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); color: var(--text-primary); line-height: 1; letter-spacing: -.04em; }
+@layer base {
+  h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); color: var(--text-primary); line-height: 1.15; letter-spacing: -.03em; }
+}
 .display-xl {
   font-size: clamp(3.4rem, 6.5vw, 7rem);
   font-weight: 800;

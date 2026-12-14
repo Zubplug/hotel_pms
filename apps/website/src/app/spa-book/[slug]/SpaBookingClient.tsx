@@ -752,22 +752,49 @@ export function SpaBookingClient(props: {
     }
   }
 
+  const displaySpaName = spa.name.replace(/\s+Spa\s+Spa$/i, " Spa");
+
+  function jumpToNextDate() {
+    const base = new Date(`${dateStr}T12:00:00Z`);
+    base.setUTCDate(base.getUTCDate() + 1);
+    setDateStr(base.toISOString().slice(0, 10));
+  }
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/70">
-        <div className="mx-auto max-w-5xl px-4 py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-teal-400">
-              {spa.organizationName} • Online Wellness Portal
-            </p>
-            <h1 className="text-2xl font-bold text-white mt-1">{spa.name}</h1>
+    <div className="min-h-screen bg-[#060d15] bg-[radial-gradient(ellipse_80%_45%_at_50%_-10%,rgba(20,184,166,0.16),transparent)] text-slate-100">
+      <header className="border-b border-white/10 bg-slate-950/75 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+          <div className="flex items-start sm:items-center gap-4">
+            <div
+              aria-hidden="true"
+              className="hidden sm:flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-teal-400/30 bg-teal-500/15 text-lg font-bold tracking-tight text-teal-300 shadow-inner"
+            >
+              {displaySpaName.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-teal-400">
+                {spa.organizationName} • Online Wellness Portal
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mt-1">
+                {displaySpaName}
+              </h1>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+
+          <div
+            role="tablist"
+            aria-label="Spa portal sections"
+            className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-slate-900/80 p-1.5"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === "BOOK"}
               onClick={() => setTab("BOOK")}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
-                tab === "BOOK" ? "bg-teal-500 text-slate-950" : "border border-slate-700 text-slate-300"
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                tab === "BOOK"
+                  ? "bg-teal-400 text-slate-950 shadow-sm shadow-teal-400/25"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
               }`}
             >
               Book a Treatment
@@ -775,9 +802,13 @@ export function SpaBookingClient(props: {
             {(packages.length > 0 || membershipPlans.length > 0 || retailProducts.length > 0) && (
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === "SHOP"}
                 onClick={() => setTab("SHOP")}
-                className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
-                  tab === "SHOP" ? "bg-teal-500 text-slate-950" : "border border-slate-700 text-slate-300"
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                  tab === "SHOP"
+                    ? "bg-teal-400 text-slate-950 shadow-sm shadow-teal-400/25"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
                 Shop &amp; Packages {cart.length > 0 ? `(${cart.reduce((s, c) => s + c.quantity, 0)})` : ""}
@@ -785,9 +816,13 @@ export function SpaBookingClient(props: {
             )}
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === "ACCOUNT"}
               onClick={() => setTab("ACCOUNT")}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
-                tab === "ACCOUNT" ? "bg-teal-500 text-slate-950" : "border border-slate-700 text-slate-300"
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                tab === "ACCOUNT"
+                  ? "bg-teal-400 text-slate-950 shadow-sm shadow-teal-400/25"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
               }`}
             >
               {portalData?.authenticated
@@ -800,7 +835,7 @@ export function SpaBookingClient(props: {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-10">
         {verifyingPayment ? (
           <div className="rounded-2xl border border-teal-500/30 bg-teal-500/10 p-8 text-center text-sm text-teal-200 max-w-xl mx-auto">
             Verifying your online payment with gateway and issuing your Spa pass / booking…
@@ -1730,16 +1765,18 @@ export function SpaBookingClient(props: {
             </div>
           </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+          <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr] items-start">
             {/* Left: Treatment + Date + Slot Selector */}
-            <div className="space-y-5">
+            <div className="space-y-6">
               {locations.length > 1 && (
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Spa Branch</label>
+                <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 shadow-lg shadow-black/20">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Spa Branch
+                  </label>
                   <select
                     value={selectedLocCode}
                     onChange={(e) => setSelectedLocCode(e.target.value)}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
                   >
                     {locations.map((l) => (
                       <option key={l.id} value={l.code}>
@@ -1750,51 +1787,85 @@ export function SpaBookingClient(props: {
                 </div>
               )}
 
-              <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
-                <h2 className="text-sm font-bold text-white">1. Choose a Treatment</h2>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {services.map((svc) => (
-                    <button
-                      key={svc.id}
-                      type="button"
-                      onClick={() => setSelectedServiceId(svc.id)}
-                      className={`rounded-xl border p-3.5 text-left transition ${
-                        selectedServiceId === svc.id
-                          ? "border-teal-400 bg-teal-500/15"
-                          : "border-slate-800 bg-slate-950 hover:border-slate-700"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-semibold text-white">{svc.name}</span>
-                        <span className="text-xs font-bold text-teal-300 shrink-0">{fmtNaira(svc.price)}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-1">
-                        {svc.durationMinutes} mins • {svc.categoryName}
-                      </div>
-                    </button>
-                  ))}
+              <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 sm:p-6 space-y-4 shadow-lg shadow-black/20">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-teal-400/15 text-[11px] font-bold text-teal-300 border border-teal-400/30">
+                      1
+                    </span>
+                    <h2 className="text-base font-bold text-white">Choose a Treatment</h2>
+                  </div>
+                  {services.length > 0 && (
+                    <span className="text-[11px] text-slate-400 tabular-nums">{services.length} available</span>
+                  )}
                 </div>
+
+                {services.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950/70 p-6 text-center space-y-1.5">
+                    <p className="text-sm font-medium text-slate-200">No online treatments published for this branch yet.</p>
+                    <p className="text-xs text-slate-400">
+                      Treatments will appear here as soon as the Spa team activates its service menu.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {services.map((svc) => {
+                      const active = selectedServiceId === svc.id;
+                      return (
+                        <button
+                          key={svc.id}
+                          type="button"
+                          onClick={() => setSelectedServiceId(svc.id)}
+                          className={`rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                            active
+                              ? "border-teal-400 bg-teal-500/15 shadow-md shadow-teal-500/10"
+                              : "border-slate-800 bg-slate-950/80 hover:border-slate-600"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <span className="text-sm font-semibold text-white leading-snug">{svc.name}</span>
+                            <span className="text-xs font-bold text-teal-300 shrink-0 tabular-nums">{fmtNaira(svc.price)}</span>
+                          </div>
+                          {svc.description && (
+                            <p className="text-xs text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">{svc.description}</p>
+                          )}
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-2.5">
+                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300 tabular-nums">
+                              {svc.durationMinutes} mins
+                            </span>
+                            <span className="truncate">{svc.categoryName}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
 
-              <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
-                <h2 className="text-sm font-bold text-white">2. Select Date, Therapist &amp; Time Slot</h2>
-                <div className="grid gap-3 sm:grid-cols-2">
+              <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 sm:p-6 space-y-4 shadow-lg shadow-black/20">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-teal-400/15 text-[11px] font-bold text-teal-300 border border-teal-400/30">
+                    2
+                  </span>
+                  <h2 className="text-base font-bold text-white">Select Date, Therapist &amp; Time Slot</h2>
+                </div>
+                <div className="grid gap-3.5 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Date</label>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">Preferred Date</label>
                     <input
                       type="date"
                       min={new Date().toISOString().slice(0, 10)}
                       value={dateStr}
                       onChange={(e) => setDateStr(e.target.value)}
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Preferred Therapist</label>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">Preferred Therapist</label>
                     <select
                       value={preferredTherapistId}
                       onChange={(e) => setPreferredTherapistId(e.target.value)}
-                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
                     >
                       <option value="">Any Qualified Therapist (Recommended)</option>
                       {therapists.map((th) => (
@@ -1807,13 +1878,28 @@ export function SpaBookingClient(props: {
                 </div>
 
                 {loadingSlots ? (
-                  <div className="py-6 text-center text-xs text-slate-400">Checking live therapist &amp; room availability...</div>
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/70 py-8 text-center text-xs text-slate-400">
+                    Checking live therapist &amp; treatment room availability...
+                  </div>
                 ) : slots.length === 0 ? (
-                  <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-center text-xs text-slate-400">
-                    No open slots left on {dateStr}. Please try another date or therapist.
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-3">
+                    <p className="text-xs text-slate-300">
+                      {services.length === 0
+                        ? "Select a published treatment above to check open appointment slots."
+                        : `No open slots left on ${dateStr}. Try another date or switch therapist preference.`}
+                    </p>
+                    {services.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={jumpToNextDate}
+                        className="inline-flex items-center justify-center rounded-xl border border-teal-400/35 bg-teal-500/10 px-4 py-2 text-xs font-semibold text-teal-300 hover:bg-teal-500/20 transition"
+                      >
+                        Check Next Day →
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                     {slots.map((slot) => {
                       const active = chosenSlot?.startIso === slot.startIso && chosenSlot.therapistId === slot.therapistId;
                       return (
@@ -1821,15 +1907,15 @@ export function SpaBookingClient(props: {
                           key={`${slot.startIso}-${slot.therapistId}`}
                           type="button"
                           onClick={() => setChosenSlot(slot)}
-                          className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                          className={`rounded-xl border px-3.5 py-3 text-left text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
                             active
-                              ? "border-teal-400 bg-teal-500/20 text-white"
-                              : "border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700"
+                              ? "border-teal-400 bg-teal-500/20 text-white shadow-md shadow-teal-500/10"
+                              : "border-slate-800 bg-slate-950/80 text-slate-300 hover:border-slate-600"
                           }`}
                         >
-                          <div className="font-bold text-white">{slot.label}</div>
-                          <div className="text-[11px] text-teal-300 truncate">{slot.therapistName}</div>
-                          <div className="text-[10px] text-slate-500 truncate">{slot.roomName}</div>
+                          <div className="font-bold text-white tabular-nums">{slot.label}</div>
+                          <div className="text-[11px] text-teal-300 truncate mt-0.5">{slot.therapistName}</div>
+                          <div className="text-[10px] text-slate-400 truncate">{slot.roomName}</div>
                         </button>
                       );
                     })}
@@ -1839,19 +1925,27 @@ export function SpaBookingClient(props: {
             </div>
 
             {/* Right: Guest Details & Submit */}
-            <form onSubmit={handleConfirmBooking} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4 self-start">
-              <h2 className="text-sm font-bold text-white">3. Your Details &amp; Confirmation</h2>
+            <form
+              onSubmit={handleConfirmBooking}
+              className="rounded-2xl border border-white/10 bg-slate-900/75 p-5 sm:p-6 space-y-4 lg:sticky lg:top-6 shadow-xl shadow-black/30"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-teal-400/15 text-[11px] font-bold text-teal-300 border border-teal-400/30">
+                  3
+                </span>
+                <h2 className="text-base font-bold text-white">Your Details &amp; Confirmation</h2>
+              </div>
 
               {selectedService && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs space-y-1">
-                  <div className="flex justify-between font-semibold text-white">
+                <div className="rounded-xl border border-teal-500/25 bg-slate-950/90 p-4 text-xs space-y-1.5">
+                  <div className="flex justify-between gap-2 font-semibold text-white">
                     <span>{selectedService.name}</span>
-                    <span className="text-teal-300">{fmtNaira(selectedService.price)}</span>
+                    <span className="text-teal-300 tabular-nums shrink-0">{fmtNaira(selectedService.price)}</span>
                   </div>
                   <div className="text-slate-400">
                     {chosenSlot
                       ? `${dateStr} at ${chosenSlot.label} • ${chosenSlot.therapistName} (${chosenSlot.roomName})`
-                      : "Select a time slot on the left"}
+                      : "Select an available time slot on the left"}
                   </div>
                 </div>
               )}
@@ -1895,45 +1989,45 @@ export function SpaBookingClient(props: {
               )}
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Full Name</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Full Name</label>
                 <input
                   required
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="Amaka Okafor"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Phone Number</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Phone Number</label>
                 <input
                   required
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="+234 800 000 0000"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Email (Optional)</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Email (Optional)</label>
                 <input
                   type="email"
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   placeholder="guest@example.com"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Preferences / Allergies</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Preferences / Allergies</label>
                 <input
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Medium pressure, unscented oil..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
                 />
               </div>
 
@@ -2044,7 +2138,7 @@ export function SpaBookingClient(props: {
               <button
                 type="submit"
                 disabled={submitting || !chosenSlot}
-                className="w-full rounded-xl bg-teal-500 py-3 text-sm font-bold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+                className="w-full rounded-xl bg-teal-400 px-4 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-teal-500/20 transition hover:bg-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-300 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {submitting
                   ? bookPayMode === "PAY_ONLINE"
