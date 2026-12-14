@@ -79,7 +79,7 @@ public partial class LocalRepository
                 if (folio != null)
                 {
                     folio.TotalCharges += amt;
-                    folio.Balance += amt;
+                    folio.UpdatedAt = DateTime.UtcNow;
                     folio.IsDirty = true;
                 }
             }

@@ -154,6 +154,7 @@ jobs:
             return 1
           }
           check_identity pms.zubplug.com.ng 'LodgeCore PMS'
+          check_identity spa.zubplug.com.ng 'LodgeCore'
           check_identity lodgecore.zubplug.com.ng 'LodgeCore'
           check_identity www.stanzelgrandresort.org 'Stanzel Grand Resort'
 
