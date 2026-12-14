@@ -147,8 +147,8 @@ export async function dispatchCustomerOtpEmail(params: {
   spaName: string;
   code: string;
 }): Promise<{ delivered: boolean }> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.LODGECORE_FROM_EMAIL?.trim() || process.env.RESEND_FROM_EMAIL?.trim();
   if (!apiKey || !from) {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('Transactional email delivery is not configured yet for customer OTP sign-in.');

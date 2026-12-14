@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { sendPortalVerificationEmail } from '@/lib/email/send-portal-verification';
+import { resolvePortalOrigin } from '@/lib/email/lodgecore-sender';
 
 const schema = z.object({ firstName: z.string().trim().min(1).max(60), middleName: z.string().trim().max(60).optional().or(z.literal('')), lastName: z.string().trim().min(1).max(60), email: z.string().trim().email().max(254), organizationName: z.string().trim().min(2).max(160), propertyName: z.string().trim().min(2).max(160), productTrack: z.enum(['HOTEL', 'SPA']).optional().default('HOTEL'), address: z.string().trim().min(3).max(240), city: z.string().trim().min(2).max(100), state: z.string().trim().min(2).max(100), country: z.string().trim().min(2).max(100), phone: z.string().trim().min(7).max(30), website: z.string().trim().max(200).optional().or(z.literal('')), password: z.string().min(12).max(200), consent: z.literal(true) });
 function slugify(value: string) { return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'customer'; }
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
       const verification = await tx.portalEmailVerification.create({ data: { userId: user.id, tokenHash, expiresAt } });
       return { organization, user, verification };
     });
-    const origin = process.env.WEBSITE_URL || process.env.NEXT_PUBLIC_WEBSITE_URL || request.nextUrl.origin;
+    const origin = resolvePortalOrigin(request);
     try { await sendPortalVerificationEmail({ to: email, verificationUrl: `${origin}/portal/verify-email/${rawToken}`, expiresAt }); }
     catch (error) { await prisma.$transaction([prisma.portalEmailVerification.delete({ where: { id: result.verification.id } }), prisma.organizationMembership.delete({ where: { userId: result.user.id } }), prisma.user.delete({ where: { id: result.user.id } }), prisma.organization.delete({ where: { id: result.organization.id } })]); throw error; }
     return NextResponse.json({ ok: true }, { status: 201 });

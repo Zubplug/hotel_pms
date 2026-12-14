@@ -31,6 +31,8 @@ services:
       - .env.aws
     environment:
       PORT: 3000
+      WEBSITE_URL: https://lodgecore.zubplug.com.ng
+      NEXT_PUBLIC_WEBSITE_URL: https://lodgecore.zubplug.com.ng
       NEXT_PUBLIC_SITE_URL: https://lodgecore.zubplug.com.ng
       PMS_APP_URL: https://pms.zubplug.com.ng
       SPA_APP_URL: https://spa.zubplug.com.ng

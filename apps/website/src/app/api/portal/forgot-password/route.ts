@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash, randomBytes } from 'node:crypto';
 import prisma from '@hotel-pms/db';
 import { sendPasswordResetEmail } from '@/lib/email/send-password-reset';
+import { resolvePortalOrigin } from '@/lib/email/lodgecore-sender';
 
 const genericResponse = { ok: true, message: 'If an account exists for that email, a password reset link has been sent.' };
 
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
     await tx.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } });
   });
 
-  const origin = process.env.WEBSITE_URL || process.env.NEXT_PUBLIC_WEBSITE_URL || request.nextUrl.origin;
+  const origin = resolvePortalOrigin(request);
   try {
     await sendPasswordResetEmail({ to: user.email, resetUrl: `${origin}/portal/reset-password/${rawToken}`, expiresAt });
   } catch (error) {
