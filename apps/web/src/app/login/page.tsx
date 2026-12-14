@@ -116,7 +116,11 @@ function LoginContent() {
   const [error, setError] = useState('');
 
   const callbackParam = searchParams.get('callbackUrl');
-  const redirectNotice = Boolean(callbackParam && !IS_DESKTOP);
+  const redirectNotice = Boolean(
+    callbackParam &&
+      !['/', '/hub', '/spa'].includes(callbackParam) &&
+      !IS_DESKTOP,
+  );
 
   // Fetch active staff if on desktop
   useEffect(() => {
@@ -467,19 +471,23 @@ function LoginContent() {
   };
 
   const renderWebUI = () => {
-    const isEmployee = loginMode === 'employee';
+    const isEmployee = !isSpaDomain && loginMode === 'employee';
 
     return (
       <div className="space-y-6">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.09] bg-white/[0.04] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-300">
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border border-white/[0.09] bg-white/[0.04] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] ${
+              isSpaDomain ? 'text-rose-300' : 'text-indigo-300'
+            }`}
+          >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                isEmployee ? 'bg-emerald-400' : 'bg-indigo-400'
+                isEmployee ? 'bg-emerald-400' : isSpaDomain ? 'bg-rose-400' : 'bg-indigo-400'
               }`}
             />
             {isEmployee
-              ? (isSpaDomain ? 'Spa Team Access' : 'HR Self-Service Portal')
+              ? 'HR Self-Service Portal'
               : (isSpaDomain ? 'Spa & Wellness Console' : 'Operations Console')}
           </div>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-white">
@@ -489,56 +497,56 @@ function LoginContent() {
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-400">
             {isEmployee
-              ? (isSpaDomain
-                  ? 'Sign in with your Employer ID to open your Spa workspace.'
-                  : 'Access payslips, schedules, leave requests, and staff self-service.')
+              ? 'Access payslips, schedules, leave requests, and staff self-service.'
               : (isSpaDomain
                   ? 'Enter your spa credentials to manage appointments, therapists, and Spa POS.'
                   : 'Enter your hotel credentials to launch your property command workspace.')}
           </p>
         </div>
 
-        {/* Segmented Auth Mode Switcher */}
-        <div
-          role="tablist"
-          aria-label="Login type"
-          className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.07] bg-[#050914] p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isEmployee}
-            onClick={() => {
-              setLoginMode('account');
-              setError('');
-            }}
-            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
-              !isEmployee
-                ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-[0_6px_20px_-6px_rgba(99,102,241,0.7)]'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
+        {/* Segmented Auth Mode Switcher (PMS HR Self-Service login uses Employee ID; Standalone Spa signs in via account credentials) */}
+        {!isSpaDomain && (
+          <div
+            role="tablist"
+            aria-label="Login type"
+            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.07] bg-[#050914] p-1"
           >
-            <Mail className="h-3.5 w-3.5" />
-            Account Login
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isEmployee}
-            onClick={() => {
-              setLoginMode('employee');
-              setError('');
-            }}
-            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
-              isEmployee
-                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-[0_6px_20px_-6px_rgba(16,185,129,0.65)]'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <BadgeCheck className="h-3.5 w-3.5" />
-            Employee ID
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isEmployee}
+              onClick={() => {
+                setLoginMode('account');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                !isEmployee
+                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-[0_6px_20px_-6px_rgba(99,102,241,0.7)]'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Account Login
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isEmployee}
+              onClick={() => {
+                setLoginMode('employee');
+                setError('');
+              }}
+              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+                isEmployee
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-[0_6px_20px_-6px_rgba(16,185,129,0.65)]'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <BadgeCheck className="h-3.5 w-3.5" />
+              Employee ID
+            </button>
+          </div>
+        )}
 
         {redirectNotice && (
           <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] px-3.5 py-2.5 text-xs text-indigo-200">
@@ -665,7 +673,9 @@ function LoginContent() {
             className={`group flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold text-white transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a1122] disabled:cursor-not-allowed disabled:opacity-55 ${
               isEmployee
                 ? 'bg-gradient-to-r from-emerald-600 to-teal-500 shadow-[0_12px_32px_-8px_rgba(16,185,129,0.55)] focus-visible:ring-emerald-400'
-                : 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-blue-500 shadow-[0_12px_32px_-8px_rgba(99,102,241,0.65)] focus-visible:ring-indigo-400'
+                : isSpaDomain
+                  ? 'bg-gradient-to-r from-rose-600 via-rose-500 to-teal-500 shadow-[0_12px_32px_-8px_rgba(244,63,94,0.55)] focus-visible:ring-rose-400'
+                  : 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-blue-500 shadow-[0_12px_32px_-8px_rgba(99,102,241,0.65)] focus-visible:ring-indigo-400'
             }`}
           >
             {isLoading ? (
@@ -675,7 +685,7 @@ function LoginContent() {
               </>
             ) : (
               <>
-                <span>{isEmployee ? 'Open HR Self-Service' : 'Sign in to Console'}</span>
+                <span>{isEmployee ? 'Open HR Self-Service' : isSpaDomain ? 'Sign in to Spa Console' : 'Sign in to Console'}</span>
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </>
             )}

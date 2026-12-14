@@ -310,7 +310,11 @@ export default auth((req) => {
     }
 
     const loginUrl = new URL('/login', nextUrl);
-    if (!isSpaDomain || !isHotelOnlyUiPath(nextUrl.pathname)) {
+    const isRootOrDefaultEntry =
+      nextUrl.pathname === '/' ||
+      nextUrl.pathname === '/hub' ||
+      (isSpaDomain && (nextUrl.pathname === '/spa' || isHotelOnlyUiPath(nextUrl.pathname)));
+    if (!isRootOrDefaultEntry) {
       loginUrl.searchParams.set('callbackUrl', nextUrl.pathname);
     }
     return Response.redirect(loginUrl);
