@@ -4922,6 +4922,17 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         if (string.IsNullOrWhiteSpace(value)) return false;
 
         return value.Contains("TRANSIENT", StringComparison.OrdinalIgnoreCase)
+            // A stale Front Desk session is recoverable by the cloud recovery
+            // shift path. Keep old failed/dead-lettered events retryable so
+            // they are not stranded after that path is deployed.
+            || value.Contains("FRONTDESK_SHIFT_CLOSED", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("Cashier session is missing, closed, or belongs to another receptionist", StringComparison.OrdinalIgnoreCase)
+            // Night Audit rollover is a recoverable control-state dependency.
+            // The cloud either corrects the exact stale-cache date on retry or
+            // accepts the event after the property advances; do not strand the
+            // original offline session-open event in DEAD_LETTER.
+            || value.Contains("NIGHT_AUDIT_REQUIRED", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("NIGHT_AUDIT_IN_PROGRESS", StringComparison.OrdinalIgnoreCase)
             || value.Contains("RETRYABLE", StringComparison.OrdinalIgnoreCase)
             || value.Contains("SHIFT_LOCKED", StringComparison.OrdinalIgnoreCase)
             || value.Contains("SHIFT_REOPEN_PENDING", StringComparison.OrdinalIgnoreCase)
