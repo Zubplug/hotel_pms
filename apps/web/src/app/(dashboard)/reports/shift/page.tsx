@@ -100,7 +100,15 @@ function StatusChip({ status }: { status: string }) {
   );
 }
 
-export default function ShiftReportPage({ readOnly = false, managementBasePath = '/reports/shift' }: { readOnly?: boolean; managementBasePath?: string }) {
+export default function ShiftReportPage({
+  readOnly = false,
+  allowOperationalClose = !readOnly,
+  managementBasePath = '/reports/shift',
+}: {
+  readOnly?: boolean;
+  allowOperationalClose?: boolean;
+  managementBasePath?: string;
+}) {
   const router = useRouter();
   const { propertyId } = useProperty();
   const { data: session } = useLodgeCoreSession();
@@ -175,6 +183,13 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
         )
       : ['SUBMITTED', 'UNDER_REVIEW'].includes(selectedShift.controlStatus) ||
         selectedShift.settlementStatus === 'PENDING_HANDOVER');
+  const canCloseSelectedShift = Boolean(
+    selectedShift &&
+      ['POS', 'FRONT_DESK'].includes(selectedShift.type) &&
+      [selectedShift.status, selectedShift.controlStatus, selectedShift.settlementStatus].some(
+        (status) => ['OPEN', 'RETURNED'].includes(status)
+      )
+  );
 
   const shiftVariance = selectedShift
     ? (selectedShift.declaredCash != null ? Number(selectedShift.declaredCash) : 0) -
@@ -592,7 +607,7 @@ export default function ShiftReportPage({ readOnly = false, managementBasePath =
                     );
                   })}
                 </div>
-                {['POS', 'FRONT_DESK'].includes(selectedShift.type) && (['OPEN', 'RETURNED'].includes(selectedShift.status) || ['OPEN', 'RETURNED'].includes(selectedShift.controlStatus)) && !readOnly && (
+                {canCloseSelectedShift && allowOperationalClose && (
                   <div className="border-t border-blue-100 bg-blue-50/60 px-6 py-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
