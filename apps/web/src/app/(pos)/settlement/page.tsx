@@ -49,12 +49,25 @@ export default function SettlementPage() {
     fetchDetails();
   }, [sessionId, provider]);
 
-  const actualCash = parseFloat(actualCashStr) || 0;
-  const variance = expectedCash !== null ? actualCash - expectedCash : 0;
+  const normalizedActualCash = actualCashStr.trim();
+  const parsedActualCash = normalizedActualCash === '' ? null : Number(normalizedActualCash);
+  const cashlessShift = expectedCash === 0;
+  const actualCash = cashlessShift && parsedActualCash === null ? 0 : (parsedActualCash ?? 0);
+  const variance = expectedCash !== null && parsedActualCash !== null ? actualCash - expectedCash : 0;
+  const cashAmountReady = cashlessShift || (parsedActualCash !== null && Number.isFinite(parsedActualCash) && parsedActualCash >= 0);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (expectedCash === null) return;
+    if (!normalizedActualCash && !cashlessShift) {
+      setError('Enter the physical cash counted before submitting the shift. Enter 0 if no cash was held.');
+      return;
+    }
+    if (!cashlessShift && (parsedActualCash === null || !Number.isFinite(parsedActualCash) || parsedActualCash < 0)) {
+      setError('Enter a valid non-negative cash amount.');
+      return;
+    }
+    setError('');
     
     setShowConfirm(true);
   };
@@ -155,7 +168,7 @@ export default function SettlementPage() {
             
             <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100">
               <div className="text-blue-600 text-sm font-semibold uppercase tracking-wider mb-2">Actual Cash</div>
-              <Input 
+              {cashlessShift ? <div className="text-lg font-semibold text-emerald-700">Cashless shift — no cash required</div> : <Input
                 type="number"
                 step="0.01"
                 min="0"
@@ -164,7 +177,7 @@ export default function SettlementPage() {
                 onChange={(e) => setActualCashStr(e.target.value)}
                 placeholder="0.00"
                 className="h-12 text-3xl font-bold bg-transparent border-0 border-b-2 border-blue-200 focus-visible:ring-0 focus-visible:border-blue-500 px-0 rounded-none shadow-none text-blue-900 placeholder:text-blue-200"
-              />
+              />}
             </div>
           </div>
 
@@ -191,10 +204,10 @@ export default function SettlementPage() {
 
           <Button 
             type="submit" 
-            disabled={isSubmitting || expectedCash === null || actualCashStr === ''}
+            disabled={isSubmitting || expectedCash === null || !cashAmountReady}
             className="w-full h-16 text-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl shadow-sm transition-all active:scale-[0.98]"
           >
-            {isSubmitting ? 'Processing...' : variance !== 0 ? 'Request Supervisor Approval to Settle' : 'Settle Session'}
+            {isSubmitting ? 'Processing...' : cashlessShift ? 'Submit Cashless Shift' : variance !== 0 ? 'Request Supervisor Approval to Settle' : 'Settle Session'}
           </Button>
         </form>
       </div>

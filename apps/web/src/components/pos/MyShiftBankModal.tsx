@@ -103,8 +103,12 @@ export function MyShiftBankModal({
     }
   }, [sessionDetails]);
 
-  const actualCash = parseFloat(actualCashStr) || 0;
+  const normalizedActualCash = actualCashStr.trim();
+  const parsedActualCash = normalizedActualCash === '' ? null : Number(normalizedActualCash);
+  const actualCash = parsedActualCash ?? 0;
   const expectedCash = Number(sessionDetails?.expectedCash || 0);
+  const cashlessShift = expectedCash === 0;
+  const cashAmountReady = cashlessShift || (parsedActualCash !== null && Number.isFinite(parsedActualCash) && parsedActualCash >= 0);
   const variance = actualCash - expectedCash;
   const hasPendingOrders = pendingOrders.length > 0;
 
@@ -116,8 +120,12 @@ export function MyShiftBankModal({
       toast.error(`You have ${pendingOrders.length} open order(s). Settle or void them in the POS before closing your shift.`);
       return;
     }
-    if (actualCashStr === '') {
-      toast.error('Please enter the actual physical cash you are handing over.');
+    if (!normalizedActualCash && !cashlessShift) {
+      toast.error('Please enter the actual physical cash you are handing over. Enter 0 if no cash was held.');
+      return;
+    }
+    if (!cashlessShift && (parsedActualCash === null || !Number.isFinite(parsedActualCash) || parsedActualCash < 0)) {
+      toast.error('Enter a valid non-negative cash amount.');
       return;
     }
     if (variance !== 0) {
@@ -303,7 +311,7 @@ export function MyShiftBankModal({
                   <h3 className="font-semibold text-slate-800">Declared Cash</h3>
                   <p className="text-sm text-slate-500">Count the physical cash and enter the total below. The shift will be submitted for General Cashier/Finance review.</p>
 
-                  <div className="relative">
+                  {!cashlessShift && <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                       <span className="text-slate-400 font-semibold text-lg">₦</span>
                     </div>
@@ -314,7 +322,7 @@ export function MyShiftBankModal({
                       placeholder="0.00"
                       className="pl-10 h-14 text-2xl font-bold rounded-xl border-blue-200 focus-visible:ring-blue-500 bg-white"
                     />
-                  </div>
+                  </div>}
 
                   {expectedCash === 0 && (
                     <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl flex items-center gap-2">
@@ -365,10 +373,10 @@ export function MyShiftBankModal({
             <>
               <Button
                 onClick={requestCloseShift}
-                disabled={isLoading || isSubmitting || !sessionDetails || (!!currentOperatorId && currentOperatorId !== sessionDetails.primaryOperatorId)}
+                disabled={isLoading || isSubmitting || !sessionDetails || !cashAmountReady || (!!currentOperatorId && currentOperatorId !== sessionDetails.primaryOperatorId)}
                 className="w-full h-14 text-lg font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700"
               >
-                {isSubmitting ? 'Submitting...' : (expectedCash === 0 && actualCashStr === '0' ? 'Submit Cashless Shift' : 'Close and Submit Shift')}
+                {isSubmitting ? 'Submitting...' : cashlessShift ? 'Submit Cashless Shift' : 'Close and Submit Shift'}
               </Button>
               {!!currentOperatorId && currentOperatorId !== sessionDetails?.primaryOperatorId && (
                 <p className="mt-2 text-center text-xs font-medium text-amber-700">Only the POS cashier who opened this shift can submit it.</p>

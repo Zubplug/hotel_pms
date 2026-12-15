@@ -19,6 +19,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const ctx = await requireOrganizationContext(session.user.id);
     const { id } = await params;
     const { declaredCash } = await req.json();
+    if (declaredCash === undefined || declaredCash === null || declaredCash === '') {
+      return errorResponse(
+        'DECLARED_CASH_REQUIRED',
+        'Enter the physical cash counted before submitting the shift. Enter 0 if no cash was held.',
+        400
+      );
+    }
+    const declared = Number(declaredCash);
+    if (!Number.isFinite(declared) || declared < 0) {
+      return errorResponse('INVALID_DECLARED_CASH', 'Declared cash must be a valid non-negative amount.', 400);
+    }
     const staff = await prisma.staff.findFirst({ where: { userId: session.user.id } });
     if (!staff) return errorResponse('UNAUTHORIZED', 'Staff not found', 401);
     const current = await prisma.frontdeskSession.findUnique({ where: { id }, include: { cashMovements: true } });
@@ -91,7 +102,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const amount = Number(movement.amount);
       return ['PAYMENT', 'CASH_IN', 'CASH_TRANSFER_IN', 'ADJUSTMENT'].includes(movement.type) ? total + amount : ['REFUND', 'PAID_OUT', 'CASH_DROP', 'CASH_TRANSFER_OUT'].includes(movement.type) ? total - amount : total;
     }, 0);
-    const declared = declaredCash === undefined ? 0 : Number(declaredCash);
     const variance = declared - expected;
     const closed = await prisma.$transaction(async tx => {
       // ShiftControlService.submitShift() is the single authoritative path for

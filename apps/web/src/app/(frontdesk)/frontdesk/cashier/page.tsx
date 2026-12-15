@@ -308,12 +308,21 @@ export default function FrontdeskCashierPage() {
 
   const closeSession = () =>
     run(async () => {
+      const normalizedDeclaredCash = declaredCash.trim();
+      const cashlessShift = Number(summary?.cash.expected || 0) === 0;
+      if (!normalizedDeclaredCash && !cashlessShift) {
+        throw new Error('Enter the physical cash counted before submitting the shift. Enter 0 if no cash was held.');
+      }
+      const parsedDeclaredCash = cashlessShift && !normalizedDeclaredCash ? 0 : Number(normalizedDeclaredCash);
+      if (!Number.isFinite(parsedDeclaredCash) || parsedDeclaredCash < 0) {
+        throw new Error('Enter a valid non-negative cash amount.');
+      }
       const result = await (isDesktopMode
-        ? provider.frontdesk.closeSession(current!.id, Number(declaredCash))
+        ? provider.frontdesk.closeSession(current!.id, parsedDeclaredCash)
         : fetch(`/api/v1/frontdesk/sessions/${current!.id}/close`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ declaredCash: Number(declaredCash) }),
+            body: JSON.stringify({ declaredCash: parsedDeclaredCash }),
           }).then((response) => response.json()));
       if (result && typeof result === 'object' && 'error' in result && result.error) {
         throw new Error(
@@ -372,6 +381,10 @@ export default function FrontdeskCashierPage() {
     return variance === 0 ? 'text-emerald-300' : variance > 0 ? 'text-cyan-300' : 'text-rose-300';
   }, [summary]);
 
+  const declaredCashReady = declaredCash.trim() !== ''
+    && Number.isFinite(Number(declaredCash))
+    && Number(declaredCash) >= 0;
+
   const shiftReadiness = useMemo(() => {
     if (!summary) {
       return { blockers: 0, warnings: 0, checks: [] as Array<{ label: string; detail: string; tone: 'ok' | 'warning' | 'blocked' }> };
@@ -379,7 +392,7 @@ export default function FrontdeskCashierPage() {
     const checks: Array<{ label: string; detail: string; tone: 'ok' | 'warning' | 'blocked' }> = [];
     const failedSync = Number(summary.exceptions.failedSync || 0);
     const pendingSync = Number(summary.exceptions.pendingSync || 0);
-    const cashDeclared = declaredCash.trim() !== '';
+    const cashDeclared = Number(summary.cash.expected || 0) === 0 || declaredCash.trim() !== '';
     const variance = summary.cash.variance == null ? null : Number(summary.cash.variance);
 
     checks.push(failedSync > 0
@@ -1569,20 +1582,22 @@ export default function FrontdeskCashierPage() {
                     )}
                     <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 sm:flex-row sm:items-end sm:justify-between">
                       <div className="sm:w-72">
-                        <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
-                          Physical Cash Counted (NGN)
-                        </label>
-                        <AmountInput
+                        {summary.cash.expected !== 0 && (
+                          <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
+                            Physical Cash Counted (NGN)
+                          </label>
+                        )}
+                        {summary.cash.expected !== 0 && <AmountInput
                           value={declaredCash}
                           onValueChange={setDeclaredCash}
                           placeholder="0.00"
                           className={cn(FRONTDESK_INPUT_CLASS, 'mt-2 h-11 font-bold tabular-nums')}
-                        />
+                        />}
                       </div>
                       <button
                         type="button"
                         disabled={
-                          busy || !declaredCash || !canSubmitShift || summary.exceptions.failedSync > 0
+                          busy || (summary.cash.expected !== 0 && !declaredCashReady) || !canSubmitShift || summary.exceptions.failedSync > 0
                         }
                         onClick={() => setShowCloseConfirm(true)}
                         className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-6 text-xs font-bold text-[#09090B] shadow-[0_8px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-45"
@@ -1590,7 +1605,7 @@ export default function FrontdeskCashierPage() {
                         <LockKeyhole className="h-4 w-4" />
                         {effectiveControlStatus === 'RETURNED'
                           ? 'Correct & Resubmit Shift'
-                          : summary.cash.expected === 0 && declaredCash === '0'
+                          : summary.cash.expected === 0
                           ? 'Submit Cashless Shift'
                           : 'Close & Submit Shift'}
                       </button>
