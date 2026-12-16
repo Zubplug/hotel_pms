@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { useProperty } from '@/components/PropertyProvider';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 
 interface RoomTypeFormProps {
   initialData?: any;
@@ -24,6 +24,7 @@ export function RoomTypeForm({ initialData, onSaved, onCancel, darkTheme = false
   const { propertyId } = useProperty();
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [amenityDraft, setAmenityDraft] = React.useState('');
   const [reachEnabled, setReachEnabled] = React.useState(false);
   React.useEffect(() => { if (!propertyId) return; void fetch(`/api/v1/referrals/program?propertyId=${propertyId}`).then((response) => response.ok ? response.json() : null).then((payload) => setReachEnabled(Boolean(payload?.data?.reachEnabled))); }, [propertyId]);
 
@@ -216,6 +217,55 @@ export function RoomTypeForm({ initialData, onSaved, onCancel, darkTheme = false
               <FormMessage />
             </FormItem>
           )}
+          />
+
+        <FormField
+          control={form.control as any}
+          name="amenities"
+          render={({ field }) => {
+            const amenities = Array.isArray(field.value) ? field.value : [];
+            const addAmenity = () => {
+              const value = amenityDraft.trim();
+              if (!value || amenities.some((item: string) => item.toLowerCase() === value.toLowerCase())) return;
+              field.onChange([...amenities, value]);
+              setAmenityDraft('');
+            };
+            return (
+              <FormItem>
+                <FormLabel className={darkTheme ? 'text-slate-300' : ''}>Room amenities</FormLabel>
+                <p className="text-xs text-muted-foreground">Add the features guests should see for this room type, such as Wi‑Fi, pool access, parking, or air conditioning.</p>
+                <div className="flex gap-2">
+                  <Input
+                    className={darkTheme ? 'border-white/10 bg-slate-950 text-slate-100 placeholder:text-slate-600' : ''}
+                    value={amenityDraft}
+                    placeholder="e.g. Free Wi‑Fi"
+                    onChange={(event) => setAmenityDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') { event.preventDefault(); addAmenity(); }
+                    }}
+                  />
+                  <Button type="button" variant="outline" onClick={addAmenity} className={darkTheme ? 'border-white/10 bg-transparent text-slate-300 hover:bg-white/10' : ''}>
+                    <Plus className="mr-1 h-4 w-4" /> Add
+                  </Button>
+                </div>
+                {amenities.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {amenities.map((amenity: string) => (
+                      <span key={amenity} className={darkTheme ? 'inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] px-3 py-1 text-xs text-emerald-200' : 'inline-flex items-center gap-1 rounded-full border bg-muted px-3 py-1 text-xs'}>
+                        {amenity}
+                        <button type="button" className="rounded-full p-0.5 opacity-70 hover:opacity-100" aria-label={`Remove ${amenity}`} onClick={() => field.onChange(amenities.filter((item: string) => item !== amenity))}>
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="pt-1 text-xs text-muted-foreground">No room amenities added yet.</p>
+                )}
+                <FormMessage />
+              </FormItem>
+            );
+          }}
         />
 
         <div className="flex justify-end gap-4">

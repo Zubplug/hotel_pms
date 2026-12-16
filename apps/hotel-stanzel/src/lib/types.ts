@@ -18,6 +18,19 @@ export interface LCRoomType {
 
 export interface RoomsResponse {
   data: LCRoomType[];
+  breakfastIncluded?: boolean;
+}
+
+export interface ActivePromotion {
+  code: string;
+  name: string;
+  description: string | null;
+  discountBps: number;
+  minimumNights: number;
+}
+
+export interface PromotionResponse {
+  promotion: ActivePromotion | null;
 }
 
 // ── /availability ─────────────────────────────────────────────

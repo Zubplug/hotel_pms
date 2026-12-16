@@ -10,6 +10,7 @@
 
 import type {
   RoomsResponse,
+  PromotionResponse,
   AvailabilityResponse,
   AvailabilityQuery,
   HoldRequest,
@@ -98,6 +99,13 @@ export class LodgeCoreApiError extends Error {
 export async function getRoomTypes(): Promise<RoomsResponse> {
   return lcFetch<RoomsResponse>('/rooms', {
     next: { revalidate: 3600 },
+  });
+}
+
+/** Fetch the currently active public booking promotion, if one exists. */
+export async function getActivePromotion(): Promise<PromotionResponse> {
+  return lcFetch<PromotionResponse>('/promotion', {
+    next: { revalidate: 60 },
   });
 }
 

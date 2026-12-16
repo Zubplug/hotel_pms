@@ -26,6 +26,13 @@ export async function GET(req: NextRequest) {
   const ctx = await resolvePublicApiContext(req);
   if (isErrorResponse(ctx)) return ctx;
 
+  const property = await prisma.property.findUnique({
+    where: { id: ctx.propertyId },
+    select: { settings: true },
+  });
+  const breakfastConfig = (property?.settings as { roomRateBreakdown?: { enabled?: boolean; complimentaryFoodAmount?: number } } | null)?.roomRateBreakdown;
+  const breakfastIncluded = breakfastConfig?.enabled !== false && (breakfastConfig?.complimentaryFoodAmount ?? 3000) > 0;
+
   const roomTypes = await prisma.roomType.findMany({
     where: { propertyId: ctx.propertyId, isActive: true, deletedAt: null },
     select: {
@@ -41,7 +48,7 @@ export async function GET(req: NextRequest) {
     orderBy: { name: 'asc' }
   });
 
-  const res = successResponse({ data: roomTypes }, 200);
+  const res = successResponse({ breakfastIncluded, data: roomTypes }, 200);
   Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([k, v]) => res.headers.set(k, v));
   // Room types change infrequently
   res.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');

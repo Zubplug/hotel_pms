@@ -5,7 +5,7 @@ import { Suspense } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { DateSearchWidget } from '@/components/booking/DateSearchWidget';
-import { getRoomTypes } from '@/lib/lodgecore';
+import { getActivePromotion, getRoomTypes } from '@/lib/lodgecore';
 
 export const metadata: Metadata = {
   title: 'Stanzel Grand Resort — Luxury Hospitality in Nigeria',
@@ -57,14 +57,17 @@ const GALLERY_IMAGES = [
 ];
 
 export default async function HomePage() {
-  // Fetch real room types from LodgeCore — gracefully degrade if API is unavailable
-  let rooms: Awaited<ReturnType<typeof getRoomTypes>>['data'] = [];
-  try {
-    const { data } = await getRoomTypes();
-    rooms = data; // Keep the homepage catalogue aligned with the live property inventory.
-  } catch (error) {
-    console.error('[Stanzel home] LodgeCore public room catalogue request failed', error);
-  }
+  // Room inventory and promotions are independent. A promotion outage must
+  // never hide the live room catalogue, and vice versa.
+  const [roomsResult, promotionResult] = await Promise.allSettled([
+    getRoomTypes(),
+    getActivePromotion(),
+  ]);
+  const rooms = roomsResult.status === 'fulfilled' ? roomsResult.value.data : [];
+  const breakfastIncluded = roomsResult.status === 'fulfilled' && roomsResult.value.breakfastIncluded === true;
+  const promotion = promotionResult.status === 'fulfilled' ? promotionResult.value.promotion : null;
+  if (roomsResult.status === 'rejected') console.error('[Stanzel home] LodgeCore room catalogue request failed', roomsResult.reason);
+  if (promotionResult.status === 'rejected') console.error('[Stanzel home] LodgeCore promotion request failed', promotionResult.reason);
 
   return (
     <>
@@ -219,6 +222,12 @@ export default async function HomePage() {
                           sizes="(max-width: 768px) 100vw, 33vw"
                         />
                       )}
+                      {promotion && (
+                        <div className="home-room-card__promotion">
+                          <span className="home-room-card__promotion-mark" aria-hidden="true">✦</span>
+                          <span>{promotion.discountBps / 100}% off</span>
+                        </div>
+                      )}
                       <div style={{
                         position: 'absolute', bottom: 'var(--space-4)', left: 'var(--space-4)',
                       }}>
@@ -228,8 +237,13 @@ export default async function HomePage() {
                     <div className="card-body">
                       <div className="home-room-card__title-row">
                         <h3 style={{ fontSize: 'var(--text-xl)', marginBottom: 'var(--space-3)' }}>{room.name}</h3>
-                        <span className="home-room-card__rate-label">Direct rate</span>
                       </div>
+                      {promotion && (
+                        <div className="home-room-card__offer">
+                          <strong>{promotion.name}</strong>
+                          <span>{promotion.minimumNights > 1 ? `Save ${promotion.discountBps / 100}% on ${promotion.minimumNights}+ nights` : `Save ${promotion.discountBps / 100}% when you book direct`}</span>
+                        </div>
+                      )}
                       {room.description && (
                         <p style={{ fontSize: 'var(--text-sm)', marginBottom: 'var(--space-4)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                           {room.description}
@@ -246,6 +260,12 @@ export default async function HomePage() {
                               {a}
                             </span>
                           ))}
+                        </div>
+                      )}
+                      {breakfastIncluded && (
+                        <div className="home-room-card__breakfast">
+                          <span aria-hidden="true">✓</span>
+                          <span>Complimentary breakfast included</span>
                         </div>
                       )}
                       <div className="home-room-card__footer">
