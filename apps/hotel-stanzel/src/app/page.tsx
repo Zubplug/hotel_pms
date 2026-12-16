@@ -13,8 +13,11 @@ export const metadata: Metadata = {
     'Experience world-class luxury at Stanzel Grand Resort. Premium guest rooms, fine dining, and seamless hospitality.',
 };
 
-// Revalidate room data every hour
-export const revalidate = 3600;
+// The rooms page is runtime-rendered because the catalogue comes from the
+// server-only LodgeCore key. Keep the API response cached for one hour inside
+// getRoomTypes(), but do not permanently ISR-cache an empty fallback when the
+// API is briefly unavailable during a build or deployment.
+export const dynamic = 'force-dynamic';
 
 const CONFIRMED_FACILITIES = [
   {
@@ -59,8 +62,8 @@ export default async function HomePage() {
   try {
     const { data } = await getRoomTypes();
     rooms = data; // Keep the homepage catalogue aligned with the live property inventory.
-  } catch {
-    // API not yet configured — proceed with empty rooms; booking CTA still visible
+  } catch (error) {
+    console.error('[Stanzel home] LodgeCore public room catalogue request failed', error);
   }
 
   return (
