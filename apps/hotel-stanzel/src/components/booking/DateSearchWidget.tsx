@@ -20,6 +20,17 @@ export function DateSearchWidget() {
     String(today.getDate()).padStart(2, '0'),
   ].join('-');
 
+  function nextDate(dateString: string) {
+    const [year, month, day] = dateString.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    date.setDate(date.getDate() + 1);
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+  }
+
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     if (!checkIn || !checkOut) return;
@@ -64,9 +75,11 @@ export function DateSearchWidget() {
           min={todayStr}
           value={checkIn}
           onChange={e => {
-            setCheckIn(e.target.value);
-            // Auto-advance checkout if it's before new check-in
-            if (checkOut && checkOut <= e.target.value) setCheckOut('');
+            const selectedCheckIn = e.target.value;
+            setCheckIn(selectedCheckIn);
+            // Keep checkout strictly after check-in and open its calendar on
+            // the first valid night when no later date has been selected.
+            if (!checkOut || checkOut <= selectedCheckIn) setCheckOut(nextDate(selectedCheckIn));
           }}
           className="field-input"
           style={{ fontFamily: 'var(--font-sans)' }}
@@ -82,7 +95,7 @@ export function DateSearchWidget() {
           id="check-out-date"
           type="date"
           required
-          min={checkIn || todayStr}
+          min={checkIn ? nextDate(checkIn) : todayStr}
           value={checkOut}
           onChange={e => setCheckOut(e.target.value)}
           className="field-input"
@@ -136,7 +149,7 @@ export function DateSearchWidget() {
           type="submit"
           className="btn btn-primary"
           disabled={!checkIn || !checkOut}
-          style={{ width: '100%', height: '50px' }}
+          style={{ width: '100%', height: '48px' }}
         >
           Check Availability
         </button>

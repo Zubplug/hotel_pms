@@ -1693,6 +1693,7 @@ input, select, textarea {
   #date-search-form .date-search-widget__submit {
     grid-column: 1 / -1;
     margin-top: 2px;
+    align-self: start;
   }
 
   #date-search-form .date-search-widget__submit .field-label {
@@ -1700,8 +1701,12 @@ input, select, textarea {
   }
 
   #date-search-form .date-search-widget__submit button {
-    min-height: 52px;
-    height: 52px !important;
+    display: flex;
+    align-self: flex-start;
+    min-height: 48px;
+    height: 48px !important;
+    max-height: 48px;
+    padding: 0 16px;
     border-radius: 12px;
     font-size: 12px;
     letter-spacing: 0.11em;
