@@ -11199,6 +11199,7 @@ model SpaLocation {
   code                     String
   timezone                 String       @default("Africa/Lagos")
   operatingHours           Json?
+  deliveryFeeConfig        Json?
   defaultTurnaroundMinutes Int          @default(15)
   allowOnlineBooking       Boolean      @default(false)
   isActive                 Boolean      @default(true)
@@ -11275,6 +11276,10 @@ model SpaService {
   /// STANDARD | ZERO_RATED | EXEMPT
   taxTreatment     String              @default("STANDARD")
   requiresRoomType String?
+  imageUrl               String?
+  supportedDeliveryModes String[]            @default(["IN_SPA"])
+  deliverySurcharges     Json?
+  requiredTherapists     Int                 @default(1)
   allowPause       Boolean             @default(true)
   isActive         Boolean             @default(true)
 
@@ -11308,13 +11313,17 @@ model SpaTherapist {
   email            String?
   phone            String?
   bio              String?
-  specialties      String[]     @default([])
-  acceptingWalkIns Boolean      @default(true)
-  isActive         Boolean      @default(true)
+  specialties              String[]     @default([])
+  compensationType         String       @default("COMMISSION_ONLY")
+  monthlySalary            Decimal      @default(0) @db.Decimal(18, 4)
+  defaultCommissionPercent Decimal?     @db.Decimal(5, 2)
+  acceptingWalkIns         Boolean      @default(true)
+  isActive                 Boolean      @default(true)
 
-  qualifiedServices SpaTherapistService[]
-  appointmentItems  SpaAppointmentItem[]
-  resourceBookings  SpaResourceBooking[]
+  qualifiedServices        SpaTherapistService[]
+  appointmentItems         SpaAppointmentItem[]
+  itemAssignments          SpaAppointmentItemTherapist[]
+  resourceBookings         SpaResourceBooking[]
   treatmentSessions SpaTreatmentSession[]
   commissionRules   SpaCommissionRule[]
   commissions       SpaCommission[]
@@ -11381,6 +11390,7 @@ model SpaEquipment {
   name       String
   serialCode String?
   quantity   Int     @default(1)
+  extraFee   Decimal @default(0) @db.Decimal(18, 4)
   /// AVAILABLE | IN_USE | MAINTENANCE | RETIRED
   status     String  @default("AVAILABLE")
   notes      String?
@@ -11428,6 +11438,10 @@ model SpaAppointment {
   customerPhone      String?
   customerEmail      String?
   roomNumberSnapshot String?
+  /// IN_SPA | HOTEL_ROOM | HOME_SERVICE | OFFICE_SERVICE
+  deliveryMode       String       @default("IN_SPA")
+  deliveryAddress    String?
+  deliveryFee        Decimal      @default(0) @db.Decimal(18, 4)
 
   scheduledStart     DateTime     @db.Timestamptz
   scheduledEnd       DateTime     @db.Timestamptz
@@ -11473,6 +11487,7 @@ model SpaAppointmentItem {
   durationMinutes Int
   bufferMinutes   Int            @default(15)
   unitPrice       Decimal        @db.Decimal(18, 4)
+  equipmentFee    Decimal        @default(0) @db.Decimal(18, 4)
   taxRate         Decimal        @default(0) @db.Decimal(5, 2)
   /// CONFIRMED | CHECKED_IN | IN_PROGRESS | PAUSED | COMPLETED | CANCELLED
   status            String              @default("CONFIRMED")
@@ -11482,6 +11497,7 @@ model SpaAppointmentItem {
   membership        SpaMembership?      @relation(fields: [membershipId], references: [id], onDelete: SetNull)
   creditRedeemedAt  DateTime?           @db.Timestamptz
 
+  therapists          SpaAppointmentItemTherapist[]
   session             SpaTreatmentSession?
   resourceBookings    SpaResourceBooking[]
   creditLedgerEntries SpaCreditLedger[]
@@ -11492,6 +11508,21 @@ model SpaAppointmentItem {
   @@index([appointmentId])
   @@index([therapistId, scheduledStart])
   @@index([roomId, scheduledStart])
+}
+
+model SpaAppointmentItemTherapist {
+  id                String             @id @default(uuid()) @db.Uuid
+  appointmentItemId String             @db.Uuid
+  appointmentItem   SpaAppointmentItem @relation(fields: [appointmentItemId], references: [id], onDelete: Cascade)
+  therapistId       String             @db.Uuid
+  therapist         SpaTherapist       @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+  /// PRIMARY | CO_THERAPIST
+  role              String             @default("PRIMARY")
+  commissionShare   Decimal            @default(1) @db.Decimal(6, 4)
+  createdAt         DateTime           @default(now()) @db.Timestamptz
+
+  @@unique([appointmentItemId, therapistId])
+  @@index([therapistId])
 }
 
 model SpaResourceBooking {
@@ -11557,7 +11588,7 @@ model SpaTreatmentSession {
 
   stockTransactions      StockTransaction[]
   creditLedgerEntries    SpaCreditLedger[]
-  commission             SpaCommission?
+  commissions            SpaCommission[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -11615,6 +11646,7 @@ model SpaRetailProduct {
   brand            String?
   variantLabel     String?
   barcode          String?
+  imageUrl         String?
   retailPrice      Decimal @db.Decimal(18, 4)
   isSellableOnline Boolean @default(false)
   isActive         Boolean @default(true)
@@ -11890,7 +11922,7 @@ model SpaCommission {
   spaLocation    SpaLocation         @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
   therapistId    String              @db.Uuid
   therapist      SpaTherapist        @relation(fields: [therapistId], references: [id], onDelete: Cascade)
-  sessionId      String              @unique @db.Uuid
+  sessionId      String              @db.Uuid
   session        SpaTreatmentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   spaServiceId   String?             @db.Uuid
   service        SpaService?         @relation(fields: [spaServiceId], references: [id], onDelete: SetNull)
@@ -11914,6 +11946,7 @@ model SpaCommission {
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
 
+  @@unique([sessionId, therapistId])
   @@index([organizationId, propertyId, status])
   @@index([therapistId, earnedAt])
 }

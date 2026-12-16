@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeSessionElapsedSeconds,
   formatDurationClock,
+  resolveDeliverySurcharge,
   suggestAppointmentSlots,
   windowsOverlap,
 } from './phase2-types';
@@ -83,4 +84,31 @@ test('suggestAppointmentSlots avoids double-booking therapist or room including 
   // 09:00..10:15 is blocked by existing appointment + 15m buffer; 09:30 and 10:00 overlap it -> earliest valid 30m slot is 10:30
   assert.equal(new Date(suggestions[0].startIso).getHours(), 10);
   assert.equal(new Date(suggestions[0].startIso).getMinutes(), 30);
+});
+
+test('resolveDeliverySurcharge prioritizes service overrides over location defaults and zeroes IN_SPA', () => {
+  assert.equal(
+    resolveDeliverySurcharge({
+      deliveryMode: 'IN_SPA',
+      locationFeeConfig: { HOME_SERVICE: 5000 },
+      serviceSurcharges: { HOME_SERVICE: 8000 },
+    }),
+    0,
+  );
+  assert.equal(
+    resolveDeliverySurcharge({
+      deliveryMode: 'HOME_SERVICE',
+      locationFeeConfig: { HOME_SERVICE: 5000, OFFICE_SERVICE: 7500 },
+      serviceSurcharges: { HOME_SERVICE: 9000 },
+    }),
+    9000,
+  );
+  assert.equal(
+    resolveDeliverySurcharge({
+      deliveryMode: 'OFFICE_SERVICE',
+      locationFeeConfig: { HOME_SERVICE: 5000, OFFICE_SERVICE: 7500 },
+      serviceSurcharges: { HOME_SERVICE: 9000 },
+    }),
+    7500,
+  );
 });

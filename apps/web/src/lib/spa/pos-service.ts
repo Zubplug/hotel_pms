@@ -64,6 +64,7 @@ async function ensureSpaServicePosProductInTx(
       name: service.name,
       itemCode,
       description: service.description,
+      image: service.imageUrl ?? null,
       price: service.price,
       taxRate: service.taxRate,
       taxTreatment: service.taxTreatment,
@@ -102,7 +103,7 @@ export async function getSpaPosWorkspace(params: {
         category: { select: { id: true, name: true } },
         productRecommendations: {
           where: { isActive: true },
-          include: { posProduct: { select: { id: true, name: true, price: true, itemCode: true } } },
+          include: { posProduct: { select: { id: true, name: true, price: true, itemCode: true, image: true } } },
           orderBy: { priority: 'asc' },
         },
       },
@@ -111,7 +112,7 @@ export async function getSpaPosWorkspace(params: {
     prisma.spaRetailProduct.findMany({
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: location.id, isActive: true },
       include: {
-        posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true, taxTreatment: true } },
+        posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true, taxTreatment: true, image: true } },
         stockItem: { select: { id: true, name: true, baseUnit: true, quantityOnHand: true } },
       },
       orderBy: [{ createdAt: 'desc' }],
@@ -127,9 +128,11 @@ export async function getSpaPosWorkspace(params: {
       include: {
         items: {
           include: {
-            service: { select: { id: true, name: true, price: true, taxRate: true, taxTreatment: true, posProductId: true } },
+            service: { select: { id: true, name: true, price: true, taxRate: true, taxTreatment: true, posProductId: true, imageUrl: true } },
             therapist: { select: { id: true, displayName: true } },
+            therapists: { include: { therapist: { select: { id: true, displayName: true } } }, orderBy: { role: 'asc' } },
             room: { select: { id: true, name: true } },
+            equipment: { select: { id: true, name: true, extraFee: true } },
             session: { select: { id: true, status: true, recommendedProductNote: true } },
           },
           orderBy: { scheduledStart: 'asc' },
@@ -432,20 +435,34 @@ export async function checkoutSpaOrder(input: {
         productId = ensured.posProduct.id;
       } else if (!productId) {
         const cat = await ensureSpaServiceProductCategory(tx, outlet.id);
-        const adHoc = await tx.posProduct.create({
-          data: {
+        const existingAdHoc = await tx.posProduct.findFirst({
+          where: {
             propertyId: input.propertyId,
             categoryId: cat.id,
             name: line.name,
-            price: line.unitPrice,
-            taxRate: Number(line.taxRate ?? 0),
-            taxTreatment: line.taxTreatment || 'STANDARD',
             inventoryMode: 'NON_STOCK',
             isActive: true,
-            createdBy: input.actorId,
           },
+          select: { id: true },
         });
-        productId = adHoc.id;
+        if (existingAdHoc) {
+          productId = existingAdHoc.id;
+        } else {
+          const adHoc = await tx.posProduct.create({
+            data: {
+              propertyId: input.propertyId,
+              categoryId: cat.id,
+              name: line.name,
+              price: line.unitPrice,
+              taxRate: Number(line.taxRate ?? 0),
+              taxTreatment: line.taxTreatment || 'STANDARD',
+              inventoryMode: 'NON_STOCK',
+              isActive: true,
+              createdBy: input.actorId,
+            },
+          });
+          productId = adHoc.id;
+        }
       }
 
       if (!productId) {

@@ -50,6 +50,17 @@ type CommissionRuleRow = {
 
 type SimpleOption = { id: string; name?: string; displayName?: string; price?: string | number; staffId?: string | null };
 
+type PayrollSummaryRow = {
+  therapistId: string;
+  displayName: string;
+  compensationType: string;
+  monthlySalary: number;
+  defaultCommissionPercent: number | null;
+  accruedCommission: number;
+  approvedCommission: number;
+  totalEstimatedPayout: number;
+};
+
 const STATUS_BADGE: Record<string, string> = {
   ACCRUED: 'bg-amber-100 text-amber-800 border-amber-200',
   APPROVED: 'bg-blue-100 text-blue-800 border-blue-200',
@@ -69,8 +80,9 @@ export default function SpaCommissionsPage() {
   const [rules, setRules] = useState<CommissionRuleRow[]>([]);
   const [therapists, setTherapists] = useState<SimpleOption[]>([]);
   const [services, setServices] = useState<SimpleOption[]>([]);
+  const [payrollSummary, setPayrollSummary] = useState<PayrollSummaryRow[]>([]);
 
-  const [tab, setTab] = useState<'LEDGER' | 'RULES'>('LEDGER');
+  const [tab, setTab] = useState<'LEDGER' | 'RULES' | 'PAYROLL'>('LEDGER');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACCRUED' | 'APPROVED' | 'PAID'>('ALL');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -101,6 +113,7 @@ export default function SpaCommissionsPage() {
     setRules(payload.rules ?? []);
     setTherapists(payload.therapists ?? []);
     setServices(payload.services ?? []);
+    setPayrollSummary(payload.payrollSummary ?? []);
     setSelectedIds([]);
     setLoading(false);
   }, [provider]);
@@ -316,6 +329,14 @@ export default function SpaCommissionsPage() {
                 Commission Rules ({rules.length})
               </button>
             )}
+            <button
+              onClick={() => setTab('PAYROLL')}
+              className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
+                tab === 'PAYROLL' ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              Salary &amp; Commission Summary ({payrollSummary.length})
+            </button>
           </div>
 
           {tab === 'LEDGER' && (
@@ -355,6 +376,51 @@ export default function SpaCommissionsPage() {
 
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading commission records...</div>
+        ) : tab === 'PAYROLL' ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+                <tr>
+                  <th className="px-4 py-3 text-left">Practitioner</th>
+                  <th className="px-4 py-3 text-left">Compensation Model</th>
+                  <th className="px-4 py-3 text-right">Monthly Salary</th>
+                  <th className="px-4 py-3 text-right">Accrued Comm.</th>
+                  <th className="px-4 py-3 text-right">Approved / Paid Comm.</th>
+                  <th className="px-4 py-3 text-right">Total Estimated Payout</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payrollSummary.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                      No active practitioners found for this Spa location.
+                    </td>
+                  </tr>
+                ) : (
+                  payrollSummary.map((row) => (
+                    <tr key={row.therapistId} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-semibold text-slate-900">{row.displayName}</td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                          {row.compensationType === 'SALARY_ONLY'
+                            ? 'Salary Only'
+                            : row.compensationType === 'SALARY_PLUS_COMMISSION'
+                              ? `Salary + Commission${row.defaultCommissionPercent != null ? ` (${row.defaultCommissionPercent}%)` : ''}`
+                              : `Commission Only${row.defaultCommissionPercent != null ? ` (${row.defaultCommissionPercent}%)` : ''}`}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-700 tabular-nums">{formatNaira(row.monthlySalary)}</td>
+                      <td className="px-4 py-3 text-right text-amber-700 tabular-nums">{formatNaira(row.accruedCommission)}</td>
+                      <td className="px-4 py-3 text-right text-emerald-700 tabular-nums">{formatNaira(row.approvedCommission)}</td>
+                      <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums">
+                        {formatNaira(row.totalEstimatedPayout)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         ) : tab === 'LEDGER' ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

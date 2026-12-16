@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@hotel-pms/db";
-import { buildAppointmentIcs, resolvePublicSpaTarget, windowsOverlap } from "@/lib/spa-booking";
+import {
+  allocateOnlineAppointmentResourcesInTx,
+  buildAppointmentIcs,
+  resolvePublicDeliverySurcharge,
+  resolvePublicSpaTarget,
+  type SpaDeliveryMode,
+} from "@/lib/spa-booking";
 
 const BookSchema = z.object({
   locationCode: z.string().optional().nullable(),
   spaServiceId: z.string().uuid(),
   therapistId: z.string().uuid().optional().nullable(),
   roomId: z.string().uuid().optional().nullable(),
+  equipmentId: z.string().uuid().optional().nullable(),
+  deliveryMode: z.enum(["IN_SPA", "HOTEL_ROOM", "HOME_SERVICE", "OFFICE_SERVICE"]).default("IN_SPA"),
+  deliveryAddress: z.string().trim().max(300).optional().nullable(),
   scheduledStartIso: z.string().datetime(),
   customerType: z.enum(["EXTERNAL", "HOTEL_GUEST"]).default("EXTERNAL"),
   customerName: z.string().trim().min(2).max(120),
@@ -69,75 +78,60 @@ export async function POST(
       });
       if (!service) throw new Error("Selected treatment is no longer active");
 
+      const deliveryMode = (body.deliveryMode || "IN_SPA") as SpaDeliveryMode;
+      const supportedModes =
+        Array.isArray(service.supportedDeliveryModes) && service.supportedDeliveryModes.length > 0
+          ? service.supportedDeliveryModes
+          : ["IN_SPA"];
+      if (!supportedModes.includes(deliveryMode)) {
+        throw new Error(`${service.name} does not support ${deliveryMode.replace(/_/g, " ").toLowerCase()}`);
+      }
+      if ((deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE") && !body.deliveryAddress?.trim()) {
+        throw new Error("Please enter a street address for home or office callout service");
+      }
+
+      const selectedEquipment = body.equipmentId
+        ? await tx.spaEquipment.findFirst({
+            where: {
+              id: body.equipmentId,
+              organizationId: organization.id,
+              propertyId: property.id,
+              spaLocationId: location.id,
+              isActive: true,
+            },
+          })
+        : null;
+      if (body.equipmentId && !selectedEquipment) {
+        throw new Error("Selected equipment add-on is not available");
+      }
+
+      const deliveryFee = resolvePublicDeliverySurcharge({
+        deliveryMode,
+        locationFeeConfig: location.deliveryFeeConfig,
+        serviceSurcharges: service.deliverySurcharges,
+      });
+      const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
+
       const durationMs = (service.durationMinutes || 60) * 60_000;
       const turnaround = Math.max(service.bufferMinutes ?? 0, location.defaultTurnaroundMinutes);
       const end = new Date(start.getTime() + durationMs);
       const bufferEnd = new Date(end.getTime() + turnaround * 60_000);
 
-      const dayStart = new Date(start.getTime() - 24 * 60 * 60_000);
-      const dayEnd = new Date(start.getTime() + 24 * 60 * 60_000);
-
-      const overlappingApps = await tx.spaAppointment.findMany({
-        where: {
-          spaLocationId: location.id,
-          scheduledStart: { gte: dayStart, lte: dayEnd },
-          status: { notIn: ["CANCELLED", "NO_SHOW"] },
-        },
-        include: { items: true },
+      const { therapistIds, chosenRoomId } = await allocateOnlineAppointmentResourcesInTx(tx, {
+        spaLocationId: location.id,
+        serviceId: service.id,
+        requiresRoomType: service.requiresRoomType,
+        requiredTherapists: service.requiredTherapists || 1,
+        defaultTurnaroundMinutes: location.defaultTurnaroundMinutes,
+        serviceBufferMinutes: service.bufferMinutes,
+        deliveryMode,
+        preferredTherapistId: body.therapistId,
+        preferredRoomId: body.roomId,
+        start,
+        bufferEnd,
+        strictPreferred: true,
       });
-
-      const busyWindows = overlappingApps.flatMap((a) =>
-        a.items
-          .filter((i) => i.status !== "CANCELLED")
-          .map((i) => ({
-            therapistId: i.therapistId,
-            roomId: i.roomId,
-            start: i.scheduledStart.getTime(),
-            end: i.scheduledEnd.getTime() + Math.max(i.bufferMinutes ?? 0, turnaround) * 60_000,
-          })),
-      );
-
-      let chosenTherapistId = body.therapistId || null;
-      if (chosenTherapistId) {
-        const thBusy = busyWindows.some(
-          (w) => w.therapistId === chosenTherapistId && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end),
-        );
-        if (thBusy) throw new Error("Selected therapist is no longer free at that time");
-      } else {
-        const therapists = await tx.spaTherapist.findMany({
-          where: { spaLocationId: location.id, isActive: true },
-          include: { qualifiedServices: { select: { serviceId: true } } },
-        });
-        const qualified = therapists.filter(
-          (t) => t.qualifiedServices.length === 0 || t.qualifiedServices.some((q) => q.serviceId === service.id),
-        );
-        const freeTh = qualified.find(
-          (t) => !busyWindows.some((w) => w.therapistId === t.id && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end)),
-        );
-        if (!freeTh) throw new Error("No qualified therapist is available for this slot");
-        chosenTherapistId = freeTh.id;
-      }
-
-      let chosenRoomId = body.roomId || null;
-      if (chosenRoomId) {
-        const rmBusy = busyWindows.some(
-          (w) => w.roomId === chosenRoomId && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end),
-        );
-        if (rmBusy) throw new Error("Selected treatment room is no longer available");
-      } else {
-        const rooms = await tx.spaRoom.findMany({
-          where: { spaLocationId: location.id, isActive: true, status: { not: "MAINTENANCE" } },
-        });
-        const matchingRooms = service.requiresRoomType
-          ? rooms.filter((r) => !r.roomType || r.roomType === service.requiresRoomType)
-          : rooms;
-        const pool = matchingRooms.length > 0 ? matchingRooms : rooms;
-        const freeRoom = pool.find(
-          (r) => !busyWindows.some((w) => w.roomId === r.id && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end)),
-        );
-        if (!freeRoom) throw new Error("No treatment room is available for this slot");
-        chosenRoomId = freeRoom.id;
-      }
+      const primaryTherapistId = therapistIds[0] ?? null;
 
       // Reuse or create customer Guest record (strictly without creating hotel reservations).
       const nameParts = body.customerName.trim().split(/\s+/);
@@ -179,6 +173,9 @@ export async function POST(
           appointmentNumber,
           source: "ONLINE",
           customerType: isHotelGuest ? "HOTEL_GUEST" : "EXTERNAL",
+          deliveryMode,
+          deliveryAddress: body.deliveryAddress?.trim() || null,
+          deliveryFee,
           guestId: guest.id,
           roomNumberSnapshot: isHotelGuest && body.roomNumber ? body.roomNumber : null,
           customerName: body.customerName,
@@ -195,8 +192,10 @@ export async function POST(
         data: {
           appointmentId: appointment.id,
           spaServiceId: service.id,
-          therapistId: chosenTherapistId,
+          therapistId: primaryTherapistId,
           roomId: chosenRoomId,
+          equipmentId: selectedEquipment?.id ?? null,
+          equipmentFee,
           scheduledStart: start,
           scheduledEnd: end,
           durationMinutes: service.durationMinutes || 60,
@@ -207,24 +206,32 @@ export async function POST(
         },
       });
 
+      if (therapistIds.length > 0) {
+        const share = Number((1 / therapistIds.length).toFixed(4));
+        await tx.spaAppointmentItemTherapist.createMany({
+          data: therapistIds.map((tid, idx) => ({
+            appointmentItemId: appItem.id,
+            therapistId: tid,
+            role: idx === 0 ? "PRIMARY" : "ASSISTANT",
+            commissionShare: idx === 0 ? Number((1 - share * (therapistIds.length - 1)).toFixed(4)) : share,
+          })),
+        });
+      }
+
       await tx.spaResourceBooking.createMany({
         data: [
-          ...(chosenTherapistId
-            ? [
-                {
-                  organizationId: organization.id,
-                  propertyId: property.id,
-                  spaLocationId: location.id,
-                  appointmentId: appointment.id,
-                  appointmentItemId: appItem.id,
-                  therapistId: chosenTherapistId,
-                  startsAt: start,
-                  endsAt: end,
-                  bufferEndsAt: bufferEnd,
-                  status: "CONFIRMED",
-                },
-              ]
-            : []),
+          ...therapistIds.map((tid) => ({
+            organizationId: organization.id,
+            propertyId: property.id,
+            spaLocationId: location.id,
+            appointmentId: appointment.id,
+            appointmentItemId: appItem.id,
+            therapistId: tid,
+            startsAt: start,
+            endsAt: end,
+            bufferEndsAt: bufferEnd,
+            status: "CONFIRMED",
+          })),
           ...(chosenRoomId
             ? [
                 {
@@ -250,7 +257,7 @@ export async function POST(
           propertyId: property.id,
           spaLocationId: location.id,
           appointmentItemId: appItem.id,
-          therapistId: chosenTherapistId,
+          therapistId: primaryTherapistId,
           roomId: chosenRoomId,
           status: "READY",
         },

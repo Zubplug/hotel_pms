@@ -71,6 +71,60 @@ public partial class LocalRepository
             if (input["reorderLevel"] != null) existing["reorderLevel"] = input["reorderLevel"]?.DeepClone();
         }
 
+        if ((input["sellInPos"]?.GetValue<bool>() ?? false) && input["retailPrice"] != null)
+        {
+            var retailProducts = snapshot["retailProducts"] as JsonArray ?? new JsonArray();
+            snapshot["retailProducts"] = retailProducts;
+            var existingRetail = retailProducts.OfType<JsonObject>().FirstOrDefault(r => r["stockItemId"]?.GetValue<string>() == itemId);
+            var retailPrice = ReadDecimal(input["retailPrice"]);
+            var imageNode = input["imageUrl"]?.DeepClone();
+            if (existingRetail == null)
+            {
+                var posProdId = Guid.NewGuid().ToString();
+                retailProducts.Add(new JsonObject
+                {
+                    ["id"] = Guid.NewGuid().ToString(),
+                    ["posProductId"] = posProdId,
+                    ["stockItemId"] = itemId,
+                    ["brand"] = input["brand"]?.DeepClone(),
+                    ["variantLabel"] = input["variantLabel"]?.DeepClone(),
+                    ["barcode"] = input["barcode"]?.DeepClone(),
+                    ["imageUrl"] = imageNode?.DeepClone(),
+                    ["retailPrice"] = retailPrice,
+                    ["isSellableOnline"] = input["isSellableOnline"]?.GetValue<bool>() ?? false,
+                    ["posProduct"] = new JsonObject
+                    {
+                        ["id"] = posProdId,
+                        ["name"] = input["name"]?.DeepClone(),
+                        ["itemCode"] = input["barcode"]?.DeepClone(),
+                        ["price"] = retailPrice,
+                        ["imageUrl"] = imageNode?.DeepClone()
+                    },
+                    ["stockItem"] = new JsonObject
+                    {
+                        ["id"] = itemId,
+                        ["name"] = input["name"]?.DeepClone(),
+                        ["baseUnit"] = existing["baseUnit"]?.DeepClone(),
+                        ["quantityOnHand"] = existing["quantityOnHand"]?.DeepClone()
+                    }
+                });
+            }
+            else
+            {
+                existingRetail["retailPrice"] = retailPrice;
+                if (input["imageUrl"] != null)
+                {
+                    existingRetail["imageUrl"] = imageNode?.DeepClone();
+                    if (existingRetail["posProduct"] is JsonObject pp)
+                    {
+                        pp["imageUrl"] = imageNode?.DeepClone();
+                        pp["name"] = input["name"]?.DeepClone();
+                        pp["price"] = retailPrice;
+                    }
+                }
+            }
+        }
+
         await SaveSpaSnapshotObjectAsync(snapshot);
 
         var opId = $"spa-inv-upsert-{itemId}-{Guid.NewGuid():N}";

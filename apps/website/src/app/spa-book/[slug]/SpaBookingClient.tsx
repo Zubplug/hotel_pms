@@ -2,12 +2,25 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 
+type DeliveryMode = "IN_SPA" | "HOTEL_ROOM" | "HOME_SERVICE" | "OFFICE_SERVICE";
+
+const DELIVERY_MODE_META: Record<DeliveryMode, { label: string; short: string }> = {
+  IN_SPA: { label: "In-Spa Sanctuary", short: "At Spa" },
+  HOTEL_ROOM: { label: "Hotel Room / In-Suite", short: "In-Suite" },
+  HOME_SERVICE: { label: "Home Service", short: "Home Callout" },
+  OFFICE_SERVICE: { label: "Office / Corporate Callout", short: "Office Callout" },
+};
+
 type ServiceItem = {
   id: string;
   name: string;
   description?: string | null;
+  imageUrl?: string | null;
   treatmentType: string;
   durationMinutes: number;
+  requiredTherapists?: number;
+  supportedDeliveryModes?: string[];
+  deliverySurcharges?: Record<string, number> | null;
   price: number;
   categoryName: string;
 };
@@ -19,13 +32,22 @@ type TherapistItem = {
   bio?: string | null;
 };
 
+type EquipmentItem = {
+  id: string;
+  name: string;
+  category?: string | null;
+  extraFee: number;
+  availableUnits: number;
+};
+
 type SlotOption = {
   startIso: string;
   endIso: string;
   label: string;
   therapistId: string;
+  therapistIds?: string[];
   therapistName: string;
-  roomId: string;
+  roomId: string | null;
   roomName: string;
 };
 
@@ -87,6 +109,7 @@ type RetailProductItem = {
   name: string;
   brand?: string | null;
   variantLabel?: string | null;
+  imageUrl?: string | null;
   price: number;
   availableQty: number;
 };
@@ -197,10 +220,12 @@ export function SpaBookingClient(props: {
     propertyType: string;
     organizationName: string;
     primaryColor: string;
+    deliveryFeeConfig?: Record<string, number> | null;
   };
   locations: Array<{ id: string; name: string; code: string }>;
   services: ServiceItem[];
   therapists: TherapistItem[];
+  equipment?: EquipmentItem[];
   packages?: PackageItem[];
   membershipPlans?: MembershipPlanItem[];
   retailProducts?: RetailProductItem[];
@@ -213,6 +238,7 @@ export function SpaBookingClient(props: {
     locations,
     services,
     therapists,
+    equipment = [],
     packages = [],
     membershipPlans = [],
     retailProducts = [],
@@ -223,6 +249,9 @@ export function SpaBookingClient(props: {
   const [tab, setTab] = useState<"BOOK" | "SHOP" | "ACCOUNT">("BOOK");
   const [selectedLocCode, setSelectedLocCode] = useState(spa.code);
   const [selectedServiceId, setSelectedServiceId] = useState(services[0]?.id ?? "");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("IN_SPA");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [selectedEquipmentId, setSelectedEquipmentId] = useState("");
   const [preferredTherapistId, setPreferredTherapistId] = useState("");
   const [dateStr, setDateStr] = useState(() => new Date().toISOString().slice(0, 10));
   const [slots, setSlots] = useState<SlotOption[]>([]);
@@ -445,6 +474,7 @@ export function SpaBookingClient(props: {
         location: selectedLocCode,
         serviceId: selectedServiceId,
         date: dateStr,
+        deliveryMode,
       });
       if (preferredTherapistId) qs.set("therapistId", preferredTherapistId);
       const res = await fetch(`/api/public/spa/${encodeURIComponent(slug)}?${qs.toString()}`);
@@ -455,13 +485,44 @@ export function SpaBookingClient(props: {
     } finally {
       setLoadingSlots(false);
     }
-  }, [slug, selectedLocCode, selectedServiceId, dateStr, preferredTherapistId]);
+  }, [slug, selectedLocCode, selectedServiceId, dateStr, preferredTherapistId, deliveryMode]);
 
   useEffect(() => {
     void fetchSlots();
   }, [fetchSlots]);
 
   const selectedService = services.find((s) => s.id === selectedServiceId) ?? null;
+  const supportedDeliveryModes: DeliveryMode[] = (() => {
+    const raw = selectedService?.supportedDeliveryModes;
+    if (Array.isArray(raw) && raw.length > 0) {
+      return raw.filter((m): m is DeliveryMode => m in DELIVERY_MODE_META);
+    }
+    return ["IN_SPA"];
+  })();
+
+  useEffect(() => {
+    if (supportedDeliveryModes.length > 0 && !supportedDeliveryModes.includes(deliveryMode)) {
+      setDeliveryMode(supportedDeliveryModes[0]);
+    }
+  }, [selectedServiceId, supportedDeliveryModes, deliveryMode]);
+
+  const computeDeliveryFeeForMode = (mode: DeliveryMode): number => {
+    if (mode === "IN_SPA") return 0;
+    const svcOverride = selectedService?.deliverySurcharges?.[mode];
+    if (svcOverride !== undefined && svcOverride !== null && Number.isFinite(Number(svcOverride))) {
+      return Number(svcOverride);
+    }
+    const locFee = spa.deliveryFeeConfig?.[mode];
+    if (locFee !== undefined && locFee !== null && Number.isFinite(Number(locFee))) {
+      return Number(locFee);
+    }
+    return 0;
+  };
+
+  const deliverySurcharge = computeDeliveryFeeForMode(deliveryMode);
+  const selectedEquipment = equipment.find((eq) => eq.id === selectedEquipmentId) ?? null;
+  const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
+  const bookTotalAmount = (selectedService?.price ?? 0) + deliverySurcharge + equipmentFee;
 
   const activeLoyaltyProgram = portalData?.loyalty?.program ?? loyaltyProgram;
   const walletBalance = portalData?.authenticated ? Number(portalData.loyalty?.account?.pointsBalance ?? 0) : 0;
@@ -469,7 +530,7 @@ export function SpaBookingClient(props: {
   const bookPointsPreview =
     useBookPoints && activeLoyaltyProgram?.isEnabled && selectedService && walletBalance > 0
       ? computeOnlinePointsPreview({
-          billTotal: selectedService.price,
+          billTotal: bookTotalAmount,
           pointsBalance: walletBalance,
           requestedPoints: requestedBookPoints.trim() ? Number(requestedBookPoints) : null,
           program: activeLoyaltyProgram,
@@ -492,6 +553,10 @@ export function SpaBookingClient(props: {
     e.preventDefault();
     if (!chosenSlot || !selectedService) {
       setBookError("Please select an available time slot.");
+      return;
+    }
+    if ((deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE") && !deliveryAddress.trim()) {
+      setBookError("Please provide your street or office address for callout service.");
       return;
     }
     if (bookPayMode === "PAY_ONLINE" && !customerEmail.trim()) {
@@ -519,6 +584,12 @@ export function SpaBookingClient(props: {
               spaServiceId: selectedService.id,
               therapistId: chosenSlot.therapistId,
               roomId: chosenSlot.roomId,
+              equipmentId: selectedEquipmentId || null,
+              deliveryMode,
+              deliveryAddress:
+                deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
+                  ? deliveryAddress.trim()
+                  : null,
               scheduledStartIso: chosenSlot.startIso,
               customerType,
               roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
@@ -548,6 +619,12 @@ export function SpaBookingClient(props: {
           spaServiceId: selectedService.id,
           therapistId: chosenSlot.therapistId,
           roomId: chosenSlot.roomId,
+          equipmentId: selectedEquipmentId || null,
+          deliveryMode,
+          deliveryAddress:
+            deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
+              ? deliveryAddress.trim()
+              : null,
           scheduledStartIso: chosenSlot.startIso,
           customerType,
           customerName,
@@ -1029,23 +1106,30 @@ export function SpaBookingClient(props: {
                   <h2 className="text-sm font-bold text-white">Spa Retail &amp; Skincare Products</h2>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {retailProducts.map((prod) => (
-                      <div key={prod.id} className="rounded-xl border border-slate-800 bg-slate-950 p-4 flex flex-col justify-between gap-3">
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="font-semibold text-white text-sm">{prod.name}</span>
-                            <span className="text-xs font-bold text-teal-300 shrink-0">{fmtNaira(prod.price)}</span>
+                      <div key={prod.id} className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden flex flex-col justify-between gap-3">
+                        {prod.imageUrl && (
+                          <div className="h-36 w-full overflow-hidden border-b border-slate-800 bg-slate-900">
+                            <img src={prod.imageUrl} alt={prod.name} className="h-full w-full object-cover" />
                           </div>
-                          <p className="text-[11px] text-slate-400 mt-1">
-                            {[prod.brand, prod.variantLabel].filter(Boolean).join(" • ") || "Ready for Spa pickup"}
-                          </p>
+                        )}
+                        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-semibold text-white text-sm">{prod.name}</span>
+                              <span className="text-xs font-bold text-teal-300 shrink-0">{fmtNaira(prod.price)}</span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 mt-1">
+                              {[prod.brand, prod.variantLabel].filter(Boolean).join(" • ") || "Ready for Spa pickup"}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addToCart({ type: "RETAIL", id: prod.id, name: prod.name, unitPrice: prod.price, maxQty: prod.availableQty })}
+                            className="w-full rounded-lg border border-emerald-500/40 bg-emerald-500/15 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                          >
+                            + Add to Bag
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => addToCart({ type: "RETAIL", id: prod.id, name: prod.name, unitPrice: prod.price, maxQty: prod.availableQty })}
-                          className="w-full rounded-lg border border-emerald-500/40 bg-emerald-500/15 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
-                        >
-                          + Add to Bag
-                        </button>
                       </div>
                     ))}
                   </div>
@@ -1811,29 +1895,44 @@ export function SpaBookingClient(props: {
                   <div className="grid gap-3 sm:grid-cols-2">
                     {services.map((svc) => {
                       const active = selectedServiceId === svc.id;
+                      const reqTeam = svc.requiredTherapists || 1;
                       return (
                         <button
                           key={svc.id}
                           type="button"
                           onClick={() => setSelectedServiceId(svc.id)}
-                          className={`rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
+                          className={`rounded-xl border overflow-hidden text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 flex flex-col ${
                             active
                               ? "border-teal-400 bg-teal-500/15 shadow-md shadow-teal-500/10"
                               : "border-slate-800 bg-slate-950/80 hover:border-slate-600"
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <span className="text-sm font-semibold text-white leading-snug">{svc.name}</span>
-                            <span className="text-xs font-bold text-teal-300 shrink-0 tabular-nums">{fmtNaira(svc.price)}</span>
-                          </div>
-                          {svc.description && (
-                            <p className="text-xs text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">{svc.description}</p>
+                          {svc.imageUrl && (
+                            <div className="h-32 w-full overflow-hidden border-b border-slate-800 bg-slate-900">
+                              <img src={svc.imageUrl} alt={svc.name} className="h-full w-full object-cover" />
+                            </div>
                           )}
-                          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-2.5">
-                            <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300 tabular-nums">
-                              {svc.durationMinutes} mins
-                            </span>
-                            <span className="truncate">{svc.categoryName}</span>
+                          <div className="p-4 flex-1 flex flex-col justify-between w-full">
+                            <div>
+                              <div className="flex items-start justify-between gap-3">
+                                <span className="text-sm font-semibold text-white leading-snug">{svc.name}</span>
+                                <span className="text-xs font-bold text-teal-300 shrink-0 tabular-nums">{fmtNaira(svc.price)}</span>
+                              </div>
+                              {svc.description && (
+                                <p className="text-xs text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">{svc.description}</p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 mt-2.5">
+                              <span className="rounded-md bg-white/5 px-2 py-0.5 text-slate-300 tabular-nums">
+                                {svc.durationMinutes} mins
+                              </span>
+                              {reqTeam > 1 && (
+                                <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 text-indigo-300 font-semibold">
+                                  {reqTeam} Therapists
+                                </span>
+                              )}
+                              <span className="truncate">{svc.categoryName}</span>
+                            </div>
                           </div>
                         </button>
                       );
@@ -1847,8 +1946,38 @@ export function SpaBookingClient(props: {
                   <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-teal-400/15 text-[11px] font-bold text-teal-300 border border-teal-400/30">
                     2
                   </span>
-                  <h2 className="text-base font-bold text-white">Select Date, Therapist &amp; Time Slot</h2>
+                  <h2 className="text-base font-bold text-white">Service Location, Date &amp; Time Slot</h2>
                 </div>
+
+                {supportedDeliveryModes.length > 1 && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">Where would you like your treatment?</label>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {supportedDeliveryModes.map((mode) => {
+                        const fee = computeDeliveryFeeForMode(mode);
+                        const active = deliveryMode === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setDeliveryMode(mode)}
+                            className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
+                              active
+                                ? "border-teal-400 bg-teal-500/15 text-white"
+                                : "border-slate-800 bg-slate-950/80 text-slate-300 hover:border-slate-600"
+                            }`}
+                          >
+                            <span className="font-semibold">{DELIVERY_MODE_META[mode].label}</span>
+                            <span className={fee > 0 ? "text-amber-300 font-semibold tabular-nums" : "text-slate-400"}>
+                              {fee > 0 ? `+${fmtNaira(fee)}` : "Included"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5">Preferred Date</label>
@@ -1877,9 +2006,28 @@ export function SpaBookingClient(props: {
                   </div>
                 </div>
 
+                {equipment.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">Optional Equipment / Modalities Add-On</label>
+                    <select
+                      value={selectedEquipmentId}
+                      onChange={(e) => setSelectedEquipmentId(e.target.value)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/25"
+                    >
+                      <option value="">Standard setup (no extra equipment)</option>
+                      {equipment.map((eq) => (
+                        <option key={eq.id} value={eq.id}>
+                          {eq.name}
+                          {Number(eq.extraFee) > 0 ? ` (+${fmtNaira(Number(eq.extraFee))})` : " (Complimentary)"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 {loadingSlots ? (
                   <div className="rounded-xl border border-slate-800 bg-slate-950/70 py-8 text-center text-xs text-slate-400">
-                    Checking live therapist &amp; treatment room availability...
+                    Checking live therapist{deliveryMode === "IN_SPA" ? " & treatment room" : ""} availability...
                   </div>
                 ) : slots.length === 0 ? (
                   <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-3">
@@ -1942,11 +2090,44 @@ export function SpaBookingClient(props: {
                     <span>{selectedService.name}</span>
                     <span className="text-teal-300 tabular-nums shrink-0">{fmtNaira(selectedService.price)}</span>
                   </div>
+                  {equipmentFee > 0 && selectedEquipment && (
+                    <div className="flex justify-between gap-2 text-slate-300">
+                      <span>Equipment: {selectedEquipment.name}</span>
+                      <span className="tabular-nums shrink-0">+{fmtNaira(equipmentFee)}</span>
+                    </div>
+                  )}
+                  {deliverySurcharge > 0 && (
+                    <div className="flex justify-between gap-2 text-amber-300">
+                      <span>{DELIVERY_MODE_META[deliveryMode].label} Fee</span>
+                      <span className="tabular-nums shrink-0">+{fmtNaira(deliverySurcharge)}</span>
+                    </div>
+                  )}
+                  {(equipmentFee > 0 || deliverySurcharge > 0) && (
+                    <div className="flex justify-between gap-2 border-t border-slate-800 pt-1.5 font-bold text-white">
+                      <span>Estimated Total</span>
+                      <span className="text-teal-300 tabular-nums shrink-0">{fmtNaira(bookTotalAmount)}</span>
+                    </div>
+                  )}
                   <div className="text-slate-400">
                     {chosenSlot
                       ? `${dateStr} at ${chosenSlot.label} • ${chosenSlot.therapistName} (${chosenSlot.roomName})`
                       : "Select an available time slot on the left"}
                   </div>
+                </div>
+              )}
+
+              {(deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE") && (
+                <div>
+                  <label className="block text-xs font-medium text-amber-300 mb-1.5">
+                    {deliveryMode === "HOME_SERVICE" ? "Home Service Street Address *" : "Office / Corporate Location Address *"}
+                  </label>
+                  <input
+                    required
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    placeholder="Plot / House No., Street, District & Landmark"
+                    className="w-full rounded-xl border border-amber-500/40 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/25"
+                  />
                 </div>
               )}
 

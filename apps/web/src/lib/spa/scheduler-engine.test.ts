@@ -225,3 +225,69 @@ test('recommendIntelligentSlots enforces weekly shift schedules and approved lea
   });
   assert.ok(afternoonSlots.length > 0);
 });
+
+test('recommendIntelligentSlots pairs multi-therapist treatments and skips room lock for HOME_SERVICE', () => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const fourHandsService: SpaServiceLite = {
+    ...service,
+    id: 'svc-4h',
+    name: 'Four-Hands Royal Synchrony',
+    requiredTherapists: 2,
+    supportedDeliveryModes: ['IN_SPA', 'HOME_SERVICE'],
+  };
+
+  // Rooms array is empty -> off-site HOME_SERVICE still succeeds when 2 qualified therapists are free
+  const homeSlots = recommendIntelligentSlots({
+    dateStr: tomorrow,
+    service: fourHandsService,
+    therapists,
+    rooms: [],
+    appointments: [],
+    deliveryMode: 'HOME_SERVICE',
+    preferredTimeHm: '12:00',
+    limit: 3,
+  });
+  assert.ok(homeSlots.length > 0);
+  assert.equal(homeSlots[0].therapistIds?.length, 2);
+  assert.equal(homeSlots[0].roomId, '');
+
+  // If 1 of 2 therapists is booked at 12:00, 12:00 cannot satisfy requiredTherapists = 2
+  const singleBooked: SpaAppointmentLite[] = [
+    {
+      id: 'app-busy',
+      spaLocationId: 'loc-1',
+      source: 'WALK_IN',
+      customerType: 'EXTERNAL',
+      customerName: 'Busy Slot Guest',
+      status: 'CONFIRMED',
+      scheduledStart: `${tomorrow}T12:00:00`,
+      scheduledEnd: `${tomorrow}T13:00:00`,
+      items: [
+        {
+          id: 'i-busy',
+          spaServiceId: 'svc-1',
+          therapistId: 't1',
+          roomId: 'r1',
+          scheduledStart: `${tomorrow}T12:00:00`,
+          scheduledEnd: `${tomorrow}T13:00:00`,
+          bufferMinutes: 15,
+          status: 'CONFIRMED',
+        },
+      ],
+    },
+  ];
+  const constrained = recommendIntelligentSlots({
+    dateStr: tomorrow,
+    service: fourHandsService,
+    therapists,
+    rooms,
+    appointments: singleBooked,
+    deliveryMode: 'IN_SPA',
+    preferredTimeHm: '12:00',
+    limit: 10,
+  });
+  assert.equal(
+    constrained.some((s) => new Date(s.startIso).getHours() === 12 && new Date(s.startIso).getMinutes() === 0),
+    false,
+  );
+});

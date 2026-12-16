@@ -21,6 +21,7 @@ const createEquipmentSchema = z.object({
   name: z.string().trim().min(2).max(100),
   serialCode: z.string().trim().max(60).nullable().optional(),
   quantity: z.number().int().min(1).max(500).default(1),
+  extraFee: z.coerce.number().min(0).default(0),
   notes: z.string().trim().max(300).nullable().optional(),
 });
 
@@ -33,6 +34,7 @@ const updateRoomOrEquipmentSchema = z.object({
   capacity: z.number().int().min(1).max(20).optional(),
   turnaroundMinutes: z.number().int().min(0).max(120).optional(),
   quantity: z.number().int().min(1).max(500).optional(),
+  extraFee: z.coerce.number().min(0).optional(),
   notes: z.string().trim().max(300).nullable().optional(),
   isActive: z.boolean().optional(),
 });
@@ -87,6 +89,7 @@ export async function POST(request: NextRequest) {
           name: parsed.data.name,
           serialCode: parsed.data.serialCode || null,
           quantity: parsed.data.quantity,
+          extraFee: parsed.data.extraFee,
           notes: parsed.data.notes || null,
         },
       });
@@ -161,6 +164,7 @@ export async function PATCH(request: NextRequest) {
           ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
           ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
           ...(parsed.data.quantity !== undefined ? { quantity: parsed.data.quantity } : {}),
+          ...(parsed.data.extraFee !== undefined ? { extraFee: parsed.data.extraFee } : {}),
           ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
         },

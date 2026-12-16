@@ -12,6 +12,12 @@ type SpaLocationItem = {
   timezone: string;
   defaultTurnaroundMinutes: number;
   allowOnlineBooking: boolean;
+  deliveryFeeConfig?: {
+    IN_SPA?: number;
+    HOTEL_ROOM?: number;
+    HOME_SERVICE?: number;
+    OFFICE_SERVICE?: number;
+  } | null;
   isActive: boolean;
   posOutlet: { id: string; name: string; type: string; posType: string; desktopTerminalEnabled: boolean } | null;
   warehouse: { id: string; name: string; isActive: boolean } | null;
@@ -65,6 +71,8 @@ export default function SpaSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [feeEdits, setFeeEdits] = useState<Record<string, { HOTEL_ROOM: number; HOME_SERVICE: number; OFFICE_SERVICE: number }>>({});
+  const [savingFeesId, setSavingFeesId] = useState<string | null>(null);
 
   const [newLoc, setNewLoc] = useState({
     name: '',
@@ -80,7 +88,17 @@ export default function SpaSettingsPage() {
       toast.error(res.error);
     } else if (res.data) {
       const json = res.data;
-      setLocations(json.locations ?? []);
+      const locs: SpaLocationItem[] = json.locations ?? [];
+      setLocations(locs);
+      const initialFeeEdits: Record<string, { HOTEL_ROOM: number; HOME_SERVICE: number; OFFICE_SERVICE: number }> = {};
+      for (const loc of locs) {
+        initialFeeEdits[loc.id] = {
+          HOTEL_ROOM: Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0),
+          HOME_SERVICE: Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0),
+          OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
+        };
+      }
+      setFeeEdits(initialFeeEdits);
       setPublicSlug(json.publicSlug ?? null);
       setCustomDomain(json.customDomain ?? null);
       if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
@@ -137,6 +155,28 @@ export default function SpaSettingsPage() {
       return;
     }
     toast.success('Location settings updated');
+    await loadLocations();
+  }
+
+  async function saveLocationDeliveryFees(locId: string) {
+    const fees = feeEdits[locId];
+    if (!fees) return;
+    setSavingFeesId(locId);
+    const res = await provider.spa.mutateSetup('locations', 'PATCH', {
+      id: locId,
+      deliveryFeeConfig: {
+        IN_SPA: 0,
+        HOTEL_ROOM: Number(fees.HOTEL_ROOM || 0),
+        HOME_SERVICE: Number(fees.HOME_SERVICE || 0),
+        OFFICE_SERVICE: Number(fees.OFFICE_SERVICE || 0),
+      },
+    });
+    setSavingFeesId(null);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success('Off-site delivery fees saved');
     await loadLocations();
   }
 
@@ -218,6 +258,77 @@ export default function SpaSettingsPage() {
                       <span>
                         Warehouse: <strong>{loc.warehouse?.name || 'Unlinked'}</strong>
                       </span>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/[0.08] bg-[#0e192b] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-200">
+                        Default Off-Site Callout Surcharges (₦)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={savingFeesId === loc.id}
+                        onClick={() => void saveLocationDeliveryFees(loc.id)}
+                        className="rounded-lg border border-teal-400/40 bg-teal-500/15 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/25 disabled:opacity-50"
+                      >
+                        {savingFeesId === loc.id ? 'Saving…' : 'Save Fees'}
+                      </button>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-3 text-xs">
+                      <label className="block">
+                        <span className="text-[10px] text-slate-400">Hotel Room Service</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={feeEdits[loc.id]?.HOTEL_ROOM ?? 0}
+                          onChange={(e) =>
+                            setFeeEdits((prev) => ({
+                              ...prev,
+                              [loc.id]: {
+                                ...(prev[loc.id] ?? { HOTEL_ROOM: 0, HOME_SERVICE: 0, OFFICE_SERVICE: 0 }),
+                                HOTEL_ROOM: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[10px] text-slate-400">Home Service</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={feeEdits[loc.id]?.HOME_SERVICE ?? 0}
+                          onChange={(e) =>
+                            setFeeEdits((prev) => ({
+                              ...prev,
+                              [loc.id]: {
+                                ...(prev[loc.id] ?? { HOTEL_ROOM: 0, HOME_SERVICE: 0, OFFICE_SERVICE: 0 }),
+                                HOME_SERVICE: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-[10px] text-slate-400">Office Service</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={feeEdits[loc.id]?.OFFICE_SERVICE ?? 0}
+                          onChange={(e) =>
+                            setFeeEdits((prev) => ({
+                              ...prev,
+                              [loc.id]: {
+                                ...(prev[loc.id] ?? { HOTEL_ROOM: 0, HOME_SERVICE: 0, OFFICE_SERVICE: 0 }),
+                                OFFICE_SERVICE: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </label>
                     </div>
                   </div>
                   {loc.allowOnlineBooking && publicSlug && (

@@ -10,7 +10,13 @@ import prisma, {
 import { getBookingPaymentAccount, resolveSecretRef } from '@/lib/payment-providers/booking-account';
 import { PaystackProvider } from '@/lib/payment-providers/paystack';
 import { FlutterwaveProvider } from '@/lib/payment-providers/flutterwave';
-import { buildAppointmentIcs, resolvePublicSpaTarget, windowsOverlap } from '@/lib/spa-booking';
+import {
+  allocateOnlineAppointmentResourcesInTx,
+  buildAppointmentIcs,
+  resolvePublicDeliverySurcharge,
+  resolvePublicSpaTarget,
+  type SpaDeliveryMode,
+} from '@/lib/spa-booking';
 import { checkPackageEntitlement } from '@/lib/spa-entitlements';
 
 export type SpaCheckoutCartItemInput = {
@@ -86,7 +92,7 @@ export function computeEndDateForCycle(startDate: Date, billingCycle: string): D
 }
 
 export function computeOnlineCartSummary(
-  lines: Array<{ label: string; unitPrice: number; quantity: number; kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT' }>,
+  lines: Array<{ label: string; unitPrice: number; quantity: number; kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT' | 'FEE' }>,
 ) {
   const normalized = lines.map((l) => {
     const qty = Math.max(1, Math.floor(Number(l.quantity) || 1));
@@ -163,6 +169,9 @@ export async function initializeSpaOnlineCheckout(params: {
     spaServiceId: string;
     therapistId?: string | null;
     roomId?: string | null;
+    equipmentId?: string | null;
+    deliveryMode?: 'IN_SPA' | 'HOTEL_ROOM' | 'HOME_SERVICE' | 'OFFICE_SERVICE';
+    deliveryAddress?: string | null;
     scheduledStartIso: string;
     customerType?: 'EXTERNAL' | 'HOTEL_GUEST';
     roomNumber?: string | null;
@@ -177,7 +186,7 @@ export async function initializeSpaOnlineCheckout(params: {
   const gateway = await resolveSpaGatewayProvider(property.id);
 
   let linesToCharge: Array<{
-    kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT';
+    kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT' | 'FEE';
     id: string;
     posProductId?: string | null;
     stockItemId?: string | null;
@@ -202,6 +211,19 @@ export async function initializeSpaOnlineCheckout(params: {
       },
     });
     if (!service) throw new Error('Selected treatment is no longer active');
+
+    const deliveryMode = (params.appointment.deliveryMode || 'IN_SPA') as SpaDeliveryMode;
+    const supported =
+      Array.isArray(service.supportedDeliveryModes) && service.supportedDeliveryModes.length > 0
+        ? service.supportedDeliveryModes
+        : ['IN_SPA'];
+    if (!supported.includes(deliveryMode)) {
+      throw new Error(`${service.name} does not support ${deliveryMode.replace(/_/g, ' ').toLowerCase()}`);
+    }
+    if ((deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE') && !params.appointment.deliveryAddress?.trim()) {
+      throw new Error('Please enter a destination address for home or office callout service');
+    }
+
     linesToCharge.push({
       kind: 'TREATMENT',
       id: service.id,
@@ -210,6 +232,44 @@ export async function initializeSpaOnlineCheckout(params: {
       unitPrice: Number(service.price),
       quantity: 1,
     });
+
+    if (params.appointment.equipmentId) {
+      const equip = await prisma.spaEquipment.findFirst({
+        where: {
+          id: params.appointment.equipmentId,
+          organizationId: organization.id,
+          propertyId: property.id,
+          spaLocationId: location.id,
+          isActive: true,
+        },
+      });
+      if (!equip) throw new Error('Selected equipment add-on is not available');
+      const eqFee = Number(equip.extraFee || 0);
+      if (eqFee > 0) {
+        linesToCharge.push({
+          kind: 'FEE',
+          id: equip.id,
+          label: `Equipment Add-On: ${equip.name}`,
+          unitPrice: eqFee,
+          quantity: 1,
+        });
+      }
+    }
+
+    const deliveryFee = resolvePublicDeliverySurcharge({
+      deliveryMode,
+      locationFeeConfig: location.deliveryFeeConfig,
+      serviceSurcharges: service.deliverySurcharges,
+    });
+    if (deliveryFee > 0) {
+      linesToCharge.push({
+        kind: 'FEE',
+        id: `delivery-${deliveryMode}`,
+        label: `Delivery / Callout Surcharge (${deliveryMode.replace(/_/g, ' ')})`,
+        unitPrice: deliveryFee,
+        quantity: 1,
+      });
+    }
   } else {
     const requested = params.items ?? [];
     if (requested.length === 0) throw new Error('Cart is empty');
@@ -717,7 +777,7 @@ async function fulfillSpaOnlineTx(
 
     const prepaidFallbackProd = await ensurePrepaidProduct(tx, freshTx.propertyId, location.posOutletId);
     const lines = (freshMeta.lines as Array<{
-      kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT';
+      kind: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL' | 'TREATMENT' | 'FEE';
       id: string;
       posProductId?: string | null;
       stockItemId?: string | null;
@@ -945,75 +1005,55 @@ async function fulfillSpaOnlineTx(
             }
           }
         }
+      } else if (line.kind === 'FEE') {
+        serviceRevenue += lineTotal;
       } else if (line.kind === 'TREATMENT' && freshMeta.appointment) {
         serviceRevenue += lineTotal;
         const apptInput = freshMeta.appointment as {
           spaServiceId: string;
           therapistId?: string | null;
           roomId?: string | null;
+          equipmentId?: string | null;
+          deliveryMode?: SpaDeliveryMode;
+          deliveryAddress?: string | null;
           scheduledStartIso: string;
           customerType?: 'EXTERNAL' | 'HOTEL_GUEST';
           roomNumber?: string | null;
           notes?: string | null;
         };
         const service = await tx.spaService.findUniqueOrThrow({ where: { id: apptInput.spaServiceId } });
+        const deliveryMode = (apptInput.deliveryMode || 'IN_SPA') as SpaDeliveryMode;
+        const deliveryFee = resolvePublicDeliverySurcharge({
+          deliveryMode,
+          locationFeeConfig: location.deliveryFeeConfig,
+          serviceSurcharges: service.deliverySurcharges,
+        });
+        const selectedEquip = apptInput.equipmentId
+          ? await tx.spaEquipment.findUnique({ where: { id: apptInput.equipmentId } })
+          : null;
+        const equipmentFee = selectedEquip ? Number(selectedEquip.extraFee || 0) : 0;
+
         const start = new Date(apptInput.scheduledStartIso);
         const durationMs = (service.durationMinutes || 60) * 60_000;
         const turnaround = Math.max(service.bufferMinutes ?? 0, location.defaultTurnaroundMinutes);
         const end = new Date(start.getTime() + durationMs);
         const bufferEnd = new Date(end.getTime() + turnaround * 60_000);
 
-        const dayStart = new Date(start.getTime() - 24 * 60 * 60_000);
-        const dayEnd = new Date(start.getTime() + 24 * 60 * 60_000);
-        const overlapping = await tx.spaAppointment.findMany({
-          where: {
-            spaLocationId: location.id,
-            scheduledStart: { gte: dayStart, lte: dayEnd },
-            status: { notIn: ['CANCELLED', 'NO_SHOW'] },
-          },
-          include: { items: true },
+        const { therapistIds, chosenRoomId } = await allocateOnlineAppointmentResourcesInTx(tx, {
+          spaLocationId: location.id,
+          serviceId: service.id,
+          requiresRoomType: service.requiresRoomType,
+          requiredTherapists: service.requiredTherapists || 1,
+          defaultTurnaroundMinutes: location.defaultTurnaroundMinutes,
+          serviceBufferMinutes: service.bufferMinutes,
+          deliveryMode,
+          preferredTherapistId: apptInput.therapistId,
+          preferredRoomId: apptInput.roomId,
+          start,
+          bufferEnd,
+          strictPreferred: false,
         });
-        const busyWindows = overlapping.flatMap((a) =>
-          a.items
-            .filter((i) => i.status !== 'CANCELLED')
-            .map((i) => ({
-              therapistId: i.therapistId,
-              roomId: i.roomId,
-              start: i.scheduledStart.getTime(),
-              end: i.scheduledEnd.getTime() + Math.max(i.bufferMinutes ?? 0, turnaround) * 60_000,
-            })),
-        );
-
-        let chosenTherapistId = apptInput.therapistId || null;
-        if (
-          !chosenTherapistId ||
-          busyWindows.some((w) => w.therapistId === chosenTherapistId && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end))
-        ) {
-          const allTh = await tx.spaTherapist.findMany({
-            where: { spaLocationId: location.id, isActive: true },
-            include: { qualifiedServices: { select: { serviceId: true } } },
-          });
-          const free = allTh.find(
-            (t) =>
-              (t.qualifiedServices.length === 0 || t.qualifiedServices.some((q) => q.serviceId === service.id)) &&
-              !busyWindows.some((w) => w.therapistId === t.id && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end)),
-          );
-          chosenTherapistId = free?.id ?? null;
-        }
-
-        let chosenRoomId = apptInput.roomId || null;
-        if (
-          !chosenRoomId ||
-          busyWindows.some((w) => w.roomId === chosenRoomId && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end))
-        ) {
-          const rooms = await tx.spaRoom.findMany({
-            where: { spaLocationId: location.id, isActive: true, status: { not: 'MAINTENANCE' } },
-          });
-          const freeRoom = rooms.find(
-            (r) => !busyWindows.some((w) => w.roomId === r.id && windowsOverlap(start.getTime(), bufferEnd.getTime(), w.start, w.end)),
-          );
-          chosenRoomId = freeRoom?.id ?? null;
-        }
+        const primaryTherapistId = therapistIds[0] ?? null;
 
         const appointmentNumber = makeCode('SPA');
         const isHotelGuest = property.propertyType !== 'STANDALONE_SPA' && apptInput.customerType === 'HOTEL_GUEST';
@@ -1025,6 +1065,9 @@ async function fulfillSpaOnlineTx(
             appointmentNumber,
             source: 'ONLINE',
             customerType: isHotelGuest ? 'HOTEL_GUEST' : 'EXTERNAL',
+            deliveryMode,
+            deliveryAddress: apptInput.deliveryAddress?.trim() || null,
+            deliveryFee,
             guestId: guest.id,
             posOrderId: order.id,
             roomNumberSnapshot: isHotelGuest && apptInput.roomNumber ? apptInput.roomNumber : null,
@@ -1041,8 +1084,10 @@ async function fulfillSpaOnlineTx(
           data: {
             appointmentId: appt.id,
             spaServiceId: service.id,
-            therapistId: chosenTherapistId,
+            therapistId: primaryTherapistId,
             roomId: chosenRoomId,
+            equipmentId: selectedEquip?.id ?? null,
+            equipmentFee,
             scheduledStart: start,
             scheduledEnd: end,
             durationMinutes: service.durationMinutes || 60,
@@ -1052,12 +1097,32 @@ async function fulfillSpaOnlineTx(
             status: 'CONFIRMED',
           },
         });
-        if (chosenTherapistId || chosenRoomId) {
+        if (therapistIds.length > 0) {
+          const share = Number((1 / therapistIds.length).toFixed(4));
+          await tx.spaAppointmentItemTherapist.createMany({
+            data: therapistIds.map((tid, idx) => ({
+              appointmentItemId: appItem.id,
+              therapistId: tid,
+              role: idx === 0 ? 'PRIMARY' : 'ASSISTANT',
+              commissionShare: idx === 0 ? Number((1 - share * (therapistIds.length - 1)).toFixed(4)) : share,
+            })),
+          });
+        }
+        if (therapistIds.length > 0 || chosenRoomId) {
           await tx.spaResourceBooking.createMany({
             data: [
-              ...(chosenTherapistId
-                ? [{ organizationId: freshTx.organizationId, propertyId: freshTx.propertyId, spaLocationId: location.id, appointmentId: appt.id, appointmentItemId: appItem.id, therapistId: chosenTherapistId, startsAt: start, endsAt: end, bufferEndsAt: bufferEnd, status: 'CONFIRMED' }]
-                : []),
+              ...therapistIds.map((tid) => ({
+                organizationId: freshTx.organizationId,
+                propertyId: freshTx.propertyId,
+                spaLocationId: location.id,
+                appointmentId: appt.id,
+                appointmentItemId: appItem.id,
+                therapistId: tid,
+                startsAt: start,
+                endsAt: end,
+                bufferEndsAt: bufferEnd,
+                status: 'CONFIRMED',
+              })),
               ...(chosenRoomId
                 ? [{ organizationId: freshTx.organizationId, propertyId: freshTx.propertyId, spaLocationId: location.id, appointmentId: appt.id, appointmentItemId: appItem.id, roomId: chosenRoomId, startsAt: start, endsAt: end, bufferEndsAt: bufferEnd, status: 'CONFIRMED' }]
                 : []),
@@ -1070,7 +1135,7 @@ async function fulfillSpaOnlineTx(
             propertyId: freshTx.propertyId,
             spaLocationId: location.id,
             appointmentItemId: appItem.id,
-            therapistId: chosenTherapistId,
+            therapistId: primaryTherapistId,
             roomId: chosenRoomId,
             status: 'READY',
           },

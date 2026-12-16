@@ -27,6 +27,9 @@ type TherapistItem = {
   email: string | null;
   phone: string | null;
   specialties: string[];
+  compensationType?: 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION' | string;
+  monthlySalary?: string | number;
+  defaultCommissionPercent?: string | number | null;
   acceptingWalkIns: boolean;
   isActive: boolean;
   qualifiedServices: Array<{ service: { id: string; name: string; code: string } }>;
@@ -60,6 +63,9 @@ export default function SpaTherapistsPage() {
     email: '',
     phone: '',
     specialtiesText: 'Deep Tissue, Swedish, Aromatherapy',
+    compensationType: 'COMMISSION_ONLY' as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
+    monthlySalary: 0,
+    defaultCommissionPercent: 20,
     acceptingWalkIns: true,
     qualifiedServiceIds: [] as string[],
   });
@@ -104,6 +110,14 @@ export default function SpaTherapistsPage() {
       email: form.email || null,
       phone: form.phone || null,
       specialties,
+      compensationType: form.compensationType,
+      monthlySalary: form.compensationType === 'COMMISSION_ONLY' ? 0 : Number(form.monthlySalary || 0),
+      defaultCommissionPercent:
+        form.compensationType === 'SALARY_ONLY'
+          ? null
+          : form.defaultCommissionPercent > 0
+            ? Number(form.defaultCommissionPercent)
+            : null,
       qualifiedServiceIds: form.qualifiedServiceIds,
       acceptingWalkIns: form.acceptingWalkIns,
     });
@@ -118,6 +132,9 @@ export default function SpaTherapistsPage() {
       email: '',
       phone: '',
       specialtiesText: 'Deep Tissue, Swedish',
+      compensationType: 'COMMISSION_ONLY',
+      monthlySalary: 0,
+      defaultCommissionPercent: 20,
       acceptingWalkIns: true,
       qualifiedServiceIds: [],
     });
@@ -260,6 +277,52 @@ export default function SpaTherapistsPage() {
             />
           </div>
 
+          <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#08101c] p-3">
+            <label className="block text-xs font-semibold text-slate-300">Compensation Structure</label>
+            <select
+              value={form.compensationType}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  compensationType: e.target.value as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
+                })
+              }
+              className="w-full rounded-xl border border-white/10 bg-[#0e192b] px-3 py-2 text-xs text-white"
+            >
+              <option value="COMMISSION_ONLY">Commission Only (Per Completed Session)</option>
+              <option value="SALARY_ONLY">Fixed Monthly Salary Only</option>
+              <option value="SALARY_PLUS_COMMISSION">Monthly Salary + Commission</option>
+            </select>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {form.compensationType !== 'COMMISSION_ONLY' && (
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Monthly Base Salary (₦)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form.monthlySalary}
+                    onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-white/10 bg-[#0e192b] px-3 py-1.5 text-xs text-white"
+                  />
+                </div>
+              )}
+              {form.compensationType !== 'SALARY_ONLY' && (
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Default Commission (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    value={form.defaultCommissionPercent}
+                    onChange={(e) => setForm({ ...form, defaultCommissionPercent: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-white/10 bg-[#0e192b] px-3 py-1.5 text-xs text-white"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
           {services.length > 0 && (
             <div>
               <label className="block text-xs text-slate-400 mb-2">Qualified Treatments</label>
@@ -322,7 +385,16 @@ export default function SpaTherapistsPage() {
                   className="rounded-xl border border-white/[0.06] bg-[#08101c] p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
-                    <p className="font-semibold text-white text-sm">{th.displayName}</p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-semibold text-white text-sm">{th.displayName}</p>
+                      <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                        {th.compensationType === 'SALARY_ONLY'
+                          ? `Salary ₦${Number(th.monthlySalary ?? 0).toLocaleString()}/mo`
+                          : th.compensationType === 'SALARY_PLUS_COMMISSION'
+                            ? `₦${Number(th.monthlySalary ?? 0).toLocaleString()}/mo + ${th.defaultCommissionPercent ?? 'Rule'}%`
+                            : `${th.defaultCommissionPercent != null ? `${th.defaultCommissionPercent}% ` : ''}Commission`}
+                      </span>
+                    </div>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {th.specialties.length ? th.specialties.join(' · ') : 'General Wellness'}
                     </p>

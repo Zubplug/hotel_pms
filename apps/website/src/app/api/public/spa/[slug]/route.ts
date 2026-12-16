@@ -14,6 +14,7 @@ export async function GET(
   const serviceId = searchParams.get("serviceId");
   const dateStr = searchParams.get("date");
   const therapistId = searchParams.get("therapistId");
+  const deliveryMode = searchParams.get("deliveryMode");
 
   const resolved = await resolvePublicSpaTarget(slug, locationCode);
   if (!resolved) {
@@ -26,7 +27,7 @@ export async function GET(
   const { property, organization, location, locations } = resolved;
 
   const hasPackages = await checkPackageEntitlement(organization.id, property.id);
-  const [services, therapists, packages, membershipPlans, retailProducts, gateway, loyaltyProgram] = await Promise.all([
+  const [services, therapists, equipment, packages, membershipPlans, retailProducts, gateway, loyaltyProgram] = await Promise.all([
     prisma.spaService.findMany({
       where: {
         organizationId: organization.id,
@@ -51,6 +52,22 @@ export async function GET(
         bio: true,
       },
       orderBy: [{ displayName: "asc" }],
+    }),
+    prisma.spaEquipment.findMany({
+      where: {
+        organizationId: organization.id,
+        propertyId: property.id,
+        spaLocationId: location.id,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        serialCode: true,
+        extraFee: true,
+        quantity: true,
+      },
+      orderBy: [{ name: "asc" }],
     }),
     hasPackages
       ? prisma.spaPackage.findMany({
@@ -101,7 +118,7 @@ export async function GET(
         isSellableOnline: true,
       },
       include: {
-        posProduct: { select: { id: true, name: true, itemCode: true } },
+        posProduct: { select: { id: true, name: true, itemCode: true, image: true } },
         stockItem: { select: { id: true, quantityOnHand: true, baseUnit: true } },
       },
       orderBy: [{ createdAt: "desc" }],
@@ -119,6 +136,7 @@ export async function GET(
       serviceId,
       dateStr,
       preferredTherapistId: therapistId,
+      deliveryMode,
       operatingHours: (location.operatingHours as OperatingHoursMap | null) ?? null,
       defaultTurnaroundMinutes: location.defaultTurnaroundMinutes,
     });
@@ -131,6 +149,7 @@ export async function GET(
       timezone: location.timezone,
       propertyType: property.propertyType,
       propertyName: property.name,
+      deliveryFeeConfig: location.deliveryFeeConfig ?? {},
       organizationName: property.bookingSite?.siteName || organization.name,
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,
       primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#0f766e",
@@ -141,12 +160,23 @@ export async function GET(
       name: s.name,
       code: s.code,
       description: s.description,
+      imageUrl: s.imageUrl,
       treatmentType: s.treatmentType,
       durationMinutes: s.durationMinutes,
+      requiredTherapists: s.requiredTherapists || 1,
+      supportedDeliveryModes: s.supportedDeliveryModes?.length ? s.supportedDeliveryModes : ["IN_SPA"],
+      deliverySurcharges: s.deliverySurcharges ?? null,
       price: Number(s.price),
       categoryName: s.category?.name ?? "Signature Treatments",
     })),
     therapists,
+    equipment: equipment.map((eq) => ({
+      id: eq.id,
+      name: eq.name,
+      category: eq.serialCode ?? null,
+      extraFee: Number(eq.extraFee),
+      availableUnits: eq.quantity,
+    })),
     packages: packages.map((p) => ({ ...p, price: Number(p.price) })),
     membershipPlans: membershipPlans.map((m) => ({
       ...m,
@@ -160,6 +190,7 @@ export async function GET(
         name: r.posProduct?.name || "Spa Product",
         brand: r.brand,
         variantLabel: r.variantLabel,
+        imageUrl: r.imageUrl || r.posProduct?.image || null,
         price: Number(r.retailPrice),
         availableQty: r.stockItem ? Number(r.stockItem.quantityOnHand) : 99,
       })),

@@ -4,6 +4,8 @@ import prisma from '@hotel-pms/db';
 import { requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 
+const compensationEnum = z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']);
+
 const createTherapistSchema = z.object({
   spaLocationId: z.string().uuid(),
   staffId: z.string().uuid().nullable().optional(),
@@ -12,6 +14,9 @@ const createTherapistSchema = z.object({
   phone: z.string().trim().max(30).nullable().optional(),
   bio: z.string().trim().max(500).nullable().optional(),
   specialties: z.array(z.string().trim().min(1).max(60)).default([]),
+  compensationType: compensationEnum.default('COMMISSION_ONLY'),
+  monthlySalary: z.coerce.number().min(0).default(0),
+  defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
   qualifiedServiceIds: z.array(z.string().uuid()).default([]),
   acceptingWalkIns: z.boolean().default(true),
 });
@@ -23,6 +28,9 @@ const updateTherapistSchema = z.object({
   phone: z.string().trim().max(30).nullable().optional(),
   bio: z.string().trim().max(500).nullable().optional(),
   specialties: z.array(z.string().trim().min(1).max(60)).optional(),
+  compensationType: compensationEnum.optional(),
+  monthlySalary: z.coerce.number().min(0).optional(),
+  defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
   qualifiedServiceIds: z.array(z.string().uuid()).optional(),
   acceptingWalkIns: z.boolean().optional(),
   isActive: z.boolean().optional(),
@@ -92,6 +100,9 @@ export async function POST(request: NextRequest) {
           phone: parsed.data.phone || null,
           bio: parsed.data.bio || null,
           specialties: parsed.data.specialties,
+          compensationType: parsed.data.compensationType,
+          monthlySalary: parsed.data.monthlySalary,
+          defaultCommissionPercent: parsed.data.defaultCommissionPercent ?? null,
           acceptingWalkIns: parsed.data.acceptingWalkIns,
         },
       });
@@ -154,6 +165,9 @@ export async function PATCH(request: NextRequest) {
           ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone || null } : {}),
           ...(parsed.data.bio !== undefined ? { bio: parsed.data.bio || null } : {}),
           ...(parsed.data.specialties !== undefined ? { specialties: parsed.data.specialties } : {}),
+          ...(parsed.data.compensationType !== undefined ? { compensationType: parsed.data.compensationType } : {}),
+          ...(parsed.data.monthlySalary !== undefined ? { monthlySalary: parsed.data.monthlySalary } : {}),
+          ...(parsed.data.defaultCommissionPercent !== undefined ? { defaultCommissionPercent: parsed.data.defaultCommissionPercent } : {}),
           ...(parsed.data.acceptingWalkIns !== undefined ? { acceptingWalkIns: parsed.data.acceptingWalkIns } : {}),
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
         },

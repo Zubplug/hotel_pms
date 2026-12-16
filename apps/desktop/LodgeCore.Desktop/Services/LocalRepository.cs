@@ -754,6 +754,15 @@ public partial class LocalRepository
             reservation.CheckInDate = businessDate;
             reservation.CheckOutDate = businessDate.AddDays(stayNights);
         }
+        else if (!isWalkIn && reservation.CheckInDate <= businessDate && reservation.CheckOutDate > reservation.CheckInDate)
+        {
+            // New reservations are future bookings. Keep walk-ins on the active
+            // business date, but never create a non-walk-in arrival for today or
+            // an earlier cached date while operating offline.
+            var stayNights = Math.Max(1, (reservation.CheckOutDate - reservation.CheckInDate).Days);
+            reservation.CheckInDate = businessDate.AddDays(1);
+            reservation.CheckOutDate = reservation.CheckInDate.AddDays(stayNights);
+        }
 
         foreach (var assignedRoom in reservation.Rooms)
         {

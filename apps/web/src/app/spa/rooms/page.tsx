@@ -21,6 +21,7 @@ type EquipmentItem = {
   name: string;
   serialCode: string | null;
   quantity: number;
+  extraFee?: string | number;
   status: string;
 };
 
@@ -46,6 +47,7 @@ export default function SpaRoomsPage() {
     name: '',
     serialCode: '',
     quantity: 1,
+    extraFee: 0,
   });
 
   const loadData = useCallback(async () => {
@@ -96,6 +98,7 @@ export default function SpaRoomsPage() {
       name: eqForm.name,
       serialCode: eqForm.serialCode || null,
       quantity: Number(eqForm.quantity),
+      extraFee: Number(eqForm.extraFee || 0),
     });
     setSaving(false);
     if (res.error) {
@@ -103,7 +106,7 @@ export default function SpaRoomsPage() {
       return;
     }
     toast.success('Equipment added');
-    setEqForm({ name: '', serialCode: '', quantity: 1 });
+    setEqForm({ name: '', serialCode: '', quantity: 1, extraFee: 0 });
     await loadData();
   }
 
@@ -213,21 +216,38 @@ export default function SpaRoomsPage() {
               <Wrench className="h-4 w-4 text-amber-300" />
               Add Portable Equipment
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <input
-                required
-                value={eqForm.name}
-                onChange={(e) => setEqForm({ ...eqForm, name: e.target.value })}
-                placeholder="Hot Stone Warmer"
-                className="sm:col-span-2 rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
-              />
-              <input
-                type="number"
-                min={1}
-                value={eqForm.quantity}
-                onChange={(e) => setEqForm({ ...eqForm, quantity: Number(e.target.value) })}
-                className="rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
-              />
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] text-slate-400 mb-1">Equipment Name</label>
+                <input
+                  required
+                  value={eqForm.name}
+                  onChange={(e) => setEqForm({ ...eqForm, name: e.target.value })}
+                  placeholder="Hot Stone Warmer"
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Qty</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={eqForm.quantity}
+                  onChange={(e) => setEqForm({ ...eqForm, quantity: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Add-On Fee (₦)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={eqForm.extraFee}
+                  onChange={(e) => setEqForm({ ...eqForm, extraFee: Number(e.target.value) })}
+                  placeholder="0"
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
             </div>
             <button
               type="submit"
@@ -291,9 +311,16 @@ export default function SpaRoomsPage() {
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {equipment.map((eq) => (
-                  <div key={eq.id} className="rounded-xl border border-white/[0.06] bg-[#08101c] p-3 text-xs">
-                    <p className="font-semibold text-white">{eq.name}</p>
-                    <p className="text-slate-400 mt-0.5">Qty: {eq.quantity} · Status: {eq.status}</p>
+                  <div key={eq.id} className="rounded-xl border border-white/[0.06] bg-[#08101c] p-3 text-xs flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-white">{eq.name}</p>
+                      <p className="text-slate-400 mt-0.5">Qty: {eq.quantity} · Status: {eq.status}</p>
+                    </div>
+                    {Number(eq.extraFee ?? 0) > 0 && (
+                      <span className="rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-200 shrink-0">
+                        +₦{Number(eq.extraFee).toLocaleString()}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>

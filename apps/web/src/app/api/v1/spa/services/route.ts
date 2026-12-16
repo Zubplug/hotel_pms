@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import prisma from '@hotel-pms/db';
+import prisma, { Prisma } from '@hotel-pms/db';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 
 const createCategorySchema = z.object({
@@ -9,6 +9,12 @@ const createCategorySchema = z.object({
   name: z.string().trim().min(2).max(80),
   sortOrder: z.number().int().min(0).default(0),
 });
+
+const deliveryModeEnum = z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE']);
+const deliverySurchargeSchema = z
+  .record(deliveryModeEnum, z.coerce.number().min(0))
+  .nullable()
+  .optional();
 
 const createServiceSchema = z.object({
   kind: z.literal('SERVICE').optional().default('SERVICE'),
@@ -24,6 +30,10 @@ const createServiceSchema = z.object({
   taxRate: z.number().min(0).max(100).default(0),
   taxTreatment: z.enum(['STANDARD', 'ZERO_RATED', 'EXEMPT']).default('STANDARD'),
   requiresRoomType: z.string().trim().max(40).nullable().optional(),
+  imageUrl: z.string().trim().max(1000).nullable().optional(),
+  supportedDeliveryModes: z.array(deliveryModeEnum).min(1).default(['IN_SPA']),
+  deliverySurcharges: deliverySurchargeSchema,
+  requiredTherapists: z.coerce.number().int().min(1).max(6).default(1),
   allowPause: z.boolean().default(true),
 });
 
@@ -39,6 +49,10 @@ const updateServiceSchema = z.object({
   taxRate: z.number().min(0).max(100).optional(),
   taxTreatment: z.enum(['STANDARD', 'ZERO_RATED', 'EXEMPT']).optional(),
   requiresRoomType: z.string().trim().max(40).nullable().optional(),
+  imageUrl: z.string().trim().max(1000).nullable().optional(),
+  supportedDeliveryModes: z.array(deliveryModeEnum).min(1).optional(),
+  deliverySurcharges: deliverySurchargeSchema,
+  requiredTherapists: z.coerce.number().int().min(1).max(6).optional(),
   allowPause: z.boolean().optional(),
   isActive: z.boolean().optional(),
 });
@@ -153,6 +167,7 @@ export async function POST(request: NextRequest) {
             select: { id: true },
           });
         }
+        const cleanImageUrl = parsed.data.imageUrl?.trim() || null;
         const posProduct = await tx.posProduct.create({
           data: {
             propertyId: location.propertyId,
@@ -160,6 +175,7 @@ export async function POST(request: NextRequest) {
             name: parsed.data.name,
             itemCode: `SPA-${location.propertyId.slice(0, 6).toUpperCase()}-${normalizedCode}-${Math.floor(100 + Math.random() * 900)}`,
             description: parsed.data.description ?? null,
+            image: cleanImageUrl,
             price: parsed.data.price,
             taxRate: parsed.data.taxRate,
             taxTreatment: parsed.data.taxTreatment,
@@ -188,6 +204,13 @@ export async function POST(request: NextRequest) {
           taxRate: parsed.data.taxRate,
           taxTreatment: parsed.data.taxTreatment,
           requiresRoomType: parsed.data.requiresRoomType ?? null,
+          imageUrl: parsed.data.imageUrl?.trim() || null,
+          supportedDeliveryModes: parsed.data.supportedDeliveryModes,
+          deliverySurcharges:
+            parsed.data.deliverySurcharges === null
+              ? Prisma.JsonNull
+              : (parsed.data.deliverySurcharges as Prisma.InputJsonValue | undefined),
+          requiredTherapists: parsed.data.requiredTherapists,
           allowPause: parsed.data.allowPause,
         },
         include: {
@@ -224,12 +247,14 @@ export async function PATCH(request: NextRequest) {
     }
 
     const service = await prisma.$transaction(async (tx) => {
+      const cleanImageUrl = parsed.data.imageUrl !== undefined ? (parsed.data.imageUrl?.trim() || null) : undefined;
       if (existing.posProductId) {
         await tx.posProduct.update({
           where: { id: existing.posProductId },
           data: {
             ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
             ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
+            ...(cleanImageUrl !== undefined ? { image: cleanImageUrl } : {}),
             ...(parsed.data.price !== undefined ? { price: parsed.data.price } : {}),
             ...(parsed.data.taxRate !== undefined ? { taxRate: parsed.data.taxRate } : {}),
             ...(parsed.data.taxTreatment !== undefined ? { taxTreatment: parsed.data.taxTreatment } : {}),
@@ -251,6 +276,17 @@ export async function PATCH(request: NextRequest) {
           ...(parsed.data.taxRate !== undefined ? { taxRate: parsed.data.taxRate } : {}),
           ...(parsed.data.taxTreatment !== undefined ? { taxTreatment: parsed.data.taxTreatment } : {}),
           ...(parsed.data.requiresRoomType !== undefined ? { requiresRoomType: parsed.data.requiresRoomType } : {}),
+          ...(cleanImageUrl !== undefined ? { imageUrl: cleanImageUrl } : {}),
+          ...(parsed.data.supportedDeliveryModes !== undefined ? { supportedDeliveryModes: parsed.data.supportedDeliveryModes } : {}),
+          ...(parsed.data.deliverySurcharges !== undefined
+            ? {
+                deliverySurcharges:
+                  parsed.data.deliverySurcharges === null
+                    ? Prisma.JsonNull
+                    : (parsed.data.deliverySurcharges as Prisma.InputJsonValue),
+              }
+            : {}),
+          ...(parsed.data.requiredTherapists !== undefined ? { requiredTherapists: parsed.data.requiredTherapists } : {}),
           ...(parsed.data.allowPause !== undefined ? { allowPause: parsed.data.allowPause } : {}),
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
         },

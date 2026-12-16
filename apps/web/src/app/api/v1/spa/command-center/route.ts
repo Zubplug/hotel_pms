@@ -65,9 +65,11 @@ export async function GET(req: NextRequest) {
         include: {
           items: {
             include: {
-              service: { select: { id: true, name: true, code: true, durationMinutes: true, bufferMinutes: true, allowPause: true } },
+              service: { select: { id: true, name: true, code: true, durationMinutes: true, bufferMinutes: true, allowPause: true, requiredTherapists: true, imageUrl: true } },
               therapist: { select: { id: true, displayName: true } },
+              therapists: { include: { therapist: { select: { id: true, displayName: true } } }, orderBy: { role: 'asc' } },
               room: { select: { id: true, name: true, code: true, status: true } },
+              equipment: { select: { id: true, name: true, extraFee: true } },
               session: true,
             },
           },

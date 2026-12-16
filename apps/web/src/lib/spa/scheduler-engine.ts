@@ -21,6 +21,8 @@ export type RankedSlotSuggestion = SlotSuggestion & {
   matchReasons: string[];
   roomStatus: string;
   therapistLoadToday: number;
+  therapistIds?: string[];
+  therapistNames?: string[];
 };
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
@@ -74,6 +76,7 @@ export function recommendIntelligentSlots(params: {
   defaultTurnaroundMinutes?: number;
   preferredTherapistId?: string | null;
   preferredTimeHm?: string | null;
+  deliveryMode?: string | null;
   bookingSource?: 'WALK_IN' | 'PHONE' | 'FRONT_DESK' | 'ONLINE' | string;
   limit?: number;
   nowMs?: number;
@@ -88,6 +91,7 @@ export function recommendIntelligentSlots(params: {
     defaultTurnaroundMinutes = 15,
     preferredTherapistId,
     preferredTimeHm,
+    deliveryMode = 'IN_SPA',
     bookingSource,
     limit = 8,
     nowMs = Date.now(),
@@ -96,20 +100,25 @@ export function recommendIntelligentSlots(params: {
   const window = resolveOperatingWindowForDate(dateStr, operatingHours);
   if (!window) return [];
 
-  let activeTherapists = therapists.filter((t) => t.isActive !== false);
+  const isOffSite = Boolean(deliveryMode && deliveryMode !== 'IN_SPA');
+  const requiredTherapists = Math.max(1, Number(service.requiredTherapists ?? 1));
+
+  let allActiveTherapists = therapists.filter((t) => t.isActive !== false);
   if (bookingSource === 'WALK_IN') {
-    const walkInReady = activeTherapists.filter((t) => (t as { acceptingWalkIns?: boolean }).acceptingWalkIns !== false);
-    if (walkInReady.length > 0) activeTherapists = walkInReady;
-  }
-  if (preferredTherapistId) {
-    const pref = activeTherapists.filter((t) => t.id === preferredTherapistId);
-    if (pref.length > 0) activeTherapists = pref;
+    const walkInReady = allActiveTherapists.filter((t) => (t as { acceptingWalkIns?: boolean }).acceptingWalkIns !== false);
+    if (walkInReady.length > 0) allActiveTherapists = walkInReady;
   }
 
-  const qualifiedTherapists = activeTherapists.filter(
+  const allQualified = allActiveTherapists.filter(
     (t) => !t.services || t.services.length === 0 || t.services.some((s) => s.spaServiceId === service.id),
   );
-  const therapistPool = qualifiedTherapists.length > 0 ? qualifiedTherapists : activeTherapists;
+  const fullPool = allQualified.length > 0 ? allQualified : allActiveTherapists;
+
+  let therapistPool = fullPool;
+  if (preferredTherapistId) {
+    const pref = fullPool.filter((t) => t.id === preferredTherapistId);
+    if (pref.length > 0) therapistPool = pref;
+  }
 
   const activeRooms = rooms.filter((r) => r.isActive !== false && r.status !== 'MAINTENANCE');
   const matchingRooms = service.requiresRoomType
@@ -117,7 +126,9 @@ export function recommendIntelligentSlots(params: {
     : activeRooms;
   const roomPool = matchingRooms.length > 0 ? matchingRooms : activeRooms;
 
-  if (therapistPool.length === 0 || roomPool.length === 0) return [];
+  if (therapistPool.length === 0 || fullPool.length < requiredTherapists || (!isOffSite && roomPool.length === 0)) {
+    return [];
+  }
 
   const durationMs = (service.durationMinutes || 60) * 60_000;
   const bufferMinutes = Math.max(service.bufferMinutes ?? 0, defaultTurnaroundMinutes);
@@ -134,9 +145,21 @@ export function recommendIntelligentSlots(params: {
       const itemBuffer = Math.max(item.bufferMinutes ?? 0, defaultTurnaroundMinutes);
       const en = new Date(item.scheduledEnd).getTime() + itemBuffer * 60_000;
       if (Number.isNaN(st) || Number.isNaN(en)) continue;
-      occupiedWindows.push({ therapistId: item.therapistId, roomId: item.roomId, start: st, end: en });
-      if (item.therapistId) {
-        therapistLoad.set(item.therapistId, (therapistLoad.get(item.therapistId) ?? 0) + 1);
+      const assignedIds = Array.from(
+        new Set(
+          [
+            item.therapistId,
+            ...(item.therapists?.map((t) => t.therapistId) ?? []),
+          ].filter((id): id is string => Boolean(id)),
+        ),
+      );
+      if (assignedIds.length === 0) {
+        occupiedWindows.push({ therapistId: null, roomId: item.roomId, start: st, end: en });
+      } else {
+        for (const tid of assignedIds) {
+          occupiedWindows.push({ therapistId: tid, roomId: item.roomId, start: st, end: en });
+          therapistLoad.set(tid, (therapistLoad.get(tid) ?? 0) + 1);
+        }
       }
     }
   }
@@ -146,7 +169,7 @@ export function recommendIntelligentSlots(params: {
   const targetWeekday = new Date(`${dateStr}T12:00:00`).getDay();
 
   const therapistShiftById = new Map<string, { startMs: number; endMs: number } | null>();
-  for (const th of therapistPool) {
+  for (const th of fullPool) {
     const dayShift = th.schedules?.find((s) => s.dayOfWeek === targetWeekday);
     if (!dayShift) continue;
     if (!dayShift.isWorking) {
@@ -172,39 +195,55 @@ export function recommendIntelligentSlots(params: {
     // Pick the single best therapist+room pairing for this time slot so suggestions cover varied times cleanly.
     let bestForSlot: RankedSlotSuggestion | null = null;
 
-    for (const therapist of therapistPool) {
-      if (therapistShiftById.has(therapist.id)) {
-        const shift = therapistShiftById.get(therapist.id);
+    const isTherapistFreeForSlot = (th: SpaTherapistLite) => {
+      if (therapistShiftById.has(th.id)) {
+        const shift = therapistShiftById.get(th.id);
         if (!shift || startMs < shift.startMs || endTreatmentMs > shift.endMs) {
-          continue;
+          return false;
         }
       }
-
-      const onLeave = (therapist.leaves ?? []).some((lv) => {
+      const onLeave = (th.leaves ?? []).some((lv) => {
         if (lv.status && lv.status !== 'APPROVED') return false;
         const lvStart = new Date(lv.startsAt).getTime();
         const lvEnd = new Date(lv.endsAt).getTime();
         return !Number.isNaN(lvStart) && !Number.isNaN(lvEnd) && windowsOverlapMs(startMs, endWithBufferMs, lvStart, lvEnd);
       });
-      if (onLeave) continue;
+      if (onLeave) return false;
 
-      const therapistBusy = occupiedWindows.some(
-        (w) => w.therapistId === therapist.id && windowsOverlapMs(startMs, endWithBufferMs, w.start, w.end),
+      return !occupiedWindows.some(
+        (w) => w.therapistId === th.id && windowsOverlapMs(startMs, endWithBufferMs, w.start, w.end),
       );
-      if (therapistBusy) continue;
+    };
 
-      const sortedRooms = [...roomPool].sort((a, b) => {
-        const scoreA = a.status === 'AVAILABLE' ? 2 : a.status === 'CLEANING' ? 1 : 0;
-        const scoreB = b.status === 'AVAILABLE' ? 2 : b.status === 'CLEANING' ? 1 : 0;
-        return scoreB - scoreA;
-      });
+    for (const therapist of therapistPool) {
+      if (!isTherapistFreeForSlot(therapist)) continue;
 
-      const freeRoom = sortedRooms.find(
-        (r) =>
-          (!isNearTerm || r.status !== 'OCCUPIED') &&
-          !occupiedWindows.some((w) => w.roomId === r.id && windowsOverlapMs(startMs, endWithBufferMs, w.start, w.end)),
-      );
-      if (!freeRoom) continue;
+      const coTherapists =
+        requiredTherapists > 1
+          ? fullPool
+              .filter((t) => t.id !== therapist.id && isTherapistFreeForSlot(t))
+              .sort((a, b) => (therapistLoad.get(a.id) ?? 0) - (therapistLoad.get(b.id) ?? 0))
+              .slice(0, requiredTherapists - 1)
+          : [];
+
+      if (1 + coTherapists.length < requiredTherapists) continue;
+
+      let freeRoom: SpaRoomLite | null = null;
+      if (!isOffSite) {
+        const sortedRooms = [...roomPool].sort((a, b) => {
+          const scoreA = a.status === 'AVAILABLE' ? 2 : a.status === 'CLEANING' ? 1 : 0;
+          const scoreB = b.status === 'AVAILABLE' ? 2 : b.status === 'CLEANING' ? 1 : 0;
+          return scoreB - scoreA;
+        });
+
+        freeRoom =
+          sortedRooms.find(
+            (r) =>
+              (!isNearTerm || r.status !== 'OCCUPIED') &&
+              !occupiedWindows.some((w) => w.roomId === r.id && windowsOverlapMs(startMs, endWithBufferMs, w.start, w.end)),
+          ) ?? null;
+        if (!freeRoom) continue;
+      }
 
       const loadToday = therapistLoad.get(therapist.id) ?? 0;
       const reasons: string[] = [];
@@ -228,9 +267,16 @@ export function recommendIntelligentSlots(params: {
       score += loadBonus;
       if (loadToday <= 1) reasons.push('Balanced Workload');
 
-      if (freeRoom.status === 'AVAILABLE') {
+      if (freeRoom?.status === 'AVAILABLE') {
         score += 10;
         reasons.push('Room Ready');
+      } else if (isOffSite) {
+        score += 10;
+        reasons.push('Off-Site Dispatch Ready');
+      }
+
+      if (requiredTherapists > 1) {
+        reasons.push(`${requiredTherapists} Practitioners Matched`);
       }
 
       if (!Number.isNaN(preferredMs)) {
@@ -245,15 +291,18 @@ export function recommendIntelligentSlots(params: {
 
       const startDate = new Date(startMs);
       const endDate = new Date(endTreatmentMs);
+      const allAssigned = [therapist, ...coTherapists];
       const candidate: RankedSlotSuggestion = {
         startIso: startDate.toISOString(),
         endIso: endDate.toISOString(),
         label: startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         therapistId: therapist.id,
-        therapistName: therapist.displayName,
-        roomId: freeRoom.id,
-        roomName: freeRoom.name,
-        roomStatus: freeRoom.status,
+        therapistName: allAssigned.map((t) => t.displayName).join(' + '),
+        therapistIds: allAssigned.map((t) => t.id),
+        therapistNames: allAssigned.map((t) => t.displayName),
+        roomId: freeRoom?.id ?? '',
+        roomName: freeRoom?.name ?? (deliveryMode === 'HOTEL_ROOM' ? 'Hotel Room Dispatch' : deliveryMode === 'OFFICE_SERVICE' ? 'Office Callout' : 'Home Service Dispatch'),
+        roomStatus: freeRoom?.status ?? 'OFF_SITE',
         therapistLoadToday: loadToday,
         score,
         matchReasons: reasons.length > 0 ? reasons : ['Turnaround Verified'],

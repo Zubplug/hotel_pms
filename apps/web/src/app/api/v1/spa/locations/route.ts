@@ -5,6 +5,10 @@ import { requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { hasSpaCapability } from '@/lib/spa/spa-access';
 
+const deliveryFeeConfigSchema = z
+  .record(z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE']), z.coerce.number().min(0))
+  .optional();
+
 const createLocationSchema = z.object({
   propertyId: z.string().uuid().optional(),
   name: z.string().trim().min(2).max(120),
@@ -12,6 +16,7 @@ const createLocationSchema = z.object({
   timezone: z.string().trim().min(2).max(80).default('Africa/Lagos'),
   defaultTurnaroundMinutes: z.number().int().min(0).max(120).default(15),
   allowOnlineBooking: z.boolean().default(false),
+  deliveryFeeConfig: deliveryFeeConfigSchema,
 });
 
 const updateLocationSchema = z.object({
@@ -21,6 +26,7 @@ const updateLocationSchema = z.object({
   defaultTurnaroundMinutes: z.number().int().min(0).max(120).optional(),
   allowOnlineBooking: z.boolean().optional(),
   operatingHours: z.record(z.unknown()).optional(),
+  deliveryFeeConfig: deliveryFeeConfigSchema,
   isActive: z.boolean().optional(),
 });
 
@@ -147,6 +153,12 @@ export async function POST(request: NextRequest) {
           timezone: parsed.data.timezone,
           defaultTurnaroundMinutes: parsed.data.defaultTurnaroundMinutes,
           allowOnlineBooking: parsed.data.allowOnlineBooking,
+          deliveryFeeConfig: (parsed.data.deliveryFeeConfig ?? {
+            IN_SPA: 0,
+            HOTEL_ROOM: 0,
+            HOME_SERVICE: 0,
+            OFFICE_SERVICE: 0,
+          }) as any,
         },
         include: {
           posOutlet: { select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } },
@@ -190,6 +202,7 @@ export async function PATCH(request: NextRequest) {
         ...(parsed.data.defaultTurnaroundMinutes !== undefined ? { defaultTurnaroundMinutes: parsed.data.defaultTurnaroundMinutes } : {}),
         ...(parsed.data.allowOnlineBooking !== undefined ? { allowOnlineBooking: parsed.data.allowOnlineBooking } : {}),
         ...(parsed.data.operatingHours !== undefined ? { operatingHours: parsed.data.operatingHours as any } : {}),
+        ...(parsed.data.deliveryFeeConfig !== undefined ? { deliveryFeeConfig: parsed.data.deliveryFeeConfig as any } : {}),
         ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
       },
       include: {

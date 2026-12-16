@@ -91,7 +91,7 @@ export async function getSpaInventoryOverview(params: {
     prisma.spaRetailProduct.findMany({
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: loc.id, isActive: true },
       include: {
-        posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true } },
+        posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true, image: true } },
         stockItem: { select: { id: true, name: true, baseUnit: true, quantityOnHand: true, costPrice: true, reorderLevel: true } },
       },
       orderBy: [{ createdAt: 'desc' }],
@@ -167,6 +167,7 @@ export async function upsertSpaInventoryItem(input: {
   retailPrice?: number | null;
   brand?: string | null;
   variantLabel?: string | null;
+  imageUrl?: string | null;
   initialQuantity?: number;
   initialBatchNumber?: string | null;
   initialExpiryDate?: string | null;
@@ -258,9 +259,15 @@ export async function upsertSpaInventoryItem(input: {
         where: { stockItemId: stockItem.id, spaLocationId: loc.id },
       });
       if (existingRetail) {
+        const cleanImageUrl = input.imageUrl !== undefined ? (input.imageUrl?.trim() || null) : undefined;
         await tx.posProduct.update({
           where: { id: existingRetail.posProductId },
-          data: { name: input.name.trim(), price: input.retailPrice, itemCode: input.barcode?.trim() || undefined },
+          data: {
+            name: input.name.trim(),
+            price: input.retailPrice,
+            itemCode: input.barcode?.trim() || undefined,
+            ...(cleanImageUrl !== undefined ? { image: cleanImageUrl } : {}),
+          },
         });
         retailProduct = await tx.spaRetailProduct.update({
           where: { id: existingRetail.id },
@@ -269,6 +276,7 @@ export async function upsertSpaInventoryItem(input: {
             barcode: input.barcode?.trim() || null,
             brand: input.brand?.trim() || null,
             variantLabel: input.variantLabel?.trim() || null,
+            ...(cleanImageUrl !== undefined ? { imageUrl: cleanImageUrl } : {}),
             ...(input.isSellableOnline !== undefined ? { isSellableOnline: input.isSellableOnline } : {}),
           },
         });
@@ -288,6 +296,7 @@ export async function upsertSpaInventoryItem(input: {
           });
         }
         const itemCode = input.barcode?.trim() || `SPAR-${stockItem.id.slice(0, 8).toUpperCase()}`;
+        const cleanImageUrl = input.imageUrl?.trim() || null;
         const posProduct = await tx.posProduct.create({
           data: {
             propertyId: input.propertyId,
@@ -295,6 +304,7 @@ export async function upsertSpaInventoryItem(input: {
             name: input.name.trim(),
             itemCode,
             price: input.retailPrice,
+            image: cleanImageUrl,
             inventoryMode: 'STOCK',
             isActive: true,
             createdBy: input.actorId ?? null,
@@ -333,6 +343,7 @@ export async function upsertSpaInventoryItem(input: {
             brand: input.brand?.trim() || null,
             variantLabel: input.variantLabel?.trim() || null,
             barcode: input.barcode?.trim() || null,
+            imageUrl: cleanImageUrl,
             retailPrice: input.retailPrice,
             isSellableOnline: input.isSellableOnline ?? false,
             isActive: true,

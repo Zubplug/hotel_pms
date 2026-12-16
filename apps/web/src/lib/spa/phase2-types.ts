@@ -1,5 +1,34 @@
 import { recommendIntelligentSlots, type OperatingHoursMap, type RankedSlotSuggestion } from './scheduler-engine';
 
+export type SpaDeliveryMode = 'IN_SPA' | 'HOTEL_ROOM' | 'HOME_SERVICE' | 'OFFICE_SERVICE';
+
+export const SPA_DELIVERY_MODE_LABELS: Record<SpaDeliveryMode, string> = {
+  IN_SPA: 'In-Spa Sanctuary',
+  HOTEL_ROOM: 'Hotel Room / In-Suite',
+  HOME_SERVICE: 'Home Service',
+  OFFICE_SERVICE: 'Office / Corporate On-Site',
+};
+
+export type DeliveryFeeConfigMap = Partial<Record<SpaDeliveryMode, number>>;
+
+export function resolveDeliverySurcharge(params: {
+  deliveryMode?: string | null;
+  serviceSurcharges?: DeliveryFeeConfigMap | null;
+  locationFeeConfig?: DeliveryFeeConfigMap | null;
+}): number {
+  const mode = (params.deliveryMode || 'IN_SPA').toUpperCase() as SpaDeliveryMode;
+  if (mode === 'IN_SPA') return 0;
+  const serviceFee = params.serviceSurcharges?.[mode];
+  if (serviceFee !== undefined && serviceFee !== null && Number.isFinite(Number(serviceFee))) {
+    return Math.max(0, Number(serviceFee));
+  }
+  const locFee = params.locationFeeConfig?.[mode];
+  if (locFee !== undefined && locFee !== null && Number.isFinite(Number(locFee))) {
+    return Math.max(0, Number(locFee));
+  }
+  return 0;
+}
+
 export type SpaLocationLite = {
   id: string;
   name: string;
@@ -8,17 +37,23 @@ export type SpaLocationLite = {
   defaultTurnaroundMinutes?: number;
   allowOnlineBooking?: boolean;
   operatingHours?: OperatingHoursMap | null;
+  deliveryFeeConfig?: DeliveryFeeConfigMap | null;
 };
 
 export type SpaServiceLite = {
   id: string;
   name: string;
   code?: string | null;
+  description?: string | null;
   treatmentType?: string;
   durationMinutes: number;
   bufferMinutes: number;
   price: string | number;
   requiresRoomType?: string | null;
+  imageUrl?: string | null;
+  supportedDeliveryModes?: string[];
+  deliverySurcharges?: DeliveryFeeConfigMap | null;
+  requiredTherapists?: number;
   allowPause?: boolean;
   isActive?: boolean;
   category?: { id: string; name: string } | null;
@@ -51,6 +86,9 @@ export type SpaTherapistLite = {
   userId?: string | null;
   displayName: string;
   specialties?: string[];
+  compensationType?: 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION' | string;
+  monthlySalary?: string | number;
+  defaultCommissionPercent?: string | number | null;
   isActive?: boolean;
   acceptingWalkIns?: boolean;
   user?: { id?: string; firstName?: string; lastName?: string; email?: string } | null;
@@ -95,11 +133,18 @@ export type SpaAppointmentItemLite = {
   durationMinutes?: number;
   price?: string | number;
   unitPrice?: string | number;
+  equipmentFee?: string | number;
   status: string;
-  service?: { id: string; name: string; code?: string | null; durationMinutes: number; bufferMinutes: number; allowPause?: boolean } | null;
+  service?: { id: string; name: string; code?: string | null; durationMinutes: number; bufferMinutes: number; allowPause?: boolean; requiredTherapists?: number; imageUrl?: string | null } | null;
   therapist?: { id: string; displayName: string } | null;
+  therapists?: Array<{
+    therapistId: string;
+    role?: string;
+    commissionShare?: string | number;
+    therapist?: { id: string; displayName: string } | null;
+  }>;
   room?: { id: string; name: string; code?: string | null; status?: string } | null;
-  equipment?: { id: string; name: string; serialCode?: string | null } | null;
+  equipment?: { id: string; name: string; serialCode?: string | null; extraFee?: string | number } | null;
   session?: SpaSessionLite | null;
 };
 
@@ -109,6 +154,9 @@ export type SpaAppointmentLite = {
   spaLocationId: string;
   source: string;
   customerType: 'HOTEL_GUEST' | 'EXTERNAL' | string;
+  deliveryMode?: SpaDeliveryMode | string;
+  deliveryAddress?: string | null;
+  deliveryFee?: string | number;
   guestId?: string | null;
   reservationId?: string | null;
   roomNumber?: string | null;
@@ -141,6 +189,7 @@ export type SpaSnapshotPayload = {
     code?: string | null;
     serialCode?: string | null;
     quantity?: number;
+    extraFee?: string | number;
     status?: string;
     isActive?: boolean;
     totalUnits?: number;
@@ -243,6 +292,7 @@ export function suggestAppointmentSlots(params: {
   defaultTurnaroundMinutes?: number;
   preferredTherapistId?: string | null;
   preferredTimeHm?: string | null;
+  deliveryMode?: string | null;
   bookingSource?: string;
   limit?: number;
 }): RankedSlotSuggestion[] {

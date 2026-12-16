@@ -27,7 +27,12 @@ import {
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { HardwareBridge, toReceiptPrintData } from '@/lib/desktop/HardwareBridge';
-import { formatNaira, formatTimeShort } from '@/lib/spa/phase2-types';
+import {
+  formatNaira,
+  formatTimeShort,
+  SPA_DELIVERY_MODE_LABELS,
+  type SpaDeliveryMode,
+} from '@/lib/spa/phase2-types';
 import {
   calculateSpaCheckoutSummary,
   evaluateSpaVoucher,
@@ -42,6 +47,8 @@ type PosServiceRow = {
   name: string;
   code?: string | null;
   durationMinutes?: number;
+  requiredTherapists?: number;
+  imageUrl?: string | null;
   price: string | number;
   taxRate?: string | number;
   taxTreatment?: string;
@@ -50,7 +57,14 @@ type PosServiceRow = {
   productRecommendations?: Array<{
     posProductId: string;
     reasonNote?: string | null;
-    posProduct?: { id: string; name: string; price: string | number; itemCode?: string | null } | null;
+    posProduct?: {
+      id: string;
+      name: string;
+      price: string | number;
+      itemCode?: string | null;
+      image?: string | null;
+      imageUrl?: string | null;
+    } | null;
   }>;
 };
 
@@ -59,8 +73,18 @@ type PosRetailRow = {
   posProductId: string;
   stockItemId?: string | null;
   barcode?: string | null;
+  imageUrl?: string | null;
   retailPrice: string | number;
-  posProduct?: { id: string; name: string; itemCode?: string | null; price: string | number; taxRate?: string | number; taxTreatment?: string };
+  posProduct?: {
+    id: string;
+    name: string;
+    itemCode?: string | null;
+    image?: string | null;
+    imageUrl?: string | null;
+    price: string | number;
+    taxRate?: string | number;
+    taxTreatment?: string;
+  };
   stockItem?: { id: string; name: string; baseUnit: string; quantityOnHand: string | number };
 };
 
@@ -76,6 +100,9 @@ type UnpaidAppointmentRow = {
   folioId?: string | null;
   roomNumberSnapshot?: string | null;
   roomNumber?: string | null;
+  deliveryMode?: string | null;
+  deliveryAddress?: string | null;
+  deliveryFee?: string | number | null;
   status: string;
   scheduledStart: string;
   items: Array<{
@@ -83,8 +110,19 @@ type UnpaidAppointmentRow = {
     spaServiceId: string;
     unitPrice?: string | number;
     price?: string | number;
-    service?: { id: string; name: string; price: string | number; taxRate?: string | number; taxTreatment?: string; posProductId?: string | null };
+    equipmentFee?: string | number | null;
+    service?: {
+      id: string;
+      name: string;
+      imageUrl?: string | null;
+      price: string | number;
+      taxRate?: string | number;
+      taxTreatment?: string;
+      posProductId?: string | null;
+    };
     therapist?: { displayName: string } | null;
+    therapists?: Array<{ therapist?: { displayName: string } | null }> | null;
+    equipment?: { id: string; name: string; extraFee?: string | number | null } | null;
     session?: { recommendedProductNote?: string | null } | null;
   }>;
 };
@@ -392,7 +430,14 @@ export default function SpaPosPage() {
     if (serviceIdsInCart.size === 0) return [];
     const retailProdIdsInCart = new Set(cart.filter((c) => c.kind === 'RETAIL' && c.posProductId).map((c) => c.posProductId));
     const seenProd = new Set<string>();
-    const results: Array<{ posProductId: string; productName: string; price: number; reasonNote?: string | null; retailRow: PosRetailRow | null }> = [];
+    const results: Array<{
+      posProductId: string;
+      productName: string;
+      price: number;
+      reasonNote?: string | null;
+      imageUrl?: string | null;
+      retailRow: PosRetailRow | null;
+    }> = [];
 
     for (const svc of services) {
       if (!serviceIdsInCart.has(svc.id)) continue;
@@ -405,6 +450,13 @@ export default function SpaPosPage() {
           productName: rec.posProduct?.name || retailRow?.posProduct?.name || 'Recommended Product',
           price: Number(retailRow?.retailPrice ?? rec.posProduct?.price ?? 0),
           reasonNote: rec.reasonNote,
+          imageUrl:
+            retailRow?.imageUrl ||
+            retailRow?.posProduct?.imageUrl ||
+            retailRow?.posProduct?.image ||
+            rec.posProduct?.imageUrl ||
+            rec.posProduct?.image ||
+            null,
           retailRow,
         });
       }
@@ -425,13 +477,14 @@ export default function SpaPosPage() {
     setRoomNumber(app.roomNumberSnapshot || app.roomNumber || '');
 
     const recs: string[] = [];
-    const mapped = app.items.map((it, i) => {
+    const mapped: Array<SpaCartLineInput & { key: string }> = [];
+    app.items.forEach((it, i) => {
       if (it.session?.recommendedProductNote) {
         recs.push(it.session.recommendedProductNote);
       }
-      return {
+      mapped.push({
         key: `app-item-${it.id}-${i}`,
-        kind: 'SERVICE' as const,
+        kind: 'SERVICE',
         spaServiceId: it.spaServiceId,
         posProductId: it.service?.posProductId ?? null,
         name: it.service?.name || 'Spa Treatment',
@@ -439,8 +492,36 @@ export default function SpaPosPage() {
         unitPrice: Number(it.unitPrice ?? it.price ?? it.service?.price ?? 0),
         taxRate: Number(it.service?.taxRate ?? 0),
         taxTreatment: it.service?.taxTreatment || 'STANDARD',
-      };
+      });
+      const equipFee = Number(it.equipmentFee ?? it.equipment?.extraFee ?? 0);
+      if (equipFee > 0) {
+        mapped.push({
+          key: `app-equip-${it.id}-${i}`,
+          kind: 'SERVICE',
+          name: `${it.equipment?.name || 'Equipment'} Add-On Fee`,
+          quantity: 1,
+          unitPrice: equipFee,
+          taxRate: 0,
+          taxTreatment: 'EXEMPT',
+        });
+      }
     });
+    const deliveryFee = Number(app.deliveryFee ?? 0);
+    if (deliveryFee > 0) {
+      const modeLabel =
+        SPA_DELIVERY_MODE_LABELS[(app.deliveryMode || 'IN_SPA') as SpaDeliveryMode] ||
+        app.deliveryMode ||
+        'Callout';
+      mapped.push({
+        key: `app-delivery-${app.id}`,
+        kind: 'SERVICE',
+        name: `Delivery / Callout Fee (${modeLabel})`,
+        quantity: 1,
+        unitPrice: deliveryFee,
+        taxRate: 0,
+        taxTreatment: 'EXEMPT',
+      });
+    }
     setCart(mapped);
     setRecommendedNotes(recs);
     if (app.customerType === 'HOTEL_GUEST' && app.folioId) {
@@ -714,17 +795,38 @@ export default function SpaPosPage() {
                     key={svc.id}
                     type="button"
                     onClick={() => addServiceToCart(svc)}
-                    className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-left transition hover:border-teal-500/50 hover:bg-slate-900"
+                    className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 text-left transition hover:border-teal-500/50 hover:bg-slate-900"
                   >
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-400">
-                        {svc.category?.name || 'Treatment'} • {svc.durationMinutes || 60}m
+                    {svc.imageUrl && (
+                      <div className="relative h-28 w-full overflow-hidden border-b border-slate-800 bg-slate-950">
+                        <img
+                          src={svc.imageUrl}
+                          alt={svc.name}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                        {(svc.requiredTherapists ?? 1) > 1 && (
+                          <span className="absolute right-2 top-2 rounded-full bg-indigo-950/90 px-2 py-0.5 text-[10px] font-bold text-indigo-200 ring-1 ring-indigo-400/40">
+                            {svc.requiredTherapists} Therapists
+                          </span>
+                        )}
                       </div>
-                      <div className="mt-1 text-sm font-bold text-white">{svc.name}</div>
-                    </div>
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-sm font-bold text-teal-300">{formatNaira(svc.price)}</span>
-                      <span className="rounded-lg bg-teal-500/20 px-2 py-0.5 text-[10px] font-semibold text-teal-300">+ Add</span>
+                    )}
+                    <div className="flex flex-1 flex-col justify-between p-4 w-full">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-teal-400">
+                          <span>{svc.category?.name || 'Treatment'} • {svc.durationMinutes || 60}m</span>
+                          {!svc.imageUrl && (svc.requiredTherapists ?? 1) > 1 && (
+                            <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[9px] text-indigo-300">
+                              {svc.requiredTherapists} Therapists
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 text-sm font-bold text-white">{svc.name}</div>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between">
+                        <span className="text-sm font-bold text-teal-300">{formatNaira(svc.price)}</span>
+                        <span className="rounded-lg bg-teal-500/20 px-2 py-0.5 text-[10px] font-semibold text-teal-300">+ Add</span>
+                      </div>
                     </div>
                   </button>
                 ))}
@@ -748,30 +850,42 @@ export default function SpaPosPage() {
                   })
                   .map((rp) => {
                     const qty = Number(rp.stockItem?.quantityOnHand ?? 0);
+                    const imgSrc = rp.imageUrl || rp.posProduct?.imageUrl || rp.posProduct?.image || null;
                     return (
                       <button
                         key={rp.id}
                         type="button"
                         onClick={() => addRetailToCart(rp)}
-                        className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-left transition hover:border-teal-500/50 hover:bg-slate-900"
+                        className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/70 text-left transition hover:border-teal-500/50 hover:bg-slate-900"
                       >
-                        <div>
-                          <div className="flex items-center justify-between text-[10px] font-semibold uppercase">
-                            <span className="text-indigo-300">Retail SKU</span>
-                            <span className={qty <= 0 ? 'text-rose-400' : 'text-slate-400'}>
-                              {qty} {rp.stockItem?.baseUnit || 'in stock'}
+                        {imgSrc && (
+                          <div className="h-28 w-full overflow-hidden border-b border-slate-800 bg-slate-950">
+                            <img
+                              src={imgSrc}
+                              alt={rp.posProduct?.name || rp.stockItem?.name || 'Retail Product'}
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                        )}
+                        <div className="flex flex-1 flex-col justify-between p-4 w-full">
+                          <div>
+                            <div className="flex items-center justify-between text-[10px] font-semibold uppercase">
+                              <span className="text-indigo-300">Retail SKU</span>
+                              <span className={qty <= 0 ? 'text-rose-400' : 'text-slate-400'}>
+                                {qty} {rp.stockItem?.baseUnit || 'in stock'}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-sm font-bold text-white">
+                              {rp.posProduct?.name || rp.stockItem?.name}
+                            </div>
+                            {rp.barcode && <div className="mt-0.5 font-mono text-[10px] text-slate-500">{rp.barcode}</div>}
+                          </div>
+                          <div className="mt-3 flex items-center justify-between">
+                            <span className="text-sm font-bold text-indigo-300">{formatNaira(rp.retailPrice)}</span>
+                            <span className="rounded-lg bg-indigo-500/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
+                              + Add
                             </span>
                           </div>
-                          <div className="mt-1 text-sm font-bold text-white">
-                            {rp.posProduct?.name || rp.stockItem?.name}
-                          </div>
-                          {rp.barcode && <div className="mt-0.5 font-mono text-[10px] text-slate-500">{rp.barcode}</div>}
-                        </div>
-                        <div className="mt-3 flex items-center justify-between">
-                          <span className="text-sm font-bold text-indigo-300">{formatNaira(rp.retailPrice)}</span>
-                          <span className="rounded-lg bg-indigo-500/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
-                            + Add
-                          </span>
                         </div>
                       </button>
                     );
@@ -786,24 +900,50 @@ export default function SpaPosPage() {
                 </div>
               ) : (
                 appointments.map((app) => {
-                  const total = app.items.reduce((s, it) => s + Number(it.unitPrice ?? it.price ?? it.service?.price ?? 0), 0);
+                  const itemsTotal = app.items.reduce(
+                    (s, it) =>
+                      s +
+                      Number(it.unitPrice ?? it.price ?? it.service?.price ?? 0) +
+                      Number(it.equipmentFee ?? it.equipment?.extraFee ?? 0),
+                    0,
+                  );
+                  const total = itemsTotal + Number(app.deliveryFee ?? 0);
+                  const therapistNames = Array.from(
+                    new Set(
+                      app.items.flatMap((it) => {
+                        const list = (it.therapists ?? [])
+                          .map((t) => t.therapist?.displayName)
+                          .filter(Boolean) as string[];
+                        if (list.length > 0) return list;
+                        return it.therapist?.displayName ? [it.therapist.displayName] : [];
+                      }),
+                    ),
+                  );
                   return (
                     <div
                       key={app.id}
                       className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
                     >
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-white">{app.customerName}</span>
                           <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-teal-300">
                             {app.status}
                           </span>
+                          {app.deliveryMode && app.deliveryMode !== 'IN_SPA' && (
+                            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                              {SPA_DELIVERY_MODE_LABELS[app.deliveryMode as SpaDeliveryMode] || app.deliveryMode}
+                              {Number(app.deliveryFee ?? 0) > 0 ? ` +${formatNaira(app.deliveryFee ?? 0)}` : ''}
+                            </span>
+                          )}
                         </div>
                         <div className="mt-1 text-xs text-slate-400">
                           {formatTimeShort(app.scheduledStart)} • {app.items.map((i) => i.service?.name).join(', ')}
+                          {therapistNames.length > 0 ? ` • ${therapistNames.join(', ')}` : ''}
                           {app.customerType === 'HOTEL_GUEST' && (app.roomNumberSnapshot || app.roomNumber)
                             ? ` • Hotel Rm ${app.roomNumberSnapshot || app.roomNumber}`
                             : ''}
+                          {app.deliveryAddress ? ` • ${app.deliveryAddress}` : ''}
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
@@ -1023,9 +1163,18 @@ export default function SpaPosPage() {
                         key={up.posProductId}
                         className="flex items-center justify-between gap-2 rounded-lg border border-teal-500/30 bg-slate-950/70 px-2.5 py-1.5"
                       >
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold text-white">{up.productName}</div>
-                          {up.reasonNote && <div className="truncate text-[10px] text-teal-300/80">{up.reasonNote}</div>}
+                        <div className="flex min-w-0 items-center gap-2">
+                          {up.imageUrl && (
+                            <img
+                              src={up.imageUrl}
+                              alt={up.productName}
+                              className="h-7 w-7 shrink-0 rounded-md border border-slate-800 object-cover"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-white">{up.productName}</div>
+                            {up.reasonNote && <div className="truncate text-[10px] text-teal-300/80">{up.reasonNote}</div>}
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -1603,7 +1752,9 @@ export default function SpaPosPage() {
               />
               <select
                 value={voucherForm.discountType}
-                onChange={(e) => setVoucherForm((f) => ({ ...f, discountType: e.target.value as any }))}
+                onChange={(e) =>
+                  setVoucherForm((f) => ({ ...f, discountType: e.target.value as 'PERCENTAGE' | 'FIXED_AMOUNT' }))
+                }
                 className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-slate-100"
               >
                 <option value="PERCENTAGE">Percentage (%)</option>

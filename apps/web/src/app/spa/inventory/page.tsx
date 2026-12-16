@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { SpaImageInput } from '@/components/spa/SpaImageInput';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
 import { formatNaira } from '@/lib/spa/phase2-types';
 
@@ -34,7 +35,7 @@ type StockItemRow = {
   quantityOnHand: string | number;
   reorderLevel?: string | number | null;
   trackBatches?: boolean;
-  spaRetailProducts?: Array<{ id: string; retailPrice: string | number; brand?: string | null; variantLabel?: string | null; posProductId: string }>;
+  spaRetailProducts?: Array<{ id: string; retailPrice: string | number; brand?: string | null; variantLabel?: string | null; imageUrl?: string | null; posProductId: string }>;
 };
 
 type BatchRow = {
@@ -58,8 +59,9 @@ type RetailProductRow = {
   brand?: string | null;
   variantLabel?: string | null;
   barcode?: string | null;
+  imageUrl?: string | null;
   retailPrice: string | number;
-  posProduct?: { id: string; name: string; itemCode?: string | null; price: string | number };
+  posProduct?: { id: string; name: string; itemCode?: string | null; price: string | number; imageUrl?: string | null };
   stockItem?: { id: string; name: string; baseUnit: string; quantityOnHand: string | number };
 };
 
@@ -153,6 +155,7 @@ export default function SpaInventoryPage() {
     retailPrice: 12000,
     brand: '',
     variantLabel: '',
+    imageUrl: '',
     initialQuantity: 10,
     initialBatchNumber: '',
     initialExpiryDate: '',
@@ -296,6 +299,7 @@ export default function SpaInventoryPage() {
       retailPrice: itemForm.sellInPos ? Number(itemForm.retailPrice) : null,
       brand: itemForm.brand.trim() || null,
       variantLabel: itemForm.variantLabel.trim() || null,
+      imageUrl: itemForm.imageUrl.trim() || null,
       initialQuantity: Number(itemForm.initialQuantity || 0),
       initialBatchNumber: itemForm.initialBatchNumber.trim() || null,
       initialExpiryDate: itemForm.initialExpiryDate || null,
@@ -307,7 +311,7 @@ export default function SpaInventoryPage() {
     }
     toast.success('Spa inventory item saved');
     setCreateOpen(false);
-    setItemForm((f) => ({ ...f, name: '', sku: '', barcode: '', initialBatchNumber: '', initialExpiryDate: '' }));
+    setItemForm((f) => ({ ...f, name: '', sku: '', barcode: '', imageUrl: '', initialBatchNumber: '', initialExpiryDate: '' }));
     await loadInventory(true);
   }
 
@@ -525,14 +529,29 @@ export default function SpaInventoryPage() {
                     return (
                       <tr key={item.id} className="hover:bg-slate-800/40">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-white">{item.name}</div>
-                          <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
-                            {item.sku && <span>SKU: {item.sku}</span>}
-                            {item.barcode && (
-                              <span className="inline-flex items-center gap-1">
-                                <Barcode className="h-3 w-3" /> {item.barcode}
-                              </span>
+                          <div className="flex items-center gap-3">
+                            {retail?.imageUrl ? (
+                              <img
+                                src={retail.imageUrl}
+                                alt={item.name}
+                                className="h-10 w-10 shrink-0 rounded-lg border border-slate-700 object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-500">
+                                <Package className="h-4 w-4" />
+                              </div>
                             )}
+                            <div>
+                              <div className="font-semibold text-white">{item.name}</div>
+                              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+                                {item.sku && <span>SKU: {item.sku}</span>}
+                                {item.barcode && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Barcode className="h-3 w-3" /> {item.barcode}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="px-4 py-3">
@@ -1053,14 +1072,21 @@ export default function SpaInventoryPage() {
                     )}
                   </div>
                   {itemForm.sellInPos && (
-                    <label className="flex items-center gap-2 text-xs text-teal-300">
-                      <input
-                        type="checkbox"
-                        checked={itemForm.isSellableOnline}
-                        onChange={(e) => setItemForm((f) => ({ ...f, isSellableOnline: e.target.checked }))}
+                    <div className="space-y-3 pt-1">
+                      <label className="flex items-center gap-2 text-xs text-teal-300">
+                        <input
+                          type="checkbox"
+                          checked={itemForm.isSellableOnline}
+                          onChange={(e) => setItemForm((f) => ({ ...f, isSellableOnline: e.target.checked }))}
+                        />
+                        Publish to Online Spa Storefront (customers can buy &amp; pay online)
+                      </label>
+                      <SpaImageInput
+                        label="Retail Product Photo (displayed on Spa POS & Online Store)"
+                        value={itemForm.imageUrl}
+                        onChange={(url) => setItemForm((f) => ({ ...f, imageUrl: url }))}
                       />
-                      Publish to Online Spa Storefront (customers can buy &amp; pay online)
-                    </label>
+                    </div>
                   )}
                 </div>
               </div>

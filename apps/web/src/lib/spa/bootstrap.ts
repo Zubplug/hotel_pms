@@ -43,7 +43,8 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
     });
     if (again) return again;
 
-    const outletName = `${property.name} Spa`;
+    const trimmedPropName = property.name.trim();
+    const outletName = /\bspa$/i.test(trimmedPropName) ? trimmedPropName : `${trimmedPropName} Spa`;
     const posOutlet = await tx.posOutlet.create({
       data: {
         propertyId,
@@ -78,6 +79,12 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
         code: 'SPA-MAIN',
         timezone: property.timezone || 'Africa/Lagos',
         operatingHours: DEFAULT_OPERATING_HOURS,
+        deliveryFeeConfig: {
+          IN_SPA: 0,
+          HOTEL_ROOM: 0,
+          HOME_SERVICE: 0,
+          OFFICE_SERVICE: 0,
+        },
         defaultTurnaroundMinutes: 15,
         isActive: true,
       },

@@ -12,6 +12,7 @@ const SuggestSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   preferredTherapistId: z.string().uuid().optional().nullable(),
   preferredTimeHm: z.string().optional().nullable(),
+  deliveryMode: z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE']).optional().nullable(),
   bookingSource: z.string().optional(),
   limit: z.number().int().min(1).max(20).optional(),
 });
@@ -71,7 +72,11 @@ export async function POST(req: NextRequest) {
           scheduledStart: { gte: dayStart, lte: dayEnd },
           status: { notIn: ['CANCELLED', 'NO_SHOW'] },
         },
-        include: { items: true },
+        include: {
+          items: {
+            include: { therapists: { select: { therapistId: true } } },
+          },
+        },
       }),
     ]);
 
@@ -89,7 +94,9 @@ export async function POST(req: NextRequest) {
         bufferMinutes: service.bufferMinutes,
         price: Number(service.price),
         requiresRoomType: service.requiresRoomType,
+        requiredTherapists: service.requiredTherapists,
       },
+      deliveryMode: body.deliveryMode ?? 'IN_SPA',
       therapists: therapists.map((t) => ({
         id: t.id,
         displayName: t.displayName,

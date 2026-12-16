@@ -1120,7 +1120,11 @@ export async function GET(req: NextRequest) {
         },
         include: {
           items: {
-            include: { session: true },
+            include: {
+              session: true,
+              therapists: { include: { therapist: { select: { id: true, displayName: true } } }, orderBy: { role: 'asc' } },
+              equipment: { select: { id: true, name: true, serialCode: true, extraFee: true } },
+            },
             orderBy: { scheduledStart: 'asc' },
           },
           resourceBookings: true,
@@ -1131,7 +1135,7 @@ export async function GET(req: NextRequest) {
       prisma.spaRetailProduct.findMany({
         where: { propertyId, isActive: true },
         include: {
-          posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true } },
+          posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true, image: true } },
           stockItem: { select: { id: true, name: true, baseUnit: true, quantityOnHand: true, costPrice: true, reorderLevel: true } },
         },
         orderBy: { createdAt: 'desc' },

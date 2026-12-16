@@ -1,6 +1,7 @@
 import prisma, { Prisma } from '@hotel-pms/db';
 import { deductSpaSessionConsumablesInTx } from '@/lib/spa/inventory-service';
 import { accrueSpaSessionCommissionInTx } from '@/lib/spa/commission-service';
+import { resolveDeliverySurcharge, type DeliveryFeeConfigMap } from '@/lib/spa/phase2-types';
 
 export type BookingWindow = {
   startsAt: Date;
@@ -29,6 +30,9 @@ export type CreateAppointmentInput = {
   spaLocationId: string;
   source?: 'WALK_IN' | 'PHONE' | 'FRONT_DESK' | 'ONLINE';
   customerType?: 'HOTEL_GUEST' | 'EXTERNAL';
+  deliveryMode?: 'IN_SPA' | 'HOTEL_ROOM' | 'HOME_SERVICE' | 'OFFICE_SERVICE';
+  deliveryAddress?: string | null;
+  deliveryFee?: number | null;
   guestId?: string | null;
   reservationId?: string | null;
   roomNumber?: string | null;
@@ -45,6 +49,7 @@ export type CreateAppointmentInput = {
     sessionId?: string;
     spaServiceId: string;
     therapistId?: string | null;
+    therapistIds?: string[] | null;
     roomId?: string | null;
     equipmentId?: string | null;
   }>;
@@ -182,13 +187,35 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
     }
 
     let cursorStart = new Date(input.scheduledStart);
+    const deliveryMode = (input.deliveryMode || 'IN_SPA').toUpperCase() as
+      | 'IN_SPA'
+      | 'HOTEL_ROOM'
+      | 'HOME_SERVICE'
+      | 'OFFICE_SERVICE';
+    const deliveryAddress = input.deliveryAddress?.trim() || null;
+    if ((deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE') && !deliveryAddress) {
+      throw new Error('Delivery address is required for Home Service and Office Service appointments');
+    }
+
+    const firstService = serviceMap.get(input.items[0].spaServiceId);
+    const computedDeliveryFee =
+      input.deliveryFee !== undefined && input.deliveryFee !== null
+        ? Math.max(0, Number(input.deliveryFee))
+        : resolveDeliverySurcharge({
+            deliveryMode,
+            serviceSurcharges: (firstService?.deliverySurcharges as DeliveryFeeConfigMap | null) ?? null,
+            locationFeeConfig: (location.deliveryFeeConfig as DeliveryFeeConfigMap | null) ?? null,
+          });
+
     const preparedItems: Array<{
       id?: string;
       sessionId?: string;
       spaServiceId: string;
       therapistId: string | null;
+      therapistIds: string[];
       roomId: string | null;
       equipmentId: string | null;
+      equipmentFee: Prisma.Decimal;
       scheduledStart: Date;
       scheduledEnd: Date;
       bufferEndsAt: Date;
@@ -204,14 +231,34 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         throw new Error(`Treatment service ${item.spaServiceId} is inactive or missing`);
       }
 
+      const supportedModes = service.supportedDeliveryModes?.length
+        ? service.supportedDeliveryModes
+        : ['IN_SPA'];
+      if (!supportedModes.includes(deliveryMode)) {
+        throw new Error(`${service.name} does not support ${deliveryMode.replace('_', ' ')} delivery mode`);
+      }
+
       const itemStart = new Date(cursorStart);
       const itemEnd = new Date(itemStart.getTime() + service.durationMinutes * 60_000);
       const bufferMinutes = service.bufferMinutes ?? location.defaultTurnaroundMinutes;
       const bufferEndsAt = new Date(itemEnd.getTime() + bufferMinutes * 60_000);
 
-      if (item.therapistId) {
+      const assignedTherapistIds = Array.from(
+        new Set(
+          [
+            ...(item.therapistIds ?? []),
+            ...(item.therapistId ? [item.therapistId] : []),
+          ].filter((id): id is string => Boolean(id && id.trim())),
+        ),
+      );
+      const requiredCount = Math.max(1, Number(service.requiredTherapists ?? 1));
+      if (assignedTherapistIds.length > 0 && assignedTherapistIds.length < requiredCount) {
+        throw new Error(`${service.name} requires ${requiredCount} therapists/practitioners`);
+      }
+
+      for (const tid of assignedTherapistIds) {
         const therapist = await tx.spaTherapist.findFirst({
-          where: { id: item.therapistId, spaLocationId: location.id, isActive: true },
+          where: { id: tid, spaLocationId: location.id, isActive: true },
           select: { id: true, displayName: true },
         });
         if (!therapist) throw new Error('Selected therapist is inactive or does not belong to this Spa');
@@ -235,9 +282,12 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         }
       }
 
-      if (item.roomId) {
+      const primaryTherapistId = assignedTherapistIds[0] ?? null;
+      const effectiveRoomId = deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE' ? null : (item.roomId ?? null);
+
+      if (effectiveRoomId) {
         const room = await tx.spaRoom.findFirst({
-          where: { id: item.roomId, spaLocationId: location.id, isActive: true },
+          where: { id: effectiveRoomId, spaLocationId: location.id, isActive: true },
           select: { id: true, name: true, status: true },
         });
         if (!room) throw new Error('Selected treatment room is inactive or does not belong to this Spa');
@@ -264,10 +314,11 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         }
       }
 
+      let equipmentFee = new Prisma.Decimal(0);
       if (item.equipmentId) {
         const eq = await tx.spaEquipment.findFirst({
           where: { id: item.equipmentId, spaLocationId: location.id, isActive: true },
-          select: { id: true, name: true, status: true, quantity: true },
+          select: { id: true, name: true, status: true, quantity: true, extraFee: true },
         });
         if (!eq) throw new Error('Selected equipment is inactive or does not belong to this Spa');
         if (eq.status === 'MAINTENANCE' || eq.status === 'RETIRED') {
@@ -289,15 +340,18 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
             `All ${eq.quantity || 1} unit(s) of ${eq.name} are already allocated for this time window`,
           );
         }
+        equipmentFee = new Prisma.Decimal(Number(eq.extraFee ?? 0));
       }
 
       preparedItems.push({
         id: item.id,
         sessionId: item.sessionId,
         spaServiceId: service.id,
-        therapistId: item.therapistId ?? null,
-        roomId: item.roomId ?? null,
+        therapistId: primaryTherapistId,
+        therapistIds: assignedTherapistIds,
+        roomId: effectiveRoomId,
         equipmentId: item.equipmentId ?? null,
+        equipmentFee,
         scheduledStart: itemStart,
         scheduledEnd: itemEnd,
         bufferEndsAt,
@@ -322,6 +376,9 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         appointmentNumber: generateAppointmentNumber(overallStart),
         source: input.source ?? 'WALK_IN',
         customerType,
+        deliveryMode,
+        deliveryAddress,
+        deliveryFee: computedDeliveryFee,
         guestId: resolvedGuestId,
         reservationId: resolvedReservationId,
         roomId: resolvedRoomId,
@@ -354,10 +411,26 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
           durationMinutes: prep.durationMinutes,
           bufferMinutes: prep.bufferMinutes,
           unitPrice: prep.unitPrice,
+          equipmentFee: prep.equipmentFee,
           taxRate: prep.taxRate,
           status: 'CONFIRMED',
         },
       });
+
+      if (prep.therapistIds.length > 0) {
+        const share = Number((1 / prep.therapistIds.length).toFixed(4));
+        for (let idx = 0; idx < prep.therapistIds.length; idx += 1) {
+          const tid = prep.therapistIds[idx];
+          await tx.spaAppointmentItemTherapist.create({
+            data: {
+              appointmentItemId: appItem.id,
+              therapistId: tid,
+              role: idx === 0 ? 'PRIMARY' : 'CO_THERAPIST',
+              commissionShare: share,
+            },
+          });
+        }
+      }
 
       await tx.spaTreatmentSession.create({
         data: {
@@ -372,7 +445,26 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         },
       });
 
-      if (prep.therapistId || prep.roomId || prep.equipmentId) {
+      if (prep.therapistIds.length > 0) {
+        for (let idx = 0; idx < prep.therapistIds.length; idx += 1) {
+          await tx.spaResourceBooking.create({
+            data: {
+              organizationId: input.organizationId,
+              propertyId: input.propertyId,
+              spaLocationId: location.id,
+              appointmentId: appointment.id,
+              appointmentItemId: appItem.id,
+              therapistId: prep.therapistIds[idx],
+              roomId: idx === 0 ? prep.roomId : null,
+              equipmentId: idx === 0 ? prep.equipmentId : null,
+              startsAt: prep.scheduledStart,
+              endsAt: prep.scheduledEnd,
+              bufferEndsAt: prep.bufferEndsAt,
+              status: 'CONFIRMED',
+            },
+          });
+        }
+      } else if (prep.roomId || prep.equipmentId) {
         await tx.spaResourceBooking.create({
           data: {
             organizationId: input.organizationId,
@@ -380,7 +472,7 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
             spaLocationId: location.id,
             appointmentId: appointment.id,
             appointmentItemId: appItem.id,
-            therapistId: prep.therapistId,
+            therapistId: null,
             roomId: prep.roomId,
             equipmentId: prep.equipmentId,
             startsAt: prep.scheduledStart,
@@ -399,6 +491,7 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
           include: {
             service: true,
             therapist: true,
+            therapists: { include: { therapist: true }, orderBy: { role: 'asc' } },
             room: true,
             equipment: true,
             session: true,
@@ -497,6 +590,7 @@ export async function transitionSpaTreatmentSession(params: {
         appointmentItem: {
           include: {
             service: { select: { id: true, allowPause: true, price: true, taxRate: true, taxTreatment: true } },
+            therapists: { select: { therapistId: true, commissionShare: true } },
             appointment: { select: { id: true, status: true, propertyId: true } },
           },
         },
@@ -617,13 +711,24 @@ export async function transitionSpaTreatmentSession(params: {
         consumableCostTotal = deducted.totalCost;
       }
 
-      if (!commissionCalculatedAt && session.therapistId) {
+      const assignedPractitioners =
+        session.appointmentItem.therapists && session.appointmentItem.therapists.length > 0
+          ? session.appointmentItem.therapists.map((t) => ({
+              therapistId: t.therapistId,
+              commissionShare: Number(t.commissionShare ?? 1),
+            }))
+          : session.therapistId
+            ? [{ therapistId: session.therapistId, commissionShare: 1 }]
+            : [];
+
+      if (!commissionCalculatedAt && assignedPractitioners.length > 0) {
         await accrueSpaSessionCommissionInTx(tx, {
           sessionId: session.id,
           organizationId: session.organizationId,
           propertyId: session.appointmentItem.appointment.propertyId,
           spaLocationId: session.spaLocationId,
           therapistId: session.therapistId,
+          practitioners: assignedPractitioners,
           spaServiceId: session.appointmentItem.spaServiceId,
           servicePrice: Number(session.appointmentItem.unitPrice ?? session.appointmentItem.service.price ?? 0),
           taxRate: Number(session.appointmentItem.taxRate ?? session.appointmentItem.service.taxRate ?? 0),

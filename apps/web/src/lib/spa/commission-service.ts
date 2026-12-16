@@ -7,6 +7,8 @@ import { computeCommissionAmount, selectBestCommissionRule } from '@/lib/spa/com
 
 /**
  * Accrues therapist commission atomically when a treatment session completes.
+ * Supports multi-practitioner sessions (splitting eligible revenue by commissionShare)
+ * and practitioner compensation models (COMMISSION_ONLY, SALARY_ONLY, SALARY_PLUS_COMMISSION).
  * Posts Debit 6150 (Spa Commission Expense) -> Credit 2155 (Accrued Spa Commissions Payable).
  */
 export async function accrueSpaSessionCommissionInTx(
@@ -17,6 +19,7 @@ export async function accrueSpaSessionCommissionInTx(
     propertyId: string;
     spaLocationId: string;
     therapistId?: string | null;
+    practitioners?: Array<{ therapistId: string; commissionShare?: number }>;
     spaServiceId?: string | null;
     servicePrice: number;
     taxRate?: number;
@@ -24,115 +27,174 @@ export async function accrueSpaSessionCommissionInTx(
     actorId?: string | null;
   },
 ) {
-  if (!params.therapistId) return { accrued: false, commissionAmount: 0 };
+  const assignments =
+    params.practitioners && params.practitioners.length > 0
+      ? params.practitioners
+      : params.therapistId
+        ? [{ therapistId: params.therapistId, commissionShare: 1 }]
+        : [];
 
-  const existing = await tx.spaCommission.findUnique({ where: { sessionId: params.sessionId } });
-  if (existing) return { accrued: true, commissionAmount: Number(existing.commissionAmount), idempotent: true };
+  if (assignments.length === 0) return { accrued: false, commissionAmount: 0, commissions: [] };
 
-  const rules = await tx.spaCommissionRule.findMany({
-    where: {
-      organizationId: params.organizationId,
-      propertyId: params.propertyId,
-      spaLocationId: params.spaLocationId,
-      isActive: true,
-    },
-  });
+  const totalShare = assignments.reduce((s, a) => s + (Number(a.commissionShare ?? 0) > 0 ? Number(a.commissionShare) : 0), 0);
+  const normalizedAssignments = assignments.map((a) => ({
+    therapistId: a.therapistId,
+    share:
+      totalShare > 0 && Number(a.commissionShare ?? 0) > 0
+        ? Number(a.commissionShare) / totalShare
+        : 1 / assignments.length,
+  }));
 
-  const bestRule = selectBestCommissionRule(
-    rules.map((r: any) => ({
-      id: r.id,
-      name: r.name,
-      therapistId: r.therapistId,
-      spaServiceId: r.spaServiceId,
-      ruleType: r.ruleType,
-      rate: Number(r.rate),
-      eligibleBasis: r.eligibleBasis,
-      isActive: r.isActive,
-    })),
-    { therapistId: params.therapistId, spaServiceId: params.spaServiceId },
-  );
+  const [rules, therapists, property, loc] = await Promise.all([
+    tx.spaCommissionRule.findMany({
+      where: {
+        organizationId: params.organizationId,
+        propertyId: params.propertyId,
+        spaLocationId: params.spaLocationId,
+        isActive: true,
+      },
+    }),
+    tx.spaTherapist.findMany({
+      where: { id: { in: normalizedAssignments.map((a) => a.therapistId) } },
+      select: { id: true, displayName: true, compensationType: true, defaultCommissionPercent: true },
+    }),
+    tx.property.findUnique({
+      where: { id: params.propertyId },
+      select: { businessDate: true, timezone: true },
+    }),
+    tx.spaLocation.findUnique({ where: { id: params.spaLocationId }, select: { posOutletId: true } }),
+  ]);
 
-  if (!bestRule) {
-    return { accrued: false, commissionAmount: 0 };
-  }
-
-  const { eligibleRevenue, commissionAmount } = computeCommissionAmount({
-    grossServicePrice: params.servicePrice,
-    taxRate: params.taxRate,
-    taxTreatment: params.taxTreatment,
-    rule: bestRule,
-  });
-
-  if (commissionAmount <= 0) {
-    return { accrued: false, commissionAmount: 0 };
-  }
-
-  const property = await tx.property.findUnique({
-    where: { id: params.propertyId },
-    select: { businessDate: true, timezone: true },
-  });
+  const therapistMap = new Map<string, any>(therapists.map((t: any) => [t.id, t]));
   const businessDate = property?.businessDate || getPropertyBusinessDate(property?.timezone);
-  const loc = await tx.spaLocation.findUnique({ where: { id: params.spaLocationId }, select: { posOutletId: true } });
+  const createdCommissions: any[] = [];
+  let totalCommissionAccrued = 0;
 
-  const { expenseId, payableId } = await GLMappingService.getSpaCommissionAccounts(params.propertyId, tx);
-  const journal = await GeneralLedgerService.postJournal(
-    {
-      userId: params.actorId || 'system',
-      propertyIds: [params.propertyId],
-      organizationId: params.organizationId,
-      role: 'SYSTEM',
-      permissions: [],
-      outletIds: [],
-    } as any,
-    {
-      propertyId: params.propertyId,
-      entryDate: businessDate,
-      reference: `SPA-COMM-${params.sessionId.slice(0, 8)}`,
-      description: `Spa Therapist Commission Accrual (${bestRule.name})`,
-      sourceModule: 'HR',
-      lines: [
-        {
-          accountId: expenseId,
-          debit: commissionAmount,
-          credit: 0,
-          description: `Therapist commission expense (6150)`,
-          sourceType: 'SPA_COMMISSION',
-          sourceId: params.sessionId,
-          outletId: loc?.posOutletId ?? undefined,
-        },
-        {
-          accountId: payableId,
-          debit: 0,
-          credit: commissionAmount,
-          description: `Accrued Spa commissions payable (2155)`,
-          sourceType: 'SPA_COMMISSION',
-          sourceId: params.sessionId,
-          outletId: loc?.posOutletId ?? undefined,
-        },
-      ],
-    },
-    tx,
-  );
+  for (const assignee of normalizedAssignments) {
+    const existing = await tx.spaCommission.findUnique({
+      where: { sessionId_therapistId: { sessionId: params.sessionId, therapistId: assignee.therapistId } },
+    });
+    if (existing) {
+      createdCommissions.push(existing);
+      totalCommissionAccrued += Number(existing.commissionAmount);
+      continue;
+    }
 
-  const commission = await tx.spaCommission.create({
-    data: {
-      organizationId: params.organizationId,
-      propertyId: params.propertyId,
-      spaLocationId: params.spaLocationId,
-      therapistId: params.therapistId,
-      sessionId: params.sessionId,
-      spaServiceId: params.spaServiceId ?? null,
-      ruleId: bestRule.id,
-      eligibleRevenue,
-      commissionAmount,
-      status: 'ACCRUED',
-      journalEntryId: journal?.id ?? null,
-      notes: `Auto-accrued via rule "${bestRule.name}"`,
-      operationId: `spa-comm-${params.sessionId}`,
-    },
-  });
+    const th = therapistMap.get(assignee.therapistId);
+    if (th?.compensationType === 'SALARY_ONLY') {
+      continue;
+    }
 
-  return { accrued: true, commissionAmount, commission };
+    let bestRule = selectBestCommissionRule(
+      rules.map((r: any) => ({
+        id: r.id,
+        name: r.name,
+        therapistId: r.therapistId,
+        spaServiceId: r.spaServiceId,
+        ruleType: r.ruleType,
+        rate: Number(r.rate),
+        eligibleBasis: r.eligibleBasis,
+        isActive: r.isActive,
+      })),
+      { therapistId: assignee.therapistId, spaServiceId: params.spaServiceId },
+    );
+
+    if (!bestRule && th?.defaultCommissionPercent != null && Number(th.defaultCommissionPercent) > 0) {
+      bestRule = {
+        id: '',
+        name: `Practitioner Rate (${Number(th.defaultCommissionPercent)}%)`,
+        therapistId: assignee.therapistId,
+        spaServiceId: null,
+        ruleType: 'PERCENTAGE',
+        rate: Number(th.defaultCommissionPercent),
+        eligibleBasis: 'NET_SERVICE_ONLY',
+        isActive: true,
+      };
+    }
+
+    if (!bestRule) continue;
+
+    const allocatedGrossPrice = Math.round(params.servicePrice * assignee.share * 100) / 100;
+    const { eligibleRevenue, commissionAmount } = computeCommissionAmount({
+      grossServicePrice: allocatedGrossPrice,
+      taxRate: params.taxRate,
+      taxTreatment: params.taxTreatment,
+      rule: bestRule,
+    });
+
+    if (commissionAmount <= 0) continue;
+
+    const { expenseId, payableId } = await GLMappingService.getSpaCommissionAccounts(params.propertyId, tx);
+    const journal = await GeneralLedgerService.postJournal(
+      {
+        userId: params.actorId || 'system',
+        propertyIds: [params.propertyId],
+        organizationId: params.organizationId,
+        role: 'SYSTEM',
+        permissions: [],
+        outletIds: [],
+      } as any,
+      {
+        propertyId: params.propertyId,
+        entryDate: businessDate,
+        reference: `SPA-COMM-${params.sessionId.slice(0, 6)}-${assignee.therapistId.slice(0, 4)}`,
+        description: `Spa Therapist Commission Accrual (${th?.displayName || 'Therapist'} • ${bestRule.name})`,
+        sourceModule: 'HR',
+        lines: [
+          {
+            accountId: expenseId,
+            debit: commissionAmount,
+            credit: 0,
+            description: `Therapist commission expense (6150)`,
+            sourceType: 'SPA_COMMISSION',
+            sourceId: params.sessionId,
+            outletId: loc?.posOutletId ?? undefined,
+          },
+          {
+            accountId: payableId,
+            debit: 0,
+            credit: commissionAmount,
+            description: `Accrued Spa commissions payable (2155)`,
+            sourceType: 'SPA_COMMISSION',
+            sourceId: params.sessionId,
+            outletId: loc?.posOutletId ?? undefined,
+          },
+        ],
+      },
+      tx,
+    );
+
+    const commission = await tx.spaCommission.create({
+      data: {
+        organizationId: params.organizationId,
+        propertyId: params.propertyId,
+        spaLocationId: params.spaLocationId,
+        therapistId: assignee.therapistId,
+        sessionId: params.sessionId,
+        spaServiceId: params.spaServiceId ?? null,
+        ruleId: bestRule.id || null,
+        eligibleRevenue,
+        commissionAmount,
+        status: 'ACCRUED',
+        journalEntryId: journal?.id ?? null,
+        notes:
+          normalizedAssignments.length > 1
+            ? `Split (${Math.round(assignee.share * 100)}%) via "${bestRule.name}"`
+            : `Auto-accrued via rule "${bestRule.name}"`,
+        operationId: `spa-comm-${params.sessionId}-${assignee.therapistId}`,
+      },
+    });
+
+    createdCommissions.push(commission);
+    totalCommissionAccrued += Number(commission.commissionAmount);
+  }
+
+  return {
+    accrued: createdCommissions.length > 0,
+    commissionAmount: Math.round(totalCommissionAccrued * 100) / 100,
+    commission: createdCommissions[0] ?? null,
+    commissions: createdCommissions,
+  };
 }
 
 export async function getSpaCommissionsOverview(params: {
@@ -184,8 +246,21 @@ export async function getSpaCommissionsOverview(params: {
       take: 150,
     }),
     prisma.spaTherapist.findMany({
-      where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: loc.id, isActive: true },
-      select: { id: true, displayName: true, staffId: true },
+      where: {
+        organizationId: params.organizationId,
+        propertyId: params.propertyId,
+        spaLocationId: loc.id,
+        isActive: true,
+        ...(therapistFilterId ? { id: therapistFilterId } : {}),
+      },
+      select: {
+        id: true,
+        displayName: true,
+        staffId: true,
+        compensationType: true,
+        monthlySalary: true,
+        defaultCommissionPercent: true,
+      },
       orderBy: [{ displayName: 'asc' }],
     }),
     prisma.spaService.findMany({
@@ -195,7 +270,28 @@ export async function getSpaCommissionsOverview(params: {
     }),
   ]);
 
-  return { location: { id: loc.id, name: loc.name }, rules, commissions, therapists, services };
+  const payrollSummary = therapists.map((th) => {
+    const thCommissions = commissions.filter((c) => c.therapistId === th.id);
+    const accruedCommission = thCommissions
+      .filter((c) => c.status === 'ACCRUED')
+      .reduce((s, c) => s + Number(c.commissionAmount), 0);
+    const approvedCommission = thCommissions
+      .filter((c) => c.status === 'APPROVED' || c.status === 'PAID')
+      .reduce((s, c) => s + Number(c.commissionAmount), 0);
+    const baseSalary = th.compensationType === 'COMMISSION_ONLY' ? 0 : Number(th.monthlySalary ?? 0);
+    return {
+      therapistId: th.id,
+      displayName: th.displayName,
+      compensationType: th.compensationType,
+      monthlySalary: baseSalary,
+      defaultCommissionPercent: th.defaultCommissionPercent != null ? Number(th.defaultCommissionPercent) : null,
+      accruedCommission,
+      approvedCommission,
+      totalEstimatedPayout: Math.round((baseSalary + accruedCommission + approvedCommission) * 100) / 100,
+    };
+  });
+
+  return { location: { id: loc.id, name: loc.name }, rules, commissions, therapists, services, payrollSummary };
 }
 
 export async function createSpaCommissionRule(input: {

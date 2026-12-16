@@ -244,12 +244,35 @@ public partial class LocalRepository
         var services = snapshot["services"] as JsonArray ?? new JsonArray();
         var therapists = snapshot["therapists"] as JsonArray ?? new JsonArray();
         var rooms = snapshot["rooms"] as JsonArray ?? new JsonArray();
+        var equipmentList = snapshot["equipment"] as JsonArray ?? new JsonArray();
+        var locationsList = snapshot["locations"] as JsonArray ?? new JsonArray();
+        var targetLoc = locationsList.OfType<JsonObject>().FirstOrDefault(l => l["id"]?.GetValue<string>() == spaLocationId);
         var appointments = snapshot["appointments"] as JsonArray ?? new JsonArray();
         snapshot["appointments"] = appointments;
+
+        var deliveryMode = (input["deliveryMode"]?.GetValue<string>() ?? "IN_SPA").ToUpperInvariant();
+        var deliveryAddress = input["deliveryAddress"]?.GetValue<string>()?.Trim();
+        var isOffSite = deliveryMode is "HOME_SERVICE" or "OFFICE_SERVICE";
+        if (isOffSite && string.IsNullOrWhiteSpace(deliveryAddress))
+            throw new InvalidOperationException("Delivery address is required for Home Service and Office Service appointments");
 
         var startStr = input["scheduledStart"]?.GetValue<string>() ?? throw new InvalidOperationException("scheduledStart is required");
         var cursorStart = DateTime.Parse(startStr).ToUniversalTime();
         var inputItems = input["items"] as JsonArray ?? throw new InvalidOperationException("At least one treatment is required");
+
+        decimal resolvedDeliveryFee = 0m;
+        if (input["deliveryFee"] != null)
+        {
+            resolvedDeliveryFee = Math.Max(0m, ReadDecimal(input["deliveryFee"]));
+        }
+        else if (deliveryMode != "IN_SPA")
+        {
+            var firstSvcId = (inputItems.FirstOrDefault() as JsonObject)?["spaServiceId"]?.GetValue<string>();
+            var firstSvc = services.OfType<JsonObject>().FirstOrDefault(s => s["id"]?.GetValue<string>() == firstSvcId);
+            var svcFee = firstSvc?["deliverySurcharges"]?[deliveryMode];
+            var locFee = targetLoc?["deliveryFeeConfig"]?[deliveryMode];
+            resolvedDeliveryFee = Math.Max(0m, ReadDecimal(svcFee ?? locFee));
+        }
 
         var appointmentId = Guid.NewGuid().ToString();
         var operationId = $"spa-app-{Guid.NewGuid()}";
@@ -268,8 +291,24 @@ public partial class LocalRepository
             var itemStart = cursorStart;
             var itemEnd = itemStart.AddMinutes(duration);
             var bufferEnd = itemEnd.AddMinutes(buffer);
-            var therapistId = itemObj["therapistId"]?.GetValue<string>();
-            var roomId = itemObj["roomId"]?.GetValue<string>();
+
+            var assignedIds = new List<string>();
+            if (itemObj["therapistIds"] is JsonArray thArr)
+            {
+                foreach (var n in thArr)
+                {
+                    var tid = n?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(tid) && !assignedIds.Contains(tid)) assignedIds.Add(tid);
+                }
+            }
+            var singleTherapistId = itemObj["therapistId"]?.GetValue<string>();
+            if (!string.IsNullOrWhiteSpace(singleTherapistId) && !assignedIds.Contains(singleTherapistId))
+            {
+                assignedIds.Add(singleTherapistId);
+            }
+            var therapistId = assignedIds.FirstOrDefault();
+            var roomId = isOffSite ? null : itemObj["roomId"]?.GetValue<string>();
+            var equipmentId = itemObj["equipmentId"]?.GetValue<string>();
 
             // Local conflict check against cached/offline appointments
             foreach (var existingApp in appointments.OfType<JsonObject>())
@@ -287,8 +326,24 @@ public partial class LocalRepository
                     var exBufEnd = exEnd.ToUniversalTime().AddMinutes(exBuf);
                     var overlaps = itemStart < exBufEnd && bufferEnd > exStart.ToUniversalTime();
                     if (!overlaps) continue;
-                    if (!string.IsNullOrWhiteSpace(therapistId) && exItem["therapistId"]?.GetValue<string>() == therapistId)
-                        throw new InvalidOperationException("Selected therapist is already booked during this slot");
+
+                    var exTherapistIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (exItem["therapistId"]?.GetValue<string>() is string extId && !string.IsNullOrWhiteSpace(extId))
+                        exTherapistIds.Add(extId);
+                    if (exItem["therapists"] is JsonArray exThs)
+                    {
+                        foreach (var xt in exThs.OfType<JsonObject>())
+                        {
+                            var id = xt["therapistId"]?.GetValue<string>();
+                            if (!string.IsNullOrWhiteSpace(id)) exTherapistIds.Add(id);
+                        }
+                    }
+
+                    foreach (var tid in assignedIds)
+                    {
+                        if (exTherapistIds.Contains(tid))
+                            throw new InvalidOperationException("One of the selected therapists is already booked during this slot");
+                    }
                     if (!string.IsNullOrWhiteSpace(roomId) && exItem["roomId"]?.GetValue<string>() == roomId)
                         throw new InvalidOperationException("Selected treatment room is already allocated during this slot");
                 }
@@ -298,6 +353,27 @@ public partial class LocalRepository
             var sessionId = Guid.NewGuid().ToString();
             var therapistObj = therapists.OfType<JsonObject>().FirstOrDefault(t => t["id"]?.GetValue<string>() == therapistId);
             var roomObj = rooms.OfType<JsonObject>().FirstOrDefault(r => r["id"]?.GetValue<string>() == roomId);
+            var eqObj = !string.IsNullOrWhiteSpace(equipmentId)
+                ? equipmentList.OfType<JsonObject>().FirstOrDefault(e => e["id"]?.GetValue<string>() == equipmentId)
+                : null;
+            var equipmentFee = eqObj != null ? Math.Max(0m, ReadDecimal(eqObj["extraFee"])) : 0m;
+
+            var itemTherapistsArr = new JsonArray();
+            var syncTherapistIdsArr = new JsonArray();
+            var share = assignedIds.Count > 0 ? Math.Round(1m / assignedIds.Count, 4) : 1m;
+            for (int tIdx = 0; tIdx < assignedIds.Count; tIdx++)
+            {
+                var tid = assignedIds[tIdx];
+                var tNode = therapists.OfType<JsonObject>().FirstOrDefault(t => t["id"]?.GetValue<string>() == tid);
+                syncTherapistIdsArr.Add(tid);
+                itemTherapistsArr.Add(new JsonObject
+                {
+                    ["therapistId"] = tid,
+                    ["role"] = tIdx == 0 ? "PRIMARY" : "CO_THERAPIST",
+                    ["commissionShare"] = share,
+                    ["therapist"] = tNode != null ? new JsonObject { ["id"] = tid, ["displayName"] = tNode["displayName"]?.GetValue<string>() } : null
+                });
+            }
 
             builtItems.Add(new JsonObject
             {
@@ -306,6 +382,8 @@ public partial class LocalRepository
                 ["spaServiceId"] = svcId,
                 ["therapistId"] = therapistId,
                 ["roomId"] = roomId,
+                ["equipmentId"] = equipmentId,
+                ["equipmentFee"] = equipmentFee,
                 ["scheduledStart"] = itemStart.ToString("O"),
                 ["scheduledEnd"] = itemEnd.ToString("O"),
                 ["durationMinutes"] = duration,
@@ -319,10 +397,14 @@ public partial class LocalRepository
                     ["code"] = svc["code"]?.GetValue<string>(),
                     ["durationMinutes"] = duration,
                     ["bufferMinutes"] = buffer,
-                    ["allowPause"] = svc["allowPause"]?.GetValue<bool>() ?? true
+                    ["allowPause"] = svc["allowPause"]?.GetValue<bool>() ?? true,
+                    ["requiredTherapists"] = svc["requiredTherapists"]?.GetValue<int>() ?? 1,
+                    ["imageUrl"] = svc["imageUrl"]?.DeepClone()
                 },
                 ["therapist"] = therapistObj != null ? new JsonObject { ["id"] = therapistId, ["displayName"] = therapistObj["displayName"]?.GetValue<string>() } : null,
+                ["therapists"] = itemTherapistsArr,
                 ["room"] = roomObj != null ? new JsonObject { ["id"] = roomId, ["name"] = roomObj["name"]?.GetValue<string>(), ["code"] = roomObj["code"]?.GetValue<string>(), ["status"] = roomObj["status"]?.GetValue<string>() } : null,
+                ["equipment"] = eqObj != null ? new JsonObject { ["id"] = equipmentId, ["name"] = eqObj["name"]?.GetValue<string>(), ["extraFee"] = equipmentFee } : null,
                 ["session"] = new JsonObject
                 {
                     ["id"] = sessionId,
@@ -340,7 +422,9 @@ public partial class LocalRepository
                 ["sessionId"] = sessionId,
                 ["spaServiceId"] = svcId,
                 ["therapistId"] = therapistId,
-                ["roomId"] = roomId
+                ["therapistIds"] = syncTherapistIdsArr,
+                ["roomId"] = roomId,
+                ["equipmentId"] = equipmentId
             });
 
             cursorStart = itemEnd;
@@ -357,6 +441,9 @@ public partial class LocalRepository
             ["appointmentNumber"] = appointmentNumber,
             ["source"] = input["source"]?.GetValue<string>() ?? "WALK_IN",
             ["customerType"] = input["customerType"]?.GetValue<string>() ?? "EXTERNAL",
+            ["deliveryMode"] = deliveryMode,
+            ["deliveryAddress"] = deliveryAddress,
+            ["deliveryFee"] = resolvedDeliveryFee,
             ["guestId"] = input["guestId"]?.DeepClone(),
             ["reservationId"] = input["reservationId"]?.DeepClone(),
             ["roomNumberSnapshot"] = input["roomNumber"]?.DeepClone(),
@@ -379,6 +466,9 @@ public partial class LocalRepository
             ["spaLocationId"] = spaLocationId,
             ["source"] = appointmentObj["source"]?.DeepClone(),
             ["customerType"] = appointmentObj["customerType"]?.DeepClone(),
+            ["deliveryMode"] = deliveryMode,
+            ["deliveryAddress"] = deliveryAddress,
+            ["deliveryFee"] = resolvedDeliveryFee,
             ["guestId"] = appointmentObj["guestId"]?.DeepClone(),
             ["reservationId"] = appointmentObj["reservationId"]?.DeepClone(),
             ["roomNumber"] = appointmentObj["roomNumberSnapshot"]?.DeepClone(),

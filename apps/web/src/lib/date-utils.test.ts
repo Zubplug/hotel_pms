@@ -64,6 +64,20 @@ describe('date-utils business date reservation helpers', () => {
     expect(future.ok).toBe(true);
   });
 
+  it('rejects a same-day non-walk-in reservation', () => {
+    const sameDay = validateReservationBusinessDates({
+      checkIn: '2026-12-24',
+      checkOut: '2026-12-25',
+      businessDate: new Date('2026-12-24T00:00:00.000Z'),
+      isWalkIn: false,
+    });
+
+    expect(sameDay.ok).toBe(false);
+    if (!sameDay.ok) {
+      expect(sameDay.message).toContain('must start after');
+    }
+  });
+
   it('rejects reservations with check-in earlier than the active business day', () => {
     const past = validateReservationBusinessDates({
       checkIn: '2026-12-23',
@@ -97,6 +111,40 @@ describe('date-utils business date reservation helpers', () => {
     expect(reconciled.closedBusinessDateSync).toBe(true);
     expect(formatUtcDateKey(reconciled.checkIn)).toBe('2026-12-24');
     expect(formatUtcDateKey(reconciled.checkOut)).toBe('2026-12-25');
+  });
+
+  it('rolls a stale offline walk-in into the new business day when created after rollover', () => {
+    const reconciled = reconcileOfflineReservationDates({
+      checkIn: '2026-12-15',
+      checkOut: '2026-12-16',
+      propertyBusinessDate: '2026-12-16',
+      clientBusinessDate: '2026-12-15',
+      occurredAt: '2026-12-16T01:30:00.000Z',
+      propertyTimezone: 'Africa/Lagos',
+      isWalkIn: true,
+    });
+
+    expect(reconciled.corrected).toBe(true);
+    expect(reconciled.correctionReason).toBe('STALE_OFFLINE_ROLLOVER');
+    expect(formatUtcDateKey(reconciled.checkIn)).toBe('2026-12-16');
+    expect(formatUtcDateKey(reconciled.checkOut)).toBe('2026-12-17');
+  });
+
+  it('keeps a walk-in genuinely created on the previous business day unchanged', () => {
+    const reconciled = reconcileOfflineReservationDates({
+      checkIn: '2026-12-15',
+      checkOut: '2026-12-16',
+      propertyBusinessDate: '2026-12-16',
+      clientBusinessDate: '2026-12-15',
+      occurredAt: '2026-12-15T22:30:00.000Z',
+      propertyTimezone: 'Africa/Lagos',
+      isWalkIn: true,
+    });
+
+    expect(reconciled.corrected).toBe(false);
+    expect(reconciled.closedBusinessDateSync).toBe(true);
+    expect(formatUtcDateKey(reconciled.checkIn)).toBe('2026-12-15');
+    expect(formatUtcDateKey(reconciled.checkOut)).toBe('2026-12-16');
   });
 
   it('anchors POS today/yesterday/week filters to property businessDate rather than wall clock', () => {

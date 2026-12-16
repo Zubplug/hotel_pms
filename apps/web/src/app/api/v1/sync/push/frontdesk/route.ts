@@ -648,6 +648,47 @@ export async function POST(req: NextRequest) {
         }
         const actorId = isUuid(operatorId) ? operatorId : device.id;
         let sessionBusinessDate: Date | null = null;
+        if (
+          requiresFrontdeskSession(eventType, payload.frontdeskTransaction) &&
+          payload.frontdeskSessionId
+        ) {
+          // A terminal can retain the ID of the cashier session that was open
+          // when the event was created. If that session was closed, returned,
+          // finalized, or belongs to another operator before the terminal
+          // reconnects, treat the ID exactly like a missing session and use
+          // the deterministic recovery-shift path below. Do not turn a valid
+          // offline deposit into a permanent sync failure merely because its
+          // original custody session is no longer writable.
+          const providedSession = await prisma.frontdeskSession.findUnique({
+            where: { id: String(payload.frontdeskSessionId) },
+            select: {
+              id: true,
+              propertyId: true,
+              staffId: true,
+              status: true,
+              controlStatus: true,
+            },
+          });
+          const eventStaff = await prisma.staff.findFirst({
+            where: {
+              OR: [{ id: actorId }, { userId: actorId }],
+              propertyAccess: { has: propertyId },
+            },
+            select: { id: true },
+          });
+          const providedSessionIsWritable = Boolean(
+            providedSession &&
+              providedSession.propertyId === propertyId &&
+              (providedSession.staffId === actorId || providedSession.staffId === eventStaff?.id) &&
+              providedSession.status === "OPEN" &&
+              (providedSession.controlStatus == null || providedSession.controlStatus === "OPEN")
+          );
+          if (!providedSessionIsWritable) {
+            payload.originalFrontdeskSessionId = payload.frontdeskSessionId;
+            delete payload.frontdeskSessionId;
+            payload.__staleFrontdeskSession = true;
+          }
+        }
         if (requiresFrontdeskSession(eventType, payload.frontdeskTransaction) && !payload.frontdeskSessionId) {
           // Older offline clients may not have attached a cashier session to
           // a financial event. Recover it after Night Audit with a zero-float
@@ -1754,6 +1795,9 @@ export async function POST(req: NextRequest) {
               checkOut: rawCheckOutDate,
               propertyBusinessDate: property?.businessDate ?? authoritativeBusinessDate,
               isWalkIn: Boolean(payload.IsWalkIn ?? payload.isWalkIn),
+              clientBusinessDate: payload.ClientBusinessDate ?? payload.clientBusinessDate,
+              occurredAt,
+              propertyTimezone: property?.timezone || "Africa/Lagos",
             });
             const checkInDate = dateReconciliation.checkIn;
             const checkOutDate = dateReconciliation.checkOut;
@@ -1994,6 +2038,7 @@ export async function POST(req: NextRequest) {
                     checkOut: checkOutDate.toISOString().slice(0, 10),
                     cloudBusinessDate: (property?.businessDate ?? authoritativeBusinessDate).toISOString().slice(0, 10),
                     corrected: dateReconciliation.corrected,
+                    correctionReason: dateReconciliation.correctionReason || null,
                     closedBusinessDateSync: dateReconciliation.closedBusinessDateSync,
                   },
                   requestId,
