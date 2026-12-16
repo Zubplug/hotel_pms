@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { auth } from '@/lib/auth';
 import { errorResponse, successResponse } from '@/lib/api-response';
-import { hasPermission } from '@/lib/auth/permissions';
+import { hasPermission } from '@/lib/rbac';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { ShiftControlError, ShiftControlService } from '@/lib/services/shift-control-service';
