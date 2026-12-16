@@ -44,6 +44,124 @@ export class ShiftControlService {
     });
   }
 
+  /**
+   * Emergency operational close used by Night Audit only. This submits the
+   * shift into the normal review queue, but never approves or reconciles cash.
+   */
+  static async forceCloseOpenShifts(
+    ctx: TenantContext,
+    propertyId: string,
+    reason: string,
+    shiftIds?: string[],
+    declaredCashByShift: Record<string, number> = {},
+  ) {
+    if (!ctx.propertyIds.includes(propertyId)) {
+      throw new ShiftControlError('Access denied to property.', 'FORBIDDEN', 403);
+    }
+    const trimmedReason = reason.trim();
+    if (trimmedReason.length < 10) {
+      throw new ShiftControlError('A meaningful force-close reason is required.', 'REASON_REQUIRED', 400);
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const [posSessions, frontdeskSessions] = await Promise.all([
+        tx.posSession.findMany({
+          where: {
+            propertyId,
+            status: 'OPEN',
+            controlStatus: 'OPEN',
+            ...(shiftIds?.length ? { id: { in: shiftIds } } : {}),
+          },
+          include: { payments: true, cashMovements: true, orders: true },
+        }),
+        tx.frontdeskSession.findMany({
+          where: {
+            propertyId,
+            status: 'OPEN',
+            controlStatus: 'OPEN',
+            ...(shiftIds?.length ? { id: { in: shiftIds } } : {}),
+          },
+          include: { payments: true, cashMovements: true },
+        }),
+      ]);
+
+      const openOrders = posSessions.flatMap((session) => session.orders.filter((order) =>
+        order.paymentStatus !== 'PAID' && !['VOIDED', 'CANCELLED', 'CLOSED'].includes(order.status)
+      ));
+      if (openOrders.length) {
+        throw new ShiftControlError(
+          `Force close is blocked: ${openOrders.length} POS order(s) must be settled or voided first.`,
+          'OPEN_ORDERS_EXIST',
+          409,
+        );
+      }
+
+      const closedAt = new Date();
+      const closed = [] as Array<{ id: string; type: 'POS' | 'FRONT_DESK'; expectedCash: number }>;
+      for (const session of posSessions) {
+        const expectedCash = await this.recalculateExpectedCash(tx, 'POS', session.id);
+        const declaredCash = declaredCashByShift[session.id];
+        if (expectedCash > 0 && declaredCash === undefined) {
+          throw new ShiftControlError(`Declared cash is required for POS shift ${session.id}.`, 'DECLARED_CASH_REQUIRED', 400);
+        }
+        if (declaredCash !== undefined && (!Number.isFinite(declaredCash) || declaredCash < 0)) {
+          throw new ShiftControlError('Declared cash must be a valid non-negative amount.', 'INVALID_DECLARED_CASH', 400);
+        }
+        const declared = declaredCash ?? 0;
+        await this.submitShift(ctx, tx, 'POS', session.id, {
+          declaredCash: declared,
+          expectedCash,
+          variance: declared - expectedCash,
+          varianceStatus: declared === expectedCash ? null : 'OPEN',
+          propertyId,
+        });
+        await tx.posSession.update({ where: { id: session.id }, data: { closedBy: ctx.userId, reasonNotes: trimmedReason, closedAt } });
+        await this.audit(tx, {
+          propertyId,
+          posSessionId: session.id,
+          action: 'FORCE_CLOSED_BY_NIGHT_AUDIT',
+          fromStatus: 'OPEN',
+          toStatus: 'SUBMITTED',
+          performedBy: ctx.userId,
+          reason: trimmedReason,
+          metadata: { expectedCash, declaredCash: declared, variance: declared - expectedCash, warning: 'Emergency submission only; review and approval remain required.' },
+        });
+        closed.push({ id: session.id, type: 'POS', expectedCash });
+      }
+      for (const session of frontdeskSessions) {
+        const expectedCash = await this.recalculateExpectedCash(tx, 'FRONT_DESK', session.id);
+        const declaredCash = declaredCashByShift[session.id];
+        if (expectedCash > 0 && declaredCash === undefined) {
+          throw new ShiftControlError(`Declared cash is required for Front Desk shift ${session.id}.`, 'DECLARED_CASH_REQUIRED', 400);
+        }
+        if (declaredCash !== undefined && (!Number.isFinite(declaredCash) || declaredCash < 0)) {
+          throw new ShiftControlError('Declared cash must be a valid non-negative amount.', 'INVALID_DECLARED_CASH', 400);
+        }
+        const declared = declaredCash ?? 0;
+        await this.submitShift(ctx, tx, 'FRONT_DESK', session.id, {
+          declaredCash: declared,
+          expectedCash,
+          variance: declared - expectedCash,
+          varianceStatus: declared === expectedCash ? null : 'OPEN',
+          propertyId,
+        });
+        await tx.frontdeskSession.update({ where: { id: session.id }, data: { reasonNotes: trimmedReason, closingAt: closedAt, closedAt } });
+        await this.audit(tx, {
+          propertyId,
+          frontdeskSessionId: session.id,
+          action: 'FORCE_CLOSED_BY_NIGHT_AUDIT',
+          fromStatus: 'OPEN',
+          toStatus: 'SUBMITTED',
+          performedBy: ctx.userId,
+          reason: trimmedReason,
+          metadata: { expectedCash, declaredCash: declared, variance: declared - expectedCash, warning: 'Emergency submission only; review and approval remain required.' },
+        });
+        closed.push({ id: session.id, type: 'FRONT_DESK', expectedCash });
+      }
+      return closed;
+    });
+  }
+
   // ─── Property Settings ────────────────────────────────────────────────────
   private static async getPropertySettings(
     tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
