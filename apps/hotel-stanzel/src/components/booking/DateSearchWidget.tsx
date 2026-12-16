@@ -11,6 +11,7 @@ export function DateSearchWidget() {
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
   const [promotionCode, setPromotionCode] = useState(() => searchParams.get('promo')?.toUpperCase() ?? '');
+  const [searching, setSearching] = useState(false);
 
   // Today in YYYY-MM-DD local time
   const today = new Date();
@@ -33,7 +34,8 @@ export function DateSearchWidget() {
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    if (!checkIn || !checkOut) return;
+    if (searching || !checkIn || !checkOut) return;
+    setSearching(true);
     const params = new URLSearchParams({
       checkIn, checkOut,
       adults: String(adults),
@@ -148,10 +150,11 @@ export function DateSearchWidget() {
           id="search-availability-btn"
           type="submit"
           className="btn btn-primary"
-          disabled={!checkIn || !checkOut}
+          disabled={searching || !checkIn || !checkOut}
+          aria-busy={searching}
           style={{ width: '100%', height: '48px' }}
         >
-          Check Availability
+          {searching ? 'Searching…' : 'Check Availability'}
         </button>
       </div>
     </form>

@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { DateSearchWidget } from '@/components/booking/DateSearchWidget';
+import { LoadingLink } from '@/components/ui/LoadingLink';
 import { getActivePromotion, getRoomTypes } from '@/lib/lodgecore';
 
 export const metadata: Metadata = {
@@ -130,12 +131,12 @@ export default async function HomePage() {
               </p>
               <div className="animate-fade-in-up delay-300"
                 style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
-                <Link href="/booking" className="btn btn-primary btn-lg">
+                <LoadingLink href="/booking" className="btn btn-primary btn-lg" loadingLabel="Opening booking…">
                   Reserve Your Stay
-                </Link>
-                <Link href="/rooms" className="btn btn-outline-light btn-lg">
+                </LoadingLink>
+                <LoadingLink href="/rooms" className="btn btn-outline-light btn-lg" loadingLabel="Opening rooms…">
                   Explore Rooms
-                </Link>
+                </LoadingLink>
               </div>
             </div>
 
@@ -279,7 +280,7 @@ export default async function HomePage() {
                             <p>{room.currency} {Number(room.baseRate).toLocaleString()}<span>/night</span></p>
                           )}
                         </div>
-                        <Link href="/booking" className="btn btn-secondary btn-sm">Check dates</Link>
+                        <LoadingLink href="/booking" className="btn btn-secondary btn-sm" loadingLabel="Loading…">Check dates</LoadingLink>
                       </div>
                     </div>
                   </article>

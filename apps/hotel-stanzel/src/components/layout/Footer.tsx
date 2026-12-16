@@ -124,7 +124,14 @@ export function Footer() {
           </p>
           <p style={{ fontSize: 'var(--text-xs)', color: 'rgba(250,248,244,0.25)' }}>
             Powered by{' '}
-            <span style={{ color: 'rgba(201,169,110,0.5)' }}>LodgeCore</span>
+            <a
+              href="https://lodgecore.zubplug.com.ng"
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: 'rgba(201,169,110,0.5)' }}
+            >
+              LodgeCore
+            </a>
           </p>
         </div>
       </div>
