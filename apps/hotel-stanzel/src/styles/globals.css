@@ -113,6 +113,75 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Mobile quick actions: keeps the primary guest actions reachable without
+   competing with the desktop navigation or transactional forms. */
+.mobile-bottom-nav { display: none; }
+
+@media (max-width: 767px) {
+  body:has(.mobile-bottom-nav) { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+  html:has(.mobile-bottom-nav) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+
+  .mobile-bottom-nav {
+    position: fixed;
+    z-index: 1000;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: 48px 48px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: rgb(16 38 32 / 96%);
+    border-top: 1px solid rgb(201 169 110 / 35%);
+    box-shadow: 0 -12px 32px rgb(16 38 32 / 22%);
+    backdrop-filter: blur(14px);
+  }
+
+  .mobile-bottom-nav__icon,
+  .mobile-bottom-nav__book {
+    min-height: 48px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-bottom-nav__icon {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    place-items: center;
+    border-radius: 50%;
+  }
+
+  .mobile-bottom-nav__icon svg { width: 22px; height: 22px; }
+  .mobile-bottom-nav__call {
+    color: var(--color-gold-light);
+    border: 1px solid var(--color-gold);
+    background: rgb(16 38 32 / 70%);
+  }
+  .mobile-bottom-nav__whatsapp { color: #fff; background: #20bd68; box-shadow: 0 5px 15px rgb(32 189 104 / 28%); }
+  .mobile-bottom-nav__book {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 0 16px;
+    color: var(--color-green-dark);
+    background: linear-gradient(135deg, var(--color-gold-light), var(--color-gold));
+    border: 1px solid rgb(255 255 255 / 22%);
+    border-radius: 999px;
+    box-shadow: 0 8px 18px rgb(201 169 110 / 22%);
+    font-size: 0.88rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .mobile-bottom-nav__book svg { width: 20px; height: 20px; flex: 0 0 auto; }
+  .mobile-bottom-nav__icon:active,
+  .mobile-bottom-nav__book:active { transform: scale(.97); }
+}
+
 .corporate-payment-return { min-height: 70vh; display: grid; place-items: center; padding: 48px 20px; background: #f4f7f4; }
 .corporate-payment-card { width: min(100%, 560px); padding: 42px; border: 1px solid #dfe6e1; border-radius: 24px; background: #fff; box-shadow: 0 18px 50px rgb(23 61 50 / .1); text-align: center; }
 .corporate-payment-mark { width: 58px; height: 58px; display: grid; place-items: center; margin: 0 auto 20px; border-radius: 50%; color: #fff; background: #245c4a; font-size: 28px; font-weight: 800; }

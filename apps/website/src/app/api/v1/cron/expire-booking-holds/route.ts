@@ -2,13 +2,73 @@
 // Accepts GET for Vercel Cron and POST for external schedulers.
 
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'node:crypto';
 import prisma from '@hotel-pms/db';
 import { getOrCreateBookingSystemActor } from '@/lib/booking-engine/system-actor';
 import { sendBookingExpiredEmail } from '@/lib/email/booking-emails';
 import { NotificationEngine } from '@/lib/notification-engine';
 import { queueCorporateGatewayRefundRequests } from '@/lib/booking-engine/refund-service';
+import { getBookingPaymentAccount, resolveSecretRef } from '@/lib/payment-providers/booking-account';
+import { POST as handleBookingPaymentWebhook } from '@/app/api/v1/public/payment/webhook/route';
 
 export const dynamic = 'force-dynamic';
+
+const DEFERRED_HOLD_EXTENSION_MS = 15 * 60 * 1000;
+
+/**
+ * A gateway may stop redelivering after a bounded number of attempts. Replay
+ * the original signed event from our durable transaction record before the
+ * normal expiry pass runs. This is an internal operation; the guest never has
+ * to submit the payment again.
+ */
+async function retryDeferredBookingPayments() {
+  const pending = await prisma.bookingPaymentTransaction.findMany({
+    where: {
+      status: 'PENDING',
+      metadata: { path: ['deferredReason'], equals: 'NIGHT_AUDIT_IN_PROGRESS' },
+    },
+    select: { id: true, propertyId: true, provider: true, metadata: true, webhookPayload: true },
+    orderBy: { updatedAt: 'asc' },
+    take: 100,
+  });
+
+  let attempted = 0;
+  let settled = 0;
+  for (const transaction of pending) {
+    const event = transaction.webhookPayload;
+    if (!event || typeof event !== 'object') continue;
+    const reference = (event as any).data?.reference ?? (event as any).data?.tx_ref;
+    if (!reference) continue;
+
+    try {
+      const target = (transaction.metadata as any)?.paymentTarget === 'STANDALONE_API' ? 'STANDALONE_API' : 'BOOKING_ENGINE';
+      const account = await getBookingPaymentAccount(transaction.propertyId, target);
+      const secret = account?.secret ?? resolveSecretRef(account?.secretRef, transaction.provider === 'FLUTTERWAVE' ? 'FLW_SECRET_KEY' : 'PAYSTACK_SECRET_KEY');
+      const webhookSecret = account?.webhookSecret ?? resolveSecretRef(account?.webhookSecretRef || account?.secretRef, transaction.provider === 'FLUTTERWAVE' ? 'FLW_WEBHOOK_SECRET_HASH' : 'PAYSTACK_SECRET_KEY');
+      // Resolve the provider secret above as a configuration check. The
+      // webhook route performs the authoritative provider verification.
+      void secret;
+      const rawBody = JSON.stringify(event);
+      const headers = new Headers({ 'content-type': 'application/json' });
+      if (transaction.provider === 'FLUTTERWAVE') {
+        headers.set('flutterwave-signature', crypto.createHmac('sha256', webhookSecret).update(rawBody).digest('base64'));
+      } else {
+        headers.set('x-paystack-signature', crypto.createHmac('sha512', webhookSecret).update(rawBody).digest('hex'));
+      }
+
+      attempted++;
+      const response = await handleBookingPaymentWebhook(new NextRequest('http://internal.local/api/v1/public/payment/webhook', {
+        method: 'POST',
+        headers,
+        body: rawBody,
+      }));
+      if (response.status >= 200 && response.status < 300) settled++;
+    } catch (error) {
+      console.error(`[Cron: retry-deferred-booking-payments] ${transaction.id}`, error);
+    }
+  }
+  return { attempted, settled };
+}
 
 async function expire(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
@@ -16,6 +76,7 @@ async function expire(req: NextRequest) {
   if (!expected || supplied !== expected) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const now = new Date();
+  const deferredRetries = await retryDeferredBookingPayments();
   const holds = await prisma.bookingHold.findMany({
     where: { status: 'ACTIVE', expiresAt: { lt: now } },
     select: { id: true, organizationId: true, propertyId: true, expiresAt: true },
@@ -29,14 +90,6 @@ async function expire(req: NextRequest) {
     try {
       const actorId = await getOrCreateBookingSystemActor(prisma as any, hold.organizationId);
       const result = await prisma.$transaction(async (tx: any) => {
-        // Claim the hold first. A concurrent booking conversion or payment
-        // workflow that already claimed it wins and this run becomes a no-op.
-        const claimed = await tx.bookingHold.updateMany({
-          where: { id: hold.id, status: 'ACTIVE', expiresAt: { lt: now } },
-          data: { status: 'EXPIRED' },
-        });
-        if (claimed.count !== 1) return { kind: 'SKIPPED' as const };
-
         const reservation = await tx.reservation.findFirst({
           where: { bookingChannelRef: hold.id, propertyId: hold.propertyId },
           include: {
@@ -51,6 +104,33 @@ async function expire(req: NextRequest) {
           if (reservation.status === 'CONFIRMED') await tx.bookingHold.update({ where: { id: hold.id }, data: { status: 'CONVERTED' } });
           return { kind: 'SKIPPED' as const };
         }
+
+        // Night Audit deferral is an internal accounting lock, not an unpaid
+        // booking. Keep the hold and customer payment window alive until the
+        // durable replay above can settle the already-authorized payment.
+        const deferredPayment = await tx.bookingPaymentTransaction.findFirst({
+          where: {
+            reservationId: reservation.id,
+            status: 'PENDING',
+            metadata: { path: ['deferredReason'], equals: 'NIGHT_AUDIT_IN_PROGRESS' },
+          },
+          select: { id: true },
+        });
+        if (deferredPayment) {
+          const extendedUntil = new Date(now.getTime() + DEFERRED_HOLD_EXTENSION_MS);
+          await tx.bookingHold.updateMany({ where: { id: hold.id, status: 'ACTIVE' }, data: { expiresAt: extendedUntil } });
+          await tx.reservation.updateMany({ where: { id: reservation.id, status: 'PENDING' }, data: { paymentExpiresAt: extendedUntil } });
+          return { kind: 'DEFERRED' as const, reservationId: reservation.id };
+        }
+
+        // Claim the hold only after the deferred-payment check. A concurrent
+        // booking conversion or payment workflow that already claimed it wins
+        // and this run becomes a no-op.
+        const claimed = await tx.bookingHold.updateMany({
+          where: { id: hold.id, status: 'ACTIVE', expiresAt: { lt: now } },
+          data: { status: 'EXPIRED' },
+        });
+        if (claimed.count !== 1) return { kind: 'SKIPPED' as const };
 
         const successfulGatewayPayment = await tx.bookingPaymentTransaction.findFirst({ where: { reservationId: reservation.id, status: 'SUCCESS' }, select: { id: true } });
         const hasSuccessfulPayment = reservation.payments.some((payment: any) => ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(String(payment.status)))
@@ -224,7 +304,7 @@ async function expire(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ success: true, checked: holds.length, expired: expired.length, paidPending: paidPending.length, corporateChecked: corporatePending.length, expiredReservations: expired, expiredApplications: expiredApplications.length, runAt: now.toISOString() });
+  return NextResponse.json({ success: true, checked: holds.length, expired: expired.length, paidPending: paidPending.length, deferredRetries, corporateChecked: corporatePending.length, expiredReservations: expired, expiredApplications: expiredApplications.length, runAt: now.toISOString() });
 }
 
 export async function GET(req: NextRequest) { return expire(req); }

@@ -15,6 +15,9 @@ export type PromotionQuote = {
   code: string;
   name: string;
   discountBps: number;
+  minimumNights: number;
+  maximumNights: number | null;
+  discountedNights: number;
   discountAmount: number;
   originalSubtotal: number;
   subtotal: number;
@@ -27,6 +30,7 @@ export async function quoteHotelPromotion(tx: any, input: {
   checkIn: Date;
   checkOut: Date;
   subtotal: number;
+  nightlyRates?: Array<{ amount: number }>;
   now?: Date;
 }): Promise<PromotionQuote | null> {
   const code = normalizePromotionCode(input.code);
@@ -40,14 +44,22 @@ export async function quoteHotelPromotion(tx: any, input: {
   if (now < promotion.validFrom || now >= promotion.validTo) throw new PromotionValidationError("This promotion code has expired or is not active yet.");
   if (promotion.stayFrom && input.checkIn < new Date(promotion.stayFrom)) throw new PromotionValidationError("This promotion does not apply to the selected dates.");
   if (promotion.stayTo && input.checkOut > new Date(promotion.stayTo.getTime() + 86_400_000)) throw new PromotionValidationError("This promotion does not apply to the selected dates.");
-  if (nights < promotion.minimumNights || (promotion.maximumNights && nights > promotion.maximumNights)) throw new PromotionValidationError("This promotion does not apply to the selected length of stay.");
+  if (nights < promotion.minimumNights) throw new PromotionValidationError("This promotion does not apply to the selected length of stay.");
   if (promotion.roomTypeIds.length && !promotion.roomTypeIds.includes(input.roomTypeId)) throw new PromotionValidationError("This promotion does not apply to the selected room.");
   if (promotion.maxUsesTotal !== null && promotion.usedCount >= promotion.maxUsesTotal) throw new PromotionValidationError("This promotion has reached its usage limit.");
   const originalSubtotal = Math.max(0, Number(input.subtotal));
-  const discountAmount = Math.min(originalSubtotal, Math.round(originalSubtotal * promotion.discountBps / 10000 * 100) / 100);
+  const discountedNights = promotion.maximumNights === null ? nights : Math.min(nights, promotion.maximumNights);
+  const eligibleSubtotal = input.nightlyRates?.length === nights
+    ? input.nightlyRates.slice(0, discountedNights).reduce((sum, rate) => sum + Math.max(0, Number(rate.amount)), 0)
+    : originalSubtotal * discountedNights / Math.max(1, nights);
+  const discountAmount = Math.min(originalSubtotal, Math.round(eligibleSubtotal * promotion.discountBps / 10000 * 100) / 100);
   return {
     id: promotion.id, code: promotion.code, name: promotion.name,
-    discountBps: promotion.discountBps, discountAmount,
+    discountBps: promotion.discountBps,
+    minimumNights: promotion.minimumNights,
+    maximumNights: promotion.maximumNights,
+    discountedNights,
+    discountAmount,
     originalSubtotal, subtotal: Math.max(0, originalSubtotal - discountAmount),
   };
 }
@@ -56,6 +68,9 @@ export function promotionSnapshot(promotion: PromotionQuote | null) {
   return promotion ? {
     id: promotion.id, code: promotion.code, name: promotion.name,
     discountBps: promotion.discountBps, discountAmount: promotion.discountAmount,
+    minimumNights: promotion.minimumNights,
+    maximumNights: promotion.maximumNights,
+    discountedNights: promotion.discountedNights,
     originalSubtotal: promotion.originalSubtotal, subtotal: promotion.subtotal,
   } : null;
 }

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { STANZEL_PHONE_DISPLAY, STANZEL_PHONE_HREF, STANZEL_WHATSAPP_HREF } from '@/lib/site-contact';
 
 const ENQUIRY_TYPES = [
   { value: 'general', label: 'General Enquiry' },
@@ -99,12 +100,20 @@ function ContactPageContent() {
                   {[
                     { icon: '📍', label: 'Address', value: 'Plot C103, A Close, off 1st Avenue\nGwarinpa Estate, Abuja, FCT\nNigeria' },
                     { icon: '📧', label: 'Email', value: 'info@stanzelgrandresort.org' },
+                    { icon: '📞', label: 'Call or WhatsApp', value: STANZEL_PHONE_DISPLAY },
                   ].map(({ icon, label, value }) => (
                     <div key={label} style={{ display: 'flex', gap: 'var(--space-4)' }}>
                       <span style={{ fontSize: '1.3rem', lineHeight: 1, flexShrink: 0 }}>{icon}</span>
                       <div>
                         <p style={{ fontSize: 'var(--text-xs)', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 4 }}>{label}</p>
-                        <p style={{ fontWeight: 500, whiteSpace: 'pre-line', fontSize: 'var(--text-sm)' }}>{value}</p>
+                        {label === 'Call or WhatsApp' ? (
+                          <p style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontWeight: 500, fontSize: 'var(--text-sm)' }}>
+                            <a href={STANZEL_PHONE_HREF} style={{ color: 'var(--color-green)', textDecoration: 'underline' }}>{value}</a>
+                            <a href={STANZEL_WHATSAPP_HREF} target="_blank" rel="noreferrer" style={{ color: 'var(--color-green)', textDecoration: 'underline' }}>WhatsApp</a>
+                          </p>
+                        ) : (
+                          <p style={{ fontWeight: 500, whiteSpace: 'pre-line', fontSize: 'var(--text-sm)' }}>{value}</p>
+                        )}
                       </div>
                     </div>
                   ))}

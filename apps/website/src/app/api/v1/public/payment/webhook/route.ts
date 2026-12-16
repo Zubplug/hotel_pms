@@ -9,7 +9,7 @@ import { getBookingPaymentAccount, resolveSecretRef } from '@/lib/payment-provid
 import { decryptPaymentCredential } from '@/lib/payment-providers/credentials';
 import { FlutterwaveProvider } from '@/lib/payment-providers/flutterwave';
 import { PaystackProvider } from '@/lib/payment-providers/paystack';
-import { postBookingAdvanceDeposit } from '@/lib/booking-engine/financial-service';
+import { BookingPaymentDeferredError, postBookingAdvanceDeposit } from '@/lib/booking-engine/financial-service';
 import { settleCorporateAdvancePayment, settleCorporateInvoicePayment, settleCorporatePayment } from '@/lib/booking-engine/corporate-settlement-service';
 import { reconcileFlutterwaveRefund } from '@/lib/booking-engine/flutterwave-refund-reconciliation';
 import { NotificationEngine } from '@/lib/notification-engine';
@@ -495,12 +495,33 @@ export async function POST(req: NextRequest) {
     return new NextResponse('OK', { status: 200 });
   } catch (err: any) {
     console.error('[Booking Webhook] Failed to post payment:', err);
+
+    // Night Audit is a temporary accounting lock, not a payment failure. Keep
+    // the gateway transaction pending and return non-2xx so the provider can
+    // redeliver the signed webhook after the audit completes.
+    if (err instanceof BookingPaymentDeferredError || err?.code === 'NIGHT_AUDIT_IN_PROGRESS') {
+      await prisma.bookingPaymentTransaction.update({
+        where: { id: bpt.id },
+        data: {
+          status: 'PENDING',
+          webhookPayload: event,
+          metadata: {
+            ...((bpt.metadata as any) || {}),
+            retryable: true,
+            deferredReason: 'NIGHT_AUDIT_IN_PROGRESS',
+            deferredAt: new Date().toISOString(),
+          } as any,
+        },
+      }).catch(() => null);
+      return NextResponse.json({ error: 'Payment settlement temporarily deferred' }, { status: 503 });
+    }
+
     await prisma.bookingPaymentTransaction.update({
       where: { id: bpt.id },
       data: {
         status: 'FAILED',
         webhookPayload: event,
-        metadata: { error: err.message } as any,
+        metadata: { ...((bpt.metadata as any) || {}), error: err.message } as any,
       },
     }).catch(() => null);
     await notifyPaymentFailure(Number(bpt.amount), bpt.currency);

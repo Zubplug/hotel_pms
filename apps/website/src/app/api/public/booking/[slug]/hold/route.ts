@@ -93,6 +93,7 @@ export async function POST(
         const promotion = await quoteHotelPromotion(tx as any, {
           propertyId: ctx.property.id, code: promotionCode, roomTypeId, checkIn, checkOut,
           subtotal: quote.subtotal,
+          nightlyRates: quote.nightlyRates,
         });
         const finalQuote = promotion ? {
           ...quote,

@@ -11,7 +11,7 @@ import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { sendPaymentReceiptEmail } from '@/lib/email/booking-emails';
 import { sendBookingPaymentFailedEmail } from '@/lib/email/booking-emails';
 import { getPaystackBookingAccount, resolveSecretRef } from '@/lib/payment-providers/booking-account';
-import { postBookingAdvanceDeposit } from '@/lib/booking-engine/financial-service';
+import { BookingPaymentDeferredError, postBookingAdvanceDeposit } from '@/lib/booking-engine/financial-service';
 import { NotificationEngine } from '@/lib/notification-engine';
 
 export async function POST(
@@ -248,6 +248,27 @@ export async function POST(
     return new NextResponse('OK', { status: 200 });
   } catch (err: any) {
     console.error('[Booking Webhook] Failed to post payment:', err);
+
+    // A Night Audit lock is temporary. Preserve the pending transaction and
+    // ask the gateway to retry instead of converting it into a permanent
+    // payment failure.
+    if (err instanceof BookingPaymentDeferredError || err?.code === 'NIGHT_AUDIT_IN_PROGRESS') {
+      await prisma.bookingPaymentTransaction.update({
+        where: { id: bpt.id },
+        data: {
+          status: 'PENDING',
+          webhookPayload: event,
+          metadata: {
+            ...((bpt.metadata as any) || {}),
+            retryable: true,
+            deferredReason: 'NIGHT_AUDIT_IN_PROGRESS',
+            deferredAt: new Date().toISOString(),
+          } as any,
+        },
+      }).catch(() => null);
+      return NextResponse.json({ error: 'Payment settlement temporarily deferred' }, { status: 503 });
+    }
+
     // Mark as failed so it can be retried / investigated
     await prisma.bookingPaymentTransaction.update({
       where: { id: bpt.id },

@@ -436,8 +436,11 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
     // the authoritative property business date has loaded; otherwise past-midnight
     // stays before Night Audit rollover get stamped with the next calendar day.
     if (!datesInitialized) {
-      form.setValue('checkIn', effectiveDashboardBusinessDate, { shouldValidate: true });
-      form.setValue('checkOut', addDays(effectiveDashboardBusinessDate, 1), { shouldValidate: true });
+      const initialCheckIn = isWalkIn
+        ? effectiveDashboardBusinessDate
+        : addDays(effectiveDashboardBusinessDate, 1);
+      form.setValue('checkIn', initialCheckIn, { shouldValidate: true });
+      form.setValue('checkOut', addDays(initialCheckIn, 1), { shouldValidate: true });
       lastAppliedBusinessDateKeyRef.current = key;
       setDatesInitialized(true);
       return;
@@ -448,13 +451,16 @@ export function FrontDeskReservationForm({ isWalkIn = false, prefillGuestId }: F
     if (lastAppliedBusinessDateKeyRef.current !== key) {
       lastAppliedBusinessDateKeyRef.current = key;
       if (isWalkIn || !checkInTouchedRef.current) {
-        form.setValue('checkIn', effectiveDashboardBusinessDate, { shouldValidate: true });
+        const rolloverCheckIn = isWalkIn
+          ? effectiveDashboardBusinessDate
+          : addDays(effectiveDashboardBusinessDate, 1);
+        form.setValue('checkIn', rolloverCheckIn, { shouldValidate: true });
         if (!checkOutTouchedRef.current) {
-          form.setValue('checkOut', addDays(effectiveDashboardBusinessDate, 1), { shouldValidate: true });
+          form.setValue('checkOut', addDays(rolloverCheckIn, 1), { shouldValidate: true });
         } else {
           const currentCheckOut = form.getValues('checkOut');
-          if (!currentCheckOut || currentCheckOut <= effectiveDashboardBusinessDate) {
-            form.setValue('checkOut', addDays(effectiveDashboardBusinessDate, 1), { shouldValidate: true });
+          if (!currentCheckOut || currentCheckOut <= rolloverCheckIn) {
+            form.setValue('checkOut', addDays(rolloverCheckIn, 1), { shouldValidate: true });
           }
         }
       }

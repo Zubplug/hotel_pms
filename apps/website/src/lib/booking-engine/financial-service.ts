@@ -4,6 +4,41 @@
  * this operation transactional prevents a gateway payment from being posted
  * without the guest-credit record used by offline settlement.
  */
+export class BookingPaymentDeferredError extends Error {
+  readonly code = 'NIGHT_AUDIT_IN_PROGRESS';
+  readonly retryable = true;
+
+  constructor() {
+    super('Online payment posting is temporarily paused while Night Audit is posting.');
+    this.name = 'BookingPaymentDeferredError';
+  }
+}
+
+/**
+ * Reservation capture is intentionally allowed during Night Audit. Financial
+ * settlement is not: payment, folio credit, and confirmation must be kept out
+ * of the audit transaction until the property is unlocked.
+ *
+ * This check lives at the shared posting boundary so every public booking
+ * webhook gets the same protection, regardless of which route received it.
+ */
+async function assertBookingPaymentPostingAllowed(input: {
+  tx: any;
+  propertyId: string;
+  businessDate: Date;
+}) {
+  const activeRun = await input.tx.nightAudit.findFirst({
+    where: {
+      propertyId: input.propertyId,
+      businessDate: input.businessDate,
+      status: { in: ['IN_PROGRESS', 'POSTING'] },
+    },
+    select: { id: true },
+  });
+
+  if (activeRun) throw new BookingPaymentDeferredError();
+}
+
 export async function postBookingAdvanceDeposit(input: {
   tx: any;
   folio: any;
@@ -17,6 +52,12 @@ export async function postBookingAdvanceDeposit(input: {
   businessDate: Date;
   systemActorId: string;
 }) {
+  await assertBookingPaymentPostingAllowed({
+    tx: input.tx,
+    propertyId: input.folio.propertyId,
+    businessDate: input.businessDate,
+  });
+
   const paymentIdempotencyKey = `BK_WEBHOOK_${input.providerRef}`;
   const existingPayment = await input.tx.payment.findUnique({ where: { idempotencyKey: paymentIdempotencyKey } });
   if (existingPayment) return existingPayment;

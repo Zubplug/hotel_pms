@@ -43,10 +43,12 @@ export async function POST(req: NextRequest) {
 
   const quote = await ReservationPricingService.quote(prisma as any, { propertyId: ctx.propertyId, ratePlanId: snapshot.ratePlanId, roomTypeId: snapshot.roomTypeId, checkIn: currentCheckOut, checkOut: requestedCheckOut, paymentMode: 'FULL' });
   const activeRoom = reservation.reservationRooms[0];
-  const originalStayNights = Math.max(1, Number(snapshot.originalStayNights ?? snapshot.nights ?? 1));
-  const extensionRate = Number(snapshot.extensionRatePerNight
-    ?? (snapshot.promotion?.originalSubtotal ? Number(snapshot.promotion.originalSubtotal) / originalStayNights : Number(activeRoom.rateAmount)));
-  const amount = extensionRate * quote.nights;
+  // Extensions are priced from the actual added-date quote. The original
+  // promotion remains limited to the original stay and is never reapplied.
+  // This preserves seasonal, weekend, and date-specific rates on the added
+  // nights instead of using an average rate from the original reservation.
+  const amount = Number(quote.subtotal);
+  const extensionRate = quote.nights > 0 ? amount / quote.nights : 0;
   if (amount <= 0) return errorResponse('BAD_REQUEST', 'No payment is required for this extension', 400);
   const existing = await prisma.bookingPaymentTransaction.findUnique({ where: { idempotencyKey } });
   if (existing?.metadata && (existing.metadata as any).authorizationUrl) return successResponse({ authorizationUrl: (existing.metadata as any).authorizationUrl, amount: Number(existing.amount), currency: existing.currency, idempotent: true });

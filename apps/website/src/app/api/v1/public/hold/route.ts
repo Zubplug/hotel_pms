@@ -157,6 +157,7 @@ export async function POST(req: NextRequest) {
           checkIn,
           checkOut,
           subtotal: quote.subtotal,
+          nightlyRates: quote.nightlyRates,
         });
         const finalQuote = promotion ? {
           ...quote,
