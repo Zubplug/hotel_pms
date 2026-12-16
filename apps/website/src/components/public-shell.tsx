@@ -113,7 +113,7 @@ const NAV = [
         items: [
           { href: "/about",      label: "About LodgeCore", sub: "Our mission, team & story" },
           { href: "/partners",   label: "Partners",        sub: "Technology & integration partners" },
-          { href: "/book-demo",  label: "Contact",         sub: "Talk to the LodgeCore team" },
+          { href: "/contact",  label: "Contact",         sub: "Talk to the LodgeCore team" },
           { href: "/pricing",    label: "Pricing",         sub: "Software, hardware & services" },
         ],
       },
@@ -297,7 +297,7 @@ export function PublicHeader({ onSignIn }: { onSignIn?: () => void } = {}) {
             { href: "/about", label: "About LodgeCore" },
             { href: "/partners", label: "Partners" },
             { href: "/pricing", label: "Pricing" },
-            { href: "/book-demo", label: "Contact" },
+            { href: "/contact", label: "Contact" },
           ]} />
           <Link href="/integrations" className="drawer-link" onClick={closeDrawer}>Integrations <span>→</span></Link>
           <div className="drawer-actions">
@@ -351,7 +351,7 @@ export function PublicFooter() {
         </div>
         <div className="footer-col">
           <h4>Company</h4>
-          {([["/about","About LodgeCore"],["/partners","Partners"],["/pricing","Pricing"],["/integrations","Integrations"],["/downloads","Desktop downloads"],["/book-demo","Contact"],["/portal","Customer Portal"],["/privacy","Privacy"],["/terms","Terms"]] as [string,string][]).map(([h,l])=><Link key={h} href={h}>{l}</Link>)}
+          {([["/about","About LodgeCore"],["/partners","Partners"],["/pricing","Pricing"],["/integrations","Integrations"],["/downloads","Desktop downloads"],["/contact","Contact"],["/portal","Customer Portal"],["/privacy","Privacy"],["/terms","Terms"]] as [string,string][]).map(([h,l])=><Link key={h} href={h}>{l}</Link>)}
           <a href={PLAY_STORE_URL} target="_blank" rel="noreferrer">Get the mobile app</a>
         </div>
       </div>
