@@ -77,6 +77,7 @@ export default async function HomePage() {
         {/* ── Hero ─────────────────────────────────────────────── */}
         <section
           id="hero"
+          className="home-hero"
           aria-label="Hero — Stanzel Grand Resort"
           style={{
             position: 'relative',
@@ -89,23 +90,22 @@ export default async function HomePage() {
         >
           {/* Background image */}
           <Image
+            className="home-hero__image"
             src="/images/hero-entrance.jpg"
             alt="Stanzel Grand Resort — grand entrance at golden hour"
             fill
             priority
             quality={85}
-            style={{ objectFit: 'cover', objectPosition: 'center 30%' }}
             sizes="100vw"
           />
 
           {/* Gradient overlay */}
-          <div style={{
+          <div className="home-hero__overlay" style={{
             position: 'absolute', inset: 0,
-            background: 'linear-gradient(135deg, rgba(16,38,32,0.82) 0%, rgba(16,38,32,0.45) 50%, rgba(16,38,32,0.65) 100%)',
           }} />
 
           {/* Content */}
-          <div className="container" style={{
+          <div className="container home-hero__content" style={{
             position: 'relative', zIndex: 2,
             paddingTop: 'calc(var(--nav-height) + var(--space-12))',
             paddingBottom: 'var(--space-24)',
@@ -148,7 +148,7 @@ export default async function HomePage() {
           </div>
 
           {/* Scroll indicator */}
-          <div style={{
+          <div className="home-hero__scroll" style={{
             position: 'absolute', bottom: 'var(--space-8)', left: '50%',
             transform: 'translateX(-50%)',
             display: 'flex', flexDirection: 'column', alignItems: 'center',
