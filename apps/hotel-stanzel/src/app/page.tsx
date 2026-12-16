@@ -251,7 +251,7 @@ export default async function HomePage() {
                       )}
                       {room.amenities?.length > 0 && (
                         <div className="home-room-card__amenities" aria-label="Room amenities">
-                          {room.amenities.slice(0, 4).map((a) => (
+                          {room.amenities.map((a) => (
                             <span key={a} style={{
                               fontSize: 'var(--text-xs)', padding: '3px 10px',
                               background: 'var(--color-ivory-dark)', borderRadius: '999px',
