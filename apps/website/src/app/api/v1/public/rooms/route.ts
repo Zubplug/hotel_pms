@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
 
   const res = successResponse({ breakfastIncluded, data: roomTypes }, 200);
   Object.entries(corsHeaders(req, ctx.allowedOrigins)).forEach(([k, v]) => res.headers.set(k, v));
-  // Room types change infrequently
-  res.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  // Keep the public catalogue cacheable, but make room edits visible promptly.
+  res.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
   return res;
 }

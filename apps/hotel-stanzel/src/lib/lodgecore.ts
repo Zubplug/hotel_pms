@@ -98,7 +98,7 @@ export class LodgeCoreApiError extends Error {
  */
 export async function getRoomTypes(): Promise<RoomsResponse> {
   return lcFetch<RoomsResponse>('/rooms', {
-    next: { revalidate: 3600 },
+    next: { revalidate: 60 },
   });
 }
 
