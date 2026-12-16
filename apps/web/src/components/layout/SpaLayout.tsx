@@ -16,6 +16,7 @@ import {
   Menu,
   Package,
   Settings,
+  Shield,
   ShoppingBag,
   Sparkles,
   UserCheck,
@@ -102,6 +103,14 @@ const SPA_NAV: NavSection[] = [
         icon: UserCheck,
         caps: ['spa.therapists.manage', 'spa.appointments.view'],
         roles: [...MANAGER_ROLES, 'SPA_RECEPTIONIST', 'SPA_FRONT_DESK'],
+        phaseReady: true,
+      },
+      {
+        name: 'Staff & Access',
+        href: '/spa/team',
+        icon: Shield,
+        caps: ['spa.settings.manage'],
+        roles: [...MANAGER_ROLES],
         phaseReady: true,
       },
       {

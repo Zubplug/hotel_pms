@@ -239,9 +239,9 @@ export default async function HomePage() {
                         <h3 style={{ fontSize: 'var(--text-xl)', marginBottom: 'var(--space-3)' }}>{room.name}</h3>
                       </div>
                       {promotion && (
-                        <div className="home-room-card__offer">
-                          <strong>{promotion.name}</strong>
-                          <span>{promotion.minimumNights > 1 ? `Save ${promotion.discountBps / 100}% on ${promotion.minimumNights}+ nights` : `Save ${promotion.discountBps / 100}% when you book direct`}</span>
+                        <div className="home-room-card__offer" aria-label="Current promotion">
+                          <strong>Enjoy {promotion.discountBps / 100}% off your stay</strong>
+                          {promotion.minimumNights > 1 && <span>On qualifying stays of {promotion.minimumNights}+ nights</span>}
                         </div>
                       )}
                       {room.description && (
@@ -269,10 +269,16 @@ export default async function HomePage() {
                         </div>
                       )}
                       <div className="home-room-card__footer">
-                        <p style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-xl)', color: 'var(--color-green)', margin: 0 }}>
-                          {room.currency} {Number(room.baseRate).toLocaleString()}
-                          <span style={{ fontSize: 'var(--text-sm)', fontFamily: 'var(--font-sans)', color: 'var(--text-muted)' }}>/night</span>
-                        </p>
+                        <div className="home-room-card__price">
+                          {promotion && promotion.minimumNights <= 1 ? (
+                            <>
+                              <span className="home-room-card__price-was">{room.currency} {Number(room.baseRate).toLocaleString()}</span>
+                              <p>{room.currency} {(Number(room.baseRate) * (1 - promotion.discountBps / 10000)).toLocaleString(undefined, { maximumFractionDigits: 0 })}<span>/night</span></p>
+                            </>
+                          ) : (
+                            <p>{room.currency} {Number(room.baseRate).toLocaleString()}<span>/night</span></p>
+                          )}
+                        </div>
                         <Link href="/booking" className="btn btn-secondary btn-sm">Check dates</Link>
                       </div>
                     </div>

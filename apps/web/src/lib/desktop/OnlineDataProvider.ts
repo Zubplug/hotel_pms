@@ -889,5 +889,14 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         method,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       }),
+    getTeam: async (params) => {
+      const qs = new URLSearchParams();
+      if (params?.propertyId) qs.set('propertyId', params.propertyId);
+      return apiFetchResult(`/api/v1/spa/team${qs.toString() ? `?${qs.toString()}` : ''}`);
+    },
+    createTeamMember: async (data) =>
+      apiFetchResult('/api/v1/spa/team', { method: 'POST', body: JSON.stringify(data) }),
+    updateTeamMember: async (data) =>
+      apiFetchResult('/api/v1/spa/team', { method: 'PATCH', body: JSON.stringify(data) }),
   },
 };

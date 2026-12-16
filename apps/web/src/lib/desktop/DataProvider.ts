@@ -268,5 +268,8 @@ export interface LodgeCoreDataProvider {
     getCatalogAndResources(): Promise<{ data: any; error: string | null }>;
     getSettingsOverview(): Promise<{ data: any; error: string | null }>;
     mutateSetup(endpoint: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: any): Promise<{ data: any; error: string | null }>;
+    getTeam(params?: { propertyId?: string | null }): Promise<{ data: any; error: string | null }>;
+    createTeamMember(data: Record<string, unknown>): Promise<{ data: any; error: string | null }>;
+    updateTeamMember(data: Record<string, unknown>): Promise<{ data: any; error: string | null }>;
   };
 }

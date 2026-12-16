@@ -86,7 +86,7 @@ export default function TeamSettingsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Name</TableHead>
-                      <TableHead>Position</TableHead>
+                      <TableHead>Position / Role</TableHead>
                       <TableHead>Department</TableHead>
                       <TableHead>POS Access</TableHead>
                       <TableHead>Outlets</TableHead>
@@ -111,9 +111,17 @@ export default function TeamSettingsPage() {
                       staffList.map((staff) => (
                         <TableRow key={staff.id}>
                           <TableCell className="font-medium">
-                            {staff.firstName} {staff.lastName}
+                            <div>{staff.firstName} {staff.lastName}</div>
+                            {staff.employeeId && (
+                              <div className="font-mono text-[11px] text-muted-foreground">{staff.employeeId}</div>
+                            )}
                           </TableCell>
-                          <TableCell>{staff.position}</TableCell>
+                          <TableCell>
+                            <div>{staff.position}</div>
+                            {staff.assignedRoleName && (
+                              <div className="text-[11px] font-medium text-indigo-500">{staff.assignedRoleName}</div>
+                            )}
+                          </TableCell>
                           <TableCell>{staff.department}</TableCell>
                           <TableCell>
                             {staff.posPinHash ? (
@@ -123,8 +131,8 @@ export default function TeamSettingsPage() {
                             )}
                           </TableCell>
                           <TableCell>
-                            {staff.posOutletAccess?.length > 0
-                              ? staff.posOutletAccess.map((access: any) => access.outlet.name).join(', ')
+                            {(staff.outletAccess || staff.posOutletAccess)?.length > 0
+                              ? (staff.outletAccess || staff.posOutletAccess).map((access: any) => access.outlet.name).join(', ')
                               : '—'}
                           </TableCell>
                           <TableCell>

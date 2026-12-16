@@ -26,6 +26,7 @@ export function StaffForm({ staff, onClose, onSaved }: StaffFormProps) {
   const isEditing = !!staff;
   const [isSaving, setIsSaving] = useState(false);
   const [outlets, setOutlets] = useState<any[]>([]);
+  const [roles, setRoles] = useState<Array<{ id: string; name: string; description?: string | null }>>([]);
   
   const [formData, setFormData] = useState({
     firstName: staff?.firstName || '',
@@ -33,25 +34,34 @@ export function StaffForm({ staff, onClose, onSaved }: StaffFormProps) {
     email: staff?.email || '',
     department: staff?.department || '',
     position: staff?.position || '',
+    roleId: staff?.assignedRoleId || '',
     posPin: '',
     selfServicePassword: '',
     isActive: staff?.isActive ?? true,
-    posOutlets: staff?.posOutletAccess?.map((a: any) => a.outlet.id) || [] as string[],
+    posOutlets:
+      (staff?.outletAccess || staff?.posOutletAccess || []).map((a: any) => a.outlet?.id).filter(Boolean) as string[],
   });
 
   useEffect(() => {
-    const fetchOutlets = async () => {
+    const fetchFormOptions = async () => {
       try {
-        const res = await fetch('/api/v1/pos/outlets');
-        if (res.ok) {
-          const data = await res.json();
+        const [outletsRes, rolesRes] = await Promise.all([
+          fetch('/api/v1/pos/outlets'),
+          fetch('/api/v1/roles'),
+        ]);
+        if (outletsRes.ok) {
+          const data = await outletsRes.json();
           setOutlets(data.data || []);
         }
+        if (rolesRes.ok) {
+          const rolesData = await rolesRes.json();
+          setRoles(rolesData.data || []);
+        }
       } catch (error) {
-        console.error('Failed to load outlets', error);
+        console.error('Failed to load form options', error);
       }
     };
-    fetchOutlets();
+    fetchFormOptions();
   }, []);
 
   const handleChange = (field: string, value: any) => {
@@ -171,9 +181,33 @@ export function StaffForm({ staff, onClose, onSaved }: StaffFormProps) {
             </div>
           </div>
 
+          <div className="space-y-2">
+            <Label htmlFor="roleId">Assigned System Role (Permissions &amp; Console Landing)</Label>
+            <select
+              id="roleId"
+              value={formData.roleId}
+              onChange={(e) => {
+                const chosen = roles.find((r) => r.id === e.target.value);
+                setFormData((prev) => ({
+                  ...prev,
+                  roleId: e.target.value,
+                  position: prev.position || (chosen ? chosen.name : prev.position),
+                }));
+              }}
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+            >
+              <option value="">Keep / No system role assigned</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}{r.description ? ` — ${r.description}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="border-t pt-4 mt-2">
             <div className="space-y-2 mb-4">
-              <Label htmlFor="selfServicePassword">Employee self-service password</Label>
+              <Label htmlFor="selfServicePassword">Employee login / self-service password</Label>
               <Input
                 id="selfServicePassword"
                 type="password"

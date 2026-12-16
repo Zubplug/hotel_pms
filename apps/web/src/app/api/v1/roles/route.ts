@@ -11,9 +11,13 @@ export async function GET(req: NextRequest) {
 
     const { organizationId } = session.user;
 
-    // Verify actor has MANAGE_ROLES or is just viewing
-    // We allow viewing roles for people who have MANAGE_ROLES or MANAGER access
-    if (!session.user.capabilities?.includes('MANAGE_ROLES') && !session.user.capabilities?.includes('ACCESS_MANAGEMENT')) {
+    const userRole = String(session.user.role || '').toUpperCase();
+    if (
+      !session.user.capabilities?.includes('MANAGE_ROLES') &&
+      !session.user.capabilities?.includes('ACCESS_MANAGEMENT') &&
+      !session.user.capabilities?.includes('spa.settings.manage') &&
+      userRole !== 'SPA_MANAGER'
+    ) {
        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

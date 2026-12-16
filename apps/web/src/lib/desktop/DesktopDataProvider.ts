@@ -792,6 +792,18 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       data: null,
       error: 'Promo voucher management requires an active web portal session.',
     }),
+    getTeam: async () => ({
+      data: null,
+      error: 'Spa staff & role provisioning requires an active web connection.',
+    }),
+    createTeamMember: async () => ({
+      data: null,
+      error: 'Spa staff & role provisioning requires an active web connection.',
+    }),
+    updateTeamMember: async () => ({
+      data: null,
+      error: 'Spa staff & role provisioning requires an active web connection.',
+    }),
     transferStock: async () => ({
       data: null,
       error: 'Cross-warehouse stock transfers require the web portal.',

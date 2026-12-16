@@ -1,0 +1,403 @@
+import { randomUUID } from 'node:crypto';
+import { NextRequest, NextResponse } from 'next/server';
+import { hash } from 'bcryptjs';
+import { z } from 'zod';
+import prisma from '@hotel-pms/db';
+import { auth } from '@/lib/auth';
+import { requirePlanLimit } from '@/lib/auth/entitlement';
+import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
+import { ensureSpaRolesAndPermissions } from '@/lib/spa/permissions';
+import {
+  loadUsersRoleMapForStaff,
+  provisionStaffUserAccountAndRoleInTx,
+  resolveSpaRoleMeta,
+  SPA_STAFF_ROLE_OPTIONS,
+  syncStaffOutletAccessInTx,
+} from '@/lib/spa/staff-role-assignment';
+
+const createSpaTeamMemberSchema = z.object({
+  propertyId: z.string().uuid().optional(),
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  email: z.string().trim().email(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  roleName: z.enum([
+    'SPA_RECEPTIONIST',
+    'SPA_CASHIER',
+    'SPA_FRONT_DESK',
+    'SPA_STOCK_KEEPER',
+    'SPA_THERAPIST',
+    'SPA_MANAGER',
+  ]),
+  password: z.string().min(8).max(128).nullable().optional(),
+  posPin: z
+    .string()
+    .regex(/^\d{4}$/, 'POS PIN must be exactly 4 digits')
+    .nullable()
+    .optional(),
+  spaLocationIds: z.array(z.string().uuid()).optional(),
+  createTherapistProfile: z.boolean().optional(),
+  specialties: z.array(z.string().trim()).optional(),
+  compensationType: z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']).optional(),
+  monthlySalary: z.coerce.number().min(0).optional(),
+  defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
+});
+
+const updateSpaTeamMemberSchema = z.object({
+  id: z.string().uuid(),
+  firstName: z.string().trim().min(1).max(80).optional(),
+  lastName: z.string().trim().min(1).max(80).optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  roleName: z
+    .enum([
+      'SPA_RECEPTIONIST',
+      'SPA_CASHIER',
+      'SPA_FRONT_DESK',
+      'SPA_STOCK_KEEPER',
+      'SPA_THERAPIST',
+      'SPA_MANAGER',
+    ])
+    .optional(),
+  password: z.string().min(8).max(128).nullable().optional(),
+  posPin: z
+    .string()
+    .regex(/^\d{4}$/, 'POS PIN must be exactly 4 digits')
+    .nullable()
+    .optional(),
+  spaLocationIds: z.array(z.string().uuid()).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export async function GET(request: NextRequest) {
+  const propertyId = request.nextUrl.searchParams.get('propertyId');
+  const authResult = await authorizeSpaApi({
+    propertyId,
+    permission: { resource: 'spa.settings', action: 'manage' },
+  });
+  if ('error' in authResult) return authResult.error;
+  const { ctx } = authResult;
+  if (!ctx.propertyId) {
+    return NextResponse.json({ error: 'Property ID required' }, { status: 400 });
+  }
+
+  try {
+    await ensureSpaRolesAndPermissions(ctx.organizationId);
+    await ensureDefaultSpaLocation(ctx.organizationId, ctx.propertyId);
+
+    const [locations, staffRows, therapists] = await Promise.all([
+      prisma.spaLocation.findMany({
+        where: { organizationId: ctx.organizationId, propertyId: ctx.propertyId, isActive: true },
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          posOutletId: true,
+          posOutlet: { select: { id: true, name: true } },
+        },
+        orderBy: [{ createdAt: 'asc' }],
+      }),
+      prisma.staff.findMany({
+        where: {
+          organizationId: ctx.organizationId,
+          propertyAccess: { has: ctx.propertyId },
+          deletedAt: null,
+        },
+        include: {
+          outletAccess: {
+            include: { outlet: { select: { id: true, name: true } } },
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }],
+      }),
+      prisma.spaTherapist.findMany({
+        where: { organizationId: ctx.organizationId, propertyId: ctx.propertyId, staffId: { not: null } },
+        select: { id: true, staffId: true, displayName: true, compensationType: true },
+      }),
+    ]);
+
+    const userRoleMap = await loadUsersRoleMapForStaff(
+      ctx.propertyId,
+      staffRows.map((s) => s.userId),
+    );
+    const therapistByStaffId = new Map(
+      therapists.filter((t) => t.staffId).map((t) => [t.staffId as string, t]),
+    );
+
+    const staff = staffRows.map((s) => {
+      const userInfo = s.userId ? userRoleMap.get(s.userId) : undefined;
+      const primaryRole = userInfo?.roleName || s.position;
+      return {
+        id: s.id,
+        employeeId: s.employeeId,
+        firstName: s.firstName,
+        lastName: s.lastName,
+        email: s.email,
+        phone: s.phone,
+        department: s.department,
+        position: s.position,
+        roleName: primaryRole,
+        isActive: s.isActive,
+        hasLoginPassword: Boolean(userInfo?.hasPassword),
+        hasPosPin: Boolean(s.posPinHash),
+        outlets: s.outletAccess.map((oa) => ({ id: oa.outlet.id, name: oa.outlet.name })),
+        therapistProfile: therapistByStaffId.get(s.id) ?? null,
+        createdAt: s.createdAt,
+      };
+    });
+
+    return NextResponse.json({
+      staff,
+      locations,
+      roleOptions: SPA_STAFF_ROLE_OPTIONS,
+    });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to load Spa team directory');
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const parsed = createSpaTeamMemberSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Invalid staff details' },
+        { status: 400 },
+      );
+    }
+
+    const authResult = await authorizeSpaApi({
+      propertyId: parsed.data.propertyId ?? null,
+      permission: { resource: 'spa.settings', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    const { ctx, userId: actorUserId } = authResult;
+    if (!ctx.propertyId) {
+      return NextResponse.json({ error: 'Property ID required' }, { status: 400 });
+    }
+    const propertyId = ctx.propertyId;
+
+    const session = await auth();
+    const actorRole = (session?.user as { role?: string } | undefined)?.role ?? null;
+    const actorIsSuperAdmin = Boolean(
+      (session?.user as { isLodgeCoreAdmin?: boolean } | undefined)?.isLodgeCoreAdmin,
+    );
+
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    const existingByEmail = await prisma.staff.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true },
+    });
+    if (existingByEmail) {
+      return NextResponse.json(
+        { error: 'A staff account with this email address already exists' },
+        { status: 400 },
+      );
+    }
+
+    const currentStaffCount = await prisma.staff.count({
+      where: { organizationId: ctx.organizationId, isActive: true, deletedAt: null },
+    });
+    await requirePlanLimit(ctx.organizationId, 'maxUsers', currentStaffCount);
+
+    const wantsTherapistProfile =
+      Boolean(parsed.data.createTherapistProfile) && parsed.data.roleName === 'SPA_THERAPIST';
+    if (wantsTherapistProfile) {
+      const activeTherapists = await prisma.spaTherapist.count({
+        where: { organizationId: ctx.organizationId, isActive: true },
+      });
+      await requirePlanLimit(ctx.organizationId, 'maxTherapists', activeTherapists);
+    }
+
+    await ensureSpaRolesAndPermissions(ctx.organizationId);
+    const defaultLoc = await ensureDefaultSpaLocation(ctx.organizationId, propertyId);
+
+    const allLocations = await prisma.spaLocation.findMany({
+      where: { organizationId: ctx.organizationId, propertyId, isActive: true },
+      select: { id: true, posOutletId: true },
+    });
+    const selectedLocs =
+      parsed.data.spaLocationIds && parsed.data.spaLocationIds.length > 0
+        ? allLocations.filter((l) => parsed.data.spaLocationIds!.includes(l.id))
+        : allLocations;
+    const outletIds = selectedLocs
+      .map((l) => l.posOutletId)
+      .filter((id): id is string => Boolean(id));
+
+    const roleMeta = resolveSpaRoleMeta(parsed.data.roleName);
+    const posPinHash = parsed.data.posPin ? await hash(parsed.data.posPin, 10) : null;
+
+    const created = await prisma.$transaction(async (tx) => {
+      const employeeId = `EMP-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+      const staff = await tx.staff.create({
+        data: {
+          organizationId: ctx.organizationId,
+          employeeId,
+          email: normalizedEmail,
+          firstName: parsed.data.firstName,
+          lastName: parsed.data.lastName,
+          phone: parsed.data.phone || null,
+          department: roleMeta?.department || 'Spa & Wellness',
+          position: parsed.data.roleName,
+          posPinHash,
+          propertyAccess: [propertyId],
+        },
+      });
+
+      const provisioned = await provisionStaffUserAccountAndRoleInTx(tx, {
+        staffId: staff.id,
+        organizationId: ctx.organizationId,
+        propertyId,
+        email: normalizedEmail,
+        existingEmployeeId: employeeId,
+        password: parsed.data.password ?? null,
+        roleName: parsed.data.roleName,
+        actorUserId,
+        actorRole,
+        actorIsSuperAdmin,
+      });
+
+      if (outletIds.length > 0) {
+        await syncStaffOutletAccessInTx(tx, {
+          staffId: staff.id,
+          outletIds,
+          assignedBy: actorUserId,
+        });
+      }
+
+      if (wantsTherapistProfile) {
+        const primaryLocationId = selectedLocs[0]?.id || defaultLoc.id;
+        await tx.spaTherapist.create({
+          data: {
+            organizationId: ctx.organizationId,
+            propertyId,
+            spaLocationId: primaryLocationId,
+            staffId: staff.id,
+            displayName: `${parsed.data.firstName} ${parsed.data.lastName}`.trim(),
+            email: normalizedEmail,
+            phone: parsed.data.phone || null,
+            specialties: parsed.data.specialties ?? [],
+            compensationType: parsed.data.compensationType ?? 'COMMISSION_ONLY',
+            monthlySalary: parsed.data.monthlySalary ?? 0,
+            defaultCommissionPercent: parsed.data.defaultCommissionPercent ?? null,
+            acceptingWalkIns: true,
+          },
+        });
+      }
+
+      return {
+        ...staff,
+        employeeId: provisioned.employeeId,
+        roleName: provisioned.assignedRoleName || parsed.data.roleName,
+      };
+    });
+
+    return NextResponse.json({ staff: created }, { status: 201 });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to create Spa team member');
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const parsed = updateSpaTeamMemberSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Invalid staff update payload' },
+        { status: 400 },
+      );
+    }
+
+    const existing = await prisma.staff.findUnique({ where: { id: parsed.data.id } });
+    if (!existing || existing.deletedAt) {
+      return NextResponse.json({ error: 'Staff member not found' }, { status: 404 });
+    }
+
+    const propertyId = existing.propertyAccess?.[0] ?? null;
+    const authResult = await authorizeSpaApi({
+      propertyId,
+      permission: { resource: 'spa.settings', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    const { ctx, userId: actorUserId } = authResult;
+    if (existing.organizationId !== ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    const targetPropertyId = ctx.propertyId || propertyId;
+    if (!targetPropertyId) {
+      return NextResponse.json({ error: 'Property ID required' }, { status: 400 });
+    }
+
+    const session = await auth();
+    const actorRole = (session?.user as { role?: string } | undefined)?.role ?? null;
+    const actorIsSuperAdmin = Boolean(
+      (session?.user as { isLodgeCoreAdmin?: boolean } | undefined)?.isLodgeCoreAdmin,
+    );
+
+    await ensureSpaRolesAndPermissions(ctx.organizationId);
+    const roleMeta = parsed.data.roleName ? resolveSpaRoleMeta(parsed.data.roleName) : null;
+    const nextPinHash = parsed.data.posPin ? await hash(parsed.data.posPin, 10) : existing.posPinHash;
+
+    let outletIdsToSync: string[] | null = null;
+    if (parsed.data.spaLocationIds) {
+      const locs = await prisma.spaLocation.findMany({
+        where: {
+          organizationId: ctx.organizationId,
+          propertyId: targetPropertyId,
+          id: { in: parsed.data.spaLocationIds },
+        },
+        select: { posOutletId: true },
+      });
+      outletIdsToSync = locs.map((l) => l.posOutletId).filter((id): id is string => Boolean(id));
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const staff = await tx.staff.update({
+        where: { id: existing.id },
+        data: {
+          ...(parsed.data.firstName !== undefined ? { firstName: parsed.data.firstName } : {}),
+          ...(parsed.data.lastName !== undefined ? { lastName: parsed.data.lastName } : {}),
+          ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone } : {}),
+          ...(parsed.data.roleName !== undefined
+            ? {
+                position: parsed.data.roleName,
+                department: roleMeta?.department || existing.department,
+              }
+            : {}),
+          ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+          posPinHash: nextPinHash,
+        },
+      });
+
+      await provisionStaffUserAccountAndRoleInTx(tx, {
+        staffId: existing.id,
+        organizationId: existing.organizationId,
+        propertyId: targetPropertyId,
+        email: existing.email,
+        existingStaffUserId: existing.userId,
+        existingEmployeeId: existing.employeeId,
+        password: parsed.data.password ?? null,
+        roleName: parsed.data.roleName ?? null,
+        actorUserId,
+        actorRole,
+        actorIsSuperAdmin,
+      });
+
+      if (outletIdsToSync !== null) {
+        await syncStaffOutletAccessInTx(tx, {
+          staffId: existing.id,
+          outletIds: outletIdsToSync,
+          assignedBy: actorUserId,
+        });
+      }
+
+      return staff;
+    });
+
+    return NextResponse.json({ staff: updated });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to update Spa team member');
+  }
+}

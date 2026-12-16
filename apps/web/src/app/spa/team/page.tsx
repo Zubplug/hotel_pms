@@ -1,0 +1,685 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  CheckCircle2,
+  Copy,
+  KeyRound,
+  Pencil,
+  Plus,
+  Shield,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { formatNaira } from '@/lib/spa/phase2-types';
+import type { SpaStaffRoleCode, SpaStaffRoleOption } from '@/lib/spa/staff-role-assignment';
+
+type SpaTeamMember = {
+  id: string;
+  employeeId?: string | null;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | null;
+  department: string;
+  position: string;
+  roleName: string;
+  isActive: boolean;
+  hasLoginPassword: boolean;
+  hasPosPin: boolean;
+  outlets: Array<{ id: string; name: string }>;
+  therapistProfile?: {
+    id: string;
+    displayName: string;
+    compensationType: string;
+  } | null;
+};
+
+type SpaLocationItem = {
+  id: string;
+  name: string;
+  code: string;
+  posOutletId?: string | null;
+  posOutlet?: { id: string; name: string } | null;
+};
+
+export default function SpaTeamPage() {
+  const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const [loading, setLoading] = useState(true);
+  const [staff, setStaff] = useState<SpaTeamMember[]>([]);
+  const [locations, setLocations] = useState<SpaLocationItem[]>([]);
+  const [roleOptions, setRoleOptions] = useState<SpaStaffRoleOption[]>([]);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingMember, setEditingMember] = useState<SpaTeamMember | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [createdBanner, setCreatedBanner] = useState<{
+    name: string;
+    email: string;
+    employeeId: string;
+    roleLabel: string;
+  } | null>(null);
+
+  const [form, setForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    roleName: 'SPA_RECEPTIONIST' as SpaStaffRoleCode,
+    password: '',
+    posPin: '',
+    spaLocationIds: [] as string[],
+    createTherapistProfile: true,
+    specialtiesText: 'Swedish Massage, Deep Tissue',
+    compensationType: 'COMMISSION_ONLY' as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
+    monthlySalary: 0,
+    defaultCommissionPercent: '' as string | number,
+    isActive: true,
+  });
+
+  const loadDirectory = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await provider.spa.getTeam();
+      if (res.error || !res.data) {
+        if (!isDesktopMode) toast.error(res.error || 'Unable to load Spa staff accounts');
+        setStaff([]);
+        setLocations([]);
+      } else {
+        setStaff(res.data.staff ?? []);
+        setLocations(res.data.locations ?? []);
+        setRoleOptions(res.data.roleOptions ?? []);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to load Spa staff accounts');
+    } finally {
+      setLoading(false);
+    }
+  }, [provider, isDesktopMode]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadDirectory();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadDirectory]);
+
+  function openCreateModal() {
+    setEditingMember(null);
+    setForm({
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      roleName: 'SPA_RECEPTIONIST',
+      password: '',
+      posPin: '',
+      spaLocationIds: locations.map((l) => l.id),
+      createTherapistProfile: true,
+      specialtiesText: 'Swedish Massage, Deep Tissue',
+      compensationType: 'COMMISSION_ONLY',
+      monthlySalary: 0,
+      defaultCommissionPercent: '',
+      isActive: true,
+    });
+    setModalOpen(true);
+  }
+
+  function openEditModal(member: SpaTeamMember) {
+    setEditingMember(member);
+    const matchedRole =
+      roleOptions.find((r) => r.code === member.roleName.toUpperCase())?.code ?? 'SPA_RECEPTIONIST';
+    const memberOutletIds = new Set(member.outlets.map((o) => o.id));
+    const matchedLocIds = locations
+      .filter((l) => l.posOutletId && memberOutletIds.has(l.posOutletId))
+      .map((l) => l.id);
+
+    setForm({
+      firstName: member.firstName,
+      lastName: member.lastName,
+      email: member.email,
+      phone: member.phone || '',
+      roleName: matchedRole,
+      password: '',
+      posPin: '',
+      spaLocationIds: matchedLocIds.length > 0 ? matchedLocIds : locations.map((l) => l.id),
+      createTherapistProfile: false,
+      specialtiesText: '',
+      compensationType: 'COMMISSION_ONLY',
+      monthlySalary: 0,
+      defaultCommissionPercent: '',
+      isActive: member.isActive,
+    });
+    setModalOpen(true);
+  }
+
+  function toggleLocation(locId: string) {
+    setForm((prev) => ({
+      ...prev,
+      spaLocationIds: prev.spaLocationIds.includes(locId)
+        ? prev.spaLocationIds.filter((id) => id !== locId)
+        : [...prev.spaLocationIds, locId],
+    }));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (form.posPin && !/^\d{4}$/.test(form.posPin)) {
+      toast.error('POS PIN must be exactly 4 digits');
+      return;
+    }
+    if (!editingMember && !form.password && !form.posPin) {
+      toast.error('Set a Console Password (8+ chars) or a 4-digit POS PIN');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = editingMember
+        ? {
+            id: editingMember.id,
+            firstName: form.firstName.trim(),
+            lastName: form.lastName.trim(),
+            phone: form.phone.trim() || null,
+            roleName: form.roleName,
+            ...(form.password.trim() ? { password: form.password } : {}),
+            ...(form.posPin.trim() ? { posPin: form.posPin } : {}),
+            spaLocationIds: form.spaLocationIds,
+            isActive: form.isActive,
+          }
+        : {
+            firstName: form.firstName.trim(),
+            lastName: form.lastName.trim(),
+            email: form.email.trim(),
+            phone: form.phone.trim() || null,
+            roleName: form.roleName,
+            password: form.password.trim() || null,
+            posPin: form.posPin.trim() || null,
+            spaLocationIds: form.spaLocationIds,
+            createTherapistProfile: form.roleName === 'SPA_THERAPIST' && form.createTherapistProfile,
+            specialties: form.specialtiesText
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+            compensationType: form.compensationType,
+            monthlySalary: Number(form.monthlySalary) || 0,
+            defaultCommissionPercent:
+              form.defaultCommissionPercent === '' ? null : Number(form.defaultCommissionPercent),
+          };
+
+      const res = editingMember
+        ? await provider.spa.updateTeamMember(payload)
+        : await provider.spa.createTeamMember(payload);
+      if (res.error || !res.data) throw new Error(res.error || 'Failed to save staff member');
+
+      if (!editingMember && res.data.staff) {
+        const meta = roleOptions.find((r) => r.code === form.roleName);
+        setCreatedBanner({
+          name: `${res.data.staff.firstName} ${res.data.staff.lastName}`,
+          email: res.data.staff.email,
+          employeeId: res.data.staff.employeeId || 'Pending',
+          roleLabel: meta?.label || form.roleName,
+        });
+      }
+      toast.success(editingMember ? 'Staff account updated' : 'Spa staff member created');
+      setModalOpen(false);
+      await loadDirectory();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to save staff member');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleMemberStatus(member: SpaTeamMember) {
+    try {
+      const res = await provider.spa.updateTeamMember({ id: member.id, isActive: !member.isActive });
+      if (res.error) throw new Error(res.error);
+      toast.success(member.isActive ? 'Staff account disabled' : 'Staff account re-activated');
+      await loadDirectory();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Status update failed');
+    }
+  }
+
+  function copyValue(text: string, label: string) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(text);
+      toast.success(`${label} copied`);
+    }
+  }
+
+  const selectedRoleMeta = roleOptions.find((r) => r.code === form.roleName);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <Shield className="h-6 w-6 text-rose-400" />
+            Spa Staff &amp; Role Access
+          </h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Create logins and POS PINs for Spa Receptionists, Cashiers, Combined Front Desk, Stock Keepers, Therapists, and Managers.
+          </p>
+        </div>
+        {!isDesktopMode && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-400 transition"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add Spa Staff
+          </button>
+        )}
+      </div>
+
+      {isDesktopMode && (
+        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-4 text-xs text-amber-200">
+          Creating and resetting staff passwords, Employer IDs, and POS PINs is managed in the online web console (`spa.zubplug.com.ng/spa/team` or `pms.zubplug.com.ng/spa/team`). Once saved online, sync Offline Desktop to use new PINs locally.
+        </div>
+      )}
+
+      {createdBanner && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-5 py-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-bold text-emerald-200 flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              Account Created for {createdBanner.name} ({createdBanner.roleLabel})
+            </p>
+            <p className="text-slate-300">
+              Share these sign-in details: Email <span className="font-semibold text-white">{createdBanner.email}</span> or Employer ID{' '}
+              <button
+                type="button"
+                onClick={() => copyValue(createdBanner.employeeId, 'Employer ID')}
+                className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-0.5 font-mono font-bold text-teal-300 hover:bg-slate-800"
+              >
+                {createdBanner.employeeId}
+                <Copy className="h-3 w-3" />
+              </button>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreatedBanner(null)}
+            className="text-slate-400 hover:text-white"
+            aria-label="Dismiss banner"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Role quick guide */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {roleOptions.map((r) => (
+          <div
+            key={r.code}
+            className="rounded-2xl border border-white/[0.08] bg-[#0b1525] p-4 space-y-1.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-white">{r.label}</span>
+              <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-teal-300">
+                {r.landingPath}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">{r.description}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Team Table */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#0b1525] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-white">Staff Directory ({staff.length})</h2>
+          <Link href="/spa/therapists" className="text-xs text-rose-300 hover:underline">
+            Manage Practitioner Profiles &amp; Shifts →
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-400">Loading Spa staff accounts…</div>
+        ) : staff.length === 0 ? (
+          <div className="p-10 text-center space-y-3">
+            <p className="text-sm text-slate-300">No Spa staff accounts added yet.</p>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Receptionist or Cashier
+            </button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-white/[0.06] bg-white/[0.02] text-slate-400 uppercase tracking-wider">
+                <tr>
+                  <th className="px-4 py-3">Staff Member</th>
+                  <th className="px-4 py-3">Employer ID</th>
+                  <th className="px-4 py-3">Assigned Role</th>
+                  <th className="px-4 py-3">Login &amp; POS PIN</th>
+                  <th className="px-4 py-3">Spa Outlets</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {staff.map((m) => {
+                  const roleMeta = roleOptions.find((r) => r.code === m.roleName.toUpperCase());
+                  return (
+                    <tr key={m.id} className="hover:bg-white/[0.02]">
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-white">
+                          {m.firstName} {m.lastName}
+                        </div>
+                        <div className="text-slate-400">{m.email}</div>
+                        {m.therapistProfile && (
+                          <div className="mt-0.5 text-[10px] text-teal-300">
+                            Therapist Linked ({m.therapistProfile.compensationType.replace(/_/g, ' ')})
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {m.employeeId ? (
+                          <button
+                            type="button"
+                            onClick={() => copyValue(m.employeeId!, 'Employer ID')}
+                            className="inline-flex items-center gap-1 rounded bg-white/[0.05] px-2 py-1 font-mono text-[11px] text-slate-200 hover:bg-white/[0.1]"
+                            title="Copy Employer ID"
+                          >
+                            {m.employeeId}
+                            <Copy className="h-3 w-3 text-slate-400" />
+                          </button>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex rounded-full border border-indigo-400/30 bg-indigo-500/15 px-2.5 py-0.5 font-medium text-indigo-200">
+                          {roleMeta?.label || m.roleName}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              m.hasLoginPassword
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-300'
+                            }`}
+                          >
+                            {m.hasLoginPassword ? 'Console Password Set' : 'No Web Password'}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              m.hasPosPin
+                                ? 'bg-teal-500/15 text-teal-300'
+                                : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {m.hasPosPin ? '4-Digit PIN' : 'No PIN'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        {m.outlets.length > 0 ? m.outlets.map((o) => o.name).join(', ') : '—'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => void toggleMemberStatus(m)}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                            m.isActive
+                              ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                              : 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                          }`}
+                        >
+                          {m.isActive ? 'Active' : 'Disabled'}
+                        </button>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(m)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-slate-200 hover:bg-white/[0.08]"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit / Reset
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Add / Edit Staff Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleSubmit}
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1525] p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <KeyRound className="h-5 w-5 text-rose-400" />
+                {editingMember ? 'Edit Spa Staff & Reset Credentials' : 'Create Spa Staff Account'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">First Name *</label>
+                <input
+                  required
+                  value={form.firstName}
+                  onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Last Name *</label>
+                <input
+                  required
+                  value={form.lastName}
+                  onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Work Email *</label>
+                <input
+                  type="email"
+                  required
+                  disabled={Boolean(editingMember)}
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="reception@yourspa.com"
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white disabled:opacity-60"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Phone</label>
+                <input
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="+234 800 000 0000"
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Spa Role &amp; Workspace Permissions *</label>
+              <select
+                value={form.roleName}
+                onChange={(e) => setForm({ ...form, roleName: e.target.value as SpaStaffRoleCode })}
+                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+              >
+                {roleOptions.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.label} ({r.landingPath})
+                  </option>
+                ))}
+              </select>
+              {selectedRoleMeta && (
+                <p className="mt-1 text-[11px] text-slate-400">{selectedRoleMeta.description}</p>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">
+                  {editingMember ? 'Reset Login Password (Optional)' : 'Console Login Password'}
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder={editingMember ? 'Leave blank to keep existing' : 'Min 8 characters'}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Used on Web login &amp; Employee ID login.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">
+                  {editingMember ? 'Reset 4-Digit POS PIN' : '4-Digit POS Terminal PIN'}
+                </label>
+                <input
+                  type="password"
+                  maxLength={4}
+                  value={form.posPin}
+                  onChange={(e) => setForm({ ...form, posPin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+                  placeholder={editingMember?.hasPosPin ? '•••• (Enter to override)' : 'e.g. 1234'}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white font-mono"
+                />
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Used on Offline Desktop Spa Reception &amp; POS terminals.
+                </p>
+              </div>
+            </div>
+
+            {locations.length > 0 && (
+              <div>
+                <label className="block text-xs text-slate-300 mb-1.5">Allowed Spa Branches / Outlets</label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {locations.map((loc) => (
+                    <label
+                      key={loc.id}
+                      className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#08101c] px-3 py-2 text-xs text-slate-200 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.spaLocationIds.includes(loc.id)}
+                        onChange={() => toggleLocation(loc.id)}
+                        className="accent-rose-500"
+                      />
+                      <span className="truncate">{loc.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!editingMember && form.roleName === 'SPA_THERAPIST' && (
+              <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-3.5 space-y-2.5 text-xs">
+                <label className="flex items-center gap-2 font-semibold text-teal-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.createTherapistProfile}
+                    onChange={(e) => setForm({ ...form, createTherapistProfile: e.target.checked })}
+                    className="accent-teal-400"
+                  />
+                  Also create booking Therapist Profile &amp; Payroll Setup
+                </label>
+                {form.createTherapistProfile && (
+                  <div className="grid gap-2 sm:grid-cols-3 pt-1">
+                    <div className="sm:col-span-3">
+                      <input
+                        value={form.specialtiesText}
+                        onChange={(e) => setForm({ ...form, specialtiesText: e.target.value })}
+                        placeholder="Specialties (comma-separated)"
+                        className="w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <select
+                      value={form.compensationType}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          compensationType: e.target.value as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
+                        })
+                      }
+                      className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-white"
+                    >
+                      <option value="COMMISSION_ONLY">Commission Only</option>
+                      <option value="SALARY_ONLY">Salary Only</option>
+                      <option value="SALARY_PLUS_COMMISSION">Salary + Commission</option>
+                    </select>
+                    {form.compensationType !== 'COMMISSION_ONLY' && (
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.monthlySalary}
+                        onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
+                        placeholder={`Salary (${formatNaira(0)})`}
+                        className="rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-white"
+                      />
+                    )}
+                    {form.compensationType !== 'SALARY_ONLY' && (
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={form.defaultCommissionPercent}
+                        onChange={(e) => setForm({ ...form, defaultCommissionPercent: e.target.value })}
+                        placeholder="Commission %"
+                        className="rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-white"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-xl bg-rose-500 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : editingMember ? 'Save Changes' : 'Create Account'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
