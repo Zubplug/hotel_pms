@@ -1655,17 +1655,60 @@ input, select, textarea {
   font-size: 16px;  /* prevent iOS auto-zoom */
 }
 
-/* ── DateSearchWidget — stack vertically on mobile ────────────── */
+/* ── DateSearchWidget — compact mobile booking panel ──────────── */
 @media (max-width: 640px) {
   #date-search-form {
-    grid-template-columns: 1fr !important;
-    padding: var(--space-4) !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 14px 10px !important;
+    padding: 18px !important;
+    border-radius: 22px !important;
+    background: rgba(250, 248, 244, 0.98) !important;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22) !important;
   }
-  #date-search-form .field label[style*="visibility: hidden"] {
+
+  #date-search-form .date-search-widget__field {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  #date-search-form .date-search-widget__date,
+  #date-search-form .date-search-widget__guest {
+    grid-column: span 1;
+  }
+
+  #date-search-form .field-label {
+    font-size: 10px;
+    letter-spacing: 0.13em;
+    white-space: nowrap;
+  }
+
+  #date-search-form .field-input {
+    min-height: 50px;
+    height: 50px;
+    padding: 0 11px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+
+  #date-search-form .date-search-widget__submit {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+  }
+
+  #date-search-form .date-search-widget__submit .field-label {
     display: none;
   }
-  #date-search-form > div:last-child {
-    margin-top: 0;
+
+  #date-search-form .date-search-widget__submit button {
+    min-height: 52px;
+    height: 52px !important;
+    border-radius: 12px;
+    font-size: 12px;
+    letter-spacing: 0.11em;
+  }
+
+  #date-search-form .date-search-widget__submit button:disabled {
+    opacity: 0.72;
   }
 }
 

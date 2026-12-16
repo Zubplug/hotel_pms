@@ -37,6 +37,7 @@ export function DateSearchWidget() {
   return (
     <form
       id="date-search-form"
+      className="date-search-widget"
       onSubmit={handleSearch}
       aria-label="Search room availability"
       style={{
@@ -52,7 +53,7 @@ export function DateSearchWidget() {
       }}
     >
       {/* Check-in */}
-      <div className="field">
+      <div className="field date-search-widget__field date-search-widget__date">
         <label htmlFor="check-in-date" className="field-label" style={{ color: 'var(--color-green)' }}>
           Check-in
         </label>
@@ -73,7 +74,7 @@ export function DateSearchWidget() {
       </div>
 
       {/* Check-out */}
-      <div className="field">
+      <div className="field date-search-widget__field date-search-widget__date">
         <label htmlFor="check-out-date" className="field-label" style={{ color: 'var(--color-green)' }}>
           Check-out
         </label>
@@ -90,7 +91,7 @@ export function DateSearchWidget() {
       </div>
 
       {/* Adults */}
-      <div className="field">
+      <div className="field date-search-widget__field date-search-widget__guest">
         <label htmlFor="adults-count" className="field-label" style={{ color: 'var(--color-green)' }}>
           Adults
         </label>
@@ -108,7 +109,7 @@ export function DateSearchWidget() {
       </div>
 
       {/* Children */}
-      <div className="field">
+      <div className="field date-search-widget__field date-search-widget__guest">
         <label htmlFor="children-count" className="field-label" style={{ color: 'var(--color-green)' }}>
           Children
         </label>
@@ -128,7 +129,7 @@ export function DateSearchWidget() {
       {/* Promotion codes are applied in the final booking summary. Campaign
           links may still provide ?promo=CODE for automatic application. */}
       {/* Submit */}
-      <div className="field" style={{ justifyContent: 'flex-end' }}>
+      <div className="field date-search-widget__submit" style={{ justifyContent: 'flex-end' }}>
         <label className="field-label" style={{ visibility: 'hidden' }}>Search</label>
         <button
           id="search-availability-btn"
