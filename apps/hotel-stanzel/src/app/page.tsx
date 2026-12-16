@@ -58,7 +58,7 @@ export default async function HomePage() {
   let rooms: Awaited<ReturnType<typeof getRoomTypes>>['data'] = [];
   try {
     const { data } = await getRoomTypes();
-    rooms = data.slice(0, 3); // Show up to 3 featured rooms on homepage
+    rooms = data; // Keep the homepage catalogue aligned with the live property inventory.
   } catch {
     // API not yet configured — proceed with empty rooms; booking CTA still visible
   }
@@ -179,19 +179,25 @@ export default async function HomePage() {
         </section>
 
         {/* ── Featured Rooms ────────────────────────────────────── */}
-        {rooms.length > 0 && (
-          <section id="rooms" className="section" aria-labelledby="rooms-heading">
+        <section id="rooms" className="section home-room-section" aria-labelledby="rooms-heading">
             <div className="container">
-              <div className="section-header center" style={{ marginBottom: 'var(--space-16)' }}>
-                <p className="eyebrow">Accommodations</p>
-                <h2 id="rooms-heading">Rooms &amp; Suites</h2>
-                <span className="gold-divider gold-divider-center" />
-                <p>Thoughtfully appointed guest rooms combining modern comforts with warm, distinctly Nigerian character.</p>
+              <div className="home-room-heading">
+                <div className="section-header" style={{ marginBottom: 0 }}>
+                  <p className="eyebrow">The Stanzel stay collection</p>
+                  <h2 id="rooms-heading">Find your room</h2>
+                  <span className="gold-divider" />
+                  <p>Compare every available room type at a glance — transparent nightly pricing, occupancy, and the amenities that matter before you book.</p>
+                </div>
+                <div className="home-room-heading__aside">
+                  <span className="home-room-heading__count">{rooms.length ? `${rooms.length} room type${rooms.length === 1 ? '' : 's'}` : 'Live room catalogue'}</span>
+                  <Link href="/offers" className="home-room-heading__link">View offers <span aria-hidden="true">↗</span></Link>
+                </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 'var(--space-8)' }}>
+              {rooms.length > 0 ? <>
+                <div className="home-room-grid">
                 {rooms.map((room) => (
-                  <article key={room.id} className="card" aria-label={room.name}>
-                    <div style={{ position: 'relative', height: '260px', overflow: 'hidden' }}>
+                  <article key={room.id} className="card home-room-card" aria-label={room.name}>
+                    <div className="home-room-card__image">
                       {room.photos?.[0] ? (
                         <Image
                           src={room.photos[0]}
@@ -217,14 +223,17 @@ export default async function HomePage() {
                       </div>
                     </div>
                     <div className="card-body">
-                      <h3 style={{ fontSize: 'var(--text-xl)', marginBottom: 'var(--space-3)' }}>{room.name}</h3>
+                      <div className="home-room-card__title-row">
+                        <h3 style={{ fontSize: 'var(--text-xl)', marginBottom: 'var(--space-3)' }}>{room.name}</h3>
+                        <span className="home-room-card__rate-label">Direct rate</span>
+                      </div>
                       {room.description && (
                         <p style={{ fontSize: 'var(--text-sm)', marginBottom: 'var(--space-4)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                           {room.description}
                         </p>
                       )}
                       {room.amenities?.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: 'var(--space-5)' }}>
+                        <div className="home-room-card__amenities" aria-label="Room amenities">
                           {room.amenities.slice(0, 4).map((a) => (
                             <span key={a} style={{
                               fontSize: 'var(--text-xs)', padding: '3px 10px',
@@ -236,23 +245,36 @@ export default async function HomePage() {
                           ))}
                         </div>
                       )}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div className="home-room-card__footer">
                         <p style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-xl)', color: 'var(--color-green)', margin: 0 }}>
                           {room.currency} {Number(room.baseRate).toLocaleString()}
                           <span style={{ fontSize: 'var(--text-sm)', fontFamily: 'var(--font-sans)', color: 'var(--text-muted)' }}>/night</span>
                         </p>
-                        <Link href="/booking" className="btn btn-secondary btn-sm">Book</Link>
+                        <Link href="/booking" className="btn btn-secondary btn-sm">Check dates</Link>
                       </div>
                     </div>
                   </article>
                 ))}
-              </div>
-              <div style={{ textAlign: 'center', marginTop: 'var(--space-12)' }}>
-                <Link href="/rooms" className="btn btn-outline-dark btn-lg">View All Rooms &amp; Suites</Link>
-              </div>
+                </div>
+                <div className="home-room-section__footer">
+                  <Link href="/rooms" className="btn btn-outline-dark btn-lg">View All Rooms &amp; Suites</Link>
+                  <p>Live availability, applicable discounts, and final rates are confirmed after you choose your dates.</p>
+                </div>
+              </> : (
+                <div className="home-room-empty">
+                  <span className="home-room-empty__mark" aria-hidden="true">✦</span>
+                  <div>
+                    <h3>Our rooms are ready for your stay.</h3>
+                    <p>Room details and live rates are being refreshed. Check availability to see the latest room options, prices, amenities, and applicable offers.</p>
+                  </div>
+                  <div className="home-room-empty__actions">
+                    <Link href="/booking" className="btn btn-primary">Check availability</Link>
+                    <Link href="/contact" className="btn btn-outline-dark">Contact reservations</Link>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
-        )}
 
         {/* ── Facilities ────────────────────────────────────────── */}
         <section id="facilities" className="section" aria-labelledby="facilities-heading"
