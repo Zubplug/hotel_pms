@@ -108,8 +108,8 @@ export async function getSystemIntegrity(ctx: TenantContext, propertyId: string)
   });
 
   const processedPosSessions = rawPosSessions.map(session => {
-    const cashSales = session.payments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
-    const movementTotal = (types: string[]) => session.cashMovements.filter((m: any) => types.includes(m.type)).reduce((sum: number, m: any) => sum + Number(m.amount || 0), 0);
+    const cashSales = session.payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const movementTotal = (types: string[]) => session.cashMovements.filter((m) => types.includes(m.type)).reduce((sum, m) => sum + Number(m.amount || 0), 0);
     const calculatedExpectedCash = Number(session.openingCash || 0) + cashSales 
       + movementTotal(['CASH_IN', 'CASH_TRANSFER_IN']) 
       - movementTotal(['CASH_DROP', 'PAID_OUT', 'CASH_TRANSFER_OUT']) 
@@ -118,6 +118,7 @@ export async function getSystemIntegrity(ctx: TenantContext, propertyId: string)
     // Use the calculated value if the session is OPEN (where DB expectedCash might be 0/null), otherwise prefer the DB value.
     const expectedCash = session.status === 'OPEN' ? calculatedExpectedCash : Number(session.expectedCash ?? calculatedExpectedCash);
     const { payments, cashMovements, openingCash, primaryOperator, device, ...rest } = session;
+    void [payments, cashMovements, openingCash];
     const openedByName = primaryOperator
       ? `${primaryOperator.firstName} ${primaryOperator.lastName}`.trim()
       : 'Unknown operator';
@@ -154,8 +155,8 @@ export async function getSystemIntegrity(ctx: TenantContext, propertyId: string)
   });
 
   const openFrontdeskSessions = rawFrontdeskSessions.map(session => {
-    const cashReceipts = session.payments.reduce((sum: number, t: any) => sum + Number(t.amount || 0), 0);
-    const movementTotal = (types: string[]) => session.cashMovements.filter((m: any) => types.includes(m.type)).reduce((sum: number, m: any) => sum + Number(m.amount || 0), 0);
+    const cashReceipts = session.payments.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    const movementTotal = (types: string[]) => session.cashMovements.filter((m) => types.includes(m.type)).reduce((sum, m) => sum + Number(m.amount || 0), 0);
     
     const calculatedExpectedCash = Number(session.openingFloat || 0) + cashReceipts 
       + movementTotal(['CASH_IN', 'CASH_TRANSFER_IN'])
@@ -163,6 +164,7 @@ export async function getSystemIntegrity(ctx: TenantContext, propertyId: string)
       
     const expectedCash = session.status === 'OPEN' ? calculatedExpectedCash : Number(session.systemExpectedCash ?? calculatedExpectedCash);
     const { payments, cashMovements, ...rest } = session;
+    void [payments, cashMovements];
     const cashIn = movementTotal(['CASH_IN', 'CASH_TRANSFER_IN']);
     const cashOut = movementTotal(['REFUND', 'REFUND_CASH', 'PAID_OUT', 'CASH_DROP', 'CASH_TRANSFER_OUT']);
     return {
@@ -871,12 +873,17 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
   // ApprovalRequest intentionally stores staff IDs and an immutable JSON
   // snapshot rather than hard relations. Resolve those IDs here so the audit
   // screen shows accountable names and the actual reservation context.
+  const jsonRecord = (value: Prisma.JsonValue | null): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const approvalSnapshot = (approval: typeof pendingDiscounts[number]) => {
-    const details = (approval.details && typeof approval.details === 'object' ? approval.details : {}) as Record<string, any>;
-    const snapshot = (approval.snapshot && typeof approval.snapshot === 'object' ? approval.snapshot : {}) as Record<string, any>;
-    return { details, snapshot };
+    return {
+      details: jsonRecord(approval.details),
+      snapshot: jsonRecord(approval.snapshot),
+    };
   };
   const isUuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  const firstString = (...values: unknown[]): string | null =>
+    values.find((value): value is string => typeof value === 'string' && value.length > 0) ?? null;
   const reservationRoomIds = pendingDiscounts
     .map((approval) => {
       const { details, snapshot } = approvalSnapshot(approval);
@@ -923,9 +930,17 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
   };
   const enrichedPendingDiscounts = pendingDiscounts.map((approval) => {
     const { details, snapshot } = approvalSnapshot(approval);
-    const reservationRoomId = snapshot.reservationRoomId || details.reservationRoomId;
+    const reservationRoomId = firstString(snapshot.reservationRoomId, details.reservationRoomId);
     const room = typeof reservationRoomId === 'string' ? approvalRoomById.get(reservationRoomId) : undefined;
-    const acknowledgedById = approval.acknowledgedByStaffId || details.acknowledgedBy || details.acknowledgedById || details.acknowledgedByStaffId || snapshot.acknowledgedBy || snapshot.acknowledgedById || snapshot.acknowledgedByStaffId;
+    const acknowledgedById = firstString(
+      approval.acknowledgedByStaffId,
+      details.acknowledgedBy,
+      details.acknowledgedById,
+      details.acknowledgedByStaffId,
+      snapshot.acknowledgedBy,
+      snapshot.acknowledgedById,
+      snapshot.acknowledgedByStaffId,
+    );
     return {
       ...approval,
       requester: staffById.get(approval.requestedBy) || null,
@@ -970,17 +985,21 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
       corporateAccount: { select: { ratePlan: { select: { includeFoodAllocation: true } } } },
     },
   });
-  const previewApprovalIds = previewReservations.flatMap((reservation: any) => reservation.reservationRooms.map((room: any) => room.discountApprovalId).filter(Boolean));
+  const previewApprovalIds = previewReservations.flatMap((reservation) =>
+    reservation.reservationRooms
+      .map((room) => room.discountApprovalId)
+      .filter((id): id is string => Boolean(id)),
+  );
   const previewApprovals = previewApprovalIds.length
-    ? await prisma.approvalRequest.findMany({ where: { id: { in: previewApprovalIds.map((id: string) => id.startsWith('PENDING:') ? id.slice(8) : id) } }, select: { id: true, status: true } })
+    ? await prisma.approvalRequest.findMany({ where: { id: { in: previewApprovalIds.map((id) => id.startsWith('PENDING:') ? id.slice(8) : id) } }, select: { id: true, status: true } })
     : [];
   const previewApprovalStatus = new Map(previewApprovals.map((approval) => [approval.id, approval.status]));
-  const previewChargeKeys = previewReservations.map((reservation: any) => `ROOM_CHARGE_${reservation.id}_${businessDate.toISOString().slice(0, 10)}`);
+  const previewChargeKeys = previewReservations.map((reservation) => `ROOM_CHARGE_${reservation.id}_${businessDate.toISOString().slice(0, 10)}`);
   const existingPreviewCharges = previewChargeKeys.length
     ? await prisma.folioItem.findMany({ where: { operationId: { in: previewChargeKeys } }, select: { operationId: true } })
     : [];
   const existingPreviewKeys = new Set(existingPreviewCharges.map((item) => item.operationId));
-  const pendingNightAuditPostings = previewReservations.flatMap((reservation: any) => {
+  const pendingNightAuditPostings = previewReservations.flatMap((reservation) => {
     const room = reservation.reservationRooms[0];
     const operationId = `ROOM_CHARGE_${reservation.id}_${businessDate.toISOString().slice(0, 10)}`;
     if (!room || !reservation.folios[0] || existingPreviewKeys.has(operationId)) return [];
@@ -994,7 +1013,10 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     // Match executeNightAudit: the original gross is decomposed and any
     // approved concession is posted separately as a contra-revenue line.
     const effectiveGross = discount > 0 ? gross : Math.max(0, gross - discount);
-    const savedBreakdownConfig = resolveBreakdownConfig((property.settings as any) || {});
+    const settings = property.settings && typeof property.settings === 'object' && !Array.isArray(property.settings)
+      ? property.settings as Prisma.JsonObject
+      : null;
+    const savedBreakdownConfig = resolveBreakdownConfig(settings);
     const breakdownConfig = {
       ...savedBreakdownConfig,
       enabled: savedBreakdownConfig.enabled && professionalOperationsEnabled,
@@ -1379,7 +1401,7 @@ export async function getFnbControl(ctx: TenantContext, propertyId: string) {
   // those orders must not block Night Audit or disappear from revenue totals.
   const isSettledOrder = (order: typeof rawOrders[number]) =>
     order.paymentStatus === 'PAID' &&
-    order.payments.some((payment: any) => ['PAID', 'CONFIRMED'].includes(String(payment.status)));
+    order.payments.some((payment) => ['PAID', 'CONFIRMED'].includes(String(payment.status)));
   const settledOrders = rawOrders.filter(isSettledOrder);
   const openOrders = rawOrders.filter(o =>
     (o.status !== 'CLOSED' || !isSettledOrder(o))
@@ -1437,8 +1459,8 @@ export async function getFnbControl(ctx: TenantContext, propertyId: string) {
       comps: oComps.reduce((sum, c) => sum + Number(c.amount || 0), 0),
       net: oOrders.reduce((sum, o) => {
         const complimentary = o.payments
-          .filter((payment: any) => payment.method === 'COMPLIMENTARY' && ['PAID', 'CONFIRMED'].includes(String(payment.status)))
-          .reduce((paymentSum: number, payment: any) => paymentSum + Number(payment.amount || 0), 0);
+          .filter((payment) => payment.method === 'COMPLIMENTARY' && ['PAID', 'CONFIRMED'].includes(String(payment.status)))
+          .reduce((paymentSum, payment) => paymentSum + Number(payment.amount || 0), 0);
         return sum + Math.max(0, Number(o.total || 0) - complimentary);
       }, 0),
       payments: oPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0),
@@ -1449,8 +1471,8 @@ export async function getFnbControl(ctx: TenantContext, propertyId: string) {
   const totalComps = comps.reduce((sum, c) => sum + Number(c.amount || 0), 0);
   const netRevenue = settledOrders.reduce((sum, o) => {
     const complimentary = o.payments
-      .filter((payment: any) => payment.method === 'COMPLIMENTARY' && ['PAID', 'CONFIRMED'].includes(String(payment.status)))
-      .reduce((paymentSum: number, payment: any) => paymentSum + Number(payment.amount || 0), 0);
+      .filter((payment) => payment.method === 'COMPLIMENTARY' && ['PAID', 'CONFIRMED'].includes(String(payment.status)))
+      .reduce((paymentSum, payment) => paymentSum + Number(payment.amount || 0), 0);
     return sum + Math.max(0, Number(o.total || 0) - complimentary);
   }, 0);
   const totalPayments = collectedPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
