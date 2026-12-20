@@ -1134,11 +1134,16 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
   });
   const representedComplimentaryRecords = await prisma.complimentaryRecord.findMany({
     // Complimentary approval belongs to the reservation/guest's concession,
-    // not to each physical room-night. A multi-night complimentary stay that
-    // was verified yesterday must not become a new missing approval tonight.
-    // Keep this scoped by guest as well, because the same room can be reused
-    // by a different reservation later.
-    where: { propertyId, roomId: { not: null }, guestId: { not: null }, status: 'VERIFIED' },
+    // not to each physical room-night. Any existing non-reversed record
+    // represents the concession; counting only verified records would also
+    // add a synthetic missing-approval entry for a pending offline record.
+    // Keep this scoped by guest because the same room can be reused later.
+    where: {
+      propertyId,
+      roomId: { not: null },
+      guestId: { not: null },
+      status: { not: 'REVERSED' },
+    },
     select: { roomId: true, guestId: true },
   });
   const representedComplimentaryRooms = new Set(
