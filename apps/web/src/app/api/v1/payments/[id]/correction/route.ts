@@ -12,6 +12,15 @@ import { FolioPaymentAccountingService } from '@/lib/services/folio-payment-acco
 
 const METHODS = ['CASH', 'POS', 'BANK_TRANSFER', 'CARD'] as const;
 
+type PaymentJournalLine = {
+  entryId: string;
+  accountId: string;
+  debit: number | { toNumber(): number };
+  credit: number | { toNumber(): number };
+  description: string | null;
+  entry: { id: string; status: string; nightAuditId: string | null; createdAt: Date };
+};
+
 function isMethod(value: unknown): value is (typeof METHODS)[number] {
   return typeof value === 'string' && (METHODS as readonly string[]).includes(value);
 }
@@ -208,11 +217,51 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       assertAdvanceDepositIsCorrectable(payment, advanceDepositForPayment(payment));
       if (payment.folio.status === 'CLOSED' || payment.refunds.length) throw new Error('PAYMENT_NOT_CORRECTABLE');
       if (payment.frontdeskSession && (payment.frontdeskSession.status !== 'OPEN' || payment.frontdeskSession.controlStatus !== 'OPEN')) throw new Error('PAYMENT_NOT_CORRECTABLE');
-      const sourceLine = await tx.journalEntryLine.findFirst({ where: { sourceType: 'PAYMENT', sourceId: payment.id, entry: { status: 'POSTED' } }, include: { entry: true }, orderBy: { entry: { createdAt: 'desc' } } });
-      if (!sourceLine) throw new Error('PAYMENT_JOURNAL_NOT_FOUND');
+      const paymentJournalLines = await tx.journalEntryLine.findMany({
+        where: { sourceType: 'PAYMENT', sourceId: payment.id },
+        include: { entry: true },
+        orderBy: { entry: { createdAt: 'desc' } },
+      }) as PaymentJournalLine[];
+      const sourceLines = paymentJournalLines.filter((line) => line.entry.status === 'POSTED');
+      const sourceLine = sourceLines[0] || null;
+      if (!sourceLine && paymentJournalLines.some((line) => line.entry.status !== 'REVERSED')) {
+        throw new Error('PAYMENT_JOURNAL_NOT_POSTED');
+      }
       const property = payment.property;
       const tenant = { userId: session.user.id, propertyIds: [property.id], organizationId: property.organizationId, role: 'MANAGER', permissions: [], outletIds: [] } as any;
-      const reversal = await GeneralLedgerService.reverseJournal(tenant, sourceLine.entry.id, payment.businessDate, `Payment method correction ${locked.id}`, tx);
+      let reversal: { id: string } | null = null;
+      if (sourceLine) {
+        if (sourceLine.entry.nightAuditId) {
+          // Night Audit entries aggregate payments; reverse only this payment's lines.
+          const auditPaymentLines = sourceLines.filter((line) => line.entryId === sourceLine.entryId);
+          const debitTotal = auditPaymentLines.reduce((total, line) => total + Number(line.debit), 0);
+          const creditTotal = auditPaymentLines.reduce((total, line) => total + Number(line.credit), 0);
+          if (!auditPaymentLines.length || Math.abs(debitTotal - creditTotal) > 0.01) {
+            throw new Error('PAYMENT_JOURNAL_NOT_REVERSIBLE');
+          }
+          reversal = await GeneralLedgerService.postJournal(
+            tenant,
+            {
+              propertyId: property.id,
+              entryDate: payment.businessDate,
+              reference: `PAYMENT-CORRECTION-REV-${locked.id}`,
+              description: `Payment correction reversal ${locked.id}`,
+              sourceModule: 'MANUAL_REVERSAL',
+              lines: auditPaymentLines.map((line) => ({
+                accountId: line.accountId,
+                debit: Number(line.credit),
+                credit: Number(line.debit),
+                description: `Payment correction reversal ${locked.id}: ${line.description || ''}`,
+                sourceType: 'PAYMENT_CORRECTION_REVERSAL',
+                sourceId: payment.id,
+              })),
+            },
+            tx,
+          );
+        } else {
+          reversal = await GeneralLedgerService.reverseJournal(tenant, sourceLine.entry.id, payment.businessDate, `Payment method correction ${locked.id}`, tx);
+        }
+      }
       const replacement = await tx.payment.create({
         data: {
           folioId: payment.folioId,
@@ -240,7 +289,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           notes: `Replacement for corrected payment ${payment.id}. ${locked.reason}`,
         },
       });
-      await FolioPaymentAccountingService.processPaymentAccounting(tx, replacement, payment.propertyId, property.organizationId, session.user.id);
+      if (sourceLine) {
+        await FolioPaymentAccountingService.processPaymentAccounting(tx, replacement, payment.propertyId, property.organizationId, session.user.id);
+      }
+      // Without a source journal, Night Audit will post the corrected replacement for this business date.
       await tx.payment.update({ where: { id: payment.id }, data: { status: 'REVERSED', notes: `${payment.notes || ''}\nCorrected by ${locked.id}: ${locked.reason}`.trim() } });
       // Payment corrections change the payment collection without changing
       // the guest balance. Touch the folio so incremental desktop sync pulls
@@ -261,7 +313,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           }
         }
       }
-      await tx.paymentCorrection.update({ where: { id: locked.id }, data: { status: 'POSTED', approvedById: session.user.id, approvedAt: new Date(), postedAt: new Date(), originalJournalId: sourceLine.entry.id, reversalJournalId: reversal.id, replacementPaymentId: replacement.id, replacementJournalId: (await tx.journalEntryLine.findFirst({ where: { sourceType: 'PAYMENT', sourceId: replacement.id }, select: { entryId: true } }))?.entryId } });
+      await tx.paymentCorrection.update({ where: { id: locked.id }, data: { status: 'POSTED', approvedById: session.user.id, approvedAt: new Date(), postedAt: new Date(), originalJournalId: sourceLine?.entry.id || null, reversalJournalId: reversal?.id || null, replacementPaymentId: replacement.id, replacementJournalId: (await tx.journalEntryLine.findFirst({ where: { sourceType: 'PAYMENT', sourceId: replacement.id }, select: { entryId: true } }))?.entryId || null } });
       await tx.auditLog.create({ data: { organizationId: property.organizationId, propertyId: property.id, userId: session.user.id, userEmail: session.user.email, userRole: (session.user as any).role || 'MANAGER', action: 'PAYMENT_CORRECTION_POSTED', resource: 'Payment', resourceId: payment.id, newValue: { correctionId: locked.id, replacementPaymentId: replacement.id, from: payment.method, to: locked.correctedMethod, originalAmount: payment.amount, correctedAmount: locked.correctedAmount }, requestId: req.headers.get('x-request-id') || randomUUID() } });
       return tx.paymentCorrection.findUnique({ where: { id: locked.id } });
     });
@@ -272,7 +324,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (message === 'PAYMENT_NOT_ADVANCE_DEPOSIT') return errorResponse('CONFLICT', 'Only an unused advance deposit can be corrected.', 409);
     if (message === 'ADVANCE_DEPOSIT_ALREADY_USED') return errorResponse('CONFLICT', 'This advance deposit has already been used and can no longer be corrected.', 409);
     if (message === 'ADVANCE_DEPOSIT_BUSINESS_DATE_CLOSED') return errorResponse('CONFLICT', 'Advance deposit corrections are available only on the current business date.', 409);
-    if (message === 'PAYMENT_NOT_CORRECTABLE' || message === 'PAYMENT_JOURNAL_NOT_FOUND') return errorResponse('CONFLICT', 'This payment can no longer be corrected.', 409);
+    if (message === 'PAYMENT_JOURNAL_NOT_POSTED') return errorResponse('CONFLICT', 'This payment has an accounting journal that is not posted yet.', 409);
+    if (message === 'PAYMENT_JOURNAL_NOT_REVERSIBLE') return errorResponse('CONFLICT', 'This payment journal is incomplete and cannot be safely corrected.', 409);
+    if (message === 'PAYMENT_NOT_CORRECTABLE') return errorResponse('CONFLICT', 'This payment can no longer be corrected.', 409);
     console.error('[Payment correction approval]', error);
     return errorResponse('INTERNAL_ERROR', 'Unable to post payment correction', 500);
   }
