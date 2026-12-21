@@ -1,4 +1,4 @@
-import prisma, { readCorporateCreditExposure } from '@hotel-pms/db';
+import prisma, { readCorporateCreditExposure, type Prisma } from '@hotel-pms/db';
 import { getPropertyBusinessDate, getNextBusinessDate } from '@/lib/date-utils';
 import crypto from 'crypto';
 import { NotificationEngine } from '@/lib/notification-engine';
@@ -8,11 +8,65 @@ import { reconcileFolioBalanceFromCounters } from '@/lib/finance/reconcile-folio
 import { postNightAuditJournal, buildNightAuditBalanceProof } from './night-audit-accounting';
 import { fulfilReachBooking } from './reach-commission';
 import { processLeaseBilling } from './events/lease-actions';
-import { resolveBreakdownConfig, computeRateBreakdown } from './room-rate-breakdown';
+import { resolveBreakdownConfig, computeRateBreakdown, type RateBreakdownResult } from './room-rate-breakdown';
 import { postGuestAmenityPackInTransaction } from './services/guest-amenity-service';
 import { hasEntitlement } from '@/lib/auth/entitlement';
+import type { TenantContext } from './organization-access';
 
 const BATCH_SIZE = 50;
+const PROGRESS_CHECKPOINT_INTERVAL = 10;
+
+type RoomChargeFolioItemData = {
+  folioId: string;
+  businessDate: Date;
+  type: string;
+  source: 'ROOM_CHARGE';
+  revenueCategory: 'ROOM' | 'FNB' | 'OTHER' | 'TAX';
+  revenueClass?: string;
+  description: string;
+  quantity: number;
+  unitAmount: number;
+  amount: number;
+  baseAmount: number;
+  currency: string;
+  postedBy: string;
+  nightAuditRunId: string;
+  operationId: string;
+  discountApprovalId: string | null;
+  reservationId: string;
+  guestId: string | null;
+};
+
+type BreakfastReservationSnapshotSource = {
+  id: string;
+  primaryGuestId: string | null;
+  adults: number;
+  primaryGuest: { firstName: string | null; lastName: string | null } | null;
+  corporateAccount: { ratePlan: { includeFoodAllocation: boolean } | null } | null;
+  reservationRooms: Array<{
+    id: string;
+    roomId: string | null;
+    discountType: string | null;
+    discountAmount: unknown;
+    room: { number: string } | null;
+  }>;
+};
+
+type RoomStatusCount = {
+  status: string;
+  _count: { status: number };
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function getStringRecord(value: unknown): Record<string, string> {
+  const record = isRecord(value) ? value : {};
+  return Object.fromEntries(
+    Object.entries(record).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  );
+}
 // Production Neon currently provisions a very small application pool for the
 // web process (the affected property reported connection_limit=3). A room
 // charge and its amenity fulfilment each use an interactive transaction, so a
@@ -48,7 +102,7 @@ async function markNightAuditStage(auditId: string, stage: string, details?: str
 
 import { getOperationalReview, getSystemIntegrity, getFinancialAudit, getCashReconciliation, getFnbControl, postEventHallRevenueForDate, submitDueEventInvoicesForReview } from './night-audit-service';
 
-export async function getNightAuditPreview(ctx: any, propertyId: string) {
+export async function getNightAuditPreview(ctx: TenantContext, propertyId: string) {
   const [operational, system, financial, cash] = await Promise.all([
     getOperationalReview(ctx, propertyId),
     getSystemIntegrity(ctx, propertyId),
@@ -61,7 +115,7 @@ export async function getNightAuditPreview(ctx: any, propertyId: string) {
 
   if (operational.arrivals.length > 0) blockers++;
   if (operational.departures.length > 0) blockers++;
-  if (operational.roomReconciliation.some((r: any) => r.issue)) warnings++;
+  if (operational.roomReconciliation.some((room: { issue: boolean }) => room.issue)) warnings++;
 
   if (system.openPosSessions.length > 0) blockers++;
   if (system.openFrontdeskSessions.length > 0) blockers++;
@@ -86,7 +140,7 @@ export async function getNightAuditPreview(ctx: any, propertyId: string) {
 }
 
 export async function executeNightAudit(
-  ctx: any,
+  ctx: TenantContext,
   propertyId: string, 
   userId: string | null, 
   userEmail: string | null | undefined, 
@@ -181,7 +235,7 @@ export async function executeNightAudit(
   // Serialize audit starts on the property row. The old date is locked only
   // for this transaction; after it commits, the property is on the new date
   // and normal front-desk/POS activity can resume.
-  const auditRun = await prisma.$transaction(async (tx: any) => {
+  const auditRun = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     await tx.$queryRaw`SELECT id FROM "Property" WHERE id = ${propertyId}::uuid FOR UPDATE`;
     const current = await tx.property.findUnique({ where: { id: propertyId } });
     if (!current) throw new Error('NOT_FOUND:Property not found');
@@ -283,15 +337,21 @@ export async function executeNightAudit(
       include: { room: true }
     });
 
+    const roomsToReserve: string[] = [];
     for (const arrival of newArrivals) {
-      if (arrival.checkIn.toISOString().split('T')[0] === nextBusinessDateStr) {
-        if (arrival.room && (arrival.room.status === 'AVAILABLE' || arrival.room.status === 'CLEAN' || arrival.room.status === 'INSPECTED')) {
-          await tx.room.update({
-            where: { id: arrival.room.id },
-            data: { status: 'RESERVED' }
-          });
-        }
+      if (
+        arrival.checkIn.toISOString().split('T')[0] === nextBusinessDateStr
+        && arrival.room
+        && ['AVAILABLE', 'CLEAN', 'INSPECTED'].includes(arrival.room.status)
+      ) {
+        roomsToReserve.push(arrival.room.id);
       }
+    }
+    if (roomsToReserve.length > 0) {
+      await tx.room.updateMany({
+        where: { id: { in: roomsToReserve }, status: { in: ['AVAILABLE', 'CLEAN', 'INSPECTED'] } },
+        data: { status: 'RESERVED' },
+      });
     }
 
     return run;
@@ -380,24 +440,18 @@ export async function executeNightAudit(
     let totalRoomChargesPosted = 0;
     let errors = 0;
     let lastHeartbeat = Date.now();
+    let lastProgressAt = lastHeartbeat;
+    let lastReportedProcessed = 0;
     let amenitiesStageMarked = false;
     await markNightAuditStage(auditRun.id, 'ROOM_CHARGES', `eligible=${eligibleReservations.length}`);
     for (let i = 0; i < eligibleReservations.length; i += BATCH_SIZE) {
       const batch = eligibleReservations.slice(i, i + BATCH_SIZE);
 
-      if (Date.now() - lastHeartbeat > 15000) {
-        await prisma.nightAudit.update({
-          where: { id: auditRun.id },
-          data: { updatedAt: new Date(), notes: `AUDIT_STAGE:ROOM_CHARGES processed=${Math.min(i, eligibleReservations.length)} total=${eligibleReservations.length}` }
-        }).catch((e) => console.error('[Night Audit] Heartbeat failed:', e));
-        lastHeartbeat = Date.now();
-      }
-
       for (let offset = 0; offset < batch.length; offset += ROOM_CHARGE_CONCURRENCY) {
         const postingBatch = batch.slice(offset, offset + ROOM_CHARGE_CONCURRENCY);
         await Promise.all(postingBatch.map(async (reservation) => {
       try {
-        await prisma.$transaction(async (tx: any) => {
+        await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
           // Re-read the assignment inside the posting transaction. The
           // candidate list is loaded before posting begins, so it can contain
           // a room that was replaced afterward. The newest active assignment
@@ -514,7 +568,7 @@ export async function executeNightAudit(
               // the reservation or duplicating the net accommodation charge.
               if (!isCorporateCharge && existingCharge.source === 'ROOM_CHARGE' && existingCharge.operationId === roomChargeKey && activeRoom) {
                 const grossRate = Number(activeRoom.rateAmount || 0);
-                const savedBreakdownConfig = resolveBreakdownConfig((property as any).settings);
+                const savedBreakdownConfig = resolveBreakdownConfig(isRecord(property.settings) ? property.settings : undefined);
                 const breakdownConfig = {
                   ...savedBreakdownConfig,
                   enabled: savedBreakdownConfig.enabled && professionalOperationsEnabled,
@@ -527,7 +581,7 @@ export async function executeNightAudit(
                     where: { folioId: mainFolio.id, operationId: { in: componentIds }, voidedAt: null },
                     select: { operationId: true },
                   });
-                  const existingComponentIds = new Set(existingComponents.map((item: any) => item.operationId));
+                  const existingComponentIds = new Set(existingComponents.map((item: { operationId: string | null }) => item.operationId));
                   const missingComponents = [
                     breakdown.complimentaryFoodAmount > 0 ? {
                       type: 'CHARGE', revenueCategory: 'FNB', revenueClass: 'FOOD', amount: breakdown.complimentaryFoodNetRevenue,
@@ -596,9 +650,12 @@ export async function executeNightAudit(
               // Use it for the original promoted stay so Night Audit cannot
               // repost the undiscounted rate. Extension nights use the
               // separately locked extension rate.
-              const websitePromotion = (reservation.ratePlanSnapshot as any)?.promotion;
-              const snapshot = (reservation.ratePlanSnapshot as any) || {};
-              const originalStayCheckOut = snapshot.originalStayCheckOut ? new Date(snapshot.originalStayCheckOut) : null;
+              const snapshot = isRecord(reservation.ratePlanSnapshot) ? reservation.ratePlanSnapshot : {};
+              const websitePromotion = isRecord(snapshot.promotion) ? snapshot.promotion : null;
+              const originalStayCheckOutValue = snapshot.originalStayCheckOut;
+              const originalStayCheckOut = typeof originalStayCheckOutValue === 'string' || typeof originalStayCheckOutValue === 'number'
+                ? new Date(originalStayCheckOutValue)
+                : null;
               const originalStayNights = Math.max(1, Number(snapshot.originalStayNights ?? snapshot.nights ?? 1));
               if (websitePromotion?.subtotal != null && (!originalStayCheckOut || businessDate < originalStayCheckOut)) {
                 originalRate = Number(websitePromotion.subtotal) / originalStayNights;
@@ -609,10 +666,14 @@ export async function executeNightAudit(
               // Corporate reservations keep the originally selected rate on
               // ReservationRoom. Resolve the negotiated corporate rate for
               // the room type and audit date before posting the charge.
+              const nightlyBreakdown: Array<Record<string, unknown>> = Array.isArray(snapshot.nightlyBreakdown)
+                ? snapshot.nightlyBreakdown.filter(isRecord)
+                : [];
               const lockedCorporateNight = isCorporateCharge && activeRoom
-                ? ((reservation.ratePlanSnapshot as any)?.nightlyBreakdown || []).find((night: any) => night.date === businessDate.toISOString().slice(0, 10))
+                ? nightlyBreakdown.find((night) => night.date === businessDate.toISOString().slice(0, 10))
                 : null;
-              const isCorporateApiSnapshot = (reservation.ratePlanSnapshot as any)?.rateDecision?.kind === 'CORPORATE_CONTRACT_RULE';
+              const rateDecision = isRecord(snapshot.rateDecision) ? snapshot.rateDecision : null;
+              const isCorporateApiSnapshot = rateDecision?.kind === 'CORPORATE_CONTRACT_RULE';
               if (isCorporateApiSnapshot && !lockedCorporateNight) {
                 throw new Error(`BLOCKER:Corporate API reservation ${reservation.id} has no locked room-charge breakdown for ${businessDate.toISOString().slice(0, 10)}.`);
               }
@@ -753,7 +814,7 @@ export async function executeNightAudit(
                       message: `Corporate account is over its credit limit after an incurred room charge (${exposure.projectedExposure.toFixed(2)} exposure against ${exposure.creditLimit.toFixed(2)} limit). Charge posted; manager follow-up required.`,
                     });
                   }
-                } catch (error: any) {
+                } catch (error) {
                   // A consumed stay must remain financially complete even if
                   // the corporate account cannot currently be evaluated.
                   postingExceptions.push({
@@ -772,7 +833,7 @@ export async function executeNightAudit(
               // ── Room Rate Breakdown (VAT + SC + Complimentary Breakfast Allocation) ──
               // Read the accountant-configured breakdown from property settings.
               // The gross room charge is decomposed into four GL-mapped components.
-              const savedBreakdownConfig = resolveBreakdownConfig((property as any).settings);
+              const savedBreakdownConfig = resolveBreakdownConfig(isRecord(property.settings) ? property.settings : undefined);
               const breakdownConfig = {
                 ...savedBreakdownConfig,
                 enabled: savedBreakdownConfig.enabled && professionalOperationsEnabled,
@@ -787,170 +848,165 @@ export async function executeNightAudit(
               const corporateRatePlan = reservation.corporateAccount?.ratePlan || null;
               const corporateFoodAllocationOverride = corporateRatePlan ? Boolean(corporateRatePlan.includeFoodAllocation) : null;
               const refreshedBreakdown = computeRateBreakdown(grossRoomCharge, breakdownConfig, isDiscountedStay, roomTypeName, corporateFoodAllocationOverride);
-              const breakdown = lockedCorporateNight && discountDeduction <= 0
-                ? {
-                    ...lockedCorporateNight,
-                    grossRate: grossRoomCharge,
-                    totalReconciled: Number(lockedCorporateNight.componentTotal || grossRoomCharge),
-                    balanced: true,
-                    vat: Number(lockedCorporateNight.vatAmount || 0),
-                    serviceCharge: Number(lockedCorporateNight.serviceChargeAmount || 0),
-                    complimentaryFoodAllocation: Number(lockedCorporateNight.complimentaryFoodAmount || 0),
-                    isComplimentaryFoodAllocated: Number(lockedCorporateNight.complimentaryFoodAmount || 0) > 0,
-                    complimentaryFoodNetRevenue: Number(lockedCorporateNight.complimentaryFoodNetRevenue ?? refreshedBreakdown.complimentaryFoodNetRevenue),
-                    complimentaryFoodVatAmount: Number(lockedCorporateNight.complimentaryFoodVatAmount ?? refreshedBreakdown.complimentaryFoodVatAmount),
-                    complimentaryFoodServiceChargeAmount: Number(lockedCorporateNight.complimentaryFoodServiceChargeAmount ?? refreshedBreakdown.complimentaryFoodServiceChargeAmount),
-                    corporateOverrideApplied: true,
-                  }
-                : computeRateBreakdown(
-                    grossRoomCharge,
-                    breakdownConfig,
-                    isDiscountedStay,
-                    roomTypeName,
-                    corporateFoodAllocationOverride,
-                  );
+              let breakdown: RateBreakdownResult = refreshedBreakdown;
+              if (lockedCorporateNight && discountDeduction <= 0) {
+                const lockedNumber = (field: string, fallback: number) => {
+                  const value = lockedCorporateNight[field];
+                  return value == null ? fallback : Number(value);
+                };
+                const netAccommodation = lockedNumber('netAccommodation', refreshedBreakdown.netAccommodation);
+                const vatAmount = lockedNumber('vatAmount', refreshedBreakdown.vatAmount);
+                const serviceChargeAmount = lockedNumber('serviceChargeAmount', refreshedBreakdown.serviceChargeAmount);
+                const complimentaryFoodAmount = lockedNumber('complimentaryFoodAmount', refreshedBreakdown.complimentaryFoodAmount);
+                const componentTotal = lockedNumber('componentTotal', grossRoomCharge);
+                breakdown = {
+                  ...refreshedBreakdown,
+                  grossRate: grossRoomCharge,
+                  netAccommodation,
+                  vatAmount,
+                  serviceChargeAmount,
+                  complimentaryFoodAmount,
+                  complimentaryFoodNetRevenue: lockedNumber('complimentaryFoodNetRevenue', refreshedBreakdown.complimentaryFoodNetRevenue),
+                  complimentaryFoodVatAmount: lockedNumber('complimentaryFoodVatAmount', refreshedBreakdown.complimentaryFoodVatAmount),
+                  complimentaryFoodServiceChargeAmount: lockedNumber('complimentaryFoodServiceChargeAmount', refreshedBreakdown.complimentaryFoodServiceChargeAmount),
+                  complimentaryAllocationName: typeof lockedCorporateNight.complimentaryAllocationName === 'string'
+                    ? lockedCorporateNight.complimentaryAllocationName
+                    : refreshedBreakdown.complimentaryAllocationName,
+                  componentTotal,
+                  totalReconciled: componentTotal,
+                  balanced: true,
+                  vat: vatAmount,
+                  serviceCharge: serviceChargeAmount,
+                  complimentaryFoodAllocation: complimentaryFoodAmount,
+                  isComplimentaryFoodAllocated: complimentaryFoodAmount > 0,
+                  corporateOverrideApplied: true,
+                };
+              }
 
-              // 1. Net Accommodation → GL 4050 (ROOM revenue)
-              await tx.folioItem.create({
-                data: {
-                  folioId: mainFolio.id,
-                  businessDate,
-                  type: 'CHARGE',
-                  source: 'ROOM_CHARGE',
-                  revenueCategory: 'ROOM',
-                  description: `Net Accommodation for ${auditDateLabel}${discountDeduction > 0 ? ' (gross)' : discountNote}`,
-                  quantity: 1,
-                  unitAmount: breakdown.netAccommodation,
-                  amount: breakdown.netAccommodation,
-                  baseAmount: breakdown.netAccommodation,
-                  currency: chargeCurrency,
-                  postedBy: actorId!,
-                  nightAuditRunId: auditRun.id,
-                  operationId: roomChargeKey,
-                  discountApprovalId: null,
-                  reservationId: reservation.id,
-                  guestId: reservation.primaryGuestId,
-                }
-              });
-
-              // 2. Complimentary Breakfast Allocation → GL 4250 (FNB revenue)
-              //    Suppressed when room has a discount and accountant has not enabled
-              //    allowComplimentaryFoodOnDiscountedRooms.
+              // Insert all revenue components in one database round trip.
+              // The surrounding transaction keeps these rows atomic with the
+              // folio balance update and preserves operation-key idempotency.
+              const sharedFolioItem = {
+                folioId: mainFolio.id,
+                businessDate,
+                source: 'ROOM_CHARGE' as const,
+                quantity: 1,
+                currency: chargeCurrency,
+                postedBy: actorId!,
+                nightAuditRunId: auditRun.id,
+                reservationId: reservation.id,
+                guestId: reservation.primaryGuestId,
+              };
+              const roomChargeItems: RoomChargeFolioItemData[] = [{
+                ...sharedFolioItem,
+                type: 'CHARGE',
+                revenueCategory: 'ROOM',
+                description: `Net Accommodation for ${auditDateLabel}${discountDeduction > 0 ? ' (gross)' : discountNote}`,
+                unitAmount: breakdown.netAccommodation,
+                amount: breakdown.netAccommodation,
+                baseAmount: breakdown.netAccommodation,
+                operationId: roomChargeKey,
+                discountApprovalId: null,
+              }];
               if (breakdown.complimentaryFoodAmount > 0) {
-                await tx.folioItem.create({
-                  data: {
-                    folioId: mainFolio.id,
-                    businessDate,
-                    type: 'CHARGE',
-                    source: 'ROOM_CHARGE',
-                    revenueCategory: 'FNB',
-                    revenueClass: 'FOOD',
-                    description: `${breakdown.complimentaryAllocationName} for ${auditDateLabel}`,
-                    quantity: 1,
-                    unitAmount: breakdown.complimentaryFoodNetRevenue,
-                    amount: breakdown.complimentaryFoodNetRevenue,
-                    baseAmount: breakdown.complimentaryFoodNetRevenue,
-                    currency: chargeCurrency,
-                    postedBy: actorId!,
-                    nightAuditRunId: auditRun.id,
-                    operationId: `${roomChargeKey}:FNB`,
-                    discountApprovalId: null,
-                    reservationId: reservation.id,
-                    guestId: reservation.primaryGuestId,
-                  }
+                roomChargeItems.push({
+                  ...sharedFolioItem,
+                  type: 'CHARGE',
+                  revenueCategory: 'FNB',
+                  revenueClass: 'FOOD',
+                  description: `${breakdown.complimentaryAllocationName} for ${auditDateLabel}`,
+                  unitAmount: breakdown.complimentaryFoodNetRevenue,
+                  amount: breakdown.complimentaryFoodNetRevenue,
+                  baseAmount: breakdown.complimentaryFoodNetRevenue,
+                  operationId: `${roomChargeKey}:FNB`,
+                  discountApprovalId: null,
                 });
               }
-
-              for (const fnbTaxLine of [
-                breakdown.complimentaryFoodVatAmount > 0 ? { type: 'TAX', revenueCategory: 'TAX', revenueClass: 'VAT', amount: breakdown.complimentaryFoodVatAmount, description: `Breakfast VAT (${(breakdownConfig.breakfastVatRate * 100).toFixed(1)}%) for ${auditDateLabel}`, operationId: `${roomChargeKey}:FNB:VAT` } : null,
-                breakdown.complimentaryFoodServiceChargeAmount > 0 ? { type: 'CHARGE', revenueCategory: 'OTHER', revenueClass: 'SERVICE_CHARGE', amount: breakdown.complimentaryFoodServiceChargeAmount, description: `Breakfast Service Charge (${(breakdownConfig.breakfastServiceChargeRate * 100).toFixed(0)}%) for ${auditDateLabel}`, operationId: `${roomChargeKey}:FNB:SC` } : null,
-              ].filter(Boolean) as any[]) {
-                await tx.folioItem.create({ data: { folioId: mainFolio.id, businessDate, type: fnbTaxLine.type, source: 'ROOM_CHARGE', revenueCategory: fnbTaxLine.revenueCategory, revenueClass: fnbTaxLine.revenueClass, description: fnbTaxLine.description, quantity: 1, unitAmount: fnbTaxLine.amount, amount: fnbTaxLine.amount, baseAmount: fnbTaxLine.amount, currency: chargeCurrency, postedBy: actorId!, nightAuditRunId: auditRun.id, operationId: fnbTaxLine.operationId, discountApprovalId: null, reservationId: reservation.id, guestId: reservation.primaryGuestId } });
+              if (breakdown.complimentaryFoodVatAmount > 0) {
+                roomChargeItems.push({
+                  ...sharedFolioItem,
+                  type: 'TAX',
+                  revenueCategory: 'TAX',
+                  revenueClass: 'VAT',
+                  description: `Breakfast VAT (${(breakdownConfig.breakfastVatRate * 100).toFixed(1)}%) for ${auditDateLabel}`,
+                  unitAmount: breakdown.complimentaryFoodVatAmount,
+                  amount: breakdown.complimentaryFoodVatAmount,
+                  baseAmount: breakdown.complimentaryFoodVatAmount,
+                  operationId: `${roomChargeKey}:FNB:VAT`,
+                  discountApprovalId: null,
+                });
               }
-
-              // 3. VAT → GL 2200 (TAX type)
+              if (breakdown.complimentaryFoodServiceChargeAmount > 0) {
+                roomChargeItems.push({
+                  ...sharedFolioItem,
+                  type: 'CHARGE',
+                  revenueCategory: 'OTHER',
+                  revenueClass: 'SERVICE_CHARGE',
+                  description: `Breakfast Service Charge (${(breakdownConfig.breakfastServiceChargeRate * 100).toFixed(0)}%) for ${auditDateLabel}`,
+                  unitAmount: breakdown.complimentaryFoodServiceChargeAmount,
+                  amount: breakdown.complimentaryFoodServiceChargeAmount,
+                  baseAmount: breakdown.complimentaryFoodServiceChargeAmount,
+                  operationId: `${roomChargeKey}:FNB:SC`,
+                  discountApprovalId: null,
+                });
+              }
               if (breakdown.vatAmount > 0) {
-                await tx.folioItem.create({
-                  data: {
-                    folioId: mainFolio.id,
-                    businessDate,
-                    type: 'TAX',
-                    source: 'ROOM_CHARGE',
-                    revenueCategory: 'TAX',
-                    revenueClass: 'VAT',
-                    description: `VAT (${(breakdownConfig.vatRate * 100).toFixed(1)}%) for ${auditDateLabel}`,
-                    quantity: 1,
-                    unitAmount: breakdown.vatAmount,
-                    amount: breakdown.vatAmount,
-                    baseAmount: breakdown.vatAmount,
-                    currency: chargeCurrency,
-                    postedBy: actorId!,
-                    nightAuditRunId: auditRun.id,
-                    operationId: `${roomChargeKey}:VAT`,
-                    discountApprovalId: null,
-                    reservationId: reservation.id,
-                    guestId: reservation.primaryGuestId,
-                  }
+                roomChargeItems.push({
+                  ...sharedFolioItem,
+                  type: 'TAX',
+                  revenueCategory: 'TAX',
+                  revenueClass: 'VAT',
+                  description: `VAT (${(breakdownConfig.vatRate * 100).toFixed(1)}%) for ${auditDateLabel}`,
+                  unitAmount: breakdown.vatAmount,
+                  amount: breakdown.vatAmount,
+                  baseAmount: breakdown.vatAmount,
+                  operationId: `${roomChargeKey}:VAT`,
+                  discountApprovalId: null,
                 });
               }
-
-              // 4. Service Charge → GL 2210
               if (breakdown.serviceChargeAmount > 0) {
-                await tx.folioItem.create({
-                  data: {
-                    folioId: mainFolio.id,
-                    businessDate,
-                    type: 'CHARGE',
-                    source: 'ROOM_CHARGE',
-                    revenueCategory: 'OTHER',
-                    revenueClass: 'SERVICE_CHARGE',
-                    description: `Service Charge (${(breakdownConfig.serviceChargeRate * 100).toFixed(0)}%) for ${auditDateLabel}`,
-                    quantity: 1,
-                    unitAmount: breakdown.serviceChargeAmount,
-                    amount: breakdown.serviceChargeAmount,
-                    baseAmount: breakdown.serviceChargeAmount,
-                    currency: chargeCurrency,
-                    postedBy: actorId!,
-                    nightAuditRunId: auditRun.id,
-                    operationId: `${roomChargeKey}:SC`,
-                    discountApprovalId: null,
-                    reservationId: reservation.id,
-                    guestId: reservation.primaryGuestId,
-                  }
+                roomChargeItems.push({
+                  ...sharedFolioItem,
+                  type: 'CHARGE',
+                  revenueCategory: 'OTHER',
+                  revenueClass: 'SERVICE_CHARGE',
+                  description: `Service Charge (${(breakdownConfig.serviceChargeRate * 100).toFixed(0)}%) for ${auditDateLabel}`,
+                  unitAmount: breakdown.serviceChargeAmount,
+                  amount: breakdown.serviceChargeAmount,
+                  baseAmount: breakdown.serviceChargeAmount,
+                  operationId: `${roomChargeKey}:SC`,
+                  discountApprovalId: null,
                 });
               }
-
               if (discountDeduction > 0) {
-                const concessionItem = await tx.folioItem.create({
-                  data: {
-                    folioId: mainFolio.id,
-                    businessDate,
-                    type: verifiedComplimentary ? 'COMPLIMENTARY' : 'DISCOUNT',
-                    source: 'ROOM_CHARGE',
-                    revenueCategory: 'ROOM',
-                    description: verifiedComplimentary
-                      ? `Guest Complimentary for ${auditDateLabel}`
-                      : `Approved room discount for ${auditDateLabel}`,
-                    quantity: 1,
-                    unitAmount: -discountDeduction,
-                    amount: -discountDeduction,
-                    baseAmount: -discountDeduction,
-                    currency: chargeCurrency,
-                    postedBy: actorId!,
-                    nightAuditRunId: auditRun.id,
-                    operationId: `${roomChargeKey}:CONCESSION`,
-                    discountApprovalId: discountApprovalId,
-                    reservationId: reservation.id,
-                    guestId: reservation.primaryGuestId,
-                  }
+                roomChargeItems.push({
+                  ...sharedFolioItem,
+                  type: verifiedComplimentary ? 'COMPLIMENTARY' : 'DISCOUNT',
+                  revenueCategory: 'ROOM',
+                  description: verifiedComplimentary
+                    ? `Guest Complimentary for ${auditDateLabel}`
+                    : `Approved room discount for ${auditDateLabel}`,
+                  unitAmount: -discountDeduction,
+                  amount: -discountDeduction,
+                  baseAmount: -discountDeduction,
+                  operationId: `${roomChargeKey}:CONCESSION`,
+                  discountApprovalId,
                 });
+              }
+              await tx.folioItem.createMany({ data: roomChargeItems });
 
-                if (verifiedComplimentary) {
-                  await tx.complimentaryRecord.updateMany({
-                    where: { id: verifiedComplimentary.id },
-                    data: { folioItemId: concessionItem.id },
-                  });
+              if (verifiedComplimentary && discountDeduction > 0) {
+                const concessionItem = await tx.folioItem.findFirst({
+                  where: { folioId: mainFolio.id, operationId: `${roomChargeKey}:CONCESSION` },
+                  select: { id: true },
+                });
+                if (!concessionItem) {
+                  throw new Error(`Missing complimentary concession row for reservation ${reservation.id}`);
                 }
+                await tx.complimentaryRecord.updateMany({
+                  where: { id: verifiedComplimentary.id },
+                  data: { folioItemId: concessionItem.id },
+                });
               }
 
               // Update the folio with the net amount after the concession.
@@ -1029,7 +1085,7 @@ export async function executeNightAudit(
             }
 
             let taskPriority = 'NORMAL';
-            if (reservation.priorities && reservation.priorities.some((p: any) => p.type === 'VIP')) {
+            if (reservation.priorities && reservation.priorities.some((priority: { type: string }) => priority.type === 'VIP')) {
               taskPriority = 'CRITICAL';
             }
 
@@ -1083,7 +1139,7 @@ export async function executeNightAudit(
             await markNightAuditStage(auditRun.id, 'GUEST_AMENITIES');
           }
           try {
-            const amenityResult = await prisma.$transaction((tx: any) => postGuestAmenityPackInTransaction(tx, {
+            const amenityResult = await prisma.$transaction((tx: Prisma.TransactionClient) => postGuestAmenityPackInTransaction(tx, {
               propertyId,
               nightAuditId: auditRun.id,
               reservationId: reservation.id,
@@ -1143,13 +1199,27 @@ export async function executeNightAudit(
         // POSTING until every wave completes, but operators get a live and
         // durable count even when the property has many occupied rooms.
         const processed = Math.min(i + offset + postingBatch.length, eligibleReservations.length);
-        await prisma.nightAudit.update({
-          where: { id: auditRun.id },
-          data: {
-            updatedAt: new Date(),
-            notes: `AUDIT_STAGE:ROOM_CHARGES processed=${processed} total=${eligibleReservations.length}`,
-          },
-        }).catch((e) => console.error('[Night Audit] Progress update failed:', e));
+        const checkpointDue = processed - lastReportedProcessed >= PROGRESS_CHECKPOINT_INTERVAL
+          || Date.now() - lastProgressAt >= 5000
+          || processed === eligibleReservations.length;
+        if (checkpointDue) {
+          await prisma.nightAudit.update({
+            where: { id: auditRun.id },
+            data: {
+              updatedAt: new Date(),
+              notes: `AUDIT_STAGE:ROOM_CHARGES processed=${processed} total=${eligibleReservations.length}`,
+            },
+          }).catch((e) => console.error('[Night Audit] Progress update failed:', e));
+          lastReportedProcessed = processed;
+          lastProgressAt = Date.now();
+          lastHeartbeat = lastProgressAt;
+        } else if (Date.now() - lastHeartbeat > 15000) {
+          await prisma.nightAudit.update({
+            where: { id: auditRun.id },
+            data: { updatedAt: new Date() },
+          }).catch((e) => console.error('[Night Audit] Heartbeat failed:', e));
+          lastHeartbeat = Date.now();
+        }
       }
     }
 
@@ -1170,7 +1240,7 @@ export async function executeNightAudit(
     });
     for (const reachBooking of pendingReachBookings) {
       try {
-        await prisma.$transaction(async (tx: any) => {
+        await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
           const paymentTotal = await tx.payment.aggregate({
             where: { reservationId: reachBooking.reservationId, status: 'COMPLETED' },
             _sum: { amount: true },
@@ -1241,7 +1311,7 @@ export async function executeNightAudit(
         select: { posTransactionId: true },
       }),
       prisma.stockTransaction.aggregate({
-        where: { propertyId, businessDate, source: 'GUEST_AMENITY' as any },
+        where: { propertyId, businessDate, source: 'GUEST_AMENITY' },
         _sum: { totalValue: true },
         _count: { id: true },
       }),
@@ -1331,7 +1401,7 @@ export async function executeNightAudit(
     // items. Add them to F&B revenue, while excluding room-charge orders that
     // already have a POS folio item so the same sale is never counted twice.
     const posOutlets = await prisma.posOutlet.findMany({ where: { propertyId }, select: { id: true, type: true } });
-    const outletTypes = new Map(posOutlets.map((o: any) => [o.id, o.type]));
+    const outletTypes = new Map(posOutlets.map((outlet: { id: string; type: string }) => [outlet.id, outlet.type]));
 
     const posFolioOrderIds = new Set(posFolioItems.map((item) => item.posTransactionId).filter(Boolean));
     for (const order of posOrders) {
@@ -1461,7 +1531,7 @@ export async function executeNightAudit(
     
     const glCredit = (code: string) => journalLines.filter((line) => line.account.code === code).reduce((sum, line) => sum + Number(line.credit), 0);
     const glDebit = (code: string) => journalLines.filter((line) => line.account.code === code).reduce((sum, line) => sum + Number(line.debit), 0);
-    const revenueMap = (((property.settings as any)?.accountingConfig?.revenueAccounts || {}) as Record<string, string>);
+    const revenueMap = getStringRecord(isRecord(property.settings) ? isRecord(property.settings.accountingConfig) ? property.settings.accountingConfig.revenueAccounts : undefined : undefined);
     const eventHallCode = revenueMap.EVENT_HALL || '4300';
     const eventEquipmentCode = revenueMap.EVENT_EQUIPMENT || '4300';
     const eventTotal = eventHallRevenueVal + eventEquipmentRevenueVal;
@@ -1500,12 +1570,8 @@ export async function executeNightAudit(
     
     const hasDepartmentVariance = departmentReconciliation.some((row) => row.status === 'VARIANCE');
     
-    const balanceRows = (await buildNightAuditBalanceProof(tx, { propertyId, businessDate })).map((row) => ({
-      ...row,
-      propertyId,
-      businessDate,
-    }));
-    const balanceProofRows = balanceRows.map(({ propertyId: _propertyId, businessDate: _businessDate, ...row }) => row);
+    const balanceProofRows = await buildNightAuditBalanceProof(tx, { propertyId, businessDate });
+    const balanceRows = balanceProofRows.map((row) => ({ ...row, propertyId, businessDate }));
     const balanceProofStatus = balanceProofRows.every((row) => row.status === 'PROVEN') ? 'PROVEN' : balanceProofRows.some((row) => row.status === 'HAS_VARIANCE') ? 'HAS_VARIANCE' : 'INCOMPLETE';
     
     const [paymentMethodTotals, unresolvedExceptionCount, latePostingCount, voidCount, adjustmentCount, cashTotals] = await Promise.all([
@@ -1653,7 +1719,7 @@ export async function executeNightAudit(
     // operational snapshots. Offline terminals must use this audited list for
     // the new business date; deriving eligibility from a later reservation
     // status can lose a guest after checkout or after a stale sync.
-    const breakfastConfig = resolveBreakdownConfig(property.settings as any);
+    const breakfastConfig = resolveBreakdownConfig(isRecord(property.settings) ? property.settings : undefined);
     const breakfastReservations = await tx.reservation.findMany({
       where: {
         propertyId,
@@ -1688,7 +1754,7 @@ export async function executeNightAudit(
           },
         },
       },
-    }) as any[];
+    }) as BreakfastReservationSnapshotSource[];
     const breakfastSnapshotRows = breakfastReservations.flatMap((reservation) => {
       const corporateFoodOverride = reservation.corporateAccount?.ratePlan
         ? Boolean(reservation.corporateAccount.ratePlan.includeFoodAllocation)
@@ -1696,7 +1762,7 @@ export async function executeNightAudit(
       const guestName = `${reservation.primaryGuest?.firstName || ''} ${reservation.primaryGuest?.lastName || ''}`.replace(/\s+/g, ' ').trim() || 'In-House Guest';
       const maxCoversAllowed = Math.max(1, reservation.adults || 1);
 
-      return reservation.reservationRooms.map((room: any) => {
+      return reservation.reservationRooms.map((room) => {
         const isDiscounted = Boolean(room.discountType) || Number(room.discountAmount || 0) > 0;
         const eligible = typeof corporateFoodOverride === 'boolean'
           ? corporateFoodOverride
@@ -1850,10 +1916,10 @@ export async function executeNightAudit(
       where: { propertyId },
       _count: { status: true }
     });
-    const outOfOrderRooms = roomStatusCounts.find((r: any) => r.status === 'OUT_OF_ORDER')?._count?.status ?? 0;
-    const outOfServiceRooms = (roomStatusCounts.find((r: any) => r.status === 'OUT_OF_SERVICE')?._count?.status ?? 0)
-      + (roomStatusCounts.find((r: any) => r.status === 'MAINTENANCE')?._count?.status ?? 0);
-    const blockedRooms = roomStatusCounts.find((r: any) => r.status === 'BLOCKED')?._count?.status ?? 0;
+    const outOfOrderRooms = (roomStatusCounts as RoomStatusCount[]).find((room) => room.status === 'OUT_OF_ORDER')?._count.status ?? 0;
+    const outOfServiceRooms = ((roomStatusCounts as RoomStatusCount[]).find((room) => room.status === 'OUT_OF_SERVICE')?._count.status ?? 0)
+      + ((roomStatusCounts as RoomStatusCount[]).find((room) => room.status === 'MAINTENANCE')?._count.status ?? 0);
+    const blockedRooms = (roomStatusCounts as RoomStatusCount[]).find((room) => room.status === 'BLOCKED')?._count.status ?? 0;
 
     await tx.occupancySnapshot.upsert({
       where: { propertyId_businessDate: { propertyId, businessDate } },
