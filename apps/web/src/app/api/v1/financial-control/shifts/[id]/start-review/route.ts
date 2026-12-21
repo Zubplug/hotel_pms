@@ -15,8 +15,8 @@ import { ShiftControlService, ShiftControlError } from '@/lib/services/shift-con
  * Cannot be called by the shift's own operator (segregation of duty).
  */
 const REVIEWER_ROLES = new Set([
-  'GENERAL_CASHIER', 'FINANCE_MANAGER', 'MANAGER',
-  'HOTEL_MANAGER', 'CEO', 'SUPER_ADMIN', 'NIGHT_AUDITOR'
+  'GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER',
+  'HOTEL_MANAGER', 'GENERAL_MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN', 'NIGHT_AUDITOR'
 ]);
 export async function POST(
   req: NextRequest,

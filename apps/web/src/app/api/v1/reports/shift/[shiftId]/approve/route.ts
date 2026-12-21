@@ -13,7 +13,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ shi
     const actorUserId = actor.user.id;
     const role = String((actor.user as any).role || '').toUpperCase();
     const reviewerRoles = new Set([
-      'NIGHT_AUDITOR', 'GENERAL_CASHIER', 'FINANCE_MANAGER', 'MANAGER',
+      'NIGHT_AUDITOR', 'GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER',
       'HOTEL_MANAGER', 'GENERAL_MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN',
     ]);
     if (!reviewerRoles.has(role)) {
