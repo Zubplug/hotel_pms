@@ -37,6 +37,17 @@ type RoomChargeFolioItemData = {
   guestId: string | null;
 };
 
+type RoomRevenueCategory = RoomChargeFolioItemData['revenueCategory'];
+
+type MissingRoomChargeComponent = {
+  type: string;
+  revenueCategory: RoomRevenueCategory;
+  revenueClass: string;
+  amount: number;
+  description: string;
+  operationId: string;
+};
+
 type BreakfastReservationSnapshotSource = {
   id: string;
   primaryGuestId: string | null;
@@ -419,7 +430,7 @@ export async function executeNightAudit(
       priorities: true,
       reservationRooms: {
         where: { status: 'ACTIVE' },
-        include: { room: true },
+        include: { room: { include: { roomType: { select: { name: true } } } } },
         orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       },
       folios: { where: { type: { in: ['MAIN', 'ROOM', 'CITY_LEDGER'] }, status: 'OPEN' } },
@@ -458,7 +469,7 @@ export async function executeNightAudit(
           // is the guest's authoritative room for this audit.
           const currentAssignments = await tx.reservationRoom.findMany({
             where: { reservationId: reservation.id, status: 'ACTIVE' },
-            include: { room: true },
+            include: { room: { include: { roomType: { select: { name: true } } } } },
             orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
           });
           const activeRoom = currentAssignments[0] || null;
@@ -582,28 +593,38 @@ export async function executeNightAudit(
                     select: { operationId: true },
                   });
                   const existingComponentIds = new Set(existingComponents.map((item: { operationId: string | null }) => item.operationId));
-                  const missingComponents = [
-                    breakdown.complimentaryFoodAmount > 0 ? {
+                  const roomChargeComponents: MissingRoomChargeComponent[] = [];
+                  if (breakdown.complimentaryFoodAmount > 0) {
+                    roomChargeComponents.push({
                       type: 'CHARGE', revenueCategory: 'FNB', revenueClass: 'FOOD', amount: breakdown.complimentaryFoodNetRevenue,
                       description: `${breakdown.complimentaryAllocationName} for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:FNB`,
-                    } : null,
-                    breakdown.complimentaryFoodVatAmount > 0 ? {
+                    });
+                  }
+                  if (breakdown.complimentaryFoodVatAmount > 0) {
+                    roomChargeComponents.push({
                       type: 'TAX', revenueCategory: 'TAX', revenueClass: 'VAT', amount: breakdown.complimentaryFoodVatAmount,
                       description: `Breakfast VAT (${(breakdownConfig.breakfastVatRate * 100).toFixed(1)}%) for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:FNB:VAT`,
-                    } : null,
-                    breakdown.complimentaryFoodServiceChargeAmount > 0 ? {
+                    });
+                  }
+                  if (breakdown.complimentaryFoodServiceChargeAmount > 0) {
+                    roomChargeComponents.push({
                       type: 'CHARGE', revenueCategory: 'OTHER', revenueClass: 'SERVICE_CHARGE', amount: breakdown.complimentaryFoodServiceChargeAmount,
                       description: `Breakfast Service Charge (${(breakdownConfig.breakfastServiceChargeRate * 100).toFixed(0)}%) for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:FNB:SC`,
-                    } : null,
-                    breakdown.vatAmount > 0 ? {
+                    });
+                  }
+                  if (breakdown.vatAmount > 0) {
+                    roomChargeComponents.push({
                       type: 'TAX', revenueCategory: 'TAX', revenueClass: 'VAT', amount: breakdown.vatAmount,
                       description: `VAT (${(breakdownConfig.vatRate * 100).toFixed(1)}%) for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:VAT`,
-                    } : null,
-                    breakdown.serviceChargeAmount > 0 ? {
+                    });
+                  }
+                  if (breakdown.serviceChargeAmount > 0) {
+                    roomChargeComponents.push({
                       type: 'CHARGE', revenueCategory: 'OTHER', revenueClass: 'SERVICE_CHARGE', amount: breakdown.serviceChargeAmount,
                       description: `Service Charge (${(breakdownConfig.serviceChargeRate * 100).toFixed(0)}%) for ${businessDate.toISOString().split('T')[0]}`, operationId: `${roomChargeKey}:SC`,
-                    } : null,
-                  ].filter((line): line is NonNullable<typeof line> => line !== null && !existingComponentIds.has(line.operationId));
+                    });
+                  }
+                  const missingComponents = roomChargeComponents.filter((line) => !existingComponentIds.has(line.operationId));
 
                   for (const line of missingComponents) {
                     await tx.folioItem.create({
@@ -667,7 +688,7 @@ export async function executeNightAudit(
               // ReservationRoom. Resolve the negotiated corporate rate for
               // the room type and audit date before posting the charge.
               const nightlyBreakdown: Array<Record<string, unknown>> = Array.isArray(snapshot.nightlyBreakdown)
-                ? snapshot.nightlyBreakdown.filter(isRecord)
+                ? snapshot.nightlyBreakdown.filter((entry): entry is Record<string, unknown> => isRecord(entry))
                 : [];
               const lockedCorporateNight = isCorporateCharge && activeRoom
                 ? nightlyBreakdown.find((night) => night.date === businessDate.toISOString().slice(0, 10))
