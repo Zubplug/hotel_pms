@@ -687,9 +687,12 @@ export async function executeNightAudit(
               // Corporate reservations keep the originally selected rate on
               // ReservationRoom. Resolve the negotiated corporate rate for
               // the room type and audit date before posting the charge.
-              const nightlyBreakdown: Array<Record<string, unknown>> = Array.isArray(snapshot.nightlyBreakdown)
-                ? snapshot.nightlyBreakdown.filter((entry): entry is Record<string, unknown> => isRecord(entry))
-                : [];
+              const nightlyBreakdown: Array<Record<string, unknown>> = [];
+              if (Array.isArray(snapshot.nightlyBreakdown)) {
+                for (const entry of snapshot.nightlyBreakdown) {
+                  if (isRecord(entry)) nightlyBreakdown.push(entry);
+                }
+              }
               const lockedCorporateNight = isCorporateCharge && activeRoom
                 ? nightlyBreakdown.find((night) => night.date === businessDate.toISOString().slice(0, 10))
                 : null;
