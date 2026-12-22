@@ -71,7 +71,10 @@ public partial class LocalRepository
             if (input["reorderLevel"] != null) existing["reorderLevel"] = input["reorderLevel"]?.DeepClone();
         }
 
-        if ((input["sellInPos"]?.GetValue<bool>() ?? false) && input["retailPrice"] != null)
+        var wantsRetailListing = (input["sellInPos"]?.GetValue<bool>() ?? false)
+            || (input["isSellableOnline"]?.GetValue<bool>() ?? false)
+            || string.Equals(input["stockType"]?.GetValue<string>(), "SELLABLE", StringComparison.OrdinalIgnoreCase);
+        if (wantsRetailListing && input["retailPrice"] != null)
         {
             var retailProducts = snapshot["retailProducts"] as JsonArray ?? new JsonArray();
             snapshot["retailProducts"] = retailProducts;
@@ -112,6 +115,12 @@ public partial class LocalRepository
             else
             {
                 existingRetail["retailPrice"] = retailPrice;
+                if (input["isSellableOnline"] != null)
+                {
+                    existingRetail["isSellableOnline"] = input["isSellableOnline"]?.GetValue<bool>() ?? false;
+                }
+                if (input["brand"] != null) existingRetail["brand"] = input["brand"]?.DeepClone();
+                if (input["variantLabel"] != null) existingRetail["variantLabel"] = input["variantLabel"]?.DeepClone();
                 if (input["imageUrl"] != null)
                 {
                     existingRetail["imageUrl"] = imageNode?.DeepClone();

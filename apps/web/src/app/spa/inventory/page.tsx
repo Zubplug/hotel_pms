@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Layers,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -35,7 +36,7 @@ type StockItemRow = {
   quantityOnHand: string | number;
   reorderLevel?: string | number | null;
   trackBatches?: boolean;
-  spaRetailProducts?: Array<{ id: string; retailPrice: string | number; brand?: string | null; variantLabel?: string | null; imageUrl?: string | null; posProductId: string }>;
+  spaRetailProducts?: Array<{ id: string; retailPrice: string | number; brand?: string | null; variantLabel?: string | null; imageUrl?: string | null; posProductId: string; isSellableOnline?: boolean }>;
 };
 
 type BatchRow = {
@@ -61,6 +62,7 @@ type RetailProductRow = {
   barcode?: string | null;
   imageUrl?: string | null;
   retailPrice: string | number;
+  isSellableOnline?: boolean;
   posProduct?: { id: string; name: string; itemCode?: string | null; price: string | number; imageUrl?: string | null };
   stockItem?: { id: string; name: string; baseUnit: string; quantityOnHand: string | number };
 };
@@ -139,8 +141,9 @@ export default function SpaInventoryPage() {
   const [transactions, setTransactions] = useState<StockTxRow[]>([]);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
 
-  // New Product / Supply modal
+  // New / Edit Product modal
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [itemForm, setItemForm] = useState({
     name: '',
@@ -281,11 +284,59 @@ export default function SpaInventoryPage() {
     [batches],
   );
 
+  function openCreateItem() {
+    setEditingItemId(null);
+    setItemForm({
+      name: '',
+      sku: '',
+      barcode: '',
+      baseUnit: 'BOTTLE',
+      stockType: 'SELLABLE',
+      costPrice: 4500,
+      reorderLevel: 5,
+      sellInPos: true,
+      isSellableOnline: true,
+      retailPrice: 12000,
+      brand: '',
+      variantLabel: '',
+      imageUrl: '',
+      initialQuantity: 10,
+      initialBatchNumber: '',
+      initialExpiryDate: '',
+    });
+    setCreateOpen(true);
+  }
+
+  function openEditItem(item: StockItemRow) {
+    const retail = item.spaRetailProducts?.[0];
+    setEditingItemId(item.id);
+    setItemForm({
+      name: item.name || '',
+      sku: item.sku || '',
+      barcode: item.barcode || '',
+      baseUnit: item.baseUnit || 'UNIT',
+      stockType: item.stockType || 'SELLABLE',
+      costPrice: Number(item.costPrice ?? 0),
+      reorderLevel: item.reorderLevel == null ? 5 : Number(item.reorderLevel),
+      sellInPos: Boolean(retail),
+      isSellableOnline: Boolean(retail?.isSellableOnline),
+      retailPrice: retail ? Number(retail.retailPrice ?? 0) : Number(item.costPrice ?? 0),
+      brand: retail?.brand || '',
+      variantLabel: retail?.variantLabel || '',
+      imageUrl: retail?.imageUrl || '',
+      initialQuantity: 0,
+      initialBatchNumber: '',
+      initialExpiryDate: '',
+    });
+    setCreateOpen(true);
+  }
+
   async function handleCreateItem(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     const res = await provider.spa.upsertInventoryItem({
       spaLocationId: locationId || undefined,
+      ...(editingItemId ? { stockItemId: editingItemId } : {}),
       name: itemForm.name.trim(),
       sku: itemForm.sku.trim() || null,
       barcode: itemForm.barcode.trim() || null,
@@ -309,8 +360,9 @@ export default function SpaInventoryPage() {
       toast.error(res.error);
       return;
     }
-    toast.success('Spa inventory item saved');
+    toast.success(editingItemId ? 'Spa inventory item updated' : 'Spa inventory item saved');
     setCreateOpen(false);
+    setEditingItemId(null);
     setItemForm((f) => ({ ...f, name: '', sku: '', barcode: '', imageUrl: '', initialBatchNumber: '', initialExpiryDate: '' }));
     await loadInventory(true);
   }
@@ -410,7 +462,7 @@ export default function SpaInventoryPage() {
           </button>
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={openCreateItem}
             className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400"
           >
             <Plus className="h-4 w-4" />
@@ -424,7 +476,9 @@ export default function SpaInventoryPage() {
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Active SKUs</div>
           <div className="mt-1 text-2xl font-bold text-white">{stockItems.length}</div>
-          <div className="mt-0.5 text-[11px] text-teal-300">{retailProducts.length} linked to Spa POS</div>
+          <div className="mt-0.5 text-[11px] text-teal-300">
+            {retailProducts.length} linked to Spa POS · {retailProducts.filter((r) => r.isSellableOnline).length} published online
+          </div>
         </div>
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Stock Valuation</div>
@@ -563,6 +617,11 @@ export default function SpaInventoryPage() {
                               POS Retail
                             </span>
                           )}
+                          {retail?.isSellableOnline && (
+                            <span className="ml-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
+                              Online Store
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <span className={`font-bold ${isLow ? 'text-amber-300' : 'text-white'}`}>
@@ -579,7 +638,14 @@ export default function SpaInventoryPage() {
                           {retail && <div className="text-[11px] text-teal-300">Retail: {formatNaira(retail.retailPrice)}</div>}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditItem(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-teal-500/35 bg-teal-500/10 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/20"
+                            >
+                              <Pencil className="h-3 w-3" /> Edit / Online
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -942,13 +1008,22 @@ export default function SpaInventoryPage() {
         </div>
       )}
 
-      {/* Create Item Modal */}
+      {/* Create / Edit Item Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-950 p-5">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 p-5">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h2 className="text-sm font-bold text-white">Add Spa Retail Product or Supply</h2>
-              <button type="button" onClick={() => setCreateOpen(false)} className="text-slate-400 hover:text-white">
+              <h2 className="text-sm font-bold text-white">
+                {editingItemId ? 'Edit Spa Retail Product or Supply' : 'Add Spa Retail Product or Supply'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateOpen(false);
+                  setEditingItemId(null);
+                }}
+                className="text-slate-400 hover:text-white"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1031,25 +1106,29 @@ export default function SpaInventoryPage() {
                     className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-slate-400">Opening Stock Qty</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={itemForm.initialQuantity}
-                    onChange={(e) => setItemForm((f) => ({ ...f, initialQuantity: Number(e.target.value) }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-slate-400">Opening Expiry Date</label>
-                  <input
-                    type="date"
-                    value={itemForm.initialExpiryDate}
-                    onChange={(e) => setItemForm((f) => ({ ...f, initialExpiryDate: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
-                  />
-                </div>
+                {!editingItemId && (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-slate-400">Opening Stock Qty</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={itemForm.initialQuantity}
+                        onChange={(e) => setItemForm((f) => ({ ...f, initialQuantity: Number(e.target.value) }))}
+                        className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-slate-400">Opening Expiry Date</label>
+                      <input
+                        type="date"
+                        value={itemForm.initialExpiryDate}
+                        onChange={(e) => setItemForm((f) => ({ ...f, initialExpiryDate: e.target.value }))}
+                        className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                      />
+                    </div>
+                  </>
+                )}
                 <div className="col-span-2 flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
                   <div className="flex items-center justify-between">
                     <label className="flex items-center gap-2 font-semibold text-slate-200">
@@ -1092,7 +1171,14 @@ export default function SpaInventoryPage() {
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setCreateOpen(false)} className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateOpen(false);
+                    setEditingItemId(null);
+                  }}
+                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+                >
                   Cancel
                 </button>
                 <button type="submit" disabled={saving} className="rounded-xl bg-teal-500 px-4 py-2 font-bold text-slate-950 hover:bg-teal-400">

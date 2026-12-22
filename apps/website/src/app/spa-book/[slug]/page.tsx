@@ -4,6 +4,7 @@ import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
 import { SpaBookingClient } from "./SpaBookingClient";
+import "./spa-portal.css";
 
 export const dynamic = "force-dynamic";
 

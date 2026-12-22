@@ -252,9 +252,34 @@ export async function upsertSpaInventoryItem(input: {
       });
     }
 
-    // Link retail POS product if sellable on Spa POS
+    // Link retail POS product if sellable on Spa POS or published to the online storefront
     let retailProduct = null;
-    if ((input.sellInPos || input.stockType === 'SELLABLE') && loc.posOutletId && input.retailPrice != null) {
+    const wantsRetailListing =
+      Boolean(input.sellInPos) || Boolean(input.isSellableOnline) || input.stockType === 'SELLABLE';
+    if (wantsRetailListing && input.retailPrice != null) {
+      let posOutletId = loc.posOutletId ?? null;
+      if (!posOutletId) {
+        // Never create a POS outlet here. Outlet count is a plan limit and is
+        // managed by the licensed spa location flow. Reuse an active SPA outlet
+        // that is not linked to another spa location, if one exists.
+        const unlinkedOutlet = await tx.posOutlet.findFirst({
+          where: {
+            propertyId: input.propertyId,
+            type: 'SPA',
+            isActive: true,
+            spaLocation: null,
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true },
+        });
+        if (!unlinkedOutlet) {
+          throw new Error(
+            'This spa location is not linked to a POS outlet. Open Spa Settings, link an existing SPA outlet, or create a new spa location so its outlet is created under your plan limit.',
+          );
+        }
+        posOutletId = unlinkedOutlet.id;
+        await tx.spaLocation.update({ where: { id: loc.id }, data: { posOutletId } });
+      }
       const existingRetail = await tx.spaRetailProduct.findFirst({
         where: { stockItemId: stockItem.id, spaLocationId: loc.id },
       });
@@ -282,12 +307,12 @@ export async function upsertSpaInventoryItem(input: {
         });
       } else {
         let retailCategory = await tx.productCategory.findFirst({
-          where: { outletId: loc.posOutletId, name: 'Spa Retail' },
+          where: { outletId: posOutletId, name: 'Spa Retail' },
         });
         if (!retailCategory) {
           retailCategory = await tx.productCategory.create({
             data: {
-              outletId: loc.posOutletId,
+              outletId: posOutletId,
               name: 'Spa Retail',
               sortOrder: 50,
               fnbClass: 'OTHER',
