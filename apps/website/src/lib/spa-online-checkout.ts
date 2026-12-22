@@ -1016,6 +1016,7 @@ async function fulfillSpaOnlineTx(
           equipmentId?: string | null;
           deliveryMode?: SpaDeliveryMode;
           deliveryAddress?: string | null;
+          consultationChannel?: string | null;
           scheduledStartIso: string;
           customerType?: 'EXTERNAL' | 'HOTEL_GUEST';
           roomNumber?: string | null;
@@ -1047,6 +1048,7 @@ async function fulfillSpaOnlineTx(
           defaultTurnaroundMinutes: location.defaultTurnaroundMinutes,
           serviceBufferMinutes: service.bufferMinutes,
           deliveryMode,
+          isConsultation: service.isConsultation,
           preferredTherapistId: apptInput.therapistId,
           preferredRoomId: apptInput.roomId,
           start,
@@ -1129,17 +1131,41 @@ async function fulfillSpaOnlineTx(
             ],
           });
         }
-        await tx.spaTreatmentSession.create({
-          data: {
-            organizationId: freshTx.organizationId,
-            propertyId: freshTx.propertyId,
-            spaLocationId: location.id,
-            appointmentItemId: appItem.id,
-            therapistId: primaryTherapistId,
-            roomId: chosenRoomId,
-            status: 'READY',
-          },
-        });
+        if (!service.isConsultation) {
+          await tx.spaTreatmentSession.create({
+            data: {
+              organizationId: freshTx.organizationId,
+              propertyId: freshTx.propertyId,
+              spaLocationId: location.id,
+              appointmentItemId: appItem.id,
+              therapistId: primaryTherapistId,
+              roomId: chosenRoomId,
+              status: 'READY',
+            },
+          });
+        } else if (primaryTherapistId) {
+          const consultationChannel = apptInput.consultationChannel || (Array.isArray(service.consultationChannels) && service.consultationChannels.length > 0 ? service.consultationChannels[0] : 'CHAT');
+          const room = await tx.spaConsultationRoom.create({
+            data: {
+              organizationId: freshTx.organizationId,
+              propertyId: freshTx.propertyId,
+              spaLocationId: location.id,
+              appointmentId: appt.id,
+              appointmentItemId: appItem.id,
+              consultantId: primaryTherapistId,
+              customerId: guest.id,
+              channel: consultationChannel,
+              consultationTier: service.consultationTier || 'STANDARD',
+              status: 'SCHEDULED',
+              scheduledStart: start,
+              scheduledEnd: end,
+            },
+          });
+          await tx.spaAppointment.update({
+            where: { id: appt.id },
+            data: { consultationChannel },
+          });
+        }
         createdAppointment = {
           id: appt.id,
           appointmentNumber: appt.appointmentNumber,

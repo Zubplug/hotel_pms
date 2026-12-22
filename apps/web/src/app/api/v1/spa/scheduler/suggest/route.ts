@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
         requiredTherapists: service.requiredTherapists,
       },
       deliveryMode: body.deliveryMode ?? 'IN_SPA',
+      isConsultation: service.isConsultation,
       therapists: therapists.map((t) => ({
         id: t.id,
         displayName: t.displayName,

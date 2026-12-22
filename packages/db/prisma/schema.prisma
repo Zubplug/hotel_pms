@@ -124,6 +124,12 @@ model Organization {
   spaAppointments      SpaAppointment[]
   spaResourceBookings  SpaResourceBooking[]
   spaTreatmentSessions SpaTreatmentSession[]
+  spaConsultationRooms SpaConsultationRoom[]
+  spaConsultationMessages SpaConsultationMessage[]
+  spaConsultationEvents SpaConsultationEvent[]
+  spaConsultationRatings SpaConsultationRating[]
+  spaConsultationFollowUps SpaConsultationFollowUp[]
+  spaConsultationPurgeAudits SpaConsultationPurgeAudit[]
   spaRetailProducts       SpaRetailProduct[]
   spaServiceConsumables   SpaServiceConsumable[]
   spaProductRecommendations SpaProductRecommendation[]
@@ -398,6 +404,12 @@ model Property {
   spaAppointments      SpaAppointment[]
   spaResourceBookings  SpaResourceBooking[]
   spaTreatmentSessions SpaTreatmentSession[]
+  spaConsultationRooms SpaConsultationRoom[]
+  spaConsultationMessages SpaConsultationMessage[]
+  spaConsultationEvents SpaConsultationEvent[]
+  spaConsultationRatings SpaConsultationRating[]
+  spaConsultationFollowUps SpaConsultationFollowUp[]
+  spaConsultationPurgeAudits SpaConsultationPurgeAudit[]
   stockBatches            StockBatch[]
   spaRetailProducts       SpaRetailProduct[]
   spaServiceConsumables   SpaServiceConsumable[]
@@ -918,6 +930,7 @@ model Guest {
   spaPackagePurchases SpaPackagePurchase[]
   spaLoyaltyAccounts  SpaLoyaltyAccount[]
   spaLoyaltyTxs       SpaLoyaltyTransaction[]
+  spaConsultationRooms SpaConsultationRoom[]
 
   @@index([propertyId])
   @@index([propertyId, email])
@@ -11204,6 +11217,9 @@ model SpaLocation {
   allowOnlineBooking       Boolean      @default(false)
   isActive                 Boolean      @default(true)
 
+  /// Consultation support
+  consultationTranscriptRetentionMonths Int @default(12)
+
   serviceCategories        SpaServiceCategory[]
   services                 SpaService[]
   therapists               SpaTherapist[]
@@ -11212,6 +11228,7 @@ model SpaLocation {
   appointments             SpaAppointment[]
   resourceBookings         SpaResourceBooking[]
   treatmentSessions        SpaTreatmentSession[]
+  consultationRooms        SpaConsultationRoom[]
   retailProducts           SpaRetailProduct[]
   membershipPlans          SpaMembershipPlan[]
   memberships              SpaMembership[]
@@ -11283,6 +11300,12 @@ model SpaService {
   allowPause       Boolean             @default(true)
   isActive         Boolean             @default(true)
 
+  /// Consultation support
+  isConsultation           Boolean             @default(false)
+  consultationTier         String              @default("STANDARD")
+  consultationChannels     String[]            @default([])
+  consultationDurationOptions Int[]            @default([])
+
   therapistQualifications SpaTherapistService[]
   appointmentItems        SpaAppointmentItem[]
   consumables             SpaServiceConsumable[]
@@ -11320,7 +11343,17 @@ model SpaTherapist {
   acceptingWalkIns         Boolean      @default(true)
   isActive                 Boolean      @default(true)
 
+  /// Consultation support
+  isConsultant             Boolean      @default(false)
+  consultationChannels     String[]     @default([])
+  languages                String[]     @default([])
+  consultantBio            String?
+  consultantPhotoUrl       String?
+  consultantRatingAvg      Decimal?     @db.Decimal(3, 2)
+  consultantRatingCount    Int          @default(0)
+
   qualifiedServices        SpaTherapistService[]
+  consultationRooms        SpaConsultationRoom[]
   appointmentItems         SpaAppointmentItem[]
   itemAssignments          SpaAppointmentItemTherapist[]
   resourceBookings         SpaResourceBooking[]
@@ -11458,6 +11491,14 @@ model SpaAppointment {
   cancelReason       String?
   reminderSentAt     DateTime?    @db.Timestamptz
 
+  /// Consultation support
+  consultationChannel    String?
+  consultationRoom       SpaConsultationRoom?
+  consultationStartedAt  DateTime? @db.Timestamptz
+  consultationEndedAt    DateTime? @db.Timestamptz
+  consultationRating     SpaConsultationRating?
+  consultationFollowUps   SpaConsultationFollowUp[]
+
   items              SpaAppointmentItem[]
   resourceBookings   SpaResourceBooking[]
 
@@ -11496,6 +11537,10 @@ model SpaAppointmentItem {
   membershipId      String?             @db.Uuid
   membership        SpaMembership?      @relation(fields: [membershipId], references: [id], onDelete: SetNull)
   creditRedeemedAt  DateTime?           @db.Timestamptz
+
+  /// Consultation support
+  consultationNotes   String?
+  consultationRooms   SpaConsultationRoom[]
 
   therapists          SpaAppointmentItemTherapist[]
   session             SpaTreatmentSession?
@@ -11595,6 +11640,138 @@ model SpaTreatmentSession {
 
   @@index([organizationId, propertyId, spaLocationId, status])
   @@index([therapistId, status])
+}
+
+// -----------------------------------------------------------------------------
+// SPA & WELLNESS (Phase 4: Virtual Consultations — Chat)
+// -----------------------------------------------------------------------------
+
+model SpaConsultationRoom {
+  id                  String       @id @default(uuid()) @db.Uuid
+  organizationId      String       @db.Uuid
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId          String       @db.Uuid
+  property            Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId       String       @db.Uuid
+  spaLocation         SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  appointmentId       String       @unique @db.Uuid
+  appointment         SpaAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointmentItemId   String?      @db.Uuid
+  appointmentItem     SpaAppointmentItem? @relation(fields: [appointmentItemId], references: [id], onDelete: SetNull)
+  consultantId        String       @db.Uuid
+  consultant          SpaTherapist @relation(fields: [consultantId], references: [id], onDelete: Restrict)
+  customerId          String?      @db.Uuid
+  customer            Guest?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  channel             String
+  consultationTier    String       @default("STANDARD")
+  professionalSummary String?
+  status              String       @default("SCHEDULED")
+  scheduledStart      DateTime     @db.Timestamptz
+  scheduledEnd        DateTime     @db.Timestamptz
+  startedAt           DateTime?    @db.Timestamptz
+  endedAt             DateTime?    @db.Timestamptz
+  customerJoinedAt    DateTime?    @db.Timestamptz
+  consultantJoinedAt  DateTime?    @db.Timestamptz
+  durationSeconds     Int?
+
+  messages            SpaConsultationMessage[]
+  events              SpaConsultationEvent[]
+  rating              SpaConsultationRating?
+  followUps           SpaConsultationFollowUp[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, spaLocationId])
+  @@index([appointmentId])
+  @@index([consultantId, scheduledStart])
+  @@index([status, scheduledStart])
+}
+
+model SpaConsultationMessage {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  roomId         String       @db.Uuid
+  room           SpaConsultationRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderType     String
+  senderId       String?      @db.Uuid
+  body           String
+  attachmentId   String?      @db.Uuid
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+
+  @@index([roomId, createdAt])
+  @@index([organizationId, propertyId])
+}
+
+model SpaConsultationEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  roomId         String       @db.Uuid
+  room           SpaConsultationRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  eventType      String
+  actorType      String?
+  actorId        String?      @db.Uuid
+  metadata       Json?
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+
+  @@index([roomId, createdAt])
+  @@index([organizationId, propertyId])
+}
+
+model SpaConsultationRating {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  appointmentId  String       @unique @db.Uuid
+  appointment    SpaAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  roomId         String       @unique @db.Uuid
+  room           SpaConsultationRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  rating         Int
+  review         String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+
+  @@index([organizationId, propertyId])
+}
+
+model SpaConsultationFollowUp {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  appointmentId  String       @db.Uuid
+  appointment    SpaAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  roomId         String?      @db.Uuid
+  room           SpaConsultationRoom? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  type           String
+  referenceId    String?      @db.Uuid
+  note           String
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+
+  @@index([organizationId, propertyId, appointmentId])
+}
+
+model SpaConsultationPurgeAudit {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  roomId         String       @db.Uuid
+  purgedAt       DateTime     @default(now()) @db.Timestamptz
+  messageCount   Int
+  retentionMonths Int
+
+  @@index([organizationId, propertyId, purgedAt])
 }
 
 // -----------------------------------------------------------------------------

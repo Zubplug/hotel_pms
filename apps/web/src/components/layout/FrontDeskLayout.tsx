@@ -323,8 +323,8 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
           <h1 className="text-xl font-semibold text-white">Subscription access is restricted</h1>
           <p className="mt-3 text-sm leading-6 text-slate-400">
             {licenseGuard.isRevoked
-              ? 'This desktop license has been revoked. Connect to LodgeCore support before continuing.'
-              : 'This subscription has expired. Connect to the internet to renew and synchronize this desktop.'}
+              ? 'This desktop license has been revoked. Contact LodgeCore support at support@lodgecore.com before continuing.'
+              : 'This subscription has expired. Contact your administrator or LodgeCore support at support@lodgecore.com (lodgecore.zubplug.com.ng) to renew, then connect to the internet to synchronize this desktop.'}
           </p>
           {licenseGuard.expiresAt && (
             <p className="mt-4 text-xs text-slate-500">

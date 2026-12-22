@@ -898,6 +898,7 @@ export function SpaBookingClient(props: {
               customerType,
               roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
               notes: notes || null,
+              consultationChannel: "CHAT",
             },
           }),
         });
@@ -936,6 +937,7 @@ export function SpaBookingClient(props: {
           customerEmail: customerEmail || null,
           roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
           notes: notes || null,
+          consultationChannel: "CHAT",
         }),
       });
       const json = await res.json();

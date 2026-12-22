@@ -193,6 +193,7 @@ export async function computePublicSpaSlots(params: {
   dateStr: string;
   preferredTherapistId?: string | null;
   deliveryMode?: string | null;
+  isConsultation?: boolean;
   operatingHours?: OperatingHoursMap | null;
   defaultTurnaroundMinutes?: number;
   limit?: number;
@@ -263,7 +264,8 @@ export async function computePublicSpaSlots(params: {
   if (!supported.includes(deliveryMode)) return [];
 
   const requiredTherapists = Math.max(1, service.requiredTherapists || 1);
-  const needsRoom = deliveryMode === "IN_SPA";
+  const isConsultation = params.isConsultation === true || service.isConsultation === true;
+  const needsRoom = !isConsultation && deliveryMode === "IN_SPA";
 
   const qualifiedPool = therapists.filter(
     (t) => t.qualifiedServices.length === 0 || t.qualifiedServices.some((q) => q.serviceId === service.id),
@@ -384,6 +386,7 @@ export async function allocateOnlineAppointmentResourcesInTx(
     defaultTurnaroundMinutes: number;
     serviceBufferMinutes?: number | null;
     deliveryMode: SpaDeliveryMode;
+    isConsultation?: boolean;
     preferredTherapistId?: string | null;
     preferredTherapistIds?: string[] | null;
     preferredRoomId?: string | null;
@@ -460,7 +463,7 @@ export async function allocateOnlineAppointmentResourcesInTx(
   }
 
   let chosenRoomId: string | null = null;
-  if (params.deliveryMode === "IN_SPA") {
+  if (!params.isConsultation && params.deliveryMode === "IN_SPA") {
     if (params.preferredRoomId) {
       const rmBusy = busyWindows.some(
         (w) => w.roomId === params.preferredRoomId && windowsOverlap(startMs, bufEndMs, w.start, w.end),

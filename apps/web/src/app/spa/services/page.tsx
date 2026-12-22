@@ -67,6 +67,9 @@ export default function SpaServicesPage() {
     deliverySurcharges: { HOTEL_ROOM: '', HOME_SERVICE: '', OFFICE_SERVICE: '' } as Record<string, string>,
     requiredTherapists: 1,
     description: '',
+    isConsultation: false,
+    consultationTier: 'STANDARD' as string,
+    consultationChannels: ['CHAT'] as string[],
   });
 
   const loadData = useCallback(async () => {
@@ -144,6 +147,10 @@ export default function SpaServicesPage() {
       supportedDeliveryModes: form.supportedDeliveryModes,
       deliverySurcharges: Object.keys(surchargePayload).length > 0 ? surchargePayload : null,
       requiredTherapists: Number(form.requiredTherapists || 1),
+      allowPause: true,
+      isConsultation: form.isConsultation,
+      consultationTier: form.isConsultation ? form.consultationTier : 'STANDARD',
+      consultationChannels: form.isConsultation ? form.consultationChannels : [],
     });
     setSaving(false);
     if (res.error) {
@@ -332,6 +339,48 @@ export default function SpaServicesPage() {
                 />
               </div>
             </div>
+
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              <input type="checkbox" checked={form.isConsultation} onChange={(e) => setForm({ ...form, isConsultation: e.target.checked })} />
+              This is a virtual consultation service
+            </label>
+            {form.isConsultation && (
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Consultation Tier</label>
+                <select
+                  value={form.consultationTier}
+                  onChange={(e) => setForm({ ...form, consultationTier: e.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                >
+                  <option value="STANDARD">Standard (one-on-one)</option>
+                  <option value="PROFESSIONAL">Professional (one-on-one, premium)</option>
+                </select>
+              </div>
+            )}
+            {form.isConsultation && (
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Consultation Channels</label>
+                <div className="flex gap-3 text-sm text-slate-300">
+                  {['CHAT', 'VOICE', 'VIDEO'].map((ch) => (
+                    <label key={ch} className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={form.consultationChannels.includes(ch)}
+                        onChange={(e) => {
+                          setForm((prev) => ({
+                            ...prev,
+                            consultationChannels: e.target.checked
+                              ? [...prev.consultationChannels, ch]
+                              : prev.consultationChannels.filter((c) => c !== ch),
+                          }));
+                        }}
+                      />
+                      {ch}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <SpaImageInput
               label="Treatment Photo (shown on Spa POS & Online Store)"

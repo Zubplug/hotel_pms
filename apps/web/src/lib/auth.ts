@@ -2,6 +2,7 @@ import NextAuth from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { PrismaAdapter } from '@auth/prisma-adapter';
 import prisma from '@hotel-pms/db';
+import { getOperationalSubscription, effectiveSubscriptionDeadline } from '@hotel-pms/db';
 import bcrypt from 'bcryptjs';
 
 // Keep web email/password authentication independent from mobile-only fields.
@@ -216,6 +217,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           }
         }
 
+        // Check whether the organization or property subscription has expired.
+        // A missing operational subscription (or an inactive property) means
+        // the account must be renewed before the console can be used.
+        let subscriptionExpired = false;
+        let subscriptionExpiresAt: string | null = null;
+        if (organizationId && !user.isLodgeCoreAdmin) {
+          try {
+            const subscription = await getOperationalSubscription(prisma, organizationId, new Date());
+            if (!subscription) {
+              subscriptionExpired = true;
+            } else {
+              subscriptionExpiresAt = effectiveSubscriptionDeadline(subscription).toISOString();
+            }
+            if (propertyId && !subscriptionExpired) {
+              const property = await prisma.property.findUnique({
+                where: { id: propertyId },
+                select: { isActive: true },
+              });
+              if (!property || !property.isActive) subscriptionExpired = true;
+            }
+          } catch {
+            // Ignore transient database errors and keep the session usable.
+          }
+        }
+
         // Return user object
         return {
           id: user.id,
@@ -229,7 +255,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           sessionVersion: user.sessionVersion || 1,
           propertyId,
           organizationId,
-          selfServiceOnly: isEmployeeLogin
+          selfServiceOnly: isEmployeeLogin,
+          subscriptionExpired,
+          subscriptionExpiresAt,
         };
       },
     }),
@@ -262,6 +290,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.propertyId = (user as any).propertyId;
         token.organizationId = (user as any).organizationId;
         token.selfServiceOnly = (user as any).selfServiceOnly;
+        token.subscriptionExpired = (user as any).subscriptionExpired;
+        token.subscriptionExpiresAt = (user as any).subscriptionExpiresAt;
       } else if (token.id) {
         // Validate session version on subsequent requests to support remote revocation
         try {
@@ -275,6 +305,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (!dbUser || dbUser.sessionVersion !== token.sessionVersion || (dbUser.demoAccount && (dbUser.demoAccount.status !== 'ACTIVE' || dbUser.demoAccount.expiresAt <= new Date()))) {
             // Revoke session if user was deleted or sessionVersion bumped
             return null as any; 
+          }
+
+          // Re-evaluate subscription expiry so a renewal or lapse is reflected
+          // without forcing the user to sign in again.
+          const orgId = token.organizationId as string | null;
+          if (orgId && !token.isLodgeCoreAdmin) {
+            try {
+              const subscription = await getOperationalSubscription(prisma, orgId, new Date());
+              token.subscriptionExpired = !subscription;
+              token.subscriptionExpiresAt = subscription ? effectiveSubscriptionDeadline(subscription).toISOString() : null;
+              const propertyId = token.propertyId as string | null;
+              if (propertyId && !token.subscriptionExpired) {
+                const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { isActive: true } });
+                if (!property || !property.isActive) token.subscriptionExpired = true;
+              }
+            } catch {
+              // Keep the previous expiry state on transient database errors.
+            }
           }
         } catch (e) {
           // Ignore DB errors to prevent locking out on transient network issues
@@ -294,6 +342,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.sessionVersion = token.sessionVersion as number;
         session.user.propertyId = token.propertyId as string | null;
         session.user.organizationId = token.organizationId as string | null;
+        (session.user as any).subscriptionExpired = token.subscriptionExpired as boolean;
+        (session.user as any).subscriptionExpiresAt = token.subscriptionExpiresAt as string | null;
         (session.user as any).selfServiceOnly = token.selfServiceOnly as boolean;
       }
       return session;

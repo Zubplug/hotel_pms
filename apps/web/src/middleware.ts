@@ -30,6 +30,8 @@ const { auth } = NextAuth({
         token.role = (user as any).role;
         token.capabilities = (user as any).capabilities;
         token.selfServiceOnly = (user as any).selfServiceOnly;
+        token.subscriptionExpired = (user as any).subscriptionExpired;
+        token.subscriptionExpiresAt = (user as any).subscriptionExpiresAt;
       }
       return token;
     },
@@ -42,6 +44,8 @@ const { auth } = NextAuth({
         (session.user as any).role = token.role;
         (session.user as any).capabilities = token.capabilities as string[];
         (session.user as any).selfServiceOnly = token.selfServiceOnly as boolean;
+        (session.user as any).subscriptionExpired = token.subscriptionExpired as boolean;
+        (session.user as any).subscriptionExpiresAt = token.subscriptionExpiresAt as string | null;
       }
       return session;
     },
@@ -271,6 +275,13 @@ export default auth((req) => {
       return new Response('Forbidden', { status: 403 });
     }
     if (nextUrl.pathname === '/login' && isLoggedIn) {
+      const loginExpired = Boolean((req.auth?.user as any)?.subscriptionExpired)
+        || ((req.auth?.user as any)?.subscriptionExpiresAt
+          ? new Date((req.auth?.user as any).subscriptionExpiresAt).getTime() <= Date.now()
+          : false);
+      if (loginExpired) {
+        return Response.redirect(new URL('/subscription-expired', nextUrl));
+      }
       if (isSpaDomain) {
         const spaDest = resolveRoleLandingPath({
           role: (req.auth?.user as any)?.role,
@@ -341,6 +352,20 @@ export default auth((req) => {
     const target = new URL(`/night-audit${nextUrl.pathname.slice('/accountant'.length)}`, nextUrl);
     target.search = nextUrl.search;
     return Response.redirect(target);
+  }
+
+  const userForSubscription = req.auth?.user as any;
+  const subscriptionExpired = Boolean(userForSubscription?.subscriptionExpired)
+    || (userForSubscription?.subscriptionExpiresAt
+      ? new Date(userForSubscription.subscriptionExpiresAt).getTime() <= Date.now()
+      : false);
+
+  // Keep expired accounts on the dedicated recovery page instead of the app.
+  if (subscriptionExpired && nextUrl.pathname !== '/subscription-expired') {
+    if (nextUrl.pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Subscription expired' }, { status: 402 });
+    }
+    return Response.redirect(new URL('/subscription-expired', nextUrl));
   }
 
   const moduleAccess = hasModuleAccess(req, nextUrl.pathname);

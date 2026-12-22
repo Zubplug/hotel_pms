@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   Sparkles,
   UserCheck,
+  MessageCircle,
   Users,
   Wallet,
   X,
@@ -103,6 +104,14 @@ const SPA_NAV: NavSection[] = [
         icon: UserCheck,
         caps: ['spa.therapists.manage', 'spa.appointments.view'],
         roles: [...MANAGER_ROLES, 'SPA_RECEPTIONIST', 'SPA_FRONT_DESK'],
+        phaseReady: true,
+      },
+      {
+        name: 'Consultations',
+        href: '/spa/consultations',
+        icon: MessageCircle,
+        caps: ['spa.appointments.view'],
+        roles: [...MANAGER_ROLES, 'SPA_RECEPTIONIST', 'SPA_FRONT_DESK', 'SPA_THERAPIST'],
         phaseReady: true,
       },
       {

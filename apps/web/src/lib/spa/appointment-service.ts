@@ -432,18 +432,42 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         }
       }
 
-      await tx.spaTreatmentSession.create({
-        data: {
-          ...(prep.sessionId ? { id: prep.sessionId } : {}),
-          appointmentItemId: appItem.id,
-          organizationId: input.organizationId,
-          propertyId: input.propertyId,
-          spaLocationId: location.id,
-          therapistId: prep.therapistId,
-          roomId: prep.roomId,
-          status: 'READY',
-        },
-      });
+      const svc = await tx.spaService.findUnique({ where: { id: prep.spaServiceId }, select: { isConsultation: true, consultationChannels: true } });
+      const isConsultation = svc?.isConsultation === true;
+
+      if (!isConsultation) {
+        await tx.spaTreatmentSession.create({
+          data: {
+            ...(prep.sessionId ? { id: prep.sessionId } : {}),
+            appointmentItemId: appItem.id,
+            organizationId: input.organizationId,
+            propertyId: input.propertyId,
+            spaLocationId: location.id,
+            therapistId: prep.therapistId,
+            roomId: prep.roomId,
+            status: 'READY',
+          },
+        });
+      } else {
+        const consultantId = prep.therapistId || prep.therapistIds?.[0];
+        if (consultantId) {
+          const channel = (svc?.consultationChannels && svc.consultationChannels.length > 0) ? svc.consultationChannels[0] : 'CHAT';
+          await tx.spaConsultationRoom.create({
+            data: {
+              organizationId: input.organizationId,
+              propertyId: input.propertyId,
+              spaLocationId: location.id,
+              appointmentId: appointment.id,
+              appointmentItemId: appItem.id,
+              consultantId,
+              channel,
+              status: 'SCHEDULED',
+              scheduledStart: prep.scheduledStart,
+              scheduledEnd: prep.scheduledEnd,
+            },
+          });
+        }
+      }
 
       if (prep.therapistIds.length > 0) {
         for (let idx = 0; idx < prep.therapistIds.length; idx += 1) {

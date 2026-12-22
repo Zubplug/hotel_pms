@@ -77,6 +77,7 @@ export function recommendIntelligentSlots(params: {
   preferredTherapistId?: string | null;
   preferredTimeHm?: string | null;
   deliveryMode?: string | null;
+  isConsultation?: boolean;
   bookingSource?: 'WALK_IN' | 'PHONE' | 'FRONT_DESK' | 'ONLINE' | string;
   limit?: number;
   nowMs?: number;
@@ -92,6 +93,7 @@ export function recommendIntelligentSlots(params: {
     preferredTherapistId,
     preferredTimeHm,
     deliveryMode = 'IN_SPA',
+    isConsultation: isConsultationParam,
     bookingSource,
     limit = 8,
     nowMs = Date.now(),
@@ -101,6 +103,7 @@ export function recommendIntelligentSlots(params: {
   if (!window) return [];
 
   const isOffSite = Boolean(deliveryMode && deliveryMode !== 'IN_SPA');
+  const isConsultation = isConsultationParam === true || (service as { isConsultation?: boolean }).isConsultation === true;
   const requiredTherapists = Math.max(1, Number(service.requiredTherapists ?? 1));
 
   let allActiveTherapists = therapists.filter((t) => t.isActive !== false);
@@ -126,7 +129,7 @@ export function recommendIntelligentSlots(params: {
     : activeRooms;
   const roomPool = matchingRooms.length > 0 ? matchingRooms : activeRooms;
 
-  if (therapistPool.length === 0 || fullPool.length < requiredTherapists || (!isOffSite && roomPool.length === 0)) {
+  if (therapistPool.length === 0 || fullPool.length < requiredTherapists || (!isOffSite && !isConsultation && roomPool.length === 0)) {
     return [];
   }
 
@@ -229,7 +232,7 @@ export function recommendIntelligentSlots(params: {
       if (1 + coTherapists.length < requiredTherapists) continue;
 
       let freeRoom: SpaRoomLite | null = null;
-      if (!isOffSite) {
+      if (!isOffSite && !isConsultation) {
         const sortedRooms = [...roomPool].sort((a, b) => {
           const scoreA = a.status === 'AVAILABLE' ? 2 : a.status === 'CLEANING' ? 1 : 0;
           const scoreB = b.status === 'AVAILABLE' ? 2 : b.status === 'CLEANING' ? 1 : 0;

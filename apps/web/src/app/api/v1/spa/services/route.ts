@@ -35,6 +35,10 @@ const createServiceSchema = z.object({
   deliverySurcharges: deliverySurchargeSchema,
   requiredTherapists: z.coerce.number().int().min(1).max(6).default(1),
   allowPause: z.boolean().default(true),
+  isConsultation: z.boolean().optional().default(false),
+  consultationTier: z.enum(['STANDARD', 'PROFESSIONAL']).optional().default('STANDARD'),
+  consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
+  consultationDurationOptions: z.array(z.number().int().min(5).max(480)).optional(),
 });
 
 const updateServiceSchema = z.object({
@@ -55,6 +59,10 @@ const updateServiceSchema = z.object({
   requiredTherapists: z.coerce.number().int().min(1).max(6).optional(),
   allowPause: z.boolean().optional(),
   isActive: z.boolean().optional(),
+  isConsultation: z.boolean().optional(),
+  consultationTier: z.enum(['STANDARD', 'PROFESSIONAL']).optional(),
+  consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
+  consultationDurationOptions: z.array(z.number().int().min(5).max(480)).optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -212,6 +220,10 @@ export async function POST(request: NextRequest) {
               : (parsed.data.deliverySurcharges as Prisma.InputJsonValue | undefined),
           requiredTherapists: parsed.data.requiredTherapists,
           allowPause: parsed.data.allowPause,
+          isConsultation: parsed.data.isConsultation ?? false,
+          consultationTier: parsed.data.consultationTier ?? 'STANDARD',
+          consultationChannels: parsed.data.consultationChannels ?? [],
+          consultationDurationOptions: parsed.data.consultationDurationOptions ?? [],
         },
         include: {
           category: { select: { id: true, name: true } },
@@ -289,6 +301,10 @@ export async function PATCH(request: NextRequest) {
           ...(parsed.data.requiredTherapists !== undefined ? { requiredTherapists: parsed.data.requiredTherapists } : {}),
           ...(parsed.data.allowPause !== undefined ? { allowPause: parsed.data.allowPause } : {}),
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+          ...(parsed.data.isConsultation !== undefined ? { isConsultation: parsed.data.isConsultation } : {}),
+          ...(parsed.data.consultationTier !== undefined ? { consultationTier: parsed.data.consultationTier } : {}),
+          ...(parsed.data.consultationChannels !== undefined ? { consultationChannels: parsed.data.consultationChannels } : {}),
+          ...(parsed.data.consultationDurationOptions !== undefined ? { consultationDurationOptions: parsed.data.consultationDurationOptions } : {}),
         },
         include: {
           category: { select: { id: true, name: true } },

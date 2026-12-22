@@ -19,6 +19,10 @@ const createTherapistSchema = z.object({
   defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
   qualifiedServiceIds: z.array(z.string().uuid()).default([]),
   acceptingWalkIns: z.boolean().default(true),
+  isConsultant: z.boolean().optional().default(false),
+  consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
+  consultantBio: z.string().trim().max(1000).nullable().optional(),
+  consultantPhotoUrl: z.string().trim().max(500).nullable().optional(),
 });
 
 const updateTherapistSchema = z.object({
@@ -34,6 +38,10 @@ const updateTherapistSchema = z.object({
   qualifiedServiceIds: z.array(z.string().uuid()).optional(),
   acceptingWalkIns: z.boolean().optional(),
   isActive: z.boolean().optional(),
+  isConsultant: z.boolean().optional(),
+  consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
+  consultantBio: z.string().trim().max(1000).nullable().optional(),
+  consultantPhotoUrl: z.string().trim().max(500).nullable().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -104,6 +112,10 @@ export async function POST(request: NextRequest) {
           monthlySalary: parsed.data.monthlySalary,
           defaultCommissionPercent: parsed.data.defaultCommissionPercent ?? null,
           acceptingWalkIns: parsed.data.acceptingWalkIns,
+          isConsultant: parsed.data.isConsultant ?? false,
+          consultationChannels: parsed.data.consultationChannels ?? [],
+          consultantBio: parsed.data.consultantBio ?? null,
+          consultantPhotoUrl: parsed.data.consultantPhotoUrl ?? null,
         },
       });
 
@@ -170,6 +182,10 @@ export async function PATCH(request: NextRequest) {
           ...(parsed.data.defaultCommissionPercent !== undefined ? { defaultCommissionPercent: parsed.data.defaultCommissionPercent } : {}),
           ...(parsed.data.acceptingWalkIns !== undefined ? { acceptingWalkIns: parsed.data.acceptingWalkIns } : {}),
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+          ...(parsed.data.isConsultant !== undefined ? { isConsultant: parsed.data.isConsultant } : {}),
+          ...(parsed.data.consultationChannels !== undefined ? { consultationChannels: parsed.data.consultationChannels } : {}),
+          ...(parsed.data.consultantBio !== undefined ? { consultantBio: parsed.data.consultantBio } : {}),
+          ...(parsed.data.consultantPhotoUrl !== undefined ? { consultantPhotoUrl: parsed.data.consultantPhotoUrl } : {}),
         },
       });
 

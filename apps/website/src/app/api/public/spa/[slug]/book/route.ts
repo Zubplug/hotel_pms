@@ -24,6 +24,7 @@ const BookSchema = z.object({
   customerEmail: z.string().trim().email().optional().or(z.literal("")).nullable(),
   roomNumber: z.string().trim().max(24).optional().nullable(),
   notes: z.string().trim().max(400).optional().nullable(),
+  consultationChannel: z.enum(["CHAT", "VOICE", "VIDEO"]).optional().nullable(),
 });
 
 function makeAppointmentNumber(d: Date): string {
@@ -117,6 +118,16 @@ export async function POST(
       const end = new Date(start.getTime() + durationMs);
       const bufferEnd = new Date(end.getTime() + turnaround * 60_000);
 
+      if (service.isConsultation) {
+        const allowedChannels = Array.isArray(service.consultationChannels) && service.consultationChannels.length > 0
+          ? service.consultationChannels
+          : ["CHAT"];
+        const channel = body.consultationChannel || allowedChannels[0] || "CHAT";
+        if (!allowedChannels.includes(channel)) {
+          throw new Error(`${service.name} does not support ${channel.toLowerCase()} consultations`);
+        }
+      }
+
       const { therapistIds, chosenRoomId } = await allocateOnlineAppointmentResourcesInTx(tx, {
         spaLocationId: location.id,
         serviceId: service.id,
@@ -125,6 +136,7 @@ export async function POST(
         defaultTurnaroundMinutes: location.defaultTurnaroundMinutes,
         serviceBufferMinutes: service.bufferMinutes,
         deliveryMode,
+        isConsultation: service.isConsultation,
         preferredTherapistId: body.therapistId,
         preferredRoomId: body.roomId,
         start,
@@ -251,19 +263,50 @@ export async function POST(
         ],
       });
 
-      await tx.spaTreatmentSession.create({
-        data: {
-          organizationId: organization.id,
-          propertyId: property.id,
-          spaLocationId: location.id,
-          appointmentItemId: appItem.id,
-          therapistId: primaryTherapistId,
-          roomId: chosenRoomId,
-          status: "READY",
-        },
-      });
+      if (!service.isConsultation) {
+        await tx.spaTreatmentSession.create({
+          data: {
+            organizationId: organization.id,
+            propertyId: property.id,
+            spaLocationId: location.id,
+            appointmentItemId: appItem.id,
+            therapistId: primaryTherapistId,
+            roomId: chosenRoomId,
+            status: "READY",
+          },
+        });
+      }
 
-      return { appointment, serviceName: service.name };
+      const consultationChannel = service.isConsultation
+        ? (body.consultationChannel || (Array.isArray(service.consultationChannels) && service.consultationChannels.length > 0 ? service.consultationChannels[0] : "CHAT"))
+        : null;
+
+      let consultationRoomId: string | null = null;
+      if (service.isConsultation && primaryTherapistId) {
+        const room = await tx.spaConsultationRoom.create({
+          data: {
+            organizationId: organization.id,
+            propertyId: property.id,
+            spaLocationId: location.id,
+            appointmentId: appointment.id,
+            appointmentItemId: appItem.id,
+            consultantId: primaryTherapistId,
+            customerId: guest?.id ?? null,
+            channel: consultationChannel || "CHAT",
+            consultationTier: service.consultationTier || "STANDARD",
+            status: "SCHEDULED",
+            scheduledStart: start,
+            scheduledEnd: end,
+          },
+        });
+        consultationRoomId = room.id;
+        await tx.spaAppointment.update({
+          where: { id: appointment.id },
+          data: { consultationChannel },
+        });
+      }
+
+      return { appointment, serviceName: service.name, consultationRoomId };
     });
 
     const confirmationIcs = buildAppointmentIcs({

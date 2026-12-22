@@ -32,6 +32,7 @@
     "firebase-admin": "^14.2.0",
     "ioredis": "^5.11.1",
     "jose": "^6.2.9",
+    "livekit-client": "^2.26.3",
     "lucide-react": "^1.31.0",
     "next": "16.3.0",
     "next-auth": "^5.0.0-beta.32",
