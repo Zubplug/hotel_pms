@@ -158,6 +158,7 @@ export async function initializeSpaOnlineCheckout(params: {
   slug: string;
   origin: string;
   locationCode?: string | null;
+  zone?: string | null;
   kind: 'STOREFRONT_CART' | 'APPOINTMENT_PREPAY';
   customerName: string;
   customerPhone: string;
@@ -397,6 +398,7 @@ export async function initializeSpaOnlineCheckout(params: {
     propertyId: property.id,
     spaLocationId: location.id,
     locationName: location.name,
+    zone: params.zone?.trim() || null,
     customerName: params.customerName.trim(),
     customerPhone: params.customerPhone.trim(),
     customerEmail: (sessionEmail || params.customerEmail).trim().toLowerCase(),
@@ -834,7 +836,7 @@ async function fulfillSpaOnlineTx(
         serviceCharge: 0,
         total: netPaid,
         displayName: customerName,
-        notes: `Online Spa Checkout (${freshTx.provider}: ${freshTx.providerRef})`,
+        notes: `Online Spa Checkout (${freshTx.provider}: ${freshTx.providerRef})${freshMeta.zone ? ` · Zone: ${freshMeta.zone}` : ""}`,
         operationId: `spa_onl_ord_${freshTx.id}`,
         closedAt: new Date(),
         items: { create: orderItemsPayload },
@@ -1079,7 +1081,7 @@ async function fulfillSpaOnlineTx(
             status: 'CONFIRMED',
             scheduledStart: start,
             scheduledEnd: end,
-            notes: apptInput.notes ? `${apptInput.notes} (Paid Online: ${freshTx.providerRef})` : `Paid Online (${freshTx.providerRef})`,
+            notes: `${apptInput.notes ? `${apptInput.notes} (Paid Online: ${freshTx.providerRef})` : `Paid Online (${freshTx.providerRef})`}${freshMeta.zone ? ` · Zone: ${freshMeta.zone}` : ""}`,
           },
         });
         const appItem = await tx.spaAppointmentItem.create({

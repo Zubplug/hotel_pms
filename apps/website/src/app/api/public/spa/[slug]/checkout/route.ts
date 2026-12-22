@@ -6,6 +6,7 @@ import { initializeSpaOnlineCheckout } from "@/lib/spa-online-checkout";
 
 const CheckoutSchema = z.object({
   locationCode: z.string().optional().nullable(),
+  zone: z.string().trim().max(60).optional().nullable(),
   kind: z.enum(["STOREFRONT_CART", "APPOINTMENT_PREPAY"]),
   customerName: z.string().trim().min(2).max(120),
   customerPhone: z.string().trim().min(5).max(40),
@@ -57,6 +58,7 @@ export async function POST(
       slug,
       origin,
       locationCode: body.locationCode,
+      zone: body.zone ?? null,
       kind: body.kind,
       customerName: body.customerName,
       customerPhone: body.customerPhone,

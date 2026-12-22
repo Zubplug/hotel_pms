@@ -10,10 +10,10 @@ export const dynamic = "force-dynamic";
 
 export default async function PublicSpaBookingPage(props: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ location?: string }>;
+  searchParams: Promise<{ location?: string; source?: string; zone?: string }>;
 }) {
   const { slug } = await props.params;
-  const { location: locationCode } = await props.searchParams;
+  const { location: locationCode, source, zone } = await props.searchParams;
 
   const resolved = await resolvePublicSpaTarget(slug, locationCode);
   if (!resolved) notFound();
@@ -97,6 +97,8 @@ export default async function PublicSpaBookingPage(props: {
   return (
     <SpaBookingClient
       slug={slug}
+      source={source ?? null}
+      zone={zone ?? null}
       spa={{
         name: location.name,
         code: location.code,

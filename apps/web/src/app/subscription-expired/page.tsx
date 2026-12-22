@@ -1,7 +1,7 @@
 import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
-import { LogOut } from 'lucide-react';
 import Link from 'next/link';
+import SignOutButton from './SignOutButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,15 +97,7 @@ export default async function SubscriptionExpiredPage() {
           >
             Back to sign in
           </Link>
-          <form action="/api/auth/signout" method="post">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_12px_32px_-8px_rgba(99,102,241,0.6)] transition hover:brightness-110"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign out
-            </button>
-          </form>
+          <SignOutButton />
         </div>
       </main>
     </div>

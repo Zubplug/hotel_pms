@@ -372,10 +372,19 @@ const IconGift = ({ className }: { className?: string }) => (
   </IconBase>
 );
 
+/* ── In-spa helpers ───────────────────────────────────────── */
+
+function sanitizeZone(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw.trim().replace(/[^a-zA-Z0-9 _-]/g, "").slice(0, 60);
+}
+
 /* ── Main component ────────────────────────────────────────── */
 
 export function SpaBookingClient(props: {
   slug: string;
+  source?: string | null;
+  zone?: string | null;
   spa: {
     name: string;
     code: string;
@@ -396,6 +405,8 @@ export function SpaBookingClient(props: {
 }) {
   const {
     slug,
+    source,
+    zone,
     spa,
     locations,
     services,
@@ -407,6 +418,9 @@ export function SpaBookingClient(props: {
     onlinePaymentAvailable = false,
     loyaltyProgram = null,
   } = props;
+
+  const isInSpaMode = source === "qr";
+  const safeZone = sanitizeZone(zone);
 
   const [tab, setTab] = useState<PortalTab>("BOOK");
   const [selectedLocCode, setSelectedLocCode] = useState(spa.code);
@@ -662,13 +676,14 @@ export function SpaBookingClient(props: {
   const selectedService = services.find((s) => s.id === selectedServiceId) ?? null;
 
   const supportedDeliveryModes = useMemo<DeliveryMode[]>(() => {
+    if (isInSpaMode) return ["IN_SPA"];
     const raw = selectedService?.supportedDeliveryModes;
     if (Array.isArray(raw) && raw.length > 0) {
       const valid = raw.filter((m): m is DeliveryMode => m in DELIVERY_MODE_META);
       if (valid.length > 0) return valid;
     }
     return ["IN_SPA"];
-  }, [selectedService]);
+  }, [isInSpaMode, selectedService]);
 
   useEffect(() => {
     if (supportedDeliveryModes.length > 0 && !supportedDeliveryModes.includes(deliveryMode)) {
@@ -876,6 +891,7 @@ export function SpaBookingClient(props: {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             locationCode: selectedLocCode,
+            zone: safeZone || undefined,
             kind: "APPOINTMENT_PREPAY",
             customerName,
             customerPhone,
@@ -897,7 +913,7 @@ export function SpaBookingClient(props: {
               scheduledStartIso: chosenSlot.startIso,
               customerType,
               roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
-              notes: notes || null,
+              notes: [notes?.trim(), safeZone ? `Zone: ${safeZone}` : null].filter(Boolean).join(" | ") || null,
               consultationChannel: "CHAT",
             },
           }),
@@ -973,6 +989,7 @@ export function SpaBookingClient(props: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           locationCode: selectedLocCode,
+          zone: safeZone || undefined,
           kind: "STOREFRONT_CART",
           customerName,
           customerPhone,
@@ -1219,6 +1236,26 @@ export function SpaBookingClient(props: {
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-8 md:pb-16">
+        {isInSpaMode && (
+          <section className="spa-surface spa-rise mb-5 flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <span className="spa-eyebrow text-[color:var(--brand-text)]">Welcome to {displaySpaName}</span>
+              <h2 className="spa-display mt-1 text-lg font-semibold sm:text-xl">
+                You are in our spa. Browse, book, and shop from your phone.
+              </h2>
+              {safeZone && (
+                <p className="text-xs text-[color:var(--muted)]">You are viewing the menu for: {safeZone}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => goTab("BOOK")}
+              className="spa-button spa-button-ink spa-button-sm self-start sm:self-auto"
+            >
+              Book a ritual
+            </button>
+          </section>
+        )}
         {locations.length > 1 && (
           <div className="mb-4 sm:hidden">
             <label className="spa-label" htmlFor="spa-branch-mobile">Spa branch</label>
@@ -3281,6 +3318,18 @@ export function SpaBookingClient(props: {
           </>
         )}
       </main>
+
+      {isInSpaMode && (
+        <button
+          type="button"
+          onClick={() => goTab("BOOK")}
+          aria-label="Book a treatment"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-[linear-gradient(120deg,#10241d_0%,#1a4033_100%)] px-5 py-3 text-sm font-semibold text-white shadow-[0_16px_32px_-12px_rgba(12,34,26,0.9)] md:hidden"
+        >
+          <IconCalendar className="h-4 w-4" />
+          Book now
+        </button>
+      )}
 
       <footer className="mx-auto max-w-6xl px-4 pb-28 sm:px-6 md:pb-10">
         <div className="spa-divider mb-4" />

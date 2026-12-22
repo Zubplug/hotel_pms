@@ -207,10 +207,18 @@ export default function SpaSettingsPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4">
-          <h2 className="text-base font-semibold text-white flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-rose-300" />
-            Configured Locations ({locations.length})
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-rose-300" />
+              Configured Locations ({locations.length})
+            </h2>
+            <a
+              href="/spa/qr"
+              className="rounded-lg border border-[#d4a853]/30 bg-[#d4a853]/10 px-3 py-1.5 text-xs font-semibold text-[#d4a853] hover:bg-[#d4a853]/20"
+            >
+              In-Spa QR Menus
+            </a>
+          </div>
 
           {loading ? (
             <p className="text-sm text-slate-400 py-6">Loading locations…</p>

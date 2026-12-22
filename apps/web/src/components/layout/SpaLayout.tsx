@@ -25,6 +25,7 @@ import {
   Wallet,
   X,
   Building2,
+  QrCode,
 } from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
@@ -196,6 +197,15 @@ const SPA_NAV: NavSection[] = [
         icon: BarChart3,
         caps: ['spa.reports.view', 'ACCESS_ACCOUNTING'],
         roles: [...MANAGER_ROLES, 'ACCOUNTANT'],
+        phaseReady: true,
+      },
+      {
+        name: 'In-Spa QR Menus',
+        href: '/spa/qr',
+        icon: QrCode,
+        caps: ['spa.settings.manage'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_ONLINE_BOOKING',
         phaseReady: true,
       },
       {
