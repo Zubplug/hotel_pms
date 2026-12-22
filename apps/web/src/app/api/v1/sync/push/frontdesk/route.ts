@@ -12,6 +12,7 @@ import { applyAvailableFolioCredit } from "@/lib/finance/apply-folio-credit";
 import { applyAvailableGuestLedgerCredit } from "@/lib/finance/apply-guest-ledger-credit";
 import { reconcileFolioBalanceFromCounters } from "@/lib/finance/reconcile-folio-balance";
 import { isNightAuditCutoverActive, reconcileOfflineSessionOpenDate } from "@/lib/night-audit-guard";
+import { ensureFrontdeskRecoveryShiftWithClient, type FrontdeskRecoveryShiftArgs } from "@/lib/frontdesk-recovery";
 import { getPropertyBusinessDate, reconcileOfflineReservationDates } from "@/lib/date-utils";
 import { getApprovedRoomDiscount } from "@/lib/finance/approved-room-discount";
 import { computeRateBreakdown, resolveBreakdownConfig } from "@/lib/room-rate-breakdown";
@@ -648,6 +649,9 @@ export async function POST(req: NextRequest) {
         }
         const actorId = isUuid(operatorId) ? operatorId : device.id;
         let sessionBusinessDate: Date | null = null;
+        // A recovery shift that does not exist yet. It is created inside the
+        // main event transaction so a failed event leaves no stray shift.
+        let pendingRecoveryShift: FrontdeskRecoveryShiftArgs | null = null;
         if (
           requiresFrontdeskSession(eventType, payload.frontdeskTransaction) &&
           payload.frontdeskSessionId
@@ -754,26 +758,16 @@ export async function POST(req: NextRequest) {
               payload.__autoRecoveryShift = existingRecoveryShift.shiftReference.startsWith("FD-RECOVERY-");
             } else {
               await assertFrontdeskRecoveryAllowed(propertyId);
-              const till = await prisma.cashAccount.findFirst({ where: { propertyId, type: "FRONTDESK_TILL", isActive: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
-              if (!till) throw new Error("FRONTDESK_TILL_REQUIRED: No active Front Desk Till is available for financial event recovery.");
               // Use the scope ID for the first recovery in this cashier/date
               // window. If that canonical session was already finalized, use
               // the event ID so a genuinely late event cannot reopen it.
               const newRecoveryId = scopedRecoveryShift ? recoveryId : scopedRecoveryId;
-              await prisma.frontdeskSession.upsert({
-                where: { id: newRecoveryId },
-                update: {},
-                create: {
-                  id: newRecoveryId,
-                  propertyId,
-                  staffId: recoveryStaff.id,
-                  cashAccountId: till.id,
-                  shiftReference: `FD-RECOVERY-${newRecoveryId.slice(0, 8).toUpperCase()}`,
-                  businessDate: recoveryDate,
-                  openingFloat: 0,
-                  systemExpectedCash: 0,
-                },
-              });
+              pendingRecoveryShift = {
+                id: newRecoveryId,
+                propertyId,
+                staffId: recoveryStaff.id,
+                businessDate: recoveryDate,
+              };
               payload.frontdeskSessionId = newRecoveryId;
               payload.__autoRecoveryShift = true;
             }
@@ -787,93 +781,92 @@ export async function POST(req: NextRequest) {
             throw new Error(
               "FRONTDESK_SHIFT_REQUIRED: Transaction has no cashier session.",
             );
-          let frontdeskSession = await prisma.frontdeskSession.findUnique({
-            where: { id: frontdeskSessionId },
-          });
-          const frontdeskStaff = await prisma.staff.findFirst({
-            where: { OR: [{ id: actorId }, { userId: actorId }], propertyAccess: { has: propertyId } },
-            select: { id: true },
-          });
-          if (
-            !frontdeskSession ||
-            frontdeskSession.propertyId !== propertyId ||
-            (frontdeskSession.staffId !== actorId && frontdeskSession.staffId !== frontdeskStaff?.id) ||
-            (frontdeskSession.status !== "OPEN" && frontdeskSession.status !== "CLOSED" && frontdeskSession.status !== "RETURNED")
-          ) {
-            throw new Error(
-              "FRONTDESK_SHIFT_CLOSED: Cashier session is missing, closed, or belongs to another receptionist.",
-            );
-          }
 
-          if (frontdeskSession.status !== "OPEN") {
-            const lockedControlStatuses = ["HANDOVER_PENDING", "HANDED_OVER", "DEPOSITED", "RECONCILED"];
-            if (lockedControlStatuses.includes(String(frontdeskSession.controlStatus))) {
-              // A finalized shift is immutable. Route a late event to a
-              // deterministic zero-float recovery shift instead of retrying
-              // forever against the closed cashier session. This preserves
-              // the original custody/audit chain while allowing the event's
-              // charge or payment to post on the correct business date.
-              const recoveryDate = frontdeskSession.businessDate;
-              const recoveryStaffId = frontdeskSession.staffId;
-              const scopedRecoveryId = recoverySessionIdForScope(propertyId, recoveryStaffId, recoveryDate);
-              const recoveryEventId = recoverySessionIdForEvent(String(idempotencyKey || ""), String(id));
-              const scopedRecoveryShift = await prisma.frontdeskSession.findUnique({
-                where: { id: scopedRecoveryId },
-                select: { id: true, shiftReference: true, status: true, controlStatus: true, approvalDecision: true },
-              });
-              const existingRecoveryShift = scopedRecoveryShift &&
-                !["RECONCILED", "APPROVED", "APPROVED_WITH_VARIANCE", "DEPOSIT_PENDING", "DEPOSITED", "HANDED_OVER"].includes(
-                  String(scopedRecoveryShift.controlStatus || scopedRecoveryShift.status || "").toUpperCase(),
-                )
-                ? scopedRecoveryShift
-                : await prisma.frontdeskSession.findFirst({
-                  where: {
-                    propertyId,
-                    staffId: recoveryStaffId,
-                    businessDate: recoveryDate,
-                    shiftReference: { startsWith: "FD-RECOVERY-" },
-                    status: { in: ["OPEN", "CLOSED", "RETURNED"] },
-                    controlStatus: { notIn: ["RECONCILED", "APPROVED", "APPROVED_WITH_VARIANCE", "DEPOSIT_PENDING", "DEPOSITED", "HANDED_OVER"] },
-                    OR: [{ approvalDecision: null }, { approvalDecision: { notIn: ["APPROVED", "APPROVED_WITH_VARIANCE"] } }],
-                  },
-                  orderBy: { updatedAt: "desc" },
+          if (pendingRecoveryShift && pendingRecoveryShift.id === frontdeskSessionId) {
+            // The planned recovery shift does not exist yet. It is created
+            // inside the main event transaction below. Use its business date
+            // for posting and skip the lookup on the not-yet-existing row.
+            sessionBusinessDate = pendingRecoveryShift.businessDate;
+          } else {
+            let frontdeskSession = await prisma.frontdeskSession.findUnique({
+              where: { id: frontdeskSessionId },
+            });
+            const frontdeskStaff = await prisma.staff.findFirst({
+              where: { OR: [{ id: actorId }, { userId: actorId }], propertyAccess: { has: propertyId } },
+              select: { id: true },
+            });
+            if (
+              !frontdeskSession ||
+              frontdeskSession.propertyId !== propertyId ||
+              (frontdeskSession.staffId !== actorId && frontdeskSession.staffId !== frontdeskStaff?.id) ||
+              (frontdeskSession.status !== "OPEN" && frontdeskSession.status !== "CLOSED" && frontdeskSession.status !== "RETURNED")
+            ) {
+              throw new Error(
+                "FRONTDESK_SHIFT_CLOSED: Cashier session is missing, closed, or belongs to another receptionist.",
+              );
+            }
+
+            if (frontdeskSession.status !== "OPEN") {
+              const lockedControlStatuses = ["HANDOVER_PENDING", "HANDED_OVER", "DEPOSITED", "RECONCILED"];
+              if (lockedControlStatuses.includes(String(frontdeskSession.controlStatus))) {
+                // A finalized shift is immutable. Route a late event to a
+                // deterministic zero-float recovery shift instead of retrying
+                // forever against the closed cashier session. This preserves
+                // the original custody/audit chain while allowing the event's
+                // charge or payment to post on the correct business date.
+                const recoveryDate = frontdeskSession.businessDate;
+                const recoveryStaffId = frontdeskSession.staffId;
+                const scopedRecoveryId = recoverySessionIdForScope(propertyId, recoveryStaffId, recoveryDate);
+                const recoveryEventId = recoverySessionIdForEvent(String(idempotencyKey || ""), String(id));
+                const scopedRecoveryShift = await prisma.frontdeskSession.findUnique({
+                  where: { id: scopedRecoveryId },
                   select: { id: true, shiftReference: true, status: true, controlStatus: true, approvalDecision: true },
                 });
-              const recoveryId = existingRecoveryShift?.id || (scopedRecoveryShift ? recoveryEventId : scopedRecoveryId);
-              if (!existingRecoveryShift) {
-                await assertFrontdeskRecoveryAllowed(propertyId);
-                const till = await prisma.cashAccount.findFirst({
-                  where: { propertyId, type: "FRONTDESK_TILL", isActive: true },
-                  orderBy: { createdAt: "asc" },
-                  select: { id: true },
-                });
-                if (!till) throw new Error("FRONTDESK_TILL_REQUIRED: No active Front Desk Till is available for financial event recovery.");
-                await prisma.frontdeskSession.upsert({
-                  where: { id: recoveryId },
-                  update: {},
-                  create: {
+                const existingRecoveryShift = scopedRecoveryShift &&
+                  !["RECONCILED", "APPROVED", "APPROVED_WITH_VARIANCE", "DEPOSIT_PENDING", "DEPOSITED", "HANDED_OVER"].includes(
+                    String(scopedRecoveryShift.controlStatus || scopedRecoveryShift.status || "").toUpperCase(),
+                  )
+                  ? scopedRecoveryShift
+                  : await prisma.frontdeskSession.findFirst({
+                    where: {
+                      propertyId,
+                      staffId: recoveryStaffId,
+                      businessDate: recoveryDate,
+                      shiftReference: { startsWith: "FD-RECOVERY-" },
+                      status: { in: ["OPEN", "CLOSED", "RETURNED"] },
+                      controlStatus: { notIn: ["RECONCILED", "APPROVED", "APPROVED_WITH_VARIANCE", "DEPOSIT_PENDING", "DEPOSITED", "HANDED_OVER"] },
+                      OR: [{ approvalDecision: null }, { approvalDecision: { notIn: ["APPROVED", "APPROVED_WITH_VARIANCE"] } }],
+                    },
+                    orderBy: { updatedAt: "desc" },
+                    select: { id: true, shiftReference: true, status: true, controlStatus: true, approvalDecision: true },
+                  });
+                const recoveryId = existingRecoveryShift?.id || (scopedRecoveryShift ? recoveryEventId : scopedRecoveryId);
+                if (!existingRecoveryShift) {
+                  await assertFrontdeskRecoveryAllowed(propertyId);
+                  pendingRecoveryShift = {
                     id: recoveryId,
                     propertyId,
                     staffId: recoveryStaffId,
-                    cashAccountId: till.id,
-                    shiftReference: `FD-RECOVERY-${recoveryId.slice(0, 8).toUpperCase()}`,
                     businessDate: recoveryDate,
-                    openingFloat: 0,
-                    systemExpectedCash: 0,
-                  },
-                });
+                  };
+                } else {
+                  frontdeskSession = await prisma.frontdeskSession.findUnique({ where: { id: recoveryId } });
+                }
+                payload.frontdeskSessionId = recoveryId;
+                payload.__autoRecoveryShift = true;
               }
-              payload.frontdeskSessionId = recoveryId;
-              payload.__autoRecoveryShift = true;
-              frontdeskSession = await prisma.frontdeskSession.findUnique({ where: { id: recoveryId } });
+            }
+
+            if (pendingRecoveryShift && pendingRecoveryShift.id === payload.frontdeskSessionId) {
+              sessionBusinessDate = pendingRecoveryShift.businessDate;
+            } else {
+              if (!frontdeskSession) {
+                throw new Error("FRONTDESK_SHIFT_REQUIRED: Recovery cashier session could not be created.");
+              }
+
+              sessionBusinessDate = frontdeskSession.businessDate;
             }
           }
-
-          if (!frontdeskSession) {
-            throw new Error("FRONTDESK_SHIFT_REQUIRED: Recovery cashier session could not be created.");
-          }
-
-          sessionBusinessDate = frontdeskSession.businessDate;
         }
 
         // A validated cashier session owns the accounting date for all
@@ -917,6 +910,12 @@ export async function POST(req: NextRequest) {
             const e = new Error("IDEMPOTENCY_DUPLICATE");
             (e as any).existingEvent = existingEvent;
             throw e;
+          }
+
+          // The recovery till and shift commit with the event (or roll back
+          // with it), so a failed sync leaves no stray recovery shift behind.
+          if (pendingRecoveryShift) {
+            await ensureFrontdeskRecoveryShiftWithClient(tx, pendingRecoveryShift);
           }
 
           let updatedCount = 0;
@@ -1450,17 +1449,56 @@ export async function POST(req: NextRequest) {
             if (Number.isNaN(openedAt.getTime())) {
               throw new Error("Invalid FRONTDESK_SESSION_OPENED payload: occurredAt is required.");
             }
+            const approvedRecovery = await tx.approvalRequest.findFirst({
+              where: {
+                propertyId,
+                type: "FRONTDESK_SESSION_OPEN_RECOVERY",
+                status: "APPROVED",
+                executionStatus: { in: ["NOT_APPLIED", "APPLYING"] },
+                details: { path: ["sessionId"], equals: sessionId },
+              },
+              orderBy: { reviewedAt: "desc" },
+              select: { id: true, details: true },
+            });
+            const recoveryDecision =
+              (approvedRecovery?.details as any)?.decision === "ORIGINAL_DATE"
+                ? "ORIGINAL_DATE"
+                : "CLOUD_DATE";
             const reconciledDate = reconcileOfflineSessionOpenDate({
               propertyBusinessDate: property.businessDate ?? authoritativeBusinessDate,
               sessionBusinessDate: businessDate,
               occurredAt: openedAt,
               timezone: property.timezone || "Africa/Lagos",
+              approvedRecovery: approvedRecovery
+                ? { approvalId: approvedRecovery.id, decision: recoveryDecision }
+                : null,
             });
             const correctedBusinessDate = reconciledDate.businessDate;
             const existingSession = await tx.frontdeskSession.findUnique({
               where: { id: sessionId },
             });
             if (!existingSession) {
+              // One Front Desk till can hold only one open shift. The web
+              // shift-open route and the desktop enforce this locally, but a
+              // second terminal or a queued offline recovery can reach the
+              // cloud while another shift still holds the till. Block here so
+              // the recovery opens on its own till only after the busy shift
+              // is closed or handed over. The desktop retries after cooldown.
+              const busyTillSession = await tx.frontdeskSession.findFirst({
+                where: {
+                  propertyId,
+                  cashAccountId: payload.cashAccountId,
+                  id: { not: sessionId },
+                  status: { in: ["OPEN", "CLOSING"] },
+                  controlStatus: "OPEN",
+                },
+                select: { shiftReference: true },
+              });
+              if (busyTillSession) {
+                throw new Error(
+                  `FRONTDESK_TILL_IN_USE: Front Desk till already has an open shift (${busyTillSession.shiftReference}). Close or hand over that shift before this shift can sync.`,
+                );
+              }
               const cashAccount = await tx.cashAccount.findFirst({
                 where: {
                   id: payload.cashAccountId,
@@ -1491,9 +1529,26 @@ export async function POST(req: NextRequest) {
                   frontdeskSessionId: sessionId,
                   action: "OPENED",
                   performedBy: actorId,
-                  notes: reconciledDate.corrected
-                    ? `Offline session synchronized; stale business date corrected from ${businessDate.toISOString().slice(0, 10)} to ${correctedBusinessDate.toISOString().slice(0, 10)}`
-                    : "Offline session synchronized",
+                  notes: reconciledDate.recoveryApplied
+                    ? `Offline session synchronized with manager-approved recovery (${reconciledDate.recoveryDecision}, approval ${reconciledDate.approvalId}); business date ${correctedBusinessDate.toISOString().slice(0, 10)}`
+                    : reconciledDate.corrected
+                      ? `Offline session synchronized; stale business date corrected from ${businessDate.toISOString().slice(0, 10)} to ${correctedBusinessDate.toISOString().slice(0, 10)}`
+                      : "Offline session synchronized",
+                },
+              });
+            }
+            if (approvedRecovery && reconciledDate.recoveryApplied) {
+              await tx.approvalRequest.update({
+                where: { id: approvedRecovery.id },
+                data: {
+                  executionStatus: "APPLIED",
+                  details: {
+                    ...(approvedRecovery.details as any),
+                    appliedAt: new Date().toISOString(),
+                    appliedBy: actorId,
+                    resolvedSessionId: sessionId,
+                    resolvedBusinessDate: correctedBusinessDate.toISOString().slice(0, 10),
+                  },
                 },
               });
             }
@@ -6964,6 +7019,68 @@ export async function POST(req: NextRequest) {
             idempotencyKey,
             error: err.message,
           });
+        } else if (
+          aggregateType === "FRONTDESK_SESSION" &&
+          eventType === "FRONTDESK_SESSION_OPENED" &&
+          typeof err.message === "string" &&
+          err.message.startsWith("NIGHT_AUDIT_REQUIRED:")
+        ) {
+          // A multi-day stale offline session cannot be corrected silently.
+          // Raise one manager review item per session so the Approval Center
+          // can decide the accounting date, then write the event on retry.
+          const recoveryPayload = (() => {
+            try { return JSON.parse(payloadJson || "{}"); } catch { return {}; }
+          })();
+          const recoverySessionId = String(recoveryPayload.sessionId || recoveryPayload.SessionId || aggregateId);
+          const requestedBusinessDate = new Date(recoveryPayload.businessDate ?? recoveryPayload.BusinessDate);
+          const recoveryOpenedAt = new Date(occurredAt);
+          const existingRecovery = await prisma.approvalRequest.findUnique({
+            where: { idempotencyKey: `frontdesk-session-recovery:${recoverySessionId}` },
+            select: { status: true, details: true },
+          });
+          if (existingRecovery?.status === "REJECTED") {
+            // Rejection is a final management decision. Return a permanent
+            // error so the terminal stops auto-retrying and shows the shift
+            // for manual resolution instead of looping every cooldown.
+            const rejectionComment = String((existingRecovery.details as any)?.rejectionComment || "").trim();
+            results.push({
+              id,
+              status: "FAILED",
+              idempotencyKey,
+              error: `FRONTDESK_SESSION_RECOVERY_REJECTED:Manager rejected the offline shift recovery. Resolve the terminal shift manually before it can sync.${rejectionComment ? ` Reason: ${rejectionComment}` : ""} ${err.message.replace(/^NIGHT_AUDIT_REQUIRED:/, "")}`,
+            });
+          } else {
+            try {
+              await prisma.approvalRequest.upsert({
+                where: { idempotencyKey: `frontdesk-session-recovery:${recoverySessionId}` },
+                update: {},
+                create: {
+                  propertyId,
+                  type: "FRONTDESK_SESSION_OPEN_RECOVERY",
+                  status: "PENDING",
+                  executionStatus: "NOT_APPLIED",
+                  requestedBy: isUuid(operatorId) ? operatorId : device.id,
+                  reason: err.message.replace(/^NIGHT_AUDIT_REQUIRED:/, ""),
+                  idempotencyKey: `frontdesk-session-recovery:${recoverySessionId}`,
+                  details: {
+                    stage: "MANAGEMENT_REVIEW",
+                    sessionId: recoverySessionId,
+                    shiftReference: recoveryPayload.shiftReference ?? recoveryPayload.ShiftReference ?? null,
+                    staffId: isUuid(recoveryPayload.staffId) ? recoveryPayload.staffId : null,
+                    cashAccountId: recoveryPayload.cashAccountId ?? recoveryPayload.CashAccountId ?? null,
+                    requestedBusinessDate: Number.isNaN(requestedBusinessDate.getTime()) ? null : requestedBusinessDate.toISOString().slice(0, 10),
+                    openedAt: Number.isNaN(recoveryOpenedAt.getTime()) ? null : recoveryOpenedAt.toISOString(),
+                    cloudBusinessDateAtRequest: (property.businessDate ?? authoritativeBusinessDate).toISOString().slice(0, 10),
+                    source: "OFFLINE_FRONTDESK",
+                    deviceId: device.id,
+                  },
+                },
+              });
+            } catch (recoveryError) {
+              console.error(`[sync/frontdesk-push] failed to raise session recovery request for ${recoverySessionId}:`, recoveryError);
+            }
+            results.push({ id, status: "FAILED", idempotencyKey, error: err.message });
+          }
         } else {
           console.error(`Error processing event ${id}:`, err);
           results.push({

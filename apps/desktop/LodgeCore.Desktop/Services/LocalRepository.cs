@@ -81,6 +81,38 @@ public partial class LocalRepository
             : DateTime.UtcNow.Date;
     }
 
+    /// <summary>
+    /// The cloud auto-corrects a Front Desk session date only when it is one
+    /// business day behind the date the shift was opened. A larger stale gap
+    /// is rejected by the cloud and cannot recover from the terminal alone,
+    /// so stop the shift before it creates an unsyncable session.
+    /// </summary>
+    private static void AssertFrontdeskBusinessDateIsOpenable(LocalProperty? property)
+    {
+        if (property == null) throw new InvalidOperationException("Property is not available offline.");
+        var cachedBusinessDate = ResolvePropertyBusinessDate(property).Date;
+        var localToday = ResolveLocalCalendarDate(property.Timezone);
+        if ((localToday - cachedBusinessDate).TotalDays > 1)
+        {
+            throw new InvalidOperationException(
+                $"NIGHT_AUDIT_REQUIRED: The terminal business date is {cachedBusinessDate:yyyy-MM-dd}, which is more than one day behind today ({localToday:yyyy-MM-dd}). Connect the terminal, complete Night Audit and refresh before opening a new Front Desk shift.");
+        }
+    }
+
+    private static DateTime ResolveLocalCalendarDate(string? timezone)
+    {
+        if (!string.IsNullOrWhiteSpace(timezone))
+        {
+            try
+            {
+                return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(timezone)).Date;
+            }
+            catch (TimeZoneNotFoundException) { }
+            catch (InvalidTimeZoneException) { }
+        }
+        return DateTime.Now.Date;
+    }
+
     private static List<LocalPosOrder> FilterOrdersByBusinessDateRange(
         List<LocalPosOrder> orders,
         DateTime businessDate,
@@ -3028,8 +3060,9 @@ public partial class LocalRepository
 
     public async Task<List<LocalCashAccount>> GetCashAccountsAsync(string propertyId)
     {
+        // The system recovery till holds late postings and is not a cashier drawer.
         return await _dbContext.CashAccounts
-            .Where(account => account.PropertyId == propertyId && account.IsActive && account.Type == "FRONTDESK_TILL")
+            .Where(account => account.PropertyId == propertyId && account.IsActive && account.Type == "FRONTDESK_TILL" && account.Name != "Front Desk Recovery")
             .OrderBy(account => account.Name)
             .ToListAsync();
     }
@@ -3260,11 +3293,12 @@ public partial class LocalRepository
     public async Task<LocalFrontdeskSession> OpenFrontdeskSessionAsync(string propertyId, string staffId, string cashAccountId, decimal openingFloat, string deviceId)
     {
         await AssertCanOpenShiftAsync(propertyId);
+        var property = await _dbContext.Properties.FindAsync(propertyId);
+        AssertFrontdeskBusinessDateIsOpenable(property);
         var existing = await GetActiveFrontdeskSessionAsync(propertyId, staffId);
         if (existing != null) throw new InvalidOperationException("Staff already has an open front desk session.");
         var tillInUse = await _dbContext.FrontdeskSessions.AnyAsync(session => session.PropertyId == propertyId && session.CashAccountId == cashAccountId && session.Status == "OPEN");
         if (tillInUse) throw new InvalidOperationException("Till is already in use by another open session.");
-        var property = await _dbContext.Properties.FindAsync(propertyId);
         var now = DateTime.UtcNow;
         var session = new LocalFrontdeskSession
         {

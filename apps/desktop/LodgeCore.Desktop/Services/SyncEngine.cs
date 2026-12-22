@@ -4909,6 +4909,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || error.Contains("NO_OUTSTANDING_BALANCE", StringComparison.OrdinalIgnoreCase)
             || error.Contains("SKIPPER_REQUEST_INVALID_STATE", StringComparison.OrdinalIgnoreCase)
             || error.Contains("SKIPPER_CURRENCY_MISMATCH", StringComparison.OrdinalIgnoreCase)
+            // A manager rejection of the offline shift recovery is final.
+            // Stop auto-retrying so the operator can resolve the shift locally.
+            || error.Contains("FRONTDESK_SESSION_RECOVERY_REJECTED", StringComparison.OrdinalIgnoreCase)
             || error.Contains("Cannot extend a CHECKED_OUT reservation", StringComparison.OrdinalIgnoreCase)
             || error.Contains("Cannot extend a CANCELLED reservation", StringComparison.OrdinalIgnoreCase)
             || error.Contains("Room is not available for the extended period", StringComparison.OrdinalIgnoreCase);
@@ -4933,6 +4936,9 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             // original offline session-open event in DEAD_LETTER.
             || value.Contains("NIGHT_AUDIT_REQUIRED", StringComparison.OrdinalIgnoreCase)
             || value.Contains("NIGHT_AUDIT_IN_PROGRESS", StringComparison.OrdinalIgnoreCase)
+            // The till is busy on another open shift. Retry after the cooldown
+            // so the queued shift applies once that shift is closed or handed over.
+            || value.Contains("FRONTDESK_TILL_IN_USE", StringComparison.OrdinalIgnoreCase)
             || value.Contains("RETRYABLE", StringComparison.OrdinalIgnoreCase)
             || value.Contains("SHIFT_LOCKED", StringComparison.OrdinalIgnoreCase)
             || value.Contains("SHIFT_REOPEN_PENDING", StringComparison.OrdinalIgnoreCase)

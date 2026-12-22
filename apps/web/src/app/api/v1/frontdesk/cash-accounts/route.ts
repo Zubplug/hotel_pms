@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import prisma from '@hotel-pms/db';
 import { requireOrganizationContext } from "@/lib/organization-access";
+import { FRONTDESK_RECOVERY_TILL_NAME } from "@/lib/frontdesk-recovery";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -13,7 +14,9 @@ export async function GET(req: NextRequest) {
     where: { 
       propertyId: { in: ctx.propertyIds as string[] }, 
       isActive: true,
-      type: 'FRONTDESK_TILL'
+      type: 'FRONTDESK_TILL',
+      // The recovery till is a system-only posting container, not a cashier drawer.
+      name: { not: FRONTDESK_RECOVERY_TILL_NAME }
     }, 
     orderBy: { name: 'asc' }, 
     select: { id: true, name: true, type: true, balance: true } 

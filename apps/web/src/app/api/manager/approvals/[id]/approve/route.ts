@@ -82,6 +82,60 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         throw new Error('FORBIDDEN');
       }
 
+      if (approval.type === 'FRONTDESK_SESSION_OPEN_RECOVERY') {
+        if (approval.status !== 'PENDING') throw new Error('CONFLICT');
+        const recoveryRoles = ['GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'ACCOUNTANT', 'ADMIN', 'SUPER_ADMIN'];
+        if (!user.isSuperAdmin && !recoveryRoles.includes(String(user.role).toUpperCase())) throw new Error('FRONTDESK_RECOVERY_APPROVAL_REQUIRED');
+        const details = (approval.details || {}) as Record<string, any>;
+        const decision = String(body.decision || 'CLOUD_DATE').toUpperCase();
+        if (!['CLOUD_DATE', 'ORIGINAL_DATE'].includes(decision)) throw new Error('FRONTDESK_RECOVERY_DECISION_INVALID');
+        const property = await tx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true, businessDate: true } });
+        const sessionDate = String(details.requestedBusinessDate || '').slice(0, 10);
+        const cloudDate = property?.businessDate ? property.businessDate.toISOString().slice(0, 10) : null;
+        // Keeping the original date is only safe while that date is still the
+        // property's open business date. Posting into a closed date is never
+        // allowed through this recovery path.
+        if (decision === 'ORIGINAL_DATE' && (!sessionDate || sessionDate !== cloudDate)) {
+          throw new Error('FRONTDESK_RECOVERY_ORIGINAL_DATE_CLOSED');
+        }
+        const now = new Date();
+        const updated = await tx.approvalRequest.update({
+          where: { id: approval.id, status: 'PENDING' },
+          data: {
+            status: 'APPROVED',
+            executionStatus: 'NOT_APPLIED',
+            reviewedBy: user.id,
+            reviewedAt: now,
+            details: {
+              ...details,
+              stage: 'APPROVED',
+              decision,
+              approvedBy: user.id,
+              approvedAt: now.toISOString(),
+              approvalNote: String(body.comment || body.notes || '').trim() || null,
+              cloudBusinessDateAtApproval: cloudDate,
+            },
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId: property?.organizationId || '',
+            propertyId: approval.propertyId,
+            userId: user.id,
+            userRole: user.role,
+            action: 'FRONTDESK_SESSION_RECOVERY_APPROVED',
+            resource: 'ApprovalRequest',
+            resourceId: approval.id,
+            previousValue: { status: 'PENDING' },
+            newValue: { status: 'APPROVED', decision, sessionId: details.sessionId, requestedBusinessDate: sessionDate, cloudBusinessDateAtApproval: cloudDate },
+            ipAddress: req.headers.get('x-forwarded-for') || '',
+            userAgent: req.headers.get('user-agent') || '',
+            requestId: crypto.randomUUID(),
+          },
+        });
+        return updated;
+      }
+
       if (approval.type === 'RESERVATION_REINSTATEMENT') {
         if (approval.status !== 'PENDING') throw new Error('CONFLICT');
         const roles = ['NIGHT_AUDITOR', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'ACCOUNTANT', 'FINANCE_MANAGER', 'GENERAL_CASHIER', 'ADMIN', 'SUPER_ADMIN'];
@@ -1079,6 +1133,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (err.message === 'GUEST_CREDIT_APPLICATION_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Audit, Management, Accounting, or General Cashier approval is required.', 403);
     if (['FOLIO_NOT_FOUND', 'PROPERTY_MISMATCH', 'FOLIO_NOT_OPEN', 'INVALID_TARGET', 'CURRENCY_MISMATCH', 'INSUFFICIENT_CREDIT', 'INVALID_TRANSFER'].includes(err.message)) return errorResponse('CONFLICT', 'The folio transfer could not be applied because the source or target folio changed.', 409);
     if (err.message === 'REINSTATEMENT_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Night Auditor, Manager, General Cashier, or Accountant approval is required.', 403);
+    if (err.message === 'FRONTDESK_RECOVERY_APPROVAL_REQUIRED') return errorResponse('FORBIDDEN', 'Property manager approval is required for this offline shift recovery.', 403);
+    if (err.message === 'FRONTDESK_RECOVERY_DECISION_INVALID') return errorResponse('BAD_REQUEST', 'Recovery decision must be CLOUD_DATE or ORIGINAL_DATE.', 400);
+    if (err.message === 'FRONTDESK_RECOVERY_ORIGINAL_DATE_CLOSED') return errorResponse('CONFLICT', 'The original business date is no longer the open business date. Move the session to the cloud business date instead.', 409);
     if (err.message === 'REINSTATEMENT_NOT_ELIGIBLE') return errorResponse('CONFLICT', 'This reservation is no longer eligible for reinstatement.', 409);
     if (err.message === 'REINSTATEMENT_ROOM_UNAVAILABLE') return errorResponse('CONFLICT', 'The assigned room is no longer available for the requested arrival date.', 409);
     if (err.message === 'REINSTATEMENT_DATE_INVALID') return errorResponse('CONFLICT', 'The reinstatement arrival date is invalid or is before the current business date.', 409);

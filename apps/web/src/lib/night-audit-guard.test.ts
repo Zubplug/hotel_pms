@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// The date reconciliation helpers are pure; keep the database client out of
+// this unit test so it runs without a generated Prisma client.
+vi.mock('@hotel-pms/db', () => ({ default: {} }));
+
 import { reconcileOfflineSessionOpenDate } from './night-audit-guard';
 
 describe('reconcileOfflineSessionOpenDate', () => {
@@ -55,5 +60,58 @@ describe('reconcileOfflineSessionOpenDate', () => {
       occurredAt: new Date('2026-11-28T10:43:02.000Z'),
       timezone: 'Africa/Lagos',
     })).toThrow('ahead of the property date');
+  });
+
+  it('accepts a multi-day stale session when a manager approved CLOUD_DATE recovery', () => {
+    const result = reconcileOfflineSessionOpenDate({
+      propertyBusinessDate: new Date('2026-12-21T00:00:00.000Z'),
+      sessionBusinessDate: new Date('2026-12-18T00:00:00.000Z'),
+      occurredAt: new Date('2026-12-21T10:05:38.000Z'),
+      timezone: 'Africa/Lagos',
+      approvedRecovery: { approvalId: 'approval-1', decision: 'CLOUD_DATE' },
+    });
+
+    expect(result).toEqual({
+      businessDate: new Date('2026-12-21T00:00:00.000Z'),
+      corrected: true,
+      recoveryApplied: true,
+      recoveryDecision: 'CLOUD_DATE',
+      approvalId: 'approval-1',
+    });
+  });
+
+  it('keeps the original date with approval only while that date is still the open business date', () => {
+    const result = reconcileOfflineSessionOpenDate({
+      propertyBusinessDate: new Date('2026-12-18T00:00:00.000Z'),
+      sessionBusinessDate: new Date('2026-12-18T00:00:00.000Z'),
+      occurredAt: new Date('2026-12-21T10:05:38.000Z'),
+      timezone: 'Africa/Lagos',
+      approvedRecovery: { approvalId: 'approval-2', decision: 'ORIGINAL_DATE' },
+    });
+
+    expect(result).toEqual({
+      businessDate: new Date('2026-12-18T00:00:00.000Z'),
+      corrected: false,
+      recoveryApplied: true,
+      recoveryDecision: 'ORIGINAL_DATE',
+      approvalId: 'approval-2',
+    });
+
+    expect(() => reconcileOfflineSessionOpenDate({
+      propertyBusinessDate: new Date('2026-12-21T00:00:00.000Z'),
+      sessionBusinessDate: new Date('2026-12-18T00:00:00.000Z'),
+      occurredAt: new Date('2026-12-21T10:05:38.000Z'),
+      timezone: 'Africa/Lagos',
+      approvedRecovery: { approvalId: 'approval-3', decision: 'ORIGINAL_DATE' },
+    })).toThrow('NIGHT_AUDIT_REQUIRED');
+  });
+
+  it('still rejects a multi-day stale session without a manager approval', () => {
+    expect(() => reconcileOfflineSessionOpenDate({
+      propertyBusinessDate: new Date('2026-12-21T00:00:00.000Z'),
+      sessionBusinessDate: new Date('2026-12-18T00:00:00.000Z'),
+      occurredAt: new Date('2026-12-21T10:05:38.000Z'),
+      timezone: 'Africa/Lagos',
+    })).toThrow('NIGHT_AUDIT_REQUIRED');
   });
 });

@@ -142,13 +142,37 @@ export function assertOfflineSessionOpenDate(input: {
  * advanced to the same date on which the session was actually opened, the
  * cloud can safely correct the session date before creating it. Older delayed
  * historical events remain protected by assertOfflineSessionOpenDate().
+ *
+ * A stale gap of more than one business day is never corrected silently.
+ * When a manager has approved a recovery decision through the Approval
+ * Center, that decision is applied instead:
+ *  - CLOUD_DATE moves the new shift and its money to the current property
+ *    business date (the open date).
+ *  - ORIGINAL_DATE keeps the session date, and only while that date is still
+ *    the property's open business date.
  */
+export type OfflineSessionRecoveryDecision = 'CLOUD_DATE' | 'ORIGINAL_DATE';
+
+export type OfflineSessionRecovery = {
+  approvalId: string;
+  decision: OfflineSessionRecoveryDecision;
+} | null;
+
+export type OfflineSessionDateReconciliation = {
+  businessDate: Date;
+  corrected: boolean;
+  recoveryApplied?: true;
+  recoveryDecision?: OfflineSessionRecoveryDecision;
+  approvalId?: string;
+};
+
 export function reconcileOfflineSessionOpenDate(input: {
   propertyBusinessDate: Date;
   sessionBusinessDate: Date;
   occurredAt: Date;
   timezone: string;
-}) {
+  approvedRecovery?: OfflineSessionRecovery;
+}): OfflineSessionDateReconciliation {
   const propertyDate = new Date(input.propertyBusinessDate);
   propertyDate.setUTCHours(0, 0, 0, 0);
   const sessionDate = new Date(input.sessionBusinessDate);
@@ -170,6 +194,27 @@ export function reconcileOfflineSessionOpenDate(input: {
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
     if (occurredDate.getTime() === propertyDate.getTime() && sessionDate.getTime() === yesterday.getTime()) {
       return { businessDate: propertyDate, corrected: true };
+    }
+    const recovery = input.approvedRecovery;
+    if (recovery?.decision === 'CLOUD_DATE') {
+      return {
+        businessDate: propertyDate,
+        corrected: true,
+        recoveryApplied: true as const,
+        recoveryDecision: recovery.decision,
+        approvalId: recovery.approvalId,
+      };
+    }
+    if (recovery?.decision === 'ORIGINAL_DATE' && sessionDate.getTime() === propertyDate.getTime()) {
+      // The original business date is still open, so keeping it does not
+      // post into a closed period.
+      return {
+        businessDate: sessionDate,
+        corrected: false,
+        recoveryApplied: true as const,
+        recoveryDecision: recovery.decision,
+        approvalId: recovery.approvalId,
+      };
     }
     throw new Error(`NIGHT_AUDIT_REQUIRED:Offline shift was opened on ${occurredDate.toISOString().slice(0, 10)} but is assigned to business date ${sessionDate.toISOString().slice(0, 10)}. Complete Night Audit and refresh the terminal before opening a new shift.`);
   }

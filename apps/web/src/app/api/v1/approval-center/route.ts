@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!user.isSuperAdmin && !ACCESS_ROLES.has(user.role)) return NextResponse.json({ error: 'Approval center access required' }, { status: 403 });
 
   const propertyFilter = { propertyId: { in: user.allowedProperties } };
-  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals, guestFolioTransferApprovals, guestCreditApplicationApprovals, staffComplimentaryRecords] = await Promise.all([
+  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals, guestFolioTransferApprovals, guestCreditApplicationApprovals, staffComplimentaryRecords, frontdeskSessionRecoveries] = await Promise.all([
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: { in: ['POS_PRICE_CHANGE', 'POS_MENU_CREATE', 'POS_MODIFIER_CREATE', 'POS_MODIFIER_UPDATE'] }, status: { not: 'CANCELLED' } },
       orderBy: { createdAt: 'desc' }, take: 200,
@@ -123,6 +123,19 @@ export async function GET(req: NextRequest) {
         acknowledgedBy: { select: { firstName: true, lastName: true } },
       },
       orderBy: { createdAt: 'desc' }, take: 200,
+    }),
+    prisma.approvalRequest.findMany({
+      // Keep approved requests visible until the terminal applies them, so
+      // managers can see that the shift is waiting for the next sync.
+      where: {
+        ...propertyFilter,
+        type: 'FRONTDESK_SESSION_OPEN_RECOVERY',
+        OR: [
+          { status: 'PENDING' },
+          { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING'] } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' }, take: 100,
     }),
   ]);
 
@@ -244,6 +257,7 @@ export async function GET(req: NextRequest) {
       guestFolioTransfers: guestFolioTransferApprovals.map((approval) => ({ ...approval, approvalStage: 'ANY_APPROVED' })),
       guestCreditApplications: guestCreditApplicationApprovals.map((approval) => ({ ...approval, approvalStage: 'ANY_APPROVED' })),
       staffComplimentaryApprovals,
+      frontdeskSessionRecoveries: frontdeskSessionRecoveries.map((approval) => ({ ...approval, approval, approvalStage: 'MANAGEMENT_REVIEW' })),
       paymentCorrections,
       role: user.role,
     },
