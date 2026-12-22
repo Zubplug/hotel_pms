@@ -52,7 +52,9 @@ const dirsToHide = [
   { src: path.join(process.cwd(), 'src/app/(portal)'), dest: path.join(process.cwd(), 'src/app/_portal_group') },
   // Password reset links contain arbitrary tokens and are web-only; they cannot
   // be prerendered into the desktop static export.
-  { src: path.join(process.cwd(), 'src/app/reset-password'), dest: path.join(process.cwd(), 'src/app/_reset-password') }
+  { src: path.join(process.cwd(), 'src/app/reset-password'), dest: path.join(process.cwd(), 'src/app/_reset-password') },
+  // Subscription expired page is server-rendered (reads session) and is web-only.
+  { src: path.join(process.cwd(), 'src/app/subscription-expired'), dest: path.join(process.cwd(), 'src/app/_subscription-expired') }
 ];
 
 // These cashier pages reuse admin POS screens. When the admin route group is
