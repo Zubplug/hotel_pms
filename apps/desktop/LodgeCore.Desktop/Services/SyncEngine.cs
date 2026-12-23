@@ -877,6 +877,44 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             .Where(e => e.TerminalId == identity.DeviceId || e.TerminalId == identity.TerminalId)
             .ToList();
 
+        // Keep each order and reservation chain in sequence. A later event
+        // must not jump over an earlier unresolved event for the same order or
+        // reservation, even when the earlier event is in backoff or waiting for
+        // manual review. Unrelated chains still sync normally.
+        var unresolvedTerminalEvents = await dbContext.SyncEvents
+            .Where(e => (e.TerminalId == identity.DeviceId || e.TerminalId == identity.TerminalId)
+                && e.Status != "SYNCED")
+            .ToListAsync(stoppingToken);
+        var earliestUnresolvedByDependency = new Dictionary<string, LocalSyncEvent>(StringComparer.OrdinalIgnoreCase);
+        foreach (var unresolvedEvent in unresolvedTerminalEvents)
+        {
+            foreach (var dependencyKey in GetPosDependencyKeys(unresolvedEvent))
+            {
+                if (!earliestUnresolvedByDependency.TryGetValue(dependencyKey, out var earliest)
+                    || unresolvedEvent.SequenceNumber < earliest.SequenceNumber)
+                {
+                    earliestUnresolvedByDependency[dependencyKey] = unresolvedEvent;
+                }
+            }
+        }
+        var dependencyBlockedOperationIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var evt in terminalEvents)
+        {
+            foreach (var dependencyKey in GetPosDependencyKeys(evt))
+            {
+                if (earliestUnresolvedByDependency.TryGetValue(dependencyKey, out var earliest)
+                    && !string.Equals(earliest.OperationId, evt.OperationId, StringComparison.Ordinal)
+                    && earliest.SequenceNumber < evt.SequenceNumber)
+                {
+                    dependencyBlockedOperationIds.Add(evt.OperationId);
+                    _logger.LogInformation(
+                        "[PUSH-POS] Deferring {EntityType}/{OperationType} {OperationId}; earlier event {EarlierOperationId} for {DependencyKey} is not synchronized yet.",
+                        evt.EntityType, evt.OperationType, evt.OperationId, earliest.OperationId, dependencyKey);
+                    break;
+                }
+            }
+        }
+
         // Never send a child POS event in the same batch as a new parent
         // order. The cloud processes events independently; if ORDER_CREATED
         // is rejected (for example because a modifier is no longer active),
@@ -888,6 +926,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var eventsToPush = terminalEvents
+            .Where(e => !dependencyBlockedOperationIds.Contains(e.OperationId))
             .Where(e => !IsDependentOnNewOrder(e, parentOrderIdsInBatch))
             .ToList();
         if (!eventsToPush.Any()) return;
@@ -4142,6 +4181,41 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // Reservation children can use different aggregate IDs. Build the
+        // earliest unresolved event for each reservation across all outbox
+        // statuses, including dead-lettered and conflicted rows. Later events
+        // for the same reservation must wait so a CHECK_OUT cannot sync while
+        // its CHECK_IN/CREATE is still pending or unresolved.
+        var unresolvedReservationEvents = await dbContext.OutboxEvents
+            .Where(e => e.AggregateType != "SPA"
+                && e.Status != "SYNCED"
+                && e.Status != "CLOUD_WON"
+                && e.Status != "PENDING_APPROVAL"
+                && e.Status != "RESOLVED")
+            .ToListAsync(stoppingToken);
+        var earliestUnresolvedByReservation = new Dictionary<string, LocalOutboxEvent>(StringComparer.OrdinalIgnoreCase);
+        var earliestUnresolvedByAggregate = new Dictionary<string, LocalOutboxEvent>(StringComparer.OrdinalIgnoreCase);
+        foreach (var unresolvedEvent in unresolvedReservationEvents)
+        {
+            var aggregateKey = $"{unresolvedEvent.AggregateType}:{unresolvedEvent.AggregateId}";
+            if (!string.IsNullOrWhiteSpace(unresolvedEvent.AggregateId)
+                && (!earliestUnresolvedByAggregate.TryGetValue(aggregateKey, out var earliestAggregate)
+                    || unresolvedEvent.Sequence < earliestAggregate.Sequence
+                    || (unresolvedEvent.Sequence == earliestAggregate.Sequence && unresolvedEvent.CreatedAt < earliestAggregate.CreatedAt)))
+            {
+                earliestUnresolvedByAggregate[aggregateKey] = unresolvedEvent;
+            }
+
+            var reservationId = GetReservationOrderingId(unresolvedEvent);
+            if (string.IsNullOrWhiteSpace(reservationId)) continue;
+            if (!earliestUnresolvedByReservation.TryGetValue(reservationId, out var earliest)
+                || unresolvedEvent.Sequence < earliest.Sequence
+                || (unresolvedEvent.Sequence == earliest.Sequence && unresolvedEvent.CreatedAt < earliest.CreatedAt))
+            {
+                earliestUnresolvedByReservation[reservationId] = unresolvedEvent;
+            }
+        }
+
         foreach (var group in allPending.GroupBy(e => e.AggregateId))
         {
              var orderedGroup = group.OrderBy(e => e.Sequence).ThenBy(e => e.CreatedAt).ToList();
@@ -4177,6 +4251,33 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                      _logger.LogInformation(
                          "[PUSH-FD] Deferring {AggregateType}/{EventType} {EventId}; reservation {ReservationId} CREATE is not resolved yet.",
                          evt.AggregateType, evt.EventType, evt.Id, dependencyReservationId);
+
+                     continue;
+                 }
+
+                 var orderingReservationId = GetReservationOrderingId(evt);
+                 if (!string.IsNullOrWhiteSpace(orderingReservationId)
+                     && earliestUnresolvedByReservation.TryGetValue(orderingReservationId, out var earliestReservationEvent)
+                     && !string.Equals(earliestReservationEvent.Id, evt.Id, StringComparison.Ordinal)
+                     && (earliestReservationEvent.Sequence < evt.Sequence
+                         || (earliestReservationEvent.Sequence == evt.Sequence && earliestReservationEvent.CreatedAt < evt.CreatedAt)))
+                 {
+                     _logger.LogInformation(
+                         "[PUSH-FD] Deferring {AggregateType}/{EventType} {EventId}; earlier reservation event {EarlierEventType} {EarlierEventId} for {ReservationId} is not synchronized yet.",
+                         evt.AggregateType, evt.EventType, evt.Id, earliestReservationEvent.EventType, earliestReservationEvent.Id, orderingReservationId);
+                     continue;
+                 }
+
+                 var orderingAggregateKey = $"{evt.AggregateType}:{evt.AggregateId}";
+                 if (!string.IsNullOrWhiteSpace(evt.AggregateId)
+                     && earliestUnresolvedByAggregate.TryGetValue(orderingAggregateKey, out var earliestAggregateEvent)
+                     && !string.Equals(earliestAggregateEvent.Id, evt.Id, StringComparison.Ordinal)
+                     && (earliestAggregateEvent.Sequence < evt.Sequence
+                         || (earliestAggregateEvent.Sequence == evt.Sequence && earliestAggregateEvent.CreatedAt < evt.CreatedAt)))
+                 {
+                     _logger.LogInformation(
+                         "[PUSH-FD] Deferring {AggregateType}/{EventType} {EventId}; earlier {EarlierAggregateType}/{EarlierEventType} {EarlierEventId} for {AggregateId} is not synchronized yet.",
+                         evt.AggregateType, evt.EventType, evt.Id, earliestAggregateEvent.AggregateType, earliestAggregateEvent.EventType, earliestAggregateEvent.Id, evt.AggregateId);
                      continue;
                  }
                  
@@ -4184,7 +4285,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
              }
         }
 
-        var orderedEventsToPush = eventsToPush.OrderBy(e => e.CreatedAt).ToList();
+        var orderedEventsToPush = eventsToPush
+            .OrderBy(e => e.Sequence)
+            .ThenBy(e => e.CreatedAt)
+            .ToList();
         // Preserve the original outbox order. A session-open event is sent as
         // a short prerequisite request so cloud session creation is committed
         // before the following financial events and cannot be hidden behind a
@@ -4940,6 +5044,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             // so the queued shift applies once that shift is closed or handed over.
             || value.Contains("FRONTDESK_TILL_IN_USE", StringComparison.OrdinalIgnoreCase)
             || value.Contains("RETRYABLE", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("REDEMPTION_DENIED:INVALID_DATE", StringComparison.OrdinalIgnoreCase)
             || value.Contains("SHIFT_LOCKED", StringComparison.OrdinalIgnoreCase)
             || value.Contains("SHIFT_REOPEN_PENDING", StringComparison.OrdinalIgnoreCase)
             || value.Contains("timed out", StringComparison.OrdinalIgnoreCase)
@@ -4959,6 +5064,81 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             || value.Contains("HTTP 502", StringComparison.OrdinalIgnoreCase)
             || value.Contains("HTTP 503", StringComparison.OrdinalIgnoreCase)
             || value.Contains("HTTP 504", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? GetReservationOrderingId(LocalOutboxEvent evt)
+    {
+        // CREATE events use the reservation aggregate ID as their ordering key
+        // so children cannot jump ahead while the create is unresolved.
+        if (evt.AggregateType == "RESERVATION" && !string.IsNullOrWhiteSpace(evt.AggregateId))
+            return evt.AggregateId;
+        return GetReservationDependencyId(evt);
+    }
+
+    private static IReadOnlyCollection<string> GetPosDependencyKeys(LocalSyncEvent evt)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(evt.EntityType) && !string.IsNullOrWhiteSpace(evt.EntityId))
+        {
+            keys.Add($"entity:{evt.EntityType}:{evt.EntityId}");
+        }
+        if (string.Equals(evt.EntityType, "POS_ORDER", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(evt.EntityId))
+        {
+            keys.Add($"pos-order:{evt.EntityId}");
+        }
+        var orderId = ExtractPayloadString(evt.PayloadJson, "orderId");
+        if (!string.IsNullOrWhiteSpace(orderId))
+            keys.Add($"pos-order:{orderId}");
+        var reservationId = ExtractPayloadString(evt.PayloadJson, "reservationId");
+        if (!string.IsNullOrWhiteSpace(reservationId))
+            keys.Add($"reservation:{reservationId}");
+        return keys;
+    }
+
+    private static string? ExtractPayloadString(string? payloadJson, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson)) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            return FindStringProperty(document.RootElement, propertyName, 0);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? FindStringProperty(JsonElement element, string propertyName, int depth)
+    {
+        if (depth > 3) return null;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String)
+                {
+                    var value = property.Value.GetString();
+                    if (!string.IsNullOrWhiteSpace(value)) return value;
+                }
+            }
+            foreach (var property in element.EnumerateObject())
+            {
+                var found = FindStringProperty(property.Value, propertyName, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                var found = FindStringProperty(item, propertyName, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static string? GetReservationDependencyId(LocalOutboxEvent evt)

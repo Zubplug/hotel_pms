@@ -5446,15 +5446,17 @@ public partial class LocalRepository
 
         newStatus = newStatus.ToUpperInvariant();
         var currentStatus = room.Status.ToUpperInvariant();
+        var activeReservationId = await _dbContext.Reservations
+            .Where(reservation => reservation.PropertyId == room.PropertyId
+                && reservation.Status == "CHECKED_IN"
+                && reservation.Rooms.Any(assignment => assignment.RoomId == room.Id && assignment.Status == "ACTIVE"))
+            .Select(reservation => reservation.Id)
+            .FirstOrDefaultAsync();
         if (currentStatus == "AVAILABLE" && (newStatus == "RESERVED" || newStatus == "OCCUPIED"))
             throw new InvalidOperationException("An available room cannot be manually changed to Reserved or Occupied from the Front Desk room status model.");
         if (newStatus == "AVAILABLE" && currentStatus == "DIRTY")
         {
-            var hasCheckedInGuest = await _dbContext.Reservations.AnyAsync(reservation =>
-                reservation.PropertyId == room.PropertyId
-                && reservation.Status == "CHECKED_IN"
-                && reservation.Rooms.Any(assignment => assignment.RoomId == room.Id && assignment.Status == "ACTIVE"));
-            if (room.IsOccupied || hasCheckedInGuest)
+            if (room.IsOccupied || activeReservationId != null)
                 throw new InvalidOperationException("An occupied room cannot be marked Available from the room status dialog.");
         }
 
@@ -5613,6 +5615,10 @@ public partial class LocalRepository
         var payload = JsonSerializer.Serialize(new
         {
             roomId = room.Id,
+            // Link the room status change to the in-house reservation so the
+            // sync worker waits for its pending check-in instead of letting a
+            // room update reach the cloud first.
+            reservationId = activeReservationId,
             newStatus = newStatus,
             source = source,
             updatedAt = room.UpdatedAt

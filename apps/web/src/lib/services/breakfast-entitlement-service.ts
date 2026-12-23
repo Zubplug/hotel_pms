@@ -172,7 +172,17 @@ export class BreakfastEntitlementService {
     const snapshotDate = property.breakfastEligibilitySnapshotDate
       ? this.normalizeDate(property.breakfastEligibilitySnapshotDate)
       : null;
-    const snapshotIsAuthoritative = snapshotDate?.getTime() === targetDate.getTime();
+    const snapshotIsCurrentBusinessDate = snapshotDate?.getTime() === targetDate.getTime();
+    // A delayed offline POS event can arrive after Night Audit has advanced the
+    // property to a new business date. Allow the immutable audited snapshot for
+    // that historical date through the explicit offline recovery path. Future
+    // dates and dates with no audit snapshot rows remain denied.
+    const snapshotIsHistoricalRecovery =
+      params.allowCheckedOutFromAuditSnapshot === true &&
+      snapshotDate !== null &&
+      targetDate.getTime() < snapshotDate.getTime() &&
+      auditedRows.length > 0;
+    const snapshotIsAuthoritative = snapshotIsCurrentBusinessDate || snapshotIsHistoricalRecovery;
     if (params.requireAuditSnapshot && !snapshotIsAuthoritative) {
       return {
         eligible: false,
