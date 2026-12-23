@@ -302,6 +302,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!user.isSuperAdmin && !approvalRoles.includes(String(user.role).toUpperCase())) throw new Error('SKIPPER_APPROVAL_REQUIRED');
         const details = (approval.details || {}) as Record<string, any>;
         const now = new Date();
+        const reservationId = String(details.reservationId || '');
+        // Recompute the folio balance at approval time so the approved amount
+        // matches the current folio position, not a stale request value.
+        const approvalFolios = reservationId ? await tx.folio.findMany({
+          where: { reservationId, propertyId: approval.propertyId, status: 'OPEN' },
+          select: { id: true, balance: true, totalCharges: true, totalPayments: true, currency: true },
+        }) : [];
+        const currentApprovalAmount = approvalFolios.length
+          ? approvalFolios.reduce((sum: number, folio: any) => {
+              const charges = Number(folio.totalCharges);
+              const payments = Number(folio.totalPayments);
+              const hasCounters = Number.isFinite(charges) && Number.isFinite(payments);
+              return sum + (hasCounters ? charges - payments : Number(folio.balance || 0));
+            }, 0)
+          : Number(approval.amount || 0);
+        if (!Number.isFinite(currentApprovalAmount) || currentApprovalAmount <= 0.01) throw new Error('NO_OUTSTANDING_BALANCE');
+        const approvalCurrency = approvalFolios[0]?.currency || approval.currency;
         // Offline requests can arrive after their original request window has
         // elapsed. The reviewer is the control point: once they approve the
         // current request, issue a fresh, bounded execution window. This
@@ -310,7 +327,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const executionExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
         const updated = await tx.approvalRequest.update({
           where: { id: approval.id, status: 'PENDING' },
-          data: { status: 'APPROVED', executionStatus: 'NOT_APPLIED', reviewedBy: user.id, reviewedAt: now, expiresAt: executionExpiresAt, details: { ...details, stage: 'APPROVED', approvedBy: user.id, approvedAt: now.toISOString(), executionExpiresAt: executionExpiresAt.toISOString(), approvalNote: String(body.comment || body.notes || '').trim() || null } },
+          data: { status: 'APPROVED', executionStatus: 'NOT_APPLIED', amount: currentApprovalAmount, currency: approvalCurrency, reviewedBy: user.id, reviewedAt: now, expiresAt: executionExpiresAt, details: { ...details, stage: 'APPROVED', approvedBy: user.id, approvedAt: now.toISOString(), executionExpiresAt: executionExpiresAt.toISOString(), approvalNote: String(body.comment || body.notes || '').trim() || null, requestedBalance: currentApprovalAmount, requestedCurrency: approvalCurrency, folioIds: approvalFolios.map((folio: any) => folio.id) }, },
         });
         const property = await tx.property.findUnique({ where: { id: approval.propertyId }, select: { organizationId: true } });
         await tx.auditLog.create({ data: { organizationId: property?.organizationId || '', propertyId: approval.propertyId, userId: user.id, userRole: user.role, action: 'SKIPPER_CHECKOUT_APPROVED', resource: 'ApprovalRequest', resourceId: approval.id, previousValue: { status: 'PENDING' }, newValue: { status: 'APPROVED', approvalId: approval.id, approvedBy: user.id }, ipAddress: req.headers.get('x-forwarded-for') || '', userAgent: req.headers.get('user-agent') || '', requestId: crypto.randomUUID() } });
