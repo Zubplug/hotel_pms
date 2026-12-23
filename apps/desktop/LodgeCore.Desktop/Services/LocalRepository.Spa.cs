@@ -345,7 +345,6 @@ public partial class LocalRepository
             }
             else if (!isOffSite && requirements.Count > 0)
             {
-                var variantId = itemObj["variantId"]?.GetValue<string>();
                 JsonObject? selectedReq = null;
                 foreach (var reqNode in requirements.OfType<JsonObject>())
                 {
