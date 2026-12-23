@@ -95,15 +95,18 @@ export default function SpaQrMenuPage() {
     };
   }, [propertyId, provider.properties]);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['spa-qr', 'settings', propertyId],
-    queryFn: () => provider.spa.getSettingsOverview(),
-    enabled: !!propertyId,
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['spa-qr', 'settings', propertyId || 'active'],
+    queryFn: async () => {
+      const res = await provider.spa.getSettingsOverview();
+      if (res.error) throw new Error(res.error);
+      return res.data;
+    },
     retry: false,
     staleTime: 60_000,
   });
 
-  const settings = (data as any)?.data ?? null;
+  const settings = (data as any) ?? null;
   const locations: SpaLocationItem[] = settings?.locations ?? [];
   const publicSlug: string | null = settings?.publicSlug ?? null;
   const customDomain: string | null = settings?.customDomain ?? null;
@@ -255,14 +258,6 @@ export default function SpaQrMenuPage() {
     [propertyName, publicSlug, websiteOrigin, customDomain, propertyType, safeZone],
   );
 
-  if (!publicSlug) {
-    return (
-      <div className="p-8 text-sm text-slate-400">
-        Enable online booking in Spa Settings to generate in-spa QR codes.
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_right,rgba(15,61,46,0.08),transparent_55%),linear-gradient(180deg,#f0f4fa_0%,#e8eef7_100%)] pb-24">
       <div className="relative overflow-hidden bg-[#0f3d2e] px-5 py-8 text-white sm:px-8 lg:px-10">
@@ -366,7 +361,7 @@ export default function SpaQrMenuPage() {
             <button
               type="button"
               onClick={() => handlePrint(selectedIds.size > 0 ? selectedLocations : activeLocations)}
-              disabled={isPrinting || activeLocations.length === 0}
+              disabled={isPrinting || activeLocations.length === 0 || !publicSlug}
               className="flex h-10 items-center gap-2 rounded-xl bg-[#d4a853] px-5 text-xs font-bold text-[#0f3d2e] shadow-lg shadow-[#d4a853]/20 transition hover:bg-[#e0b96a] disabled:opacity-50"
             >
               {isPrinting ? (
@@ -389,10 +384,12 @@ export default function SpaQrMenuPage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Loading branches…</p>
           </div>
         ) : isError ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-20">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] px-6 py-20 text-center">
             <QrCode className="h-12 w-12 text-rose-400" />
             <h3 className="font-bold text-white">Unable to load branches</h3>
-            <p className="text-xs text-slate-400">Reconnect and try again.</p>
+            <p className="max-w-md text-xs text-slate-400">
+              {error instanceof Error ? error.message : 'Reconnect and try again.'}
+            </p>
             <button
               type="button"
               onClick={() => refetch()}
@@ -401,11 +398,48 @@ export default function SpaQrMenuPage() {
               Retry
             </button>
           </div>
+        ) : !publicSlug ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] px-6 py-20 text-center">
+            <QrCode className="h-10 w-10 text-slate-500" />
+            <h3 className="text-sm font-bold text-white">
+              {isDesktopMode
+                ? 'In-Spa QR codes require the online web portal'
+                : 'Public booking link not available'}
+            </h3>
+            <p className="max-w-md text-xs text-slate-400">
+              {isDesktopMode
+                ? 'Open the web manager portal to generate and print QR menu cards.'
+                : 'Enable online booking for a branch in Spa Settings to generate in-spa QR codes.'}
+            </p>
+            <div className="mt-1 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => router.push('/spa/settings')}
+                className="rounded-xl bg-[#d4a853] px-4 py-2 text-xs font-bold text-[#0f3d2e] hover:bg-[#e0b96a]"
+              >
+                Open Spa Settings
+              </button>
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.09]"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
         ) : activeLocations.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] py-20">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] px-6 py-20 text-center">
             <QrCode className="h-10 w-10 text-slate-500" />
             <h3 className="text-sm font-bold text-white">No branches with online booking</h3>
             <p className="text-xs text-slate-400">Enable online booking for a branch in Spa Settings.</p>
+            <button
+              type="button"
+              onClick={() => router.push('/spa/settings')}
+              className="mt-1 rounded-xl bg-[#d4a853] px-4 py-2 text-xs font-bold text-[#0f3d2e] hover:bg-[#e0b96a]"
+            >
+              Open Spa Settings
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
