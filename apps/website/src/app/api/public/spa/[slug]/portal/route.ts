@@ -64,7 +64,7 @@ export async function GET(
     ...(phones.length ? [{ customerPhone: { in: phones } }] : []),
   ];
 
-  const [appointments, memberships, packages, loyaltyProgram, loyaltyAccount, loyaltyTransactions] = await Promise.all([
+  const [appointments, memberships, packages, loyaltyProgram, loyaltyAccount, loyaltyTransactions, notifications] = await Promise.all([
     prisma.spaAppointment.findMany({
       where: {
         organizationId: organization.id,
@@ -73,9 +73,18 @@ export async function GET(
       },
       include: {
         spaLocation: { select: { name: true, code: true } },
+        consultationRoom: {
+          select: {
+            id: true,
+            status: true,
+            channel: true,
+            scheduledStart: true,
+            scheduledEnd: true,
+          },
+        },
         items: {
           include: {
-            service: { select: { id: true, name: true, durationMinutes: true, price: true } },
+            service: { select: { id: true, name: true, durationMinutes: true, price: true, isConsultation: true } },
             therapist: { select: { id: true, displayName: true } },
             room: { select: { id: true, name: true } },
           },
@@ -126,6 +135,23 @@ export async function GET(
           take: 25,
         })
       : Promise.resolve([]),
+    prisma.notification.findMany({
+      where: {
+        organizationId: organization.id,
+        propertyId: property.id,
+        recipientType: 'guest',
+        recipientEmail: { equals: session.email, mode: 'insensitive' },
+      },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 20,
+      select: {
+        id: true,
+        subject: true,
+        body: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
   ]);
 
   const linkedOrderIds = Array.from(
@@ -241,6 +267,17 @@ export async function GET(
         scheduledStart: a.scheduledStart.toISOString(),
         scheduledEnd: a.scheduledEnd.toISOString(),
         canCancel,
+        canReschedule: canCancel,
+        consultationChannel: a.consultationChannel ?? a.consultationRoom?.channel ?? null,
+        consultationRoom: a.consultationRoom
+          ? {
+              id: a.consultationRoom.id,
+              status: a.consultationRoom.status,
+              channel: a.consultationRoom.channel,
+              scheduledStart: a.consultationRoom.scheduledStart.toISOString(),
+              scheduledEnd: a.consultationRoom.scheduledEnd.toISOString(),
+            }
+          : null,
         confirmationIcs: buildAppointmentIcs({
           id: a.id,
           appointmentNumber: a.appointmentNumber,
@@ -256,6 +293,7 @@ export async function GET(
           variantName: i.variantNameSnapshot || null,
           department: i.departmentSnapshot || null,
           serviceType: i.serviceTypeSnapshot || null,
+          isConsultation: Boolean(i.service?.isConsultation),
           therapistId: i.therapist?.id || null,
           therapist: i.therapist?.displayName || null,
           room: i.room?.name || null,
@@ -305,6 +343,13 @@ export async function GET(
         amount: Number(p.amount),
         reference: p.reference,
       })),
+    })),
+    notifications: notifications.map((n) => ({
+      id: n.id,
+      subject: n.subject,
+      body: n.body,
+      status: n.status,
+      createdAt: n.createdAt.toISOString(),
     })),
   });
 }

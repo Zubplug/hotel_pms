@@ -1,0 +1,787 @@
+"use client";
+
+import React from "react";
+import {
+  computeSpaServiceSelectionPricing,
+  selectSpaConsentTemplatesForVariant,
+  selectSpaFormFieldsForVariant,
+} from "@hotel-pms/types";
+import {
+  DELIVERY_MODE_META,
+  buildUpcomingDates,
+  computeOnlinePointsPreview,
+  downloadIcs,
+  fmtNaira,
+  formatDateChip,
+  formatLongDate,
+  type DeliveryMode,
+  type EquipmentItem,
+  type LoyaltyProgramPublic,
+  type PortalData,
+  type ServiceItem,
+  type SlotOption,
+  type SpaInfo,
+  type TherapistItem,
+} from "./types";
+import {
+  IconArrowLeft,
+  IconCalendar,
+  IconChat,
+  IconCheck,
+  IconClock,
+  IconPhone,
+  IconShield,
+  IconVideo,
+} from "./Icons";
+
+type BookingFlowViewProps = {
+  slug: string;
+  spa: SpaInfo;
+  isInSpaMode: boolean;
+  services: ServiceItem[];
+  therapists: TherapistItem[];
+  equipment: EquipmentItem[];
+  onlinePaymentAvailable: boolean;
+  loyaltyProgram: LoyaltyProgramPublic | null;
+  portalData: PortalData | null;
+
+  selectedServiceId: string;
+  onSelectServiceId: (id: string) => void;
+  selectedVariantId: string | null;
+  onSelectVariantId: (id: string | null) => void;
+  selectedAddonIds: string[];
+  onToggleAddonId: (id: string) => void;
+  deliveryMode: DeliveryMode;
+  onDeliveryModeChange: (m: DeliveryMode) => void;
+  deliveryAddress: string;
+  onDeliveryAddressChange: (v: string) => void;
+  selectedEquipmentId: string;
+  onEquipmentChange: (id: string) => void;
+  preferredTherapistId: string;
+  onPreferredTherapistChange: (id: string) => void;
+  consultationChannel: "CHAT" | "VOICE" | "VIDEO";
+  onConsultationChannelChange: (c: "CHAT" | "VOICE" | "VIDEO") => void;
+
+  dateStr: string;
+  onDateChange: (ds: string) => void;
+  slots: SlotOption[];
+  loadingSlots: boolean;
+  chosenSlot: SlotOption | null;
+  onChooseSlot: (slot: SlotOption | null) => void;
+
+  customerType: "EXTERNAL" | "HOTEL_GUEST";
+  onCustomerTypeChange: (t: "EXTERNAL" | "HOTEL_GUEST") => void;
+  roomNumber: string;
+  onRoomNumberChange: (v: string) => void;
+  customerName: string;
+  onCustomerNameChange: (v: string) => void;
+  customerPhone: string;
+  onCustomerPhoneChange: (v: string) => void;
+  customerEmail: string;
+  onCustomerEmailChange: (v: string) => void;
+  notes: string;
+  onNotesChange: (v: string) => void;
+  intakeValues: Record<string, string>;
+  onIntakeChange: (key: string, val: string) => void;
+  consentSigned: Record<string, string>;
+  onConsentChange: (id: string, val: string) => void;
+  patchTestDate: string;
+  onPatchTestDateChange: (v: string) => void;
+
+  bookPayMode: "PAY_AT_SPA" | "PAY_ONLINE";
+  onBookPayModeChange: (m: "PAY_AT_SPA" | "PAY_ONLINE") => void;
+  useBookPoints: boolean;
+  onUseBookPointsChange: (v: boolean) => void;
+  requestedBookPoints: string;
+  onRequestedBookPointsChange: (v: string) => void;
+
+  submitting: boolean;
+  bookError: string | null;
+  confirmed: {
+    appointmentNumber: string;
+    serviceName: string;
+    scheduledStart: string;
+    confirmationIcs: string;
+    consultationRoomId?: string | null;
+  } | null;
+  onResetConfirmed: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onBack: () => void;
+};
+
+export function BookingFlowView(p: BookingFlowViewProps) {
+  const upcomingDates = buildUpcomingDates(12);
+  const selectedService = p.services.find((s) => s.id === p.selectedServiceId) ?? null;
+  const selectedVariant = selectedService
+    ? (p.selectedVariantId
+        ? selectedService.variants?.find((v) => v.id === p.selectedVariantId)
+        : selectedService.variants?.find((v) => v.isDefault) ?? selectedService.variants?.[0]) ?? null
+    : null;
+  const availableAddons = (selectedService?.addons ?? []).filter(
+    (a) => !a.variantId || a.variantId === selectedVariant?.id,
+  );
+  const selectedAddons = availableAddons.filter((a) => p.selectedAddonIds.includes(a.id));
+  const formFields = selectSpaFormFieldsForVariant(selectedService?.formFields ?? [], selectedVariant?.id ?? null);
+  const consentTemplates = selectSpaConsentTemplatesForVariant(
+    selectedService?.consentTemplates ?? [],
+    selectedVariant?.id ?? null,
+  );
+
+  const pricing = computeSpaServiceSelectionPricing({
+    basePrice: Number(selectedService?.price ?? 0),
+    baseDurationMinutes: Number(selectedService?.durationMinutes ?? 0),
+    variant: selectedVariant
+      ? {
+          id: selectedVariant.id,
+          name: selectedVariant.name,
+          price: selectedVariant.price,
+          durationMinutes: selectedVariant.durationMinutes,
+          bufferMinutes: selectedVariant.bufferMinutes,
+        }
+      : null,
+    addons: selectedAddons.map((a) => ({
+      id: a.id,
+      name: a.name,
+      price: a.price,
+      durationMinutes: a.durationMinutes,
+    })),
+  });
+
+  const supportedDeliveryModes: DeliveryMode[] = p.isInSpaMode
+    ? ["IN_SPA"]
+    : (selectedService?.supportedDeliveryModes ?? ["IN_SPA"]).filter(
+        (m): m is DeliveryMode => m in DELIVERY_MODE_META,
+      );
+
+  const feeForMode = (mode: DeliveryMode) => {
+    if (mode === "IN_SPA") return 0;
+    const svcO = selectedService?.deliverySurcharges?.[mode];
+    if (svcO != null && Number.isFinite(Number(svcO))) return Number(svcO);
+    const locF = p.spa.deliveryFeeConfig?.[mode];
+    if (locF != null && Number.isFinite(Number(locF))) return Number(locF);
+    return 0;
+  };
+
+  const deliverySurcharge = feeForMode(p.deliveryMode);
+  const selectedEquipment = p.equipment.find((eq) => eq.id === p.selectedEquipmentId) ?? null;
+  const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
+  const totalAmount = pricing.unitPrice + deliverySurcharge + equipmentFee;
+  const totalDuration = pricing.durationMinutes || selectedService?.durationMinutes || 0;
+
+  const activeLoyalty = p.portalData?.loyalty?.program ?? p.loyaltyProgram;
+  const walletBalance = p.portalData?.authenticated ? Number(p.portalData.loyalty?.account?.pointsBalance ?? 0) : 0;
+  const pointsPreview =
+    p.useBookPoints && activeLoyalty?.isEnabled && selectedService && walletBalance > 0
+      ? computeOnlinePointsPreview({
+          billTotal: totalAmount,
+          pointsBalance: walletBalance,
+          requestedPoints: p.requestedBookPoints.trim() ? Number(p.requestedBookPoints) : null,
+          program: activeLoyalty,
+        })
+      : null;
+  const netPayable = pointsPreview ? pointsPreview.remainingPayable : totalAmount;
+
+  if (p.confirmed) {
+    return (
+      <section className="spa-surface spa-rise mx-auto max-w-xl overflow-hidden">
+        <div className="spa-ink-panel rounded-none border-0 p-7 text-center sm:p-9">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-white/10 text-[#ead8b5]">
+            <IconCheck className="h-6 w-6" />
+          </span>
+          <span className="spa-eyebrow mt-4 justify-center text-[#e5cfa4]">Booking confirmed</span>
+          <h1 className="spa-display mt-2 text-4xl font-semibold text-white">{p.confirmed.appointmentNumber}</h1>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-white/75 sm:text-sm">
+            Your <strong className="text-white">{p.confirmed.serviceName}</strong> is reserved for{" "}
+            <strong className="text-white">
+              {new Date(p.confirmed.scheduledStart).toLocaleString([], { dateStyle: "full", timeStyle: "short" })}
+            </strong>
+            .
+          </p>
+        </div>
+        <div className="space-y-3 p-6 text-center sm:p-8">
+          <div className="flex flex-wrap justify-center gap-2.5">
+            {p.confirmed.consultationRoomId && (
+              <a
+                href={`/spa-book/${encodeURIComponent(p.slug)}/consultations/${p.confirmed.consultationRoomId}/waiting`}
+                className="spa-button spa-button-brand"
+              >
+                <IconVideo className="h-4 w-4" /> Enter waiting room
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => downloadIcs(p.confirmed!.confirmationIcs, p.confirmed!.appointmentNumber)}
+              className="spa-button spa-button-ink"
+            >
+              <IconCalendar className="h-4 w-4" /> Add to calendar
+            </button>
+            <button type="button" onClick={p.onResetConfirmed} className="spa-button spa-button-outline">
+              Book another
+            </button>
+          </div>
+          <p className="text-[11px] text-[color:var(--muted)]">
+            You can view, reschedule, or cancel this visit from My Bookings.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <div className="space-y-5 pb-6">
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={p.onBack} className="spa-icon-button" aria-label="Go back">
+          <IconArrowLeft className="h-4 w-4" />
+        </button>
+        <div>
+          <span className="spa-eyebrow text-[color:var(--champagne)]">Reserve</span>
+          <h1 className="spa-display text-3xl font-semibold leading-none text-[color:var(--ink)]">
+            Book your appointment
+          </h1>
+        </div>
+      </div>
+
+      {/* Compact stepper */}
+      <div className="flex items-center gap-2 text-[11px] font-semibold">
+        {[
+          { n: 1, label: "Service", done: Boolean(selectedService) },
+          { n: 2, label: "Date & Time", done: Boolean(p.chosenSlot) },
+          { n: 3, label: "Details", done: false },
+        ].map((step, i) => (
+          <React.Fragment key={step.n}>
+            {i > 0 && <span className="h-px flex-1 bg-[color:var(--line-strong)]" />}
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-2.5 py-1 shadow-sm ring-1 ring-[color:var(--line)]">
+              <span
+                className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
+                  step.done ? "bg-[color:var(--brand-deep)] text-white" : "bg-[color:var(--canvas-warm)] text-[color:var(--ink-2)]"
+                }`}
+              >
+                {step.done ? <IconCheck className="h-3 w-3" /> : step.n}
+              </span>
+              {step.label}
+            </span>
+          </React.Fragment>
+        ))}
+      </div>
+
+      <form onSubmit={p.onSubmit} className="grid gap-5 lg:grid-cols-[1.25fr_0.85fr] lg:items-start">
+        {/* Left column */}
+        <div className="space-y-4">
+          {/* 1. Service selector */}
+          <section className="spa-surface space-y-3.5 p-5">
+            <div>
+              <label className="spa-label" htmlFor="book-service-select">Selected service</label>
+              <select
+                id="book-service-select"
+                value={p.selectedServiceId}
+                onChange={(e) => p.onSelectServiceId(e.target.value)}
+                className="spa-field spa-field-select"
+              >
+                {p.services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} — {fmtNaira(s.price)} ({s.durationMinutes} min)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {selectedService?.description && (
+              <p className="text-xs leading-relaxed text-[color:var(--muted)]">{selectedService.description}</p>
+            )}
+
+            {/* Variants */}
+            {selectedService?.variants && selectedService.variants.length > 0 && (
+              <div>
+                <div className="spa-label">Choose option</div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {selectedService.variants.map((v) => {
+                    const active = selectedVariant?.id === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => p.onSelectVariantId(v.id)}
+                        className={`spa-select-card flex items-center justify-between gap-2 p-3 text-left ${
+                          active ? "spa-select-card-active" : ""
+                        }`}
+                      >
+                        <div>
+                          <div className="text-xs font-bold text-[color:var(--ink)]">{v.name}</div>
+                          <div className="text-[11px] text-[color:var(--muted)]">{v.durationMinutes} min</div>
+                        </div>
+                        <span className="text-xs font-bold tabular-nums text-[color:var(--ink)]">{fmtNaira(v.price)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Consultation channel picker */}
+            {selectedService?.isConsultation && (
+              <div>
+                <div className="spa-label">Consultation format</div>
+                <div className="flex flex-wrap gap-2">
+                  {(selectedService.consultationChannels?.length ? selectedService.consultationChannels : ["CHAT"]).map((ch) => {
+                    const val = ch as "CHAT" | "VOICE" | "VIDEO";
+                    const active = p.consultationChannel === val;
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => p.onConsultationChannelChange(val)}
+                        className={`spa-pill ${active ? "spa-pill-active" : ""}`}
+                      >
+                        {val === "VIDEO" ? <IconVideo className="h-3.5 w-3.5" /> : val === "VOICE" ? <IconPhone className="h-3.5 w-3.5" /> : <IconChat className="h-3.5 w-3.5" />}
+                        {val}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Add-ons */}
+            {availableAddons.length > 0 && (
+              <div>
+                <div className="spa-label">Optional enhancements</div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {availableAddons.map((addon) => {
+                    const checked = p.selectedAddonIds.includes(addon.id);
+                    return (
+                      <button
+                        key={addon.id}
+                        type="button"
+                        onClick={() => p.onToggleAddonId(addon.id)}
+                        className={`spa-select-card flex items-center justify-between gap-2 p-3 text-left ${
+                          checked ? "spa-select-card-active" : ""
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold text-[color:var(--ink)]">{addon.name}</div>
+                          <div className="text-[11px] text-[color:var(--muted)]">
+                            +{fmtNaira(addon.price)}{addon.durationMinutes > 0 ? ` · +${addon.durationMinutes} min` : ""}
+                          </div>
+                        </div>
+                        <span className="spa-check-dot">
+                          <IconCheck className="h-3.5 w-3.5" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Delivery mode */}
+            {supportedDeliveryModes.length > 1 && (
+              <div>
+                <div className="spa-label">Location preference</div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {supportedDeliveryModes.map((mode) => {
+                    const fee = feeForMode(mode);
+                    const active = p.deliveryMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => p.onDeliveryModeChange(mode)}
+                        className={`spa-select-card p-3 text-left ${active ? "spa-select-card-active" : ""}`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-[color:var(--ink)]">
+                          <span>{DELIVERY_MODE_META[mode].label}</span>
+                          {fee > 0 && <span className="text-[color:var(--brand-text)]">+{fmtNaira(fee)}</span>}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[color:var(--muted)]">{DELIVERY_MODE_META[mode].desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(p.deliveryMode === "HOME_SERVICE" || p.deliveryMode === "OFFICE_SERVICE") && (
+              <div>
+                <label className="spa-label" htmlFor="delivery-addr">Callout address</label>
+                <input
+                  id="delivery-addr"
+                  required
+                  value={p.deliveryAddress}
+                  onChange={(e) => p.onDeliveryAddressChange(e.target.value)}
+                  placeholder="Street address, estate or office suite"
+                  className="spa-field"
+                />
+              </div>
+            )}
+
+            {/* Therapist & Equipment */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="spa-label" htmlFor="book-therapist">Preferred specialist</label>
+                <select
+                  id="book-therapist"
+                  value={p.preferredTherapistId}
+                  onChange={(e) => p.onPreferredTherapistChange(e.target.value)}
+                  className="spa-field spa-field-select"
+                >
+                  <option value="">First available specialist</option>
+                  {p.therapists.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.displayName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {p.equipment.length > 0 && (
+                <div>
+                  <label className="spa-label" htmlFor="book-equip">Equipment add-on</label>
+                  <select
+                    id="book-equip"
+                    value={p.selectedEquipmentId}
+                    onChange={(e) => p.onEquipmentChange(e.target.value)}
+                    className="spa-field spa-field-select"
+                  >
+                    <option value="">None</option>
+                    {p.equipment.map((eq) => (
+                      <option key={eq.id} value={eq.id}>
+                        {eq.name}{eq.extraFee > 0 ? ` (+${fmtNaira(eq.extraFee)})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 2. Date & Time Slots */}
+          <section className="spa-surface space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="spa-eyebrow text-[color:var(--champagne)]">Step 2</span>
+                <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)]">Pick date &amp; time</h2>
+              </div>
+              <input
+                type="date"
+                value={p.dateStr}
+                min={upcomingDates[0]}
+                onChange={(e) => p.onDateChange(e.target.value)}
+                aria-label="Choose another date"
+                className="spa-field max-w-[165px] py-2 text-xs"
+              />
+            </div>
+
+            <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+              {upcomingDates.map((ds) => {
+                const chip = formatDateChip(ds);
+                const active = p.dateStr === ds;
+                return (
+                  <button
+                    key={ds}
+                    type="button"
+                    aria-label={formatLongDate(ds)}
+                    onClick={() => p.onDateChange(ds)}
+                    className={`flex min-w-[60px] shrink-0 flex-col items-center rounded-2xl border px-3 py-2 text-center transition ${
+                      active
+                        ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white shadow-sm"
+                        : "border-[color:var(--line)] bg-white text-[color:var(--ink)]"
+                    }`}
+                  >
+                    <span className="text-[10px] font-semibold uppercase opacity-75">{chip.weekday}</span>
+                    <span className="text-base font-bold tabular-nums">{chip.day}</span>
+                    <span className="text-[10px] opacity-75">{chip.month}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div>
+              <div className="spa-label">Available slots · {formatLongDate(p.dateStr)}</div>
+              {p.loadingSlots ? (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <div key={i} className="spa-skeleton h-12" />
+                  ))}
+                </div>
+              ) : p.slots.length === 0 ? (
+                <div className="spa-surface-soft p-5 text-center text-xs text-[color:var(--muted)]">
+                  No open times on this date. Try selecting another day or clearing your specialist preference.
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {p.slots.map((slot) => {
+                    const selected =
+                      p.chosenSlot?.startIso === slot.startIso && p.chosenSlot?.therapistId === slot.therapistId;
+                    return (
+                      <button
+                        key={`${slot.startIso}-${slot.therapistId}`}
+                        type="button"
+                        onClick={() => p.onChooseSlot(slot)}
+                        className={`rounded-2xl border px-2 py-2.5 text-center transition ${
+                          selected
+                            ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-deep)] text-white shadow-sm"
+                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
+                        }`}
+                      >
+                        <div className="text-xs font-bold tabular-nums">{slot.label}</div>
+                        <div className={`mt-0.5 truncate text-[10px] ${selected ? "text-white/80" : "text-[color:var(--muted)]"}`}>
+                          {slot.therapistName.split(" ")[0]}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Intake forms & consents (only shown when configured on service) */}
+          {(formFields.length > 0 || consentTemplates.length > 0 || (selectedService?.patchTestRequiredHours ?? 0) > 0) && (
+            <section className="spa-surface space-y-4 p-5">
+              <h2 className="spa-display text-2xl font-semibold text-[color:var(--ink)]">Preparation &amp; consent</h2>
+              {(selectedService?.patchTestRequiredHours ?? 0) > 0 && (
+                <div>
+                  <label className="spa-label" htmlFor="patch-date">
+                    Last patch test date (required {selectedService?.patchTestRequiredHours}h prior)
+                  </label>
+                  <input
+                    id="patch-date"
+                    type="date"
+                    value={p.patchTestDate}
+                    onChange={(e) => p.onPatchTestDateChange(e.target.value)}
+                    className="spa-field"
+                  />
+                </div>
+              )}
+              {formFields.map((field) => (
+                <div key={field.id}>
+                  <label className="spa-label" htmlFor={`intake-${field.fieldKey}`}>
+                    {field.label} {field.required && <span className="text-[#9e352e]">*</span>}
+                  </label>
+                  {field.fieldType === "TEXTAREA" ? (
+                    <textarea
+                      id={`intake-${field.fieldKey}`}
+                      rows={2}
+                      required={field.required}
+                      value={p.intakeValues[field.fieldKey] ?? ""}
+                      onChange={(e) => p.onIntakeChange(field.fieldKey, e.target.value)}
+                      className="spa-field"
+                    />
+                  ) : field.fieldType === "CHECKBOX" ? (
+                    <label className="flex items-center gap-2 text-xs text-[color:var(--ink-2)]">
+                      <input
+                        type="checkbox"
+                        checked={p.intakeValues[field.fieldKey] === "true"}
+                        onChange={(e) => p.onIntakeChange(field.fieldKey, e.target.checked ? "true" : "")}
+                        className="h-4 w-4 accent-[color:var(--brand-deep)]"
+                      />
+                      Yes, confirmed
+                    </label>
+                  ) : (
+                    <input
+                      id={`intake-${field.fieldKey}`}
+                      required={field.required}
+                      value={p.intakeValues[field.fieldKey] ?? ""}
+                      onChange={(e) => p.onIntakeChange(field.fieldKey, e.target.value)}
+                      className="spa-field"
+                    />
+                  )}
+                </div>
+              ))}
+              {consentTemplates.map((tpl) => (
+                <div key={tpl.id} className="spa-surface-soft space-y-2 p-4 text-xs">
+                  <div className="font-bold text-[color:var(--ink)]">{tpl.title}</div>
+                  <p className="max-h-28 overflow-y-auto whitespace-pre-wrap leading-relaxed text-[color:var(--muted)]">
+                    {tpl.body}
+                  </p>
+                  {tpl.requiresSignature && (
+                    <input
+                      required
+                      value={p.consentSigned[tpl.id] ?? ""}
+                      onChange={(e) => p.onConsentChange(tpl.id, e.target.value)}
+                      placeholder="Type your full name to sign"
+                      className="spa-field"
+                    />
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+        </div>
+
+        {/* Right column: Details & Summary */}
+        <section className="spa-surface sticky top-20 space-y-4 p-5">
+          <div>
+            <span className="spa-eyebrow text-[color:var(--champagne)]">Step 3</span>
+            <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)]">Your details</h2>
+          </div>
+
+          {selectedService && (
+            <div className="spa-surface-soft space-y-1.5 p-4 text-xs">
+              <div className="font-bold text-[color:var(--ink)]">
+                {selectedService.name}{selectedVariant ? ` · ${selectedVariant.name}` : ""}
+              </div>
+              <div className="flex items-center gap-2 text-[color:var(--muted)]">
+                <IconClock className="h-3.5 w-3.5" /> {totalDuration} min
+                {p.chosenSlot && (
+                  <>
+                    <span>·</span>
+                    <span>{formatLongDate(p.dateStr)}, {p.chosenSlot.label}</span>
+                  </>
+                )}
+              </div>
+              {deliverySurcharge > 0 && (
+                <div className="flex justify-between pt-1 text-[color:var(--muted)]">
+                  <span>Callout fee</span>
+                  <span className="tabular-nums">{fmtNaira(deliverySurcharge)}</span>
+                </div>
+              )}
+              {equipmentFee > 0 && (
+                <div className="flex justify-between text-[color:var(--muted)]">
+                  <span>Equipment</span>
+                  <span className="tabular-nums">{fmtNaira(equipmentFee)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-[color:var(--line)] pt-2 text-sm font-bold text-[color:var(--ink)]">
+                <span>Total</span>
+                <span className="tabular-nums">{fmtNaira(netPayable)}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            {(["EXTERNAL", "HOTEL_GUEST"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => p.onCustomerTypeChange(t)}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  p.customerType === t
+                    ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white"
+                    : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                }`}
+              >
+                {t === "EXTERNAL" ? "Walk-in / Day guest" : "In-house hotel guest"}
+              </button>
+            ))}
+          </div>
+
+          {p.customerType === "HOTEL_GUEST" && (
+            <input
+              value={p.roomNumber}
+              onChange={(e) => p.onRoomNumberChange(e.target.value)}
+              placeholder="Room number"
+              className="spa-field"
+            />
+          )}
+
+          <div className="space-y-2.5">
+            <input
+              required
+              value={p.customerName}
+              onChange={(e) => p.onCustomerNameChange(e.target.value)}
+              placeholder="Full name"
+              className="spa-field"
+            />
+            <input
+              required
+              value={p.customerPhone}
+              onChange={(e) => p.onCustomerPhoneChange(e.target.value)}
+              placeholder="Phone number"
+              className="spa-field"
+            />
+            <input
+              type="email"
+              required={p.bookPayMode === "PAY_ONLINE"}
+              value={p.customerEmail}
+              onChange={(e) => p.onCustomerEmailChange(e.target.value)}
+              placeholder={p.bookPayMode === "PAY_ONLINE" ? "Email (required for receipt)" : "Email (optional)"}
+              className="spa-field"
+            />
+            <textarea
+              rows={2}
+              value={p.notes}
+              onChange={(e) => p.onNotesChange(e.target.value)}
+              placeholder="Pressure preferences, allergies or notes (optional)"
+              className="spa-field"
+            />
+          </div>
+
+          {p.onlinePaymentAvailable && (
+            <div className="space-y-2">
+              <div className="spa-label">Payment method</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => p.onBookPayModeChange("PAY_AT_SPA")}
+                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                    p.bookPayMode === "PAY_AT_SPA"
+                      ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                  }`}
+                >
+                  Pay at spa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => p.onBookPayModeChange("PAY_ONLINE")}
+                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                    p.bookPayMode === "PAY_ONLINE"
+                      ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                  }`}
+                >
+                  Pay online now
+                </button>
+              </div>
+            </div>
+          )}
+
+          {p.bookPayMode === "PAY_ONLINE" && activeLoyalty?.isEnabled && p.portalData?.authenticated && walletBalance > 0 && (
+            <div className="space-y-2 rounded-2xl border border-[color:var(--champagne-line)] bg-[color:var(--champagne-soft)] p-3.5 text-xs">
+              <label className="flex cursor-pointer items-center justify-between gap-2 font-semibold text-[#6e5220]">
+                <span>Use {walletBalance.toLocaleString()} pts</span>
+                <input
+                  type="checkbox"
+                  checked={p.useBookPoints}
+                  onChange={(e) => p.onUseBookPointsChange(e.target.checked)}
+                  className="h-4 w-4 accent-[color:var(--brand-deep)]"
+                />
+              </label>
+              {p.useBookPoints && activeLoyalty.allowPartialRedemption && (
+                <input
+                  type="number"
+                  min={0}
+                  max={walletBalance}
+                  value={p.requestedBookPoints}
+                  onChange={(e) => p.onRequestedBookPointsChange(e.target.value)}
+                  placeholder="Points to apply (blank = max)"
+                  className="spa-field min-h-[38px] py-1.5 text-xs"
+                />
+              )}
+            </div>
+          )}
+
+          {p.bookError && <p className="text-xs font-medium text-[#9e352e]">{p.bookError}</p>}
+
+          <button type="submit" disabled={p.submitting || !p.chosenSlot} className="spa-button spa-button-ink w-full">
+            {p.submitting && (
+              <span className="spa-spin h-4 w-4 rounded-full border-2 border-white/30 border-t-white" />
+            )}
+            {p.submitting
+              ? "Confirming..."
+              : p.bookPayMode === "PAY_ONLINE"
+                ? netPayable === 0 && pointsPreview && pointsPreview.pointsUsed > 0
+                  ? "Confirm with points"
+                  : `Book & pay ${fmtNaira(netPayable)}`
+                : "Confirm appointment"}
+          </button>
+
+          <p className="flex items-start gap-1.5 text-[11px] text-[color:var(--muted)]">
+            <IconShield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            Instant confirmation. Reschedule or cancel online up to 2 hours before your visit.
+          </p>
+        </section>
+      </form>
+    </div>
+  );
+}

@@ -540,6 +540,7 @@ export async function allocateOnlineAppointmentResourcesInTx(
     start: Date;
     bufferEnd: Date;
     strictPreferred?: boolean;
+    excludeAppointmentId?: string | null;
   },
 ): Promise<{
   therapistIds: string[];
@@ -555,6 +556,7 @@ export async function allocateOnlineAppointmentResourcesInTx(
       spaLocationId: params.spaLocationId,
       scheduledStart: { gte: dayStart, lte: dayEnd },
       status: { notIn: ["CANCELLED", "NO_SHOW"] },
+      ...(params.excludeAppointmentId ? { id: { not: params.excludeAppointmentId } } : {}),
     },
     include: {
       items: {
