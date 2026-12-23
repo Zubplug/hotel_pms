@@ -98,7 +98,36 @@ export async function POST(
       }
       const approvedAmount = Number(approval.amount || 0);
       if (approvedAmount > 0 && Math.abs(totalBalance - approvedAmount) > 0.01) {
-        throw new Error('APPROVAL_AMOUNT_CHANGED');
+        // The folio changed after approval. Adjust the approved amount to the
+        // current balance automatically and record the adjustment.
+        await tx.approvalRequest.update({
+          where: { id: approval.id },
+          data: {
+            amount: totalBalance,
+            details: {
+              ...approvalDetails,
+              requestedBalance: totalBalance,
+              amountAdjustedAt: new Date().toISOString(),
+              previousApprovedAmount: approvedAmount,
+            },
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId: property?.organizationId || '',
+            propertyId: reservation.propertyId,
+            userId: session.user.id,
+            userRole: (session.user as any).role || 'STAFF',
+            action: 'SKIPPER_CHECKOUT_AMOUNT_ADJUSTED',
+            resource: 'ApprovalRequest',
+            resourceId: approval.id,
+            previousValue: { amount: approvedAmount },
+            newValue: { amount: totalBalance },
+            ipAddress: req.headers.get('x-forwarded-for') || '127.0.0.1',
+            userAgent: req.headers.get('user-agent') || 'Unknown',
+            requestId: req.headers.get('x-request-id') || crypto.randomUUID(),
+          },
+        });
       }
 
       // 2. Find or Create City Ledger Account for Skippers
