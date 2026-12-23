@@ -92,7 +92,7 @@ export async function GET(
             OR: guestOrCreditFilter,
           },
           include: {
-            plan: { select: { name: true, billingCycle: true, discountPercent: true, description: true } },
+            plan: { select: { name: true, code: true, billingCycle: true, discountPercent: true, description: true } },
           },
           orderBy: [{ endDate: 'desc' }],
           take: 20,
@@ -224,7 +224,13 @@ export async function GET(
     appointments: appointments.map((a) => {
       const canCancel =
         ['BOOKED', 'CONFIRMED'].includes(a.status) && a.scheduledStart.getTime() > nowMs + twoHoursMs;
-      const serviceSummary = a.items.map((i) => i.service?.name || 'Treatment').join(', ');
+      const itemName = (i: (typeof a.items)[number]) => i.serviceNameSnapshot || i.service?.name || 'Treatment';
+      const serviceSummary = a.items
+        .map((i) => {
+          const base = itemName(i);
+          return i.variantNameSnapshot ? `${base} (${i.variantNameSnapshot})` : base;
+        })
+        .join(', ');
       return {
         id: a.id,
         appointmentNumber: a.appointmentNumber,
@@ -246,7 +252,10 @@ export async function GET(
         }),
         treatments: a.items.map((i) => ({
           spaServiceId: i.spaServiceId,
-          name: i.service?.name || 'Treatment',
+          name: itemName(i),
+          variantName: i.variantNameSnapshot || null,
+          department: i.departmentSnapshot || null,
+          serviceType: i.serviceTypeSnapshot || null,
           therapistId: i.therapist?.id || null,
           therapist: i.therapist?.displayName || null,
           room: i.room?.name || null,
@@ -257,7 +266,8 @@ export async function GET(
     memberships: memberships.map((m) => ({
       id: m.id,
       membershipNumber: m.membershipNumber,
-      planName: m.plan.name,
+      planName: m.planNameSnapshot || m.plan.name,
+      planCode: m.planCodeSnapshot || m.plan.code || null,
       billingCycle: m.plan.billingCycle,
       discountPercent: Number(m.plan.discountPercent),
       status: m.status,
@@ -269,8 +279,8 @@ export async function GET(
     packages: packages.map((p) => ({
       id: p.id,
       packageCode: p.packageCode,
-      packageName: p.spaPackage.name,
-      packageType: p.spaPackage.packageType,
+      packageName: p.packageNameSnapshot || p.spaPackage.name,
+      packageType: p.packageTypeSnapshot || p.spaPackage.packageType,
       eligibleServiceId: p.spaPackage.eligibleServiceId,
       status: p.status,
       remainingCredits: p.remainingCredits,

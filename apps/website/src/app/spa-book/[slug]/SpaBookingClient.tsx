@@ -1,6 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  SPA_DEPARTMENT_LABELS,
+  SPA_SERVICE_TYPE_LABELS,
+  computeSpaServiceSelectionPricing,
+  selectSpaConsentTemplatesForVariant,
+  selectSpaFormFieldsForVariant,
+  validateSpaIntakeAndConsents,
+  type SpaDepartment,
+  type SpaServiceType,
+} from "@hotel-pms/types";
 
 type PortalTab = "BOOK" | "SHOP" | "ACCOUNT";
 type DeliveryMode = "IN_SPA" | "HOTEL_ROOM" | "HOME_SERVICE" | "OFFICE_SERVICE";
@@ -18,12 +28,55 @@ type ServiceItem = {
   description?: string | null;
   imageUrl?: string | null;
   treatmentType: string;
+  serviceType?: string | null;
+  department?: string | null;
   durationMinutes: number;
   requiredTherapists?: number;
   supportedDeliveryModes?: string[];
   deliverySurcharges?: Record<string, number> | null;
   price: number;
   categoryName: string;
+  variants?: Array<{
+    id: string;
+    name: string;
+    code: string;
+    description?: string | null;
+    durationMinutes: number;
+    bufferMinutes: number;
+    price: number;
+    isDefault: boolean;
+    patchTestRequiredHours?: number | null;
+  }>;
+  formFields?: Array<{
+    id: string;
+    variantId?: string | null;
+    fieldKey: string;
+    label: string;
+    fieldType: string;
+    options?: unknown;
+    required: boolean;
+    isSafety: boolean;
+    sortOrder: number;
+  }>;
+  consentTemplates?: Array<{
+    id: string;
+    variantId?: string | null;
+    title: string;
+    body: string;
+    version: string;
+    requiresSignature: boolean;
+  }>;
+  patchTestRequiredHours?: number | null;
+  addons?: Array<{
+    id: string;
+    linkId: string;
+    variantId?: string | null;
+    name: string;
+    code: string;
+    description?: string | null;
+    price: number;
+    durationMinutes: number;
+  }>;
 };
 
 type TherapistItem = {
@@ -50,6 +103,8 @@ type SlotOption = {
   therapistName: string;
   roomId: string | null;
   roomName: string;
+  resourceId?: string | null;
+  resourceName?: string | null;
 };
 
 type AccountLookupResult = {
@@ -425,6 +480,8 @@ export function SpaBookingClient(props: {
   const [tab, setTab] = useState<PortalTab>("BOOK");
   const [selectedLocCode, setSelectedLocCode] = useState(spa.code);
   const [selectedServiceId, setSelectedServiceId] = useState(services[0]?.id ?? "");
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [activeCategory, setActiveCategory] = useState("ALL");
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("IN_SPA");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -441,6 +498,9 @@ export function SpaBookingClient(props: {
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [notes, setNotes] = useState("");
+  const [intakeValues, setIntakeValues] = useState<Record<string, string>>({});
+  const [consentSigned, setConsentSigned] = useState<Record<string, string>>({});
+  const [patchTestDate, setPatchTestDate] = useState("");
   const [bookPayMode, setBookPayMode] = useState<"PAY_AT_SPA" | "PAY_ONLINE">("PAY_AT_SPA");
   const [submitting, setSubmitting] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
@@ -659,6 +719,13 @@ export function SpaBookingClient(props: {
         deliveryMode,
       });
       if (preferredTherapistId) qs.set("therapistId", preferredTherapistId);
+      const svcForSlots = services.find((s) => s.id === selectedServiceId);
+      const variantForSlots =
+        selectedVariantId ??
+        svcForSlots?.variants?.find((v) => v.isDefault)?.id ??
+        svcForSlots?.variants?.[0]?.id ??
+        null;
+      if (variantForSlots) qs.set("variantId", variantForSlots);
       const res = await fetch(`/api/public/spa/${encodeURIComponent(slug)}?${qs.toString()}`);
       const json = await res.json();
       setSlots(json.suggestions ?? []);
@@ -667,13 +734,56 @@ export function SpaBookingClient(props: {
     } finally {
       setLoadingSlots(false);
     }
-  }, [slug, selectedLocCode, selectedServiceId, dateStr, preferredTherapistId, deliveryMode]);
+  }, [slug, selectedLocCode, selectedServiceId, selectedVariantId, services, dateStr, preferredTherapistId, deliveryMode]);
 
   useEffect(() => {
     void fetchSlots();
   }, [fetchSlots]);
 
+  useEffect(() => {
+    setSelectedVariantId(null);
+    setSelectedAddonIds([]);
+  }, [selectedServiceId]);
+
   const selectedService = services.find((s) => s.id === selectedServiceId) ?? null;
+  const selectedVariant = selectedService
+    ? (selectedVariantId
+        ? selectedService.variants?.find((v) => v.id === selectedVariantId)
+        : selectedService.variants?.find((v) => v.isDefault) ?? selectedService.variants?.[0]) ?? null
+    : null;
+  const availableAddons = (selectedService?.addons ?? []).filter(
+    (addon) => !addon.variantId || addon.variantId === selectedVariant?.id,
+  );
+  const selectedAddons = availableAddons.filter((addon) => selectedAddonIds.includes(addon.id));
+  const selectedFormFields = useMemo(
+    () => selectSpaFormFieldsForVariant(selectedService?.formFields ?? [], selectedVariant?.id ?? null),
+    [selectedService, selectedVariant],
+  );
+  const selectedConsentTemplates = useMemo(
+    () => selectSpaConsentTemplatesForVariant(selectedService?.consentTemplates ?? [], selectedVariant?.id ?? null),
+    [selectedService, selectedVariant],
+  );
+  const selectionPricing = computeSpaServiceSelectionPricing({
+    basePrice: Number(selectedService?.price ?? 0),
+    baseDurationMinutes: Number(selectedService?.durationMinutes ?? 0),
+    variant: selectedVariant
+      ? {
+          id: selectedVariant.id,
+          name: selectedVariant.name,
+          price: selectedVariant.price,
+          durationMinutes: selectedVariant.durationMinutes,
+          bufferMinutes: selectedVariant.bufferMinutes,
+        }
+      : null,
+    addons: selectedAddons.map((addon) => ({
+      id: addon.id,
+      name: addon.name,
+      price: addon.price,
+      durationMinutes: addon.durationMinutes,
+    })),
+  });
+  const selectedServicePrice = selectionPricing.unitPrice;
+  const selectedServiceDuration = selectionPricing.durationMinutes || selectedService?.durationMinutes || 0;
 
   const supportedDeliveryModes = useMemo<DeliveryMode[]>(() => {
     if (isInSpaMode) return ["IN_SPA"];
@@ -707,7 +817,7 @@ export function SpaBookingClient(props: {
   const deliverySurcharge = computeDeliveryFeeForMode(deliveryMode);
   const selectedEquipment = equipment.find((eq) => eq.id === selectedEquipmentId) ?? null;
   const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
-  const bookTotalAmount = (selectedService?.price ?? 0) + deliverySurcharge + equipmentFee;
+  const bookTotalAmount = selectedServicePrice + deliverySurcharge + equipmentFee;
 
   const activeLoyaltyProgram = portalData?.loyalty?.program ?? loyaltyProgram;
   const walletBalance = portalData?.authenticated ? Number(portalData.loyalty?.account?.pointsBalance ?? 0) : 0;
@@ -882,6 +992,28 @@ export function SpaBookingClient(props: {
       setBookError("Email address is required for online payment receipt and verification.");
       return;
     }
+    const intakesForSubmit = selectedFormFields.map((field) => ({
+      fieldKey: field.fieldKey,
+      label: field.label,
+      value: intakeValues[field.fieldKey] ?? "",
+    }));
+    const consentsForSubmit = selectedConsentTemplates.map((template) => ({
+      templateId: template.id,
+      title: template.title,
+      body: template.body,
+      version: template.version,
+      signedName: consentSigned[template.id] ?? "",
+    }));
+    const intakeErrors = validateSpaIntakeAndConsents({
+      fields: selectedFormFields,
+      consentTemplates: selectedConsentTemplates,
+      intakes: intakesForSubmit,
+      consents: consentsForSubmit,
+    });
+    if (intakeErrors.length > 0) {
+      setBookError(intakeErrors[0]);
+      return;
+    }
     setSubmitting(true);
     setBookError(null);
     try {
@@ -902,8 +1034,11 @@ export function SpaBookingClient(props: {
                 : undefined,
             appointment: {
               spaServiceId: selectedService.id,
+              variantId: selectedVariant?.id ?? null,
+              addonIds: selectedAddons.map((addon) => addon.id),
               therapistId: chosenSlot.therapistId,
               roomId: chosenSlot.roomId,
+              resourceId: chosenSlot.resourceId ?? null,
               equipmentId: selectedEquipmentId || null,
               deliveryMode,
               deliveryAddress:
@@ -915,6 +1050,9 @@ export function SpaBookingClient(props: {
               roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
               notes: [notes?.trim(), safeZone ? `Zone: ${safeZone}` : null].filter(Boolean).join(" | ") || null,
               consultationChannel: "CHAT",
+              intakes: intakesForSubmit,
+              consents: consentsForSubmit,
+              patchTestDate: patchTestDate || null,
             },
           }),
         });
@@ -938,8 +1076,11 @@ export function SpaBookingClient(props: {
         body: JSON.stringify({
           locationCode: selectedLocCode,
           spaServiceId: selectedService.id,
+          variantId: selectedVariant?.id ?? null,
+          addonIds: selectedAddons.map((addon) => addon.id),
           therapistId: chosenSlot.therapistId,
           roomId: chosenSlot.roomId,
+          resourceId: chosenSlot.resourceId ?? null,
           equipmentId: selectedEquipmentId || null,
           deliveryMode,
           deliveryAddress:
@@ -954,6 +1095,9 @@ export function SpaBookingClient(props: {
           roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
           notes: notes || null,
           consultationChannel: "CHAT",
+          intakes: intakesForSubmit,
+          consents: consentsForSubmit,
+          patchTestDate: patchTestDate || null,
         }),
       });
       const json = await res.json();
@@ -2680,6 +2824,13 @@ export function SpaBookingClient(props: {
                       <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
                         {visibleServices.map((svc) => {
                           const active = selectedServiceId === svc.id;
+                          const defaultVariant = svc.variants?.find((v) => v.isDefault) ?? null;
+                          const displayPrice = Number(defaultVariant?.price ?? svc.price);
+                          const displayDuration = defaultVariant?.durationMinutes ?? svc.durationMinutes;
+                          const departmentLabel =
+                            (svc.department && SPA_DEPARTMENT_LABELS[svc.department as SpaDepartment]) || svc.department;
+                          const serviceTypeLabel =
+                            (svc.serviceType && SPA_SERVICE_TYPE_LABELS[svc.serviceType as SpaServiceType]) || svc.serviceType;
                           const reqTeam = svc.requiredTherapists || 1;
                           const modeCount = Array.isArray(svc.supportedDeliveryModes)
                             ? svc.supportedDeliveryModes.length
@@ -2707,10 +2858,10 @@ export function SpaBookingClient(props: {
                                   </div>
                                 )}
                                 <span className="spa-badge absolute left-3 top-3 bg-white/95 text-[color:var(--ink)] shadow-sm">
-                                  <IconClock className="h-3 w-3" /> {svc.durationMinutes} min
+                                  <IconClock className="h-3 w-3" /> {displayDuration} min
                                 </span>
                                 <span className="absolute right-3 top-3 rounded-full bg-[rgba(15,28,23,0.78)] px-3 py-1 text-[11px] font-semibold text-white backdrop-blur">
-                                  {fmtNaira(svc.price)}
+                                  {fmtNaira(displayPrice)}
                                 </span>
                                 <span className="spa-check-dot absolute bottom-3 right-3 shadow-sm">
                                   <IconCheck className="h-3.5 w-3.5" />
@@ -2727,6 +2878,11 @@ export function SpaBookingClient(props: {
                                 )}
                                 <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-[color:var(--muted)]">
                                   <span className="spa-badge spa-badge-ink">{svc.categoryName}</span>
+                                  {departmentLabel && <span className="spa-badge spa-badge-soft">{departmentLabel}</span>}
+                                  {serviceTypeLabel && <span className="spa-badge spa-badge-soft">{serviceTypeLabel}</span>}
+                                  {(svc.variants?.length ?? 0) > 0 && (
+                                    <span className="spa-badge spa-badge-soft">{svc.variants!.length} options</span>
+                                  )}
                                   {reqTeam > 1 && (
                                     <span className="spa-badge spa-badge-soft">{reqTeam} therapists</span>
                                   )}
@@ -2998,18 +3154,90 @@ export function SpaBookingClient(props: {
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold text-[color:var(--ink)]">
                           {selectedService.name}
+                          {selectedVariant ? ` — ${selectedVariant.name}` : ""}
                         </div>
                         <div className="mt-0.5 text-[11px] text-[color:var(--muted)]">
-                          {selectedService.durationMinutes} min · {selectedService.categoryName}
+                          {selectedServiceDuration} min · {selectedService.categoryName}
+                          {selectedService.department
+                            ? ` · ${SPA_DEPARTMENT_LABELS[selectedService.department as SpaDepartment] || selectedService.department}`
+                            : ""}
                         </div>
                       </div>
                       <span className="spa-display shrink-0 text-sm font-semibold text-[color:var(--ink)]">
-                        {fmtNaira(selectedService.price)}
+                        {fmtNaira(selectedServicePrice)}
                       </span>
                     </div>
                   ) : (
                     <div className="spa-surface-soft p-4 text-xs text-[color:var(--muted)]">
                       Choose a ritual to begin your reservation.
+                    </div>
+                  )}
+
+                  {selectedService &&
+                  ((selectedService.variants?.length ?? 0) > 0 || availableAddons.length > 0) && (
+                    <div className="spa-surface-soft space-y-2.5 p-3.5 text-xs">
+                      {(selectedService.variants?.length ?? 0) > 0 && (
+                        <div>
+                          <label className="spa-label" htmlFor="book-variant">
+                            Option
+                          </label>
+                          <select
+                            id="book-variant"
+                            value={selectedVariant?.id ?? ""}
+                            onChange={(e) => {
+                              const nextId = e.target.value;
+                              setSelectedVariantId(nextId || null);
+                              setSelectedAddonIds((prev) =>
+                                prev.filter((id) => {
+                                  const addon = selectedService.addons?.find((a) => a.id === id);
+                                  return !addon?.variantId || addon.variantId === nextId;
+                                }),
+                              );
+                            }}
+                            className="spa-field mt-1 w-full px-2.5 py-1.5 text-xs"
+                          >
+                            {selectedService.variants!.map((variant) => (
+                              <option key={variant.id} value={variant.id}>
+                                {variant.name} · {variant.durationMinutes} min · {fmtNaira(variant.price)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {availableAddons.length > 0 && (
+                        <div>
+                          <div className="spa-label">Add-ons</div>
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {availableAddons.map((addon) => {
+                              const checked = selectedAddonIds.includes(addon.id);
+                              return (
+                                <label
+                                  key={addon.id}
+                                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
+                                    checked
+                                      ? "border-[color:var(--brand)] bg-[rgba(16,36,29,0.08)] font-semibold text-[color:var(--ink)]"
+                                      : "border-[color:var(--line-strong)] text-[color:var(--ink-2)]"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="h-3 w-3"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      setSelectedAddonIds((prev) =>
+                                        e.target.checked
+                                          ? Array.from(new Set([...prev, addon.id]))
+                                          : prev.filter((id) => id !== addon.id),
+                                      )
+                                    }
+                                  />
+                                  {addon.name} (+{fmtNaira(addon.price)})
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -3047,8 +3275,11 @@ export function SpaBookingClient(props: {
                   {selectedService && (
                     <div className="space-y-1.5 px-1 text-xs">
                       <div className="flex justify-between gap-3 text-[color:var(--ink-2)]">
-                        <span>Treatment</span>
-                        <span className="tabular-nums">{fmtNaira(selectedService.price)}</span>
+                        <span>
+                          Treatment{selectedVariant ? ` · ${selectedVariant.name}` : ""}
+                          {selectedAddons.length > 0 ? ` + ${selectedAddons.length} add-on${selectedAddons.length > 1 ? "s" : ""}` : ""}
+                        </span>
+                        <span className="tabular-nums">{fmtNaira(selectedServicePrice)}</span>
                       </div>
                       {equipmentFee > 0 && selectedEquipment && (
                         <div className="flex justify-between gap-3 text-[color:var(--ink-2)]">
@@ -3176,6 +3407,109 @@ export function SpaBookingClient(props: {
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Medium pressure, unscented oil…"
+                    className="spa-field"
+                  />
+                </div>
+
+                {selectedFormFields.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="spa-label">Safety intake</span>
+                    {selectedFormFields.map((field) => (
+                      <div key={field.id}>
+                        <label className="spa-label" htmlFor={`intake-${field.fieldKey}`}>
+                          {field.label}
+                          {field.required ? " *" : ""}
+                        </label>
+                        {field.fieldType === "TEXTAREA" ? (
+                          <textarea
+                            id={`intake-${field.fieldKey}`}
+                            value={intakeValues[field.fieldKey] ?? ""}
+                            onChange={(e) =>
+                              setIntakeValues((prev) => ({ ...prev, [field.fieldKey]: e.target.value }))
+                            }
+                            className="spa-field"
+                          />
+                        ) : field.fieldType === "CHECKBOX" ? (
+                          <label className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={intakeValues[field.fieldKey] === "true"}
+                              onChange={(e) =>
+                                setIntakeValues((prev) => ({
+                                  ...prev,
+                                  [field.fieldKey]: e.target.checked ? "true" : "false",
+                                }))
+                              }
+                            />
+                            {field.label}
+                          </label>
+                        ) : field.fieldType === "SELECT" ? (
+                          <select
+                            id={`intake-${field.fieldKey}`}
+                            value={intakeValues[field.fieldKey] ?? ""}
+                            onChange={(e) =>
+                              setIntakeValues((prev) => ({ ...prev, [field.fieldKey]: e.target.value }))
+                            }
+                            className="spa-field"
+                          >
+                            <option value="">Select…</option>
+                            {(Array.isArray(field.options) ? field.options : []).map((option) => (
+                              <option key={String(option)} value={String(option)}>
+                                {String(option)}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            id={`intake-${field.fieldKey}`}
+                            type={
+                              field.fieldType === "NUMBER"
+                                ? "number"
+                                : field.fieldType === "DATE"
+                                  ? "date"
+                                  : "text"
+                            }
+                            value={intakeValues[field.fieldKey] ?? ""}
+                            onChange={(e) =>
+                              setIntakeValues((prev) => ({ ...prev, [field.fieldKey]: e.target.value }))
+                            }
+                            className="spa-field"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {selectedConsentTemplates.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="spa-label">Consent</span>
+                    {selectedConsentTemplates.map((template) => (
+                      <div key={template.id} className="rounded-lg border border-white/10 p-3">
+                        <p className="text-xs font-semibold text-white">{template.title}</p>
+                        <p className="mt-1 text-[11px] text-slate-300">{template.body}</p>
+                        {template.requiresSignature && (
+                          <input
+                            value={consentSigned[template.id] ?? ""}
+                            onChange={(e) =>
+                              setConsentSigned((prev) => ({ ...prev, [template.id]: e.target.value }))
+                            }
+                            placeholder="Type your full name to sign"
+                            className="spa-field mt-2"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div>
+                  <label className="spa-label" htmlFor="patch-test-date">Patch test date (optional)</label>
+                  <input
+                    id="patch-test-date"
+                    type="date"
+                    value={patchTestDate}
+                    onChange={(e) => setPatchTestDate(e.target.value)}
                     className="spa-field"
                   />
                 </div>

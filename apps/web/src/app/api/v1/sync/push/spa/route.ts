@@ -96,6 +96,8 @@ export async function POST(req: NextRequest) {
             operationId,
             deviceId,
             items: payload.items ?? [],
+            intakes: payload.intakes ?? undefined,
+            consents: payload.consents ?? undefined,
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (
@@ -127,14 +129,132 @@ export async function POST(req: NextRequest) {
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_ROOM_STATUS') {
+          const roomId = String(payload.roomId || rawEvent.aggregateId);
+          const status = String(payload.status || 'AVAILABLE');
           await prisma.spaRoom.updateMany({
             where: {
-              id: String(payload.roomId || rawEvent.aggregateId),
+              id: roomId,
               organizationId: property.organizationId,
               propertyId,
             },
-            data: { status: String(payload.status || 'AVAILABLE') },
+            data: { status },
           });
+          await prisma.spaResource.updateMany({
+            where: { legacyRoomId: roomId, organizationId: property.organizationId, propertyId },
+            data: { status },
+          });
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_RESOURCE_STATUS') {
+          const resourceId = String(payload.resourceId || rawEvent.aggregateId);
+          const status = String(payload.status || 'AVAILABLE');
+          const resource = await prisma.spaResource.findFirst({
+            where: { id: resourceId, organizationId: property.organizationId, propertyId },
+            select: { id: true, legacyRoomId: true },
+          });
+          if (resource) {
+            await prisma.spaResource.update({ where: { id: resource.id }, data: { status } });
+            if (resource.legacyRoomId) {
+              await prisma.spaRoom.updateMany({ where: { id: resource.legacyRoomId }, data: { status } });
+            }
+          }
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_RESOURCE_UPSERT') {
+          const spaLocationId = String(payload.spaLocationId || '');
+          const code = String(payload.code || '').trim();
+          const name = String(payload.name || code).trim();
+          if (!spaLocationId || !code) {
+            throw new Error('spaLocationId and code are required');
+          }
+          await prisma.spaResource.upsert({
+            where: { spaLocationId_code: { spaLocationId, code } },
+            update: {
+              name,
+              kind: payload.kind || 'ROOM',
+              capacity: Number(payload.capacity ?? 1),
+              status: payload.status || 'AVAILABLE',
+              turnaroundMinutes: Number(payload.turnaroundMinutes ?? 0),
+              notes: payload.notes ?? null,
+              isActive: payload.isActive !== false,
+            },
+            create: {
+              organizationId: property.organizationId,
+              propertyId,
+              spaLocationId,
+              name,
+              code,
+              kind: payload.kind || 'ROOM',
+              capacity: Number(payload.capacity ?? 1),
+              status: payload.status || 'AVAILABLE',
+              turnaroundMinutes: Number(payload.turnaroundMinutes ?? 0),
+              notes: payload.notes ?? null,
+              isActive: payload.isActive !== false,
+            },
+          });
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_APPOINTMENT_RESCHEDULED') {
+          const appointmentId = String(payload.appointmentId || rawEvent.aggregateId);
+          const updateData: any = {};
+          if (payload.scheduledStart) updateData.scheduledStart = new Date(payload.scheduledStart);
+          if (payload.scheduledEnd) updateData.scheduledEnd = new Date(payload.scheduledEnd);
+          if (Object.keys(updateData).length > 0) {
+            await prisma.spaAppointment.updateMany({
+              where: { id: appointmentId, organizationId: property.organizationId, propertyId },
+              data: updateData,
+            });
+          }
+          if (Array.isArray(payload.items)) {
+            for (const item of payload.items) {
+              if (!item?.id) continue;
+              const itemData: any = {};
+              if (item.scheduledStart) itemData.scheduledStart = new Date(item.scheduledStart);
+              if (item.scheduledEnd) itemData.scheduledEnd = new Date(item.scheduledEnd);
+              if (item.durationMinutes != null) itemData.durationMinutes = Number(item.durationMinutes);
+              if (Object.keys(itemData).length > 0) {
+                await prisma.spaAppointmentItem.updateMany({
+                  where: { id: item.id },
+                  data: itemData,
+                });
+              }
+            }
+          }
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_INTAKE_SAVED') {
+          const appointmentId = String(payload.appointmentId || rawEvent.aggregateId);
+          const intakes = Array.isArray(payload.intakes) ? payload.intakes : [];
+          await prisma.spaAppointmentIntake.deleteMany({ where: { appointmentId } });
+          if (intakes.length > 0) {
+            await prisma.spaAppointmentIntake.createMany({
+              data: intakes.map((intake: any) => ({
+                appointmentId,
+                appointmentItemId: intake.appointmentItemId ?? null,
+                fieldKey: String(intake.fieldKey),
+                labelSnapshot: String(intake.labelSnapshot ?? intake.fieldKey),
+                value: String(intake.value ?? ''),
+                capturedAt: intake.capturedAt ? new Date(intake.capturedAt) : new Date(),
+                capturedBy: intake.capturedBy ?? null,
+              })),
+            });
+          }
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_CONSENT_SAVED') {
+          const appointmentId = String(payload.appointmentId || rawEvent.aggregateId);
+          const consents = Array.isArray(payload.consents) ? payload.consents : [];
+          await prisma.spaAppointmentConsent.deleteMany({ where: { appointmentId } });
+          if (consents.length > 0) {
+            await prisma.spaAppointmentConsent.createMany({
+              data: consents.map((consent: any) => ({
+                appointmentId,
+                appointmentItemId: consent.appointmentItemId ?? null,
+                templateId: consent.templateId ?? null,
+                titleSnapshot: String(consent.titleSnapshot ?? ''),
+                bodySnapshot: String(consent.bodySnapshot ?? ''),
+                version: Number(consent.version ?? 1),
+                signedName: String(consent.signedName ?? ''),
+                signedAt: consent.signedAt ? new Date(consent.signedAt) : new Date(),
+                capturedBy: consent.capturedBy ?? null,
+              })),
+            });
+          }
           results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_STOCK_ITEM_UPSERT') {
           await upsertSpaInventoryItem({

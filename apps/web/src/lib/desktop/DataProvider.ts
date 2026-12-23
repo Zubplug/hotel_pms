@@ -239,7 +239,7 @@ export interface LodgeCoreDataProvider {
     registerCustomer(data: any): Promise<{ data: any; error: string | null }>;
     createAppointment(data: any): Promise<{ data: any; error: string | null }>;
     updateAppointmentStatus(appointmentId: string, action: 'CHECK_IN' | 'CANCEL' | 'NO_SHOW', reason?: string): Promise<{ data: any; error: string | null }>;
-    transitionSession(sessionId: string, action: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE', payload?: { therapistNotes?: string; recommendedProductNote?: string }): Promise<{ data: any; error: string | null }>;
+    transitionSession(sessionId: string, action: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE' | 'STEP_COMPLETE', payload?: { therapistNotes?: string; recommendedProductNote?: string }): Promise<{ data: any; error: string | null }>;
     updateRoomStatus(roomId: string, status: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE'): Promise<{ data: any; error: string | null }>;
     getInventory(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     upsertInventoryItem(data: any): Promise<{ data: any; error: string | null }>;
@@ -267,7 +267,7 @@ export interface LodgeCoreDataProvider {
     transferStock(data: any): Promise<{ data: any; error: string | null }>;
     getCatalogAndResources(): Promise<{ data: any; error: string | null }>;
     getSettingsOverview(): Promise<{ data: any; error: string | null }>;
-    mutateSetup(endpoint: string, method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: any): Promise<{ data: any; error: string | null }>;
+    mutateSetup(endpoint: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: any): Promise<{ data: any; error: string | null }>;
     getTeam(params?: { propertyId?: string | null }): Promise<{ data: any; error: string | null }>;
     createTeamMember(data: Record<string, unknown>): Promise<{ data: any; error: string | null }>;
     updateTeamMember(data: Record<string, unknown>): Promise<{ data: any; error: string | null }>;

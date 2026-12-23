@@ -21,19 +21,46 @@ const createAppointmentSchema = z.object({
   scheduledStart: z.string().datetime(),
   notes: z.string().trim().max(600).nullable().optional(),
   operationId: z.string().trim().max(120).nullable().optional(),
-  items: z
+        items: z
     .array(
       z.object({
         id: z.string().uuid().optional(),
         sessionId: z.string().uuid().optional(),
         spaServiceId: z.string().uuid(),
+        variantId: z.string().uuid().nullable().optional(),
+        addonIds: z.array(z.string().uuid()).optional(),
         therapistId: z.string().uuid().nullable().optional(),
         therapistIds: z.array(z.string().uuid()).optional(),
         roomId: z.string().uuid().nullable().optional(),
+        resourceId: z.string().uuid().nullable().optional(),
         equipmentId: z.string().uuid().nullable().optional(),
       }),
     )
     .min(1),
+  intakes: z
+    .array(
+      z.object({
+        appointmentItemId: z.string().uuid().nullable().optional(),
+        fieldKey: z.string().trim().min(1).max(60),
+        label: z.string().trim().min(1).max(160),
+        value: z.string().max(2000).nullable().optional(),
+      }),
+    )
+    .max(100)
+    .optional(),
+  consents: z
+    .array(
+      z.object({
+        appointmentItemId: z.string().uuid().nullable().optional(),
+        templateId: z.string().uuid().nullable().optional(),
+        title: z.string().trim().min(1).max(160),
+        body: z.string().max(8000),
+        version: z.string().trim().min(1).max(20).optional(),
+        signedName: z.string().max(160).nullable().optional(),
+      }),
+    )
+    .max(40)
+    .optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -67,10 +94,13 @@ export async function GET(request: NextRequest) {
           therapists: { include: { therapist: { select: { id: true, displayName: true } } }, orderBy: { role: 'asc' } },
           room: { select: { id: true, name: true, code: true, status: true } },
           equipment: { select: { id: true, name: true, serialCode: true, extraFee: true } },
+          steps: { orderBy: { sequence: 'asc' } },
           session: true,
         },
         orderBy: { scheduledStart: 'asc' },
       },
+      intakes: { orderBy: { createdAt: 'asc' } },
+      consents: { orderBy: { createdAt: 'asc' } },
     },
     orderBy: [{ scheduledStart: 'asc' }],
   });
@@ -119,6 +149,8 @@ export async function POST(request: NextRequest) {
       operationId: parsed.data.operationId ?? null,
       createdBy: authResult.userId,
       items: parsed.data.items,
+      intakes: parsed.data.intakes,
+      consents: parsed.data.consents,
     });
 
     return NextResponse.json({ appointment }, { status: 201 });

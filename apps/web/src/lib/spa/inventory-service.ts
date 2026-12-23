@@ -108,6 +108,18 @@ export async function getSpaInventoryOverview(params: {
         consumables: {
           include: { stockItem: { select: { id: true, name: true, baseUnit: true, costPrice: true, quantityOnHand: true } } },
         },
+        scopedConsumables: {
+          include: { stockItem: { select: { id: true, name: true, baseUnit: true, costPrice: true, quantityOnHand: true } } },
+        },
+        variants: {
+          where: { isActive: true },
+          orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }],
+          select: { id: true, name: true, code: true, isDefault: true, price: true, durationMinutes: true },
+        },
+        addonLinks: {
+          include: { addon: { select: { id: true, name: true, code: true, price: true, durationMinutes: true, isActive: true } } },
+          orderBy: { sortOrder: 'asc' },
+        },
         productRecommendations: {
           where: { isActive: true },
           include: { posProduct: { select: { id: true, name: true, price: true, itemCode: true } } },
@@ -576,6 +588,15 @@ export async function saveSpaServiceBom(input: {
     consumptionType: 'CONSUMABLE' | 'DISPOSABLE' | 'LAUNDRY_ALLOCATION';
     autoDeductOnComplete: boolean;
   }>;
+  scopedConsumables?: Array<{
+    variantId?: string | null;
+    addonId?: string | null;
+    stockItemId: string;
+    quantity: number;
+    unitOfMeasure: UnitOfMeasure;
+    consumptionType: 'CONSUMABLE' | 'DISPOSABLE' | 'LAUNDRY_ALLOCATION';
+    autoDeductOnComplete: boolean;
+  }>;
   recommendations: Array<{
     posProductId: string;
     reasonNote?: string | null;
@@ -605,6 +626,25 @@ export async function saveSpaServiceBom(input: {
       });
     }
 
+    await tx.spaServiceScopedConsumable.deleteMany({ where: { spaServiceId: svc.id } });
+    for (const c of input.scopedConsumables ?? []) {
+      if (c.quantity <= 0 || (!c.variantId && !c.addonId)) continue;
+      await tx.spaServiceScopedConsumable.create({
+        data: {
+          organizationId: input.organizationId,
+          propertyId: input.propertyId,
+          spaServiceId: svc.id,
+          variantId: c.variantId || null,
+          addonId: c.addonId || null,
+          stockItemId: c.stockItemId,
+          quantity: c.quantity,
+          unitOfMeasure: c.unitOfMeasure,
+          consumptionType: c.consumptionType,
+          autoDeductOnComplete: c.autoDeductOnComplete,
+        },
+      });
+    }
+
     await tx.spaProductRecommendation.deleteMany({ where: { spaServiceId: svc.id } });
     for (let i = 0; i < input.recommendations.length; i++) {
       const rec = input.recommendations[i];
@@ -625,6 +665,7 @@ export async function saveSpaServiceBom(input: {
       where: { id: svc.id },
       include: {
         consumables: { include: { stockItem: true } },
+        scopedConsumables: { include: { stockItem: true } },
         productRecommendations: { include: { posProduct: true }, orderBy: { priority: 'asc' } },
       },
     });
@@ -647,35 +688,60 @@ export async function deductSpaSessionConsumablesInTx(
 ) {
   const session = await tx.spaTreatmentSession.findUnique({
     where: { id: params.sessionId },
-    select: { id: true, consumablesDeductedAt: true },
+    select: {
+      id: true,
+      consumablesDeductedAt: true,
+      appointmentItem: { select: { variantId: true, addonsSnapshot: true } },
+    },
   });
   if (!session || session.consumablesDeductedAt) {
     return { deductedCount: 0, totalCost: 0 };
   }
 
-  const bomRows = await tx.spaServiceConsumable.findMany({
-    where: { spaServiceId: params.spaServiceId, autoDeductOnComplete: true },
-    include: {
-      stockItem: {
-        include: {
-          stockUnits: true,
-          batches: {
-            where: { quantityRemaining: { gt: 0 }, isExpired: false },
-            orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
-          },
+  const stockItemInclude = {
+    stockItem: {
+      include: {
+        stockUnits: true,
+        batches: {
+          where: { quantityRemaining: { gt: 0 }, isExpired: false },
+          orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
         },
       },
     },
+  };
+
+  const bomRows = await tx.spaServiceConsumable.findMany({
+    where: { spaServiceId: params.spaServiceId, autoDeductOnComplete: true },
+    include: stockItemInclude,
   });
 
-  if (!bomRows.length) {
+  const variantId = session.appointmentItem?.variantId ?? null;
+  const addonIds = Array.isArray(session.appointmentItem?.addonsSnapshot)
+    ? session.appointmentItem.addonsSnapshot
+        .map((addon: any) => (addon && typeof addon === 'object' ? addon.id : null))
+        .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+    : [];
+  const scopeFilters = [
+    ...(variantId ? [{ variantId }] : []),
+    ...(addonIds.length > 0 ? [{ addonId: { in: addonIds } }] : []),
+  ];
+  const scopedRows =
+    scopeFilters.length > 0
+      ? await tx.spaServiceScopedConsumable.findMany({
+          where: { spaServiceId: params.spaServiceId, autoDeductOnComplete: true, OR: scopeFilters },
+          include: stockItemInclude,
+        })
+      : [];
+  const allRows = [...bomRows, ...scopedRows];
+
+  if (!allRows.length) {
     return { deductedCount: 0, totalCost: 0 };
   }
 
   let totalCost = 0;
   let deductedCount = 0;
 
-  for (const row of bomRows) {
+  for (const row of allRows) {
     if (row.consumptionType === 'LAUNDRY_ALLOCATION') {
       continue;
     }
@@ -730,7 +796,7 @@ export async function deductSpaSessionConsumablesInTx(
           reference: alloc.batchNumber,
           notes: `Treatment consumable (${row.consumptionType}) for session ${params.sessionId}`,
           businessDate: new Date(),
-          operationId: `spa-cons-${params.sessionId}-${row.stockItemId}-${alloc.batchId}`,
+          operationId: `spa-cons-${params.sessionId}-${row.stockItemId}-${row.id}-${alloc.batchId}`,
           userId: params.actorId ?? null,
         },
       });
@@ -760,7 +826,7 @@ export async function deductSpaSessionConsumablesInTx(
           totalValue: lineCost,
           notes: `Treatment consumable (${row.consumptionType}, unbatched) for session ${params.sessionId}`,
           businessDate: new Date(),
-          operationId: `spa-cons-${params.sessionId}-${row.stockItemId}-unbatched`,
+          operationId: `spa-cons-${params.sessionId}-${row.stockItemId}-${row.id}-unbatched`,
           userId: params.actorId ?? null,
         },
       });

@@ -58,6 +58,11 @@ type SpaReportPayload = {
     serviceValue: number;
     commissionEarned: number;
   }>;
+  revenueByDepartment: Array<{ department: string; revenue: number }>;
+  revenueByServiceType: Array<{ serviceType: string; revenue: number }>;
+  revenueByVariant: Array<{ variantName: string; revenue: number }>;
+  processingTime: { completedSessions: number; avgActualMinutes: number; avgScheduledMinutes: number };
+  resourceUtilization: Array<{ resourceName: string; sessions: number; minutes: number }>;
 };
 
 export default function SpaReportsPage() {
@@ -372,6 +377,77 @@ export default function SpaReportsPage() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* Catalogue breakdowns */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Revenue by Department</h2>
+              <div className="space-y-2">
+                {(report.revenueByDepartment ?? []).map((r) => (
+                  <div key={r.department} className="flex justify-between text-sm">
+                    <span className="text-slate-600">{r.department}</span>
+                    <span className="font-semibold text-slate-900">{formatNaira(r.revenue)}</span>
+                  </div>
+                ))}
+                {(report.revenueByDepartment ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No department revenue in this window.</p>
+                )}
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Revenue by Service Type</h2>
+              <div className="space-y-2">
+                {(report.revenueByServiceType ?? []).map((r) => (
+                  <div key={r.serviceType} className="flex justify-between text-sm">
+                    <span className="text-slate-600">{r.serviceType}</span>
+                    <span className="font-semibold text-slate-900">{formatNaira(r.revenue)}</span>
+                  </div>
+                ))}
+                {(report.revenueByServiceType ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No service type revenue in this window.</p>
+                )}
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Revenue by Variant</h2>
+              <div className="space-y-2">
+                {(report.revenueByVariant ?? []).map((r) => (
+                  <div key={r.variantName} className="flex justify-between text-sm">
+                    <span className="text-slate-600">{r.variantName}</span>
+                    <span className="font-semibold text-slate-900">{formatNaira(r.revenue)}</span>
+                  </div>
+                ))}
+                {(report.revenueByVariant ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No variant revenue in this window.</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Processing Time</h2>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-slate-600">Completed sessions</span><span className="font-semibold text-slate-900">{report.processingTime.completedSessions}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Avg actual minutes</span><span className="font-semibold text-slate-900">{report.processingTime.avgActualMinutes}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Avg scheduled minutes</span><span className="font-semibold text-slate-900">{report.processingTime.avgScheduledMinutes}</span></div>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Resource Utilization</h2>
+              <div className="space-y-2">
+                {(report.resourceUtilization ?? []).map((r) => (
+                  <div key={r.resourceName} className="flex justify-between text-sm">
+                    <span className="text-slate-600">{r.resourceName}</span>
+                    <span className="font-semibold text-slate-900">{r.sessions} sessions / {r.minutes} min</span>
+                  </div>
+                ))}
+                {(report.resourceUtilization ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No resource utilization in this window.</p>
+                )}
+              </div>
             </div>
           </div>
         </>

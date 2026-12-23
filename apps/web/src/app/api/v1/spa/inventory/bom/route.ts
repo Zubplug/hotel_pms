@@ -18,6 +18,19 @@ const saveBomSchema = z.object({
       }),
     )
     .default([]),
+  scopedConsumables: z
+    .array(
+      z.object({
+        variantId: z.string().uuid().nullable().optional(),
+        addonId: z.string().uuid().nullable().optional(),
+        stockItemId: z.string().uuid(),
+        quantity: z.coerce.number().positive(),
+        unitOfMeasure: z.nativeEnum(UnitOfMeasure).default(UnitOfMeasure.UNIT),
+        consumptionType: z.enum(['CONSUMABLE', 'DISPOSABLE', 'LAUNDRY_ALLOCATION']).default('CONSUMABLE'),
+        autoDeductOnComplete: z.boolean().default(true),
+      }),
+    )
+    .default([]),
   recommendations: z
     .array(
       z.object({
@@ -50,6 +63,7 @@ export async function PUT(request: NextRequest) {
       propertyId: ctx.propertyId,
       spaServiceId: parsed.data.spaServiceId,
       consumables: parsed.data.consumables,
+      scopedConsumables: parsed.data.scopedConsumables,
       recommendations: parsed.data.recommendations,
     });
     return NextResponse.json({ service });

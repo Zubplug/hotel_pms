@@ -43,7 +43,8 @@ export async function getSpaFinancialReport(params: {
       },
       include: {
         therapist: { select: { id: true, displayName: true } },
-        appointmentItem: { include: { service: { select: { id: true, name: true, price: true } } } },
+        room: { select: { id: true, name: true } },
+        appointmentItem: { include: { service: { select: { id: true, name: true, price: true } }, resource: { select: { id: true, name: true } } } },
       },
     }),
     prisma.spaCommission.findMany({
@@ -72,19 +73,37 @@ export async function getSpaFinancialReport(params: {
   let retailRevenue = 0;
   let todayServiceRevenue = 0;
   let todayRetailRevenue = 0;
+  const departmentRevenue = new Map<string, number>();
+  const serviceTypeRevenue = new Map<string, number>();
+  const variantRevenue = new Map<string, number>();
 
   for (const ord of orders) {
     const isToday = ord.createdAt >= todayStart;
     for (const item of ord.items) {
       const amt = Number(item.total);
-      const isRetail =
-        Boolean(item.product?.spaRetailProduct) || item.product?.category?.name === 'Spa Retail';
+      const hasServiceSnapshot = Boolean(
+        item.serviceCodeSnapshot ||
+          item.serviceDepartmentSnapshot ||
+          item.serviceTypeSnapshot ||
+          item.variantNameSnapshot ||
+          item.addonsSnapshot,
+      );
+      // Snapshot first. Old rows without a snapshot fall back to the legacy retail link.
+      const isRetail = hasServiceSnapshot
+        ? false
+        : Boolean(item.product?.spaRetailProduct) || item.product?.category?.name === 'Spa Retail';
       if (isRetail) {
         retailRevenue += amt;
         if (isToday) todayRetailRevenue += amt;
       } else {
         serviceRevenue += amt;
         if (isToday) todayServiceRevenue += amt;
+        const department = item.serviceDepartmentSnapshot || 'SPA';
+        const serviceType = item.serviceTypeSnapshot || 'OTHER';
+        departmentRevenue.set(department, (departmentRevenue.get(department) ?? 0) + amt);
+        serviceTypeRevenue.set(serviceType, (serviceTypeRevenue.get(serviceType) ?? 0) + amt);
+        const variantName = item.variantNameSnapshot || 'Standard';
+        variantRevenue.set(variantName, (variantRevenue.get(variantName) ?? 0) + amt);
       }
     }
   }
@@ -124,6 +143,33 @@ export async function getSpaFinancialReport(params: {
     if (cur) cur.commissionEarned += Number(c.commissionAmount);
   }
 
+  const processingActualMinutes: number[] = [];
+  const processingScheduledMinutes: number[] = [];
+  const resourceUtilizationMap = new Map<string, { resourceName: string; sessions: number; minutes: number }>();
+  for (const sess of sessions) {
+    if (sess.startedAt && sess.completedAt) {
+      const actual = Math.max(0, (new Date(sess.completedAt).getTime() - new Date(sess.startedAt).getTime()) / 60000 - (sess.totalPausedSeconds || 0) / 60);
+      processingActualMinutes.push(actual);
+    }
+    const scheduled = Number(sess.appointmentItem?.durationMinutes ?? 0);
+    if (scheduled > 0) processingScheduledMinutes.push(scheduled);
+    const resourceName =
+      sess.appointmentItem?.resource?.name || sess.room?.name || 'Unassigned';
+    const cur = resourceUtilizationMap.get(resourceName) || { resourceName, sessions: 0, minutes: 0 };
+    cur.sessions += 1;
+    cur.minutes += scheduled > 0 ? scheduled : 0;
+    resourceUtilizationMap.set(resourceName, cur);
+  }
+
+  const avgActualMinutes =
+    processingActualMinutes.length > 0
+      ? processingActualMinutes.reduce((a, b) => a + b, 0) / processingActualMinutes.length
+      : 0;
+  const avgScheduledMinutes =
+    processingScheduledMinutes.length > 0
+      ? processingScheduledMinutes.reduce((a, b) => a + b, 0) / processingScheduledMinutes.length
+      : 0;
+
   const totalAppointments = appointments.length;
   const completedAppointments = appointments.filter((a) => a.status === 'COMPLETED').length;
   const convertedToPos = appointments.filter((a) => Boolean(a.posOrderId)).length;
@@ -141,6 +187,15 @@ export async function getSpaFinancialReport(params: {
   return {
     location: { id: loc.id, name: loc.name },
     windowDays: days,
+    revenueByDepartment: Array.from(departmentRevenue.entries())
+      .map(([department, revenue]) => ({ department, revenue: Number(revenue.toFixed(2)) }))
+      .sort((a, b) => b.revenue - a.revenue),
+    revenueByServiceType: Array.from(serviceTypeRevenue.entries())
+      .map(([serviceType, revenue]) => ({ serviceType, revenue: Number(revenue.toFixed(2)) }))
+      .sort((a, b) => b.revenue - a.revenue),
+    revenueByVariant: Array.from(variantRevenue.entries())
+      .map(([variantName, revenue]) => ({ variantName, revenue: Number(revenue.toFixed(2)) }))
+      .sort((a, b) => b.revenue - a.revenue),
     revenue: {
       serviceRevenue: Number(serviceRevenue.toFixed(2)),
       retailRevenue: Number(retailRevenue.toFixed(2)),
@@ -171,5 +226,13 @@ export async function getSpaFinancialReport(params: {
       wastageValue: Number(wastageValue.toFixed(2)),
     },
     therapistLeaderboard: Array.from(therapistMap.values()).sort((a, b) => b.serviceValue - a.serviceValue),
+    processingTime: {
+      completedSessions: sessions.length,
+      avgActualMinutes: Number(avgActualMinutes.toFixed(1)),
+      avgScheduledMinutes: Number(avgScheduledMinutes.toFixed(1)),
+    },
+    resourceUtilization: Array.from(resourceUtilizationMap.values())
+      .map((r) => ({ resourceName: r.resourceName, sessions: r.sessions, minutes: Number(r.minutes.toFixed(0)) }))
+      .sort((a, b) => b.sessions - a.sessions),
   };
 }

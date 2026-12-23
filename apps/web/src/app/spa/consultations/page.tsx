@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 
 type Room = {
   id: string;
@@ -15,15 +16,16 @@ type Room = {
 };
 
 export default function SpaConsultationsPage() {
+  const { provider } = useLodgeCoreProvider();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/spa/consultations');
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to load');
+      const res = await provider.spa.mutateSetup('consultations', 'GET');
+      const json = res.data || {};
+      if (res.error) throw new Error(res.error);
       setRooms(json.rooms || []);
     } catch (e: any) {
       toast.error(e?.message || 'Failed to load consultations');

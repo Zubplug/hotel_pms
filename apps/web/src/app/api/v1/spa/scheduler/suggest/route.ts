@@ -9,6 +9,8 @@ const SuggestSchema = z.object({
   propertyId: z.string().uuid().optional().nullable(),
   spaLocationId: z.string().uuid().optional().nullable(),
   spaServiceId: z.string().uuid(),
+  variantId: z.string().uuid().optional().nullable(),
+  addonIds: z.array(z.string().uuid()).optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   preferredTherapistId: z.string().uuid().optional().nullable(),
   preferredTimeHm: z.string().optional().nullable(),
@@ -49,9 +51,15 @@ export async function POST(req: NextRequest) {
     const dayStart = new Date(`${body.date}T00:00:00.000Z`);
     const dayEnd = new Date(dayStart.getTime() + 48 * 60 * 60_000);
 
-    const [service, therapists, rooms, appointments] = await Promise.all([
+    const [service, therapists, rooms, resources, appointments] = await Promise.all([
       prisma.spaService.findFirst({
         where: { id: body.spaServiceId, organizationId: orgId, propertyId: propId, isActive: true },
+        include: {
+          variants: { where: { isActive: true }, orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }] },
+          addonLinks: { include: { addon: true } },
+          resourceRequirements: true,
+          steps: { where: { isActive: true }, orderBy: [{ sequence: 'asc' }] },
+        },
       }),
       prisma.spaTherapist.findMany({
         where: { organizationId: orgId, propertyId: propId, spaLocationId: location.id, isActive: true },
@@ -64,6 +72,9 @@ export async function POST(req: NextRequest) {
       prisma.spaRoom.findMany({
         where: { organizationId: orgId, propertyId: propId, spaLocationId: location.id, isActive: true },
       }),
+      prisma.spaResource.findMany({
+        where: { organizationId: orgId, propertyId: propId, spaLocationId: location.id, isActive: true },
+      }),
       prisma.spaAppointment.findMany({
         where: {
           organizationId: orgId,
@@ -74,7 +85,10 @@ export async function POST(req: NextRequest) {
         },
         include: {
           items: {
-            include: { therapists: { select: { therapistId: true } } },
+            include: {
+              therapists: { select: { therapistId: true } },
+              steps: { orderBy: { sequence: 'asc' } },
+            },
           },
         },
       }),
@@ -82,6 +96,13 @@ export async function POST(req: NextRequest) {
 
     if (!service) {
       return NextResponse.json({ error: 'Selected spa service not found' }, { status: 404 });
+    }
+    if (body.variantId && !service.variants.some((v) => v.id === body.variantId)) {
+      return NextResponse.json({ error: 'Selected service variant not found' }, { status: 400 });
+    }
+    const linkedAddons = service.addonLinks.map((link) => link.addon).filter((addon) => addon.isActive);
+    if ((body.addonIds ?? []).some((id) => !linkedAddons.some((addon) => addon.id === id))) {
+      return NextResponse.json({ error: 'One or more selected add-ons are not available for this service' }, { status: 400 });
     }
 
     const suggestions = recommendIntelligentSlots({
@@ -95,7 +116,46 @@ export async function POST(req: NextRequest) {
         price: Number(service.price),
         requiresRoomType: service.requiresRoomType,
         requiredTherapists: service.requiredTherapists,
-      },
+        steps: service.steps.map((step) => ({
+          id: step.id,
+          sequence: step.sequence,
+          name: step.name,
+          durationMinutes: step.durationMinutes,
+          requiresTherapist: step.requiresTherapist,
+          holdsTherapist: step.holdsTherapist,
+          holdsResource: step.holdsResource,
+          resourceKind: step.resourceKind,
+          isActive: step.isActive,
+          variantId: step.variantId,
+        })),
+        resourceRequirements: service.resourceRequirements.map((r) => ({
+          id: r.id,
+          spaServiceId: r.spaServiceId,
+          variantId: r.variantId,
+          addonId: r.addonId,
+          resourceKind: r.resourceKind,
+          resourceId: r.resourceId,
+          quantity: r.quantity,
+          allowFallback: r.allowFallback,
+        })),
+        variants: service.variants.map((v) => ({
+          id: v.id,
+          isDefault: v.isDefault,
+          durationMinutes: v.durationMinutes,
+          bufferMinutes: v.bufferMinutes,
+          isActive: v.isActive,
+        })),
+        addonLinks: service.addonLinks.map((link) => ({
+          addon: {
+            id: link.addon.id,
+            durationMinutes: link.addon.durationMinutes,
+            bufferMinutes: link.addon.bufferMinutes,
+            isActive: link.addon.isActive,
+          },
+        })),
+      } as any,
+      variantId: body.variantId ?? null,
+      addonIds: body.addonIds ?? [],
       deliveryMode: body.deliveryMode ?? 'IN_SPA',
       isConsultation: service.isConsultation,
       therapists: therapists.map((t) => ({
@@ -124,6 +184,15 @@ export async function POST(req: NextRequest) {
         name: r.name,
         roomType: r.roomType,
         status: r.status,
+        isActive: r.isActive,
+      })),
+      resources: resources.map((r) => ({
+        id: r.id,
+        name: r.name,
+        code: r.code,
+        kind: r.kind,
+        status: r.status,
+        legacyRoomId: r.legacyRoomId,
         isActive: r.isActive,
       })),
       appointments: appointments.map((a) => ({

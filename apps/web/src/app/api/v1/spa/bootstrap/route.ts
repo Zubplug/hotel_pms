@@ -4,6 +4,7 @@ import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { ensureSpaRolesAndPermissions } from '@/lib/spa/permissions';
 import { getSpaOperatingMode } from '@/lib/spa/spa-access';
+import { SPA_CATALOG } from '@hotel-pms/types';
 
 export async function GET(request: NextRequest) {
   const propertyId = request.nextUrl.searchParams.get('propertyId');
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest) {
       organizationId: ctx.organizationId,
       defaultLocationId: defaultLocation.id,
       locations,
+      catalog: SPA_CATALOG,
       counts: {
         services: servicesCount,
         therapists: therapistsCount,

@@ -822,6 +822,7 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
           categories: snap.categories ?? [],
           services: snap.services ?? [],
           therapists: snap.therapists ?? [],
+          resources: snap.resources ?? [],
         },
         error: null,
       };

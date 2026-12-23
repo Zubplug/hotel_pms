@@ -3,6 +3,8 @@ import { calculatePosTotals, type PosTaxMode } from '../finance/pos-tax';
 export type SpaCartLineInput = {
   kind: 'SERVICE' | 'RETAIL';
   spaServiceId?: string | null;
+  variantId?: string | null;
+  addonIds?: string[] | null;
   posProductId?: string | null;
   name: string;
   quantity: number;

@@ -77,14 +77,15 @@ export async function GET(
       scheduledStart: a.scheduledStart.toISOString(),
       scheduledEnd: a.scheduledEnd.toISOString(),
       treatments: a.items.map((i) => ({
-        name: i.service?.name || "Treatment",
+        name: i.serviceNameSnapshot || i.service?.name || "Treatment",
+        variantName: i.variantNameSnapshot || null,
         therapist: i.therapist?.displayName || null,
       })),
     })),
     memberships: memberships.map((m) => ({
       id: m.id,
       membershipNumber: m.membershipNumber,
-      planName: m.plan.name,
+      planName: m.planNameSnapshot || m.plan.name,
       status: m.status,
       remainingCycleCredits: m.remainingCycleCredits,
       totalCycleCredits: m.totalCycleCredits,
@@ -93,7 +94,7 @@ export async function GET(
     packages: packages.map((p) => ({
       id: p.id,
       packageCode: p.packageCode,
-      packageName: p.spaPackage.name,
+      packageName: p.packageNameSnapshot || p.spaPackage.name,
       status: p.status,
       remainingCredits: p.remainingCredits,
       totalCredits: p.totalCredits,

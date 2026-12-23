@@ -3,13 +3,14 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { spaRoomTypeSchema } from '@hotel-pms/types';
 
 const createRoomSchema = z.object({
   kind: z.literal('ROOM').optional().default('ROOM'),
   spaLocationId: z.string().uuid(),
   name: z.string().trim().min(2).max(100),
   code: z.string().trim().min(1).max(32),
-  roomType: z.enum(['SINGLE', 'COUPLES', 'SUITE', 'STEAM_SAUNA', 'HYDRO']).default('SINGLE'),
+  roomType: spaRoomTypeSchema.default('SINGLE'),
   capacity: z.number().int().min(1).max(20).default(1),
   turnaroundMinutes: z.number().int().min(0).max(120).default(15),
   notes: z.string().trim().max(300).nullable().optional(),
@@ -30,7 +31,7 @@ const updateRoomOrEquipmentSchema = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(2).max(100).optional(),
   status: z.enum(['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE', 'IN_USE', 'RETIRED']).optional(),
-  roomType: z.enum(['SINGLE', 'COUPLES', 'SUITE', 'STEAM_SAUNA', 'HYDRO']).optional(),
+  roomType: spaRoomTypeSchema.optional(),
   capacity: z.number().int().min(1).max(20).optional(),
   turnaroundMinutes: z.number().int().min(0).max(120).optional(),
   quantity: z.number().int().min(1).max(500).optional(),
@@ -52,12 +53,20 @@ export async function GET(request: NextRequest) {
     ...(locationId ? { spaLocationId: locationId } : {}),
   };
 
-  const [rooms, equipment] = await Promise.all([
+  const [rooms, equipment, resources] = await Promise.all([
     prisma.spaRoom.findMany({ where: whereScope, orderBy: [{ code: 'asc' }, { name: 'asc' }] }),
     prisma.spaEquipment.findMany({ where: whereScope, orderBy: [{ name: 'asc' }] }),
+    prisma.spaResource.findMany({
+      where: { ...whereScope, legacyRoomId: { not: null } },
+      select: { id: true, name: true, code: true, kind: true, status: true, legacyRoomId: true, isActive: true },
+    }),
   ]);
+  const resourceByRoomId = new Map(resources.map((res) => [res.legacyRoomId as string, res]));
 
-  return NextResponse.json({ rooms, equipment });
+  return NextResponse.json({
+    rooms: rooms.map((room) => ({ ...room, resource: resourceByRoomId.get(room.id) ?? null })),
+    equipment,
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -196,6 +205,22 @@ export async function PATCH(request: NextRequest) {
         ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
       },
     });
+    const linkedResource = await prisma.spaResource.findFirst({
+      where: { legacyRoomId: existing.id, organizationId: existing.organizationId },
+      select: { id: true },
+    });
+    if (linkedResource) {
+      await prisma.spaResource.update({
+        where: { id: linkedResource.id },
+        data: {
+          ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+          ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+          ...(parsed.data.capacity !== undefined ? { capacity: parsed.data.capacity } : {}),
+          ...(parsed.data.turnaroundMinutes !== undefined ? { turnaroundMinutes: parsed.data.turnaroundMinutes } : {}),
+          ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+        },
+      });
+    }
     return NextResponse.json({ room });
   } catch (error) {
     return handleSpaApiError(error, 'Unable to update Spa room or equipment');

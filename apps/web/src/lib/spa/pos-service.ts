@@ -1,4 +1,4 @@
-import prisma, { FolioItemSource, PaymentMethod } from '@hotel-pms/db';
+import prisma, { FolioItemSource, PaymentMethod, type Prisma } from '@hotel-pms/db';
 import { randomUUID } from 'crypto';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { getSpaOperatingMode } from '@/lib/spa/spa-access';
@@ -18,6 +18,7 @@ import {
   type SpaSplitPaymentInput,
   validateSpaSplitPayments,
 } from '@/lib/spa/pos-utils';
+
 import {
   awardSpaPointsInTx,
   ensureGuestInTx,
@@ -101,6 +102,23 @@ export async function getSpaPosWorkspace(params: {
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: location.id, isActive: true },
       include: {
         category: { select: { id: true, name: true } },
+        variants: {
+          where: { isActive: true },
+          orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }],
+          select: {
+            id: true,
+            name: true,
+            code: true,
+            price: true,
+            durationMinutes: true,
+            bufferMinutes: true,
+            isDefault: true,
+          },
+        },
+        addonLinks: {
+          include: { addon: true },
+          orderBy: { sortOrder: 'asc' },
+        },
         productRecommendations: {
           where: { isActive: true },
           include: { posProduct: { select: { id: true, name: true, price: true, itemCode: true, image: true } } },
@@ -240,6 +258,93 @@ export async function checkoutSpaOrder(input: {
       throw new Error('Night audit is in progress. Spa POS checkout is temporarily paused.');
     }
 
+    // Re-price Spa service lines from the live catalogue. Client names and prices are not trusted.
+    type PosItemSnapshot = {
+      serviceCodeSnapshot: string;
+      serviceDepartmentSnapshot: string;
+      serviceTypeSnapshot: string;
+      variantNameSnapshot: string | null;
+      addonsSnapshot: Array<{ id: string; name: string; code: string; price: number; durationMinutes: number }>;
+    };
+    const pricedItems: SpaCartLineInput[] = [];
+    const itemSnapshots: Array<PosItemSnapshot | null> = [];
+    for (const line of input.items) {
+      if (line.kind !== 'SERVICE' || !line.spaServiceId) {
+        pricedItems.push(line);
+        itemSnapshots.push(null);
+        continue;
+      }
+      const service = await tx.spaService.findFirst({
+        where: {
+          id: line.spaServiceId,
+          organizationId: input.organizationId,
+          propertyId: input.propertyId,
+          spaLocationId: loc.id,
+          isActive: true,
+        },
+      });
+      if (!service) throw new Error('Selected Spa service is inactive or does not belong to this location');
+
+      const variant = line.variantId
+        ? await tx.spaServiceVariant.findFirst({
+            where: { id: line.variantId, spaServiceId: service.id, isActive: true },
+          })
+        : await tx.spaServiceVariant.findFirst({
+            where: { spaServiceId: service.id, isDefault: true, isActive: true },
+          });
+      if (line.variantId && !variant) {
+        throw new Error(`Selected variant is not available for ${service.name}`);
+      }
+
+      const requestedAddonIds = Array.from(new Set((line.addonIds ?? []).filter((id): id is string => Boolean(id))));
+      const addonLinks = requestedAddonIds.length
+        ? await tx.spaServiceAddonLink.findMany({
+            where: {
+              spaServiceId: service.id,
+              addonId: { in: requestedAddonIds },
+              addon: { isActive: true },
+              OR: [{ variantId: null }, ...(variant ? [{ variantId: variant.id }] : [])],
+            },
+            include: { addon: true },
+          })
+        : [];
+      const addons = requestedAddonIds.map((addonId) => {
+        const link = addonLinks.find((l) => l.addonId === addonId);
+        if (!link) throw new Error(`Selected add-on is not available for ${service.name}`);
+        return link.addon;
+      });
+
+      const basePrice = Number(variant?.price ?? service.price);
+      const addonsTotal = addons.reduce((sum, addon) => sum + Number(addon.price), 0);
+      const unitPrice = Math.round((basePrice + addonsTotal + Number.EPSILON) * 100) / 100;
+      if (Math.abs(unitPrice - Number(line.unitPrice)) > 0.01) {
+        throw new Error(
+          `SPA_PRICE_MISMATCH: ${service.name} must be billed at ${unitPrice} but the cart sent ${Number(line.unitPrice)}. Refresh the cart and try again.`,
+        );
+      }
+
+      pricedItems.push({
+        ...line,
+        name: service.name,
+        unitPrice,
+        taxRate: Number(variant?.taxRate ?? service.taxRate),
+        taxTreatment: service.taxTreatment,
+      });
+      itemSnapshots.push({
+        serviceCodeSnapshot: service.code,
+        serviceDepartmentSnapshot: service.department || 'SPA',
+        serviceTypeSnapshot: service.serviceType || service.treatmentType || 'OTHER',
+        variantNameSnapshot: variant?.name ?? null,
+        addonsSnapshot: addons.map((addon) => ({
+          id: addon.id,
+          name: addon.name,
+          code: addon.code,
+          price: Number(addon.price),
+          durationMinutes: addon.durationMinutes,
+        })),
+      });
+    }
+
     // Resolve hotel folio if ROOM_CHARGE is among split legs
     let resolvedFolioId = input.folioId || null;
     let resolvedReservationId = input.reservationId || null;
@@ -277,7 +382,7 @@ export async function checkoutSpaOrder(input: {
       });
       if (!voucher) throw new Error(`Promo voucher "${normalizedCode}" was not found`);
       const preVoucher = calculateSpaCheckoutSummary({
-        items: input.items,
+        items: pricedItems,
         discountAmount: 0,
         taxMode: String(outlet.taxMode || 'INCLUSIVE').toUpperCase() === 'EXCLUSIVE' ? 'EXCLUSIVE' : 'INCLUSIVE',
         serviceChargeRate: Number(outlet.serviceChargeRate ?? 0),
@@ -338,7 +443,7 @@ export async function checkoutSpaOrder(input: {
     }
 
     const preLoyaltySummary = calculateSpaCheckoutSummary({
-      items: input.items,
+      items: pricedItems,
       discountAmount: effectiveDiscount,
       taxMode,
       serviceChargeRate,
@@ -365,7 +470,7 @@ export async function checkoutSpaOrder(input: {
     }
 
     const summary = calculateSpaCheckoutSummary({
-      items: input.items,
+      items: pricedItems,
       discountAmount: effectiveDiscount,
       taxMode,
       serviceChargeRate,
@@ -418,10 +523,11 @@ export async function checkoutSpaOrder(input: {
       taxRate: number;
       taxAmount: number;
       total: number;
+      snapshot: PosItemSnapshot | null;
     }> = [];
 
-    for (let i = 0; i < input.items.length; i++) {
-      const line = input.items[i];
+    for (let i = 0; i < pricedItems.length; i++) {
+      const line = pricedItems[i];
       const taxLine = summary.lines[i];
       let productId = line.posProductId || null;
 
@@ -478,6 +584,7 @@ export async function checkoutSpaOrder(input: {
         taxRate: taxLine.taxRate,
         taxAmount: taxLine.taxAmount,
         total: taxLine.total,
+        snapshot: itemSnapshots[i] ?? null,
       });
     }
 
@@ -518,6 +625,15 @@ export async function checkoutSpaOrder(input: {
             taxRate: it.taxRate,
             taxAmount: it.taxAmount,
             total: it.total,
+            ...(it.snapshot
+              ? {
+                  serviceCodeSnapshot: it.snapshot.serviceCodeSnapshot,
+                  serviceDepartmentSnapshot: it.snapshot.serviceDepartmentSnapshot,
+                  serviceTypeSnapshot: it.snapshot.serviceTypeSnapshot,
+                  variantNameSnapshot: it.snapshot.variantNameSnapshot,
+                  addonsSnapshot: it.snapshot.addonsSnapshot as unknown as Prisma.InputJsonValue,
+                }
+              : {}),
             kitchenStatus: 'COMPLETED',
           })),
         },
@@ -667,9 +783,9 @@ export async function checkoutSpaOrder(input: {
     if (resolvedGuestId && summary.netTotal > 0) {
       let serviceGross = 0;
       let retailGross = 0;
-      for (let i = 0; i < input.items.length; i++) {
+      for (let i = 0; i < pricedItems.length; i++) {
         const lineTotal = Number(summary.lines[i]?.total ?? 0);
-        if (input.items[i].kind === 'SERVICE') {
+        if (pricedItems[i].kind === 'SERVICE') {
           serviceGross += lineTotal;
         } else {
           retailGross += lineTotal;

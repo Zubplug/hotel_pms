@@ -11,7 +11,9 @@ import {
   formatTimeShort,
   SpaAppointmentItemLite,
   SpaAppointmentLite,
+  checkSpaPatchTestWarning,
   SpaSnapshotPayload,
+  spaAppointmentItemDisplayName,
   statusBadgeClass,
 } from '@/lib/spa/phase2-types';
 
@@ -81,7 +83,7 @@ export default function SpaMySchedulePage() {
     return list;
   }, [snapshot, selectedTherapistId]);
 
-  async function handleAction(sessionId: string, action: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE') {
+  async function handleAction(sessionId: string, action: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE' | 'STEP_COMPLETE') {
     const draft = notesBySession[sessionId];
     setBusySessionId(sessionId);
     const res = await provider.spa.transitionSession(sessionId, action, {
@@ -164,7 +166,7 @@ export default function SpaMySchedulePage() {
               <div key={item.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="text-base font-bold text-white">{item.service?.name || 'Treatment'}</div>
+                    <div className="text-base font-bold text-white">{spaAppointmentItemDisplayName(item)}</div>
                     <div className="mt-0.5 text-xs text-slate-300">
                       Guest: <span className="font-semibold text-white">{appointment.customerName}</span>
                       {appointment.customerType === 'HOTEL_GUEST' && (appointment.roomNumberSnapshot || appointment.roomNumber)
@@ -184,6 +186,61 @@ export default function SpaMySchedulePage() {
                   </div>
                 </div>
 
+                {item.steps && item.steps.length > 0 && (
+                  <div className="space-y-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                    <div className="text-[10px] font-semibold uppercase text-slate-400">Processing Timeline</div>
+                    {item.steps.map((step) => (
+                      <div key={step.id} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span
+                          className={
+                            step.status === 'IN_PROGRESS'
+                              ? 'font-semibold text-emerald-300'
+                              : step.status === 'COMPLETED'
+                                ? 'text-slate-500 line-through'
+                                : 'text-slate-300'
+                          }
+                        >
+                          {step.sequence}. {step.nameSnapshot} ({step.durationMinutes}m)
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {formatTimeShort(step.scheduledStart)}–{formatTimeShort(step.scheduledEnd)} • {step.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {(() => {
+                  const svcMeta = snapshot?.services.find((s) => s.id === item.spaServiceId);
+                  const variantId = item.variantId ?? null;
+                  const patchHours = variantId
+                    ? svcMeta?.variants?.find((variant) => variant.id === variantId)?.patchTestRequiredHours ??
+                      svcMeta?.patchTestRequiredHours
+                    : svcMeta?.patchTestRequiredHours;
+                  const warning = checkSpaPatchTestWarning({
+                    patchTestRequiredHours: patchHours,
+                    patchTestDate: (appointment.intakes ?? []).find((row) => row.fieldKey === 'patch_test_date')?.value ?? null,
+                  });
+                  if (!warning.message && !(appointment.consents ?? []).length) return null;
+                  return (
+                    <div className="space-y-1">
+                      {warning.message && (
+                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                          {warning.message}
+                        </div>
+                      )}
+                      {(appointment.consents ?? []).length > 0 && (
+                        <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+                          Consents:{' '}
+                          {(appointment.consents ?? [])
+                            .map((consent) => `${consent.titleSnapshot} ${consent.signedName ? '(signed)' : '(unsigned)'}`)
+                            .join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {appointment.notes && (
                   <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                     Reception Note: {appointment.notes}
@@ -197,7 +254,7 @@ export default function SpaMySchedulePage() {
                       {formatDurationClock(elapsed)}
                     </span>
                     <span className="text-xs text-slate-400">
-                      Target: {item.service?.durationMinutes ?? item.durationMinutes ?? 60} mins
+                      Target: {item.durationMinutes ?? item.service?.durationMinutes ?? 60} mins
                     </span>
                   </div>
                 )}
@@ -283,6 +340,16 @@ export default function SpaMySchedulePage() {
                     )}
                     {sessStatus === 'IN_PROGRESS' && (
                       <>
+                        {item.steps && item.steps.some((step) => step.status === 'PENDING') && (
+                          <button
+                            type="button"
+                            disabled={busySessionId === sess.id}
+                            onClick={() => void handleAction(sess.id, 'STEP_COMPLETE')}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 py-2.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/20"
+                          >
+                            <CheckCircle2 className="h-4 w-4" /> Complete Step
+                          </button>
+                        )}
                         {item.service?.allowPause !== false && (
                           <button
                             type="button"
