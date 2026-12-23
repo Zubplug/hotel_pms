@@ -5,7 +5,7 @@ import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { transitionSpaTreatmentSession } from '@/lib/spa/appointment-service';
 
 const transitionSchema = z.object({
-  action: z.enum(['START', 'PAUSE', 'RESUME', 'COMPLETE']),
+  action: z.enum(['START', 'PAUSE', 'RESUME', 'COMPLETE', 'STEP_COMPLETE']),
   therapistNotes: z.string().trim().max(600).nullable().optional(),
   recommendedProductNote: z.string().trim().max(300).nullable().optional(),
   operationId: z.string().trim().max(120).nullable().optional(),

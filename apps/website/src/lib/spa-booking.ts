@@ -1,4 +1,5 @@
 import prisma, { hasEntitlement } from "@hotel-pms/db";
+import { selectSpaResourceRequirements, selectSpaStepsForSelection } from "@hotel-pms/types";
 
 export type OperatingHoursDay = {
   open: string;
@@ -139,11 +140,14 @@ export type PublicSlotSuggestion = {
   therapistNames: string[];
   roomId: string | null;
   roomName: string;
+  resourceId?: string | null;
+  resourceName?: string | null;
 };
 
 export type PublicBusyWindow = {
   therapistIds: string[];
   roomId?: string | null;
+  resourceId?: string | null;
   start: number;
   end: number;
 };
@@ -157,7 +161,9 @@ export function buildPublicBusyWindows(
       bufferMinutes?: number | null;
       therapistId?: string | null;
       roomId?: string | null;
+      resourceId?: string | null;
       therapists?: Array<{ therapistId: string }>;
+      steps?: Array<{ therapistId?: string | null; scheduledStart: Date | string; scheduledEnd: Date | string; status?: string }>;
     }>;
   }>,
   defaultTurnaroundMinutes: number,
@@ -170,16 +176,37 @@ export function buildPublicBusyWindows(
       if (item.status === "CANCELLED") continue;
       const st = item.scheduledStart.getTime();
       const en = item.scheduledEnd.getTime() + Math.max(item.bufferMinutes ?? 0, defaultTurnaroundMinutes) * 60_000;
+      const itemSteps = item.steps ?? [];
       const thIds = new Set<string>();
       if (item.therapistId) thIds.add(item.therapistId);
       for (const assign of item.therapists ?? []) {
         if (assign.therapistId) thIds.add(assign.therapistId);
       }
-      const list = Array.from(thIds);
-      for (const id of list) {
-        load.set(id, (load.get(id) ?? 0) + 1);
+      if (itemSteps.length > 0) {
+        // Room and station stay held for the full item time.
+        windows.push({ therapistIds: [], roomId: item.roomId, resourceId: item.resourceId ?? null, start: st, end: en });
+        const stepTherapistIds = new Set<string>();
+        for (const step of itemSteps) {
+          if (step.status === "SKIPPED") continue;
+          const stepStart = new Date(step.scheduledStart).getTime();
+          const stepEnd = new Date(step.scheduledEnd).getTime();
+          if (Number.isNaN(stepStart) || Number.isNaN(stepEnd)) continue;
+          if (step.therapistId) {
+            windows.push({ therapistIds: [step.therapistId], start: stepStart, end: stepEnd });
+            stepTherapistIds.add(step.therapistId);
+          }
+        }
+        const list = stepTherapistIds.size > 0 ? Array.from(stepTherapistIds) : Array.from(thIds);
+        for (const id of list) {
+          load.set(id, (load.get(id) ?? 0) + 1);
+        }
+      } else {
+        const list = Array.from(thIds);
+        for (const id of list) {
+          load.set(id, (load.get(id) ?? 0) + 1);
+        }
+        windows.push({ therapistIds: list, roomId: item.roomId, resourceId: item.resourceId ?? null, start: st, end: en });
       }
-      windows.push({ therapistIds: list, roomId: item.roomId, start: st, end: en });
     }
   }
   return { windows, load };
@@ -190,6 +217,8 @@ export async function computePublicSpaSlots(params: {
   propertyId: string;
   spaLocationId: string;
   serviceId: string;
+  variantId?: string | null;
+  addonIds?: string[] | null;
   dateStr: string;
   preferredTherapistId?: string | null;
   deliveryMode?: string | null;
@@ -211,7 +240,7 @@ export async function computePublicSpaSlots(params: {
   const dayStart = new Date(`${params.dateStr}T00:00:00.000Z`);
   const dayEnd = new Date(dayStart.getTime() + 48 * 60 * 60_000);
 
-  const [service, therapists, rooms, appointments] = await Promise.all([
+  const [service, variant, therapists, rooms, resources, resourceRequirements, appointments] = await Promise.all([
     prisma.spaService.findFirst({
       where: {
         id: params.serviceId,
@@ -220,7 +249,22 @@ export async function computePublicSpaSlots(params: {
         spaLocationId: params.spaLocationId,
         isActive: true,
       },
+      include: {
+        steps: { where: { isActive: true }, orderBy: [{ sequence: "asc" }] },
+      },
     }),
+    params.variantId
+      ? prisma.spaServiceVariant.findFirst({
+          where: {
+            id: params.variantId,
+            spaServiceId: params.serviceId,
+            organizationId: params.organizationId,
+            propertyId: params.propertyId,
+            spaLocationId: params.spaLocationId,
+            isActive: true,
+          },
+        })
+      : Promise.resolve(null),
     prisma.spaTherapist.findMany({
       where: {
         organizationId: params.organizationId,
@@ -243,6 +287,24 @@ export async function computePublicSpaSlots(params: {
         status: { not: "MAINTENANCE" },
       },
     }),
+    prisma.spaResource.findMany({
+      where: {
+        organizationId: params.organizationId,
+        propertyId: params.propertyId,
+        spaLocationId: params.spaLocationId,
+        isActive: true,
+        status: { not: "MAINTENANCE" },
+      },
+      orderBy: [{ name: "asc" }],
+    }),
+    prisma.spaServiceResourceRequirement.findMany({
+      where: {
+        organizationId: params.organizationId,
+        propertyId: params.propertyId,
+        spaLocationId: params.spaLocationId,
+        spaServiceId: params.serviceId,
+      },
+    }),
     prisma.spaAppointment.findMany({
       where: {
         organizationId: params.organizationId,
@@ -251,11 +313,19 @@ export async function computePublicSpaSlots(params: {
         scheduledStart: { gte: dayStart, lte: dayEnd },
         status: { notIn: ["CANCELLED", "NO_SHOW"] },
       },
-      include: { items: { include: { therapists: { select: { therapistId: true } } } } },
+      include: {
+        items: {
+          include: {
+            therapists: { select: { therapistId: true } },
+            steps: { orderBy: { sequence: "asc" } },
+          },
+        },
+      },
     }),
   ]);
 
   if (!service) return [];
+  if (params.variantId && !variant) return [];
 
   const deliveryMode = ((params.deliveryMode || "IN_SPA") as SpaDeliveryMode);
   const supported = Array.isArray(service.supportedDeliveryModes) && service.supportedDeliveryModes.length > 0
@@ -274,13 +344,51 @@ export async function computePublicSpaSlots(params: {
     ? rooms.filter((r) => !r.roomType || r.roomType === service.requiresRoomType)
     : rooms;
   const usableRooms = roomPool.length > 0 ? roomPool : rooms;
+  const selectedRequirements = needsRoom
+    ? selectSpaResourceRequirements(resourceRequirements, {
+        variantId: variant?.id ?? params.variantId ?? null,
+        addonIds: params.addonIds ?? [],
+      })
+    : [];
+  const hasResourceRequirements = selectedRequirements.length > 0;
 
-  if (qualifiedPool.length < requiredTherapists || (needsRoom && usableRooms.length === 0)) return [];
+  if (
+    qualifiedPool.length < requiredTherapists ||
+    (needsRoom && usableRooms.length === 0 && resources.length === 0) ||
+    (hasResourceRequirements && resources.length === 0)
+  ) {
+    return [];
+  }
 
-  const durationMs = (service.durationMinutes || 60) * 60_000;
-  const turnaround = Math.max(service.bufferMinutes ?? 0, params.defaultTurnaroundMinutes ?? 15);
+  const serviceSteps = selectSpaStepsForSelection(service.steps ?? [], {
+    variantId: variant?.id ?? params.variantId ?? null,
+  });
+  const explicitStepMinutes = serviceSteps.reduce(
+    (sum, step) => sum + Math.max(0, Number(step.durationMinutes || 0)),
+    0,
+  );
+  const hasExplicitSteps = explicitStepMinutes > 0;
+  const durationMs = (hasExplicitSteps ? explicitStepMinutes : (variant?.durationMinutes ?? service.durationMinutes ?? 60)) * 60_000;
+  const turnaround = Math.max(variant?.bufferMinutes ?? service.bufferMinutes ?? 0, params.defaultTurnaroundMinutes ?? 15);
   const bufferMs = turnaround * 60_000;
   const nowMs = Date.now() + 15 * 60_000;
+
+  const buildTherapistWindowsForStart = (slotStartMs: number): Array<{ start: number; end: number }> => {
+    if (!hasExplicitSteps) {
+      return [{ start: slotStartMs, end: slotStartMs + durationMs + bufferMs }];
+    }
+    let cursor = slotStartMs;
+    const windows: Array<{ start: number; end: number }> = [];
+    for (const step of serviceSteps) {
+      const stepMs = Math.max(1, Number(step.durationMinutes || 0)) * 60_000;
+      if (step.holdsTherapist !== false) {
+        windows.push({ start: cursor, end: cursor + stepMs });
+      }
+      cursor += stepMs;
+    }
+    if (windows.length > 0) windows[windows.length - 1].end += bufferMs;
+    return windows;
+  };
 
   const { windows: occupied, load } = buildPublicBusyWindows(appointments, turnaround);
 
@@ -293,13 +401,45 @@ export async function computePublicSpaSlots(params: {
     const endTreatmentMs = startMs + durationMs;
     const endWithBufferMs = endTreatmentMs + bufferMs;
 
-    const freeRoom = needsRoom
-      ? usableRooms.find(
+    let freeRoom: (typeof usableRooms)[number] | null = null;
+    let pickedResources: typeof resources = [];
+    if (needsRoom) {
+      if (hasResourceRequirements) {
+        let allFound = true;
+        for (const req of selectedRequirements) {
+          const needed = Math.max(1, Number(req.quantity ?? 1));
+          let candidates = resources.filter((r) => {
+            if (req.resourceId) return r.id === req.resourceId;
+            if (req.allowFallback) return true;
+            return r.kind === req.resourceKind;
+          });
+          if (req.resourceId && candidates.length === 0 && req.allowFallback) {
+            candidates = resources.filter((r) => r.kind === req.resourceKind);
+          }
+          const free = candidates.filter(
+            (r) =>
+              !pickedResources.some((p) => p.id === r.id) &&
+              !occupied.some((w) => w.resourceId === r.id && windowsOverlap(startMs, endWithBufferMs, w.start, w.end)),
+          );
+          if (free.length < needed) {
+            allFound = false;
+            break;
+          }
+          pickedResources.push(free[0]);
+        }
+        if (!allFound) continue;
+        const legacyRoomId = pickedResources[0]?.legacyRoomId ?? null;
+        freeRoom = legacyRoomId ? usableRooms.find((r) => r.id === legacyRoomId) ?? null : null;
+      } else {
+        freeRoom = usableRooms.find(
           (r) => !occupied.some((w) => w.roomId === r.id && windowsOverlap(startMs, endWithBufferMs, w.start, w.end)),
-        )
-      : null;
-    if (needsRoom && !freeRoom) continue;
+        ) ?? null;
+        if (!freeRoom) continue;
+      }
+    }
 
+    const slotTherapistWindows = buildTherapistWindowsForStart(startMs);
+    const windowChecks = slotTherapistWindows.length > 0 ? slotTherapistWindows : [{ start: startMs, end: endWithBufferMs }];
     const availableTherapists = qualifiedPool
       .filter((th) => {
         const dayShift = th.schedules.find((s) => s.dayOfWeek === targetWeekday);
@@ -316,7 +456,9 @@ export async function computePublicSpaSlots(params: {
         );
         if (onLeave) return false;
         return !occupied.some(
-          (w) => w.therapistIds.includes(th.id) && windowsOverlap(startMs, endWithBufferMs, w.start, w.end),
+          (w) =>
+            w.therapistIds.includes(th.id) &&
+            windowChecks.some((win) => windowsOverlap(win.start, win.end, w.start, w.end)),
         );
       })
       .sort((a, b) => {
@@ -342,8 +484,10 @@ export async function computePublicSpaSlots(params: {
       therapistIds: picked.map((t) => t.id),
       therapistName: picked.map((t) => t.displayName).join(" + "),
       therapistNames: picked.map((t) => t.displayName),
-      roomId: freeRoom?.id ?? null,
-      roomName: freeRoom?.name ?? SPA_DELIVERY_MODE_LABELS[deliveryMode],
+      roomId: freeRoom?.id ?? pickedResources[0]?.legacyRoomId ?? null,
+      roomName: freeRoom?.name ?? pickedResources[0]?.name ?? SPA_DELIVERY_MODE_LABELS[deliveryMode],
+      resourceId: pickedResources[0]?.id ?? null,
+      resourceName: pickedResources[0]?.name ?? null,
     });
   }
 
@@ -381,6 +525,8 @@ export async function allocateOnlineAppointmentResourcesInTx(
   params: {
     spaLocationId: string;
     serviceId: string;
+    variantId?: string | null;
+    addonIds?: string[] | null;
     requiresRoomType?: string | null;
     requiredTherapists: number;
     defaultTurnaroundMinutes: number;
@@ -390,6 +536,7 @@ export async function allocateOnlineAppointmentResourcesInTx(
     preferredTherapistId?: string | null;
     preferredTherapistIds?: string[] | null;
     preferredRoomId?: string | null;
+    preferredResourceId?: string | null;
     start: Date;
     bufferEnd: Date;
     strictPreferred?: boolean;
@@ -397,6 +544,7 @@ export async function allocateOnlineAppointmentResourcesInTx(
 ): Promise<{
   therapistIds: string[];
   chosenRoomId: string | null;
+  chosenResourceId: string | null;
 }> {
   const dayStart = new Date(params.start.getTime() - 24 * 60 * 60_000);
   const dayEnd = new Date(params.start.getTime() + 24 * 60 * 60_000);
@@ -408,7 +556,14 @@ export async function allocateOnlineAppointmentResourcesInTx(
       scheduledStart: { gte: dayStart, lte: dayEnd },
       status: { notIn: ["CANCELLED", "NO_SHOW"] },
     },
-    include: { items: { include: { therapists: { select: { therapistId: true } } } } },
+    include: {
+      items: {
+        include: {
+          therapists: { select: { therapistId: true } },
+          steps: { orderBy: { sequence: "asc" } },
+        },
+      },
+    },
   });
 
   const { windows: busyWindows, load } = buildPublicBusyWindows(overlapping, turnaround);
@@ -416,13 +571,44 @@ export async function allocateOnlineAppointmentResourcesInTx(
   const bufEndMs = params.bufferEnd.getTime();
   const needed = Math.max(1, params.requiredTherapists || 1);
 
+  const serviceSteps = await tx.spaServiceStep.findMany({
+    where: { spaServiceId: params.serviceId, spaLocationId: params.spaLocationId, isActive: true },
+    orderBy: [{ sequence: "asc" }],
+  });
+  const selectedSteps = selectSpaStepsForSelection(serviceSteps, { variantId: params.variantId ?? null });
+  const hasExplicitSteps = selectedSteps.some((step) => Number(step.durationMinutes || 0) > 0);
+  const therapistWindows: Array<{ start: number; end: number }> = [];
+  if (hasExplicitSteps) {
+    let cursor = startMs;
+    for (const step of selectedSteps) {
+      const stepMs = Math.max(1, Number(step.durationMinutes || 0)) * 60_000;
+      if (step.holdsTherapist !== false) {
+        therapistWindows.push({ start: cursor, end: cursor + stepMs });
+      }
+      cursor += stepMs;
+    }
+    if (therapistWindows.length > 0) {
+      therapistWindows[therapistWindows.length - 1].end = Math.max(
+        therapistWindows[therapistWindows.length - 1].end,
+        bufEndMs,
+      );
+    }
+  }
+  if (therapistWindows.length === 0) {
+    therapistWindows.push({ start: startMs, end: bufEndMs });
+  }
+
   const allTherapists = await tx.spaTherapist.findMany({
     where: { spaLocationId: params.spaLocationId, isActive: true },
     include: { qualifiedServices: { select: { serviceId: true } } },
   });
 
   const isTherapistFree = (tid: string) =>
-    !busyWindows.some((w) => w.therapistIds.includes(tid) && windowsOverlap(startMs, bufEndMs, w.start, w.end));
+    !busyWindows.some(
+      (w) =>
+        w.therapistIds.includes(tid) &&
+        therapistWindows.some((win) => windowsOverlap(win.start, win.end, w.start, w.end)),
+    );
 
   const pickedIds: string[] = [];
   const requestedIds = Array.from(
@@ -463,34 +649,83 @@ export async function allocateOnlineAppointmentResourcesInTx(
   }
 
   let chosenRoomId: string | null = null;
+  let chosenResourceId: string | null = null;
   if (!params.isConsultation && params.deliveryMode === "IN_SPA") {
-    if (params.preferredRoomId) {
-      const rmBusy = busyWindows.some(
-        (w) => w.roomId === params.preferredRoomId && windowsOverlap(startMs, bufEndMs, w.start, w.end),
-      );
-      if (!rmBusy) {
-        chosenRoomId = params.preferredRoomId;
-      } else if (params.strictPreferred) {
-        throw new Error("Selected treatment room is no longer available");
-      }
-    }
-    if (!chosenRoomId) {
-      const rooms = await tx.spaRoom.findMany({
+    const requirements = await tx.spaServiceResourceRequirement.findMany({
+      where: { spaLocationId: params.spaLocationId, spaServiceId: params.serviceId },
+    });
+    const selectedRequirements = selectSpaResourceRequirements(requirements, {
+      variantId: params.variantId ?? null,
+      addonIds: params.addonIds ?? [],
+    });
+
+    if (selectedRequirements.length > 0) {
+      const resources = await tx.spaResource.findMany({
         where: { spaLocationId: params.spaLocationId, isActive: true, status: { not: "MAINTENANCE" } },
+        orderBy: [{ name: "asc" }],
       });
-      const matchingRooms = params.requiresRoomType
-        ? rooms.filter((r: any) => !r.roomType || r.roomType === params.requiresRoomType)
-        : rooms;
-      const pool = matchingRooms.length > 0 ? matchingRooms : rooms;
-      const freeRoom = pool.find(
-        (r: any) => !busyWindows.some((w) => w.roomId === r.id && windowsOverlap(startMs, bufEndMs, w.start, w.end)),
-      );
-      if (!freeRoom && params.strictPreferred) {
-        throw new Error("No treatment room is available for this slot");
+      const isResourceFree = (resourceId: string) =>
+        !busyWindows.some(
+          (w: any) => w.resourceId === resourceId && windowsOverlap(startMs, bufEndMs, w.start, w.end),
+        );
+      const chosenIds = new Set<string>();
+      for (const req of selectedRequirements) {
+        const needed = Math.max(1, Number(req.quantity ?? 1));
+        let candidates = resources.filter((r: any) => {
+          if (req.resourceId) return r.id === req.resourceId;
+          if (req.allowFallback) return true;
+          return r.kind === req.resourceKind;
+        });
+        if (req.resourceId && candidates.length === 0 && req.allowFallback) {
+          candidates = resources.filter((r: any) => r.kind === req.resourceKind);
+        }
+        const free = candidates.filter((r: any) => !chosenIds.has(r.id) && isResourceFree(r.id));
+        if (free.length < needed) {
+          throw new Error(
+            `No free ${String(req.resourceKind).toLowerCase().replace(/_/g, " ")} is available for this slot`,
+          );
+        }
+        chosenIds.add(free[0].id);
+        if (!chosenResourceId) chosenResourceId = free[0].id;
       }
-      chosenRoomId = freeRoom?.id ?? null;
+      if (params.preferredResourceId && !chosenIds.has(params.preferredResourceId)) {
+        if (params.strictPreferred) {
+          throw new Error("Selected station is no longer available for this slot");
+        }
+      }
+      const primaryResource = resources.find((r: any) => r.id === chosenResourceId) ?? null;
+      if (primaryResource?.legacyRoomId) {
+        chosenRoomId = primaryResource.legacyRoomId;
+      }
+    } else {
+      if (params.preferredRoomId) {
+        const rmBusy = busyWindows.some(
+          (w) => w.roomId === params.preferredRoomId && windowsOverlap(startMs, bufEndMs, w.start, w.end),
+        );
+        if (!rmBusy) {
+          chosenRoomId = params.preferredRoomId;
+        } else if (params.strictPreferred) {
+          throw new Error("Selected treatment room is no longer available");
+        }
+      }
+      if (!chosenRoomId) {
+        const rooms = await tx.spaRoom.findMany({
+          where: { spaLocationId: params.spaLocationId, isActive: true, status: { not: "MAINTENANCE" } },
+        });
+        const matchingRooms = params.requiresRoomType
+          ? rooms.filter((r: any) => !r.roomType || r.roomType === params.requiresRoomType)
+          : rooms;
+        const pool = matchingRooms.length > 0 ? matchingRooms : rooms;
+        const freeRoom = pool.find(
+          (r: any) => !busyWindows.some((w) => w.roomId === r.id && windowsOverlap(startMs, bufEndMs, w.start, w.end)),
+        );
+        if (!freeRoom && params.strictPreferred) {
+          throw new Error("No treatment room is available for this slot");
+        }
+        chosenRoomId = freeRoom?.id ?? null;
+      }
     }
   }
 
-  return { therapistIds: pickedIds, chosenRoomId };
+  return { therapistIds: pickedIds, chosenRoomId, chosenResourceId };
 }

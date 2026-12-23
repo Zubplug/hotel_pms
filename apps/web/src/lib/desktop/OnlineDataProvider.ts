@@ -717,10 +717,11 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       const boot = bootRes.data;
       const locId = params?.spaLocationId || boot.defaultLocationId;
       const dateQs = params?.date ? `&date=${encodeURIComponent(params.date)}` : '';
-      const [svcRes, thRes, rmRes, appRes] = await Promise.all([
+      const [svcRes, thRes, rmRes, resRes, appRes] = await Promise.all([
         apiFetchResult(`/api/v1/spa/services?spaLocationId=${encodeURIComponent(locId)}`),
         apiFetchResult(`/api/v1/spa/therapists?spaLocationId=${encodeURIComponent(locId)}`),
         apiFetchResult(`/api/v1/spa/rooms?spaLocationId=${encodeURIComponent(locId)}`),
+        apiFetchResult(`/api/v1/spa/resources?spaLocationId=${encodeURIComponent(locId)}`),
         apiFetchResult(`/api/v1/spa/appointments?spaLocationId=${encodeURIComponent(locId)}${dateQs}`),
       ]);
       return {
@@ -733,10 +734,11 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
           services: svcRes.data?.services ?? [],
           therapists: thRes.data?.therapists ?? [],
           rooms: rmRes.data?.rooms ?? [],
+          resources: resRes.data?.resources ?? [],
           equipment: rmRes.data?.equipment ?? [],
           appointments: appRes.data?.appointments ?? [],
         },
-        error: appRes.error || svcRes.error || thRes.error || rmRes.error || null,
+        error: appRes.error || svcRes.error || thRes.error || rmRes.error || resRes.error || null,
       };
     },
     searchCustomers: async (query: string, propertyId?: string | null) => {
@@ -846,10 +848,11 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         return { data: null, error: boot.error || 'Unable to load Spa location' };
       }
       const locId = String(boot.data.defaultLocationId);
-      const [roomsRes, svcRes, thRes] = await Promise.all([
+      const [roomsRes, svcRes, thRes, resRes] = await Promise.all([
         apiFetchResult(`/api/v1/spa/rooms?spaLocationId=${encodeURIComponent(locId)}`),
         apiFetchResult(`/api/v1/spa/services?spaLocationId=${encodeURIComponent(locId)}`),
         apiFetchResult(`/api/v1/spa/therapists?spaLocationId=${encodeURIComponent(locId)}`),
+        apiFetchResult(`/api/v1/spa/resources?spaLocationId=${encodeURIComponent(locId)}`),
       ]);
       return {
         data: {
@@ -859,8 +862,9 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
           categories: svcRes.data?.categories ?? [],
           services: svcRes.data?.services ?? [],
           therapists: thRes.data?.therapists ?? [],
+          resources: resRes.data?.resources ?? [],
         },
-        error: roomsRes.error || svcRes.error || thRes.error || null,
+        error: roomsRes.error || svcRes.error || thRes.error || resRes.error || null,
       };
     },
     getSettingsOverview: async () => {

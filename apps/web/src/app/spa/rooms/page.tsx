@@ -4,6 +4,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { DoorOpen, Plus, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import {
+  SPA_RESOURCE_KINDS,
+  SPA_RESOURCE_KIND_LABELS,
+  SPA_ROOM_TYPES,
+  SPA_ROOM_TYPE_LABELS,
+  type SpaResourceKind,
+} from '@hotel-pms/types';
 
 type RoomItem = {
   id: string;
@@ -25,6 +32,18 @@ type EquipmentItem = {
   status: string;
 };
 
+type ResourceItem = {
+  id: string;
+  name: string;
+  code: string;
+  kind: string;
+  capacity: number;
+  status: string;
+  turnaroundMinutes: number;
+  isActive: boolean;
+  legacyRoomId?: string | null;
+};
+
 const ROOM_STATUSES = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const;
 
 export default function SpaRoomsPage() {
@@ -32,8 +51,17 @@ export default function SpaRoomsPage() {
   const [locationId, setLocationId] = useState('');
   const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [equipment, setEquipment] = useState<EquipmentItem[]>([]);
+  const [resources, setResources] = useState<ResourceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const [resourceForm, setResourceForm] = useState({
+    name: '',
+    code: '',
+    kind: 'HAIR_CHAIR' as SpaResourceKind,
+    capacity: 1,
+    turnaroundMinutes: 15,
+  });
 
   const [roomForm, setRoomForm] = useState({
     name: '',
@@ -59,6 +87,7 @@ export default function SpaRoomsPage() {
       setLocationId(res.data.defaultLocationId || '');
       setRooms(res.data.rooms ?? []);
       setEquipment(res.data.equipment ?? []);
+      setResources(res.data.resources ?? []);
     }
     setLoading(false);
   }, [provider]);
@@ -85,6 +114,28 @@ export default function SpaRoomsPage() {
     }
     toast.success('Treatment room created');
     setRoomForm({ name: '', code: '', roomType: 'SINGLE', capacity: 1, turnaroundMinutes: 15 });
+    await loadData();
+  }
+
+  async function handleCreateResource(e: React.FormEvent) {
+    e.preventDefault();
+    if (!locationId) return;
+    setSaving(true);
+    const res = await provider.spa.mutateSetup('resources', 'POST', {
+      spaLocationId: locationId,
+      name: resourceForm.name,
+      code: resourceForm.code,
+      kind: resourceForm.kind,
+      capacity: Number(resourceForm.capacity),
+      turnaroundMinutes: Number(resourceForm.turnaroundMinutes),
+    });
+    setSaving(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`${SPA_RESOURCE_KIND_LABELS[resourceForm.kind]} created`);
+    setResourceForm({ name: '', code: '', kind: 'HAIR_CHAIR', capacity: 1, turnaroundMinutes: 15 });
     await loadData();
   }
 
@@ -169,11 +220,11 @@ export default function SpaRoomsPage() {
                   onChange={(e) => setRoomForm({ ...roomForm, roomType: e.target.value })}
                   className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
                 >
-                  <option value="SINGLE">Single</option>
-                  <option value="COUPLES">Couples</option>
-                  <option value="SUITE">VIP Suite</option>
-                  <option value="STEAM_SAUNA">Steam / Sauna</option>
-                  <option value="HYDRO">Hydrotherapy</option>
+                  {SPA_ROOM_TYPES.map((roomType) => (
+                    <option key={roomType} value={roomType}>
+                      {SPA_ROOM_TYPE_LABELS[roomType]}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -205,6 +256,86 @@ export default function SpaRoomsPage() {
               className="w-full rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
             >
               Add Room
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleCreateResource}
+            className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Plus className="h-4 w-4 text-rose-300" />
+              Add Station / Salon Resource
+            </div>
+            <p className="text-xs text-slate-400">
+              Hair chairs, barber chairs, nail stations, lash beds and makeup stations use the shared resource catalogue.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Resource Name</label>
+                <input
+                  required
+                  value={resourceForm.name}
+                  onChange={(e) => setResourceForm({ ...resourceForm, name: e.target.value })}
+                  placeholder="Hair Chair 1"
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Code</label>
+                <input
+                  required
+                  value={resourceForm.code}
+                  onChange={(e) => setResourceForm({ ...resourceForm, code: e.target.value })}
+                  placeholder="HC-01"
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono text-white uppercase"
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Kind</label>
+                <select
+                  value={resourceForm.kind}
+                  onChange={(e) => setResourceForm({ ...resourceForm, kind: e.target.value as SpaResourceKind })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                >
+                  {SPA_RESOURCE_KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {SPA_RESOURCE_KIND_LABELS[kind]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Capacity</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={resourceForm.capacity}
+                  onChange={(e) => setResourceForm({ ...resourceForm, capacity: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Turnaround (m)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  value={resourceForm.turnaroundMinutes}
+                  onChange={(e) => setResourceForm({ ...resourceForm, turnaroundMinutes: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={saving || !locationId}
+              className="w-full rounded-xl border border-rose-400/30 bg-rose-500/15 px-4 py-2.5 text-sm font-semibold text-rose-100 hover:bg-rose-500/25 disabled:opacity-50"
+            >
+              Add Resource
             </button>
           </form>
 
@@ -298,6 +429,30 @@ export default function SpaRoomsPage() {
                         </option>
                       ))}
                     </select>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5">
+            <h2 className="text-base font-semibold text-white mb-3">Stations &amp; Salon Resources ({resources.length})</h2>
+            {resources.length === 0 ? (
+              <p className="text-xs text-slate-400">No salon stations or shared resources added yet.</p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {resources.map((resItem) => (
+                  <div key={resItem.id} className="rounded-xl border border-white/[0.06] bg-[#08101c] p-3 text-xs flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-white">{resItem.name}</p>
+                      <p className="text-slate-400 mt-0.5">
+                        {SPA_RESOURCE_KIND_LABELS[resItem.kind as SpaResourceKind] || resItem.kind} ·{' '}
+                        <span className="font-mono">{resItem.code}</span> · {resItem.status}
+                      </p>
+                    </div>
+                    <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-slate-300 shrink-0">
+                      {resItem.legacyRoomId ? 'ROOM-LINKED' : 'RESOURCE'}
+                    </span>
                   </div>
                 ))}
               </div>

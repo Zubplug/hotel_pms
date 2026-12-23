@@ -37,6 +37,16 @@ const actionSchema = z.discriminatedUnion('action', [
     validityDays: z.coerce.number().int().min(1).default(180),
     price: z.coerce.number().min(0),
     eligibleServiceId: z.string().uuid().nullable().optional(),
+    eligibleItems: z
+      .array(
+        z.object({
+          serviceId: z.string().uuid().nullable().optional(),
+          variantId: z.string().uuid().nullable().optional(),
+          department: z.string().trim().max(40).nullable().optional(),
+          serviceType: z.string().trim().max(40).nullable().optional(),
+        }),
+      )
+      .optional(),
     isShareable: z.boolean().optional(),
   }),
   z.object({

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeCommandCenterState, recommendIntelligentSlots } from './scheduler-engine';
-import type { SpaAppointmentLite, SpaRoomLite, SpaServiceLite, SpaTherapistLite } from './phase2-types';
+import type { SpaAppointmentLite, SpaResourceLite, SpaRoomLite, SpaServiceLite, SpaTherapistLite } from './phase2-types';
 
 const service: SpaServiceLite = {
   id: 'svc-1',
@@ -288,6 +288,92 @@ test('recommendIntelligentSlots pairs multi-therapist treatments and skips room 
   });
   assert.equal(
     constrained.some((s) => new Date(s.startIso).getHours() === 12 && new Date(s.startIso).getMinutes() === 0),
+    false,
+  );
+});
+
+test('recommendIntelligentSlots enforces strict resource kind and never falls back to any room', () => {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const hairService: SpaServiceLite = {
+    id: 'svc-hair',
+    name: 'Hair Cut',
+    treatmentType: 'HAIR',
+    durationMinutes: 45,
+    bufferMinutes: 15,
+    price: 15000,
+    resourceRequirements: [
+      { id: 'req-1', spaServiceId: 'svc-hair', resourceKind: 'HAIR_CHAIR', resourceId: null, quantity: 1, allowFallback: false },
+    ],
+  };
+  const chair: SpaResourceLite = {
+    id: 'res-chair',
+    name: 'Chair 1',
+    code: 'CH1',
+    kind: 'HAIR_CHAIR',
+    status: 'AVAILABLE',
+    isActive: true,
+  };
+
+  const withChair = recommendIntelligentSlots({
+    dateStr: tomorrow,
+    service: hairService,
+    therapists,
+    rooms,
+    resources: [chair],
+    appointments: [],
+    limit: 3,
+  });
+  assert.ok(withChair.length > 0);
+  assert.equal(withChair[0].resourceId, 'res-chair');
+  assert.ok(withChair[0].matchReasons.includes('Station Ready'));
+
+  const wrongKind = recommendIntelligentSlots({
+    dateStr: tomorrow,
+    service: hairService,
+    therapists,
+    rooms,
+    resources: [{ ...chair, kind: 'NAIL_STATION' }],
+    appointments: [],
+    limit: 3,
+  });
+  assert.equal(wrongKind.length, 0);
+
+  const busyChair = recommendIntelligentSlots({
+    dateStr: tomorrow,
+    service: hairService,
+    therapists,
+    rooms,
+    resources: [chair],
+    appointments: [
+      {
+        id: 'app-r',
+        spaLocationId: 'loc-1',
+        source: 'WALK_IN',
+        customerType: 'EXTERNAL',
+        customerName: 'Bola',
+        status: 'CONFIRMED',
+        scheduledStart: `${tomorrow}T10:00:00`,
+        scheduledEnd: `${tomorrow}T10:45:00`,
+        items: [
+          {
+            id: 'item-r',
+            spaServiceId: 'svc-1',
+            therapistId: 't1',
+            roomId: null,
+            resourceId: 'res-chair',
+            scheduledStart: `${tomorrow}T10:00:00`,
+            scheduledEnd: `${tomorrow}T10:45:00`,
+            bufferMinutes: 15,
+            status: 'CONFIRMED',
+          },
+        ],
+      },
+    ],
+    preferredTimeHm: '10:00',
+    limit: 20,
+  });
+  assert.equal(
+    busyChair.some((s) => new Date(s.startIso).getHours() === 10 && new Date(s.startIso).getMinutes() === 0),
     false,
   );
 });

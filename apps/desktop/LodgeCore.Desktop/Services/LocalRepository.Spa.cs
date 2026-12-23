@@ -244,6 +244,7 @@ public partial class LocalRepository
         var services = snapshot["services"] as JsonArray ?? new JsonArray();
         var therapists = snapshot["therapists"] as JsonArray ?? new JsonArray();
         var rooms = snapshot["rooms"] as JsonArray ?? new JsonArray();
+        var resources = snapshot["resources"] as JsonArray ?? new JsonArray();
         var equipmentList = snapshot["equipment"] as JsonArray ?? new JsonArray();
         var locationsList = snapshot["locations"] as JsonArray ?? new JsonArray();
         var targetLoc = locationsList.OfType<JsonObject>().FirstOrDefault(l => l["id"]?.GetValue<string>() == spaLocationId);
@@ -286,7 +287,30 @@ public partial class LocalRepository
             var svc = services.OfType<JsonObject>().FirstOrDefault(s => s["id"]?.GetValue<string>() == svcId)
                 ?? throw new InvalidOperationException("Selected Spa service was not found in offline cache");
 
-            var duration = svc["durationMinutes"]?.GetValue<int>() ?? 60;
+            var variantId = itemObj["variantId"]?.GetValue<string>();
+            var stepArr = svc["steps"] as JsonArray;
+            var selectedSteps = new List<JsonObject>();
+            if (stepArr != null)
+            {
+                foreach (var stNode in stepArr.OfType<JsonObject>())
+                {
+                    if (stNode["isActive"]?.GetValue<bool>() == false) continue;
+                    var stVariant = stNode["variantId"]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(stVariant) && stVariant != variantId) continue;
+                    selectedSteps.Add(stNode);
+                }
+                var hasVariantSteps = !string.IsNullOrWhiteSpace(variantId) &&
+                    selectedSteps.Any(s => s["variantId"]?.GetValue<string>() == variantId);
+                selectedSteps = selectedSteps
+                    .Where(s => hasVariantSteps
+                        ? s["variantId"]?.GetValue<string>() == variantId
+                        : string.IsNullOrWhiteSpace(s["variantId"]?.GetValue<string>()))
+                    .OrderBy(s => s["sequence"]?.GetValue<int>() ?? 0)
+                    .ToList();
+            }
+            var stepMinutes = selectedSteps.Sum(s => Math.Max(0, s["durationMinutes"]?.GetValue<int>() ?? 0));
+            var hasExplicitSteps = stepMinutes > 0;
+            var duration = hasExplicitSteps ? stepMinutes : (svc["durationMinutes"]?.GetValue<int>() ?? 60);
             var buffer = svc["bufferMinutes"]?.GetValue<int>() ?? 15;
             var itemStart = cursorStart;
             var itemEnd = itemStart.AddMinutes(duration);
@@ -309,6 +333,67 @@ public partial class LocalRepository
             var therapistId = assignedIds.FirstOrDefault();
             var roomId = isOffSite ? null : itemObj["roomId"]?.GetValue<string>();
             var equipmentId = itemObj["equipmentId"]?.GetValue<string>();
+            var resourceId = isOffSite ? null : itemObj["resourceId"]?.GetValue<string>();
+            JsonObject? resourceObj = null;
+            var requirements = svc["resourceRequirements"] as JsonArray ?? new JsonArray();
+            if (!string.IsNullOrWhiteSpace(resourceId))
+            {
+                resourceObj = resources.OfType<JsonObject>().FirstOrDefault(r => r["id"]?.GetValue<string>() == resourceId)
+                    ?? throw new InvalidOperationException("Selected station or resource was not found in offline cache");
+                if ((resourceObj["status"]?.GetValue<string>() ?? "AVAILABLE") == "MAINTENANCE")
+                    throw new InvalidOperationException("Selected station or resource is under maintenance");
+            }
+            else if (!isOffSite && requirements.Count > 0)
+            {
+                var variantId = itemObj["variantId"]?.GetValue<string>();
+                JsonObject? selectedReq = null;
+                foreach (var reqNode in requirements.OfType<JsonObject>())
+                {
+                    if (!string.IsNullOrWhiteSpace(reqNode["addonId"]?.GetValue<string>())) continue;
+                    var reqVariant = reqNode["variantId"]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(reqVariant) && reqVariant != variantId) continue;
+                    if (!string.IsNullOrWhiteSpace(reqVariant) || selectedReq == null) selectedReq = reqNode;
+                }
+                if (selectedReq == null) selectedReq = requirements.OfType<JsonObject>().FirstOrDefault();
+                if (selectedReq != null)
+                {
+                    var reqKind = selectedReq["resourceKind"]?.GetValue<string>();
+                    var exactId = selectedReq["resourceId"]?.GetValue<string>();
+                    var allowFallback = selectedReq["allowFallback"]?.GetValue<bool>() ?? false;
+                    resourceObj = FindFreeLocalResource(resources, appointments, itemStart, bufferEnd, exactId, reqKind, allowFallback);
+                    if (resourceObj == null)
+                        throw new InvalidOperationException($"No free {(reqKind ?? "station").ToLowerInvariant().Replace('_', ' ')} is available for this slot");
+                    resourceId = resourceObj["id"]?.GetValue<string>();
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(resourceId) && resourceObj != null && string.IsNullOrWhiteSpace(roomId))
+            {
+                var legacyRoomId = resourceObj["legacyRoomId"]?.GetValue<string>();
+                if (!string.IsNullOrWhiteSpace(legacyRoomId)) roomId = legacyRoomId;
+            }
+            var builtSteps = new JsonArray();
+            if (hasExplicitSteps)
+            {
+                var stepCursor = itemStart;
+                foreach (var st in selectedSteps)
+                {
+                    var stDuration = Math.Max(1, st["durationMinutes"]?.GetValue<int>() ?? 0);
+                    var stStart = stepCursor;
+                    var stEnd = stStart.AddMinutes(stDuration);
+                    builtSteps.Add(new JsonObject
+                    {
+                        ["sequence"] = st["sequence"]?.GetValue<int>() ?? 1,
+                        ["nameSnapshot"] = st["name"]?.GetValue<string>() ?? "Step",
+                        ["durationMinutes"] = stDuration,
+                        ["scheduledStart"] = stStart.ToString("O"),
+                        ["scheduledEnd"] = stEnd.ToString("O"),
+                        ["status"] = "PENDING",
+                        ["therapistId"] = (st["holdsTherapist"]?.GetValue<bool>() ?? true) ? therapistId : null,
+                        ["resourceId"] = (st["holdsResource"]?.GetValue<bool>() ?? true) ? resourceId : null
+                    });
+                    stepCursor = stEnd;
+                }
+            }
 
             // Local conflict check against cached/offline appointments
             foreach (var existingApp in appointments.OfType<JsonObject>())
@@ -346,6 +431,8 @@ public partial class LocalRepository
                     }
                     if (!string.IsNullOrWhiteSpace(roomId) && exItem["roomId"]?.GetValue<string>() == roomId)
                         throw new InvalidOperationException("Selected treatment room is already allocated during this slot");
+                    if (!string.IsNullOrWhiteSpace(resourceId) && exItem["resourceId"]?.GetValue<string>() == resourceId)
+                        throw new InvalidOperationException("Selected station or resource is already allocated during this slot");
                 }
             }
 
@@ -382,6 +469,7 @@ public partial class LocalRepository
                 ["spaServiceId"] = svcId,
                 ["therapistId"] = therapistId,
                 ["roomId"] = roomId,
+                ["resourceId"] = resourceId,
                 ["equipmentId"] = equipmentId,
                 ["equipmentFee"] = equipmentFee,
                 ["scheduledStart"] = itemStart.ToString("O"),
@@ -404,13 +492,16 @@ public partial class LocalRepository
                 ["therapist"] = therapistObj != null ? new JsonObject { ["id"] = therapistId, ["displayName"] = therapistObj["displayName"]?.GetValue<string>() } : null,
                 ["therapists"] = itemTherapistsArr,
                 ["room"] = roomObj != null ? new JsonObject { ["id"] = roomId, ["name"] = roomObj["name"]?.GetValue<string>(), ["code"] = roomObj["code"]?.GetValue<string>(), ["status"] = roomObj["status"]?.GetValue<string>() } : null,
+                ["resource"] = resourceObj != null ? new JsonObject { ["id"] = resourceId, ["name"] = resourceObj["name"]?.GetValue<string>(), ["kind"] = resourceObj["kind"]?.GetValue<string>(), ["status"] = resourceObj["status"]?.GetValue<string>() } : null,
                 ["equipment"] = eqObj != null ? new JsonObject { ["id"] = equipmentId, ["name"] = eqObj["name"]?.GetValue<string>(), ["extraFee"] = equipmentFee } : null,
+                ["steps"] = builtSteps,
                 ["session"] = new JsonObject
                 {
                     ["id"] = sessionId,
                     ["appointmentItemId"] = itemId,
                     ["therapistId"] = therapistId,
                     ["roomId"] = roomId,
+                    ["resourceId"] = resourceId,
                     ["status"] = "READY",
                     ["totalPausedSeconds"] = 0
                 }
@@ -424,7 +515,9 @@ public partial class LocalRepository
                 ["therapistId"] = therapistId,
                 ["therapistIds"] = syncTherapistIdsArr,
                 ["roomId"] = roomId,
-                ["equipmentId"] = equipmentId
+                ["resourceId"] = resourceId,
+                ["equipmentId"] = equipmentId,
+                ["steps"] = builtSteps.DeepClone()
             });
 
             cursorStart = itemEnd;
@@ -454,7 +547,9 @@ public partial class LocalRepository
             ["scheduledEnd"] = overallEnd,
             ["status"] = "CONFIRMED",
             ["notes"] = input["notes"]?.DeepClone(),
-            ["items"] = builtItems
+            ["items"] = builtItems,
+            ["intakes"] = input["intakes"]?.DeepClone(),
+            ["consents"] = input["consents"]?.DeepClone()
         };
 
         appointments.Add(appointmentObj);
@@ -477,6 +572,8 @@ public partial class LocalRepository
             ["customerEmail"] = appointmentObj["customerEmail"]?.DeepClone(),
             ["scheduledStart"] = overallStart,
             ["notes"] = appointmentObj["notes"]?.DeepClone(),
+            ["intakes"] = appointmentObj["intakes"]?.DeepClone(),
+            ["consents"] = appointmentObj["consents"]?.DeepClone(),
             ["operationId"] = operationId,
             ["items"] = syncItems
         };
@@ -527,6 +624,10 @@ public partial class LocalRepository
                 if (action == "CHECK_IN" && item["roomId"]?.GetValue<string>() is string roomId)
                 {
                     SetLocalRoomStatus(snapshot, roomId, "OCCUPIED");
+                }
+                if (action == "CHECK_IN" && item["resourceId"]?.GetValue<string>() is string resId && !string.IsNullOrWhiteSpace(resId))
+                {
+                    SetLocalResourceStatus(snapshot, resId, "OCCUPIED", matchLegacyRoomId: true);
                 }
             }
         }
@@ -596,6 +697,35 @@ public partial class LocalRepository
             targetItem["status"] = "IN_PROGRESS";
             targetApp["status"] = "IN_PROGRESS";
             if (targetSession["roomId"]?.GetValue<string>() is string rId) SetLocalRoomStatus(snapshot, rId, "OCCUPIED");
+            if (targetSession["resourceId"]?.GetValue<string>() is string sResId && !string.IsNullOrWhiteSpace(sResId))
+                SetLocalResourceStatus(snapshot, sResId, "OCCUPIED", matchLegacyRoomId: true);
+            if (targetItem["steps"] is JsonArray startSteps)
+            {
+                var firstPending = startSteps.OfType<JsonObject>()
+                    .OrderBy(s => s["sequence"]?.GetValue<int>() ?? 0)
+                    .FirstOrDefault(s => (s["status"]?.GetValue<string>() ?? "") == "PENDING");
+                if (firstPending != null) firstPending["status"] = "IN_PROGRESS";
+            }
+        }
+        else if (action == "STEP_COMPLETE")
+        {
+            if (status != "IN_PROGRESS")
+                throw new InvalidOperationException("Cannot complete a step unless the session is in progress");
+            if (targetItem["steps"] is JsonArray stepList && stepList.Count > 0)
+            {
+                var ordered = stepList.OfType<JsonObject>().OrderBy(s => s["sequence"]?.GetValue<int>() ?? 0).ToList();
+                var current = ordered.FirstOrDefault(s => (s["status"]?.GetValue<string>() ?? "") == "IN_PROGRESS")
+                    ?? ordered.FirstOrDefault(s => (s["status"]?.GetValue<string>() ?? "") == "PENDING");
+                if (current != null)
+                {
+                    current["status"] = "COMPLETED";
+                    var currentSeq = current["sequence"]?.GetValue<int>() ?? 0;
+                    var next = ordered.FirstOrDefault(s =>
+                        (s["sequence"]?.GetValue<int>() ?? 0) > currentSeq &&
+                        (s["status"]?.GetValue<string>() ?? "") == "PENDING");
+                    if (next != null) next["status"] = "IN_PROGRESS";
+                }
+            }
         }
         else if (action == "PAUSE")
         {
@@ -627,9 +757,19 @@ public partial class LocalRepository
             targetSession["status"] = "COMPLETED";
             targetSession["completedAt"] = now.ToString("O");
             targetItem["status"] = "COMPLETED";
+            if (targetItem["steps"] is JsonArray doneSteps)
+            {
+                foreach (var step in doneSteps.OfType<JsonObject>())
+                {
+                    var stepStatus = step["status"]?.GetValue<string>() ?? "PENDING";
+                    if (stepStatus is "PENDING" or "IN_PROGRESS") step["status"] = "COMPLETED";
+                }
+            }
             if (extra["therapistNotes"] != null) targetSession["therapistNotes"] = extra["therapistNotes"]?.DeepClone();
             if (extra["recommendedProductNote"] != null) targetSession["recommendedProductNote"] = extra["recommendedProductNote"]?.DeepClone();
             if (targetSession["roomId"]?.GetValue<string>() is string rId) SetLocalRoomStatus(snapshot, rId, "CLEANING");
+            if (targetSession["resourceId"]?.GetValue<string>() is string cResId && !string.IsNullOrWhiteSpace(cResId))
+                SetLocalResourceStatus(snapshot, cResId, "CLEANING", matchLegacyRoomId: true);
 
             var allCompleted = (targetApp["items"] as JsonArray)?.OfType<JsonObject>()
                 .All(i => (i["status"]?.GetValue<string>() ?? "") is "COMPLETED" or "CANCELLED") ?? true;
@@ -673,19 +813,24 @@ public partial class LocalRepository
     {
         var snapshot = await LoadSpaSnapshotObjectAsync();
         SetLocalRoomStatus(snapshot, roomId, status);
+        SetLocalResourceStatus(snapshot, roomId, status, matchLegacyRoomId: true);
+        var matchedResourceById = snapshot["resources"] is JsonArray resArr &&
+            resArr.OfType<JsonObject>().Any(r => r["id"]?.GetValue<string>() == roomId);
         await SaveSpaSnapshotObjectAsync(snapshot);
 
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
             Id = Guid.NewGuid().ToString(),
-            IdempotencyKey = $"spa-room-{roomId}-{Guid.NewGuid():N}",
+            IdempotencyKey = $"spa-{(matchedResourceById ? "resource" : "room")}-{roomId}-{Guid.NewGuid():N}",
             PropertyId = propertyId,
             DeviceId = deviceId,
             OperatorId = userId,
             AggregateType = "SPA",
             AggregateId = roomId,
-            EventType = "SPA_ROOM_STATUS",
-            PayloadJson = JsonSerializer.Serialize(new { roomId, status }, SpaJsonOptions),
+            EventType = matchedResourceById ? "SPA_RESOURCE_STATUS" : "SPA_ROOM_STATUS",
+            PayloadJson = matchedResourceById
+                ? JsonSerializer.Serialize(new { resourceId = roomId, status }, SpaJsonOptions)
+                : JsonSerializer.Serialize(new { roomId, status }, SpaJsonOptions),
             Status = "PENDING"
         });
 
@@ -703,5 +848,86 @@ public partial class LocalRepository
                 room["status"] = status;
             }
         }
+    }
+
+    private static bool SetLocalResourceStatus(JsonObject snapshot, string id, string status, bool matchLegacyRoomId = false)
+    {
+        if (snapshot["resources"] is not JsonArray resources) return false;
+        var matched = false;
+        foreach (var resource in resources.OfType<JsonObject>())
+        {
+            var rid = resource["id"]?.GetValue<string>();
+            var legacyRoomId = resource["legacyRoomId"]?.GetValue<string>();
+            var isDirectMatch = rid == id;
+            var isLegacyMatch = matchLegacyRoomId && !string.IsNullOrWhiteSpace(legacyRoomId) && legacyRoomId == id;
+            if (!isDirectMatch && !isLegacyMatch) continue;
+            resource["status"] = status;
+            matched = true;
+            if (isDirectMatch && !string.IsNullOrWhiteSpace(legacyRoomId) && snapshot["rooms"] is JsonArray rooms)
+            {
+                foreach (var room in rooms.OfType<JsonObject>())
+                {
+                    if (room["id"]?.GetValue<string>() == legacyRoomId) room["status"] = status;
+                }
+            }
+        }
+        return matched;
+    }
+
+    private static bool IsLocalResourceBusy(JsonArray appointments, string resourceId, DateTime itemStart, DateTime bufferEnd)
+    {
+        foreach (var existingApp in appointments.OfType<JsonObject>())
+        {
+            var appStatus = existingApp["status"]?.GetValue<string>() ?? "";
+            if (appStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED") continue;
+            if (existingApp["items"] is not JsonArray existingItems) continue;
+            foreach (var exItem in existingItems.OfType<JsonObject>())
+            {
+                if ((exItem["status"]?.GetValue<string>() ?? "") is "CANCELLED" or "COMPLETED") continue;
+                if (exItem["resourceId"]?.GetValue<string>() != resourceId) continue;
+                if (!DateTime.TryParse(exItem["scheduledStart"]?.GetValue<string>(), out var exStart)) continue;
+                if (!DateTime.TryParse(exItem["scheduledEnd"]?.GetValue<string>(), out var exEnd)) continue;
+                var exBuf = exItem["bufferMinutes"]?.GetValue<int>() ?? 15;
+                var exBufEnd = exEnd.ToUniversalTime().AddMinutes(exBuf);
+                if (itemStart < exBufEnd && bufferEnd > exStart.ToUniversalTime()) return true;
+            }
+        }
+        return false;
+    }
+
+    private static JsonObject? FindFreeLocalResource(
+        JsonArray resources,
+        JsonArray appointments,
+        DateTime itemStart,
+        DateTime bufferEnd,
+        string? exactResourceId,
+        string? resourceKind,
+        bool allowFallback)
+    {
+        JsonObject? fallbackMatch = null;
+        foreach (var res in resources.OfType<JsonObject>())
+        {
+            if (res["isActive"]?.GetValue<bool>() == false) continue;
+            if ((res["status"]?.GetValue<string>() ?? "AVAILABLE") == "MAINTENANCE") continue;
+            var rid = res["id"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(rid)) continue;
+            if (!string.IsNullOrWhiteSpace(exactResourceId))
+            {
+                if (rid != exactResourceId) continue;
+            }
+            else
+            {
+                var kind = res["kind"]?.GetValue<string>() ?? "";
+                if (!string.IsNullOrWhiteSpace(resourceKind) && kind != resourceKind)
+                {
+                    if (allowFallback && fallbackMatch == null && !IsLocalResourceBusy(appointments, rid, itemStart, bufferEnd))
+                        fallbackMatch = res;
+                    continue;
+                }
+            }
+            if (IsLocalResourceBusy(appointments, rid, itemStart, bufferEnd)) continue;
+            return res;
+        }
+        return fallbackMatch;
     }
 }

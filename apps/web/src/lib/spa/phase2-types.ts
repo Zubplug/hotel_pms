@@ -1,4 +1,68 @@
 import { recommendIntelligentSlots, type OperatingHoursMap, type RankedSlotSuggestion } from './scheduler-engine';
+import type { SpaDepartment, SpaResourceKind, SpaRoomType, SpaServiceType } from '@hotel-pms/types';
+
+export type { SpaDepartment, SpaResourceKind, SpaRoomType, SpaServiceType } from '@hotel-pms/types';
+export {
+  SPA_DEPARTMENTS,
+  SPA_DEPARTMENT_LABELS,
+  SPA_RESOURCE_KINDS,
+  SPA_RESOURCE_KIND_LABELS,
+  SPA_ROOM_TYPES,
+  SPA_ROOM_TYPE_LABELS,
+  SPA_SERVICE_TYPES,
+  SPA_SERVICE_TYPE_LABELS,
+  resolveSpaDepartment,
+  selectSpaResourceRequirements,
+  selectSpaStepsForSelection,
+  buildSpaStepTimeline,
+  selectSpaFormFieldsForVariant,
+  selectSpaConsentTemplatesForVariant,
+  validateSpaIntakeAndConsents,
+  checkSpaPatchTestWarning,
+} from '@hotel-pms/types';
+
+export type SpaFormFieldLite = {
+  id: string;
+  variantId?: string | null;
+  fieldKey: string;
+  label: string;
+  fieldType: string;
+  options?: unknown;
+  required: boolean;
+  isSafety: boolean;
+  sortOrder: number;
+  isActive?: boolean;
+};
+
+export type SpaConsentTemplateLite = {
+  id: string;
+  variantId?: string | null;
+  title: string;
+  body: string;
+  version: string;
+  requiresSignature: boolean;
+  isActive?: boolean;
+};
+
+export type SpaAppointmentIntakeLite = {
+  id: string;
+  appointmentItemId?: string | null;
+  fieldKey: string;
+  labelSnapshot: string;
+  value?: string | null;
+  capturedAt?: string;
+};
+
+export type SpaAppointmentConsentLite = {
+  id: string;
+  appointmentItemId?: string | null;
+  templateId?: string | null;
+  titleSnapshot: string;
+  bodySnapshot: string;
+  version: string;
+  signedName?: string | null;
+  signedAt?: string | null;
+};
 
 export type SpaDeliveryMode = 'IN_SPA' | 'HOTEL_ROOM' | 'HOME_SERVICE' | 'OFFICE_SERVICE';
 
@@ -40,12 +104,127 @@ export type SpaLocationLite = {
   deliveryFeeConfig?: DeliveryFeeConfigMap | null;
 };
 
+export type SpaServiceVariantLite = {
+  id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  durationMinutes: number;
+  bufferMinutes: number;
+  price: string | number;
+  taxRate?: string | number | null;
+  attributes?: Record<string, unknown> | null;
+  isDefault?: boolean;
+  isActive?: boolean;
+  sortOrder?: number;
+  patchTestRequiredHours?: number | null;
+};
+
+export type SpaServiceAddonLite = {
+  id: string;
+  name: string;
+  code: string;
+  description?: string | null;
+  price: string | number;
+  durationMinutes: number;
+  bufferMinutes?: number;
+  attributes?: Record<string, unknown> | null;
+  isActive?: boolean;
+  sortOrder?: number;
+};
+
+export type SpaServiceAddonLinkLite = {
+  id: string;
+  addonId: string;
+  variantId?: string | null;
+  isDefault?: boolean;
+  sortOrder?: number;
+  addon: SpaServiceAddonLite;
+};
+
+export type SpaServiceStepLite = {
+  id?: string;
+  sequence?: number;
+  name: string;
+  durationMinutes: number;
+  requiresTherapist?: boolean;
+  holdsTherapist?: boolean;
+  holdsResource?: boolean;
+  resourceKind?: string | null;
+  isActive?: boolean;
+  variantId?: string | null;
+};
+
+export type SpaAppointmentItemStepLite = {
+  id: string;
+  sequence: number;
+  nameSnapshot: string;
+  durationMinutes: number;
+  scheduledStart: string;
+  scheduledEnd: string;
+  status: string;
+  therapistId?: string | null;
+  resourceId?: string | null;
+};
+
+export type SpaResourceLite = {
+  id: string;
+  name: string;
+  code: string;
+  kind: SpaResourceKind | string;
+  capacity?: number;
+  status: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE' | string;
+  turnaroundMinutes?: number;
+  legacyRoomId?: string | null;
+  isActive?: boolean;
+};
+
+export type SpaServiceResourceRequirementLite = {
+  id: string;
+  spaServiceId: string;
+  variantId?: string | null;
+  addonId?: string | null;
+  resourceKind: SpaResourceKind | string;
+  resourceId?: string | null;
+  quantity: number;
+  allowFallback: boolean;
+};
+
+export type SpaAppointmentSnapshotItem = {
+  spaServiceId: string;
+  serviceName: string;
+  serviceCode: string;
+  department: string;
+  serviceType: string;
+  variantId?: string | null;
+  variantName?: string | null;
+  variantCode?: string | null;
+  addons: Array<{ id: string; name: string; code: string; durationMinutes: number; price: number }>;
+  durationMinutes: number;
+  bufferMinutes: number;
+  serviceBasePrice: number;
+  addonsTotal: number;
+  unitPrice: number;
+  taxRate: number;
+  taxTreatment: string;
+};
+
 export type SpaServiceLite = {
   id: string;
   name: string;
   code?: string | null;
   description?: string | null;
   treatmentType?: string;
+  serviceType?: SpaServiceType | string | null;
+  department?: SpaDepartment | string | null;
+  variants?: SpaServiceVariantLite[];
+  addons?: SpaServiceAddonLite[];
+  addonLinks?: SpaServiceAddonLinkLite[];
+  resourceRequirements?: SpaServiceResourceRequirementLite[];
+  steps?: SpaServiceStepLite[];
+  formFields?: SpaFormFieldLite[];
+  consentTemplates?: SpaConsentTemplateLite[];
+  patchTestRequiredHours?: number | null;
   durationMinutes: number;
   bufferMinutes: number;
   price: string | number;
@@ -124,6 +303,18 @@ export type SpaSessionLite = {
 export type SpaAppointmentItemLite = {
   id: string;
   spaServiceId: string;
+  variantId?: string | null;
+  resourceId?: string | null;
+  serviceNameSnapshot?: string | null;
+  serviceCodeSnapshot?: string | null;
+  departmentSnapshot?: string | null;
+  serviceTypeSnapshot?: string | null;
+  variantNameSnapshot?: string | null;
+  variantCodeSnapshot?: string | null;
+  addonsSnapshot?: Array<{ id: string; name: string; code: string; durationMinutes: number; price: number }> | null;
+  serviceBasePrice?: string | number | null;
+  addonsTotal?: string | number | null;
+  taxTreatmentSnapshot?: string | null;
   therapistId?: string | null;
   roomId?: string | null;
   equipmentId?: string | null;
@@ -146,6 +337,7 @@ export type SpaAppointmentItemLite = {
   room?: { id: string; name: string; code?: string | null; status?: string } | null;
   equipment?: { id: string; name: string; serialCode?: string | null; extraFee?: string | number } | null;
   session?: SpaSessionLite | null;
+  steps?: SpaAppointmentItemStepLite[];
 };
 
 export type SpaAppointmentLite = {
@@ -172,6 +364,10 @@ export type SpaAppointmentLite = {
   checkedInAt?: string | null;
   completedAt?: string | null;
   posOrderId?: string | null;
+  catalogueSnapshotVersion?: number | null;
+  serviceSummarySnapshot?: SpaAppointmentSnapshotItem[] | null;
+  intakes?: SpaAppointmentIntakeLite[];
+  consents?: SpaAppointmentConsentLite[];
   items: SpaAppointmentItemLite[];
 };
 
@@ -183,6 +379,7 @@ export type SpaSnapshotPayload = {
   services: SpaServiceLite[];
   therapists: SpaTherapistLite[];
   rooms: SpaRoomLite[];
+  resources?: SpaResourceLite[];
   equipment: Array<{
     id: string;
     name: string;
@@ -276,6 +473,8 @@ export type SlotSuggestion = {
   therapistName: string;
   roomId: string;
   roomName: string;
+  resourceId?: string | null;
+  resourceName?: string | null;
 };
 
 /**
@@ -287,7 +486,10 @@ export function suggestAppointmentSlots(params: {
   service: SpaServiceLite;
   therapists: SpaTherapistLite[];
   rooms: SpaRoomLite[];
+  resources?: SpaResourceLite[];
   appointments: SpaAppointmentLite[];
+  variantId?: string | null;
+  addonIds?: string[] | null;
   operatingHours?: OperatingHoursMap | null;
   defaultTurnaroundMinutes?: number;
   preferredTherapistId?: string | null;
@@ -297,4 +499,19 @@ export function suggestAppointmentSlots(params: {
   limit?: number;
 }): RankedSlotSuggestion[] {
   return recommendIntelligentSlots(params);
+}
+
+/**
+ * Snapshot-first display name for an appointment item.
+ * Old rows without snapshots fall back to the live service relation.
+ */
+export function spaAppointmentItemDisplayName(
+  item: Pick<SpaAppointmentItemLite, 'serviceNameSnapshot' | 'variantNameSnapshot' | 'addonsSnapshot' | 'service'>,
+): string {
+  const base = item.serviceNameSnapshot || item.service?.name || 'Treatment';
+  const variant = item.variantNameSnapshot ? ` — ${item.variantNameSnapshot}` : '';
+  const addons = Array.isArray(item.addonsSnapshot) && item.addonsSnapshot.length > 0
+    ? ` + ${item.addonsSnapshot.map((addon) => addon.name).filter(Boolean).join(', ')}`
+    : '';
+  return `${base}${variant}${addons}`;
 }

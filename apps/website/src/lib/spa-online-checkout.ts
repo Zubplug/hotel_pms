@@ -18,6 +18,16 @@ import {
   type SpaDeliveryMode,
 } from '@/lib/spa-booking';
 import { checkPackageEntitlement } from '@/lib/spa-entitlements';
+import {
+  buildSpaStepTimeline,
+  computeSpaServiceSelectionPricing,
+  normalizeSpaServiceType,
+  resolveSpaDepartment,
+  selectSpaConsentTemplatesForVariant,
+  selectSpaFormFieldsForVariant,
+  selectSpaStepsForSelection,
+  validateSpaIntakeAndConsents,
+} from '@hotel-pms/types';
 
 export type SpaCheckoutCartItemInput = {
   type: 'PACKAGE' | 'MEMBERSHIP' | 'RETAIL';
@@ -168,8 +178,11 @@ export async function initializeSpaOnlineCheckout(params: {
   items?: SpaCheckoutCartItemInput[];
   appointment?: {
     spaServiceId: string;
+    variantId?: string | null;
+    addonIds?: string[] | null;
     therapistId?: string | null;
     roomId?: string | null;
+    resourceId?: string | null;
     equipmentId?: string | null;
     deliveryMode?: 'IN_SPA' | 'HOTEL_ROOM' | 'HOME_SERVICE' | 'OFFICE_SERVICE';
     deliveryAddress?: string | null;
@@ -194,26 +207,72 @@ export async function initializeSpaOnlineCheckout(params: {
     label: string;
     unitPrice: number;
     quantity: number;
+    variantId?: string | null;
+    variantName?: string | null;
+    serviceCode?: string | null;
+    department?: string | null;
+    serviceType?: string | null;
+    addons?: Array<{ id: string; name: string; price: number; durationMinutes: number }>;
   }> = [];
 
   if (params.kind === 'APPOINTMENT_PREPAY') {
     if (!params.appointment) throw new Error('Appointment details are required for online booking payment');
-    const start = new Date(params.appointment.scheduledStartIso);
+    const appointmentInput = params.appointment;
+    const start = new Date(appointmentInput.scheduledStartIso);
     if (Number.isNaN(start.getTime()) || start.getTime() < Date.now() - 5 * 60_000) {
       throw new Error('Selected appointment slot must be in the future');
     }
     const service = await prisma.spaService.findFirst({
       where: {
-        id: params.appointment.spaServiceId,
+        id: appointmentInput.spaServiceId,
         organizationId: organization.id,
         propertyId: property.id,
         spaLocationId: location.id,
         isActive: true,
       },
+      include: {
+        variants: { where: { isActive: true }, orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }] },
+        addonLinks: { include: { addon: true } },
+      },
     });
     if (!service) throw new Error('Selected treatment is no longer active');
 
-    const deliveryMode = (params.appointment.deliveryMode || 'IN_SPA') as SpaDeliveryMode;
+    const selectedVariant = appointmentInput.variantId
+      ? service.variants.find((v) => v.id === appointmentInput.variantId)
+      : service.variants.find((v) => v.isDefault) ?? service.variants[0] ?? null;
+    if (appointmentInput.variantId && !selectedVariant) {
+      throw new Error('Selected treatment variant is not available');
+    }
+    const linkedAddons = service.addonLinks.map((link) => link.addon).filter((addon) => addon.isActive);
+    const selectedAddonIds = Array.from(new Set(appointmentInput.addonIds ?? []));
+    const selectedAddons = selectedAddonIds.map((id) => {
+      const addon = linkedAddons.find((a) => a.id === id);
+      if (!addon) throw new Error('One or more selected add-ons are not available for this treatment');
+      return addon;
+    });
+    const pricing = computeSpaServiceSelectionPricing({
+      basePrice: Number(service.price),
+      baseDurationMinutes: service.durationMinutes,
+      baseBufferMinutes: service.bufferMinutes,
+      variant: selectedVariant
+        ? {
+            id: selectedVariant.id,
+            name: selectedVariant.name,
+            price: Number(selectedVariant.price),
+            durationMinutes: selectedVariant.durationMinutes,
+            bufferMinutes: selectedVariant.bufferMinutes,
+          }
+        : null,
+      addons: selectedAddons.map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+        price: Number(addon.price),
+        durationMinutes: addon.durationMinutes,
+        bufferMinutes: addon.bufferMinutes,
+      })),
+    });
+
+    const deliveryMode = (appointmentInput.deliveryMode || 'IN_SPA') as SpaDeliveryMode;
     const supported =
       Array.isArray(service.supportedDeliveryModes) && service.supportedDeliveryModes.length > 0
         ? service.supportedDeliveryModes
@@ -221,7 +280,7 @@ export async function initializeSpaOnlineCheckout(params: {
     if (!supported.includes(deliveryMode)) {
       throw new Error(`${service.name} does not support ${deliveryMode.replace(/_/g, ' ').toLowerCase()}`);
     }
-    if ((deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE') && !params.appointment.deliveryAddress?.trim()) {
+    if ((deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE') && !appointmentInput.deliveryAddress?.trim()) {
       throw new Error('Please enter a destination address for home or office callout service');
     }
 
@@ -229,15 +288,26 @@ export async function initializeSpaOnlineCheckout(params: {
       kind: 'TREATMENT',
       id: service.id,
       posProductId: service.posProductId,
-      label: service.name,
-      unitPrice: Number(service.price),
+      label: selectedVariant ? `${service.name} — ${selectedVariant.name}` : service.name,
+      unitPrice: pricing.unitPrice,
       quantity: 1,
+      variantId: selectedVariant?.id ?? null,
+      variantName: selectedVariant?.name ?? null,
+      serviceCode: service.code ?? null,
+      department: resolveSpaDepartment({ department: service.department, serviceType: service.serviceType, treatmentType: service.treatmentType }),
+      serviceType: normalizeSpaServiceType({ serviceType: service.serviceType, treatmentType: service.treatmentType }),
+      addons: selectedAddons.map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+        price: Number(addon.price),
+        durationMinutes: addon.durationMinutes,
+      })),
     });
 
-    if (params.appointment.equipmentId) {
+    if (appointmentInput.equipmentId) {
       const equip = await prisma.spaEquipment.findFirst({
         where: {
-          id: params.appointment.equipmentId,
+          id: appointmentInput.equipmentId,
           organizationId: organization.id,
           propertyId: property.id,
           spaLocationId: location.id,
@@ -786,6 +856,12 @@ async function fulfillSpaOnlineTx(
       label: string;
       unitPrice: number;
       quantity: number;
+      variantId?: string | null;
+      variantName?: string | null;
+      serviceCode?: string | null;
+      department?: string | null;
+      serviceType?: string | null;
+      addons?: Array<{ id: string; name: string; price: number; durationMinutes: number }>;
     }>) ?? [];
 
     const orderItemsPayload = lines.map((line) => ({
@@ -798,6 +874,15 @@ async function fulfillSpaOnlineTx(
       taxAmount: 0,
       total: Number((line.unitPrice * line.quantity).toFixed(2)),
       kitchenStatus: 'COMPLETED',
+      ...(line.kind === 'TREATMENT' || line.kind === 'FEE'
+        ? {
+            serviceCodeSnapshot: line.serviceCode ?? null,
+            serviceDepartmentSnapshot: line.department ?? 'SPA',
+            serviceTypeSnapshot: line.serviceType ?? null,
+            variantNameSnapshot: line.variantName ?? null,
+            addonsSnapshot: line.addons && line.addons.length > 0 ? line.addons : undefined,
+          }
+        : {}),
     }));
 
     const orderNumber = makeCode('SPAO');
@@ -884,7 +969,10 @@ async function fulfillSpaOnlineTx(
       if (line.kind === 'PACKAGE') {
         packageRevenue += lineTotal;
         deferredLiability += lineTotal;
-        const pkg = await tx.spaPackage.findUniqueOrThrow({ where: { id: line.id } });
+        const pkg = await tx.spaPackage.findUniqueOrThrow({
+          where: { id: line.id },
+          include: { eligibleItems: true },
+        });
         const validityDays = pkg.validityDays || 180;
         const expiresAt = new Date(Date.now() + validityDays * 86_400_000);
         const unitAllocated = Number((Number(pkg.price) / Math.max(1, pkg.totalCredits)).toFixed(4));
@@ -907,6 +995,15 @@ async function fulfillSpaOnlineTx(
               purchasePrice: pkg.price,
               unitAllocatedValue: unitAllocated,
               expiresAt,
+              packageNameSnapshot: pkg.name,
+              packageTypeSnapshot: pkg.packageType,
+              eligibleServiceSnapshot:
+                pkg.eligibleItems.length > 0
+                  ? pkg.eligibleItems
+                  : pkg.eligibleServiceId
+                    ? [{ serviceId: pkg.eligibleServiceId }]
+                    : [],
+              validityDaysSnapshot: pkg.validityDays,
             },
           });
           issuedPackages.push({
@@ -943,6 +1040,9 @@ async function fulfillSpaOnlineTx(
               totalCycleCredits: plan.includedCreditsPerCycle,
               remainingCycleCredits: plan.includedCreditsPerCycle,
               purchasePrice: plan.price,
+              planNameSnapshot: plan.name,
+              planCodeSnapshot: plan.code,
+              eligibleServiceTypesSnapshot: plan.eligibleServiceTypes ?? [],
             },
           });
           issuedMemberships.push({
@@ -1013,8 +1113,11 @@ async function fulfillSpaOnlineTx(
         serviceRevenue += lineTotal;
         const apptInput = freshMeta.appointment as {
           spaServiceId: string;
+          variantId?: string | null;
+          addonIds?: string[] | null;
           therapistId?: string | null;
           roomId?: string | null;
+          resourceId?: string | null;
           equipmentId?: string | null;
           deliveryMode?: SpaDeliveryMode;
           deliveryAddress?: string | null;
@@ -1023,8 +1126,67 @@ async function fulfillSpaOnlineTx(
           customerType?: 'EXTERNAL' | 'HOTEL_GUEST';
           roomNumber?: string | null;
           notes?: string | null;
+          intakes?: Array<{ appointmentItemId?: string | null; fieldKey: string; label: string; value?: string | null }>;
+          consents?: Array<{ appointmentItemId?: string | null; templateId?: string | null; title: string; body: string; version?: string | null; signedName?: string | null }>;
+          patchTestDate?: string | null;
         };
-        const service = await tx.spaService.findUniqueOrThrow({ where: { id: apptInput.spaServiceId } });
+        const service = await tx.spaService.findUniqueOrThrow({
+          where: { id: apptInput.spaServiceId },
+          include: {
+            variants: { where: { isActive: true }, orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }] },
+            addonLinks: { include: { addon: true } },
+            steps: { where: { isActive: true }, orderBy: [{ sequence: 'asc' }] },
+            formFields: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }] },
+            consentTemplates: { where: { isActive: true }, orderBy: [{ createdAt: 'asc' }] },
+          },
+        });
+        const variantId = line.variantId ?? apptInput.variantId ?? null;
+        const selectedVariant = variantId
+          ? service.variants.find((v) => v.id === variantId) ?? null
+          : service.variants.find((v) => v.isDefault) ?? service.variants[0] ?? null;
+        const selectedAddonIds = Array.from(new Set(line.addons?.map((a) => a.id) ?? apptInput.addonIds ?? []));
+        const selectedFormFields = selectSpaFormFieldsForVariant(service.formFields ?? [], selectedVariant?.id ?? null);
+        const selectedConsentTemplates = selectSpaConsentTemplatesForVariant(service.consentTemplates ?? [], selectedVariant?.id ?? null);
+        const intakeErrors = validateSpaIntakeAndConsents({
+          fields: selectedFormFields,
+          consentTemplates: selectedConsentTemplates,
+          intakes: apptInput.intakes ?? [],
+          consents: apptInput.consents ?? [],
+        });
+        if (intakeErrors.length > 0) throw new Error(intakeErrors[0]);
+        const linkedAddons = service.addonLinks.map((link) => link.addon).filter((addon) => addon.isActive);
+        const selectedAddons = selectedAddonIds
+          .map((id) => linkedAddons.find((a) => a.id === id))
+          .filter((a): a is (typeof linkedAddons)[number] => Boolean(a));
+        const pricing = computeSpaServiceSelectionPricing({
+          basePrice: Number(service.price),
+          baseDurationMinutes: service.durationMinutes,
+          baseBufferMinutes: service.bufferMinutes,
+          variant: selectedVariant
+            ? {
+                id: selectedVariant.id,
+                name: selectedVariant.name,
+                price: Number(selectedVariant.price),
+                durationMinutes: selectedVariant.durationMinutes,
+                bufferMinutes: selectedVariant.bufferMinutes,
+              }
+            : null,
+          addons: selectedAddons.map((addon) => ({
+            id: addon.id,
+            name: addon.name,
+            price: Number(addon.price),
+            durationMinutes: addon.durationMinutes,
+            bufferMinutes: addon.bufferMinutes,
+          })),
+        });
+        const serviceTypeSnapshot = normalizeSpaServiceType({ serviceType: service.serviceType, treatmentType: service.treatmentType });
+        const departmentSnapshot = resolveSpaDepartment({ department: service.department, serviceType: serviceTypeSnapshot });
+        const addonsSnapshot = selectedAddons.map((addon) => ({
+          id: addon.id,
+          name: addon.name,
+          price: Number(addon.price),
+          durationMinutes: addon.durationMinutes,
+        }));
         const deliveryMode = (apptInput.deliveryMode || 'IN_SPA') as SpaDeliveryMode;
         const deliveryFee = resolvePublicDeliverySurcharge({
           deliveryMode,
@@ -1037,22 +1199,48 @@ async function fulfillSpaOnlineTx(
         const equipmentFee = selectedEquip ? Number(selectedEquip.extraFee || 0) : 0;
 
         const start = new Date(apptInput.scheduledStartIso);
-        const durationMs = (service.durationMinutes || 60) * 60_000;
-        const turnaround = Math.max(service.bufferMinutes ?? 0, location.defaultTurnaroundMinutes);
+        const serviceSteps = selectSpaStepsForSelection(service.steps ?? [], { variantId: selectedVariant?.id ?? null });
+        const explicitStepMinutes = serviceSteps.reduce(
+          (sum, step) => sum + Math.max(0, Number(step.durationMinutes || 0)),
+          0,
+        );
+        const hasExplicitSteps = explicitStepMinutes > 0;
+        const addonMinutesForSteps = selectedAddons.reduce((sum, addon) => sum + Number(addon.durationMinutes || 0), 0);
+        const effectiveDurationMinutes = Math.max(
+          1,
+          hasExplicitSteps ? explicitStepMinutes + addonMinutesForSteps : pricing.durationMinutes || service.durationMinutes || 60,
+        );
+        const durationMs = effectiveDurationMinutes * 60_000;
+        const turnaround = Math.max(
+          pricing.bufferMinutes ?? service.bufferMinutes ?? 0,
+          location.defaultTurnaroundMinutes,
+        );
         const end = new Date(start.getTime() + durationMs);
         const bufferEnd = new Date(end.getTime() + turnaround * 60_000);
+        const stepTimeline = hasExplicitSteps
+          ? buildSpaStepTimeline({
+              steps: serviceSteps,
+              variantId: selectedVariant?.id ?? null,
+              start,
+              fallbackName: service.name,
+              fallbackDurationMinutes: effectiveDurationMinutes,
+            })
+          : [];
 
-        const { therapistIds, chosenRoomId } = await allocateOnlineAppointmentResourcesInTx(tx, {
+        const { therapistIds, chosenRoomId, chosenResourceId } = await allocateOnlineAppointmentResourcesInTx(tx, {
           spaLocationId: location.id,
           serviceId: service.id,
+          variantId: selectedVariant?.id ?? null,
+          addonIds: apptInput.addonIds ?? [],
           requiresRoomType: service.requiresRoomType,
           requiredTherapists: service.requiredTherapists || 1,
           defaultTurnaroundMinutes: location.defaultTurnaroundMinutes,
-          serviceBufferMinutes: service.bufferMinutes,
+          serviceBufferMinutes: turnaround,
           deliveryMode,
           isConsultation: service.isConsultation,
           preferredTherapistId: apptInput.therapistId,
           preferredRoomId: apptInput.roomId,
+          preferredResourceId: apptInput.resourceId ?? null,
           start,
           bufferEnd,
           strictPreferred: false,
@@ -1081,6 +1269,22 @@ async function fulfillSpaOnlineTx(
             status: 'CONFIRMED',
             scheduledStart: start,
             scheduledEnd: end,
+            catalogueSnapshotVersion: 1,
+            serviceSummarySnapshot: {
+              serviceId: service.id,
+              serviceName: service.name,
+              serviceCode: service.code ?? null,
+              department: departmentSnapshot,
+              serviceType: serviceTypeSnapshot,
+              variantId: selectedVariant?.id ?? null,
+              variantName: selectedVariant?.name ?? null,
+              addons: addonsSnapshot,
+              durationMinutes: effectiveDurationMinutes,
+              bufferMinutes: turnaround,
+              basePrice: pricing.basePrice,
+              addonsTotal: pricing.addonsTotal,
+              unitPrice: pricing.unitPrice,
+            },
             notes: `${apptInput.notes ? `${apptInput.notes} (Paid Online: ${freshTx.providerRef})` : `Paid Online (${freshTx.providerRef})`}${freshMeta.zone ? ` · Zone: ${freshMeta.zone}` : ""}`,
           },
         });
@@ -1088,19 +1292,85 @@ async function fulfillSpaOnlineTx(
           data: {
             appointmentId: appt.id,
             spaServiceId: service.id,
+            variantId: selectedVariant?.id ?? null,
             therapistId: primaryTherapistId,
             roomId: chosenRoomId,
+            resourceId: chosenResourceId,
             equipmentId: selectedEquip?.id ?? null,
             equipmentFee,
             scheduledStart: start,
             scheduledEnd: end,
-            durationMinutes: service.durationMinutes || 60,
+            durationMinutes: effectiveDurationMinutes,
             bufferMinutes: turnaround,
-            unitPrice: service.price,
+            unitPrice: pricing.unitPrice,
             taxRate: service.taxRate,
+            serviceNameSnapshot: service.name,
+            serviceCodeSnapshot: service.code ?? null,
+            departmentSnapshot,
+            serviceTypeSnapshot,
+            variantNameSnapshot: selectedVariant?.name ?? null,
+            variantCodeSnapshot: selectedVariant?.code ?? null,
+            addonsSnapshot,
+            serviceBasePrice: pricing.basePrice,
+            addonsTotal: pricing.addonsTotal,
+            taxTreatmentSnapshot: service.taxTreatment ?? null,
             status: 'CONFIRMED',
           },
         });
+        if (stepTimeline.length > 0) {
+          await tx.spaAppointmentItemStep.createMany({
+            data: stepTimeline.map((step) => ({
+              appointmentItemId: appItem.id,
+              sequence: step.sequence,
+              nameSnapshot: step.name,
+              durationMinutes: step.durationMinutes,
+              scheduledStart: new Date(step.scheduledStart),
+              scheduledEnd: new Date(step.scheduledEnd),
+              status: 'PENDING',
+              therapistId: step.holdsTherapist ? primaryTherapistId : null,
+              resourceId: step.holdsResource ? chosenResourceId : null,
+            })),
+          });
+        }
+        const intakeRows = [...(apptInput.intakes ?? [])];
+        if (apptInput.patchTestDate) {
+          intakeRows.push({ fieldKey: 'patch_test_date', label: 'Patch test date', value: apptInput.patchTestDate, appointmentItemId: null });
+        }
+        if (intakeRows.length > 0) {
+          await tx.spaAppointmentIntake.createMany({
+            data: intakeRows.map((row) => ({
+              organizationId: freshTx.organizationId,
+              propertyId: freshTx.propertyId,
+              appointmentId: appt.id,
+              appointmentItemId: row.appointmentItemId ?? null,
+              fieldKey: row.fieldKey,
+              labelSnapshot:
+                selectedFormFields.find((field) => field.fieldKey === row.fieldKey)?.label || row.label || row.fieldKey,
+              value: row.value ?? null,
+            })),
+          });
+        }
+        const consentRows = (apptInput.consents ?? []).map((row) => {
+          const template = selectedConsentTemplates.find(
+            (item) => (row.templateId && item.id === row.templateId) || item.title === row.title,
+          );
+          return {
+            organizationId: freshTx.organizationId,
+            propertyId: freshTx.propertyId,
+            appointmentId: appt.id,
+            appointmentItemId: row.appointmentItemId ?? null,
+            templateId: template?.id ?? row.templateId ?? null,
+            titleSnapshot: template?.title ?? row.title,
+            bodySnapshot: template?.body ?? row.body,
+            version: template?.version ?? row.version ?? '1.0',
+            signedName: row.signedName?.trim() || null,
+            signedAt: row.signedName?.trim() ? new Date() : null,
+          };
+        });
+        if (consentRows.length > 0) {
+          await tx.spaAppointmentConsent.createMany({ data: consentRows });
+        }
+
         if (therapistIds.length > 0) {
           const share = Number((1 / therapistIds.length).toFixed(4));
           await tx.spaAppointmentItemTherapist.createMany({
@@ -1112,10 +1382,24 @@ async function fulfillSpaOnlineTx(
             })),
           });
         }
-        if (therapistIds.length > 0 || chosenRoomId) {
-          await tx.spaResourceBooking.createMany({
-            data: [
-              ...therapistIds.map((tid) => ({
+        const holdingSteps = hasExplicitSteps ? stepTimeline.filter((step) => step.holdsTherapist) : [];
+        const therapistBookings =
+          hasExplicitSteps && stepTimeline.length > 0
+            ? therapistIds.flatMap((tid) =>
+                holdingSteps.map((step, sIdx) => ({
+                  organizationId: freshTx.organizationId,
+                  propertyId: freshTx.propertyId,
+                  spaLocationId: location.id,
+                  appointmentId: appt.id,
+                  appointmentItemId: appItem.id,
+                  therapistId: tid,
+                  startsAt: new Date(step.scheduledStart),
+                  endsAt: new Date(step.scheduledEnd),
+                  bufferEndsAt: sIdx === holdingSteps.length - 1 ? bufferEnd : new Date(step.scheduledEnd),
+                  status: 'CONFIRMED',
+                })),
+              )
+            : therapistIds.map((tid) => ({
                 organizationId: freshTx.organizationId,
                 propertyId: freshTx.propertyId,
                 spaLocationId: location.id,
@@ -1126,10 +1410,16 @@ async function fulfillSpaOnlineTx(
                 endsAt: end,
                 bufferEndsAt: bufferEnd,
                 status: 'CONFIRMED',
-              })),
-              ...(chosenRoomId
-                ? [{ organizationId: freshTx.organizationId, propertyId: freshTx.propertyId, spaLocationId: location.id, appointmentId: appt.id, appointmentItemId: appItem.id, roomId: chosenRoomId, startsAt: start, endsAt: end, bufferEndsAt: bufferEnd, status: 'CONFIRMED' }]
-                : []),
+              }));
+        if (therapistIds.length > 0 || chosenRoomId || chosenResourceId) {
+          await tx.spaResourceBooking.createMany({
+            data: [
+              ...therapistBookings,
+              ...(chosenResourceId
+                ? [{ organizationId: freshTx.organizationId, propertyId: freshTx.propertyId, spaLocationId: location.id, appointmentId: appt.id, appointmentItemId: appItem.id, resourceId: chosenResourceId, roomId: chosenRoomId, startsAt: start, endsAt: end, bufferEndsAt: bufferEnd, status: 'CONFIRMED' }]
+                : chosenRoomId
+                  ? [{ organizationId: freshTx.organizationId, propertyId: freshTx.propertyId, spaLocationId: location.id, appointmentId: appt.id, appointmentItemId: appItem.id, roomId: chosenRoomId, startsAt: start, endsAt: end, bufferEndsAt: bufferEnd, status: 'CONFIRMED' }]
+                  : []),
             ],
           });
         }
@@ -1171,13 +1461,13 @@ async function fulfillSpaOnlineTx(
         createdAppointment = {
           id: appt.id,
           appointmentNumber: appt.appointmentNumber,
-          serviceName: service.name,
+          serviceName: selectedVariant ? `${service.name} — ${selectedVariant.name}` : service.name,
           scheduledStart: appt.scheduledStart.toISOString(),
           confirmationIcs: buildAppointmentIcs({
             id: appt.id,
             appointmentNumber: appt.appointmentNumber,
             spaName: location.name,
-            serviceName: service.name,
+            serviceName: selectedVariant ? `${service.name} — ${selectedVariant.name}` : service.name,
             customerName,
             startIso: appt.scheduledStart.toISOString(),
             endIso: appt.scheduledEnd.toISOString(),

@@ -21,6 +21,12 @@ export async function accrueSpaSessionCommissionInTx(
     therapistId?: string | null;
     practitioners?: Array<{ therapistId: string; commissionShare?: number }>;
     spaServiceId?: string | null;
+    variantId?: string | null;
+    variantName?: string | null;
+    serviceName?: string | null;
+    department?: string | null;
+    serviceType?: string | null;
+    appointmentItemId?: string | null;
     servicePrice: number;
     taxRate?: number;
     taxTreatment?: string;
@@ -45,7 +51,7 @@ export async function accrueSpaSessionCommissionInTx(
         : 1 / assignments.length,
   }));
 
-  const [rules, therapists, property, loc] = await Promise.all([
+  const [rules, therapists, property, loc, serviceInfo, variantInfo] = await Promise.all([
     tx.spaCommissionRule.findMany({
       where: {
         organizationId: params.organizationId,
@@ -63,7 +69,19 @@ export async function accrueSpaSessionCommissionInTx(
       select: { businessDate: true, timezone: true },
     }),
     tx.spaLocation.findUnique({ where: { id: params.spaLocationId }, select: { posOutletId: true } }),
+    params.spaServiceId
+      ? tx.spaService.findUnique({ where: { id: params.spaServiceId }, select: { name: true, department: true, serviceType: true } })
+      : Promise.resolve(null),
+    params.variantId
+      ? tx.spaServiceVariant.findUnique({ where: { id: params.variantId }, select: { name: true } })
+      : Promise.resolve(null),
   ]);
+
+  const snapshotServiceName = params.serviceName ?? serviceInfo?.name ?? null;
+  const snapshotDepartment = params.department ?? serviceInfo?.department ?? null;
+  const snapshotServiceType = params.serviceType ?? serviceInfo?.serviceType ?? null;
+  const snapshotVariantName = params.variantName ?? variantInfo?.name ?? null;
+  const appointmentItemId = params.appointmentItemId ?? null;
 
   const therapistMap = new Map<string, any>(therapists.map((t: any) => [t.id, t]));
   const businessDate = property?.businessDate || getPropertyBusinessDate(property?.timezone);
@@ -91,12 +109,21 @@ export async function accrueSpaSessionCommissionInTx(
         name: r.name,
         therapistId: r.therapistId,
         spaServiceId: r.spaServiceId,
+        variantId: r.variantId,
+        department: r.department,
+        serviceType: r.serviceType,
         ruleType: r.ruleType,
         rate: Number(r.rate),
         eligibleBasis: r.eligibleBasis,
         isActive: r.isActive,
       })),
-      { therapistId: assignee.therapistId, spaServiceId: params.spaServiceId },
+      {
+        therapistId: assignee.therapistId,
+        spaServiceId: params.spaServiceId,
+        variantId: params.variantId,
+        department: snapshotDepartment,
+        serviceType: snapshotServiceType,
+      },
     );
 
     if (!bestRule && th?.defaultCommissionPercent != null && Number(th.defaultCommissionPercent) > 0) {
@@ -172,7 +199,14 @@ export async function accrueSpaSessionCommissionInTx(
         therapistId: assignee.therapistId,
         sessionId: params.sessionId,
         spaServiceId: params.spaServiceId ?? null,
+        appointmentItemId,
         ruleId: bestRule.id || null,
+        serviceNameSnapshot: snapshotServiceName,
+        departmentSnapshot: snapshotDepartment,
+        variantNameSnapshot: snapshotVariantName,
+        ruleNameSnapshot: bestRule.name ?? null,
+        ruleRateSnapshot: bestRule.rate ?? null,
+        ruleTypeSnapshot: bestRule.ruleType ?? null,
         eligibleRevenue,
         commissionAmount,
         status: 'ACCRUED',
@@ -226,7 +260,8 @@ export async function getSpaCommissionsOverview(params: {
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: loc.id },
       include: {
         therapist: { select: { id: true, displayName: true } },
-        service: { select: { id: true, name: true } },
+        service: { select: { id: true, name: true, serviceType: true, department: true } },
+        variant: { select: { id: true, name: true } },
       },
       orderBy: [{ createdAt: 'desc' }],
     }),
@@ -265,7 +300,7 @@ export async function getSpaCommissionsOverview(params: {
     }),
     prisma.spaService.findMany({
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: loc.id, isActive: true },
-      select: { id: true, name: true, price: true },
+      select: { id: true, name: true, price: true, variants: { select: { id: true, name: true }, where: { isActive: true } } },
       orderBy: [{ name: 'asc' }],
     }),
   ]);
@@ -300,6 +335,9 @@ export async function createSpaCommissionRule(input: {
   spaLocationId?: string | null;
   therapistId?: string | null;
   spaServiceId?: string | null;
+  variantId?: string | null;
+  department?: string | null;
+  serviceType?: string | null;
   name: string;
   ruleType: 'PERCENTAGE' | 'FIXED_AMOUNT';
   rate: number;
@@ -313,6 +351,9 @@ export async function createSpaCommissionRule(input: {
       spaLocationId: input.spaLocationId || loc.id,
       therapistId: input.therapistId || null,
       spaServiceId: input.spaServiceId || null,
+      variantId: input.variantId || null,
+      department: input.department ? input.department.trim().toUpperCase() : null,
+      serviceType: input.serviceType || null,
       name: input.name.trim(),
       ruleType: input.ruleType,
       rate: input.rate,

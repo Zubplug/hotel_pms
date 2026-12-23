@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { checkSpaPatchTestWarning, computeSpaServiceSelectionPricing, selectSpaResourceRequirements } from '@hotel-pms/types';
 import {
   computeSessionElapsedSeconds,
   formatDurationClock,
@@ -31,9 +32,15 @@ import {
   formatTimeShort,
   resolveDeliverySurcharge,
   SPA_DELIVERY_MODE_LABELS,
+  SPA_RESOURCE_KIND_LABELS,
+  type SpaResourceKind,
   SpaAppointmentLite,
   type SpaDeliveryMode,
+  type SpaServiceLite,
   SpaSnapshotPayload,
+  selectSpaConsentTemplatesForVariant,
+  selectSpaFormFieldsForVariant,
+  spaAppointmentItemDisplayName,
   statusBadgeClass,
   suggestAppointmentSlots,
 } from '@/lib/spa/phase2-types';
@@ -110,11 +117,61 @@ export default function SpaCalendarPage() {
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [selectedItems, setSelectedItems] = useState<
-    Array<{ spaServiceId: string; therapistId: string; therapistIds?: string[]; roomId: string; equipmentId?: string }>
+    Array<{
+      spaServiceId: string;
+      variantId?: string | null;
+      addonIds?: string[];
+      resourceId?: string | null;
+      therapistId: string;
+      therapistIds?: string[];
+      roomId: string;
+      equipmentId?: string;
+    }>
   >([]);
+
+  function defaultVariantForService(service: SpaServiceLite | null | undefined): string | null {
+    const active = (service?.variants ?? []).filter((variant) => variant.isActive !== false);
+    return active.find((variant) => variant.isDefault)?.id ?? active[0]?.id ?? null;
+  }
+
+  function addonLinksForSelection(service: SpaServiceLite | null | undefined, variantId?: string | null) {
+    return (service?.addonLinks ?? []).filter(
+      (link) =>
+        link.addon &&
+        link.addon.isActive !== false &&
+        (link.variantId === null || link.variantId === undefined || link.variantId === variantId),
+    );
+  }
+
+  function selectionPricingFor(
+    service: SpaServiceLite | null | undefined,
+    variantId?: string | null,
+    addonIds?: string[] | null,
+  ) {
+    if (!service) return null;
+    const activeVariants = (service.variants ?? []).filter((variant) => variant.isActive !== false);
+    const variant = variantId
+      ? activeVariants.find((item) => item.id === variantId) ?? null
+      : activeVariants.find((item) => item.isDefault) ?? activeVariants[0] ?? null;
+    const selectedIds = addonIds ?? [];
+    const addons = addonLinksForSelection(service, variant?.id ?? null)
+      .filter((link) => selectedIds.includes(link.addonId))
+      .map((link) => link.addon);
+    return computeSpaServiceSelectionPricing({
+      basePrice: service.price,
+      baseDurationMinutes: Number(service.durationMinutes ?? 0),
+      baseBufferMinutes: service.bufferMinutes,
+      variant,
+      addons,
+    });
+  }
 
   // Selected appointment inspection drawer
   const [activeAppointment, setActiveAppointment] = useState<SpaAppointmentLite | null>(null);
+  const [intakeDraft, setIntakeDraft] = useState<Record<string, string>>({});
+  const [consentDraft, setConsentDraft] = useState<Record<string, string>>({});
+  const [patchTestDraft, setPatchTestDraft] = useState('');
+  const [intakeSaving, setIntakeSaving] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
   const loadSnapshot = useCallback(
@@ -206,6 +263,9 @@ export default function SpaCalendarPage() {
     return suggestAppointmentSlots({
       dateStr,
       service: primaryService,
+      variantId: selectedItems[0]?.variantId ?? null,
+      addonIds: selectedItems[0]?.addonIds ?? [],
+      resources: snapshot.resources ?? [],
       therapists: snapshot.therapists,
       rooms: snapshot.rooms,
       appointments: snapshot.appointments,
@@ -226,7 +286,8 @@ export default function SpaCalendarPage() {
     let equipmentTotal = 0;
     for (const item of selectedItems) {
       const svc = svcMap.get(item.spaServiceId);
-      if (svc) treatmentsTotal += Number(svc.price ?? 0);
+      const pricing = selectionPricingFor(svc, item.variantId, item.addonIds);
+      if (pricing) treatmentsTotal += pricing.unitPrice;
       if (item.equipmentId) {
         const eq = eqMap.get(item.equipmentId);
         if (eq) equipmentTotal += Number(eq.extraFee ?? 0);
@@ -243,9 +304,13 @@ export default function SpaCalendarPage() {
       deliveryFee,
       grandTotal: treatmentsTotal + equipmentTotal + deliveryFee,
     };
-  }, [snapshot, selectedItems, deliveryMode, primaryService, activeLocation]);
+  }, [snapshot, selectedItems, deliveryMode, primaryService, activeLocation, addonLinksForSelection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const appointments = snapshot?.appointments ?? [];
+  const resourceNameById = useMemo(
+    () => new Map((snapshot?.resources ?? []).map((res) => [res.id, res.name])),
+    [snapshot?.resources],
+  );
   const kpis = useMemo(() => {
     const active = appointments.filter((a) => a.status !== 'CANCELLED' && a.status !== 'NO_SHOW');
     return {
@@ -262,7 +327,15 @@ export default function SpaCalendarPage() {
     const firstRoom = prefill?.roomId || snapshot?.rooms.find((r) => r.status !== 'MAINTENANCE')?.id || '';
     setSelectedItems(
       firstService
-        ? [{ spaServiceId: firstService.id, therapistId: firstTherapist, therapistIds: firstTherapist ? [firstTherapist] : [], roomId: firstRoom }]
+        ? [{
+            spaServiceId: firstService.id,
+            variantId: defaultVariantForService(firstService),
+            addonIds: [],
+            resourceId: null,
+            therapistId: firstTherapist,
+            therapistIds: firstTherapist ? [firstTherapist] : [],
+            roomId: firstRoom,
+          }]
         : [],
     );
     setDeliveryMode('IN_SPA');
@@ -343,6 +416,9 @@ export default function SpaCalendarPage() {
         );
         return {
           spaServiceId: it.spaServiceId,
+          variantId: it.variantId || null,
+          addonIds: it.addonIds ?? [],
+          resourceId: it.resourceId || null,
           therapistId: ids[0] || null,
           therapistIds: ids,
           roomId: deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE' ? null : it.roomId || null,
@@ -603,11 +679,11 @@ export default function SpaCalendarPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-200">
-                        {app.items.map((i) => i.service?.name || 'Treatment').join(', ')}
+                        {app.items.map((i) => spaAppointmentItemDisplayName(i)).join(', ')}
                       </td>
                       <td className="px-4 py-3 text-slate-300">
                         <div>{firstItem?.therapist?.displayName || 'Unassigned'}</div>
-                        <div className="text-[11px] text-slate-400">{firstItem?.room?.name || 'No room'}</div>
+                        <div className="text-[11px] text-slate-400">{firstItem?.resourceId ? resourceNameById.get(firstItem.resourceId) || firstItem?.room?.name || 'Station TBA' : firstItem?.room?.name || 'No room'}</div>
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(app.status)}`}>
@@ -706,12 +782,12 @@ export default function SpaCalendarPage() {
 
                           <div className="mt-2 flex items-center justify-between text-[11px]">
                             <span className="font-medium text-teal-300">
-                              {activeItem?.service?.name || 'Treatment'}
+                              {activeItem ? spaAppointmentItemDisplayName(activeItem) : 'Treatment'}
                             </span>
                             <span className="text-slate-400">
                               {viewMode === 'ROOM'
                                 ? activeItem?.therapist?.displayName || 'Unassigned'
-                                : activeItem?.room?.name || 'No room'}
+                                : (activeItem?.resourceId ? resourceNameById.get(activeItem.resourceId) : null) || activeItem?.room?.name || 'No room'}
                             </span>
                           </div>
 
@@ -1024,10 +1100,20 @@ export default function SpaCalendarPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      const firstService = snapshot?.services[0]?.id || '';
+                      const firstSvc = snapshot?.services[0] ?? null;
+                      const firstService = firstSvc?.id || '';
                       setSelectedItems((prev) => [
                         ...prev,
-                        { spaServiceId: firstService, therapistId: '', therapistIds: [], roomId: '', equipmentId: '' },
+                        {
+                          spaServiceId: firstService,
+                          variantId: defaultVariantForService(firstSvc),
+                          addonIds: [],
+                          resourceId: null,
+                          therapistId: '',
+                          therapistIds: [],
+                          roomId: '',
+                          equipmentId: '',
+                        },
                       ]);
                     }}
                     className="text-[11px] font-semibold text-teal-300 hover:text-teal-200"
@@ -1038,6 +1124,19 @@ export default function SpaCalendarPage() {
 
                 {selectedItems.map((item, idx) => {
                   const rowService = snapshot?.services.find((s) => s.id === item.spaServiceId);
+                  const rowRequirements = rowService && deliveryMode === 'IN_SPA'
+                    ? selectSpaResourceRequirements(rowService.resourceRequirements ?? [], {
+                        variantId: item.variantId !== undefined ? item.variantId : defaultVariantForService(rowService),
+                        addonIds: item.addonIds ?? [],
+                      })
+                    : [];
+                  const primaryRequirement = rowRequirements[0] ?? null;
+                  const compatibleResources = (snapshot?.resources ?? []).filter((res) => {
+                    if (!primaryRequirement) return false;
+                    if (res.isActive === false || res.status === 'MAINTENANCE') return false;
+                    if (primaryRequirement.resourceId) return res.id === primaryRequirement.resourceId;
+                    return primaryRequirement.allowFallback ? true : res.kind === primaryRequirement.resourceKind;
+                  });
                   const minTherapists = Math.max(1, Number(rowService?.requiredTherapists ?? 1));
                   const currentIds = item.therapistIds?.length
                     ? item.therapistIds
@@ -1065,11 +1164,22 @@ export default function SpaCalendarPage() {
                           <label className="mb-1 block text-[10px] uppercase text-slate-400">Treatment</label>
                           <select
                             value={item.spaServiceId}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextSvc = snapshot?.services.find((s) => s.id === e.target.value) ?? null;
                               setSelectedItems((prev) =>
-                                prev.map((row, i) => (i === idx ? { ...row, spaServiceId: e.target.value } : row)),
-                              )
-                            }
+                                prev.map((row, i) =>
+                                  i === idx
+                                    ? {
+                                        ...row,
+                                        spaServiceId: e.target.value,
+                                        variantId: defaultVariantForService(nextSvc),
+                                        addonIds: [],
+                                        resourceId: null,
+                                      }
+                                    : row,
+                                ),
+                              );
+                            }}
                             className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
                           >
                             {(snapshot?.services ?? []).map((svc) => (
@@ -1081,34 +1191,58 @@ export default function SpaCalendarPage() {
                           </select>
                         </div>
 
-                        <div>
-                          <label className="mb-1 block text-[10px] uppercase text-slate-400">
-                            {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
-                              ? 'Treatment Room (Off-Site)'
-                              : 'Treatment Room'}
-                          </label>
-                          <select
-                            disabled={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'}
-                            value={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE' ? '' : item.roomId}
-                            onChange={(e) =>
-                              setSelectedItems((prev) =>
-                                prev.map((row, i) => (i === idx ? { ...row, roomId: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100 disabled:opacity-50"
-                          >
-                            <option value="">
+                        {primaryRequirement ? (
+                          <div>
+                            <label className="mb-1 block text-[10px] uppercase text-slate-400">
+                              Station ({SPA_RESOURCE_KIND_LABELS[primaryRequirement.resourceKind as SpaResourceKind] || primaryRequirement.resourceKind})
+                            </label>
+                            <select
+                              value={item.resourceId ?? ''}
+                              onChange={(e) =>
+                                setSelectedItems((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, resourceId: e.target.value || null } : row)),
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                            >
+                              <option value="">Auto-assign free station</option>
+                              {compatibleResources.map((res) => (
+                                <option key={res.id} value={res.id}>
+                                  {res.name} ({res.status})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="mb-1 block text-[10px] uppercase text-slate-400">
                               {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
-                                ? 'Not Required (Off-Site)'
-                                : 'No Room'}
-                            </option>
-                            {(snapshot?.rooms ?? []).map((rm) => (
-                              <option key={rm.id} value={rm.id}>
-                                {rm.name} ({rm.status})
+                                ? 'Treatment Room (Off-Site)'
+                                : 'Treatment Room'}
+                            </label>
+                            <select
+                              disabled={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'}
+                              value={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE' ? '' : item.roomId}
+                              onChange={(e) =>
+                                setSelectedItems((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, roomId: e.target.value } : row)),
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100 disabled:opacity-50"
+                            >
+                              <option value="">
+                                {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
+                                  ? 'Not Required (Off-Site)'
+                                  : 'No Room'}
                               </option>
-                            ))}
-                          </select>
-                        </div>
+                              {(snapshot?.rooms ?? []).map((rm) => (
+                                <option key={rm.id} value={rm.id}>
+                                  {rm.name} ({rm.status})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
 
                         <div className="flex items-end gap-1.5">
                           <div className="flex-1">
@@ -1144,6 +1278,95 @@ export default function SpaCalendarPage() {
                           )}
                         </div>
                       </div>
+
+                      {(() => {
+                        const variants = (rowService?.variants ?? []).filter((variant) => variant.isActive !== false);
+                        const activeVariantId = item.variantId ?? defaultVariantForService(rowService);
+                        const addonLinks = addonLinksForSelection(rowService, activeVariantId);
+                        const rowPricing = selectionPricingFor(rowService, activeVariantId, item.addonIds);
+                        if (!rowService || (variants.length === 0 && addonLinks.length === 0)) return null;
+                        return (
+                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-800/80 bg-slate-900/40 p-2 sm:grid-cols-2">
+                            {variants.length > 0 && (
+                              <div>
+                                <label className="mb-1 block text-[10px] uppercase text-slate-400">Variant / Length</label>
+                                <select
+                                  value={activeVariantId ?? ''}
+                                  onChange={(e) =>
+                                    setSelectedItems((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx
+                                          ? {
+                                              ...row,
+                                              variantId: e.target.value || null,
+                                              resourceId: row.resourceId ?? null,
+                                              addonIds: (row.addonIds ?? []).filter((id) =>
+                                                addonLinksForSelection(rowService, e.target.value || null).some(
+                                                  (link) => link.addonId === id,
+                                                ),
+                                              ),
+                                            }
+                                          : row,
+                                      ),
+                                    )
+                                  }
+                                  className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                                >
+                                  {variants.map((variant) => (
+                                    <option key={variant.id} value={variant.id}>
+                                      {variant.name} ({variant.durationMinutes}m • {formatNaira(variant.price)})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                            {addonLinks.length > 0 && (
+                              <div>
+                                <label className="mb-1 block text-[10px] uppercase text-slate-400">Add-Ons</label>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {addonLinks.map((link) => {
+                                    const checked = (item.addonIds ?? []).includes(link.addonId);
+                                    return (
+                                      <label
+                                        key={link.id}
+                                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] ${
+                                          checked
+                                            ? 'border-teal-500/40 bg-teal-500/10 text-teal-200'
+                                            : 'border-slate-800 bg-slate-900 text-slate-300'
+                                        }`}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() =>
+                                            setSelectedItems((prev) =>
+                                              prev.map((row, i) => {
+                                                if (i !== idx) return row;
+                                                const current = row.addonIds ?? [];
+                                                const nextIds = checked
+                                                  ? current.filter((id) => id !== link.addonId)
+                                                  : [...current, link.addonId];
+                                                return { ...row, addonIds: nextIds };
+                                              }),
+                                            )
+                                          }
+                                        />
+                                        {link.addon.name} (+{formatNaira(link.addon.price)})
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                            {rowPricing && (
+                              <div className="text-[10px] text-slate-400 sm:col-span-2">
+                                Duration: {rowPricing.durationMinutes} min · Price: {formatNaira(rowPricing.unitPrice)}
+                                {rowPricing.addonsTotal > 0 ? ` (base ${formatNaira(rowPricing.basePrice)} + add-ons ${formatNaira(rowPricing.addonsTotal)})` : ''}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       <div className="space-y-1.5 border-t border-slate-800/80 pt-2">
                         <div className="flex items-center justify-between">
@@ -1219,7 +1442,7 @@ export default function SpaCalendarPage() {
                             setSelectedItems((prev) =>
                               prev.map((row, idx) =>
                                 idx === 0
-                                  ? { ...row, therapistId: best.therapistId, therapistIds: matchedIds, roomId: best.roomId }
+                                  ? { ...row, therapistId: best.therapistId, therapistIds: matchedIds, roomId: best.roomId, resourceId: best.resourceId ?? null }
                                   : row,
                               ),
                             );
@@ -1242,7 +1465,7 @@ export default function SpaCalendarPage() {
                             setSelectedItems((prev) =>
                               prev.map((row, idx) =>
                                 idx === 0
-                                  ? { ...row, therapistId: sug.therapistId, therapistIds: matchedIds, roomId: sug.roomId }
+                                  ? { ...row, therapistId: sug.therapistId, therapistIds: matchedIds, roomId: sug.roomId, resourceId: sug.resourceId ?? null }
                                   : row,
                               ),
                             );
@@ -1354,7 +1577,7 @@ export default function SpaCalendarPage() {
                     <div key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-2">
                       <div className="flex items-start justify-between">
                         <div>
-                          <div className="font-semibold text-white">{item.service?.name || 'Treatment'}</div>
+                          <div className="font-semibold text-white">{spaAppointmentItemDisplayName(item)}</div>
                           <div className="text-[11px] text-slate-400">
                             {formatTimeShort(item.scheduledStart)} – {formatTimeShort(item.scheduledEnd)} • {formatNaira(item.unitPrice ?? item.price)}
                           </div>
@@ -1378,6 +1601,29 @@ export default function SpaCalendarPage() {
                           </span>
                         )}
                       </div>
+                      {item.steps && item.steps.length > 0 && (
+                        <div className="space-y-1 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+                          <div className="text-[10px] font-semibold uppercase text-slate-400">Processing Timeline</div>
+                          {item.steps.map((step) => (
+                            <div key={step.id} className="flex items-center justify-between gap-2 text-[11px]">
+                              <span
+                                className={
+                                  step.status === 'IN_PROGRESS'
+                                    ? 'font-semibold text-emerald-300'
+                                    : step.status === 'COMPLETED'
+                                      ? 'text-slate-500 line-through'
+                                      : 'text-slate-300'
+                                }
+                              >
+                                {step.sequence}. {step.nameSnapshot} ({step.durationMinutes}m)
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {formatTimeShort(step.scheduledStart)}–{formatTimeShort(step.scheduledEnd)} • {step.status}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {sess && (
                         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
                           <span className="font-mono text-xs text-teal-300">
@@ -1411,6 +1657,110 @@ export default function SpaCalendarPage() {
                   );
                 })}
               </div>
+              {(() => {
+                const item = activeAppointment.items[0];
+                const service = snapshot?.services?.find((s) => s.id === item?.spaServiceId) ?? null;
+                const variantId = item?.variantId ?? null;
+                const fields = selectSpaFormFieldsForVariant(service?.formFields ?? [], variantId);
+                const templates = selectSpaConsentTemplatesForVariant(service?.consentTemplates ?? [], variantId);
+                const intakes = activeAppointment.intakes ?? [];
+                const patchTestHours = variantId
+                  ? service?.variants?.find((v) => v.id === variantId)?.patchTestRequiredHours ?? service?.patchTestRequiredHours
+                  : service?.patchTestRequiredHours;
+                const warning = checkSpaPatchTestWarning({
+                  patchTestRequiredHours: patchTestHours,
+                  patchTestDate: intakes.find((row) => row.fieldKey === 'patch_test_date')?.value ?? null,
+                });
+                if (fields.length === 0 && templates.length === 0 && !warning.message) return null;
+                return (
+                  <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+                    <div className="text-[11px] font-semibold uppercase text-slate-400">Safety Intake & Consent</div>
+                    {warning.message && (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200">
+                        {warning.message}
+                      </div>
+                    )}
+                    {fields.map((field) => (
+                      <div key={field.id}>
+                        <label className="text-[10px] text-slate-400">
+                          {field.label}
+                          {field.required ? ' *' : ''}
+                        </label>
+                        <input
+                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                          value={intakeDraft[field.fieldKey] ?? intakes.find((row) => row.fieldKey === field.fieldKey)?.value ?? ''}
+                          onChange={(e) => setIntakeDraft((prev) => ({ ...prev, [field.fieldKey]: e.target.value }))}
+                        />
+                      </div>
+                    ))}
+                    {templates.map((template) => {
+                      const signed = (activeAppointment.consents ?? []).find((row) => row.titleSnapshot === template.title);
+                      return (
+                        <div key={template.id} className="rounded-lg border border-slate-700 bg-slate-950 p-2">
+                          <div className="text-[11px] font-semibold text-white">{template.title}</div>
+                          <div className="text-[10px] text-slate-400">{template.body}</div>
+                          <div className="mt-1 text-[10px] text-slate-300">Signed: {signed?.signedName || 'not signed'}</div>
+                          {template.requiresSignature && (
+                            <input
+                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                              placeholder="Type full name to sign"
+                              value={consentDraft[template.id] ?? ''}
+                              onChange={(e) => setConsentDraft((prev) => ({ ...prev, [template.id]: e.target.value }))}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                    <div>
+                      <label className="text-[10px] text-slate-400">Patch test date (optional)</label>
+                      <input
+                        type="date"
+                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                        value={patchTestDraft}
+                        onChange={(e) => setPatchTestDraft(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={intakeSaving}
+                      onClick={async () => {
+                        setIntakeSaving(true);
+                        const payloadIntakes = fields.map((field) => ({
+                          fieldKey: field.fieldKey,
+                          label: field.label,
+                          value: intakeDraft[field.fieldKey] ?? intakes.find((row) => row.fieldKey === field.fieldKey)?.value ?? null,
+                        }));
+                        if (patchTestDraft) {
+                          payloadIntakes.push({ fieldKey: 'patch_test_date', label: 'Patch test date', value: patchTestDraft });
+                        }
+                        const payloadConsents = templates.map((template) => ({
+                          templateId: template.id,
+                          title: template.title,
+                          body: template.body,
+                          version: template.version,
+                          signedName: consentDraft[template.id] ?? null,
+                        }));
+                        const res = await provider.spa.mutateSetup(`appointments/${activeAppointment.id}/intake`, 'POST', {
+                          intakes: payloadIntakes,
+                          consents: payloadConsents,
+                          patchTestDate: patchTestDraft || null,
+                          enforce: false,
+                        });
+                        setIntakeSaving(false);
+                        if (res.error) {
+                          toast.error(res.error);
+                          return;
+                        }
+                        toast.success('Intake saved');
+                        await loadSnapshot(true);
+                      }}
+                      className="w-full rounded-xl bg-sky-500 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                    >
+                      {intakeSaving ? 'Saving...' : 'Save Intake & Consent'}
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="space-y-2 border-t border-slate-800 p-4">
@@ -1471,7 +1821,7 @@ export default function SpaCalendarPage() {
                   type="button"
                   onClick={() => {
                     const toIcs = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-                    const summary = `Spa Appointment: ${activeAppointment.items.map((i) => i.service?.name || 'Treatment').join(', ')}`;
+                    const summary = `Spa Appointment: ${activeAppointment.items.map((i) => spaAppointmentItemDisplayName(i)).join(', ')}`;
                     const ics = [
                       'BEGIN:VCALENDAR',
                       'VERSION:2.0',

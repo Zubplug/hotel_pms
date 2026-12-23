@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma, { Prisma } from '@hotel-pms/db';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import {
+  resolveSpaDepartment,
+  spaDepartmentSchema,
+  spaResourceKindSchema,
+  spaServiceTypeSchema,
+} from '@hotel-pms/types';
 
 const createCategorySchema = z.object({
   kind: z.literal('CATEGORY'),
@@ -11,6 +17,15 @@ const createCategorySchema = z.object({
 });
 
 const deliveryModeEnum = z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE']);
+
+const resourceRequirementSchema = z.object({
+  variantId: z.string().uuid().nullable().optional(),
+  addonId: z.string().uuid().nullable().optional(),
+  resourceKind: spaResourceKindSchema,
+  resourceId: z.string().uuid().nullable().optional(),
+  quantity: z.coerce.number().int().min(1).max(10).default(1),
+  allowFallback: z.boolean().default(false),
+});
 const deliverySurchargeSchema = z
   .record(deliveryModeEnum, z.coerce.number().min(0))
   .nullable()
@@ -23,7 +38,9 @@ const createServiceSchema = z.object({
   name: z.string().trim().min(2).max(120),
   code: z.string().trim().min(2).max(40),
   description: z.string().trim().max(500).nullable().optional(),
-  treatmentType: z.enum(['MASSAGE', 'FACIAL', 'BODY_TREATMENT', 'SCRUB', 'AROMATHERAPY', 'HYDROTHERAPY', 'OTHER']).default('MASSAGE'),
+  treatmentType: spaServiceTypeSchema.default('MASSAGE'),
+  serviceType: spaServiceTypeSchema.optional(),
+  department: spaDepartmentSchema.optional(),
   durationMinutes: z.number().int().min(5).max(480).default(60),
   bufferMinutes: z.number().int().min(0).max(120).default(15),
   price: z.number().min(0),
@@ -39,6 +56,8 @@ const createServiceSchema = z.object({
   consultationTier: z.enum(['STANDARD', 'PROFESSIONAL']).optional().default('STANDARD'),
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
   consultationDurationOptions: z.array(z.number().int().min(5).max(480)).optional(),
+  resourceRequirements: z.array(resourceRequirementSchema).optional(),
+  patchTestRequiredHours: z.number().int().min(0).max(720).nullable().optional(),
 });
 
 const updateServiceSchema = z.object({
@@ -46,7 +65,9 @@ const updateServiceSchema = z.object({
   categoryId: z.string().uuid().nullable().optional(),
   name: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().max(500).nullable().optional(),
-  treatmentType: z.enum(['MASSAGE', 'FACIAL', 'BODY_TREATMENT', 'SCRUB', 'AROMATHERAPY', 'HYDROTHERAPY', 'OTHER']).optional(),
+  treatmentType: spaServiceTypeSchema.optional(),
+  serviceType: spaServiceTypeSchema.optional(),
+  department: spaDepartmentSchema.optional(),
   durationMinutes: z.number().int().min(5).max(480).optional(),
   bufferMinutes: z.number().int().min(0).max(120).optional(),
   price: z.number().min(0).optional(),
@@ -63,6 +84,8 @@ const updateServiceSchema = z.object({
   consultationTier: z.enum(['STANDARD', 'PROFESSIONAL']).optional(),
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
   consultationDurationOptions: z.array(z.number().int().min(5).max(480)).optional(),
+  resourceRequirements: z.array(resourceRequirementSchema).optional(),
+  patchTestRequiredHours: z.number().int().min(0).max(720).nullable().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -88,6 +111,19 @@ export async function GET(request: NextRequest) {
       include: {
         category: { select: { id: true, name: true } },
         posProduct: { select: { id: true, itemCode: true, isActive: true } },
+        variants: {
+          where: { isActive: true },
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        },
+        addonLinks: {
+          where: { addon: { isActive: true } },
+          include: { addon: true },
+          orderBy: [{ sortOrder: 'asc' }],
+        },
+        resourceRequirements: { orderBy: [{ resourceKind: 'asc' }] },
+        steps: { where: { isActive: true }, orderBy: [{ sequence: 'asc' }, { createdAt: 'asc' }] },
+        formFields: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+        consentTemplates: { where: { isActive: true }, orderBy: [{ createdAt: 'asc' }] },
         productRecommendations: {
           where: { isActive: true },
           include: { posProduct: { select: { id: true, name: true, price: true, itemCode: true } } },
@@ -152,6 +188,39 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedCode = parsed.data.code.toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+    const effectiveServiceType = parsed.data.serviceType ?? parsed.data.treatmentType;
+    const effectiveDepartment = resolveSpaDepartment({
+      department: parsed.data.department,
+      serviceType: effectiveServiceType,
+    });
+
+    if (parsed.data.categoryId) {
+      const category = await prisma.spaServiceCategory.findFirst({
+        where: { id: parsed.data.categoryId, spaLocationId: location.id },
+        select: { id: true },
+      });
+      if (!category) {
+        return NextResponse.json({ error: 'Category does not belong to the selected Spa location' }, { status: 400 });
+      }
+    }
+
+    for (const req of parsed.data.resourceRequirements ?? []) {
+      if (req.variantId) {
+        return NextResponse.json({ error: 'Create variants first, then add variant resource requirements from service options' }, { status: 400 });
+      }
+      if (req.addonId) {
+        return NextResponse.json({ error: 'Create add-ons first, then add add-on resource requirements from service options' }, { status: 400 });
+      }
+      if (req.resourceId) {
+        const resource = await prisma.spaResource.findFirst({
+          where: { id: req.resourceId, spaLocationId: location.id },
+          select: { id: true },
+        });
+        if (!resource) {
+          return NextResponse.json({ error: 'Required resource does not belong to the selected Spa location' }, { status: 400 });
+        }
+      }
+    }
 
     const service = await prisma.$transaction(async (tx) => {
       let posProductId: string | null = null;
@@ -195,7 +264,7 @@ export async function POST(request: NextRequest) {
         posProductId = posProduct.id;
       }
 
-      return tx.spaService.create({
+      const created = await tx.spaService.create({
         data: {
           organizationId: location.organizationId,
           propertyId: location.propertyId,
@@ -205,7 +274,9 @@ export async function POST(request: NextRequest) {
           name: parsed.data.name,
           code: normalizedCode,
           description: parsed.data.description ?? null,
-          treatmentType: parsed.data.treatmentType,
+          treatmentType: effectiveServiceType,
+          serviceType: effectiveServiceType,
+          department: effectiveDepartment,
           durationMinutes: parsed.data.durationMinutes,
           bufferMinutes: parsed.data.bufferMinutes,
           price: parsed.data.price,
@@ -220,14 +291,37 @@ export async function POST(request: NextRequest) {
               : (parsed.data.deliverySurcharges as Prisma.InputJsonValue | undefined),
           requiredTherapists: parsed.data.requiredTherapists,
           allowPause: parsed.data.allowPause,
+          patchTestRequiredHours: parsed.data.patchTestRequiredHours ?? null,
           isConsultation: parsed.data.isConsultation ?? false,
           consultationTier: parsed.data.consultationTier ?? 'STANDARD',
           consultationChannels: parsed.data.consultationChannels ?? [],
           consultationDurationOptions: parsed.data.consultationDurationOptions ?? [],
         },
+      });
+
+      if (parsed.data.resourceRequirements && parsed.data.resourceRequirements.length > 0) {
+        await tx.spaServiceResourceRequirement.createMany({
+          data: parsed.data.resourceRequirements.map((req) => ({
+            organizationId: location.organizationId,
+            propertyId: location.propertyId,
+            spaLocationId: location.id,
+            spaServiceId: created.id,
+            variantId: null,
+            addonId: null,
+            resourceKind: req.resourceKind,
+            resourceId: req.resourceId ?? null,
+            quantity: req.quantity,
+            allowFallback: req.allowFallback,
+          })),
+        });
+      }
+
+      return tx.spaService.findUniqueOrThrow({
+        where: { id: created.id },
         include: {
           category: { select: { id: true, name: true } },
           posProduct: { select: { id: true, itemCode: true, isActive: true } },
+          resourceRequirements: { orderBy: [{ resourceKind: 'asc' }] },
         },
       });
     });
@@ -258,6 +352,21 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (parsed.data.categoryId) {
+      const category = await prisma.spaServiceCategory.findFirst({
+        where: { id: parsed.data.categoryId, spaLocationId: existing.spaLocationId },
+        select: { id: true },
+      });
+      if (!category) {
+        return NextResponse.json({ error: 'Category does not belong to the selected Spa location' }, { status: 400 });
+      }
+    }
+
+    const nextServiceType = parsed.data.serviceType ?? parsed.data.treatmentType;
+    const nextDepartment =
+      parsed.data.department ??
+      (nextServiceType ? resolveSpaDepartment({ serviceType: nextServiceType }) : undefined);
+
     const service = await prisma.$transaction(async (tx) => {
       const cleanImageUrl = parsed.data.imageUrl !== undefined ? (parsed.data.imageUrl?.trim() || null) : undefined;
       if (existing.posProductId) {
@@ -275,13 +384,57 @@ export async function PATCH(request: NextRequest) {
         });
       }
 
+      if (parsed.data.resourceRequirements !== undefined) {
+        for (const req of parsed.data.resourceRequirements) {
+          if (req.variantId) {
+            const variant = await tx.spaServiceVariant.findFirst({
+              where: { id: req.variantId, spaServiceId: existing.id },
+              select: { id: true },
+            });
+            if (!variant) throw new Error('Resource requirement variant does not belong to this service');
+          }
+          if (req.addonId) {
+            const link = await tx.spaServiceAddonLink.findFirst({
+              where: { spaServiceId: existing.id, addonId: req.addonId },
+              select: { id: true },
+            });
+            if (!link) throw new Error('Resource requirement add-on is not linked to this service');
+          }
+          if (req.resourceId) {
+            const resource = await tx.spaResource.findFirst({
+              where: { id: req.resourceId, spaLocationId: existing.spaLocationId },
+              select: { id: true },
+            });
+            if (!resource) throw new Error('Required resource does not belong to this Spa location');
+          }
+        }
+        await tx.spaServiceResourceRequirement.deleteMany({ where: { spaServiceId: existing.id } });
+        if (parsed.data.resourceRequirements.length > 0) {
+          await tx.spaServiceResourceRequirement.createMany({
+            data: parsed.data.resourceRequirements.map((req) => ({
+              organizationId: existing.organizationId,
+              propertyId: existing.propertyId,
+              spaLocationId: existing.spaLocationId,
+              spaServiceId: existing.id,
+              variantId: req.variantId ?? null,
+              addonId: req.addonId ?? null,
+              resourceKind: req.resourceKind,
+              resourceId: req.resourceId ?? null,
+              quantity: req.quantity,
+              allowFallback: req.allowFallback,
+            })),
+          });
+        }
+      }
+
       return tx.spaService.update({
         where: { id: existing.id },
         data: {
           ...(parsed.data.categoryId !== undefined ? { categoryId: parsed.data.categoryId } : {}),
           ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
           ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
-          ...(parsed.data.treatmentType !== undefined ? { treatmentType: parsed.data.treatmentType } : {}),
+          ...(nextServiceType !== undefined ? { treatmentType: nextServiceType, serviceType: nextServiceType } : {}),
+          ...(nextDepartment !== undefined ? { department: nextDepartment } : {}),
           ...(parsed.data.durationMinutes !== undefined ? { durationMinutes: parsed.data.durationMinutes } : {}),
           ...(parsed.data.bufferMinutes !== undefined ? { bufferMinutes: parsed.data.bufferMinutes } : {}),
           ...(parsed.data.price !== undefined ? { price: parsed.data.price } : {}),
@@ -300,6 +453,7 @@ export async function PATCH(request: NextRequest) {
             : {}),
           ...(parsed.data.requiredTherapists !== undefined ? { requiredTherapists: parsed.data.requiredTherapists } : {}),
           ...(parsed.data.allowPause !== undefined ? { allowPause: parsed.data.allowPause } : {}),
+          ...(parsed.data.patchTestRequiredHours !== undefined ? { patchTestRequiredHours: parsed.data.patchTestRequiredHours } : {}),
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
           ...(parsed.data.isConsultation !== undefined ? { isConsultation: parsed.data.isConsultation } : {}),
           ...(parsed.data.consultationTier !== undefined ? { consultationTier: parsed.data.consultationTier } : {}),
@@ -309,6 +463,12 @@ export async function PATCH(request: NextRequest) {
         include: {
           category: { select: { id: true, name: true } },
           posProduct: { select: { id: true, itemCode: true, isActive: true } },
+          variants: true,
+          addonLinks: { include: { addon: true } },
+          resourceRequirements: { orderBy: [{ resourceKind: 'asc' }] },
+          steps: { where: { isActive: true }, orderBy: [{ sequence: 'asc' }, { createdAt: 'asc' }] },
+          formFields: { where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+          consentTemplates: { where: { isActive: true }, orderBy: [{ createdAt: 'asc' }] },
         },
       });
     });

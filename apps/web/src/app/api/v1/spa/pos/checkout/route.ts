@@ -26,6 +26,8 @@ const checkoutSchema = z.object({
       z.object({
         kind: z.enum(['SERVICE', 'RETAIL']),
         spaServiceId: z.string().uuid().nullable().optional(),
+        variantId: z.string().uuid().nullable().optional(),
+        addonIds: z.array(z.string().uuid()).optional(),
         posProductId: z.string().uuid().nullable().optional(),
         name: z.string().trim().min(1).max(160),
         quantity: z.coerce.number().positive(),

@@ -7,3 +7,4 @@ export * from './amenity.schema';
 export * from './room-block.schema';
 export * from './public-api.schema';
 export * from './cms.schema';
+export * from './spa-catalog';

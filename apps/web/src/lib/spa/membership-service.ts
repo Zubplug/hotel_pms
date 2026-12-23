@@ -8,6 +8,8 @@ import { reconcileFolioBalanceFromCounters } from '@/lib/finance/reconcile-folio
 import {
   computeMembershipEndDate,
   computeUnitCreditValue,
+  isSpaServiceEligibleForMembership,
+  isSpaServiceEligibleForPackage,
   validatePrepaidCreditRedemption,
 } from '@/lib/spa/membership-utils';
 
@@ -258,12 +260,26 @@ export async function getSpaMembershipsOverview(params: {
     }),
     prisma.spaPackage.findMany({
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: loc.id },
-      include: { eligibleService: { select: { id: true, name: true, price: true } } },
+      include: {
+        eligibleService: { select: { id: true, name: true, price: true } },
+        eligibleItems: true,
+      },
       orderBy: [{ price: 'asc' }],
     }),
     prisma.spaPackagePurchase.findMany({
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: loc.id },
-      include: { spaPackage: { select: { id: true, name: true, packageType: true, eligibleServiceId: true, isShareable: true } } },
+      include: {
+        spaPackage: {
+          select: {
+            id: true,
+            name: true,
+            packageType: true,
+            eligibleServiceId: true,
+            isShareable: true,
+            eligibleItems: true,
+          },
+        },
+      },
       orderBy: [{ createdAt: 'desc' }],
       take: 100,
     }),
@@ -343,10 +359,19 @@ export async function createSpaPackageTemplate(input: {
   validityDays: number;
   price: number;
   eligibleServiceId?: string | null;
+  eligibleItems?: Array<{
+    serviceId?: string | null;
+    variantId?: string | null;
+    department?: string | null;
+    serviceType?: string | null;
+  }>;
   isShareable?: boolean;
 }) {
   const loc = await ensureDefaultSpaLocation(input.organizationId, input.propertyId);
   const spaLocationId = input.spaLocationId || loc.id;
+  const eligibleItems = (input.eligibleItems ?? []).filter(
+    (item) => item.serviceId || item.variantId || item.department || item.serviceType,
+  );
   return prisma.spaPackage.create({
     data: {
       organizationId: input.organizationId,
@@ -362,7 +387,18 @@ export async function createSpaPackageTemplate(input: {
       eligibleServiceId: input.eligibleServiceId || null,
       isShareable: input.isShareable ?? ['COUPLES', 'FAMILY', 'CORPORATE'].includes(input.packageType),
       isActive: true,
+      eligibleItems: {
+        create: eligibleItems.map((item) => ({
+          organizationId: input.organizationId,
+          propertyId: input.propertyId,
+          spaServiceId: item.serviceId || null,
+          variantId: item.variantId || null,
+          department: item.department ? item.department.trim().toUpperCase() : null,
+          serviceType: item.serviceType || null,
+        })),
+      },
     },
+    include: { eligibleItems: true },
   });
 }
 
@@ -430,6 +466,9 @@ export async function sellSpaMembership(input: {
         purchasePrice: price,
         unitAllocatedValue,
         discountPercent: plan.discountPercent,
+        planNameSnapshot: plan.name,
+        planCodeSnapshot: plan.code,
+        eligibleServiceTypesSnapshot: plan.eligibleServiceTypes ?? [],
         operationId: input.operationId,
       },
       include: { plan: true },
@@ -476,6 +515,7 @@ export async function sellSpaPackage(input: {
 
     const pkg = await tx.spaPackage.findFirst({
       where: { id: input.spaPackageId, organizationId: input.organizationId, propertyId: input.propertyId },
+      include: { eligibleItems: true },
     });
     if (!pkg) throw new Error('Spa package template not found');
 
@@ -515,6 +555,15 @@ export async function sellSpaPackage(input: {
         purchasePrice: price,
         unitAllocatedValue,
         expiresAt,
+        packageNameSnapshot: pkg.name,
+        packageTypeSnapshot: pkg.packageType,
+        eligibleServiceSnapshot:
+          pkg.eligibleItems.length > 0
+            ? pkg.eligibleItems
+            : pkg.eligibleServiceId
+              ? [{ serviceId: pkg.eligibleServiceId }]
+              : [],
+        validityDaysSnapshot: pkg.validityDays,
         operationId: input.operationId,
       },
       include: { spaPackage: true },
@@ -569,12 +618,54 @@ export async function redeemSpaCredit(input: {
     let spaLocationId = '';
     let label = '';
 
+    const item = input.appointmentItemId
+      ? await tx.spaAppointmentItem.findFirst({
+          where: { id: input.appointmentItemId },
+          select: {
+            id: true,
+            spaServiceId: true,
+            variantId: true,
+            serviceNameSnapshot: true,
+            variantNameSnapshot: true,
+            departmentSnapshot: true,
+            serviceTypeSnapshot: true,
+            service: { select: { name: true, serviceType: true, department: true, treatmentType: true } },
+          },
+        })
+      : null;
+    const itemServiceType =
+      item?.serviceTypeSnapshot ?? item?.service?.serviceType ?? item?.service?.treatmentType ?? null;
+    const itemDepartment = item?.departmentSnapshot ?? item?.service?.department ?? null;
+    const itemServiceName = item?.serviceNameSnapshot ?? item?.service?.name ?? null;
+    const itemVariantName = item?.variantNameSnapshot ?? null;
+
     if (input.sourceType === 'PACKAGE') {
       const pkgPurchase = await tx.spaPackagePurchase.findFirst({
         where: { id: input.sourceId, organizationId: input.organizationId, propertyId: input.propertyId },
-        include: { spaPackage: true },
+        include: { spaPackage: { include: { eligibleItems: true } } },
       });
       if (!pkgPurchase) throw new Error('Package purchase not found');
+
+      const pkg = pkgPurchase.spaPackage;
+      const isRestricted = pkg.eligibleItems.length > 0 || Boolean(pkg.eligibleServiceId);
+      if (isRestricted && !item) {
+        throw new Error('Select a treatment item before redeeming a restricted package');
+      }
+      if (
+        isRestricted &&
+        !isSpaServiceEligibleForPackage(
+          {
+            serviceId: item?.spaServiceId ?? null,
+            variantId: item?.variantId ?? null,
+            serviceType: itemServiceType,
+            department: itemDepartment,
+          },
+          pkg.eligibleItems,
+          pkg.eligibleServiceId,
+        )
+      ) {
+        throw new Error('This package does not cover the selected service or variant');
+      }
       const result = validatePrepaidCreditRedemption({
         source: {
           id: pkgPurchase.id,
@@ -599,6 +690,21 @@ export async function redeemSpaCredit(input: {
         include: { plan: true },
       });
       if (!mbr) throw new Error('Membership not found');
+
+      const eligibleTypes = mbr.plan.eligibleServiceTypes ?? [];
+      const isRestricted = eligibleTypes.length > 0;
+      if (isRestricted && !item) {
+        throw new Error('Select a treatment item before redeeming a restricted membership');
+      }
+      if (
+        isRestricted &&
+        !isSpaServiceEligibleForMembership(
+          { serviceType: itemServiceType, department: itemDepartment },
+          { eligibleServiceTypes: eligibleTypes },
+        )
+      ) {
+        throw new Error('This membership plan does not cover the selected service');
+      }
       const result = validatePrepaidCreditRedemption({
         source: {
           id: mbr.id,
@@ -676,6 +782,14 @@ export async function redeemSpaCredit(input: {
         packagePurchaseId: input.sourceType === 'PACKAGE' ? input.sourceId : null,
         appointmentItemId: input.appointmentItemId ?? null,
         sessionId: input.sessionId ?? null,
+        serviceNameSnapshot: itemServiceName,
+        departmentSnapshot: itemDepartment,
+        variantNameSnapshot: itemVariantName,
+        creditDescriptionSnapshot: itemServiceName
+          ? itemVariantName
+            ? `${itemServiceName} (${itemVariantName})`
+            : itemServiceName
+          : null,
         entryType: 'REDEMPTION',
         creditsDelta: -creditsCount,
         amountDelta: -recognizedRevenueAmount,

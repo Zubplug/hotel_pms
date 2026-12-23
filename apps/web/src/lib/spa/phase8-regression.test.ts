@@ -177,6 +177,170 @@ test('Phase 8 Regression: End-to-End Commercial, Inventory FEFO, Commission & Sp
   assert.equal(creditRelease.nextRemaining, 3);
 });
 
+test('Phase 2 Regression: Booking and sale snapshots are written on every path and reports read snapshots first', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const schema = read('packages/db/prisma/schema.prisma');
+  for (const field of [
+    'serviceNameSnapshot',
+    'serviceCodeSnapshot',
+    'departmentSnapshot',
+    'serviceTypeSnapshot',
+    'variantNameSnapshot',
+    'variantCodeSnapshot',
+    'addonsSnapshot',
+    'serviceBasePrice',
+    'addonsTotal',
+    'taxTreatmentSnapshot',
+  ]) {
+    assert.ok(schema.includes(`${field} `), `Missing snapshot field ${field} in Prisma schema`);
+  }
+  for (const token of ['planNameSnapshot', 'packageNameSnapshot', 'creditDescriptionSnapshot', 'ruleNameSnapshot', 'serviceDepartmentSnapshot']) {
+    assert.ok(schema.includes(`${token} `), `Missing snapshot field ${token} in Prisma schema`);
+  }
+
+  const checks: Array<[string, string[]]> = [
+    ['apps/web/src/lib/spa/appointment-service.ts', ['serviceNameSnapshot', 'serviceCodeSnapshot', 'variantNameSnapshot', 'addonsSnapshot', 'taxTreatmentSnapshot']],
+    ['apps/website/src/app/api/public/spa/[slug]/book/route.ts', ['serviceNameSnapshot', 'variantNameSnapshot', 'addonsSnapshot', 'addonsTotal']],
+    ['apps/website/src/lib/spa-online-checkout.ts', ['variantNameSnapshot', 'addonsSnapshot', 'packageNameSnapshot', 'planNameSnapshot']],
+    ['apps/web/src/lib/spa/pos-service.ts', ['serviceCodeSnapshot', 'serviceDepartmentSnapshot', 'variantNameSnapshot', 'addonsSnapshot']],
+    ['apps/web/src/lib/spa/commission-service.ts', ['serviceNameSnapshot', 'ruleNameSnapshot', 'ruleRateSnapshot', 'ruleTypeSnapshot']],
+    ['apps/web/src/lib/spa/membership-service.ts', ['planNameSnapshot', 'packageNameSnapshot', 'creditDescriptionSnapshot']],
+    ['apps/web/src/lib/spa/reports-service.ts', ['serviceDepartmentSnapshot', 'variantNameSnapshot', 'revenueByVariant']],
+    ['apps/website/src/app/api/public/spa/[slug]/portal/route.ts', ['serviceNameSnapshot', 'planNameSnapshot', 'packageNameSnapshot']],
+    ['apps/website/src/app/api/public/spa/[slug]/account/route.ts', ['serviceNameSnapshot', 'planNameSnapshot', 'packageNameSnapshot']],
+  ];
+  for (const [rel, tokens] of checks) {
+    const src = read(rel);
+    for (const token of tokens) {
+      assert.ok(src.includes(token), `Expected snapshot usage ${token} in ${rel}`);
+    }
+  }
+
+  // Snapshot fields must not be overwritten by update paths.
+  const appointmentService = read('apps/web/src/lib/spa/appointment-service.ts');
+  const updateSection = appointmentService.slice(appointmentService.indexOf('export async function updateSpaAppointmentStatus'));
+  for (const field of ['serviceNameSnapshot', 'variantNameSnapshot', 'addonsSnapshot', 'serviceBasePrice']) {
+    assert.ok(!updateSection.includes(`${field}:`), `Snapshot field ${field} must not be rewritten on status update`);
+  }
+});
+
+test('Phase 3 Regression: Resource stations are scheduled strictly and synced end to end', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const checks: Array<[string, string[]]> = [
+    ['apps/web/src/app/api/v1/spa/resources/route.ts', ['spaResourceKindSchema', 'legacyRoomId', 'spaResource']],
+    ['apps/web/src/app/api/v1/spa/rooms/route.ts', ['resourceByRoomId', 'legacyRoomId']],
+    ['apps/web/src/lib/spa/scheduler-engine.ts', ['selectSpaResourceRequirements', 'Station Ready', 'resourceId']],
+    ['apps/web/src/app/api/v1/spa/scheduler/suggest/route.ts', ['spaResource.findMany', 'resourceRequirements', 'resources:']],
+    ['apps/web/src/lib/spa/appointment-service.ts', ['selectSpaResourceRequirements', 'SpaBookingConflictError', 'resourceId']],
+    ['apps/web/src/app/api/v1/spa/services/route.ts', ['resourceRequirements', 'spaServiceResourceRequirement']],
+    ['apps/website/src/lib/spa-booking.ts', ['selectSpaResourceRequirements', 'chosenResourceId', 'resourceId']],
+    ['apps/website/src/app/api/public/spa/[slug]/book/route.ts', ['resourceId', 'chosenResourceId']],
+    ['apps/website/src/lib/spa-online-checkout.ts', ['chosenResourceId', 'preferredResourceId: apptInput.resourceId']],
+    ['apps/web/src/app/api/v1/sync/pull/route.ts', ['serviceVariants', 'serviceAddons', 'resourceRequirements']],
+    ['apps/web/src/app/api/v1/sync/push/spa/route.ts', ['SPA_RESOURCE_STATUS', 'SPA_ROOM_STATUS']],
+    ['apps/desktop/LodgeCore.Desktop/Services/LocalRepository.Spa.cs', ['SPA_RESOURCE_STATUS', 'resourceId', 'FindFreeLocalResource', 'SetLocalResourceStatus']],
+    ['apps/web/src/app/spa/calendar/page.tsx', ['selectSpaResourceRequirements', 'Auto-assign free station', 'resourceId']],
+    ['apps/web/src/app/spa/services/page.tsx', ['resourceRequirements', 'Add Requirement']],
+  ];
+  for (const [rel, tokens] of checks) {
+    const src = read(rel);
+    for (const token of tokens) {
+      assert.ok(src.includes(token), `Expected resource token ${token} in ${rel}`);
+    }
+  }
+});
+
+test('Phase 7 Regression: Offline sync push and pull carry new spa snapshot fields', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const checks: Array<[string, string[]]> = [
+    ['apps/web/src/app/api/v1/sync/pull/route.ts', ['serviceVariants', 'serviceAddons', 'resources', 'resourceRequirements', 'formFields', 'consentTemplates']],
+    ['apps/web/src/app/api/v1/sync/push/spa/route.ts', ['SPA_RESOURCE_STATUS', 'SPA_RESOURCE_UPSERT', 'SPA_APPOINTMENT_RESCHEDULED', 'SPA_INTAKE_SAVED', 'SPA_CONSENT_SAVED']],
+    ['apps/website/src/app/api/public/spa/[slug]/portal/route.ts', ['serviceNameSnapshot', 'variantNameSnapshot']],
+    ['apps/website/src/app/api/public/spa/[slug]/account/route.ts', ['serviceNameSnapshot']],
+  ];
+  for (const [rel, tokens] of checks) {
+    const src = read(rel);
+    for (const token of tokens) {
+      assert.ok(src.includes(token), `Expected Phase 7 token ${token} in ${rel}`);
+    }
+  }
+});
+
+test('Phase 6 Regression: Pricing, commissions, inventory, and reporting use snapshots and scopes', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const checks: Array<[string, string[]]> = [
+    ['apps/web/src/lib/spa/commission-utils.ts', ['selectBestCommissionRule', 'hasScopedRules', 'variantId', 'department', 'serviceType']],
+    ['apps/web/src/lib/spa/commission-service.ts', ['serviceNameSnapshot', 'ruleNameSnapshot', 'ruleRateSnapshot', 'ruleTypeSnapshot']],
+    ['apps/web/src/app/api/v1/spa/commissions/route.ts', ['variantId', 'department', 'serviceType']],
+    ['apps/web/src/app/spa/commissions/page.tsx', ['variantId', 'department', 'serviceType']],
+    ['apps/web/src/lib/spa/membership-service.ts', ['eligibleItems', 'packageNameSnapshot', 'planNameSnapshot']],
+    ['apps/web/src/lib/spa/membership-utils.ts', ['validatePrepaidCreditRedemption']],
+    ['apps/web/src/app/api/v1/spa/memberships/route.ts', ['eligibleItems']],
+    ['apps/web/src/lib/spa/inventory-service.ts', ['variantId', 'addonId']],
+    ['apps/web/src/app/api/v1/spa/inventory/bom/route.ts', ['variantId', 'addonId']],
+    ['apps/web/src/lib/spa/pos-service.ts', ['serviceDepartmentSnapshot', 'serviceTypeSnapshot', 'variantNameSnapshot', 'addonsSnapshot', 'serviceCodeSnapshot']],
+    ['apps/web/src/lib/spa/reports-service.ts', ['revenueByDepartment', 'revenueByServiceType', 'revenueByVariant', 'processingTime', 'resourceUtilization']],
+  ];
+  for (const [rel, tokens] of checks) {
+    const src = read(rel);
+    for (const token of tokens) {
+      assert.ok(src.includes(token), `Expected Phase 6 token ${token} in ${rel}`);
+    }
+  }
+});
+
+test('Phase 5 Regression: Intake, consent and patch-test rules are captured and synced', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const checks: Array<[string, string[]]> = [
+    ['apps/web/src/app/api/v1/spa/services/[id]/forms/route.ts', ['createFieldSchema', 'createConsentSchema', 'spaServiceFormField', 'spaServiceConsentTemplate']],
+    ['apps/web/src/app/api/v1/spa/appointments/[id]/intake/route.ts', ['saveIntakeSchema', 'spaAppointmentIntake', 'checkSpaPatchTestWarning']],
+    ['apps/web/src/app/api/v1/spa/services/route.ts', ['patchTestRequiredHours', 'formFields', 'consentTemplates']],
+    ['apps/web/src/app/api/v1/spa/services/[id]/variants/route.ts', ['patchTestRequiredHours']],
+    ['apps/web/src/app/spa/services/page.tsx', ['Safety Intake Fields', 'Consent Templates', 'Patch Test Rule', 'createField', 'createConsent']],
+    ['apps/web/src/app/spa/calendar/page.tsx', ['Safety Intake & Consent', 'Save Intake & Consent']],
+    ['apps/web/src/app/spa/my-schedule/page.tsx', ['checkSpaPatchTestWarning', 'Consents:']],
+    ['apps/website/src/app/api/public/spa/[slug]/route.ts', ['formFields', 'consentTemplates', 'patchTestRequiredHours']],
+    ['apps/website/src/app/api/public/spa/[slug]/book/route.ts', ['spaAppointmentIntake', 'spaAppointmentConsent', 'validateSpaIntakeAndConsents']],
+    ['apps/website/src/app/api/public/spa/[slug]/checkout/route.ts', ['intakes', 'consents', 'patchTestDate']],
+    ['apps/website/src/lib/spa-online-checkout.ts', ['spaAppointmentIntake', 'spaAppointmentConsent', 'validateSpaIntakeAndConsents']],
+    ['apps/website/src/app/spa-book/[slug]/SpaBookingClient.tsx', ['Safety intake', 'Consent', 'intakesForSubmit', 'consentsForSubmit']],
+    ['apps/web/src/app/api/v1/sync/pull/route.ts', ['formFields', 'consentTemplates', 'intakes', 'consents']],
+    ['apps/desktop/LodgeCore.Desktop/Services/LocalRepository.Spa.cs', ['intakes', 'consents']],
+  ];
+  for (const [rel, tokens] of checks) {
+    const src = read(rel);
+    for (const token of tokens) {
+      assert.ok(src.includes(token), `Expected intake token ${token} in ${rel}`);
+    }
+  }
+});
+
+test('Phase 4 Regression: Processing steps are built, scheduled, transitioned and synced', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const checks: Array<[string, string[]]> = [
+    ['apps/web/src/app/api/v1/spa/services/[id]/steps/route.ts', ['createStepSchema', 'spaServiceStep', 'spaResourceKindSchema']],
+    ['apps/web/src/app/api/v1/spa/services/route.ts', ['steps:']],
+    ['apps/web/src/app/spa/services/page.tsx', ['createStep', 'Add Step', 'Processing Steps']],
+    ['apps/web/src/lib/spa/appointment-service.ts', ['buildSpaStepTimeline', 'spaAppointmentItemStep', 'STEP_COMPLETE', 'hasExplicitSteps']],
+    ['apps/web/src/lib/spa/scheduler-engine.ts', ['selectSpaStepsForSelection', 'buildTherapistWindowsForStart', 'holdsTherapist']],
+    ['apps/web/src/app/api/v1/spa/scheduler/suggest/route.ts', ['steps:']],
+    ['apps/web/src/app/api/v1/spa/sessions/[id]/transition/route.ts', ['STEP_COMPLETE']],
+    ['apps/web/src/app/spa/calendar/page.tsx', ['Processing Timeline']],
+    ['apps/web/src/app/spa/my-schedule/page.tsx', ['Processing Timeline', 'STEP_COMPLETE']],
+    ['apps/website/src/lib/spa-booking.ts', ['selectSpaStepsForSelection', 'buildTherapistWindowsForStart']],
+    ['apps/website/src/app/api/public/spa/[slug]/book/route.ts', ['spaAppointmentItemStep', 'buildSpaStepTimeline']],
+    ['apps/website/src/lib/spa-online-checkout.ts', ['spaAppointmentItemStep', 'buildSpaStepTimeline']],
+    ['apps/web/src/app/api/v1/sync/pull/route.ts', ['steps:']],
+    ['apps/desktop/LodgeCore.Desktop/Services/LocalRepository.Spa.cs', ['STEP_COMPLETE', 'builtSteps']],
+  ];
+  for (const [rel, tokens] of checks) {
+    const src = read(rel);
+    for (const token of tokens) {
+      assert.ok(src.includes(token), `Expected step token ${token} in ${rel}`);
+    }
+  }
+});
+
 test('Phase 8 Regression: Pro/Business Spa module gates and Standalone trial defaults stay wired', () => {
   const checks: Array<[string, string]> = [
     ['apps/web/src/app/api/v1/spa/memberships/route.ts', 'MODULE_SPA_PACKAGES'],

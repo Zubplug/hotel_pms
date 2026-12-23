@@ -3,6 +3,7 @@ import prisma from "@hotel-pms/db";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
+import { resolveSpaDepartment } from "@hotel-pms/types";
 import { SpaBookingClient } from "./SpaBookingClient";
 import "./spa-portal.css";
 
@@ -29,7 +30,18 @@ export default async function PublicSpaBookingPage(props: {
         spaLocationId: location.id,
         isActive: true,
       },
-      include: { category: { select: { name: true } } },
+      include: {
+        category: { select: { name: true } },
+        variants: {
+          where: { isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        },
+        addonLinks: {
+          where: { addon: { isActive: true } },
+          include: { addon: true },
+          orderBy: [{ sortOrder: "asc" }],
+        },
+      },
       orderBy: [{ name: "asc" }],
     }),
     prisma.spaTherapist.findMany({
@@ -113,13 +125,37 @@ export default async function PublicSpaBookingPage(props: {
         name: s.name,
         description: s.description,
         imageUrl: s.imageUrl,
-        treatmentType: s.treatmentType,
+        treatmentType: s.serviceType || s.treatmentType,
+        serviceType: s.serviceType || s.treatmentType,
+        department:
+          s.department ||
+          resolveSpaDepartment({ serviceType: s.serviceType, treatmentType: s.treatmentType }),
         durationMinutes: s.durationMinutes,
         requiredTherapists: s.requiredTherapists || 1,
         supportedDeliveryModes: s.supportedDeliveryModes?.length ? s.supportedDeliveryModes : ["IN_SPA"],
         deliverySurcharges: (s.deliverySurcharges as Record<string, number> | null) ?? null,
         price: Number(s.price),
         categoryName: s.category?.name ?? "Signature Treatments",
+        variants: s.variants.map((v) => ({
+          id: v.id,
+          name: v.name,
+          code: v.code,
+          description: v.description,
+          durationMinutes: v.durationMinutes,
+          bufferMinutes: v.bufferMinutes,
+          price: Number(v.price),
+          isDefault: v.isDefault,
+        })),
+        addons: s.addonLinks.map((link) => ({
+          id: link.addon.id,
+          linkId: link.id,
+          variantId: link.variantId,
+          name: link.addon.name,
+          code: link.addon.code,
+          description: link.addon.description,
+          price: Number(link.addon.price),
+          durationMinutes: link.addon.durationMinutes,
+        })),
       }))}
       therapists={therapists}
       equipment={equipment.map((eq) => ({

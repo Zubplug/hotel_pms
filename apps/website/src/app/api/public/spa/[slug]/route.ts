@@ -3,6 +3,7 @@ import prisma from "@hotel-pms/db";
 import { computePublicSpaSlots, resolvePublicSpaTarget, type OperatingHoursMap } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
+import { resolveSpaDepartment } from "@hotel-pms/types";
 
 export async function GET(
   req: NextRequest,
@@ -12,9 +13,12 @@ export async function GET(
   const { searchParams } = new URL(req.url);
   const locationCode = searchParams.get("location");
   const serviceId = searchParams.get("serviceId");
+  const variantId = searchParams.get("variantId");
   const dateStr = searchParams.get("date");
   const therapistId = searchParams.get("therapistId");
   const deliveryMode = searchParams.get("deliveryMode");
+  const addonIdsParam = searchParams.get("addonIds");
+  const addonIds = addonIdsParam ? addonIdsParam.split(",").filter(Boolean) : [];
 
   const resolved = await resolvePublicSpaTarget(slug, locationCode);
   if (!resolved) {
@@ -27,7 +31,7 @@ export async function GET(
   const { property, organization, location, locations } = resolved;
 
   const hasPackages = await checkPackageEntitlement(organization.id, property.id);
-  const [services, therapists, equipment, packages, membershipPlans, retailProducts, gateway, loyaltyProgram] = await Promise.all([
+  const [services, therapists, equipment, resources, packages, membershipPlans, retailProducts, gateway, loyaltyProgram] = await Promise.all([
     prisma.spaService.findMany({
       where: {
         organizationId: organization.id,
@@ -35,7 +39,21 @@ export async function GET(
         spaLocationId: location.id,
         isActive: true,
       },
-      include: { category: { select: { id: true, name: true } } },
+      include: {
+        category: { select: { id: true, name: true } },
+        variants: {
+          where: { isActive: true },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        },
+        addonLinks: {
+          where: { addon: { isActive: true } },
+          include: { addon: true },
+          orderBy: [{ sortOrder: "asc" }],
+        },
+        resourceRequirements: { orderBy: [{ resourceKind: "asc" }] },
+        formFields: { where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+        consentTemplates: { where: { isActive: true }, orderBy: [{ createdAt: "asc" }] },
+      },
       orderBy: [{ name: "asc" }],
     }),
     prisma.spaTherapist.findMany({
@@ -68,6 +86,25 @@ export async function GET(
         quantity: true,
       },
       orderBy: [{ name: "asc" }],
+    }),
+    prisma.spaResource.findMany({
+      where: {
+        organizationId: organization.id,
+        propertyId: property.id,
+        spaLocationId: location.id,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        kind: true,
+        capacity: true,
+        status: true,
+        turnaroundMinutes: true,
+        legacyRoomId: true,
+      },
+      orderBy: [{ kind: "asc" }, { name: "asc" }],
     }),
     hasPackages
       ? prisma.spaPackage.findMany({
@@ -134,6 +171,8 @@ export async function GET(
       propertyId: property.id,
       spaLocationId: location.id,
       serviceId,
+      variantId,
+      addonIds,
       dateStr,
       preferredTherapistId: therapistId,
       deliveryMode,
@@ -161,15 +200,74 @@ export async function GET(
       code: s.code,
       description: s.description,
       imageUrl: s.imageUrl,
-      treatmentType: s.treatmentType,
+      treatmentType: s.serviceType || s.treatmentType,
+      serviceType: s.serviceType || s.treatmentType,
+      department:
+        s.department ||
+        resolveSpaDepartment({ serviceType: s.serviceType, treatmentType: s.treatmentType }),
       durationMinutes: s.durationMinutes,
+      patchTestRequiredHours: s.patchTestRequiredHours ?? null,
       requiredTherapists: s.requiredTherapists || 1,
       supportedDeliveryModes: s.supportedDeliveryModes?.length ? s.supportedDeliveryModes : ["IN_SPA"],
       deliverySurcharges: s.deliverySurcharges ?? null,
       price: Number(s.price),
       categoryName: s.category?.name ?? "Signature Treatments",
+      variants: s.variants.map((v) => ({
+        id: v.id,
+        name: v.name,
+        code: v.code,
+        description: v.description,
+        durationMinutes: v.durationMinutes,
+        bufferMinutes: v.bufferMinutes,
+        price: Number(v.price),
+        isDefault: v.isDefault,
+        attributes: v.attributes ?? null,
+        patchTestRequiredHours: v.patchTestRequiredHours ?? null,
+      })),
+      formFields: (s.formFields ?? []).map((f) => ({
+        id: f.id,
+        variantId: f.variantId ?? null,
+        fieldKey: f.fieldKey,
+        label: f.label,
+        fieldType: f.fieldType,
+        options: f.options ?? null,
+        required: f.required,
+        isSafety: f.isSafety,
+        sortOrder: f.sortOrder,
+      })),
+      consentTemplates: (s.consentTemplates ?? []).map((t) => ({
+        id: t.id,
+        variantId: t.variantId ?? null,
+        title: t.title,
+        body: t.body,
+        version: t.version,
+        requiresSignature: t.requiresSignature,
+      })),
+      resourceRequirements: s.resourceRequirements.map((req) => ({
+        id: req.id,
+        variantId: req.variantId,
+        addonId: req.addonId,
+        resourceKind: req.resourceKind,
+        resourceId: req.resourceId,
+        quantity: req.quantity,
+        allowFallback: req.allowFallback,
+      })),
+      addons: s.addonLinks.map((link) => ({
+        linkId: link.id,
+        variantId: link.variantId,
+        isDefault: link.isDefault,
+        id: link.addon.id,
+        name: link.addon.name,
+        code: link.addon.code,
+        description: link.addon.description,
+        price: Number(link.addon.price),
+        durationMinutes: link.addon.durationMinutes,
+        bufferMinutes: link.addon.bufferMinutes,
+        attributes: link.addon.attributes ?? null,
+      })),
     })),
     therapists,
+    resources,
     equipment: equipment.map((eq) => ({
       id: eq.id,
       name: eq.name,

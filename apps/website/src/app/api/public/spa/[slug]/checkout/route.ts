@@ -24,8 +24,11 @@ const CheckoutSchema = z.object({
   appointment: z
     .object({
       spaServiceId: z.string().uuid(),
+      variantId: z.string().uuid().optional().nullable(),
+      addonIds: z.array(z.string().uuid()).max(20).optional(),
       therapistId: z.string().uuid().optional().nullable(),
       roomId: z.string().uuid().optional().nullable(),
+      resourceId: z.string().uuid().optional().nullable(),
       equipmentId: z.string().uuid().optional().nullable(),
       deliveryMode: z.enum(["IN_SPA", "HOTEL_ROOM", "HOME_SERVICE", "OFFICE_SERVICE"]).optional(),
       deliveryAddress: z.string().trim().max(300).optional().nullable(),
@@ -33,6 +36,21 @@ const CheckoutSchema = z.object({
       customerType: z.enum(["EXTERNAL", "HOTEL_GUEST"]).optional(),
       roomNumber: z.string().trim().max(24).optional().nullable(),
       notes: z.string().trim().max(400).optional().nullable(),
+      intakes: z.array(z.object({
+        appointmentItemId: z.string().uuid().nullable().optional(),
+        fieldKey: z.string().trim().min(1).max(60),
+        label: z.string().trim().min(1).max(160),
+        value: z.string().max(2000).nullable().optional(),
+      })).max(100).optional(),
+      consents: z.array(z.object({
+        appointmentItemId: z.string().uuid().nullable().optional(),
+        templateId: z.string().uuid().nullable().optional(),
+        title: z.string().trim().min(1).max(160),
+        body: z.string().max(8000),
+        version: z.string().trim().min(1).max(20).optional(),
+        signedName: z.string().max(160).nullable().optional(),
+      })).max(40).optional(),
+      patchTestDate: z.string().trim().max(40).nullable().optional(),
     })
     .optional(),
 });

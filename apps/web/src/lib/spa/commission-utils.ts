@@ -5,31 +5,55 @@ export type CommissionRuleLike = {
   name?: string;
   therapistId?: string | null;
   spaServiceId?: string | null;
+  variantId?: string | null;
+  department?: string | null;
+  serviceType?: string | null;
   ruleType: 'PERCENTAGE' | 'FIXED_AMOUNT' | string;
   rate: number;
   eligibleBasis: 'NET_SERVICE_ONLY' | 'GROSS_SERVICE' | string;
   isActive?: boolean;
 };
 
+export type CommissionRuleTarget = {
+  therapistId: string;
+  spaServiceId?: string | null;
+  variantId?: string | null;
+  department?: string | null;
+  serviceType?: string | null;
+};
+
+const normalizeScopeValue = (value?: string | null) => (value ? value.trim().toUpperCase() : '');
+
 /**
- * Selects the most specific active commission rule:
- * 1. Therapist + Service exact match
- * 2. Therapist-specific default
- * 3. Service-specific default
- * 4. Location-wide fallback
+ * Selects the most specific active commission rule.
+ *
+ * Old rules that only use therapist and service keep the old score
+ * (therapist = 2, service = 1) so existing results do not change.
+ * When any active rule uses a new scope field, specificity order is:
+ * variant > service > service type > department > therapist > location.
  */
 export function selectBestCommissionRule(
   rules: CommissionRuleLike[],
-  target: { therapistId: string; spaServiceId?: string | null },
+  target: CommissionRuleTarget,
 ): CommissionRuleLike | null {
   const active = rules.filter((r) => r.isActive !== false);
+  const hasScopedRules = active.some((r) => Boolean(r.variantId || r.department || r.serviceType));
   let best: { rule: CommissionRuleLike; score: number } | null = null;
 
   for (const r of active) {
     if (r.therapistId && r.therapistId !== target.therapistId) continue;
     if (r.spaServiceId && r.spaServiceId !== target.spaServiceId) continue;
+    if (r.variantId && r.variantId !== target.variantId) continue;
+    if (r.department && normalizeScopeValue(r.department) !== normalizeScopeValue(target.department)) continue;
+    if (r.serviceType && normalizeScopeValue(r.serviceType) !== normalizeScopeValue(target.serviceType)) continue;
 
-    const score = (r.therapistId ? 2 : 0) + (r.spaServiceId ? 1 : 0);
+    const score = hasScopedRules
+      ? (r.variantId ? 32 : 0) +
+        (r.spaServiceId ? 16 : 0) +
+        (r.serviceType ? 8 : 0) +
+        (r.department ? 4 : 0) +
+        (r.therapistId ? 2 : 0)
+      : (r.therapistId ? 2 : 0) + (r.spaServiceId ? 1 : 0);
     if (!best || score > best.score) {
       best = { rule: r, score };
     }

@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { computeSpaServiceSelectionPricing } from '@hotel-pms/types';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { HardwareBridge, toReceiptPrintData } from '@/lib/desktop/HardwareBridge';
 import {
@@ -47,6 +48,7 @@ type PosServiceRow = {
   name: string;
   code?: string | null;
   durationMinutes?: number;
+  bufferMinutes?: number | null;
   requiredTherapists?: number;
   imageUrl?: string | null;
   price: string | number;
@@ -54,6 +56,25 @@ type PosServiceRow = {
   taxTreatment?: string;
   posProductId?: string | null;
   category?: { id: string; name: string } | null;
+  variants?: Array<{
+    id: string;
+    name: string;
+    code?: string | null;
+    price: string | number;
+    durationMinutes?: number;
+    bufferMinutes?: number | null;
+    isDefault?: boolean;
+  }>;
+  addonLinks?: Array<{
+    addonId?: string;
+    addon?: {
+      id: string;
+      name: string;
+      price: string | number;
+      durationMinutes?: number | null;
+      bufferMinutes?: number | null;
+    } | null;
+  }>;
   productRecommendations?: Array<{
     posProductId: string;
     reasonNote?: string | null;
@@ -108,6 +129,10 @@ type UnpaidAppointmentRow = {
   items: Array<{
     id: string;
     spaServiceId: string;
+    variantId?: string | null;
+    variantNameSnapshot?: string | null;
+    addonsSnapshot?: Array<{ id: string; name?: string; price?: number }> | null;
+    serviceNameSnapshot?: string | null;
     unitPrice?: string | number;
     price?: string | number;
     equipmentFee?: string | number | null;
@@ -375,22 +400,97 @@ export default function SpaPosPage() {
     }
   }, [summary.netTotal]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  function resolvePosServiceSelection(svc: PosServiceRow, variantId?: string | null, addonIds?: string[] | null) {
+    const variants = svc.variants ?? [];
+    const variant = variantId
+      ? variants.find((v) => v.id === variantId) ?? null
+      : variants.find((v) => v.isDefault) ?? variants[0] ?? null;
+    const linkedAddons = (svc.addonLinks ?? [])
+      .map((link) => link.addon)
+      .filter((addon): addon is NonNullable<typeof addon> => Boolean(addon));
+    const selectedIds = addonIds ?? [];
+    const addons = linkedAddons.filter((addon) => selectedIds.includes(addon.id));
+    const pricing = computeSpaServiceSelectionPricing({
+      basePrice: Number(svc.price),
+      baseDurationMinutes: Number(svc.durationMinutes ?? 60),
+      baseBufferMinutes: svc.bufferMinutes ?? 0,
+      variant: variant
+        ? {
+            id: variant.id,
+            name: variant.name,
+            price: Number(variant.price),
+            durationMinutes: Number(variant.durationMinutes ?? svc.durationMinutes ?? 60),
+            bufferMinutes: variant.bufferMinutes,
+          }
+        : null,
+      addons: addons.map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+        price: Number(addon.price),
+        durationMinutes: addon.durationMinutes,
+        bufferMinutes: addon.bufferMinutes,
+      })),
+    });
+    return {
+      variant,
+      addons,
+      variantId: variant?.id ?? null,
+      addonIds: addons.map((addon) => addon.id),
+      name: variant ? `${svc.name} — ${variant.name}` : svc.name,
+      unitPrice: pricing.unitPrice,
+      durationMinutes: pricing.durationMinutes,
+    };
+  }
+
+  function updateServiceCartLine(
+    key: string,
+    svc: PosServiceRow,
+    next: { variantId?: string | null; addonIds?: string[] },
+  ) {
+    setCart((prev) =>
+      prev.map((line) => {
+        if (line.key !== key) return line;
+        const resolved = resolvePosServiceSelection(
+          svc,
+          next.variantId !== undefined ? next.variantId : line.variantId,
+          next.addonIds !== undefined ? next.addonIds : line.addonIds,
+        );
+        return {
+          ...line,
+          variantId: resolved.variantId,
+          addonIds: resolved.addonIds,
+          name: resolved.name,
+          unitPrice: resolved.unitPrice,
+        };
+      }),
+    );
+  }
+
   function addServiceToCart(svc: PosServiceRow) {
+    const resolved = resolvePosServiceSelection(svc, null, []);
     setCart((prev) => {
-      const existing = prev.find((c) => c.kind === 'SERVICE' && c.spaServiceId === svc.id);
+      const existing = prev.find(
+        (c) =>
+          c.kind === 'SERVICE' &&
+          c.spaServiceId === svc.id &&
+          (c.variantId ?? null) === resolved.variantId &&
+          (c.addonIds ?? []).length === 0,
+      );
       if (existing) {
         return prev.map((c) => (c.key === existing.key ? { ...c, quantity: c.quantity + 1 } : c));
       }
       return [
         ...prev,
         {
-          key: `svc-${svc.id}-${Date.now()}`,
+          key: `svc-${svc.id}-${resolved.variantId ?? 'base'}-${Date.now()}`,
           kind: 'SERVICE',
           spaServiceId: svc.id,
           posProductId: svc.posProductId ?? null,
-          name: svc.name,
+          variantId: resolved.variantId,
+          addonIds: resolved.addonIds,
+          name: resolved.name,
           quantity: 1,
-          unitPrice: Number(svc.price),
+          unitPrice: resolved.unitPrice,
           taxRate: Number(svc.taxRate ?? 0),
           taxTreatment: svc.taxTreatment || 'STANDARD',
         },
@@ -487,7 +587,11 @@ export default function SpaPosPage() {
         kind: 'SERVICE',
         spaServiceId: it.spaServiceId,
         posProductId: it.service?.posProductId ?? null,
-        name: it.service?.name || 'Spa Treatment',
+        variantId: it.variantId ?? null,
+        addonIds: (it.addonsSnapshot ?? []).map((addon) => addon.id).filter(Boolean),
+        name: it.variantNameSnapshot
+          ? `${it.serviceNameSnapshot || it.service?.name || 'Spa Treatment'} — ${it.variantNameSnapshot}`
+          : it.service?.name || 'Spa Treatment',
         quantity: 1,
         unitPrice: Number(it.unitPrice ?? it.price ?? it.service?.price ?? 0),
         taxRate: Number(it.service?.taxRate ?? 0),
@@ -1346,10 +1450,66 @@ export default function SpaPosPage() {
                 Select treatments or retail products on the left to build a bill.
               </div>
             ) : (
-              cart.map((item) => (
+              cart.map((item) => {
+                const svc =
+                  item.kind === 'SERVICE' && item.spaServiceId
+                    ? services.find((s) => s.id === item.spaServiceId)
+                    : undefined;
+                const variants = svc?.variants ?? [];
+                const linkedAddons = (svc?.addonLinks ?? [])
+                  .map((link) => link.addon)
+                  .filter((addon): addon is NonNullable<typeof addon> => Boolean(addon));
+                const defaultVariantId = variants.find((v) => v.isDefault)?.id ?? variants[0]?.id ?? '';
+                return (
                 <div key={item.key} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs">
                   <div className="min-w-0 flex-1 pr-2">
                     <div className="truncate font-semibold text-white">{item.name}</div>
+                    {svc && (variants.length > 0 || linkedAddons.length > 0) && (
+                      <div className="mt-1.5 space-y-1.5">
+                        {variants.length > 0 && (
+                          <select
+                            value={item.variantId ?? defaultVariantId}
+                            onChange={(e) =>
+                              updateServiceCartLine(item.key, svc, { variantId: e.target.value || null })
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-slate-100"
+                          >
+                            {variants.map((variant) => (
+                              <option key={variant.id} value={variant.id}>
+                                {variant.name} ({formatNaira(Number(variant.price))})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {linkedAddons.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {linkedAddons.map((addon) => {
+                              const checked = (item.addonIds ?? []).includes(addon.id);
+                              return (
+                                <label
+                                  key={addon.id}
+                                  className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] ${checked ? 'border-teal-500/60 bg-teal-500/15 text-teal-200' : 'border-slate-700 bg-slate-900 text-slate-400'}`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="h-2.5 w-2.5"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      const current = item.addonIds ?? [];
+                                      const nextIds = e.target.checked
+                                        ? [...current, addon.id]
+                                        : current.filter((id) => id !== addon.id);
+                                      updateServiceCartLine(item.key, svc, { addonIds: nextIds });
+                                    }}
+                                  />
+                                  {addon.name} (+{formatNaira(Number(addon.price))})
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="text-[10px] text-slate-400">
                       <span className={item.kind === 'RETAIL' ? 'text-indigo-300' : 'text-teal-300'}>{item.kind}</span> •{' '}
                       {formatNaira(item.unitPrice)} each
@@ -1388,7 +1548,8 @@ export default function SpaPosPage() {
                     </button>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
 

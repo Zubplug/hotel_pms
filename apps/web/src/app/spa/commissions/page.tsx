@@ -33,6 +33,12 @@ type CommissionRow = {
   therapist?: { id: string; displayName: string; staffId?: string | null } | null;
   service?: { id: string; name: string } | null;
   rule?: { id: string; name: string; ruleType: string; rate: string | number } | null;
+  serviceNameSnapshot?: string | null;
+  departmentSnapshot?: string | null;
+  variantNameSnapshot?: string | null;
+  ruleNameSnapshot?: string | null;
+  ruleRateSnapshot?: string | number | null;
+  ruleTypeSnapshot?: string | null;
 };
 
 type CommissionRuleRow = {
@@ -46,6 +52,10 @@ type CommissionRuleRow = {
   isActive: boolean;
   therapist?: { id: string; displayName: string } | null;
   service?: { id: string; name: string } | null;
+  variant?: { id: string; name: string } | null;
+  variantId?: string | null;
+  department?: string | null;
+  serviceType?: string | null;
 };
 
 type SimpleOption = { id: string; name?: string; displayName?: string; price?: string | number; staffId?: string | null };
@@ -92,6 +102,9 @@ export default function SpaCommissionsPage() {
     name: '',
     therapistId: '',
     spaServiceId: '',
+    variantId: '',
+    department: '',
+    serviceType: '',
     ruleType: 'PERCENTAGE' as 'PERCENTAGE' | 'FIXED_AMOUNT',
     rate: '20',
     eligibleBasis: 'NET_SERVICE_ONLY' as 'NET_SERVICE_ONLY' | 'GROSS_SERVICE',
@@ -196,6 +209,9 @@ export default function SpaCommissionsPage() {
       name: ruleForm.name.trim(),
       therapistId: ruleForm.therapistId || null,
       spaServiceId: ruleForm.spaServiceId || null,
+      variantId: ruleForm.variantId || null,
+      department: ruleForm.department || null,
+      serviceType: ruleForm.serviceType || null,
       ruleType: ruleForm.ruleType,
       rate: rateNum,
       eligibleBasis: ruleForm.eligibleBasis,
@@ -211,6 +227,9 @@ export default function SpaCommissionsPage() {
       name: '',
       therapistId: '',
       spaServiceId: '',
+      variantId: '',
+      department: '',
+      serviceType: '',
       ruleType: 'PERCENTAGE',
       rate: '20',
       eligibleBasis: 'NET_SERVICE_ONLY',
@@ -219,10 +238,13 @@ export default function SpaCommissionsPage() {
   };
 
   const getRuleScopeLabel = (r: CommissionRuleRow) => {
-    if (r.therapist && r.service) return `${r.therapist.displayName} • ${r.service.name}`;
-    if (r.therapist) return `Therapist: ${r.therapist.displayName}`;
-    if (r.service) return `Service: ${r.service.name}`;
-    return 'All Therapists & Services (Default)';
+    const parts: string[] = [];
+    if (r.therapist) parts.push(`Therapist: ${r.therapist.displayName}`);
+    if (r.service) parts.push(`Service: ${r.service.name}`);
+    if (r.variant) parts.push(`Variant: ${r.variant.name}`);
+    if (r.department) parts.push(`Dept: ${r.department}`);
+    if (r.serviceType) parts.push(`Type: ${r.serviceType}`);
+    return parts.length ? parts.join(' • ') : 'All Therapists & Services (Default)';
   };
 
   return (
@@ -595,6 +617,41 @@ export default function SpaCommissionsPage() {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Variant (Optional)</label>
+                  <select
+                    value={ruleForm.variantId}
+                    onChange={(e) => setRuleForm((f) => ({ ...f, variantId: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                  >
+                    <option value="">All Variants</option>
+                    {services.flatMap((s: any) => (s.variants ?? []).map((v: any) => (
+                      <option key={v.id} value={v.id}>
+                        {s.name} • {v.name}
+                      </option>
+                    )))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Department (Optional)</label>
+                  <input
+                    value={ruleForm.department}
+                    onChange={(e) => setRuleForm((f) => ({ ...f, department: e.target.value }))}
+                    placeholder="e.g. HAIR, NAILS"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Service Type (Optional)</label>
+                  <input
+                    value={ruleForm.serviceType}
+                    onChange={(e) => setRuleForm((f) => ({ ...f, serviceType: e.target.value }))}
+                    placeholder="e.g. HAIR_COLOR, MANICURE"
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  />
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Rule Type</label>
                   <select
