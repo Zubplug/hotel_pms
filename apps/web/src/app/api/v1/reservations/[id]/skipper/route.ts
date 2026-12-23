@@ -79,7 +79,7 @@ export async function POST(
       const businessDate = property.businessDate || getPropertyBusinessDate(property.timezone);
       // 1. Lock Folios
       const folios = await tx.$queryRaw<any[]>`
-        SELECT id, balance, version 
+        SELECT id, balance, version, "totalCharges", "totalPayments", currency 
         FROM "Folio" 
         WHERE "reservationId" = ${id}::uuid AND status = 'OPEN'
         FOR UPDATE
@@ -87,7 +87,10 @@ export async function POST(
 
       let totalBalance = 0;
       for (const folio of folios) {
-        totalBalance += Number(folio.balance);
+        const charges = Number(folio.totalCharges);
+        const payments = Number(folio.totalPayments);
+        const hasCounters = Number.isFinite(charges) && Number.isFinite(payments);
+        totalBalance += hasCounters ? charges - payments : Number(folio.balance || 0);
       }
 
       if (totalBalance <= 0) {
