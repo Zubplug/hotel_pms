@@ -87,21 +87,32 @@ const DEFAULT_METRICS: PosMetrics = {
   paymentMethodBreakdown: {},
 };
 
+function isPosBeautyMaintenance(svc: PosServiceRow): boolean {
+  const dept = (svc.department || '').toUpperCase();
+  const type = (svc.serviceType || '').toUpperCase();
+  if (dept === 'BARBER' || type === 'BARBER') return false;
+  if (dept === 'NAILS' || type === 'NAIL' || type === 'LASH_BROW') return true;
+  const hay = `${svc.name || ''} ${svc.category?.name || ''}`;
+  return /\b(pedicure|pedi|manicure|mani|mani\s*[-&/]\s*pedi|cuticle\s+care|callus|foot\s+spa|hand\s+spa|gel\s+polish|shellac|fix(?:ing)?\s+(?:of\s+)?nails?|nail\s+fix\w*|nail\s+repair\w*|nail\s+ext\w*|nail\s+art|nail\s+design\w*|nail\s+overlay\w*|acrylics?|builder\s+gel|biab|poly\s*gel|gel\s*[- ]?x|soft\s*gel|hard\s*gel|soak\s*[- ]?off|infill|refill\s+nails?|french\s+tip\w*|dip\s+powder|chrome\s+nails?|press\s*[- ]?on|lash|lashes|eyelash|eyelashes|brow|brows|eyebrow|eyebrows|microblad\w*|brow\s*tint\w*|lash\s*tint\w*|brow\s+lamination|lash\s+lift|beauty\s*(?:&|and)\s*maintenance|nail\s+studio|nail\s+care|nails)\b/i.test(
+    hay,
+  );
+}
+
 function matchesDept(svc: PosServiceRow, section: DiscoverySection): boolean {
   const dept = (svc.department || 'SPA').toUpperCase();
   const type = (svc.serviceType || '').toUpperCase();
   if (section === 'ALL') return true;
+  if (section === 'NAILS') {
+    return isPosBeautyMaintenance(svc);
+  }
   if (section === 'SPA') {
-    return dept === 'SPA' || dept === 'WELLNESS' || (!['SALON', 'BARBER', 'NAILS', 'BEAUTY', 'MAKEUP'].includes(dept));
+    return !isPosBeautyMaintenance(svc) && (dept === 'SPA' || dept === 'WELLNESS' || (!['SALON', 'BARBER', 'NAILS', 'BEAUTY', 'MAKEUP'].includes(dept)));
   }
   if (section === 'SALON') {
-    return dept === 'SALON' || dept === 'BEAUTY' || dept === 'MAKEUP' || ['HAIR', 'MAKEUP', 'LASH_BROW', 'WAXING', 'AESTHETIC'].includes(type);
+    return !isPosBeautyMaintenance(svc) && (dept === 'SALON' || dept === 'BEAUTY' || dept === 'MAKEUP' || ['HAIR', 'MAKEUP', 'WAXING', 'AESTHETIC'].includes(type));
   }
   if (section === 'BARBER') {
     return dept === 'BARBER' || type === 'BARBER';
-  }
-  if (section === 'NAILS') {
-    return dept === 'NAILS' || type === 'NAIL';
   }
   return true;
 }
@@ -1062,7 +1073,7 @@ export default function SpaPosPage() {
     { key: 'SPA', label: 'Spa Treatments', icon: Sparkles, count: services.filter((s) => matchesDept(s, 'SPA')).length },
     { key: 'SALON', label: 'Salon & Beauty', icon: Scissors, count: services.filter((s) => matchesDept(s, 'SALON')).length },
     { key: 'BARBER', label: 'Barber', icon: Scissors, count: services.filter((s) => matchesDept(s, 'BARBER')).length },
-    { key: 'NAILS', label: 'Nails', icon: Sparkles, count: services.filter((s) => matchesDept(s, 'NAILS')).length },
+    { key: 'NAILS', label: 'Beauty & Maint.', icon: Sparkles, count: services.filter((s) => matchesDept(s, 'NAILS')).length },
     { key: 'PRODUCTS', label: 'Products', icon: Package, count: retailProducts.length },
     { key: 'PACKAGES', label: 'Packages', icon: ShoppingBag, count: packages.length },
     { key: 'MEMBERSHIPS', label: 'Memberships', icon: Crown, count: membershipPlans.length },

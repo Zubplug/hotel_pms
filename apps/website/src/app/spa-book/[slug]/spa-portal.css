@@ -846,6 +846,28 @@
       var(--canvas);
   }
 
+  .spa-portal.spa-theme-beauty {
+    --champagne: #9a5b6a;
+    --champagne-soft: #f9eff2;
+    --champagne-line: #ebd2d9;
+    --canvas: #fdf9fa;
+    --canvas-warm: #f5ebee;
+    background:
+      radial-gradient(880px 440px at 92% -6%, rgba(182, 118, 134, 0.14), transparent 62%),
+      radial-gradient(740px 460px at -10% 22%, rgba(214, 174, 184, 0.16), transparent 60%),
+      var(--canvas);
+  }
+
+  .spa-portal.spa-theme-beauty .spa-pill-active {
+    background: #4a2933;
+    border-color: #4a2933;
+  }
+
+  .spa-portal.spa-theme-beauty .spa-button-ink {
+    background: linear-gradient(135deg, #4a2933 0%, #6b3d4b 100%);
+    box-shadow: 0 14px 28px -16px rgba(74, 41, 51, 0.65);
+  }
+
   /* ── Sticky Mobile Detail Action Bar ───────────────────────────────── */
   .spa-sticky-cta {
     position: fixed;

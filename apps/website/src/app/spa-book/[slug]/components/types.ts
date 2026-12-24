@@ -12,6 +12,7 @@ export type ExploreFilter =
   | "ALL"
   | "SPA"
   | "SALON_BEAUTY"
+  | "BEAUTY_MAINTENANCE"
   | "BARBER"
   | "CONSULTATION"
   | "PRODUCTS"
@@ -430,12 +431,14 @@ export const SPA_ASSETS = {
   hero: "/spa-portal/hero-sanctuary.jpg",
   treatments: "/spa-portal/cat-treatments.jpg",
   salon: "/spa-portal/cat-salon.jpg",
+  beautyMaintenance: "/spa-portal/cat-beauty-maintenance.jpg",
   products: "/spa-portal/cat-products.jpg",
   consultation: "/spa-portal/cat-consultation.jpg",
   barber: "/spa-portal/cat-barber.jpg",
   packages: "/spa-portal/cat-packages.jpg",
   bannerTreatments: "/spa-portal/banner-treatments.jpg",
   bannerSalon: "/spa-portal/banner-salon.jpg",
+  bannerBeautyMaintenance: "/spa-portal/banner-beauty-maintenance.jpg",
   bannerBarber: "/spa-portal/banner-barber.jpg",
   bannerVip: "/spa-portal/banner-vip.jpg",
 } as const;
@@ -479,28 +482,14 @@ export function getQualifiedSpecialists(
   return therapists.filter((t) => set.has(t.id));
 }
 
-export function getServiceFallbackImage(service: Pick<ServiceItem, "department" | "serviceType" | "isConsultation">): string {
-  if (service.isConsultation) return SPA_ASSETS.consultation;
-  const dept = (service.department || "").toUpperCase();
-  const type = (service.serviceType || "").toUpperCase();
-  if (dept === "BARBER" || type === "BARBER") return SPA_ASSETS.barber;
-  if (
-    ["SALON", "NAILS", "BEAUTY", "MAKEUP"].includes(dept) ||
-    ["HAIR", "NAIL", "WAXING", "MAKEUP", "LASH_BROW", "AESTHETIC"].includes(type)
-  ) {
-    return SPA_ASSETS.salon;
-  }
-  return SPA_ASSETS.treatments;
-}
+export type BeautyMaintenancePillar = "MANI_PEDI" | "NAIL_FIXING" | "LASH_BROW";
 
-export function isSalonBeautyService(service: Pick<ServiceItem, "department" | "serviceType" | "treatmentType">): boolean {
-  const dept = (service.department || "").toUpperCase();
-  const type = (service.serviceType || service.treatmentType || "").toUpperCase();
-  return (
-    ["SALON", "NAILS", "BEAUTY", "MAKEUP"].includes(dept) ||
-    ["HAIR", "NAIL", "WAXING", "MAKEUP", "LASH_BROW", "AESTHETIC"].includes(type)
-  );
-}
+const BEAUTY_MAINT_LASH_BROW_RE =
+  /\b(lash|lashes|eyelash|eyelashes|brow|brows|eyebrow|eyebrows|microblad\w*|brow\s*tint\w*|lash\s*tint\w*|brow\s*lamination|lash\s*lift)\b/i;
+const BEAUTY_MAINT_NAIL_FIX_RE =
+  /\b(fix(?:ing)?\s+(?:of\s+)?nails?|nail\s+fix\w*|nail\s+repair\w*|nail\s+ext\w*|nail\s+art|nail\s+design\w*|acrylics?|builder\s+gel|biab|poly\s*gel|gel\s*[- ]?x|soft\s*gel|hard\s*gel|soak\s*[- ]?off|infill|refill\s+nails?|french\s+tip\w*|nail\s+overlay\w*|dip\s+powder|chrome\s+nails?|press\s*[- ]?on)\b/i;
+const BEAUTY_MAINT_MANI_PEDI_RE =
+  /\b(pedicure|pedi|manicure|mani|mani\s*[-&/]\s*pedi|cuticle\s+care|callus|foot\s+spa|hand\s+spa|gel\s+polish|shellac)\b/i;
 
 export function isBarberService(service: Pick<ServiceItem, "department" | "serviceType" | "treatmentType">): boolean {
   const dept = (service.department || "").toUpperCase();
@@ -508,8 +497,74 @@ export function isBarberService(service: Pick<ServiceItem, "department" | "servi
   return dept === "BARBER" || type === "BARBER";
 }
 
+export function isBeautyMaintenanceService(
+  service: Pick<ServiceItem, "department" | "serviceType" | "treatmentType" | "name" | "categoryName" | "description">,
+): boolean {
+  if (isBarberService(service)) return false;
+  const dept = (service.department || "").toUpperCase();
+  const type = (service.serviceType || service.treatmentType || "").toUpperCase();
+  if (dept === "NAILS" || type === "NAIL" || type === "LASH_BROW") return true;
+
+  const hay = `${service.name || ""} ${service.categoryName || ""} ${service.description || ""}`;
+  return (
+    BEAUTY_MAINT_LASH_BROW_RE.test(hay) ||
+    BEAUTY_MAINT_NAIL_FIX_RE.test(hay) ||
+    BEAUTY_MAINT_MANI_PEDI_RE.test(hay) ||
+    /\b(beauty\s*(?:&|and)\s*maintenance|nail\s+studio|nail\s+care|nails)\b/i.test(`${service.categoryName || ""} ${service.name || ""}`)
+  );
+}
+
+export function classifyBeautyMaintenanceService(
+  service: Pick<ServiceItem, "department" | "serviceType" | "treatmentType" | "name" | "categoryName" | "description">,
+): BeautyMaintenancePillar {
+  const type = (service.serviceType || service.treatmentType || "").toUpperCase();
+  const hay = `${service.name || ""} ${service.categoryName || ""} ${service.description || ""}`;
+
+  if (type === "LASH_BROW" || BEAUTY_MAINT_LASH_BROW_RE.test(hay)) {
+    return "LASH_BROW";
+  }
+  if (BEAUTY_MAINT_NAIL_FIX_RE.test(hay)) {
+    return "NAIL_FIXING";
+  }
+  return "MANI_PEDI";
+}
+
+export function getServiceFallbackImage(
+  service: Pick<ServiceItem, "department" | "serviceType" | "treatmentType" | "isConsultation" | "name" | "categoryName" | "description">,
+): string {
+  if (service.isConsultation) return SPA_ASSETS.consultation;
+  const dept = (service.department || "").toUpperCase();
+  const type = (service.serviceType || "").toUpperCase();
+  if (dept === "BARBER" || type === "BARBER") return SPA_ASSETS.barber;
+  if (isBeautyMaintenanceService(service)) return SPA_ASSETS.beautyMaintenance;
+  if (
+    ["SALON", "BEAUTY", "MAKEUP"].includes(dept) ||
+    ["HAIR", "WAXING", "MAKEUP", "AESTHETIC"].includes(type)
+  ) {
+    return SPA_ASSETS.salon;
+  }
+  return SPA_ASSETS.treatments;
+}
+
+export function isSalonBeautyService(
+  service: Pick<ServiceItem, "department" | "serviceType" | "treatmentType" | "name" | "categoryName" | "description">,
+): boolean {
+  if (isBarberService(service) || isBeautyMaintenanceService(service)) return false;
+  const dept = (service.department || "").toUpperCase();
+  const type = (service.serviceType || service.treatmentType || "").toUpperCase();
+  return (
+    ["SALON", "BEAUTY", "MAKEUP"].includes(dept) ||
+    ["HAIR", "WAXING", "MAKEUP", "AESTHETIC"].includes(type)
+  );
+}
+
 export function isSpaTreatmentService(service: ServiceItem): boolean {
-  return !service.isConsultation && !isBarberService(service) && !isSalonBeautyService(service);
+  return (
+    !service.isConsultation &&
+    !isBarberService(service) &&
+    !isBeautyMaintenanceService(service) &&
+    !isSalonBeautyService(service)
+  );
 }
 
 export function formatWorkingDaysSummary(days?: TherapistWorkingDay[]): string | null {

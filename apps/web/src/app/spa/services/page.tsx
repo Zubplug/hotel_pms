@@ -582,6 +582,15 @@ export default function SpaServicesPage() {
               </div>
             </div>
 
+            <p className="rounded-xl border border-rose-400/15 bg-rose-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-rose-200/85">
+              <span className="font-semibold text-rose-100">Beauty &amp; Maintenance tip:</span>{' '}
+              Use <span className="font-medium">Nails</span> (department/type) for{' '}
+              <em>pedicure, manicure &amp; fixing of nails</em>, and{' '}
+              <span className="font-medium">Lash &amp; Brow</span> (type) / <span className="font-medium">Beauty</span>{' '}
+              (department) for <em>lash extensions &amp; brow tinting</em>. Matching keywords in the service name or
+              category also route automatically to the Beauty &amp; Maintenance portal page and POS tab.
+            </p>
+
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Duration (min)</label>

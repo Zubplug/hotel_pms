@@ -19,7 +19,9 @@ import { useSpaCart } from "./useSpaCart";
 import { useSpaPortalSession } from "./useSpaPortalSession";
 import {
   IconCalendar,
+  IconChevronRight,
   IconClock,
+  IconGem,
   IconSearch,
   IconSparkle,
   IconStar,
@@ -36,14 +38,10 @@ type SalonPageClientProps = {
 };
 
 const SALON_GROUPS = [
-  { key: "ALL", label: "All Beauty" },
+  { key: "ALL", label: "All Salon" },
   { key: "HAIR_STYLING", label: "Hair Styling" },
   { key: "HAIR_TREATMENT", label: "Hair Treatment" },
   { key: "HAIR_WASH", label: "Hair Washing" },
-  { key: "MANICURE", label: "Manicure" },
-  { key: "PEDICURE", label: "Pedicure" },
-  { key: "NAIL_EXT", label: "Nail Extensions" },
-  { key: "NAIL_ART", label: "Nail Art" },
   { key: "MAKEUP", label: "Makeup" },
   { key: "BEAUTY", label: "Beauty Treatments" },
 ] as const;
@@ -57,18 +55,6 @@ function classifySalonService(service: ServiceItem): SalonGroupKey {
 
   if (type === "MAKEUP" || dept === "MAKEUP" || hay.includes("makeup") || hay.includes("glam") || hay.includes("bridal")) {
     return "MAKEUP";
-  }
-  if (hay.includes("nail art") || hay.includes("nail design") || hay.includes("chrome") || hay.includes("french tip")) {
-    return "NAIL_ART";
-  }
-  if (hay.includes("extension") || hay.includes("acrylic") || hay.includes("builder gel") || hay.includes("biab") || hay.includes("poly gel")) {
-    return "NAIL_EXT";
-  }
-  if (hay.includes("pedicure") || hay.includes("pedi")) {
-    return "PEDICURE";
-  }
-  if (hay.includes("manicure") || hay.includes("mani") || type === "NAIL" || dept === "NAILS") {
-    return "MANICURE";
   }
   if (hay.includes("wash") || hay.includes("shampoo") || hay.includes("scalp cleanse")) {
     return "HAIR_WASH";
@@ -173,16 +159,39 @@ export function SalonPageClient({
           />
           <div className="relative flex min-h-[245px] flex-col justify-end p-5 sm:min-h-[290px] sm:p-8 lg:p-10">
             <span className="spa-badge mb-3 w-fit border-white/25 bg-white/15 text-[#f7e2d5] backdrop-blur">
-              <IconSparkle className="h-3 w-3" /> Hair · Nails · Makeup · Beauty
+              <IconSparkle className="h-3 w-3" /> Hair · Treatments · Makeup · Beauty
             </span>
             <h1 className="spa-display max-w-lg text-[2rem] font-semibold leading-[1.05] text-white sm:text-5xl">
               Effortless radiance, artfully styled.
             </h1>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
-              From signature blowouts and scalp rituals to sculpted extensions, gel artistry, and luminous makeup — pick your look and preferred stylist.
+              From signature blowouts and restorative scalp rituals to luminous makeup and finishing beauty care — pick your look and preferred stylist.
             </p>
           </div>
         </section>
+
+        {/* ── Cross-Link to Beauty & Maintenance ──────────────────── */}
+        <Link
+          href={spaPortalHref(slug, "/beauty-maintenance", { location: locationCode })}
+          className="spa-surface flex items-center justify-between gap-3 border-[color:var(--champagne-line)] bg-[linear-gradient(135deg,#f9eff2_0%,#ffffff_100%)] p-4 transition hover:border-[#9a5b6a]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#864556] shadow-sm ring-1 ring-[#ebd2d9]">
+              <IconGem className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#9a5b6a]">
+                Beauty &amp; Maintenance
+              </span>
+              <span className="block truncate text-xs font-semibold text-[color:var(--ink)] sm:text-sm">
+                Pedicure, manicure, nail fixing, lash extensions &amp; brow tinting
+              </span>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#7d4252]">
+            Explore <IconChevronRight className="h-3.5 w-3.5" />
+          </span>
+        </Link>
 
         {/* ── Interactive Stylist & Technician Spotlight Strip ─────── */}
         {stylists.length > 0 && salonServices.length > 0 && (
@@ -282,7 +291,7 @@ export function SalonPageClient({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search hair styling, manicure, pedicure, nail art, makeup..."
+              placeholder="Search hair styling, scalp treatment, hair wash, makeup..."
               className="spa-field pl-10 pr-10"
               aria-label="Search salon and beauty services"
             />
@@ -325,7 +334,7 @@ export function SalonPageClient({
                 {activeStylist ? `Curated for ${activeStylist.displayName}` : "Atelier Menu"}
               </span>
               <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)] sm:text-3xl">
-                {SALON_GROUPS.find((g) => g.key === group)?.label || "All Beauty"}
+                {SALON_GROUPS.find((g) => g.key === group)?.label || "All Salon"}
               </h2>
             </div>
             <span className="text-xs font-medium text-[color:var(--muted)]">
@@ -345,7 +354,7 @@ export function SalonPageClient({
               </h3>
               <p className="mt-1 max-w-sm text-xs leading-relaxed text-[color:var(--muted)]">
                 {salonServices.length === 0
-                  ? "We're refreshing our hair, nail, and makeup offerings. Contact reception for current availability."
+                  ? "We're refreshing our hair and makeup offerings. Looking for nails, lashes or brows? Visit Beauty & Maintenance."
                   : "Try selecting another category or clearing your stylist filter."}
               </p>
               {salonServices.length > 0 && (

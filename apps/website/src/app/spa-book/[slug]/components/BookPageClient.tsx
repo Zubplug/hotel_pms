@@ -333,18 +333,22 @@ export function BookPageClient({
       ? "barber"
       : fromCategory === "salon"
         ? "salon"
-        : fromCategory === "consultations"
-          ? "consult"
-          : "default";
+        : fromCategory === "beauty-maintenance"
+          ? "beauty"
+          : fromCategory === "consultations"
+            ? "consult"
+            : "default";
 
   const backPath =
     fromCategory === "barber"
       ? "/barber"
       : fromCategory === "salon"
         ? "/salon"
-        : fromCategory === "consultations"
-          ? "/consultations"
-          : "/treatments";
+        : fromCategory === "beauty-maintenance"
+          ? "/beauty-maintenance"
+          : fromCategory === "consultations"
+            ? "/consultations"
+            : "/treatments";
 
   return (
     <SpaPortalShell

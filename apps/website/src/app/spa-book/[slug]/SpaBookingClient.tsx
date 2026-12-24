@@ -763,6 +763,7 @@ export function SpaBookingClient(props: {
     { key: "HOME", label: "Home", href: spaPortalHref(slug, "", { location: selectedLocCode }), active: tab === "HOME" },
     { key: "TREATMENTS", label: "Treatments", href: spaPortalHref(slug, "/treatments", { location: selectedLocCode }), active: false },
     { key: "SALON", label: "Salon", href: spaPortalHref(slug, "/salon", { location: selectedLocCode }), active: false },
+    { key: "BEAUTY_MAINTENANCE", label: "Beauty", href: spaPortalHref(slug, "/beauty-maintenance", { location: selectedLocCode }), active: false },
     { key: "BARBER", label: "Barber", href: spaPortalHref(slug, "/barber", { location: selectedLocCode }), active: false },
     { key: "PRODUCTS", label: "Products", href: spaPortalHref(slug, "/products", { location: selectedLocCode }), active: false },
     { key: "CONSULTATIONS", label: "Consult", href: spaPortalHref(slug, "/consultations", { location: selectedLocCode }), active: false },
@@ -1219,6 +1220,9 @@ export function SpaBookingClient(props: {
             </Link>
             <Link href={spaPortalHref(slug, "/salon", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
               Salon
+            </Link>
+            <Link href={spaPortalHref(slug, "/beauty-maintenance", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+              Beauty &amp; Maintenance
             </Link>
             <Link href={spaPortalHref(slug, "/barber", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
               Barber

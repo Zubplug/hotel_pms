@@ -35,12 +35,12 @@ type ServiceDetailPageClientProps = {
   service: ServiceItem;
   therapists: TherapistItem[];
   relatedServices: ServiceItem[];
-  categoryKey: "treatments" | "salon" | "barber";
+  categoryKey: "treatments" | "salon" | "beauty-maintenance" | "barber";
   initialTherapistId?: string | null;
 };
 
 const CATEGORY_META: Record<
-  "treatments" | "salon" | "barber",
+  "treatments" | "salon" | "beauty-maintenance" | "barber",
   { nav: SpaNavKey; theme: SpaPortalTheme; eyebrow: string; backLabel: string; ctaLabel: string }
 > = {
   treatments: {
@@ -56,6 +56,13 @@ const CATEGORY_META: Record<
     eyebrow: "Salon & Beauty",
     backLabel: "Back to Salon & Beauty",
     ctaLabel: "Book service",
+  },
+  "beauty-maintenance": {
+    nav: "BEAUTY_MAINTENANCE",
+    theme: "beauty",
+    eyebrow: "Beauty & Maintenance",
+    backLabel: "Back to Beauty & Maintenance",
+    ctaLabel: "Book session",
   },
   barber: {
     nav: "BARBER",

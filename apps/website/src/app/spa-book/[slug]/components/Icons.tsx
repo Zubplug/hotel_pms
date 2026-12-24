@@ -227,3 +227,10 @@ export const IconLogout = (p: IconProps) => (
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
   </Base>
 );
+
+export const IconGem = (p: IconProps) => (
+  <Base {...p}>
+    <path d="M6 3h12l4 6-10 12L2 9z" />
+    <path d="M2 9h20M10 3 8 9l4 12 4-12-2-6" />
+  </Base>
+);

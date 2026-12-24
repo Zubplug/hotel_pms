@@ -7,6 +7,7 @@ import {
   fmtNaira,
   getServiceFallbackImage,
   isBarberService,
+  isBeautyMaintenanceService,
   isSalonBeautyService,
   isSpaTreatmentService,
   type ExploreFilter,
@@ -21,6 +22,7 @@ import {
   IconChat,
   IconClock,
   IconCrown,
+  IconGem,
   IconGift,
   IconLeaf,
   IconPlus,
@@ -49,6 +51,7 @@ const FILTER_TABS: Array<{ key: ExploreFilter; label: string }> = [
   { key: "ALL", label: "All" },
   { key: "SPA", label: "Spa Treatments" },
   { key: "SALON_BEAUTY", label: "Salon & Beauty" },
+  { key: "BEAUTY_MAINTENANCE", label: "Beauty & Maintenance" },
   { key: "BARBER", label: "Barber" },
   { key: "CONSULTATION", label: "Consultations" },
   { key: "PRODUCTS", label: "Products" },
@@ -77,6 +80,7 @@ export function ExploreView({
     let list = services;
     if (initialFilter === "SPA") list = list.filter(isSpaTreatmentService);
     else if (initialFilter === "SALON_BEAUTY") list = list.filter(isSalonBeautyService);
+    else if (initialFilter === "BEAUTY_MAINTENANCE") list = list.filter((s) => !s.isConsultation && isBeautyMaintenanceService(s));
     else if (initialFilter === "BARBER") list = list.filter(isBarberService);
     else if (initialFilter === "CONSULTATION") list = list.filter((s) => Boolean(s.isConsultation));
     else if (initialFilter === "PRODUCTS" || initialFilter === "PACKAGES") list = [];
@@ -148,7 +152,7 @@ export function ExploreView({
           Explore our sanctuary
         </h1>
         <p className="mt-1 text-xs leading-relaxed text-[color:var(--muted)] sm:text-sm">
-          Browse treatments, salon, beauty, barbering, consultations, retail skincare and VIP packages.
+          Browse treatments, salon, beauty &amp; maintenance, barbering, consultations, retail skincare and VIP packages.
         </p>
 
         {/* Search input */}
@@ -158,7 +162,7 @@ export function ExploreView({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search massages, facials, hair, barber, skincare..."
+            placeholder="Search massages, nails, lashes, brow tinting, hair, barber, skincare..."
             className="spa-field pl-10 pr-10"
             aria-label="Search spa services and products"
           />
@@ -188,6 +192,7 @@ export function ExploreView({
             >
               {t.key === "SPA" && <IconLeaf className="h-3.5 w-3.5" />}
               {t.key === "SALON_BEAUTY" && <IconSparkle className="h-3.5 w-3.5" />}
+              {t.key === "BEAUTY_MAINTENANCE" && <IconGem className="h-3.5 w-3.5" />}
               {t.key === "BARBER" && <IconScissors className="h-3.5 w-3.5" />}
               {t.key === "CONSULTATION" && <IconChat className="h-3.5 w-3.5" />}
               {t.key === "PRODUCTS" && <IconBag className="h-3.5 w-3.5" />}
@@ -238,11 +243,13 @@ export function ExploreView({
                 ? "Spa Treatments"
                 : initialFilter === "SALON_BEAUTY"
                   ? "Salon & Beauty"
-                  : initialFilter === "BARBER"
-                    ? "Barber Services"
-                    : initialFilter === "CONSULTATION"
-                      ? "Specialist Consultations"
-                      : "Treatments & Services"}
+                  : initialFilter === "BEAUTY_MAINTENANCE"
+                    ? "Beauty & Maintenance"
+                    : initialFilter === "BARBER"
+                      ? "Barber Services"
+                      : initialFilter === "CONSULTATION"
+                        ? "Specialist Consultations"
+                        : "Treatments & Services"}
             </h2>
             <span className="text-xs font-medium text-[color:var(--muted)]">{visibleServices.length} available</span>
           </div>

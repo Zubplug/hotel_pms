@@ -10,6 +10,7 @@ import {
   getGreeting,
   getServiceFallbackImage,
   isBarberService,
+  isBeautyMaintenanceService,
   isSalonBeautyService,
   isSpaTreatmentService,
   spaPortalHref,
@@ -34,6 +35,7 @@ import {
   IconChevronRight,
   IconClock,
   IconCrown,
+  IconGem,
   IconGift,
   IconLeaf,
   IconLifeBuoy,
@@ -92,10 +94,11 @@ export function HomeView({
   const counts = useMemo(() => {
     const spaCount = services.filter(isSpaTreatmentService).length;
     const salonCount = services.filter(isSalonBeautyService).length;
+    const beautyCount = services.filter((s) => !s.isConsultation && isBeautyMaintenanceService(s)).length;
     const barberCount = services.filter(isBarberService).length;
     const consultCount = services.filter((s) => s.isConsultation).length;
     const offersCount = packages.length + membershipPlans.length;
-    return { spaCount, salonCount, barberCount, consultCount, offersCount };
+    return { spaCount, salonCount, beautyCount, barberCount, consultCount, offersCount };
   }, [services, packages.length, membershipPlans.length]);
 
   const upcomingAppointment = useMemo<PortalAppointment | null>(() => {
@@ -312,14 +315,14 @@ export function HomeView({
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           {/* 1. Spa Treatments */}
           <Link
             href={spaPortalHref(slug, "/treatments", { location: spa.code })}
             id="home-cat-treatments"
             className="spa-cat-tile group"
           >
-            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
+            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
               <img
                 src={SPA_ASSETS.treatments}
                 alt="Spa Treatments"
@@ -350,7 +353,7 @@ export function HomeView({
             id="home-cat-products"
             className="spa-cat-tile group"
           >
-            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
+            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
               <img
                 src={SPA_ASSETS.products}
                 alt="Skincare and Retail Products"
@@ -381,7 +384,7 @@ export function HomeView({
             id="home-cat-consultation"
             className="spa-cat-tile group"
           >
-            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
+            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
               <img
                 src={SPA_ASSETS.consultation}
                 alt="Specialist Consultation"
@@ -412,7 +415,7 @@ export function HomeView({
             id="home-cat-salon"
             className="spa-cat-tile group"
           >
-            <div className="relative h-28 w-full overflow-hidden bg-[#f5ebe5] sm:h-32">
+            <div className="relative h-28 w-full overflow-hidden bg-[#f5ebe5] sm:h-36">
               <img
                 src={SPA_ASSETS.salon}
                 alt="Salon and Beauty"
@@ -432,18 +435,49 @@ export function HomeView({
             <div className="flex flex-1 flex-col p-3.5">
               <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Salon &amp; Beauty</span>
               <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Hair styling, nails, mani-pedi &amp; beauty care
+                Hair styling, treatments, makeup &amp; beauty care
               </span>
             </div>
           </Link>
 
-          {/* 5. Barber Services */}
+          {/* 5. Beauty & Maintenance */}
+          <Link
+            href={spaPortalHref(slug, "/beauty-maintenance", { location: spa.code })}
+            id="home-cat-beauty-maintenance"
+            className="spa-cat-tile group"
+          >
+            <div className="relative h-28 w-full overflow-hidden bg-[#f5ebee] sm:h-36">
+              <img
+                src={SPA_ASSETS.beautyMaintenance}
+                alt="Beauty and Maintenance"
+                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                loading="lazy"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/32 via-transparent to-transparent" />
+              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#864556] shadow-sm backdrop-blur">
+                <IconGem className="h-4 w-4" />
+              </span>
+              {counts.beautyCount > 0 && (
+                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                  {counts.beautyCount}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-1 flex-col p-3.5">
+              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Beauty &amp; Maintenance</span>
+              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                Pedicure, manicure, nail fixing, lashes &amp; brow tinting
+              </span>
+            </div>
+          </Link>
+
+          {/* 6. Barber Services */}
           <Link
             href={spaPortalHref(slug, "/barber", { location: spa.code })}
             id="home-cat-barber"
             className="spa-cat-tile group"
           >
-            <div className="relative h-28 w-full overflow-hidden bg-[#2b2018] sm:h-32">
+            <div className="relative h-28 w-full overflow-hidden bg-[#2b2018] sm:h-36">
               <img
                 src={SPA_ASSETS.barber}
                 alt="Barber Services"
@@ -468,13 +502,13 @@ export function HomeView({
             </div>
           </Link>
 
-          {/* 6. Packages & Memberships */}
+          {/* 7. Packages & Memberships */}
           <Link
             href={spaPortalHref(slug, "/packages", { location: spa.code })}
             id="home-cat-packages"
-            className="spa-cat-tile group"
+            className="spa-cat-tile group col-span-2 flex-row lg:col-span-1 lg:flex-col"
           >
-            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
+            <div className="relative h-auto w-[42%] shrink-0 overflow-hidden bg-[#efe8da] lg:h-36 lg:w-full">
               <img
                 src={SPA_ASSETS.packages}
                 alt="Packages and Memberships"
@@ -491,7 +525,7 @@ export function HomeView({
                 </span>
               )}
             </div>
-            <div className="flex flex-1 flex-col p-3.5">
+            <div className="flex flex-1 flex-col justify-center p-3.5 lg:justify-start">
               <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Packages &amp; VIP</span>
               <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
                 Bundles, memberships &amp; special offers
@@ -499,7 +533,7 @@ export function HomeView({
             </div>
           </Link>
 
-          {/* 7. My Bookings */}
+          {/* 8. My Bookings */}
           <Link
             href={spaPortalHref(slug, "/my-bookings", { location: spa.code })}
             id="home-cat-bookings"
@@ -523,7 +557,7 @@ export function HomeView({
             </div>
           </Link>
 
-          {/* 8. Support */}
+          {/* 9. Support */}
           <Link
             href={spaPortalHref(slug, "/support", { location: spa.code })}
             id="home-cat-support"

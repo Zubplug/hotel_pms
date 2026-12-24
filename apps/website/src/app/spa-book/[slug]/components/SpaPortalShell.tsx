@@ -36,6 +36,7 @@ export type SpaNavKey =
   | "PRODUCTS"
   | "CONSULTATIONS"
   | "SALON"
+  | "BEAUTY_MAINTENANCE"
   | "BARBER"
   | "PACKAGES"
   | "BOOKINGS"
@@ -43,7 +44,7 @@ export type SpaNavKey =
   | "PROFILE"
   | "BOOK";
 
-export type SpaPortalTheme = "default" | "barber" | "salon" | "vip" | "boutique" | "consult";
+export type SpaPortalTheme = "default" | "barber" | "salon" | "beauty" | "vip" | "boutique" | "consult";
 
 type SpaPortalShellProps = {
   slug: string;
@@ -72,6 +73,7 @@ const THEME_CLASS: Record<SpaPortalTheme, string> = {
   default: "",
   barber: "spa-theme-barber",
   salon: "spa-theme-salon",
+  beauty: "spa-theme-beauty",
   vip: "spa-theme-vip",
   boutique: "spa-theme-boutique",
   consult: "spa-theme-consult",
@@ -136,6 +138,7 @@ export function SpaPortalShell({
     { key: "HOME", label: "Home", href: spaPortalHref(slug, "", { location: locParam }) },
     { key: "TREATMENTS", label: "Treatments", href: spaPortalHref(slug, "/treatments", { location: locParam }) },
     { key: "SALON", label: "Salon", href: spaPortalHref(slug, "/salon", { location: locParam }) },
+    { key: "BEAUTY_MAINTENANCE", label: "Beauty", href: spaPortalHref(slug, "/beauty-maintenance", { location: locParam }) },
     { key: "BARBER", label: "Barber", href: spaPortalHref(slug, "/barber", { location: locParam }) },
     { key: "PRODUCTS", label: "Products", href: spaPortalHref(slug, "/products", { location: locParam }) },
     { key: "CONSULTATIONS", label: "Consult", href: spaPortalHref(slug, "/consultations", { location: locParam }) },
@@ -305,6 +308,9 @@ export function SpaPortalShell({
             <Link href={spaPortalHref(slug, "/salon", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
               Salon
             </Link>
+            <Link href={spaPortalHref(slug, "/beauty-maintenance", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
+              Beauty &amp; Maintenance
+            </Link>
             <Link href={spaPortalHref(slug, "/barber", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
               Barber
             </Link>
@@ -367,6 +373,7 @@ export function SpaPortalShell({
               active:
                 activeNav === "TREATMENTS" ||
                 activeNav === "SALON" ||
+                activeNav === "BEAUTY_MAINTENANCE" ||
                 activeNav === "BARBER" ||
                 activeNav === "PACKAGES" ||
                 activeNav === "PRODUCTS" ||
