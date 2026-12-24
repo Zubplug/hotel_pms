@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Barcode,
@@ -153,6 +153,8 @@ export default function SpaPosPage() {
   const [apptStatusFilter, setApptStatusFilter] = useState<'ALL' | 'CHECKED_IN' | 'IN_PROGRESS' | 'COMPLETED'>('ALL');
   const [orderFilter, setOrderFilter] = useState<'ALL' | 'UNPAID' | 'PAID' | 'VOIDED'>('ALL');
   const [barcodeInput, setBarcodeInput] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const barcodeInputRef = useRef<HTMLInputElement | null>(null);
 
   // Cart & pricing state
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -754,6 +756,66 @@ export default function SpaPosPage() {
     toast.success(`Added ${match.posProduct?.name || 'product'} to cart`);
   }
 
+  function tryScanFromSearch(query: string): boolean {
+    const code = query.trim().toLowerCase();
+    if (!code) return false;
+    const match = retailProducts.find(
+      (r) =>
+        (r.barcode || '').toLowerCase() === code ||
+        (r.posProduct?.itemCode || '').toLowerCase() === code,
+    );
+    if (!match) return false;
+    addRetailToCart(match);
+    setSearch('');
+    toast.success(`Scanned & added ${match.posProduct?.name || 'product'}`);
+    return true;
+  }
+
+  // Keyboard shortcuts for desktop POS counters (F2 Search, F4 Hold, F8 Cart/Checkout, F9 Barcode)
+  const shortcutStateRef = useRef({
+    cartLength: 0,
+    hasOpenShift: false,
+    hold: () => {},
+  });
+  shortcutStateRef.current = {
+    cartLength: cart.length,
+    hasOpenShift: Boolean(activeShift),
+    hold: handleHoldCart,
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        barcodeInputRef.current?.focus();
+        barcodeInputRef.current?.select();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        if (shortcutStateRef.current.cartLength > 0) {
+          shortcutStateRef.current.hold();
+        } else {
+          toast.info('Add items to cart before holding');
+        }
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        if (shortcutStateRef.current.cartLength === 0) {
+          toast.info('Cart is empty — add an item first');
+        } else if (!shortcutStateRef.current.hasOpenShift) {
+          setShiftModalOpen(true);
+          toast.warning('Open a cashier shift before checkout');
+        } else {
+          setCartReviewOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   async function handleApplyVoucher(rawCode?: string) {
     const code = (rawCode ?? voucherInput).trim().toUpperCase();
     if (!code) {
@@ -1188,9 +1250,10 @@ export default function SpaPosPage() {
           <form onSubmit={handleBarcodeScan} className="relative hidden md:block">
             <Barcode className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#d894a3]" />
             <input
+              ref={barcodeInputRef}
               value={barcodeInput}
               onChange={(e) => setBarcodeInput(e.target.value)}
-              placeholder="Scan barcode…"
+              placeholder="Scan barcode (F9)…"
               className="w-40 rounded-xl border border-white/10 bg-[#08111e] py-1.5 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-[#d894a3]/50 focus:outline-none lg:w-44"
             />
           </form>
@@ -1288,11 +1351,28 @@ export default function SpaPosPage() {
               <div className="relative">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
                 <input
+                  ref={searchInputRef}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search services, products, barcodes, clients, or receipt #…"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && search.trim()) {
+                      if (tryScanFromSearch(search)) {
+                        e.preventDefault();
+                      }
+                    }
+                  }}
+                  placeholder="Search services, products, barcodes, clients, or receipt #… (F2)"
                   className="w-full rounded-xl border border-white/10 bg-[#060d17] py-2 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
                 />
+              </div>
+              <div className="hidden items-center justify-between gap-2 text-[10px] text-slate-500 lg:flex">
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F2</kbd> Search</span>
+                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F4</kbd> Hold Cart</span>
+                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F8</kbd> Checkout</span>
+                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F9</kbd> Barcode</span>
+                </span>
+                <span>Press Enter on exact SKU/barcode to auto-add</span>
               </div>
 
               {isServiceSection && serviceCategories.length > 2 && (

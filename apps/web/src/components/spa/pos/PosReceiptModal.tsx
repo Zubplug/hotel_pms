@@ -1,11 +1,44 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Copy, Download, Printer, Share2, X } from 'lucide-react';
+import Link from 'next/link';
+import { CalendarPlus, Check, Copy, Download, Printer, Share2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { HardwareBridge, toReceiptPrintData } from '@/lib/desktop/HardwareBridge';
 import { formatNaira } from '@/lib/spa/phase2-types';
+import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
 import type { PosPropertyInfo, ReceiptLoyaltyInfo, RecentOrderRow } from './types';
+
+function computeRebookSuggestion(order: RecentOrderRow): { label: string; targetDate: string } | null {
+  if (String(order.status || '').toUpperCase() === 'VOIDED') return null;
+  const text = (order.items ?? []).map((i) => i.productName || '').join(' ').toLowerCase();
+  if (!text) return null;
+  let weeks = 0;
+  let reason = '';
+  if (/lash|brow|nail|manicure|pedicure|gel|acrylic/.test(text)) {
+    weeks = 2;
+    reason = 'Maintenance refill recommended';
+  } else if (/barber|haircut|beard|fade|trim|groom/.test(text)) {
+    weeks = 2;
+    reason = 'Fresh cut upkeep';
+  } else if (/facial|peel|glow|skin|hydra|micro/.test(text)) {
+    weeks = 4;
+    reason = 'Ideal skin renewal cycle';
+  } else if (/hair|braid|color|tint|style|keratin/.test(text)) {
+    weeks = 4;
+    reason = 'Recommended hair treatment cycle';
+  } else if (/massage|stone|scrub|wrap|aroma|therapy|spa/.test(text)) {
+    weeks = 3;
+    reason = 'Best wellness rhythm';
+  }
+  if (!weeks) return null;
+  const target = new Date(Date.now() + weeks * 7 * 24 * 60 * 60 * 1000);
+  return {
+    label: `${reason} (+${weeks} weeks)`,
+    targetDate: target.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+  };
+}
 
 export function PosReceiptModal({
   order,
@@ -23,6 +56,8 @@ export function PosReceiptModal({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const { data: session } = useLodgeCoreSession();
+  const access = resolveSpaWorkspaceAccess(session?.user as any);
 
   if (!order) return null;
 
@@ -290,6 +325,34 @@ export function PosReceiptModal({
 
         {/* Action Buttons */}
         <div className="space-y-2 border-t border-white/[0.08] p-4 print:hidden">
+          {(() => {
+            const rebook = computeRebookSuggestion(order);
+            if (!rebook) return null;
+            return (
+              <div className="mb-1 flex items-center justify-between gap-2 rounded-xl border border-[#d894a3]/30 bg-[#d894a3]/[0.09] px-3 py-2 text-[11px]">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-[#f1c7d0]">
+                    Suggest rebook: {rebook.targetDate}
+                  </p>
+                  <p className="truncate text-[10px] text-slate-300">{rebook.label}</p>
+                </div>
+                {access.canAccessDesk ? (
+                  <Link
+                    href={access.isCombinedDeskAndPos ? '/spa-pos/appointments' : '/spa-desk/calendar'}
+                    onClick={onClose}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#d894a3] px-2.5 py-1.5 text-[10px] font-bold text-[#15080d] hover:brightness-105"
+                  >
+                    <CalendarPlus className="h-3 w-3" />
+                    Book
+                  </Link>
+                ) : (
+                  <span className="shrink-0 rounded-lg border border-[#d894a3]/30 bg-[#d894a3]/10 px-2 py-1 text-[10px] font-semibold text-[#f1c7d0]">
+                    Ask Desk
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"

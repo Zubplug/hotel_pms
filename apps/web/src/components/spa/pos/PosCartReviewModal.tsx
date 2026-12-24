@@ -629,7 +629,7 @@ export function PosCartReviewModal({
               </div>
 
               {!isDesktopMode && (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <span className="block pt-0.5 text-[10px] text-slate-400">Specialist Tip (₦)</span>
                   <input
                     type="number"
@@ -638,6 +638,28 @@ export function PosCartReviewModal({
                     onChange={(e) => onTipAmountChange(Math.max(0, Number(e.target.value)))}
                     className="h-9 w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-2.5 text-right text-emerald-300 tabular-nums outline-none focus:border-emerald-400/50"
                   />
+                  <div className="flex flex-wrap gap-1">
+                    {([0, 5, 10, 15] as const).map((pct) => {
+                      const base = summary.serviceSubtotal + summary.retailSubtotal;
+                      const val = pct === 0 ? 0 : Math.round((base * pct) / 100);
+                      const active = Math.abs(tipAmount - val) < 1;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => onTipAmountChange(val)}
+                          className={cn(
+                            'rounded-md border px-2 py-0.5 text-[10px] font-semibold transition',
+                            active
+                              ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                              : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white',
+                          )}
+                        >
+                          {pct === 0 ? 'None' : `${pct}%`}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

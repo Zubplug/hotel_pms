@@ -267,6 +267,51 @@ export function PosCheckoutModal({
                   </div>
                 </div>
 
+                {/* Quick Split-Tender Presets */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <span className="mr-1 font-semibold uppercase tracking-wider text-slate-500">Quick Split:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const half = Math.floor(summary.netTotal / 2);
+                      onPaymentsChange([
+                        { method: 'CASH', amount: half, reference: null },
+                        { method: 'BANK_TRANSFER', amount: Math.round((summary.netTotal - half) * 100) / 100, reference: null },
+                      ]);
+                    }}
+                    className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1 font-semibold text-slate-200 transition hover:border-teal-400/40 hover:text-teal-200"
+                  >
+                    50/50 Cash + Transfer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const half = Math.floor(summary.netTotal / 2);
+                      onPaymentsChange([
+                        { method: 'CASH', amount: half, reference: null },
+                        { method: 'POS', amount: Math.round((summary.netTotal - half) * 100) / 100, reference: null },
+                      ]);
+                    }}
+                    className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1 font-semibold text-slate-200 transition hover:border-teal-400/40 hover:text-teal-200"
+                  >
+                    50/50 Cash + Card
+                  </button>
+                  {balanceDue > 0.5 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPaymentsChange([
+                          ...payments,
+                          { method: 'CASH', amount: balanceDue, reference: null },
+                        ])
+                      }
+                      className="rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-200 transition hover:bg-emerald-500/20"
+                    >
+                      Exact Balance ({formatNaira(balanceDue)})
+                    </button>
+                  )}
+                </div>
+
                 {/* Split Payment Legs */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
