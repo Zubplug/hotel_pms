@@ -299,7 +299,6 @@ export default function SpaManagerDashboardPage() {
     const actions: Array<{ label: string; href: string; icon: React.ComponentType<{ className?: string }>; primary?: boolean; show: boolean }> = [
       { label: 'New Appointment', href: '/spa/calendar', icon: CalendarPlus, primary: true, show: true },
       { label: 'Register Customer', href: '/spa/customers', icon: UserPlus, show: true },
-      { label: 'Open Spa POS', href: '/spa/pos', icon: CreditCard, show: isManagerOrAdmin || role.includes('CASHIER') || role.includes('FRONT_DESK') },
       { label: 'Add Treatment', href: '/spa/services', icon: Sparkles, show: isManagerOrAdmin },
       { label: 'Inventory', href: '/spa/inventory', icon: Package, show: isManagerOrAdmin || role.includes('STOCK') },
       { label: 'Packages', href: '/spa/memberships', icon: Gift, show: isManagerOrAdmin },
@@ -561,10 +560,10 @@ export default function SpaManagerDashboardPage() {
         <SpaKpiCard
           label="Outstanding Payments"
           value={data.offlineSnapshot ? 'Offline' : formatNaira(outstandingPaymentsTotal)}
-          sublabel={`${opsBoard.awaitingCheckout.length} awaiting POS checkout`}
+          sublabel={`${opsBoard.awaitingCheckout.length} pending settlement`}
           icon={Wallet}
           tone="amber"
-          href="/spa/pos"
+          href="/spa/reports"
         />
         <SpaKpiCard
           label="Available Therapists"
@@ -872,12 +871,12 @@ export default function SpaManagerDashboardPage() {
         </SpaSectionCard>
 
         <SpaSectionCard
-          title={`Awaiting POS Checkout (${opsBoard.awaitingCheckout.length})`}
-          subtitle="Completed visits ready to bill"
+          title={`Pending Settlement (${opsBoard.awaitingCheckout.length})`}
+          subtitle="Completed visits awaiting payment collection by an authorized cashier"
           icon={CreditCard}
           action={
-            <Link href="/spa/pos" className="text-xs font-medium text-teal-300 hover:underline">
-              Spa POS →
+            <Link href="/spa/reports" className="text-xs font-medium text-teal-300 hover:underline">
+              Financial Reports →
             </Link>
           }
         >
@@ -885,7 +884,7 @@ export default function SpaManagerDashboardPage() {
             <SpaEmptyState
               icon={CreditCard}
               title="All visits settled"
-              description="No completed appointments are waiting for checkout."
+              description="No completed appointments have pending settlement balances."
               compact
             />
           ) : (
@@ -893,7 +892,7 @@ export default function SpaManagerDashboardPage() {
               {opsBoard.awaitingCheckout.map((app) => (
                 <div
                   key={app.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-teal-500/25 bg-[#08111e] p-3 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/20 bg-[#08111e] p-3 text-xs"
                 >
                   <div className="min-w-0">
                     <div className="truncate font-semibold text-white">{app.customerName}</div>
@@ -901,12 +900,9 @@ export default function SpaManagerDashboardPage() {
                       {app.items.map((i) => i.service?.name || 'Treatment').join(', ')}
                     </div>
                   </div>
-                  <Link
-                    href={`/spa/pos?appointmentId=${encodeURIComponent(app.id)}`}
-                    className="shrink-0 rounded-lg bg-teal-500 px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-teal-400"
-                  >
-                    Checkout
-                  </Link>
+                  <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold uppercase text-amber-200">
+                    Unsettled
+                  </span>
                 </div>
               ))}
             </div>
@@ -1110,7 +1106,7 @@ export default function SpaManagerDashboardPage() {
       </div>
 
       {/* ── Setup Checklist & Branch Infrastructure ──────────────── */}
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[1.35fr_0.95fr]">
+      <div className="grid grid-cols-1 min-w-0 gap-5 lg:grid-cols-[1.35fr_0.95fr]">
         <SpaSectionCard
           title="Spa Setup Checklist"
           subtitle={`${completedSteps}/${setupChecklist.length} core foundation items configured`}

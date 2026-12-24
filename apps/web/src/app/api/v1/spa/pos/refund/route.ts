@@ -22,6 +22,7 @@ export async function POST(request: NextRequest) {
     const authResult = await authorizeSpaApi({
       propertyId: parsed.data.propertyId,
       permission: { resource: 'spa.pos', action: 'refund' },
+      requireExplicitPosPermission: 'refund',
     });
     if ('error' in authResult) return authResult.error;
     const { ctx } = authResult;

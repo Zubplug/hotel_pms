@@ -63,6 +63,7 @@ export async function POST(request: NextRequest) {
     const authResult = await authorizeSpaApi({
       propertyId: parsed.data.propertyId,
       permission: { resource: 'spa.pos', action: 'operate' },
+      requireExplicitPosPermission: 'operate',
     });
     if ('error' in authResult) return authResult.error;
     const { ctx } = authResult;
@@ -75,6 +76,7 @@ export async function POST(request: NextRequest) {
       propertyId: ctx.propertyId,
       actorId: ctx.userId,
       operationId,
+      requireOpenShift: true,
     });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

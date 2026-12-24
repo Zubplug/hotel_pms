@@ -48,6 +48,8 @@ import {
   SpaNotificationDrawer,
   type SpaOperationalAlert,
 } from '@/components/spa/admin/SpaNotificationDrawer';
+import { SpaWorkspaceSwitcher } from '@/components/spa/workspaces/SpaWorkspaceSwitcher';
+import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
 import { cn } from '@/lib/utils';
 
 type NavItem = {
@@ -164,14 +166,6 @@ const SPA_NAV: NavSection[] = [
     section: 'Sales & Inventory',
     items: [
       {
-        name: 'Spa POS',
-        href: '/spa/pos',
-        icon: CreditCard,
-        caps: ['spa.pos.operate', 'ACCESS_POS'],
-        roles: [...MANAGER_ROLES, 'SPA_CASHIER', 'SPA_FRONT_DESK'],
-        phaseReady: true,
-      },
-      {
         name: 'Inventory & Retail',
         href: '/spa/inventory',
         icon: Package,
@@ -284,7 +278,7 @@ export function SpaLayout({
   const logout = useLogout();
   const { data: session, status: sessionStatus } = useLodgeCoreSession();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
-  const isPosRoute = pathname === '/spa/pos' || pathname.startsWith('/spa/pos/');
+  const isPosRoute = false;
 
   useEffect(() => {
     setResolvedMode(operatingMode);
@@ -359,9 +353,9 @@ export function SpaLayout({
         id: `checkout-${awaitingCheckout}`,
         category: 'PAYMENTS',
         severity: 'warn',
-        title: `${awaitingCheckout} completed treatment${awaitingCheckout === 1 ? '' : 's'} awaiting checkout`,
-        description: 'Process settlement in Spa POS to close completed visits accurately.',
-        href: '/spa/pos',
+        title: `${awaitingCheckout} completed treatment${awaitingCheckout === 1 ? '' : 's'} pending settlement`,
+        description: 'View settlement status in read-only Spa Reports. Collection is handled in the cashier POS workspace.',
+        href: '/spa/reports',
       });
     }
     if (waitingGuests > 0) {
@@ -509,9 +503,7 @@ export function SpaLayout({
     if (activeHrefSet.has('/spa/live')) {
       tabs.push({ key: 'LIVE', label: 'Live', href: '/spa/live', icon: Activity, active: isActive('/spa/live') });
     }
-    if (activeHrefSet.has('/spa/pos')) {
-      tabs.push({ key: 'POS', label: 'POS', href: '/spa/pos', icon: CreditCard, active: isActive('/spa/pos') });
-    } else if (activeHrefSet.has('/spa/consultations')) {
+    if (activeHrefSet.has('/spa/consultations')) {
       tabs.push({ key: 'CON', label: 'Consults', href: '/spa/consultations', icon: MessageCircle, active: isActive('/spa/consultations') });
     }
     return tabs.slice(0, 4);
@@ -771,6 +763,12 @@ export function SpaLayout({
                 <span>Booking</span>
               </Link>
             )}
+
+            <SpaWorkspaceSwitcher
+              current="admin"
+              workspaces={resolveSpaWorkspaceAccess(session?.user as any).workspaces}
+              compact
+            />
 
             {isDesktopMode && <WorkspaceSyncPill workspaceId="spa-pos" />}
             {isDesktopMode && (

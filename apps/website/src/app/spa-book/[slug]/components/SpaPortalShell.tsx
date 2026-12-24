@@ -385,7 +385,7 @@ export function SpaPortalShell({
 
         <div className="mt-5 flex justify-center border-t border-[color:var(--line)] pt-4">
           <a
-            href="https://lodgecore.zubplug.com"
+            href="https://lodgecore.zubplug.com.ng"
             target="_blank"
             rel="noopener noreferrer"
             className="spa-focus group inline-flex items-center gap-2 rounded-full border border-[color:var(--line-strong)] bg-[color:var(--surface)]/85 px-3.5 py-1.5 text-[11px] text-[color:var(--muted)] transition hover:border-[color:var(--brand-line)] hover:text-[color:var(--ink)]"

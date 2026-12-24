@@ -1264,7 +1264,7 @@ export function SpaBookingClient(props: {
 
         <div className="mt-5 flex justify-center border-t border-[color:var(--line)] pt-4">
           <a
-            href="https://lodgecore.zubplug.com"
+            href="https://lodgecore.zubplug.com.ng"
             target="_blank"
             rel="noopener noreferrer"
             className="spa-focus group inline-flex items-center gap-2 rounded-full border border-[color:var(--line-strong)] bg-white/85 px-3.5 py-1.5 text-[11px] text-[color:var(--muted)] shadow-[0_6px_18px_-14px_rgba(22,36,30,0.45)] transition hover:border-[color:var(--brand-line)] hover:bg-white hover:text-[color:var(--ink)]"

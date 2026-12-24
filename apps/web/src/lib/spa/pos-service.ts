@@ -400,6 +400,7 @@ export async function checkoutSpaOrder(input: {
   staffId?: string | null;
   operationId: string;
   deviceId?: string | null;
+  requireOpenShift?: boolean;
 }) {
   if (!input.items.length) throw new Error('Cart cannot be empty');
 
@@ -667,6 +668,9 @@ export async function checkoutSpaOrder(input: {
         orderBy: { openedAt: 'desc' },
       });
     }
+    if (!posSession && input.requireOpenShift !== false) {
+      throw new Error('Active cashier shift required. Open a shift before processing POS transactions.');
+    }
     if (!posSession) {
       posSession = await tx.posSession.create({
         data: {
@@ -707,6 +711,15 @@ export async function checkoutSpaOrder(input: {
       let productId = line.posProductId || null;
 
       if (line.kind === 'SERVICE' && line.spaServiceId) {
+        if (input.requireOpenShift !== false) {
+          const svcRow = await tx.spaService.findFirst({
+            where: { id: line.spaServiceId, organizationId: input.organizationId, propertyId: input.propertyId },
+            select: { isActive: true, name: true },
+          });
+          if (!svcRow || !svcRow.isActive) {
+            throw new Error(`Service "${line.name}" is inactive or unavailable for sale.`);
+          }
+        }
         const ensured = await ensureSpaServicePosProductInTx(tx, {
           propertyId: input.propertyId,
           outletId: outlet.id,
@@ -714,6 +727,27 @@ export async function checkoutSpaOrder(input: {
           actorId: input.actorId,
         });
         productId = ensured.posProduct.id;
+      } else if (line.kind === 'RETAIL' && productId && input.requireOpenShift !== false) {
+        const retailRow = await tx.spaRetailProduct.findFirst({
+          where: {
+            organizationId: input.organizationId,
+            propertyId: input.propertyId,
+            spaLocationId: loc.id,
+            posProductId: productId,
+          },
+          include: {
+            stockItem: { select: { quantityOnHand: true, name: true } },
+            posProduct: { select: { isActive: true, name: true } },
+          },
+        });
+        if (retailRow && (!retailRow.isActive || (retailRow.posProduct && !retailRow.posProduct.isActive))) {
+          throw new Error(`Product "${line.name}" is inactive or unavailable for sale.`);
+        }
+        if (retailRow?.stockItem && Number(retailRow.stockItem.quantityOnHand ?? 0) < Number(line.quantity || 1)) {
+          throw new Error(
+            `Insufficient stock for "${line.name}" (available: ${Number(retailRow.stockItem.quantityOnHand ?? 0)}).`,
+          );
+        }
       } else if (!productId) {
         const cat = await ensureSpaServiceProductCategory(tx, outlet.id);
         const existingAdHoc = await tx.posProduct.findFirst({
@@ -1038,6 +1072,7 @@ export async function settleSpaOrderBalance(input: {
   payments: SpaSplitPaymentInput[];
   actorId: string;
   operationId: string;
+  requireOpenShift?: boolean;
 }) {
   return prisma.$transaction(async (tx) => {
     const order = await tx.posOrder.findFirst({
@@ -1081,16 +1116,16 @@ export async function settleSpaOrderBalance(input: {
       order.serverStaffId ||
       null;
 
-    // Ensure open session for cash tracking
-    let sessionId = order.sessionId;
-    if (!sessionId) {
-      const openSession = await tx.posSession.findFirst({
-        where: { propertyId: input.propertyId, outletId: order.outletId, status: 'OPEN' },
-        orderBy: { openedAt: 'desc' },
-        select: { id: true },
-      });
-      sessionId = openSession?.id ?? null;
+    // Ensure open session for cash tracking & enforce shift requirement
+    const openSession = await tx.posSession.findFirst({
+      where: { propertyId: input.propertyId, outletId: order.outletId, status: 'OPEN', controlStatus: 'OPEN' },
+      orderBy: { openedAt: 'desc' },
+      select: { id: true },
+    });
+    if (!openSession && input.requireOpenShift !== false) {
+      throw new Error('Active cashier shift required. Open a shift before collecting balance payments.');
     }
+    const sessionId = openSession?.id ?? order.sessionId ?? null;
 
     for (let idx = 0; idx < input.payments.length; idx++) {
       const leg = input.payments[idx];

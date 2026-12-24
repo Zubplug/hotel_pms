@@ -13,6 +13,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import type { CartItem, SplitPaymentLeg } from './types';
 
@@ -110,27 +111,27 @@ export function PosCheckoutModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 md:p-6 backdrop-blur-sm">
-      <div className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#0b1523] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2.5 backdrop-blur-sm sm:p-5">
+      <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1523] shadow-2xl sm:rounded-3xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#08101c] px-6 py-4">
-          <div>
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#08101c] px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d4a853]">
               LodgeCore Spa · Settlement
             </p>
-            <h2 className="mt-0.5 text-lg font-bold text-white">{title}</h2>
+            <h2 className="mt-0.5 truncate text-base font-bold text-white sm:text-lg">{title}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-white/10 p-2 text-slate-400 hover:bg-white/10 hover:text-white"
+            className="shrink-0 rounded-xl border border-white/10 p-2 text-slate-400 hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
+        <div className="grid flex-1 grid-cols-1 overflow-y-auto overflow-x-hidden lg:grid-cols-12">
           {/* Left: Order Review */}
           <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#08101c]/50 p-5 space-y-4">
             <div className="rounded-2xl border border-white/[0.07] bg-[#0c1726] p-3.5 text-xs">
@@ -289,25 +290,26 @@ export function PosCheckoutModal({
                   {payments.map((leg, idx) => (
                     <div
                       key={idx}
-                      className="grid grid-cols-1 sm:grid-cols-[150px_1fr_1fr_auto] gap-2 rounded-xl border border-white/[0.08] bg-[#0c1726] p-2.5"
+                      className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.08] bg-[#0c1726] p-2.5 sm:grid-cols-[165px_1fr_1fr_auto]"
                     >
-                      <select
+                      <SpaSelect
+                        size="sm"
                         value={leg.method}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           onPaymentsChange(
                             payments.map((row, i) =>
-                              i === idx ? { ...row, method: e.target.value as SplitPaymentLeg['method'] } : row,
+                              i === idx ? { ...row, method: val as SplitPaymentLeg['method'] } : row,
                             ),
                           )
                         }
-                        className="rounded-lg border border-white/10 bg-[#060d17] px-2.5 py-2 text-xs text-white"
-                      >
-                        {availableMethods.map((m) => (
-                          <option key={m.key} value={m.key}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={availableMethods.map((m) => ({
+                          value: m.key,
+                          label: m.label,
+                          icon: m.icon,
+                        }))}
+                        searchable={false}
+                        aria-label={`Payment method for leg ${idx + 1}`}
+                      />
 
                       <input
                         type="number"

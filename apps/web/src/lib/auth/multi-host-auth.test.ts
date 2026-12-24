@@ -65,14 +65,14 @@ describe('Three-domain routing & host isolation helpers', () => {
         capabilities: ['ACCESS_SPA'],
         isSpaDomain: true,
       }),
-    ).toBe('/spa/calendar');
+    ).toBe('/spa-desk');
     expect(
       resolveRoleLandingPath({
         role: 'SPA_CASHIER',
         capabilities: ['ACCESS_SPA'],
         isSpaDomain: true,
       }),
-    ).toBe('/spa/pos');
+    ).toBe('/spa-pos');
     expect(
       resolveRoleLandingPath({
         role: 'SPA_THERAPIST',
@@ -136,6 +136,8 @@ describe('Three-domain routing & host isolation helpers', () => {
     expect(isHotelOnlyUiPath('/hq')).toBe(true);
     expect(isHotelOnlyUiPath('/spa')).toBe(false);
     expect(isHotelOnlyUiPath('/spa/pos')).toBe(false);
+    expect(isHotelOnlyUiPath('/spa-desk')).toBe(false);
+    expect(isHotelOnlyUiPath('/spa-pos')).toBe(false);
     expect(isHotelOnlyUiPath('/login')).toBe(false);
     expect(isHotelOnlyUiPath('/forgot-password')).toBe(false);
     expect(isHotelOnlyUiPath('/reset-password/token-123')).toBe(false);

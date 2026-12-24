@@ -136,9 +136,9 @@ export function WorkspacePinLogin({
 
         <div className="flex items-center gap-2.5">
           {!isOnline && (
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
               <WifiOff className="h-3 w-3" />
-              Offline PIN Ready
+              Offline PIN Mode
             </span>
           )}
           <WorkspaceSyncPill workspaceId={workspaceId} />

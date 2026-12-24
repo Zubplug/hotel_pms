@@ -235,6 +235,8 @@ export type SpaServiceLite = {
   requiredTherapists?: number;
   allowPause?: boolean;
   isActive?: boolean;
+  isConsultation?: boolean;
+  consultationChannels?: string[];
   category?: { id: string; name: string } | null;
   productRecommendations?: Array<{
     id?: string;
@@ -326,7 +328,21 @@ export type SpaAppointmentItemLite = {
   unitPrice?: string | number;
   equipmentFee?: string | number;
   status: string;
-  service?: { id: string; name: string; code?: string | null; durationMinutes: number; bufferMinutes: number; allowPause?: boolean; requiredTherapists?: number; imageUrl?: string | null } | null;
+  service?: {
+    id: string;
+    name: string;
+    code?: string | null;
+    department?: SpaDepartment | string | null;
+    serviceType?: SpaServiceType | string | null;
+    treatmentType?: string | null;
+    durationMinutes: number;
+    bufferMinutes: number;
+    allowPause?: boolean;
+    requiredTherapists?: number;
+    imageUrl?: string | null;
+    isConsultation?: boolean;
+    consultationChannels?: string[];
+  } | null;
   therapist?: { id: string; displayName: string } | null;
   therapists?: Array<{
     therapistId: string;
@@ -364,6 +380,9 @@ export type SpaAppointmentLite = {
   checkedInAt?: string | null;
   completedAt?: string | null;
   posOrderId?: string | null;
+  posOrder?: { id: string; orderNumber?: string | null; status?: string | null; paymentStatus?: string | null; total?: string | number | null } | null;
+  consultationChannel?: string | null;
+  consultationRoom?: { id: string; channel?: string | null; status?: string | null; consultationTier?: string | null } | null;
   catalogueSnapshotVersion?: number | null;
   serviceSummarySnapshot?: SpaAppointmentSnapshotItem[] | null;
   intakes?: SpaAppointmentIntakeLite[];

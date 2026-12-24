@@ -1,15 +1,40 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, CreditCard, Globe, MapPin, Monitor, Plus, Settings } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  CalendarCheck2,
+  Check,
+  Copy,
+  CreditCard,
+  ExternalLink,
+  Globe,
+  LayoutGrid,
+  MapPin,
+  Monitor,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Store,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { generateSpaCode } from '@/lib/spa/code-gen';
 import {
   SPA_SERVICE_HUB_KEYS,
   SPA_SERVICE_HUB_META,
   type SpaServiceHubKey,
 } from '@hotel-pms/types';
-import { SpaPageHeader } from '@/components/spa/admin/SpaAdminPrimitives';
+import {
+  SpaEmptyState,
+  SpaKpiCard,
+  SpaPageHeader,
+  SpaSectionCard,
+} from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaModal } from '@/components/spa/admin/SpaModal';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 type SpaLocationItem = {
   id: string;
@@ -27,7 +52,13 @@ type SpaLocationItem = {
   enabledHubCategories?: SpaServiceHubKey[] | null;
   consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
-  posOutlet: { id: string; name: string; type: string; posType: string; desktopTerminalEnabled: boolean } | null;
+  posOutlet: {
+    id: string;
+    name: string;
+    type: string;
+    posType: string;
+    desktopTerminalEnabled: boolean;
+  } | null;
   warehouse: { id: string; name: string; isActive: boolean } | null;
 };
 
@@ -45,29 +76,96 @@ type DomainInfo = {
   domainRequests: Array<{ id: string; domain: string; status: string; createdAt: string }>;
 };
 
+type PaymentInfo = {
+  account: {
+    provider: string;
+    mode: string;
+    currency: string;
+    publicKey?: string | null;
+    hasSecret: boolean;
+    hasWebhookSecret: boolean;
+  } | null;
+  webhookUrl: string;
+  customDomainWebhookUrl: string | null;
+  defaultCurrency: string;
+};
+
+type BranchEditDraft = {
+  defaultTurnaroundMinutes: number;
+  HOTEL_ROOM: number;
+  HOME_SERVICE: number;
+  OFFICE_SERVICE: number;
+  consultationTranscriptRetentionMonths: number;
+};
+
+const GATEWAY_OPTIONS = [
+  {
+    value: 'PAYSTACK',
+    label: 'Paystack',
+    description: 'Cards, transfers, USSD & Apple Pay (NGN/GHS/ZAR/USD)',
+    badge: 'Popular',
+  },
+  {
+    value: 'FLUTTERWAVE',
+    label: 'Flutterwave',
+    description: 'Pan-African cards, mobile money & bank transfers',
+  },
+];
+
+function formatNaira(amount: number): string {
+  const num = Number(amount || 0);
+  return `₦${num.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
+}
+
 export default function SpaSettingsPage() {
   const { provider } = useLodgeCoreProvider();
+
   const [locations, setLocations] = useState<SpaLocationItem[]>([]);
   const [publicSlug, setPublicSlug] = useState<string | null>(null);
   const [customDomain, setCustomDomain] = useState<string | null>(null);
   const [websiteOrigin, setWebsiteOrigin] = useState('https://lodgecore.zubplug.com.ng');
   const [propertyType, setPropertyType] = useState<string | null>(null);
+  const [canMultiBranch, setCanMultiBranch] = useState(false);
+  const [maxSpaLocations, setMaxSpaLocations] = useState<number | null>(null);
+  const [activeLocationsCount, setActiveLocationsCount] = useState(0);
+  const [canAddLocation, setCanAddLocation] = useState(false);
+
   const [domainInfo, setDomainInfo] = useState<DomainInfo | null>(null);
-  const [domainInput, setDomainInput] = useState('');
-  const [domainBusy, setDomainBusy] = useState(false);
-  const [payInfo, setPayInfo] = useState<{
-    account: {
-      provider: string;
-      mode: string;
-      currency: string;
-      publicKey?: string | null;
-      hasSecret: boolean;
-      hasWebhookSecret: boolean;
-    } | null;
-    webhookUrl: string;
-    customDomainWebhookUrl: string | null;
-    defaultCurrency: string;
-  } | null>(null);
+  const [payInfo, setPayInfo] = useState<PaymentInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Add Location modal
+  const [addLocOpen, setAddLocOpen] = useState(false);
+  const [creatingLoc, setCreatingLoc] = useState(false);
+  const [newLoc, setNewLoc] = useState({
+    name: '',
+    defaultTurnaroundMinutes: 15,
+    allowOnlineBooking: false,
+  });
+
+  // Branch Settings modal
+  const [editingLoc, setEditingLoc] = useState<SpaLocationItem | null>(null);
+  const [branchDraft, setBranchDraft] = useState<BranchEditDraft>({
+    defaultTurnaroundMinutes: 15,
+    HOTEL_ROOM: 0,
+    HOME_SERVICE: 0,
+    OFFICE_SERVICE: 0,
+    consultationTranscriptRetentionMonths: 12,
+  });
+  const [savingBranch, setSavingBranch] = useState(false);
+
+  // Customer Portal Service Hub modal
+  const [hubLoc, setHubLoc] = useState<SpaLocationItem | null>(null);
+  const [hubDraft, setHubDraft] = useState<SpaServiceHubKey[] | null>(null);
+  const [savingHub, setSavingHub] = useState(false);
+
+  // Online booking toggle busy state
+  const [togglingBookingId, setTogglingBookingId] = useState<string | null>(null);
+
+  // Payment Gateway modal
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
   const [payForm, setPayForm] = useState({
     provider: 'PAYSTACK' as 'PAYSTACK' | 'FLUTTERWAVE',
     publicKey: '',
@@ -75,25 +173,15 @@ export default function SpaSettingsPage() {
     webhookSecret: '',
     currency: 'NGN',
   });
-  const [payBusy, setPayBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [converting, setConverting] = useState(false);
-  const [feeEdits, setFeeEdits] = useState<Record<string, { HOTEL_ROOM: number; HOME_SERVICE: number; OFFICE_SERVICE: number }>>({});
-  const [savingFeesId, setSavingFeesId] = useState<string | null>(null);
-  const [retentionEdits, setRetentionEdits] = useState<Record<string, number>>({});
-  const [savingRetentionId, setSavingRetentionId] = useState<string | null>(null);
-  const [hubEdits, setHubEdits] = useState<Record<string, SpaServiceHubKey[] | null>>({});
-  const [savingHubId, setSavingHubId] = useState<string | null>(null);
 
-  const [newLoc, setNewLoc] = useState({
-    name: '',
-    code: '',
-    defaultTurnaroundMinutes: 15,
-    allowOnlineBooking: false,
-  });
+  // Custom Domain modal
+  const [domainModalOpen, setDomainModalOpen] = useState(false);
+  const [domainInput, setDomainInput] = useState('');
+  const [domainBusy, setDomainBusy] = useState(false);
 
-  const loadLocations = useCallback(async () => {
+  const isHotelIntegrated = Boolean(propertyType && propertyType !== 'STANDALONE_SPA');
+
+  const loadSettings = useCallback(async () => {
     setLoading(true);
     const res = await provider.spa.getSettingsOverview();
     if (res.error) {
@@ -102,810 +190,1345 @@ export default function SpaSettingsPage() {
       const json = res.data;
       const locs: SpaLocationItem[] = json.locations ?? [];
       setLocations(locs);
-      const initialFeeEdits: Record<string, { HOTEL_ROOM: number; HOME_SERVICE: number; OFFICE_SERVICE: number }> = {};
-      const initialRetentionEdits: Record<string, number> = {};
-      const initialHubEdits: Record<string, SpaServiceHubKey[] | null> = {};
-      for (const loc of locs) {
-        initialFeeEdits[loc.id] = {
-          HOTEL_ROOM: Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0),
-          HOME_SERVICE: Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0),
-          OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
-        };
-        initialRetentionEdits[loc.id] = Number(loc.consultationTranscriptRetentionMonths ?? 12);
-        initialHubEdits[loc.id] = Array.isArray(loc.enabledHubCategories)
-          ? [...loc.enabledHubCategories]
-          : null;
-      }
-      setFeeEdits(initialFeeEdits);
-      setRetentionEdits(initialRetentionEdits);
-      setHubEdits(initialHubEdits);
       setPublicSlug(json.publicSlug ?? null);
       setCustomDomain(json.customDomain ?? null);
       if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
       setPropertyType(json.propertyType ?? null);
+      setCanMultiBranch(Boolean(json.canMultiBranch));
+      setMaxSpaLocations(json.maxSpaLocations === undefined ? null : json.maxSpaLocations);
+      setActiveLocationsCount(
+        typeof json.activeLocationsCount === 'number' ? json.activeLocationsCount : locs.length,
+      );
+      setCanAddLocation(Boolean(json.canAddLocation));
+
       if (json.domainInfo) {
-        const dJson = json.domainInfo;
+        const dJson: DomainInfo = json.domainInfo;
         setDomainInfo(dJson);
-        setDomainInput(dJson.bookingSite?.customDomain || dJson.domainRequests?.[0]?.domain || '');
+        setDomainInput(
+          dJson.bookingSite?.customDomain || dJson.domainRequests?.[0]?.domain || '',
+        );
+      } else {
+        setDomainInfo(null);
       }
+
       if (json.payInfo) {
-        const pJson = json.payInfo;
+        const pJson: PaymentInfo = json.payInfo;
         setPayInfo(pJson);
-        setPayForm((prev) => ({
-          ...prev,
+        setPayForm({
           provider: pJson.account?.provider === 'FLUTTERWAVE' ? 'FLUTTERWAVE' : 'PAYSTACK',
           publicKey: pJson.account?.publicKey || '',
           currency: pJson.account?.currency || pJson.defaultCurrency || 'NGN',
           secretKey: '',
           webhookSecret: '',
-        }));
+        });
+      } else {
+        setPayInfo(null);
       }
     }
     setLoading(false);
   }, [provider]);
 
   useEffect(() => {
-    void loadLocations();
-  }, [loadLocations]);
+    void loadSettings();
+  }, [loadSettings]);
+
+  const copyText = useCallback((value: string, key: string, message: string) => {
+    void navigator.clipboard?.writeText(value);
+    setCopiedKey(key);
+    toast.success(message);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1800);
+  }, []);
+
+  const previewBranchCode = useMemo(
+    () =>
+      generateSpaCode(
+        'SPA',
+        newLoc.name || 'Branch',
+        locations.map((l) => l.code),
+      ),
+    [newLoc.name, locations],
+  );
+
+  const onlineBookingCount = useMemo(
+    () => locations.filter((l) => l.allowOnlineBooking).length,
+    [locations],
+  );
+
+  const locationPlanLabel = useMemo(() => {
+    if (maxSpaLocations === null) {
+      return canMultiBranch ? 'Unlimited locations' : 'Plan check pending';
+    }
+    if (maxSpaLocations <= 1 && !canMultiBranch) {
+      return 'Single-location plan';
+    }
+    return `${activeLocationsCount} / ${maxSpaLocations} locations`;
+  }, [activeLocationsCount, canMultiBranch, maxSpaLocations]);
+
+  const webhookUrl = payInfo?.webhookUrl || `${websiteOrigin}/api/v1/public/payment/webhook`;
+  const primaryPublicUrl = publicSlug ? `${websiteOrigin}/spa-book/${publicSlug}` : null;
+
+  function openBranchSettings(loc: SpaLocationItem) {
+    setEditingLoc(loc);
+    setBranchDraft({
+      defaultTurnaroundMinutes: Number(loc.defaultTurnaroundMinutes ?? 15),
+      HOTEL_ROOM: Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0),
+      HOME_SERVICE: Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0),
+      OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
+      consultationTranscriptRetentionMonths: Number(
+        loc.consultationTranscriptRetentionMonths ?? 12,
+      ),
+    });
+  }
+
+  function openHubModal(loc: SpaLocationItem) {
+    setHubLoc(loc);
+    setHubDraft(Array.isArray(loc.enabledHubCategories) ? [...loc.enabledHubCategories] : null);
+  }
+
+  function toggleHubCategory(key: SpaServiceHubKey) {
+    setHubDraft((prev) => {
+      const current = prev ?? [...SPA_SERVICE_HUB_KEYS];
+      return current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
+    });
+  }
 
   async function handleCreateLocation(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
+    if (!newLoc.name.trim()) {
+      toast.error('Enter a branch name');
+      return;
+    }
+    const autoCode = generateSpaCode(
+      'SPA',
+      newLoc.name,
+      locations.map((l) => l.code),
+    );
+    setCreatingLoc(true);
     const res = await provider.spa.mutateSetup('locations', 'POST', {
-      ...newLoc,
-      defaultTurnaroundMinutes: Number(newLoc.defaultTurnaroundMinutes),
+      name: newLoc.name.trim(),
+      code: autoCode,
+      defaultTurnaroundMinutes: Number(newLoc.defaultTurnaroundMinutes || 0),
+      allowOnlineBooking: newLoc.allowOnlineBooking,
     });
-    setSaving(false);
+    setCreatingLoc(false);
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success('Spa branch provisioned with POS outlet & warehouse');
-    setNewLoc({ name: '', code: '', defaultTurnaroundMinutes: 15, allowOnlineBooking: false });
-    await loadLocations();
+    toast.success('Spa location created with linked POS outlet & store warehouse');
+    setNewLoc({ name: '', defaultTurnaroundMinutes: 15, allowOnlineBooking: false });
+    setAddLocOpen(false);
+    await loadSettings();
   }
 
-  async function toggleOnlineBooking(loc: SpaLocationItem) {
+  async function handleToggleOnlineBooking(loc: SpaLocationItem) {
+    setTogglingBookingId(loc.id);
     const res = await provider.spa.mutateSetup('locations', 'PATCH', {
       id: loc.id,
       allowOnlineBooking: !loc.allowOnlineBooking,
     });
+    setTogglingBookingId(null);
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success('Location settings updated');
-    await loadLocations();
+    toast.success(
+      !loc.allowOnlineBooking
+        ? `Online booking enabled for ${loc.name}`
+        : `Online booking paused for ${loc.name}`,
+    );
+    await loadSettings();
   }
 
-  async function saveLocationDeliveryFees(locId: string) {
-    const fees = feeEdits[locId];
-    if (!fees) return;
-    setSavingFeesId(locId);
+  async function handleSaveBranchSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingLoc) return;
+    const months = Number(branchDraft.consultationTranscriptRetentionMonths);
+    if (!Number.isFinite(months) || months < 0 || months > 120) {
+      toast.error('Enter transcript retention between 0 and 120 months');
+      return;
+    }
+    const turnaround = Number(branchDraft.defaultTurnaroundMinutes);
+    if (!Number.isFinite(turnaround) || turnaround < 0 || turnaround > 120) {
+      toast.error('Enter turnaround time between 0 and 120 minutes');
+      return;
+    }
+    setSavingBranch(true);
     const res = await provider.spa.mutateSetup('locations', 'PATCH', {
-      id: locId,
+      id: editingLoc.id,
+      defaultTurnaroundMinutes: Math.round(turnaround),
       deliveryFeeConfig: {
         IN_SPA: 0,
-        HOTEL_ROOM: Number(fees.HOTEL_ROOM || 0),
-        HOME_SERVICE: Number(fees.HOME_SERVICE || 0),
-        OFFICE_SERVICE: Number(fees.OFFICE_SERVICE || 0),
+        HOTEL_ROOM: isHotelIntegrated ? Number(branchDraft.HOTEL_ROOM || 0) : 0,
+        HOME_SERVICE: Number(branchDraft.HOME_SERVICE || 0),
+        OFFICE_SERVICE: Number(branchDraft.OFFICE_SERVICE || 0),
       },
-    });
-    setSavingFeesId(null);
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success('Off-site delivery fees saved');
-    await loadLocations();
-  }
-
-  async function saveLocationRetention(locId: string) {
-    const months = Number(retentionEdits[locId] ?? 12);
-    if (!Number.isFinite(months) || months < 0 || months > 120) {
-      toast.error('Enter retention between 0 and 120 months');
-      return;
-    }
-    setSavingRetentionId(locId);
-    const res = await provider.spa.mutateSetup('locations', 'PATCH', {
-      id: locId,
       consultationTranscriptRetentionMonths: Math.round(months),
     });
-    setSavingRetentionId(null);
+    setSavingBranch(false);
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success('Consultation transcript retention saved');
-    await loadLocations();
+    toast.success('Branch settings saved');
+    setEditingLoc(null);
+    await loadSettings();
   }
 
-  function toggleHubCategory(locId: string, key: SpaServiceHubKey) {
-    setHubEdits((prev) => {
-      const current = prev[locId] ?? [...SPA_SERVICE_HUB_KEYS];
-      const next = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
-      return { ...prev, [locId]: next };
-    });
-  }
-
-  async function saveLocationHubCategories(locId: string, override?: SpaServiceHubKey[] | null) {
-    const payload = override !== undefined ? override : (hubEdits[locId] ?? null);
-    setSavingHubId(locId);
+  async function handleSaveHubCategories(override?: SpaServiceHubKey[] | null) {
+    if (!hubLoc) return;
+    const payload = override !== undefined ? override : hubDraft;
+    setSavingHub(true);
     const res = await provider.spa.mutateSetup('locations', 'PATCH', {
-      id: locId,
+      id: hubLoc.id,
       enabledHubCategories: payload,
     });
-    setSavingHubId(null);
+    setSavingHub(false);
     if (res.error) {
       toast.error(res.error);
       return;
     }
     toast.success(
       payload === null
-        ? 'Portal set to Auto (shows categories with active items)'
+        ? 'Portal menu set to Auto visibility'
         : 'Customer portal Service Hub categories saved',
     );
-    await loadLocations();
+    setHubLoc(null);
+    await loadSettings();
   }
 
-  async function handleConvertToHybrid() {
-    setConverting(true);
-    const res = await provider.spa.mutateSetup('settings/convert-to-hybrid', 'POST', {});
-    setConverting(false);
+  async function handleSavePaymentGateway(e: React.FormEvent) {
+    e.preventDefault();
+    setPayBusy(true);
+    const res = await provider.spa.mutateSetup('payment-account', 'POST', payForm);
+    setPayBusy(false);
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success(
-      res.data?.alreadyHotelEnabled
-        ? 'Property already supports Hotel + Spa operations'
-        : 'Upgraded account to Hybrid Hotel + Spa mode with all Spa history preserved',
-    );
-    window.location.reload();
+    toast.success(`${payForm.provider} credentials encrypted & saved`);
+    setPayForm((prev) => ({ ...prev, secretKey: '', webhookSecret: '' }));
+    setPayModalOpen(false);
+    await loadSettings();
   }
 
+  async function handleDomainAction(action: 'REQUEST_DOMAIN' | 'SAVE_DOMAIN' | 'VERIFY_DNS') {
+    setDomainBusy(true);
+    const payload =
+      action === 'REQUEST_DOMAIN'
+        ? { action, domain: domainInput }
+        : action === 'SAVE_DOMAIN'
+          ? { action, customDomain: domainInput }
+          : { action };
+    const res = await provider.spa.mutateSetup('domain', 'POST', payload);
+    setDomainBusy(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    if (action === 'REQUEST_DOMAIN') {
+      toast.success('Domain requested. Complete add-on activation in Billing, then click Save Domain.');
+    } else if (action === 'SAVE_DOMAIN') {
+      toast.success('Domain saved. Add the TXT record shown below, then click Verify DNS.');
+    } else {
+      toast.success(
+        `Verified ${res.data?.bookingSite?.customDomain || domainInput} (${res.data?.bookingSite?.domainStatus || 'OK'})`,
+      );
+    }
+    await loadSettings();
+  }
+
+  const domainBadgeText = customDomain
+    ? 'Domain Verified'
+    : domainInfo?.bookingSite?.customDomain
+      ? domainInfo.bookingSite.domainStatus || 'Pending DNS'
+      : 'Default URL';
+
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden sm:space-y-6">
       <SpaPageHeader
-        eyebrow="Branch Configuration & Portal"
-        title="Spa Locations & Settings"
-        description="Each Spa location owns one unified POS outlet, one dedicated Store Warehouse, delivery fee rules, and its own Customer Portal Service Hub visibility."
+        eyebrow="Spa Configuration"
+        title="Settings"
+        description="Manage your branch rules, online booking links, customer portal menu, payment gateway, and custom domain."
+        actions={
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Link
+              href="/spa/qr"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-[#d4a853]/30 bg-[#d4a853]/10 px-3.5 text-xs font-semibold text-[#e5c177] transition hover:bg-[#d4a853]/20 sm:flex-none"
+            >
+              <QrCode className="h-3.5 w-3.5 shrink-0" />
+              <span>QR Menus</span>
+            </Link>
+            {canAddLocation && (
+              <button
+                type="button"
+                onClick={() => setAddLocOpen(true)}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 text-xs font-semibold text-[#15080d] shadow-lg shadow-[#d894a3]/15 transition hover:brightness-105 sm:flex-none"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>Add Location</span>
+              </button>
+            )}
+          </div>
+        }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-rose-300" />
-              Configured Locations ({locations.length})
-            </h2>
-            <a
-              href="/spa/qr"
-              className="rounded-lg border border-[#d4a853]/30 bg-[#d4a853]/10 px-3 py-1.5 text-xs font-semibold text-[#d4a853] hover:bg-[#d4a853]/20"
-            >
-              In-Spa QR Menus
-            </a>
-          </div>
+      {/* Status Summary Strip */}
+      <div className="grid w-full min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <SpaKpiCard
+          label="Locations"
+          value={loading ? '—' : locations.length}
+          sublabel={locationPlanLabel}
+          icon={MapPin}
+          tone="rose"
+        />
+        <SpaKpiCard
+          label="Online Booking"
+          value={loading ? '—' : `${onlineBookingCount}/${locations.length}`}
+          sublabel={onlineBookingCount > 0 ? 'Accepting web bookings' : 'Currently paused'}
+          icon={CalendarCheck2}
+          tone="teal"
+        />
+        <SpaKpiCard
+          label="Payment Gateway"
+          value={loading ? '—' : payInfo?.account?.hasSecret ? payInfo.account.provider : 'Not Set'}
+          sublabel={
+            payInfo?.account?.hasSecret
+              ? `Currency: ${payInfo.account.currency}`
+              : 'Paystack or Flutterwave'
+          }
+          icon={CreditCard}
+          tone="gold"
+        />
+        <SpaKpiCard
+          label="Portal Domain"
+          value={loading ? '—' : customDomain ? 'Verified' : domainInfo?.bookingSite?.customDomain ? 'Pending' : 'Default'}
+          sublabel={customDomain || (publicSlug ? `/spa-book/${publicSlug}` : 'No slug assigned')}
+          icon={Globe}
+          tone="sky"
+        />
+      </div>
 
-          {loading ? (
-            <p className="text-sm text-slate-400 py-6">Loading locations…</p>
+      {/* Locations Section */}
+      <SpaSectionCard
+        title={`Locations (${locations.length})`}
+        subtitle="Each branch operates its own POS outlet, stock warehouse, off-site callout fees, and customer portal menu."
+        icon={MapPin}
+        action={
+          canAddLocation ? (
+            <button
+              type="button"
+              onClick={() => setAddLocOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#d894a3]/35 bg-[#d894a3]/10 px-3 py-1.5 text-[11px] font-semibold text-[#e5aeb9] transition hover:bg-[#d894a3]/20"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Branch</span>
+            </button>
           ) : (
-            <div className="space-y-3">
-              {locations.map((loc) => (
-                <div
-                  key={loc.id}
-                  className="rounded-xl border border-white/[0.06] bg-[#08111e] p-4 space-y-3"
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-slate-300">
+              <Sparkles className="h-3 w-3 shrink-0 text-[#d4a853]" />
+              <span>{locationPlanLabel}</span>
+            </span>
+          )
+        }
+      >
+        {loading ? (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {[0, 1].map((idx) => (
+              <div
+                key={idx}
+                className="h-44 animate-pulse rounded-xl border border-white/[0.06] bg-[#08111e] p-4"
+              >
+                <div className="h-4 w-2/3 rounded bg-white/[0.08]" />
+                <div className="mt-2 h-3 w-1/2 rounded bg-white/[0.05]" />
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  <div className="h-8 rounded-lg bg-white/[0.05]" />
+                  <div className="h-8 rounded-lg bg-white/[0.05]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : locations.length === 0 ? (
+          <SpaEmptyState
+            icon={MapPin}
+            title="No Spa locations configured"
+            description={
+              canAddLocation
+                ? 'Add your first Spa branch to provision its POS outlet, store warehouse, and booking link.'
+                : 'No active Spa location is linked to this account yet. Contact support if this looks unexpected.'
+            }
+            action={
+              canAddLocation ? (
+                <button
+                  type="button"
+                  onClick={() => setAddLocOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d]"
                 >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="min-w-0 break-words font-semibold text-white">{loc.name}</span>
-                        <span className="shrink-0 rounded bg-white/[0.06] px-2 py-0.5 text-[10px] font-mono text-slate-300">
+                  <Plus className="h-3.5 w-3.5" />
+                  Create First Location
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div
+            className={`grid min-w-0 grid-cols-1 gap-3.5 ${
+              locations.length > 1 ? 'xl:grid-cols-2' : ''
+            }`}
+          >
+            {locations.map((loc) => {
+              const homeFee = Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0);
+              const officeFee = Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0);
+              const hotelFee = Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0);
+              const retentionMonths = Number(loc.consultationTranscriptRetentionMonths ?? 12);
+              const hubCount = Array.isArray(loc.enabledHubCategories)
+                ? loc.enabledHubCategories.length
+                : null;
+              const publicLocUrl = publicSlug
+                ? `${websiteOrigin}/spa-book/${publicSlug}?location=${encodeURIComponent(loc.code)}`
+                : null;
+              const customLocUrl = customDomain
+                ? `https://${customDomain}${isHotelIntegrated ? '/spa' : ''}?location=${encodeURIComponent(loc.code)}`
+                : null;
+
+              return (
+                <article
+                  key={loc.id}
+                  className="flex min-w-0 flex-col gap-3.5 overflow-hidden rounded-xl border border-white/[0.07] bg-[#08111e] p-4 transition hover:border-white/[0.13]"
+                >
+                  {/* Header row */}
+                  <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <h3 className="min-w-0 break-words text-[15px] font-semibold leading-snug text-white">
+                          {loc.name}
+                        </h3>
+                        <span className="shrink-0 rounded-md border border-white/[0.08] bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-slate-300">
                           {loc.code}
                         </span>
                       </div>
-                      <p className="mt-1 break-words text-xs text-slate-400">
-                        Timezone: {loc.timezone} · Default turnaround: {loc.defaultTurnaroundMinutes} mins
+                      <p className="break-words text-xs text-slate-400">
+                        {loc.timezone} · Turnaround {loc.defaultTurnaroundMinutes} min
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => toggleOnlineBooking(loc)}
-                      className={`shrink-0 self-start rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                      disabled={togglingBookingId === loc.id}
+                      onClick={() => void handleToggleOnlineBooking(loc)}
+                      className={`inline-flex shrink-0 items-center self-start gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
                         loc.allowOnlineBooking
-                          ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-white/[0.09] bg-white/[0.04] text-slate-300'
+                          ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                          : 'border-white/[0.1] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
                       }`}
                     >
-                      {loc.allowOnlineBooking ? 'Online Booking On' : 'Online Booking Off'}
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          loc.allowOnlineBooking ? 'bg-emerald-400' : 'bg-slate-500'
+                        }`}
+                      />
+                      <span>
+                        {togglingBookingId === loc.id
+                          ? 'Updating…'
+                          : loc.allowOnlineBooking
+                            ? 'Online Booking On'
+                            : 'Online Booking Off'}
+                      </span>
                     </button>
                   </div>
 
-                  <div className="grid min-w-0 gap-2 border-t border-white/[0.06] pt-2 text-xs sm:grid-cols-2">
+                  {/* Linked Infrastructure */}
+                  <div className="grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-white/[0.06] bg-[#0c1624] p-3 text-xs sm:grid-cols-2">
                     <div className="flex min-w-0 items-start gap-2 text-slate-300">
                       <Monitor className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
-                      <span className="min-w-0 break-words">
-                        Outlet: <strong>{loc.posOutlet?.name || 'Unlinked'}</strong> ({loc.posOutlet?.type || '—'})
-                      </span>
-                    </div>
-                    <div className="flex min-w-0 items-start gap-2 text-slate-300">
-                      <Settings className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
-                      <span className="min-w-0 break-words">
-                        Warehouse: <strong>{loc.warehouse?.name || 'Unlinked'}</strong>
-                      </span>
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-white/[0.07] bg-[#0c1624] p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-slate-200">
-                        Default Off-Site Callout Surcharges (₦)
-                      </span>
-                      <button
-                        type="button"
-                        disabled={savingFeesId === loc.id}
-                        onClick={() => void saveLocationDeliveryFees(loc.id)}
-                        className="rounded-lg border border-teal-400/40 bg-teal-500/15 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/25 disabled:opacity-50"
-                      >
-                        {savingFeesId === loc.id ? 'Saving…' : 'Save Fees'}
-                      </button>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-3 text-xs">
-                      <label className="block">
-                        <span className="text-[10px] text-slate-400">Hotel Room Service</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={feeEdits[loc.id]?.HOTEL_ROOM ?? 0}
-                          onChange={(e) =>
-                            setFeeEdits((prev) => ({
-                              ...prev,
-                              [loc.id]: {
-                                ...(prev[loc.id] ?? { HOTEL_ROOM: 0, HOME_SERVICE: 0, OFFICE_SERVICE: 0 }),
-                                HOTEL_ROOM: Number(e.target.value),
-                              },
-                            }))
-                          }
-                          className="mt-1 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="text-[10px] text-slate-400">Home Service</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={feeEdits[loc.id]?.HOME_SERVICE ?? 0}
-                          onChange={(e) =>
-                            setFeeEdits((prev) => ({
-                              ...prev,
-                              [loc.id]: {
-                                ...(prev[loc.id] ?? { HOTEL_ROOM: 0, HOME_SERVICE: 0, OFFICE_SERVICE: 0 }),
-                                HOME_SERVICE: Number(e.target.value),
-                              },
-                            }))
-                          }
-                          className="mt-1 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="text-[10px] text-slate-400">Office Service</span>
-                        <input
-                          type="number"
-                          min={0}
-                          value={feeEdits[loc.id]?.OFFICE_SERVICE ?? 0}
-                          onChange={(e) =>
-                            setFeeEdits((prev) => ({
-                              ...prev,
-                              [loc.id]: {
-                                ...(prev[loc.id] ?? { HOTEL_ROOM: 0, HOME_SERVICE: 0, OFFICE_SERVICE: 0 }),
-                                OFFICE_SERVICE: Number(e.target.value),
-                              },
-                            }))
-                          }
-                          className="mt-1 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-white/[0.07] bg-[#0c1624] p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <div className="text-[11px] font-semibold text-slate-200">
-                        Consultation Transcript Retention
-                      </div>
-                      <p className="text-[10px] text-slate-400">
-                        Months before ended consultation messages are purged (0 disables auto-purge).
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <input
-                        type="number"
-                        min={0}
-                        max={120}
-                        value={retentionEdits[loc.id] ?? 12}
-                        onChange={(e) =>
-                          setRetentionEdits((prev) => ({
-                            ...prev,
-                            [loc.id]: Number(e.target.value),
-                          }))
-                        }
-                        className="w-20 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white text-center"
-                      />
-                      <span className="text-[11px] text-slate-400">mo</span>
-                      <button
-                        type="button"
-                        disabled={savingRetentionId === loc.id}
-                        onClick={() => void saveLocationRetention(loc.id)}
-                        className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
-                      >
-                        {savingRetentionId === loc.id ? 'Saving…' : 'Save'}
-                      </button>
-                    </div>
-                  </div>
-                  {(() => {
-                    const currentHub = hubEdits[loc.id];
-                    const isAuto = currentHub === null || currentHub === undefined;
-                    const activeKeys = new Set<SpaServiceHubKey>(
-                      isAuto ? SPA_SERVICE_HUB_KEYS : currentHub,
-                    );
-                    return (
-                      <div className="rounded-lg border border-white/[0.07] bg-[#0c1624] p-3 space-y-2.5">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div className="text-[11px] font-semibold text-slate-200">
-                              Customer Portal Service Hub Categories
-                            </div>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                              {isAuto
-                                ? 'Auto mode: customers only see categories with active services, products, or packages at this branch.'
-                                : 'Custom mode: customers only see the exact categories checked below.'}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {!isAuto && (
-                              <button
-                                type="button"
-                                disabled={savingHubId === loc.id}
-                                onClick={() => void saveLocationHubCategories(loc.id, null)}
-                                className="rounded-lg border border-white/[0.12] bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-slate-300 hover:bg-white/[0.08] disabled:opacity-50"
-                              >
-                                Reset to Auto
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={savingHubId === loc.id}
-                              onClick={() =>
-                                void saveLocationHubCategories(
-                                  loc.id,
-                                  isAuto ? [...SPA_SERVICE_HUB_KEYS] : currentHub,
-                                )
-                              }
-                              className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
-                            >
-                              {savingHubId === loc.id
-                                ? 'Saving…'
-                                : isAuto
-                                  ? 'Customize'
-                                  : 'Save'}
-                            </button>
-                          </div>
-                        </div>
-                        <div className="grid gap-1.5 sm:grid-cols-2">
-                          {SPA_SERVICE_HUB_KEYS.map((key) => {
-                            const meta = SPA_SERVICE_HUB_META[key];
-                            const checked = activeKeys.has(key);
-                            return (
-                              <label
-                                key={key}
-                                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs transition cursor-pointer ${
-                                  checked
-                                    ? 'border-rose-400/35 bg-rose-500/10 text-white'
-                                    : 'border-white/[0.06] bg-[#08111e] text-slate-400 hover:border-white/[0.12]'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleHubCategory(loc.id, key)}
-                                  className="mt-0.5 h-3.5 w-3.5 accent-rose-400"
-                                />
-                                <span className="min-w-0">
-                                  <span className="block font-medium leading-tight">{meta.label}</span>
-                                  <span className="block text-[10px] text-slate-400 leading-snug">
-                                    {meta.description}
-                                  </span>
-                                </span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                        <p className="text-[10px] text-slate-500">
-                          My Bookings and Support are always visible so guests can manage visits and contact reception.
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                          POS Outlet
+                        </p>
+                        <p className="mt-0.5 break-words font-medium text-slate-100">
+                          {loc.posOutlet?.name || 'Unlinked'}
                         </p>
                       </div>
-                    );
-                  })()}
-                  {loc.allowOnlineBooking && publicSlug && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-                        <span className="truncate font-mono">
-                          {websiteOrigin}/spa-book/{publicSlug}?location={loc.code}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const url = `${websiteOrigin}/spa-book/${publicSlug}?location=${encodeURIComponent(loc.code)}`;
-                            void navigator.clipboard?.writeText(url);
-                            toast.success('Copied full public booking URL');
-                          }}
-                          className="shrink-0 rounded bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-100 hover:bg-emerald-500/30"
-                        >
-                          Copy URL
-                        </button>
+                    </div>
+                    <div className="flex min-w-0 items-start gap-2 text-slate-300">
+                      <Store className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                          Store Warehouse
+                        </p>
+                        <p className="mt-0.5 break-words font-medium text-slate-100">
+                          {loc.warehouse?.name || 'Unlinked'}
+                        </p>
                       </div>
-                      {customDomain && (
-                        <div className="flex items-center justify-between gap-2 rounded-lg border border-cyan-500/25 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200">
-                          <span className="truncate font-mono">
-                            https://{customDomain}
-                            {propertyType === 'STANDALONE_SPA' ? '' : '/spa'}?location={loc.code}
+                    </div>
+                  </div>
+
+                  {/* Active Policy Pills */}
+                  <div className="flex min-w-0 flex-wrap gap-1.5 text-[11px]">
+                    <span className="rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-slate-300">
+                      Home: <strong className="text-white">{formatNaira(homeFee)}</strong>
+                    </span>
+                    <span className="rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-slate-300">
+                      Office: <strong className="text-white">{formatNaira(officeFee)}</strong>
+                    </span>
+                    {isHotelIntegrated && (
+                      <span className="rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-slate-300">
+                        Room: <strong className="text-white">{formatNaira(hotelFee)}</strong>
+                      </span>
+                    )}
+                    <span className="rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-1 text-slate-300">
+                      Chat retention:{' '}
+                      <strong className="text-white">
+                        {retentionMonths === 0 ? 'Keep forever' : `${retentionMonths} mo`}
+                      </strong>
+                    </span>
+                    <span className="rounded-lg border border-[#d894a3]/25 bg-[#d894a3]/[0.08] px-2.5 py-1 text-[#e5aeb9]">
+                      Portal menu:{' '}
+                      <strong>{hubCount === null ? 'Auto' : `${hubCount} visible`}</strong>
+                    </span>
+                  </div>
+
+                  {/* Booking URLs */}
+                  {loc.allowOnlineBooking && (publicLocUrl || customLocUrl) && (
+                    <div className="min-w-0 space-y-2">
+                      {publicLocUrl && (
+                        <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2">
+                          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-emerald-200">
+                            {publicLocUrl}
                           </span>
                           <button
                             type="button"
-                            onClick={() => {
-                              const url = `https://${customDomain}${propertyType === 'STANDALONE_SPA' ? '' : '/spa'}?location=${encodeURIComponent(loc.code)}`;
-                              void navigator.clipboard?.writeText(url);
-                              toast.success('Copied custom domain booking URL');
-                            }}
-                            className="shrink-0 rounded bg-cyan-500/20 px-2 py-0.5 font-semibold text-cyan-100 hover:bg-cyan-500/30"
+                            onClick={() =>
+                              copyText(publicLocUrl, `pub-${loc.id}`, 'Booking URL copied')
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-1 text-[10px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30"
                           >
-                            Copy Custom URL
+                            {copiedKey === `pub-${loc.id}` ? (
+                              <Check className="h-3 w-3" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            <span>{copiedKey === `pub-${loc.id}` ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                      )}
+                      {customLocUrl && (
+                        <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-cyan-500/25 bg-cyan-500/[0.08] px-3 py-2">
+                          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-cyan-200">
+                            {customLocUrl}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyText(
+                                customLocUrl,
+                                `cust-${loc.id}`,
+                                'Custom domain URL copied',
+                              )
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-cyan-500/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                          >
+                            {copiedKey === `cust-${loc.id}` ? (
+                              <Check className="h-3 w-3" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            <span>{copiedKey === `cust-${loc.id}` ? 'Copied' : 'Copy'}</span>
                           </button>
                         </div>
                       )}
                     </div>
                   )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
 
-        <form
-          onSubmit={handleCreateLocation}
-          className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4 self-start"
-        >
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Plus className="h-4 w-4 text-rose-300" />
-            Add Spa Branch / Location
+                  {/* Footer Actions */}
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => openBranchSettings(loc)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.09] sm:flex-none"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+                      <span>Branch Settings</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openHubModal(loc)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#d894a3]/30 bg-[#d894a3]/[0.09] px-3 py-2 text-xs font-semibold text-[#f1c7d0] transition hover:bg-[#d894a3]/[0.16] sm:flex-none"
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+                      <span>Portal Menu</span>
+                    </button>
+                    <Link
+                      href="/spa/qr"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#d4a853]/25 bg-[#d4a853]/[0.08] px-3 py-2 text-xs font-semibold text-[#e5c177] transition hover:bg-[#d4a853]/[0.15]"
+                    >
+                      <QrCode className="h-3.5 w-3.5 shrink-0" />
+                      <span>QR</span>
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
           </div>
-          <p className="text-xs text-slate-400">
-            Business &amp; Enterprise plans support multiple Spa branches with separate POS outlets and stores.
-          </p>
+        )}
+      </SpaSectionCard>
+
+      {/* Bottom 2-column Key Integrations */}
+      <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
+        {/* Online Payments Card */}
+        <SpaSectionCard
+          title="Online Payments"
+          subtitle="Direct merchant settlement for online bookings, packages, memberships, and product orders."
+          icon={CreditCard}
+          action={
+            <span
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                payInfo?.account?.hasSecret
+                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-white/[0.1] bg-white/[0.04] text-slate-300'
+              }`}
+            >
+              {payInfo?.account?.hasSecret
+                ? `${payInfo.account.provider} · ${payInfo.account.currency}`
+                : 'Not Configured'}
+            </span>
+          }
+        >
+          <div className="min-w-0 space-y-4">
+            <div className="min-w-0 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-300">Webhook URL</span>
+                <span className="text-[10px] text-slate-500">Encrypted keys</span>
+              </div>
+              <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-white/[0.08] bg-[#0c1624] px-3 py-2">
+                <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-emerald-300">
+                  {webhookUrl}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => copyText(webhookUrl, 'webhook', 'Webhook URL copied')}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-teal-500/20 px-2 py-1 text-[10px] font-semibold text-teal-200 hover:bg-teal-500/30"
+                >
+                  {copiedKey === 'webhook' ? (
+                    <Check className="h-3 w-3" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  <span>{copiedKey === 'webhook' ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+              {payInfo?.customDomainWebhookUrl && (
+                <p className="break-all text-[11px] text-slate-400">
+                  Custom domain:{' '}
+                  <code className="text-cyan-300">{payInfo.customDomainWebhookUrl}</code>
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-teal-300" />
+                <span className="break-words">
+                  {payInfo?.account?.hasSecret
+                    ? 'Merchant keys stored encrypted on server.'
+                    : 'Connect Paystack or Flutterwave to accept online payments.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayModalOpen(true)}
+                className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-teal-400 sm:w-auto"
+              >
+                <CreditCard className="h-3.5 w-3.5" />
+                <span>{payInfo?.account?.hasSecret ? 'Update Keys' : 'Configure Gateway'}</span>
+              </button>
+            </div>
+          </div>
+        </SpaSectionCard>
+
+        {/* Branded Domain & Public Portal Card */}
+        <SpaSectionCard
+          title="Branded Domain & Portal"
+          subtitle={
+            isHotelIntegrated
+              ? 'Serve your Spa booking portal directly on your property domain.'
+              : 'Connect your own domain (e.g. book.yourspa.com) to your standalone Spa portal.'
+          }
+          icon={Globe}
+          action={
+            <span
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                customDomain
+                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                  : domainInfo?.bookingSite?.customDomain
+                    ? 'border-cyan-400/30 bg-cyan-500/10 text-cyan-200'
+                    : 'border-white/[0.1] bg-white/[0.04] text-slate-300'
+              }`}
+            >
+              {domainBadgeText}
+            </span>
+          }
+        >
+          <div className="min-w-0 space-y-4">
+            <div className="min-w-0 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 space-y-2.5">
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-slate-300">Default Portal URL</span>
+                {primaryPublicUrl ? (
+                  <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-white/[0.08] bg-[#0c1624] px-3 py-2">
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-200">
+                      {primaryPublicUrl}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyText(primaryPublicUrl, 'portal-root', 'Portal URL copied')
+                      }
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/[0.08] px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/[0.14]"
+                    >
+                      {copiedKey === 'portal-root' ? (
+                        <Check className="h-3 w-3" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      <span>{copiedKey === 'portal-root' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    No public booking slug assigned yet.
+                  </p>
+                )}
+              </div>
+
+              {domainInfo?.bookingSite?.customDomain && (
+                <div className="flex min-w-0 items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-xs">
+                  <span className="min-w-0 truncate font-mono text-cyan-300">
+                    https://{domainInfo.bookingSite.customDomain}
+                  </span>
+                  <span className="shrink-0 rounded bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
+                    {domainInfo.bookingSite.domainStatus || 'PENDING'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
+                <Globe className="h-4 w-4 shrink-0 text-cyan-300" />
+                <span className="break-words">
+                  {domainInfo?.hasCustomDomainAddon
+                    ? 'Custom domain add-on is active.'
+                    : 'Custom domains require the ADDON_CUSTOM_DOMAIN add-on.'}
+                </span>
+              </div>
+              <div className="flex w-full items-center gap-2 sm:w-auto">
+                {primaryPublicUrl && (
+                  <a
+                    href={primaryPublicUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 text-xs font-medium text-slate-200 transition hover:bg-white/[0.09]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Open</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDomainModalOpen(true)}
+                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-4 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 sm:flex-none"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>Manage Domain</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </SpaSectionCard>
+      </div>
+
+      {/* Modal 1: Add Location (only reachable when canAddLocation is true) */}
+      <SpaModal
+        open={addLocOpen}
+        onOpenChange={setAddLocOpen}
+        eyebrow="Multi-Branch Setup"
+        title="Add Spa Location"
+        subtitle="Automatically provisions one dedicated POS outlet and one Store Warehouse for this branch."
+        maxWidth="max-w-lg"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setAddLocOpen(false)}
+              className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="add-location-form"
+              disabled={creatingLoc || !newLoc.name.trim()}
+              className="h-10 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-5 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
+            >
+              {creatingLoc ? 'Provisioning…' : 'Create Spa Location'}
+            </button>
+          </div>
+        }
+      >
+        <form id="add-location-form" onSubmit={handleCreateLocation} className="space-y-4">
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Branch Name</label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-slate-300">Branch Name</label>
+              <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-slate-400">
+                Auto: {previewBranchCode}
+              </span>
+            </div>
             <input
               required
               value={newLoc.name}
               onChange={(e) => setNewLoc({ ...newLoc, name: e.target.value })}
-              placeholder="Victoria Island Flagship Spa"
-              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
+              placeholder="e.g. Victoria Island Flagship"
+              className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Code</label>
-              <input
-                required
-                value={newLoc.code}
-                onChange={(e) => setNewLoc({ ...newLoc, code: e.target.value })}
-                placeholder="SPA-VI"
-                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white uppercase"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Turnaround (min)</label>
-              <input
-                type="number"
-                min={0}
-                max={120}
-                value={newLoc.defaultTurnaroundMinutes}
-                onChange={(e) => setNewLoc({ ...newLoc, defaultTurnaroundMinutes: Number(e.target.value) })}
-                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-              />
-            </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              Default Turnaround Between Bookings (minutes)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={newLoc.defaultTurnaroundMinutes}
+              onChange={(e) =>
+                setNewLoc({ ...newLoc, defaultTurnaroundMinutes: Number(e.target.value) })
+              }
+              className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+            />
           </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2.5 text-sm font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
-          >
-            {saving ? 'Provisioning…' : 'Create Spa Location'}
-          </button>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3">
+            <input
+              type="checkbox"
+              checked={newLoc.allowOnlineBooking}
+              onChange={(e) =>
+                setNewLoc({ ...newLoc, allowOnlineBooking: e.target.checked })
+              }
+              className="mt-0.5 h-4 w-4 accent-[#d894a3]"
+            />
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-white">
+                Enable Online Booking immediately
+              </span>
+              <span className="mt-0.5 block text-[11px] text-slate-400">
+                Allows customers to view and book available services at this location online.
+              </span>
+            </span>
+          </label>
         </form>
-      </div>
+      </SpaModal>
 
-      {/* Custom Domain & Branded Booking URL */}
-      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Globe className="h-4 w-4 text-cyan-300" />
-              Branded Custom Domain for Online Booking &amp; Storefront
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {propertyType === 'STANDALONE_SPA'
-                ? 'Point your own domain (e.g. book.yourspa.com) directly to your Spa booking, packages, and online storefront.'
-                : 'Point your property custom domain (e.g. book.yourhotel.com) so /spa serves your hotel Spa booking and storefront.'}
-            </p>
-          </div>
-          <span
-            className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
-              domainInfo?.hasCustomDomainAddon
-                ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
-            }`}
-          >
-            {domainInfo?.hasCustomDomainAddon ? 'Custom Domain Add-on Active' : 'Requires ADDON_CUSTOM_DOMAIN'}
-          </span>
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-[1fr_auto_auto_auto] items-center">
-          <input
-            type="text"
-            value={domainInput}
-            onChange={(e) => setDomainInput(e.target.value.trim().toLowerCase())}
-            placeholder="book.yourspa.com"
-            className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
-          />
-          <button
-            type="button"
-            disabled={domainBusy || !domainInput}
-            onClick={async () => {
-              setDomainBusy(true);
-              const res = await provider.spa.mutateSetup('domain', 'POST', {
-                action: 'REQUEST_DOMAIN',
-                domain: domainInput,
-              });
-              setDomainBusy(false);
-              if (res.error) {
-                toast.error(res.error);
-                return;
-              }
-              toast.success('Custom domain requested. Complete add-on activation in Portal Billing, then click Save Domain.');
-              await loadLocations();
-            }}
-            className="rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] disabled:opacity-50"
-          >
-            1. Request Domain
-          </button>
-          <button
-            type="button"
-            disabled={domainBusy || !domainInput}
-            onClick={async () => {
-              setDomainBusy(true);
-              const res = await provider.spa.mutateSetup('domain', 'POST', {
-                action: 'SAVE_DOMAIN',
-                customDomain: domainInput,
-              });
-              setDomainBusy(false);
-              if (res.error) {
-                toast.error(res.error);
-                return;
-              }
-              toast.success('Domain saved. Add the TXT record shown below, then click Verify DNS.');
-              await loadLocations();
-            }}
-            className="rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50"
-          >
-            2. Save Domain
-          </button>
-          <button
-            type="button"
-            disabled={domainBusy || !domainInfo?.bookingSite?.customDomain}
-            onClick={async () => {
-              setDomainBusy(true);
-              const res = await provider.spa.mutateSetup('domain', 'POST', { action: 'VERIFY_DNS' });
-              setDomainBusy(false);
-              if (res.error) {
-                toast.error(res.error);
-                return;
-              }
-              toast.success(`Verified ${res.data?.bookingSite?.customDomain} (${res.data?.bookingSite?.domainStatus})`);
-              await loadLocations();
-            }}
-            className="rounded-xl bg-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
-          >
-            3. Verify DNS
-          </button>
-        </div>
-
-        {domainInfo?.bookingSite?.verificationToken && (
-          <div className="rounded-xl border border-white/[0.07] bg-[#08111e] p-3 text-xs text-slate-300 space-y-1">
-            <div>
-              Status: <strong className="text-cyan-300">{domainInfo.bookingSite.domainStatus || 'PENDING'}</strong>
-              {domainInfo.bookingSite.verifiedAt ? ` • Verified ${new Date(domainInfo.bookingSite.verifiedAt).toLocaleString()}` : ''}
-            </div>
-            <div>
-              DNS TXT Record on <code className="text-white">{domainInfo.bookingSite.customDomain}</code>:{' '}
-              <code className="rounded bg-white/10 px-1.5 py-0.5 text-emerald-300">{domainInfo.bookingSite.verificationToken}</code>
-            </div>
-            <div className="text-[11px] text-slate-400">
-              Also point your subdomain CNAME record to <code className="text-slate-200">cname.vercel-dns.com</code> (or your LodgeCore custom domain target).
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Online Payment Gateway (Paystack / Flutterwave) & Webhook URL */}
-      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <CreditCard className="h-4 w-4 text-teal-300" />
-              Online Payment Gateway (Paystack / Flutterwave)
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Connect your own Paystack or Flutterwave merchant keys so online Spa bookings, packages, memberships, and storefront purchases settle directly to your account.
-            </p>
-          </div>
-          <span
-            className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
-              payInfo?.account?.hasSecret
-                ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-white/[0.11] bg-white/[0.06] text-slate-300'
-            }`}
-          >
-            {payInfo?.account?.hasSecret
-              ? `Connected: ${payInfo.account.provider} (${payInfo.account.currency})`
-              : 'Not Configured'}
-          </span>
-        </div>
-
-        {/* Webhook URL Display */}
-        <div className="rounded-xl border border-teal-500/25 bg-[#08111e] p-3.5 space-y-2 text-xs">
-          <div className="font-semibold text-teal-200">
-            Webhook URL (paste into your Paystack / Flutterwave Dashboard → Settings → Webhooks)
-          </div>
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#08111e] px-3 py-2">
-            <code className="truncate font-mono text-emerald-300">
-              {payInfo?.webhookUrl || `${websiteOrigin}/api/v1/public/payment/webhook`}
-            </code>
+      {/* Modal 2: Branch Settings */}
+      <SpaModal
+        open={Boolean(editingLoc)}
+        onOpenChange={(open) => {
+          if (!open) setEditingLoc(null);
+        }}
+        eyebrow={editingLoc?.code || 'Branch Rules'}
+        title={editingLoc ? `${editingLoc.name}` : 'Branch Settings'}
+        subtitle="Configure turnaround buffer, off-site callout surcharges, and consultation transcript retention."
+        maxWidth="max-w-lg"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button
               type="button"
-              onClick={() => {
-                const url = payInfo?.webhookUrl || `${websiteOrigin}/api/v1/public/payment/webhook`;
-                void navigator.clipboard?.writeText(url);
-                toast.success('Copied Payment Webhook URL');
-              }}
-              className="shrink-0 rounded bg-teal-500/20 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/30"
+              onClick={() => setEditingLoc(null)}
+              className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
             >
-              Copy Webhook URL
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="branch-settings-form"
+              disabled={savingBranch}
+              className="h-10 rounded-xl bg-teal-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-teal-400 disabled:opacity-50"
+            >
+              {savingBranch ? 'Saving…' : 'Save Branch Settings'}
             </button>
           </div>
-          {payInfo?.customDomainWebhookUrl && (
-            <div className="text-[11px] text-slate-400">
-              Custom domain webhook equivalent:{' '}
-              <code className="text-cyan-300">{payInfo.customDomainWebhookUrl}</code>
-            </div>
-          )}
-        </div>
-
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setPayBusy(true);
-            const res = await provider.spa.mutateSetup('payment-account', 'POST', payForm);
-            setPayBusy(false);
-            if (res.error) {
-              toast.error(res.error);
-              return;
-            }
-            toast.success(`${payForm.provider} credentials encrypted & saved`);
-            setPayForm((f) => ({ ...f, secretKey: '', webhookSecret: '' }));
-            await loadLocations();
-          }}
-          className="grid gap-3 md:grid-cols-2"
-        >
+        }
+      >
+        <form id="branch-settings-form" onSubmit={handleSaveBranchSettings} className="space-y-5">
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Gateway Provider</label>
-            <select
-              value={payForm.provider}
-              onChange={(e) => setPayForm((f) => ({ ...f, provider: e.target.value as 'PAYSTACK' | 'FLUTTERWAVE' }))}
-              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-            >
-              <option value="PAYSTACK">Paystack</option>
-              <option value="FLUTTERWAVE">Flutterwave</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Settlement Currency</label>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              Default Turnaround Buffer (minutes)
+            </label>
             <input
-              value={payForm.currency}
-              onChange={(e) => setPayForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))}
-              placeholder="NGN"
-              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono uppercase text-white"
+              type="number"
+              min={0}
+              max={120}
+              value={branchDraft.defaultTurnaroundMinutes}
+              onChange={(e) =>
+                setBranchDraft((prev) => ({
+                  ...prev,
+                  defaultTurnaroundMinutes: Number(e.target.value),
+                }))
+              }
+              className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 text-sm text-white outline-none focus:border-teal-400/60"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Room reset and sanitization time added after each treatment.
+            </p>
           </div>
+
+          <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
+            <div>
+              <h4 className="text-xs font-semibold text-white">
+                Off-Site Callout Surcharges (₦)
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                Extra fee applied automatically when customers book mobile or off-site visits.
+              </p>
+            </div>
+            <div
+              className={`grid grid-cols-1 gap-3 ${
+                isHotelIntegrated ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+              }`}
+            >
+              {isHotelIntegrated && (
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Hotel Room Service</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={branchDraft.HOTEL_ROOM}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        HOTEL_ROOM: Number(e.target.value),
+                      }))
+                    }
+                    className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
+                  />
+                </label>
+              )}
+              <label className="block">
+                <span className="text-[11px] text-slate-400">Home Service</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={branchDraft.HOME_SERVICE}
+                  onChange={(e) =>
+                    setBranchDraft((prev) => ({
+                      ...prev,
+                      HOME_SERVICE: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-slate-400">Office Service</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={branchDraft.OFFICE_SERVICE}
+                  onChange={(e) =>
+                    setBranchDraft((prev) => ({
+                      ...prev,
+                      OFFICE_SERVICE: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5 space-y-2">
+            <label className="block text-xs font-semibold text-white">
+              Consultation Transcript Retention (months)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={120}
+              value={branchDraft.consultationTranscriptRetentionMonths}
+              onChange={(e) =>
+                setBranchDraft((prev) => ({
+                  ...prev,
+                  consultationTranscriptRetentionMonths: Number(e.target.value),
+                }))
+              }
+              className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-amber-400/60"
+            />
+            <p className="text-[11px] text-slate-400">
+              Months before ended consultation messages are automatically purged. Set to 0 to disable auto-purge.
+            </p>
+          </div>
+        </form>
+      </SpaModal>
+
+      {/* Modal 3: Customer Portal Service Hub Categories */}
+      <SpaModal
+        open={Boolean(hubLoc)}
+        onOpenChange={(open) => {
+          if (!open) setHubLoc(null);
+        }}
+        eyebrow="Customer Portal Menu"
+        title={hubLoc ? `${hubLoc.name}` : 'Service Hub Visibility'}
+        subtitle={
+          hubDraft === null
+            ? 'Auto mode is active: guests only see categories with active services, products, or packages.'
+            : 'Custom mode is active: guests only see the categories checked below.'
+        }
+        maxWidth="max-w-xl"
+        footer={
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              {hubDraft !== null && (
+                <button
+                  type="button"
+                  disabled={savingHub}
+                  onClick={() => void handleSaveHubCategories(null)}
+                  className="h-10 w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-xs font-medium text-slate-200 hover:bg-white/[0.09] disabled:opacity-50 sm:w-auto"
+                >
+                  Reset to Auto
+                </button>
+              )}
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setHubLoc(null)}
+                className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingHub}
+                onClick={() =>
+                  void handleSaveHubCategories(
+                    hubDraft === null ? [...SPA_SERVICE_HUB_KEYS] : hubDraft,
+                  )
+                }
+                className="h-10 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-5 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
+              >
+                {savingHub ? 'Saving…' : hubDraft === null ? 'Switch to Custom' : 'Save Portal Menu'}
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {SPA_SERVICE_HUB_KEYS.map((key) => {
+              const meta = SPA_SERVICE_HUB_META[key];
+              const checked = hubDraft === null ? true : hubDraft.includes(key);
+              return (
+                <label
+                  key={key}
+                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs transition ${
+                    checked
+                      ? 'border-[#d894a3]/40 bg-[#d894a3]/[0.1] text-white'
+                      : 'border-white/[0.07] bg-[#0c1624] text-slate-400 hover:border-white/[0.14]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleHubCategory(key)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#d894a3]"
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-semibold leading-tight">{meta.label}</span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
+                      {meta.description}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="rounded-lg border border-white/[0.06] bg-[#0c1624] px-3 py-2 text-[11px] text-slate-400">
+            My Bookings and Support always remain visible so customers can manage visits and contact reception.
+          </p>
+        </div>
+      </SpaModal>
+
+      {/* Modal 4: Online Payment Gateway */}
+      <SpaModal
+        open={payModalOpen}
+        onOpenChange={setPayModalOpen}
+        eyebrow="Direct Settlement"
+        title="Online Payment Gateway"
+        subtitle="Connect your Paystack or Flutterwave merchant keys. Secret keys are encrypted at rest."
+        maxWidth="max-w-xl"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setPayModalOpen(false)}
+              className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="payment-gateway-form"
+              disabled={payBusy}
+              className="h-10 rounded-xl bg-teal-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-teal-400 disabled:opacity-50"
+            >
+              {payBusy
+                ? 'Encrypting & Saving…'
+                : `Save ${payForm.provider === 'PAYSTACK' ? 'Paystack' : 'Flutterwave'} Keys`}
+            </button>
+          </div>
+        }
+      >
+        <form id="payment-gateway-form" onSubmit={handleSavePaymentGateway} className="space-y-4">
+          <div className="rounded-xl border border-teal-500/25 bg-[#0c1624] p-3 space-y-1.5">
+            <p className="text-[11px] font-semibold text-teal-200">
+              Webhook URL (paste into Dashboard → Settings → Webhooks)
+            </p>
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-white/[0.08] bg-[#08111e] px-2.5 py-2">
+              <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-emerald-300">
+                {webhookUrl}
+              </code>
+              <button
+                type="button"
+                onClick={() => copyText(webhookUrl, 'modal-webhook', 'Webhook URL copied')}
+                className="shrink-0 rounded bg-teal-500/20 px-2 py-1 text-[10px] font-semibold text-teal-200 hover:bg-teal-500/30"
+              >
+                {copiedKey === 'modal-webhook' ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                Gateway Provider
+              </label>
+              <SpaSelect
+                value={payForm.provider}
+                onValueChange={(val) =>
+                  setPayForm((prev) => ({
+                    ...prev,
+                    provider: val === 'FLUTTERWAVE' ? 'FLUTTERWAVE' : 'PAYSTACK',
+                  }))
+                }
+                options={GATEWAY_OPTIONS}
+                searchable={false}
+                aria-label="Gateway Provider"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                Settlement Currency
+              </label>
+              <input
+                value={payForm.currency}
+                onChange={(e) =>
+                  setPayForm((prev) => ({ ...prev, currency: e.target.value.toUpperCase() }))
+                }
+                placeholder="NGN"
+                className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm uppercase text-white outline-none focus:border-teal-400/60"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              {payForm.provider === 'PAYSTACK' ? 'Paystack Secret Key (sk_live_… / sk_test_…)' : 'Flutterwave Secret Key (FLWSECK-…)'}
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              {payForm.provider === 'PAYSTACK'
+                ? 'Paystack Secret Key (sk_live_… / sk_test_…)'
+                : 'Flutterwave Secret Key (FLWSECK-…)'}
             </label>
             <input
               type="password"
               autoComplete="new-password"
               value={payForm.secretKey}
-              onChange={(e) => setPayForm((f) => ({ ...f, secretKey: e.target.value }))}
-              placeholder={payInfo?.account?.hasSecret ? 'Leave blank to keep saved secret key' : payForm.provider === 'PAYSTACK' ? 'sk_live_…' : 'FLWSECK-…'}
-              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
+              onChange={(e) => setPayForm((prev) => ({ ...prev, secretKey: e.target.value }))}
+              placeholder={
+                payInfo?.account?.hasSecret
+                  ? 'Leave blank to keep saved secret key'
+                  : payForm.provider === 'PAYSTACK'
+                    ? 'sk_live_…'
+                    : 'FLWSECK-…'
+              }
+              className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-teal-400/60"
             />
           </div>
+
           <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              {payForm.provider === 'PAYSTACK' ? 'Paystack Public Key (Optional: pk_live_…)' : 'Flutterwave Webhook Secret Hash (verif-hash)'}
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              {payForm.provider === 'PAYSTACK'
+                ? 'Paystack Public Key (Optional: pk_live_…)'
+                : 'Flutterwave Webhook Secret Hash (verif-hash)'}
             </label>
             {payForm.provider === 'PAYSTACK' ? (
               <input
                 type="text"
                 value={payForm.publicKey}
-                onChange={(e) => setPayForm((f) => ({ ...f, publicKey: e.target.value }))}
+                onChange={(e) => setPayForm((prev) => ({ ...prev, publicKey: e.target.value }))}
                 placeholder="pk_live_…"
-                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
+                className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-teal-400/60"
               />
             ) : (
               <input
                 type="password"
                 autoComplete="new-password"
                 value={payForm.webhookSecret}
-                onChange={(e) => setPayForm((f) => ({ ...f, webhookSecret: e.target.value }))}
-                placeholder={payInfo?.account?.hasWebhookSecret ? 'Leave blank to keep saved secret hash' : 'Your Flutterwave webhook secret hash'}
-                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
+                onChange={(e) =>
+                  setPayForm((prev) => ({ ...prev, webhookSecret: e.target.value }))
+                }
+                placeholder={
+                  payInfo?.account?.hasWebhookSecret
+                    ? 'Leave blank to keep saved secret hash'
+                    : 'Your Flutterwave webhook secret hash'
+                }
+                className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-teal-400/60"
               />
             )}
           </div>
-          <div className="md:col-span-2 flex justify-end">
+        </form>
+      </SpaModal>
+
+      {/* Modal 5: Branded Custom Domain */}
+      <SpaModal
+        open={domainModalOpen}
+        onOpenChange={setDomainModalOpen}
+        eyebrow="Branded Portal"
+        title="Custom Domain Setup"
+        subtitle={
+          isHotelIntegrated
+            ? 'Point your domain (e.g. book.yourhotel.com) so /spa serves your booking portal.'
+            : 'Point your domain (e.g. book.yourspa.com) directly to your Spa booking & storefront.'
+        }
+        maxWidth="max-w-xl"
+        footer={
+          <div className="flex justify-end">
             <button
-              type="submit"
-              disabled={payBusy}
-              className="rounded-xl bg-teal-500 px-5 py-2 text-xs font-bold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+              type="button"
+              onClick={() => setDomainModalOpen(false)}
+              className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
             >
-              {payBusy ? 'Encrypting & Saving…' : `Save ${payForm.provider === 'PAYSTACK' ? 'Paystack' : 'Flutterwave'} Keys`}
+              Done
             </button>
           </div>
-        </form>
-      </div>
-
-      {/* Standalone → Hybrid Hotel + Spa Upgrade */}
-      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Building2 className="h-4 w-4 text-emerald-300" />
-            Operating Model &amp; Hotel Expansion
-            {propertyType && (
-              <span className="rounded-full border border-white/[0.09] bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-mono text-slate-300">
-                {propertyType}
-              </span>
-            )}
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3 text-xs">
+            <span className="text-slate-300">Add-on status</span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                domainInfo?.hasCustomDomainAddon
+                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+              }`}
+            >
+              {domainInfo?.hasCustomDomainAddon
+                ? 'Active'
+                : 'Requires ADDON_CUSTOM_DOMAIN'}
+            </span>
           </div>
-          <p className="text-xs text-slate-400 max-w-2xl">
-            {propertyType && propertyType !== 'STANDALONE_SPA'
-              ? 'This property already operates with Hotel PMS + Spa capabilities enabled (in-house room lookup, guest folio posting, and hybrid walk-in checkout).'
-              : 'Running as a Standalone Spa? Expand into a Hybrid Hotel Resort or Destination Spa at any time without losing historical treatments, memberships, or POS sales.'}
-          </p>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              Custom Domain / Subdomain
+            </label>
+            <input
+              type="text"
+              value={domainInput}
+              onChange={(e) => setDomainInput(e.target.value.trim().toLowerCase())}
+              placeholder="book.yourspa.com"
+              className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-cyan-400/60"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <button
+              type="button"
+              disabled={domainBusy || !domainInput}
+              onClick={() => void handleDomainAction('REQUEST_DOMAIN')}
+              className="h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09] disabled:opacity-50"
+            >
+              1. Request Domain
+            </button>
+            <button
+              type="button"
+              disabled={domainBusy || !domainInput}
+              onClick={() => void handleDomainAction('SAVE_DOMAIN')}
+              className="h-10 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-50"
+            >
+              2. Save Domain
+            </button>
+            <button
+              type="button"
+              disabled={domainBusy || !domainInfo?.bookingSite?.customDomain}
+              onClick={() => void handleDomainAction('VERIFY_DNS')}
+              className="h-10 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+            >
+              3. Verify DNS
+            </button>
+          </div>
+
+          {domainInfo?.bookingSite?.verificationToken && (
+            <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5 text-xs text-slate-300">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Status:{' '}
+                  <strong className="text-cyan-300">
+                    {domainInfo.bookingSite.domainStatus || 'PENDING'}
+                  </strong>
+                </span>
+                {domainInfo.bookingSite.verifiedAt && (
+                  <span className="text-[11px] text-slate-400">
+                    Verified {new Date(domainInfo.bookingSite.verifiedAt).toLocaleDateString()}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-[11px] text-slate-400">
+                  Add this DNS TXT record on{' '}
+                  <code className="break-all text-white">
+                    {domainInfo.bookingSite.customDomain}
+                  </code>
+                </p>
+                <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-white/[0.08] bg-[#08111e] px-2.5 py-2">
+                  <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-emerald-300">
+                    {domainInfo.bookingSite.verificationToken}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(
+                        domainInfo.bookingSite!.verificationToken!,
+                        'dns-txt',
+                        'TXT token copied',
+                      )
+                    }
+                    className="shrink-0 rounded bg-emerald-500/20 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                  >
+                    {copiedKey === 'dns-txt' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-400">
+                Also point your CNAME record to{' '}
+                <code className="break-all text-slate-200">cname.vercel-dns.com</code>.
+              </p>
+            </div>
+          )}
         </div>
-        {propertyType === 'STANDALONE_SPA' ? (
-          <button
-            type="button"
-            disabled={converting}
-            onClick={() => void handleConvertToHybrid()}
-            className="shrink-0 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
-          >
-            {converting ? 'Upgrading…' : 'Upgrade to Hybrid Hotel + Spa'}
-          </button>
-        ) : (
-          <span className="shrink-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300">
-            Hotel + Spa Active
-          </span>
-        )}
-      </div>
+      </SpaModal>
     </div>
   );
 }

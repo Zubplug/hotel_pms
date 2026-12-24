@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { generateSpaCode } from '@/lib/spa/code-gen';
 import { formatNaira } from '@/lib/spa/phase2-types';
 
 type TabKey = 'HOLDERS' | 'PACKAGES' | 'PLANS' | 'LEDGER';
@@ -165,11 +166,12 @@ export default function SpaMembershipsPage() {
 
   async function handleCreatePlan(e: React.FormEvent) {
     e.preventDefault();
+    const autoCode = generateSpaCode('VIP', planForm.name, plans.map((p) => p.code));
     setSaving(true);
     const res = await provider.spa.createMembershipAction({
       action: 'CREATE_PLAN',
       name: planForm.name.trim(),
-      code: planForm.code.trim().toUpperCase(),
+      code: autoCode,
       billingCycle: planForm.billingCycle,
       price: Number(planForm.price),
       includedCreditsPerCycle: Number(planForm.includedCreditsPerCycle),
@@ -188,11 +190,12 @@ export default function SpaMembershipsPage() {
 
   async function handleCreatePackage(e: React.FormEvent) {
     e.preventDefault();
+    const autoCode = generateSpaCode('PKG', pkgForm.name, packages.map((p) => p.code));
     setSaving(true);
     const res = await provider.spa.createMembershipAction({
       action: 'CREATE_PACKAGE',
       name: pkgForm.name.trim(),
-      code: pkgForm.code.trim().toUpperCase(),
+      code: autoCode,
       packageType: pkgForm.packageType,
       totalCredits: Number(pkgForm.totalCredits),
       validityDays: Number(pkgForm.validityDays),
@@ -602,7 +605,10 @@ export default function SpaMembershipsPage() {
             <form onSubmit={handleCreatePlan} className="mt-4 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <label className="mb-1 block text-slate-400">Plan Name *</label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-slate-400">Plan Name *</label>
+                    <span className="font-mono text-[10px] text-slate-500">Code auto-generated</span>
+                  </div>
                   <input
                     type="text"
                     required
@@ -612,18 +618,7 @@ export default function SpaMembershipsPage() {
                     className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-slate-400">Code *</label>
-                  <input
-                    type="text"
-                    required
-                    value={planForm.code}
-                    onChange={(e) => setPlanForm((f) => ({ ...f, code: e.target.value }))}
-                    placeholder="VIP-MON"
-                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
-                  />
-                </div>
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label className="mb-1 block text-slate-400">Billing Cycle</label>
                   <select
                     value={planForm.billingCycle}
@@ -635,7 +630,7 @@ export default function SpaMembershipsPage() {
                     <option value="ANNUAL">Annual</option>
                   </select>
                 </div>
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label className="mb-1 block text-slate-400">Price (₦)</label>
                   <input
                     type="number"
@@ -646,7 +641,7 @@ export default function SpaMembershipsPage() {
                     className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
-                <div>
+                <div className="col-span-2">
                   <label className="mb-1 block text-slate-400">Included Credits</label>
                   <input
                     type="number"
@@ -684,7 +679,10 @@ export default function SpaMembershipsPage() {
             <form onSubmit={handleCreatePackage} className="mt-4 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <label className="mb-1 block text-slate-400">Package Name *</label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-slate-400">Package Name *</label>
+                    <span className="font-mono text-[10px] text-slate-500">Code auto-generated</span>
+                  </div>
                   <input
                     type="text"
                     required
@@ -694,18 +692,7 @@ export default function SpaMembershipsPage() {
                     className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-slate-400">Code *</label>
-                  <input
-                    type="text"
-                    required
-                    value={pkgForm.code}
-                    onChange={(e) => setPkgForm((f) => ({ ...f, code: e.target.value }))}
-                    placeholder="PKG-5DT"
-                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
-                  />
-                </div>
-                <div>
+                <div className="col-span-2">
                   <label className="mb-1 block text-slate-400">Bundle Type</label>
                   <select
                     value={pkgForm.packageType}

@@ -25,7 +25,7 @@ export const SPA_STAFF_ROLE_OPTIONS: readonly SpaStaffRoleOption[] = [
     label: 'Spa Receptionist',
     department: 'Spa Reception',
     description: 'Walk-in & online bookings, customer check-in, treatment calendar, room & therapist assignment.',
-    landingPath: '/spa/calendar',
+    landingPath: '/spa-desk',
     supportsPosPin: true,
   },
   {
@@ -33,7 +33,7 @@ export const SPA_STAFF_ROLE_OPTIONS: readonly SpaStaffRoleOption[] = [
     label: 'Spa Cashier (POS)',
     department: 'Spa POS',
     description: 'Spa POS billing for treatments & retail, split payments, discounts, vouchers & room folio handoff.',
-    landingPath: '/spa/pos',
+    landingPath: '/spa-pos',
     supportsPosPin: true,
   },
   {
@@ -41,7 +41,7 @@ export const SPA_STAFF_ROLE_OPTIONS: readonly SpaStaffRoleOption[] = [
     label: 'Spa Front Desk (Reception + Cashier)',
     department: 'Spa Reception',
     description: 'Combined role for one person managing both bookings/check-in and Spa POS checkout.',
-    landingPath: '/spa/calendar',
+    landingPath: '/spa-pos',
     supportsPosPin: true,
   },
   {

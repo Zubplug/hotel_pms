@@ -1,11 +1,41 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Sparkles, Users } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
+import {
+  Brush,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  FolderPlus,
+  HeartPulse,
+  Layers,
+  ListChecks,
+  Pencil,
+  Plus,
+  Scissors,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  Trash2,
+  Users,
+  Video,
+  Wand2,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { SpaImageInput } from '@/components/spa/SpaImageInput';
-import { SpaPageHeader } from '@/components/spa/admin/SpaAdminPrimitives';
+import {
+  SpaEmptyState,
+  SpaKpiCard,
+  SpaPageHeader,
+} from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaSelect, type SpaSelectOption } from '@/components/spa/admin/SpaSelect';
+import { generateSpaCode, generateSpaFieldKey } from '@/lib/spa/code-gen';
 import { SPA_DELIVERY_MODE_LABELS, type SpaDeliveryMode } from '@/lib/spa/phase2-types';
 import {
   SPA_DEPARTMENTS,
@@ -19,8 +49,9 @@ import {
   resolveSpaDepartment,
   type SpaDepartment,
   type SpaResourceKind,
+  type SpaServiceType,
 } from '@hotel-pms/types';
-
+import { cn } from '@/lib/utils';
 
 type Category = { id: string; name: string; sortOrder: number; isActive: boolean };
 type SpaServiceItem = {
@@ -43,6 +74,9 @@ type SpaServiceItem = {
   requiredTherapists?: number;
   allowPause: boolean;
   isActive: boolean;
+  isConsultation?: boolean;
+  consultationTier?: string | null;
+  consultationChannels?: string[];
   category: { id: string; name: string } | null;
   posProduct: { id: string; itemCode: string | null; isActive: boolean } | null;
   variants?: Array<{
@@ -106,23 +140,324 @@ type SpaServiceItem = {
 
 type ResourceOption = { id: string; name: string; code: string; kind: string; status: string; isActive?: boolean };
 
+type ServiceArchetypeKey =
+  | 'SPA'
+  | 'SALON'
+  | 'BARBER'
+  | 'NAILS'
+  | 'BEAUTY'
+  | 'MAKEUP'
+  | 'WELLNESS'
+  | 'CONSULTATION';
+
+type OptionsTab = 'VARIANTS' | 'STATIONS' | 'STEPS' | 'SAFETY';
+
+type ServiceFormState = {
+  archetype: ServiceArchetypeKey;
+  name: string;
+  code: string;
+  categoryId: string;
+  department: SpaDepartment;
+  treatmentType: SpaServiceType;
+  durationMinutes: number;
+  bufferMinutes: number;
+  price: number;
+  taxRate: number;
+  taxTreatment: 'STANDARD' | 'ZERO_RATED' | 'EXEMPT';
+  requiresRoomType: string;
+  imageUrl: string;
+  supportedDeliveryModes: SpaDeliveryMode[];
+  deliverySurcharges: Record<string, string>;
+  requiredTherapists: number;
+  description: string;
+  isConsultation: boolean;
+  consultationTier: 'STANDARD' | 'PROFESSIONAL';
+  consultationChannels: string[];
+};
+
 const DELIVERY_MODE_KEYS: SpaDeliveryMode[] = ['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE'];
 
+const ROOM_BASED_DEPARTMENTS = new Set<SpaDepartment>(['SPA', 'WELLNESS', 'BEAUTY', 'MAKEUP']);
+
+const ARCHETYPES: Array<{
+  key: ServiceArchetypeKey;
+  label: string;
+  shortDesc: string;
+  icon: React.ComponentType<{ className?: string }>;
+  department: SpaDepartment;
+  defaultType: SpaServiceType;
+  isConsultation: boolean;
+  defaultDuration: number;
+  defaultBuffer: number;
+  defaultRoomType: string;
+  allowedTypes: SpaServiceType[];
+  defaultResourceKind: SpaResourceKind;
+  namePlaceholder: string;
+  codePrefix: string;
+}> = [
+  {
+    key: 'SPA',
+    label: 'Spa Treatment',
+    shortDesc: 'Massages, facials & body rituals',
+    icon: Sparkles,
+    department: 'SPA',
+    defaultType: 'MASSAGE',
+    isConsultation: false,
+    defaultDuration: 60,
+    defaultBuffer: 15,
+    defaultRoomType: 'SINGLE',
+    allowedTypes: ['MASSAGE', 'FACIAL', 'BODY_TREATMENT', 'SCRUB', 'AROMATHERAPY', 'HYDROTHERAPY', 'OTHER'],
+    defaultResourceKind: 'TREATMENT_ROOM',
+    namePlaceholder: '60-Min Deep Tissue Massage',
+    codePrefix: 'SPA',
+  },
+  {
+    key: 'SALON',
+    label: 'Hair Salon',
+    shortDesc: 'Styling, washes, braids & care',
+    icon: Scissors,
+    department: 'SALON',
+    defaultType: 'HAIR',
+    isConsultation: false,
+    defaultDuration: 60,
+    defaultBuffer: 10,
+    defaultRoomType: '',
+    allowedTypes: ['HAIR', 'OTHER'],
+    defaultResourceKind: 'HAIR_CHAIR',
+    namePlaceholder: 'Silk Press & Blowout',
+    codePrefix: 'HAIR',
+  },
+  {
+    key: 'BARBER',
+    label: 'Barber',
+    shortDesc: 'Haircuts, fades & beard grooming',
+    icon: Scissors,
+    department: 'BARBER',
+    defaultType: 'BARBER',
+    isConsultation: false,
+    defaultDuration: 45,
+    defaultBuffer: 10,
+    defaultRoomType: '',
+    allowedTypes: ['BARBER', 'HAIR', 'OTHER'],
+    defaultResourceKind: 'BARBER_CHAIR',
+    namePlaceholder: 'Executive Fade & Beard Sculpt',
+    codePrefix: 'BARB',
+  },
+  {
+    key: 'NAILS',
+    label: 'Nails',
+    shortDesc: 'Manicure, pedicure & nail fixing',
+    icon: Brush,
+    department: 'NAILS',
+    defaultType: 'NAIL',
+    isConsultation: false,
+    defaultDuration: 60,
+    defaultBuffer: 10,
+    defaultRoomType: '',
+    allowedTypes: ['NAIL', 'OTHER'],
+    defaultResourceKind: 'NAIL_STATION',
+    namePlaceholder: 'Deluxe Gel Manicure & Pedicure',
+    codePrefix: 'NAIL',
+  },
+  {
+    key: 'BEAUTY',
+    label: 'Beauty & Aesthetics',
+    shortDesc: 'Lashes, brows, waxing & skin',
+    icon: Wand2,
+    department: 'BEAUTY',
+    defaultType: 'LASH_BROW',
+    isConsultation: false,
+    defaultDuration: 60,
+    defaultBuffer: 10,
+    defaultRoomType: 'SINGLE',
+    allowedTypes: ['LASH_BROW', 'WAXING', 'AESTHETIC', 'FACIAL', 'OTHER'],
+    defaultResourceKind: 'LASH_BED',
+    namePlaceholder: 'Hybrid Lash Extension & Brow Tint',
+    codePrefix: 'BTY',
+  },
+  {
+    key: 'MAKEUP',
+    label: 'Makeup',
+    shortDesc: 'Glam, bridal & editorial beauty',
+    icon: Brush,
+    department: 'MAKEUP',
+    defaultType: 'MAKEUP',
+    isConsultation: false,
+    defaultDuration: 75,
+    defaultBuffer: 15,
+    defaultRoomType: '',
+    allowedTypes: ['MAKEUP', 'OTHER'],
+    defaultResourceKind: 'MAKEUP_STATION',
+    namePlaceholder: 'Soft Glam Makeup Session',
+    codePrefix: 'MKUP',
+  },
+  {
+    key: 'WELLNESS',
+    label: 'Wellness',
+    shortDesc: 'Recovery, holistic & therapy',
+    icon: HeartPulse,
+    department: 'WELLNESS',
+    defaultType: 'WELLNESS',
+    isConsultation: false,
+    defaultDuration: 60,
+    defaultBuffer: 15,
+    defaultRoomType: 'SINGLE',
+    allowedTypes: ['WELLNESS', 'AROMATHERAPY', 'HYDROTHERAPY', 'MASSAGE', 'OTHER'],
+    defaultResourceKind: 'TREATMENT_ROOM',
+    namePlaceholder: 'Guided Wellness Recovery Session',
+    codePrefix: 'WELL',
+  },
+  {
+    key: 'CONSULTATION',
+    label: 'Virtual Consultation',
+    shortDesc: '1-on-1 chat, voice or video session',
+    icon: Video,
+    department: 'WELLNESS',
+    defaultType: 'WELLNESS',
+    isConsultation: true,
+    defaultDuration: 30,
+    defaultBuffer: 5,
+    defaultRoomType: '',
+    allowedTypes: ['WELLNESS', 'FACIAL', 'AESTHETIC', 'HAIR', 'LASH_BROW', 'MASSAGE', 'OTHER'],
+    defaultResourceKind: 'OTHER',
+    namePlaceholder: '1-on-1 Skincare Consultation',
+    codePrefix: 'CONS',
+  },
+];
+
+const ARCHETYPE_BY_KEY = new Map(ARCHETYPES.map((a) => [a.key, a]));
+
+function defaultFormForArchetype(key: ServiceArchetypeKey, defaultCategoryId = ''): ServiceFormState {
+  const arch = ARCHETYPE_BY_KEY.get(key) ?? ARCHETYPES[0];
+  return {
+    archetype: arch.key,
+    name: '',
+    code: '',
+    categoryId: defaultCategoryId,
+    department: arch.department,
+    treatmentType: arch.defaultType,
+    durationMinutes: arch.defaultDuration,
+    bufferMinutes: arch.defaultBuffer,
+    price: arch.isConsultation ? 15000 : 35000,
+    taxRate: 7.5,
+    taxTreatment: 'STANDARD',
+    requiresRoomType: arch.defaultRoomType,
+    imageUrl: '',
+    supportedDeliveryModes: ['IN_SPA'],
+    deliverySurcharges: { HOTEL_ROOM: '', HOME_SERVICE: '', OFFICE_SERVICE: '' },
+    requiredTherapists: 1,
+    description: '',
+    isConsultation: arch.isConsultation,
+    consultationTier: 'STANDARD',
+    consultationChannels: arch.isConsultation ? ['VIDEO', 'CHAT'] : ['CHAT'],
+  };
+}
+
+function archetypeFromService(svc: SpaServiceItem): ServiceArchetypeKey {
+  if (svc.isConsultation) return 'CONSULTATION';
+  const dept = (svc.department || resolveSpaDepartment({ serviceType: svc.serviceType, treatmentType: svc.treatmentType })) as ServiceArchetypeKey;
+  if (ARCHETYPE_BY_KEY.has(dept)) return dept;
+  return 'SPA';
+}
+
+function SpaModal({
+  open,
+  onOpenChange,
+  title,
+  subtitle,
+  eyebrow,
+  maxWidth = 'max-w-2xl',
+  footer,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  subtitle?: string;
+  eyebrow?: string;
+  maxWidth?: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-[1000] bg-black/75 backdrop-blur-sm duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Popup
+          className={cn(
+            'fixed left-1/2 top-1/2 z-[1010] flex max-h-[92dvh] w-[calc(100%-1.25rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/[0.11] bg-[#08111e] text-slate-100 shadow-2xl shadow-black/70 outline-none sm:w-[calc(100%-2rem)]',
+            'duration-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+            maxWidth,
+          )}
+        >
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.08] bg-[#0c1624] px-4 py-3.5 sm:px-6 sm:py-4">
+            <div className="min-w-0">
+              {eyebrow && (
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d894a3]">
+                  {eyebrow}
+                </p>
+              )}
+              <DialogPrimitive.Title className="mt-0.5 text-base font-semibold text-white sm:text-lg">
+                {title}
+              </DialogPrimitive.Title>
+              {subtitle && (
+                <p className="mt-0.5 text-xs text-slate-400">{subtitle}</p>
+              )}
+            </div>
+            <DialogPrimitive.Close
+              aria-label="Close modal"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.03] text-slate-400 transition hover:bg-white/[0.09] hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </DialogPrimitive.Close>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+            {children}
+          </div>
+
+          {footer && (
+            <div className="shrink-0 border-t border-white/[0.08] bg-[#0c1624] px-4 py-3 sm:px-6 sm:py-3.5">
+              {footer}
+            </div>
+          )}
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
 
 export default function SpaServicesPage() {
   const { provider } = useLodgeCoreProvider();
   const [locationId, setLocationId] = useState<string>('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<SpaServiceItem[]>([]);
+  const [resources, setResources] = useState<ResourceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Catalogue filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [deptFilter, setDeptFilter] = useState<string>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+
+  // Modals
+  const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [editingService, setEditingService] = useState<SpaServiceItem | null>(null);
+  const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
+  const [showAllServiceTypes, setShowAllServiceTypes] = useState(false);
+  const [submitThenConfigure, setSubmitThenConfigure] = useState(false);
+
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [optionsServiceId, setOptionsServiceId] = useState<string>('');
+
+  const [optionsModalServiceId, setOptionsModalServiceId] = useState<string>('');
+  const [optionsTab, setOptionsTab] = useState<OptionsTab>('VARIANTS');
   const [savingOption, setSavingOption] = useState(false);
+
   const [variantForm, setVariantForm] = useState({ name: '', code: '', price: 0, durationMinutes: 60 });
   const [addonForm, setAddonForm] = useState({ name: '', code: '', price: 0, durationMinutes: 0 });
-  const [resources, setResources] = useState<ResourceOption[]>([]);
   const [requirementForm, setRequirementForm] = useState({
     resourceKind: 'HAIR_CHAIR' as SpaResourceKind,
     variantId: '',
@@ -154,27 +489,9 @@ export default function SpaServicesPage() {
     requiresSignature: true,
     variantId: '',
   });
-  const [form, setForm] = useState({
-    name: '',
-    code: '',
-    categoryId: '',
-    department: 'SPA' as SpaDepartment,
-    treatmentType: 'MASSAGE',
-    durationMinutes: 60,
-    bufferMinutes: 15,
-    price: 35000,
-    taxRate: 7.5,
-    taxTreatment: 'STANDARD',
-    requiresRoomType: 'SINGLE',
-    imageUrl: '',
-    supportedDeliveryModes: ['IN_SPA'] as SpaDeliveryMode[],
-    deliverySurcharges: { HOTEL_ROOM: '', HOME_SERVICE: '', OFFICE_SERVICE: '' } as Record<string, string>,
-    requiredTherapists: 1,
-    description: '',
-    isConsultation: false,
-    consultationTier: 'STANDARD' as string,
-    consultationChannels: ['CHAT'] as string[],
-  });
+  const [patchTestDraft, setPatchTestDraft] = useState('');
+
+  const [form, setForm] = useState<ServiceFormState>(() => defaultFormForArchetype('SPA'));
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -193,6 +510,184 @@ export default function SpaServicesPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const optionsService = useMemo(
+    () => services.find((svc) => svc.id === optionsModalServiceId) ?? null,
+    [services, optionsModalServiceId],
+  );
+
+  useEffect(() => {
+    if (optionsService) {
+      setPatchTestDraft(
+        optionsService.patchTestRequiredHours !== null && optionsService.patchTestRequiredHours !== undefined
+          ? String(optionsService.patchTestRequiredHours)
+          : '',
+      );
+      const arch = ARCHETYPE_BY_KEY.get(archetypeFromService(optionsService));
+      if (arch && arch.defaultResourceKind !== 'OTHER') {
+        setRequirementForm((prev) => ({ ...prev, resourceKind: arch.defaultResourceKind, resourceId: '' }));
+      }
+    }
+  }, [optionsService?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const serviceFilterDeptKey = useCallback((svc: SpaServiceItem): string => {
+    if (svc.isConsultation) return 'CONSULTATION';
+    return resolveSpaDepartment({
+      department: svc.department,
+      serviceType: svc.serviceType,
+      treatmentType: svc.treatmentType,
+    });
+  }, []);
+
+  const deptCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const svc of services) {
+      const k = serviceFilterDeptKey(svc);
+      map.set(k, (map.get(k) ?? 0) + 1);
+    }
+    return map;
+  }, [services, serviceFilterDeptKey]);
+
+  const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return services.filter((svc) => {
+      if (deptFilter !== 'ALL' && serviceFilterDeptKey(svc) !== deptFilter) return false;
+      if (categoryFilter !== 'ALL') {
+        if (categoryFilter === 'UNCATEGORIZED') {
+          if (svc.category) return false;
+        } else if (svc.category?.id !== categoryFilter) {
+          return false;
+        }
+      }
+      if (statusFilter === 'ACTIVE' && !svc.isActive) return false;
+      if (statusFilter === 'PAUSED' && svc.isActive) return false;
+      if (q) {
+        const hay = [
+          svc.name,
+          svc.code,
+          svc.category?.name,
+          svc.posProduct?.itemCode,
+          svc.department,
+          svc.serviceType || svc.treatmentType,
+          svc.isConsultation ? 'consultation virtual video chat voice' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [services, searchQuery, deptFilter, categoryFilter, statusFilter, serviceFilterDeptKey]);
+
+  const activeCount = useMemo(() => services.filter((s) => s.isActive).length, [services]);
+  const consultationCount = useMemo(() => services.filter((s) => s.isConsultation).length, [services]);
+
+  const currentArchetype = ARCHETYPE_BY_KEY.get(form.archetype) ?? ARCHETYPES[0];
+
+  const showBeautyMaintenanceTip =
+    !form.isConsultation &&
+    (form.department === 'NAILS' ||
+      form.department === 'BEAUTY' ||
+      form.treatmentType === 'NAIL' ||
+      form.treatmentType === 'LASH_BROW' ||
+      form.treatmentType === 'WAXING' ||
+      form.treatmentType === 'AESTHETIC');
+
+  const showLegacyRoomField =
+    !form.isConsultation && ROOM_BASED_DEPARTMENTS.has(form.department);
+
+  function openCreateModal(archetype?: ServiceArchetypeKey) {
+    const inferred: ServiceArchetypeKey =
+      archetype ||
+      (deptFilter !== 'ALL' && ARCHETYPE_BY_KEY.has(deptFilter as ServiceArchetypeKey)
+        ? (deptFilter as ServiceArchetypeKey)
+        : 'SPA');
+    setEditingService(null);
+    setForm(defaultFormForArchetype(inferred));
+    setShowAdvancedPricing(false);
+    setShowAllServiceTypes(false);
+    setSubmitThenConfigure(false);
+    setServiceModalOpen(true);
+  }
+
+  function openEditModal(svc: SpaServiceItem) {
+    const archKey = archetypeFromService(svc);
+    const deliveryModes = (
+      svc.supportedDeliveryModes?.length ? svc.supportedDeliveryModes : ['IN_SPA']
+    ) as SpaDeliveryMode[];
+    setEditingService(svc);
+    setForm({
+      archetype: archKey,
+      name: svc.name,
+      code: svc.code,
+      categoryId: svc.category?.id ?? '',
+      department: (svc.department || resolveSpaDepartment({ serviceType: svc.serviceType, treatmentType: svc.treatmentType })) as SpaDepartment,
+      treatmentType: ((svc.serviceType || svc.treatmentType || 'OTHER') as SpaServiceType),
+      durationMinutes: Number(svc.durationMinutes || 60),
+      bufferMinutes: Number(svc.bufferMinutes ?? 15),
+      price: Number(svc.price || 0),
+      taxRate: Number(svc.taxRate ?? 7.5),
+      taxTreatment: (svc.taxTreatment === 'ZERO_RATED' || svc.taxTreatment === 'EXEMPT' ? svc.taxTreatment : 'STANDARD'),
+      requiresRoomType: svc.requiresRoomType || '',
+      imageUrl: svc.imageUrl || '',
+      supportedDeliveryModes: deliveryModes,
+      deliverySurcharges: {
+        HOTEL_ROOM: svc.deliverySurcharges?.HOTEL_ROOM != null ? String(svc.deliverySurcharges.HOTEL_ROOM) : '',
+        HOME_SERVICE: svc.deliverySurcharges?.HOME_SERVICE != null ? String(svc.deliverySurcharges.HOME_SERVICE) : '',
+        OFFICE_SERVICE: svc.deliverySurcharges?.OFFICE_SERVICE != null ? String(svc.deliverySurcharges.OFFICE_SERVICE) : '',
+      },
+      requiredTherapists: Number(svc.requiredTherapists || 1),
+      description: svc.description || '',
+      isConsultation: Boolean(svc.isConsultation),
+      consultationTier: svc.consultationTier === 'PROFESSIONAL' ? 'PROFESSIONAL' : 'STANDARD',
+      consultationChannels:
+        svc.consultationChannels && svc.consultationChannels.length > 0
+          ? svc.consultationChannels
+          : ['CHAT'],
+    });
+    setShowAdvancedPricing(svc.taxTreatment !== 'STANDARD' || Number(svc.taxRate ?? 7.5) !== 7.5);
+    setShowAllServiceTypes(false);
+    setSubmitThenConfigure(false);
+    setServiceModalOpen(true);
+  }
+
+  function openOptionsModal(svc: SpaServiceItem, initialTab?: OptionsTab) {
+    setOptionsModalServiceId(svc.id);
+    setOptionsTab(initialTab || (svc.isConsultation ? 'SAFETY' : 'VARIANTS'));
+  }
+
+  function selectArchetype(key: ServiceArchetypeKey) {
+    const arch = ARCHETYPE_BY_KEY.get(key) ?? ARCHETYPES[0];
+    setShowAllServiceTypes(false);
+    setForm((prev) => ({
+      ...prev,
+      archetype: arch.key,
+      department: arch.department,
+      treatmentType: arch.defaultType,
+      isConsultation: arch.isConsultation,
+      durationMinutes: editingService ? prev.durationMinutes : arch.defaultDuration,
+      bufferMinutes: editingService ? prev.bufferMinutes : arch.defaultBuffer,
+      requiresRoomType: arch.defaultRoomType,
+      requiredTherapists: arch.isConsultation ? 1 : prev.requiredTherapists,
+      supportedDeliveryModes: arch.isConsultation ? ['IN_SPA'] : prev.supportedDeliveryModes,
+      consultationChannels: arch.isConsultation
+        ? prev.consultationChannels.length > 0
+          ? prev.consultationChannels
+          : ['VIDEO', 'CHAT']
+        : prev.consultationChannels,
+    }));
+  }
+
+  function toggleDeliveryMode(mode: SpaDeliveryMode) {
+    setForm((prev) => {
+      const exists = prev.supportedDeliveryModes.includes(mode);
+      const next = exists
+        ? prev.supportedDeliveryModes.filter((m) => m !== mode)
+        : [...prev.supportedDeliveryModes, mode];
+      return { ...prev, supportedDeliveryModes: next.length > 0 ? next : ['IN_SPA'] };
+    });
+  }
 
   async function handleAddCategory(e: React.FormEvent) {
     e.preventDefault();
@@ -213,68 +708,98 @@ export default function SpaServicesPage() {
     await loadData();
   }
 
-  function toggleDeliveryMode(mode: SpaDeliveryMode) {
-    setForm((prev) => {
-      const exists = prev.supportedDeliveryModes.includes(mode);
-      const next = exists
-        ? prev.supportedDeliveryModes.filter((m) => m !== mode)
-        : [...prev.supportedDeliveryModes, mode];
-      return { ...prev, supportedDeliveryModes: next.length > 0 ? next : ['IN_SPA'] };
-    });
-  }
-
-  async function handleCreateService(e: React.FormEvent) {
+  async function handleSaveService(e: React.FormEvent) {
     e.preventDefault();
-    if (!locationId) return;
-    setSaving(true);
+    if (!locationId) {
+      toast.error('Please configure a Spa location in Settings first.');
+      return;
+    }
+    if (form.isConsultation && form.consultationChannels.length === 0) {
+      toast.error('Select at least one consultation channel (Chat, Voice, or Video).');
+      return;
+    }
+
+    const effectiveCode = generateSpaCode(
+      currentArchetype.codePrefix,
+      form.name,
+      services.map((s) => s.code),
+    );
     const surchargePayload: Record<string, number> = {};
-    for (const mode of ['HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE'] as const) {
-      const raw = form.deliverySurcharges[mode];
-      if (raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0) {
-        surchargePayload[mode] = Number(raw);
+    if (!form.isConsultation) {
+      for (const mode of ['HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE'] as const) {
+        const raw = form.deliverySurcharges[mode];
+        if (raw !== '' && Number.isFinite(Number(raw)) && Number(raw) >= 0) {
+          surchargePayload[mode] = Number(raw);
+        }
       }
     }
-    const res = await provider.spa.mutateSetup('services', 'POST', {
-      kind: 'SERVICE',
-      spaLocationId: locationId,
+
+    const payload = {
       categoryId: form.categoryId || null,
-      name: form.name,
-      code: form.code,
-      description: form.description || null,
+      name: form.name.trim(),
+      description: form.description.trim() || null,
       department: form.department,
       serviceType: form.treatmentType,
       treatmentType: form.treatmentType,
       durationMinutes: Number(form.durationMinutes),
-      bufferMinutes: Number(form.bufferMinutes),
+      bufferMinutes: form.isConsultation ? 0 : Number(form.bufferMinutes),
       price: Number(form.price),
       taxRate: Number(form.taxRate),
       taxTreatment: form.taxTreatment,
-      requiresRoomType: form.requiresRoomType || null,
+      requiresRoomType: form.isConsultation ? null : form.requiresRoomType || null,
       imageUrl: form.imageUrl.trim() || null,
-      supportedDeliveryModes: form.supportedDeliveryModes,
+      supportedDeliveryModes: form.isConsultation ? ['IN_SPA'] : form.supportedDeliveryModes,
       deliverySurcharges: Object.keys(surchargePayload).length > 0 ? surchargePayload : null,
-      requiredTherapists: Number(form.requiredTherapists || 1),
+      requiredTherapists: form.isConsultation ? 1 : Number(form.requiredTherapists || 1),
       allowPause: true,
       isConsultation: form.isConsultation,
       consultationTier: form.isConsultation ? form.consultationTier : 'STANDARD',
       consultationChannels: form.isConsultation ? form.consultationChannels : [],
-    });
+    };
+
+    setSaving(true);
+    const res = editingService
+      ? await provider.spa.mutateSetup('services', 'PATCH', { id: editingService.id, ...payload })
+      : await provider.spa.mutateSetup('services', 'POST', {
+          kind: 'SERVICE',
+          spaLocationId: locationId,
+          code: effectiveCode,
+          ...payload,
+        });
     setSaving(false);
+
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success('Treatment added & synced with Spa POS');
-    setForm((prev) => ({ ...prev, name: '', code: '', description: '', imageUrl: '', requiredTherapists: 1 }));
+
+    const savedId = (res.data?.service?.id as string | undefined) ?? editingService?.id;
+    toast.success(
+      editingService
+        ? 'Service updated & synced with Spa POS'
+        : 'Service created & synced with Spa POS',
+    );
+    setServiceModalOpen(false);
     await loadData();
+    if (!editingService && submitThenConfigure && savedId) {
+      setOptionsModalServiceId(savedId);
+      setOptionsTab(form.isConsultation ? 'SAFETY' : 'VARIANTS');
+    }
+    setEditingService(null);
+    setSubmitThenConfigure(false);
   }
 
   async function createVariant(serviceId: string) {
-    if (!variantForm.name.trim() || !variantForm.code.trim()) return;
+    if (!variantForm.name.trim()) {
+      toast.error('Enter a variant name.');
+      return;
+    }
+    const existingCodes = (services.find((s) => s.id === serviceId)?.variants ?? []).map((v) => v.code);
+    const autoCode = generateSpaCode('VAR', variantForm.name, existingCodes);
     setSavingOption(true);
     const res = await provider.spa.mutateSetup(`services/${serviceId}/variants`, 'POST', {
       name: variantForm.name.trim(),
-      code: variantForm.code.trim(),
+      code: autoCode,
       price: Number(variantForm.price),
       durationMinutes: Number(variantForm.durationMinutes),
     });
@@ -285,6 +810,30 @@ export default function SpaServicesPage() {
     }
     toast.success('Variant added');
     setVariantForm({ name: '', code: '', price: 0, durationMinutes: 60 });
+    await loadData();
+  }
+
+  async function createAddon(serviceId: string) {
+    if (!addonForm.name.trim()) {
+      toast.error('Enter an add-on name.');
+      return;
+    }
+    const existingCodes = (services.find((s) => s.id === serviceId)?.addonLinks ?? []).map((l) => l.addon.code);
+    const autoCode = generateSpaCode('ADD', addonForm.name, existingCodes);
+    setSavingOption(true);
+    const res = await provider.spa.mutateSetup(`services/${serviceId}/add-ons`, 'POST', {
+      name: addonForm.name.trim(),
+      code: autoCode,
+      price: Number(addonForm.price),
+      durationMinutes: Number(addonForm.durationMinutes),
+    });
+    setSavingOption(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success('Add-on added');
+    setAddonForm({ name: '', code: '', price: 0, durationMinutes: 0 });
     await loadData();
   }
 
@@ -317,12 +866,15 @@ export default function SpaServicesPage() {
       return;
     }
     toast.success('Resource requirements saved');
-    setRequirementForm({ resourceKind: 'HAIR_CHAIR', variantId: '', resourceId: '', quantity: 1, allowFallback: false });
+    setRequirementForm((prev) => ({ ...prev, variantId: '', resourceId: '', quantity: 1, allowFallback: false }));
     await loadData();
   }
 
   async function createStep(serviceId: string) {
-    if (!stepForm.name.trim()) return;
+    if (!stepForm.name.trim()) {
+      toast.error('Enter a step name.');
+      return;
+    }
     setSavingOption(true);
     const res = await provider.spa.mutateSetup(`services/${serviceId}/steps`, 'POST', {
       name: stepForm.name.trim(),
@@ -355,12 +907,17 @@ export default function SpaServicesPage() {
   }
 
   async function createField(serviceId: string) {
-    if (!fieldForm.fieldKey.trim() || !fieldForm.label.trim()) return;
+    if (!fieldForm.label.trim()) {
+      toast.error('Enter a question label.');
+      return;
+    }
+    const existingKeys = (services.find((s) => s.id === serviceId)?.formFields ?? []).map((f) => f.fieldKey);
+    const autoKey = generateSpaFieldKey(fieldForm.label, existingKeys);
     setSavingOption(true);
     const res = await provider.spa.mutateSetup(`services/${serviceId}/forms`, 'POST', {
       kind: 'FIELD',
       variantId: fieldForm.variantId || null,
-      fieldKey: fieldForm.fieldKey.trim(),
+      fieldKey: autoKey,
       label: fieldForm.label.trim(),
       fieldType: fieldForm.fieldType,
       options: fieldForm.options
@@ -393,7 +950,10 @@ export default function SpaServicesPage() {
   }
 
   async function createConsent(serviceId: string) {
-    if (!consentForm.title.trim() || !consentForm.body.trim()) return;
+    if (!consentForm.title.trim() || !consentForm.body.trim()) {
+      toast.error('Enter consent title and body.');
+      return;
+    }
     setSavingOption(true);
     const res = await provider.spa.mutateSetup(`services/${serviceId}/forms`, 'POST', {
       kind: 'CONSENT',
@@ -440,25 +1000,6 @@ export default function SpaServicesPage() {
     await loadData();
   }
 
-  async function createAddon(serviceId: string) {
-    if (!addonForm.name.trim() || !addonForm.code.trim()) return;
-    setSavingOption(true);
-    const res = await provider.spa.mutateSetup(`services/${serviceId}/add-ons`, 'POST', {
-      name: addonForm.name.trim(),
-      code: addonForm.code.trim(),
-      price: Number(addonForm.price),
-      durationMinutes: Number(addonForm.durationMinutes),
-    });
-    setSavingOption(false);
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success('Add-on added');
-    setAddonForm({ name: '', code: '', price: 0, durationMinutes: 0 });
-    await loadData();
-  }
-
   async function toggleServiceActive(service: SpaServiceItem) {
     const res = await provider.spa.mutateSetup('services', 'PATCH', {
       id: service.id,
@@ -468,809 +1009,1487 @@ export default function SpaServicesPage() {
       toast.error(res.error);
       return;
     }
-    toast.success(service.isActive ? 'Treatment paused' : 'Treatment activated');
+    toast.success(service.isActive ? 'Service paused' : 'Service activated');
     await loadData();
   }
 
+  // Reusable custom dropdown options
+  const categoryOptions: SpaSelectOption[] = useMemo(
+    () => [
+      { value: '', label: 'Uncategorized', description: 'Show directly under department menu' },
+      ...categories.map((cat) => ({
+        value: cat.id,
+        label: cat.name,
+        badge: `${services.filter((s) => s.category?.id === cat.id).length}`,
+      })),
+    ],
+    [categories, services],
+  );
+
+  const filterCategoryOptions: SpaSelectOption[] = useMemo(
+    () => [
+      { value: 'ALL', label: 'All Categories' },
+      { value: 'UNCATEGORIZED', label: 'Uncategorized' },
+      ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
+    ],
+    [categories],
+  );
+
+  const departmentSelectOptions: SpaSelectOption[] = useMemo(
+    () =>
+      SPA_DEPARTMENTS.map((dept) => ({
+        value: dept,
+        label: SPA_DEPARTMENT_LABELS[dept],
+      })),
+    [],
+  );
+
+  const serviceTypeSelectOptions: SpaSelectOption[] = useMemo(() => {
+    const pool = showAllServiceTypes ? SPA_SERVICE_TYPES : currentArchetype.allowedTypes;
+    const uniquePool = pool.includes(form.treatmentType) ? pool : [form.treatmentType, ...pool];
+    return uniquePool.map((type) => ({
+      value: type,
+      label: SPA_SERVICE_TYPE_LABELS[type] || type,
+    }));
+  }, [showAllServiceTypes, currentArchetype, form.treatmentType]);
+
+  const roomTypeSelectOptions: SpaSelectOption[] = useMemo(
+    () => [
+      { value: '', label: 'Any Room', description: 'No fixed legacy room type required' },
+      ...SPA_ROOM_TYPES.map((rt) => ({
+        value: rt,
+        label: SPA_ROOM_TYPE_LABELS[rt],
+      })),
+    ],
+    [],
+  );
+
+  const practitionersOptions: SpaSelectOption[] = [
+    { value: '1', label: '1 Specialist (Standard)', description: 'Individual treatment or session' },
+    { value: '2', label: '2 Specialists', description: 'Four-hands massage or couples ritual' },
+    { value: '3', label: '3 Specialists', description: 'VIP trio ritual' },
+    { value: '4', label: '4 Specialists', description: 'Group suite service' },
+  ];
+
+  const taxTreatmentOptions: SpaSelectOption[] = [
+    { value: 'STANDARD', label: 'Standard VAT', description: 'Applies configured tax rate' },
+    { value: 'ZERO_RATED', label: 'Zero-Rated (0%)', description: 'Taxable at zero percent' },
+    { value: 'EXEMPT', label: 'Tax Exempt', description: 'Excluded from tax calculation' },
+  ];
+
+  const consultationTierOptions: SpaSelectOption[] = [
+    { value: 'STANDARD', label: 'Standard (1-on-1)', description: 'General skin, hair or wellness advice' },
+    { value: 'PROFESSIONAL', label: 'Professional (Premium)', description: 'Specialist assessment & written summary' },
+  ];
+
+  const statusFilterOptions: SpaSelectOption[] = [
+    { value: 'ALL', label: 'All Statuses' },
+    { value: 'ACTIVE', label: 'Active Only' },
+    { value: 'PAUSED', label: 'Paused Only' },
+  ];
+
+  const resourceKindOptions: SpaSelectOption[] = useMemo(
+    () =>
+      SPA_RESOURCE_KINDS.map((kind) => ({
+        value: kind,
+        label: SPA_RESOURCE_KIND_LABELS[kind],
+      })),
+    [],
+  );
+
+  const fieldTypeOptions: SpaSelectOption[] = [
+    { value: 'TEXT', label: 'Short Text' },
+    { value: 'TEXTAREA', label: 'Paragraph' },
+    { value: 'SELECT', label: 'Dropdown Options' },
+    { value: 'CHECKBOX', label: 'Yes / No Checkbox' },
+    { value: 'DATE', label: 'Date Picker' },
+    { value: 'NUMBER', label: 'Number' },
+  ];
+
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5">
       <SpaPageHeader
         eyebrow="Catalogue & Pricing"
         title="Treatments & Service Catalogue"
-        description="Every treatment automatically syncs a linked POS product so Reception and Spa Cashiers bill from one unified catalogue."
+        description="Configure Spa treatments, Salon, Barber, Nails, Beauty & Maintenance, Makeup, Wellness, and Virtual Consultations. Every service auto-syncs with Spa POS."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setCategoryModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.06]"
+            >
+              <FolderPlus className="h-3.5 w-3.5 text-[#d894a3]" />
+              Categories ({categories.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreateModal()}
+              disabled={!locationId}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              Add Service
+            </button>
+          </>
+        }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.45fr]">
-        <div className="space-y-6">
-          <form
-            onSubmit={handleCreateService}
-            className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4"
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Plus className="h-4 w-4 text-rose-300" />
-              Add Treatment / Service
-            </div>
+      {/* KPI Summary */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SpaKpiCard
+          label="Total Services"
+          value={services.length}
+          sublabel={`${activeCount} active · ${services.length - activeCount} paused`}
+          icon={Sparkles}
+          tone="rose"
+        />
+        <SpaKpiCard
+          label="Departments Active"
+          value={deptCounts.size}
+          sublabel={deptCounts.size === 0 ? 'Add first service' : 'Enabled on portal & POS'}
+          icon={Layers}
+          tone="teal"
+        />
+        <SpaKpiCard
+          label="Virtual Consultations"
+          value={consultationCount}
+          sublabel="Chat, Voice & Video"
+          icon={Video}
+          tone="sky"
+        />
+        <SpaKpiCard
+          label="Menu Categories"
+          value={categories.length}
+          sublabel="Organize customer menu"
+          icon={Tag}
+          tone="gold"
+        />
+      </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Treatment Name</label>
-                <input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="60-Min Deep Tissue Massage"
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Code</label>
-                <input
-                  required
-                  value={form.code}
-                  onChange={(e) => setForm({ ...form, code: e.target.value })}
-                  placeholder="DEEP-60"
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white uppercase"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Category</label>
-                <select
-                  value={form.categoryId}
-                  onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                >
-                  <option value="">Uncategorized</option>
-                  {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Department</label>
-                <select
-                  value={form.department}
-                  onChange={(e) => setForm((prev) => ({ ...prev, department: e.target.value as SpaDepartment }))}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                >
-                  {SPA_DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {SPA_DEPARTMENT_LABELS[dept]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Service Type</label>
-                <select
-                  value={form.treatmentType}
-                  onChange={(e) => {
-                    const serviceType = e.target.value;
-                    const department = resolveSpaDepartment({ serviceType });
-                    setForm((prev) => ({ ...prev, treatmentType: serviceType, department }));
-                  }}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                >
-                  {SPA_SERVICE_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {SPA_SERVICE_TYPE_LABELS[type]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Required Room Type (legacy rooms)</label>
-                <select
-                  value={form.requiresRoomType}
-                  onChange={(e) => setForm({ ...form, requiresRoomType: e.target.value })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                >
-                  <option value="">Any Room</option>
-                  {SPA_ROOM_TYPES.map((roomType) => (
-                    <option key={roomType} value={roomType}>
-                      {SPA_ROOM_TYPE_LABELS[roomType]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <p className="rounded-xl border border-rose-400/15 bg-rose-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-rose-200/85">
-              <span className="font-semibold text-rose-100">Beauty &amp; Maintenance tip:</span>{' '}
-              Use <span className="font-medium">Nails</span> (department/type) for{' '}
-              <em>pedicure, manicure &amp; fixing of nails</em>, and{' '}
-              <span className="font-medium">Lash &amp; Brow</span> (type) / <span className="font-medium">Beauty</span>{' '}
-              (department) for <em>lash extensions &amp; brow tinting</em>. Matching keywords in the service name or
-              category also route automatically to the Beauty &amp; Maintenance portal page and POS tab.
-            </p>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Duration (min)</label>
-                <input
-                  type="number"
-                  min={5}
-                  max={480}
-                  value={form.durationMinutes}
-                  onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Turnaround (min)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={120}
-                  value={form.bufferMinutes}
-                  onChange={(e) => setForm({ ...form, bufferMinutes: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Price (NGN)</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Tax Rate (%)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  max={100}
-                  value={form.taxRate}
-                  onChange={(e) => setForm({ ...form, taxRate: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Practitioners Required</label>
-                <select
-                  value={form.requiredTherapists}
-                  onChange={(e) => setForm({ ...form, requiredTherapists: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                >
-                  <option value={1}>1 Therapist (Standard)</option>
-                  <option value={2}>2 Therapists (Four-Hands / Couples)</option>
-                  <option value={3}>3 Therapists (VIP / Ritual Trio)</option>
-                  <option value={4}>4 Therapists</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Description (optional)</label>
-                <input
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Highlights for POS & online menu"
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-sm text-slate-300">
-              <input type="checkbox" checked={form.isConsultation} onChange={(e) => setForm({ ...form, isConsultation: e.target.checked })} />
-              This is a virtual consultation service
-            </label>
-            {form.isConsultation && (
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Consultation Tier</label>
-                <select
-                  value={form.consultationTier}
-                  onChange={(e) => setForm({ ...form, consultationTier: e.target.value })}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                >
-                  <option value="STANDARD">Standard (one-on-one)</option>
-                  <option value="PROFESSIONAL">Professional (one-on-one, premium)</option>
-                </select>
-              </div>
-            )}
-            {form.isConsultation && (
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Consultation Channels</label>
-                <div className="flex gap-3 text-sm text-slate-300">
-                  {['CHAT', 'VOICE', 'VIDEO'].map((ch) => (
-                    <label key={ch} className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={form.consultationChannels.includes(ch)}
-                        onChange={(e) => {
-                          setForm((prev) => ({
-                            ...prev,
-                            consultationChannels: e.target.checked
-                              ? [...prev.consultationChannels, ch]
-                              : prev.consultationChannels.filter((c) => c !== ch),
-                          }));
-                        }}
-                      />
-                      {ch}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <SpaImageInput
-              label="Treatment Photo (shown on Spa POS & Online Store)"
-              value={form.imageUrl}
-              onChange={(url) => setForm((prev) => ({ ...prev, imageUrl: url }))}
-            />
-
-            <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3">
-              <label className="block text-xs font-semibold text-slate-300">
-                Delivery Modes &amp; Extra Callout Surcharges (Optional Override)
-              </label>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {DELIVERY_MODE_KEYS.map((mode) => {
-                  const enabled = form.supportedDeliveryModes.includes(mode);
-                  return (
-                    <div key={mode} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-xs">
-                      <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={enabled}
-                          onChange={() => toggleDeliveryMode(mode)}
-                          className="accent-rose-500"
-                        />
-                        <span>{SPA_DELIVERY_MODE_LABELS[mode]}</span>
-                      </label>
-                      {enabled && mode !== 'IN_SPA' && (
-                        <input
-                          type="number"
-                          min={0}
-                          placeholder="Location fee"
-                          value={form.deliverySurcharges[mode] ?? ''}
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              deliverySurcharges: { ...prev.deliverySurcharges, [mode]: e.target.value },
-                            }))
-                          }
-                          className="w-24 rounded border border-white/[0.09] bg-[#08111e] px-2 py-1 text-[11px] text-white"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={saving || !locationId}
-              className="w-full rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2.5 text-sm font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50 transition"
-            >
-              {saving ? 'Saving…' : 'Create Treatment'}
-            </button>
-          </form>
-
-          <form
-            onSubmit={handleAddCategory}
-            className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 flex gap-2"
-          >
+      {/* Filters & Search */}
+      <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-3.5 sm:p-4">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_180px_160px]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <input
-              value={newCategoryName}
-              onChange={(e) => setNewCategoryName(e.target.value)}
-              placeholder="New category (e.g. Couples Rituals)"
-              className="flex-1 rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search service name, code, category or POS SKU…"
+              className="h-9 w-full rounded-xl border border-white/[0.09] bg-[#08111e] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/50"
             />
-            <button
-              type="submit"
-              disabled={saving || !newCategoryName.trim()}
-              className="rounded-xl border border-white/[0.12] bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
-            >
-              Add Category
-            </button>
-          </form>
+          </div>
+          <SpaSelect
+            size="sm"
+            value={categoryFilter}
+            onValueChange={setCategoryFilter}
+            options={filterCategoryOptions}
+            placeholder="All Categories"
+            aria-label="Filter by category"
+          />
+          <SpaSelect
+            size="sm"
+            value={statusFilter}
+            onValueChange={setStatusFilter}
+            options={statusFilterOptions}
+            searchable={false}
+            placeholder="All Statuses"
+            aria-label="Filter by status"
+          />
         </div>
 
-        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-rose-300" />
-              Active Menu ({services.length})
-            </h2>
-          </div>
+        {/* Department Pills */}
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setDeptFilter('ALL')}
+            className={cn(
+              'rounded-full border px-3 py-1 text-[11px] font-semibold transition',
+              deptFilter === 'ALL'
+                ? 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white',
+            )}
+          >
+            All ({services.length})
+          </button>
+          {ARCHETYPES.map((arch) => {
+            const count = deptCounts.get(arch.key) ?? 0;
+            if (count === 0 && deptFilter !== arch.key && services.length > 0) return null;
+            return (
+              <button
+                key={arch.key}
+                type="button"
+                onClick={() => setDeptFilter(arch.key)}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition',
+                  deptFilter === arch.key
+                    ? arch.key === 'CONSULTATION'
+                      ? 'border-sky-400/45 bg-sky-500/20 text-sky-200'
+                      : 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                    : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white',
+                )}
+              >
+                {arch.key === 'CONSULTATION' && <Video className="h-3 w-3" />}
+                {arch.label} ({count})
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-          {loading ? (
-            <p className="text-sm text-slate-400 py-8 text-center">Loading services…</p>
-          ) : services.length === 0 ? (
-            <p className="text-sm text-slate-400 py-8 text-center">
-              No treatments added yet. Create your first massage or facial on the left.
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {services.map((svc) => (
+      {/* Catalogue List */}
+      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 sm:p-5">
+        {loading ? (
+          <div className="space-y-3 py-2 animate-pulse">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-20 rounded-xl border border-white/[0.06] bg-[#08111e]" />
+            ))}
+          </div>
+        ) : services.length === 0 ? (
+          <SpaEmptyState
+            icon={Sparkles}
+            title="Start building your service menu"
+            description="Choose a service type below to launch the guided setup popup with only the fields needed for that department."
+            action={
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                {ARCHETYPES.slice(0, 5).map((arch) => (
+                  <button
+                    key={arch.key}
+                    type="button"
+                    onClick={() => openCreateModal(arch.key)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-[#d894a3]/50 hover:bg-[#d894a3]/10"
+                  >
+                    <arch.icon className="h-3.5 w-3.5 text-[#d894a3]" />
+                    {arch.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => openCreateModal('CONSULTATION')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/20"
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  Virtual Consultation
+                </button>
+              </div>
+            }
+          />
+        ) : filteredServices.length === 0 ? (
+          <SpaEmptyState
+            compact
+            icon={Search}
+            title="No services match your filters"
+            description="Try clearing your search or switching to All Departments."
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDeptFilter('ALL');
+                  setCategoryFilter('ALL');
+                  setStatusFilter('ALL');
+                }}
+                className="rounded-xl border border-white/[0.12] bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.1]"
+              >
+                Reset Filters
+              </button>
+            }
+          />
+        ) : (
+          <div className="space-y-2.5">
+            {filteredServices.map((svc) => {
+              const deptKey = serviceFilterDeptKey(svc);
+              const isConsult = Boolean(svc.isConsultation);
+              const configSummary = [
+                (svc.variants?.length ?? 0) > 0 ? `${svc.variants!.length} variants` : null,
+                (svc.addonLinks?.length ?? 0) > 0 ? `${svc.addonLinks!.length} add-ons` : null,
+                (svc.resourceRequirements?.length ?? 0) > 0 ? `${svc.resourceRequirements!.length} stations` : null,
+                (svc.steps?.length ?? 0) > 0 ? `${svc.steps!.length} steps` : null,
+                (svc.formFields?.length ?? 0) > 0 ? `${svc.formFields!.length} intake` : null,
+                (svc.consentTemplates?.length ?? 0) > 0 ? `${svc.consentTemplates!.length} consent` : null,
+              ].filter(Boolean);
+
+              return (
                 <div
                   key={svc.id}
-                  className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-white/[0.06] bg-[#08111e] p-4"
+                  className={cn(
+                    'flex flex-col gap-3 rounded-xl border bg-[#08111e] p-3.5 transition sm:flex-row sm:items-center sm:justify-between sm:p-4',
+                    svc.isActive ? 'border-white/[0.07] hover:border-white/[0.14]' : 'border-white/[0.04] opacity-75',
+                  )}
                 >
-                  <div className="flex items-start gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
                     {svc.imageUrl ? (
                       <img
                         src={svc.imageUrl}
                         alt={svc.name}
-                        className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.09] object-cover"
+                        className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.09] object-cover sm:h-14 sm:w-14"
                       />
                     ) : (
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-[#0c1624] text-rose-300">
-                        <Sparkles className="h-4 w-4" />
+                      <div
+                        className={cn(
+                          'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border sm:h-14 sm:w-14',
+                          isConsult
+                            ? 'border-sky-400/25 bg-sky-500/10 text-sky-300'
+                            : 'border-[#d894a3]/20 bg-[#d894a3]/[0.08] text-[#d894a3]',
+                        )}
+                      >
+                        {isConsult ? <Video className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
                       </div>
                     )}
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-white text-sm">{svc.name}</span>
-                        <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[10px] font-mono text-slate-300">
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold text-white">{svc.name}</span>
+                        <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
                           {svc.code}
                         </span>
-                        <span className="rounded bg-indigo-500/15 px-2 py-0.5 text-[10px] text-indigo-200">
-                          {SPA_DEPARTMENT_LABELS[(svc.department || 'SPA') as SpaDepartment] || svc.department}
+                        <span
+                          className={cn(
+                            'rounded-md px-1.5 py-0.5 text-[10px] font-semibold',
+                            isConsult
+                              ? 'border border-sky-400/30 bg-sky-500/15 text-sky-200'
+                              : 'bg-indigo-500/15 text-indigo-200',
+                          )}
+                        >
+                          {isConsult
+                            ? 'Virtual Consultation'
+                            : SPA_DEPARTMENT_LABELS[(deptKey as SpaDepartment)] || svc.department || 'Spa'}
                         </span>
-                        <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-[10px] text-cyan-200">
-                          {SPA_SERVICE_TYPE_LABELS[(svc.serviceType || svc.treatmentType) as keyof typeof SPA_SERVICE_TYPE_LABELS] || svc.serviceType || svc.treatmentType}
-                        </span>
+                        {!isConsult && (
+                          <span className="rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[10px] text-cyan-200">
+                            {SPA_SERVICE_TYPE_LABELS[(svc.serviceType || svc.treatmentType) as keyof typeof SPA_SERVICE_TYPE_LABELS] || svc.serviceType || svc.treatmentType}
+                          </span>
+                        )}
                         {svc.category && (
-                          <span className="rounded bg-rose-500/15 px-2 py-0.5 text-[10px] text-rose-200">
+                          <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] text-rose-200">
                             {svc.category.name}
                           </span>
                         )}
                         {(svc.requiredTherapists ?? 1) > 1 && (
-                          <span className="inline-flex items-center gap-1 rounded bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
-                            <Users className="h-3 w-3" /> {svc.requiredTherapists} Therapists
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                            <Users className="h-3 w-3" /> {svc.requiredTherapists} Staff
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-400 mt-1">
-                        {svc.durationMinutes} min (+{svc.bufferMinutes} min turnaround) ·{' '}
-                        {svc.requiresRoomType || 'Any room'} · Modes:{' '}
-                        {(svc.supportedDeliveryModes?.length ? svc.supportedDeliveryModes : ['IN_SPA']).join(', ')} · POS SKU:{' '}
-                        <span className="font-mono text-slate-300">{svc.posProduct?.itemCode || '—'}</span>
-                      </p>
-                      {(svc.variants?.length ?? 0) > 0 && (
-                        <p className="text-[11px] text-slate-300 mt-1">
-                          Variants:{' '}
-                          {(svc.variants ?? []).map((v) => `${v.name} (₦${Number(v.price).toLocaleString()}${v.isDefault ? ', default' : ''})`).join(' · ')}
-                        </p>
-                      )}
-                      {(svc.addonLinks?.length ?? 0) > 0 && (
-                        <p className="text-[11px] text-slate-300">
-                          Add-ons:{' '}
-                          {(svc.addonLinks ?? []).map((l) => `${l.addon.name} (+₦${Number(l.addon.price).toLocaleString()})`).join(' · ')}
-                        </p>
+
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3 text-slate-500" />
+                          {svc.durationMinutes} min{!isConsult && svc.bufferMinutes > 0 ? ` (+${svc.bufferMinutes}m buffer)` : ''}
+                        </span>
+                        {isConsult ? (
+                          <span className="text-sky-300/90">
+                            {svc.consultationTier === 'PROFESSIONAL' ? 'Professional' : 'Standard'} ·{' '}
+                            {(svc.consultationChannels?.length ? svc.consultationChannels : ['CHAT']).join(', ')}
+                          </span>
+                        ) : (
+                          <span>
+                            {(svc.supportedDeliveryModes?.length ? svc.supportedDeliveryModes : ['IN_SPA'])
+                              .map((m) => SPA_DELIVERY_MODE_LABELS[m as SpaDeliveryMode]?.split(' /')[0] || m)
+                              .join(', ')}
+                          </span>
+                        )}
+                        {svc.posProduct?.itemCode && (
+                          <span className="font-mono text-slate-500">SKU: {svc.posProduct.itemCode}</span>
+                        )}
+                      </div>
+
+                      {configSummary.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {configSummary.map((label) => (
+                            <span
+                              key={label}
+                              className="rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-slate-300"
+                            >
+                              {label}
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-wrap justify-end">
-                    <span className="text-sm font-bold text-emerald-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.05] pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
+                    <span className="text-sm font-bold text-emerald-300 tabular-nums">
                       {(svc.variants?.length ?? 0) > 0 ? 'from ' : ''}₦{Number(svc.price).toLocaleString()}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setOptionsServiceId(optionsServiceId === svc.id ? '' : svc.id)}
-                      className="rounded-lg border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white hover:bg-white/[0.12]"
-                    >
-                      Options
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleServiceActive(svc)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                        svc.isActive
-                          ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-slate-600 bg-white/[0.06] text-slate-400'
-                      }`}
-                    >
-                      {svc.isActive ? 'Active' : 'Paused'}
-                    </button>
-                  </div>
-                  {optionsServiceId === svc.id && (
-                    <div className="w-full mt-3 grid gap-3 rounded-xl border border-white/[0.07] bg-[#0c1624] p-3 sm:grid-cols-2">
-                      {(() => {
-                        const defaultVariant = (svc.variants ?? []).find((v) => v.isDefault) ?? (svc.variants ?? [])[0];
-                        const baseDuration = Number(defaultVariant ? variantForm.durationMinutes || defaultVariant.durationMinutes : svc.durationMinutes);
-                        const basePrice = Number(defaultVariant ? (variantForm.price || defaultVariant.price) : svc.price);
-                        const hasAddonInput = addonForm.price > 0 || addonForm.durationMinutes > 0;
-                        const totalDuration = baseDuration + (hasAddonInput ? Number(addonForm.durationMinutes) : 0);
-                        const totalPrice = basePrice + (hasAddonInput ? Number(addonForm.price) : 0);
-                        return (
-                          <p className="text-[11px] text-slate-400 sm:col-span-2">
-                            Preview: {totalDuration} min · ₦{totalPrice.toLocaleString()}
-                            {defaultVariant || (svc.variants ?? []).length > 0 ? ' (default variant)' : ' (base service)'}
-                            {hasAddonInput ? ' + add-on' : ''}
-                          </p>
-                        );
-                      })()}
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold text-slate-200">Add Variant</p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            value={variantForm.name}
-                            onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })}
-                            placeholder="Short hair"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                          <input
-                            value={variantForm.code}
-                            onChange={(e) => setVariantForm({ ...variantForm, code: e.target.value })}
-                            placeholder="SHORT"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs font-mono text-white uppercase"
-                          />
-                          <input
-                            type="number"
-                            min={0}
-                            value={variantForm.price}
-                            onChange={(e) => setVariantForm({ ...variantForm, price: Number(e.target.value) })}
-                            placeholder="Price"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                          <input
-                            type="number"
-                            min={5}
-                            value={variantForm.durationMinutes}
-                            onChange={(e) => setVariantForm({ ...variantForm, durationMinutes: Number(e.target.value) })}
-                            placeholder="Minutes"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          disabled={savingOption}
-                          onClick={() => createVariant(svc.id)}
-                          className="w-full rounded-lg bg-rose-500 px-2 py-1.5 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
-                        >
-                          Save Variant
-                        </button>
-                      </div>
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold text-slate-200">Add Add-on</p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            value={addonForm.name}
-                            onChange={(e) => setAddonForm({ ...addonForm, name: e.target.value })}
-                            placeholder="Scalp treatment"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                          <input
-                            value={addonForm.code}
-                            onChange={(e) => setAddonForm({ ...addonForm, code: e.target.value })}
-                            placeholder="SCALP"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs font-mono text-white uppercase"
-                          />
-                          <input
-                            type="number"
-                            min={0}
-                            value={addonForm.price}
-                            onChange={(e) => setAddonForm({ ...addonForm, price: Number(e.target.value) })}
-                            placeholder="Price"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                          <input
-                            type="number"
-                            min={0}
-                            value={addonForm.durationMinutes}
-                            onChange={(e) => setAddonForm({ ...addonForm, durationMinutes: Number(e.target.value) })}
-                            placeholder="Extra minutes"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          disabled={savingOption}
-                          onClick={() => createAddon(svc.id)}
-                          className="w-full rounded-lg border border-white/[0.12] bg-white/[0.06] px-2 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
-                        >
-                          Save Add-on
-                        </button>
-                      </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
-                        <p className="text-xs font-semibold text-slate-200">Required Station / Resource (strict by default)</p>
-                        {(svc.resourceRequirements ?? []).length === 0 ? (
-                          <p className="text-[11px] text-slate-400">No resource requirement. Legacy room selection stays active.</p>
-                        ) : (
-                          <div className="flex flex-wrap gap-1.5">
-                            {(svc.resourceRequirements ?? []).map((req) => (
-                              <span key={req.id} className="inline-flex items-center gap-1 rounded-lg border border-teal-500/30 bg-teal-500/10 px-2 py-1 text-[10px] text-teal-200">
-                                {SPA_RESOURCE_KIND_LABELS[req.resourceKind as SpaResourceKind] || req.resourceKind}
-                                {req.variantId ? ' • variant' : ''}
-                                {req.addonId ? ' • add-on' : ''}
-                                {req.quantity > 1 ? ` ×${req.quantity}` : ''}
-                                {req.allowFallback ? ' • fallback ok' : ''}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void saveResourceRequirements(
-                                      svc,
-                                      (svc.resourceRequirements ?? []).filter((item) => item.id !== req.id),
-                                    )
-                                  }
-                                  className="ml-1 text-rose-300 hover:text-rose-200"
-                                >
-                                  ×
-                                </button>
-                              </span>
-                            ))}
-                          </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(svc)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.11] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-slate-100 transition hover:bg-white/[0.1]"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openOptionsModal(svc)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#d894a3]/30 bg-[#d894a3]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#f0c0ca] transition hover:bg-[#d894a3]/20"
+                      >
+                        <Settings2 className="h-3 w-3" />
+                        Configure
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void toggleServiceActive(svc)}
+                        className={cn(
+                          'rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition',
+                          svc.isActive
+                            ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                            : 'border-white/[0.1] bg-white/[0.05] text-slate-400 hover:text-white',
                         )}
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                          <select
-                            value={requirementForm.resourceKind}
-                            onChange={(e) => setRequirementForm({ ...requirementForm, resourceKind: e.target.value as SpaResourceKind })}
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          >
-                            {SPA_RESOURCE_KINDS.map((kind) => (
-                              <option key={kind} value={kind}>
-                                {SPA_RESOURCE_KIND_LABELS[kind]}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={requirementForm.variantId}
-                            onChange={(e) => setRequirementForm({ ...requirementForm, variantId: e.target.value })}
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          >
-                            <option value="">All variants</option>
-                            {(svc.variants ?? []).map((variant) => (
-                              <option key={variant.id} value={variant.id}>
-                                {variant.name}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={requirementForm.resourceId}
-                            onChange={(e) => setRequirementForm({ ...requirementForm, resourceId: e.target.value })}
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          >
-                            <option value="">Any of kind</option>
-                            {resources
-                              .filter((res) => res.kind === requirementForm.resourceKind && res.isActive !== false)
-                              .map((res) => (
-                                <option key={res.id} value={res.id}>
-                                  {res.name}
-                                </option>
-                              ))}
-                          </select>
-                          <input
-                            type="number"
-                            min={1}
-                            max={10}
-                            value={requirementForm.quantity}
-                            onChange={(e) => setRequirementForm({ ...requirementForm, quantity: Number(e.target.value) })}
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                          <button
-                            type="button"
-                            disabled={savingOption}
-                            onClick={() =>
-                              void saveResourceRequirements(svc, [
-                                ...(svc.resourceRequirements ?? []).map((req) => ({
-                                  variantId: req.variantId ?? null,
-                                  addonId: req.addonId ?? null,
-                                  resourceKind: req.resourceKind,
-                                  resourceId: req.resourceId ?? null,
-                                  quantity: req.quantity,
-                                  allowFallback: req.allowFallback,
-                                })),
-                                {
-                                  variantId: requirementForm.variantId || null,
-                                  addonId: null,
-                                  resourceKind: requirementForm.resourceKind,
-                                  resourceId: requirementForm.resourceId || null,
-                                  quantity: requirementForm.quantity,
-                                  allowFallback: requirementForm.allowFallback,
-                                },
-                              ])
-                            }
-                            className="rounded-lg bg-teal-500 px-2 py-1.5 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
-                          >
-                            Add Requirement
-                          </button>
-                        </div>
-                      </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
-                        <p className="text-xs font-semibold text-slate-200">Processing Steps (apply / process / finish)</p>
-                        {(svc.steps ?? []).length === 0 ? (
-                          <p className="text-[11px] text-slate-400">No steps. Booking uses one block for the full duration.</p>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {(svc.steps ?? []).map((step) => (
-                              <div key={step.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-[11px] text-slate-200">
-                                <span>
-                                  {step.sequence}. {step.name} · {step.durationMinutes} min ·{' '}
-                                  {step.holdsTherapist ? 'holds therapist' : 'therapist free'} ·{' '}
-                                  {step.holdsResource ? 'holds station' : 'station free'}
-                                  {step.variantId ? ' · variant' : ''}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => void deleteStep(svc.id, step.id)}
-                                  className="text-rose-300 hover:text-rose-200"
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-                          <input
-                            value={stepForm.name}
-                            onChange={(e) => setStepForm({ ...stepForm, name: e.target.value })}
-                            placeholder="Apply colour"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2"
-                          />
-                          <input
-                            type="number"
-                            min={1}
-                            value={stepForm.durationMinutes}
-                            onChange={(e) => setStepForm({ ...stepForm, durationMinutes: Number(e.target.value) })}
-                            placeholder="Minutes"
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          />
-                          <select
-                            value={stepForm.variantId}
-                            onChange={(e) => setStepForm({ ...stepForm, variantId: e.target.value })}
-                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
-                          >
-                            <option value="">All variants</option>
-                            {(svc.variants ?? []).map((variant) => (
-                              <option key={variant.id} value={variant.id}>
-                                {variant.name}
-                              </option>
-                            ))}
-                          </select>
-                          <label className="flex items-center gap-1 text-[10px] text-slate-300">
-                            <input
-                              type="checkbox"
-                              checked={stepForm.holdsTherapist}
-                              onChange={(e) => setStepForm({ ...stepForm, holdsTherapist: e.target.checked })}
-                            />
-                            Therapist
-                          </label>
-                          <label className="flex items-center gap-1 text-[10px] text-slate-300">
-                            <input
-                              type="checkbox"
-                              checked={stepForm.holdsResource}
-                              onChange={(e) => setStepForm({ ...stepForm, holdsResource: e.target.checked })}
-                            />
-                            Station
-                          </label>
-                          <button
-                            type="button"
-                            disabled={savingOption}
-                            onClick={() => void createStep(svc.id)}
-                            className="rounded-lg bg-indigo-500 px-2 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-50 sm:col-span-2"
-                          >
-                            Add Step
-                          </button>
-                        </div>
-                      </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
-                        <p className="text-xs font-semibold text-slate-200">Safety Intake Fields</p>
-                        {(svc.formFields ?? []).length === 0 ? (
-                          <p className="text-[11px] text-slate-400">No intake fields.</p>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {(svc.formFields ?? []).map((field) => (
-                              <div key={field.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-[11px] text-slate-200">
-                                <span>
-                                  {field.label} ({field.fieldKey}) • {field.fieldType}
-                                  {field.required ? ' • required' : ''}
-                                  {field.isSafety ? ' • safety' : ''}
-                                  {field.variantId ? ' • variant' : ''}
-                                </span>
-                                <button type="button" onClick={() => void deleteField(svc.id, field.id)} className="text-rose-300 hover:text-rose-200">
-                                  ×
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-                          <input value={fieldForm.fieldKey} onChange={(e) => setFieldForm({ ...fieldForm, fieldKey: e.target.value })} placeholder="patch_test_date" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" />
-                          <input value={fieldForm.label} onChange={(e) => setFieldForm({ ...fieldForm, label: e.target.value })} placeholder="Patch test date" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" />
-                          <select value={fieldForm.fieldType} onChange={(e) => setFieldForm({ ...fieldForm, fieldType: e.target.value })} className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white">
-                            {['TEXT', 'TEXTAREA', 'SELECT', 'CHECKBOX', 'DATE', 'NUMBER'].map((type) => (
-                              <option key={type} value={type}>{type}</option>
-                            ))}
-                          </select>
-                          <select value={fieldForm.variantId} onChange={(e) => setFieldForm({ ...fieldForm, variantId: e.target.value })} className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white">
-                            <option value="">All variants</option>
-                            {(svc.variants ?? []).map((variant) => (
-                              <option key={variant.id} value={variant.id}>{variant.name}</option>
-                            ))}
-                          </select>
-                          <label className="flex items-center gap-1 text-[10px] text-slate-300">
-                            <input type="checkbox" checked={fieldForm.required} onChange={(e) => setFieldForm({ ...fieldForm, required: e.target.checked })} />
-                            Required
-                          </label>
-                          <label className="flex items-center gap-1 text-[10px] text-slate-300">
-                            <input type="checkbox" checked={fieldForm.isSafety} onChange={(e) => setFieldForm({ ...fieldForm, isSafety: e.target.checked })} />
-                            Safety
-                          </label>
-                          <input value={fieldForm.options} onChange={(e) => setFieldForm({ ...fieldForm, options: e.target.value })} placeholder="Options (comma separated)" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-6" />
-                          <button type="button" disabled={savingOption} onClick={() => void createField(svc.id)} className="rounded-lg bg-sky-500 px-2 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 sm:col-span-6">
-                            Add Field
-                          </button>
-                        </div>
-                      </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
-                        <p className="text-xs font-semibold text-slate-200">Consent Templates</p>
-                        {(svc.consentTemplates ?? []).length === 0 ? (
-                          <p className="text-[11px] text-slate-400">No consent templates.</p>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {(svc.consentTemplates ?? []).map((template) => (
-                              <div key={template.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-[11px] text-slate-200">
-                                <span>
-                                  {template.title} v{template.version} • {template.requiresSignature ? 'signature required' : 'no signature'}
-                                  {template.variantId ? ' • variant' : ''}
-                                </span>
-                                <button type="button" onClick={() => void deleteConsent(svc.id, template.id)} className="text-rose-300 hover:text-rose-200">
-                                  ×
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        <div className="grid grid-cols-2 gap-2">
-                          <input value={consentForm.title} onChange={(e) => setConsentForm({ ...consentForm, title: e.target.value })} placeholder="Patch test consent" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" />
-                          <textarea value={consentForm.body} onChange={(e) => setConsentForm({ ...consentForm, body: e.target.value })} placeholder="Consent body" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" rows={3} />
-                          <input value={consentForm.version} onChange={(e) => setConsentForm({ ...consentForm, version: e.target.value })} placeholder="Version" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white" />
-                          <select value={consentForm.variantId} onChange={(e) => setConsentForm({ ...consentForm, variantId: e.target.value })} className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white">
-                            <option value="">All variants</option>
-                            {(svc.variants ?? []).map((variant) => (
-                              <option key={variant.id} value={variant.id}>{variant.name}</option>
-                            ))}
-                          </select>
-                          <label className="flex items-center gap-1 text-[10px] text-slate-300 sm:col-span-2">
-                            <input type="checkbox" checked={consentForm.requiresSignature} onChange={(e) => setConsentForm({ ...consentForm, requiresSignature: e.target.checked })} />
-                            Requires signature
-                          </label>
-                          <button type="button" disabled={savingOption} onClick={() => void createConsent(svc.id)} className="rounded-lg bg-sky-500 px-2 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 sm:col-span-2">
-                            Add Consent
-                          </button>
-                        </div>
-                      </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
-                        <p className="text-xs font-semibold text-slate-200">Patch Test Rule</p>
-                        <p className="text-[11px] text-slate-400">Current: {svc.patchTestRequiredHours ? `${svc.patchTestRequiredHours} hours` : 'not required'}</p>
-                        <div className="flex gap-2">
-                          <input id={`patch-${svc.id}`} type="number" min={0} max={720} defaultValue={svc.patchTestRequiredHours ?? ''} placeholder="Hours before treatment" className="flex-1 rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white" />
-                          <button type="button" disabled={savingOption} onClick={() => {
-                            const input = document.getElementById(`patch-${svc.id}`) as HTMLInputElement | null;
-                            void savePatchTest(svc.id, input?.value ?? '');
-                          }} className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
-                            Save
-                          </button>
-                        </div>
-                      </div>
+                      >
+                        {svc.isActive ? 'Active' : 'Paused'}
+                      </button>
                     </div>
-                  )}
+                  </div>
                 </div>
-              ))}
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Add / Edit Service Popup Modal */}
+      <SpaModal
+        open={serviceModalOpen}
+        onOpenChange={(open) => {
+          setServiceModalOpen(open);
+          if (!open) {
+            setEditingService(null);
+            setSubmitThenConfigure(false);
+          }
+        }}
+        eyebrow={editingService ? 'Edit Service' : 'New Catalogue Item'}
+        title={editingService ? `Edit ${editingService.name}` : 'Add Treatment or Service'}
+        subtitle={
+          form.isConsultation
+            ? 'Virtual consultation setup — only 1-on-1 channels, tier, duration, and pricing are shown.'
+            : 'Fields adapt automatically to the service type you pick. Linked to Spa POS automatically.'
+        }
+        maxWidth="max-w-3xl"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setServiceModalOpen(false)}
+              className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06]"
+            >
+              Cancel
+            </button>
+            {!editingService && (
+              <button
+                type="submit"
+                form="spa-service-form"
+                disabled={saving || !locationId}
+                onClick={() => setSubmitThenConfigure(true)}
+                className="rounded-xl border border-teal-400/35 bg-teal-500/15 px-4 py-2 text-xs font-semibold text-teal-200 transition hover:bg-teal-500/25 disabled:opacity-50"
+              >
+                {saving && submitThenConfigure ? 'Saving…' : 'Create & Configure Options'}
+              </button>
+            )}
+            <button
+              type="submit"
+              form="spa-service-form"
+              disabled={saving || !locationId}
+              onClick={() => setSubmitThenConfigure(false)}
+              className="rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-5 py-2 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
+            >
+              {saving && !submitThenConfigure
+                ? 'Saving…'
+                : editingService
+                  ? 'Save Changes'
+                  : 'Create Service'}
+            </button>
+          </div>
+        }
+      >
+        <form id="spa-service-form" onSubmit={handleSaveService} className="space-y-5">
+          {/* Step 1: Service Type / Archetype Picker */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                1. Service Type
+              </span>
+              <span className="text-[10px] text-slate-500">
+                Tailors fields automatically
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {ARCHETYPES.map((arch) => {
+                const selected = form.archetype === arch.key;
+                const Icon = arch.icon;
+                return (
+                  <button
+                    key={arch.key}
+                    type="button"
+                    onClick={() => selectArchetype(arch.key)}
+                    className={cn(
+                      'group flex flex-col items-start rounded-xl border p-2.5 text-left transition',
+                      selected
+                        ? arch.key === 'CONSULTATION'
+                          ? 'border-sky-400/60 bg-sky-500/15 ring-1 ring-sky-400/30'
+                          : 'border-[#d894a3]/60 bg-[#d894a3]/[0.14] ring-1 ring-[#d894a3]/25'
+                        : 'border-white/[0.08] bg-[#0c1624] hover:border-white/[0.16]',
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span
+                        className={cn(
+                          'flex h-7 w-7 items-center justify-center rounded-lg border',
+                          selected
+                            ? arch.key === 'CONSULTATION'
+                              ? 'border-sky-400/40 bg-sky-500/20 text-sky-200'
+                              : 'border-[#d894a3]/40 bg-[#d894a3]/20 text-[#f0c0ca]'
+                            : 'border-white/[0.08] bg-[#08111e] text-slate-400 group-hover:text-slate-200',
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      {selected && (
+                        <Check
+                          className={cn(
+                            'h-3.5 w-3.5',
+                            arch.key === 'CONSULTATION' ? 'text-sky-300' : 'text-[#d894a3]',
+                          )}
+                        />
+                      )}
+                    </div>
+                    <div className="mt-2 text-xs font-semibold text-white">{arch.label}</div>
+                    <div className="mt-0.5 line-clamp-1 text-[10px] text-slate-400">{arch.shortDesc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {showBeautyMaintenanceTip && (
+            <div className="rounded-xl border border-rose-400/20 bg-rose-500/[0.07] px-3 py-2 text-[11px] leading-relaxed text-rose-200/90">
+              <span className="font-semibold text-rose-100">Beauty &amp; Maintenance routing:</span>{' '}
+              Use <span className="font-medium">Nails</span> for <em>pedicure, manicure &amp; nail fixing</em>, and{' '}
+              <span className="font-medium">Lash &amp; Brow</span> / <span className="font-medium">Beauty</span> for{' '}
+              <em>lash extensions &amp; brow tinting</em>. They automatically appear on the Beauty &amp; Maintenance portal page and POS tab.
+            </div>
+          )}
+
+          {/* Step 2: Core Details */}
+          <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-3.5 sm:p-4">
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+              2. Core Details
+            </span>
+
+            <div>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-medium text-slate-300">
+                  {form.isConsultation ? 'Consultation Name *' : 'Service / Treatment Name *'}
+                </label>
+                <span className="rounded-md border border-white/[0.08] bg-[#08111e] px-2 py-0.5 font-mono text-[10px] text-slate-400">
+                  {editingService ? `Code: ${editingService.code}` : 'Code auto-generated on save'}
+                </span>
+              </div>
+              <input
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder={currentArchetype.namePlaceholder}
+                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Department</label>
+                <SpaSelect
+                  value={form.department}
+                  onValueChange={(val) =>
+                    setForm((prev) => ({ ...prev, department: val as SpaDepartment }))
+                  }
+                  options={departmentSelectOptions}
+                  searchable={false}
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <label className="text-xs font-medium text-slate-300">Sub-Type</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllServiceTypes((v) => !v)}
+                    className="text-[10px] text-slate-400 hover:text-white"
+                  >
+                    {showAllServiceTypes ? 'Suggested' : 'Show all'}
+                  </button>
+                </div>
+                <SpaSelect
+                  value={form.treatmentType}
+                  onValueChange={(val) => {
+                    const nextType = val as SpaServiceType;
+                    setForm((prev) => ({
+                      ...prev,
+                      treatmentType: nextType,
+                      department: prev.isConsultation ? prev.department : resolveSpaDepartment({ serviceType: nextType }),
+                    }));
+                  }}
+                  options={serviceTypeSelectOptions}
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-1">
+                  <label className="text-xs font-medium text-slate-300">Menu Category</label>
+                  <button
+                    type="button"
+                    onClick={() => setCategoryModalOpen(true)}
+                    className="text-[10px] font-semibold text-teal-300 hover:text-teal-200"
+                  >
+                    + New
+                  </button>
+                </div>
+                <SpaSelect
+                  value={form.categoryId}
+                  onValueChange={(val) => setForm((prev) => ({ ...prev, categoryId: val }))}
+                  options={categoryOptions}
+                  placeholder="Uncategorized"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">Description (optional)</label>
+              <textarea
+                rows={2}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                placeholder={
+                  form.isConsultation
+                    ? 'Explain what guests receive during this consultation (assessment, product plan, follow-up)…'
+                    : 'Short highlights shown to customers on the booking portal and POS…'
+                }
+                className="w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+              />
+            </div>
+          </div>
+
+          {/* Step 3: Pricing & Duration */}
+          <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-3.5 sm:p-4">
+            <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+              3. Pricing &amp; Duration
+            </span>
+            <div className={cn('grid grid-cols-1 gap-3', form.isConsultation ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Price (NGN) *</label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={form.price}
+                  onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white tabular-nums outline-none focus:border-[#d894a3]/60"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Duration (min) *</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={480}
+                  required
+                  value={form.durationMinutes}
+                  onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
+                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white tabular-nums outline-none focus:border-[#d894a3]/60"
+                />
+              </div>
+              {!form.isConsultation && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Turnaround Buffer (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={form.bufferMinutes}
+                    onChange={(e) => setForm({ ...form, bufferMinutes: Number(e.target.value) })}
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white tabular-nums outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAdvancedPricing((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-white"
+            >
+              {showAdvancedPricing ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              Tax Settings ({form.taxTreatment === 'STANDARD' ? `${form.taxRate}% VAT` : form.taxTreatment.replace('_', ' ')})
+            </button>
+
+            {showAdvancedPricing && (
+              <div className="grid grid-cols-1 gap-3 border-t border-white/[0.06] pt-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Tax Treatment</label>
+                  <SpaSelect
+                    value={form.taxTreatment}
+                    onValueChange={(val) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        taxTreatment: val as 'STANDARD' | 'ZERO_RATED' | 'EXEMPT',
+                        taxRate: val === 'STANDARD' ? (prev.taxRate || 7.5) : 0,
+                      }))
+                    }
+                    options={taxTreatmentOptions}
+                    searchable={false}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Tax Rate (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    max={100}
+                    disabled={form.taxTreatment !== 'STANDARD'}
+                    value={form.taxRate}
+                    onChange={(e) => setForm({ ...form, taxRate: Number(e.target.value) })}
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60 disabled:opacity-50"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Step 4: Context-Specific Settings */}
+          {form.isConsultation ? (
+            <div className="space-y-3 rounded-2xl border border-sky-400/25 bg-sky-500/[0.06] p-3.5 sm:p-4">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-sky-300">
+                <Video className="h-3.5 w-3.5" />
+                4. Consultation Settings
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Consultation Tier</label>
+                  <SpaSelect
+                    value={form.consultationTier}
+                    onValueChange={(val) =>
+                      setForm((prev) => ({ ...prev, consultationTier: val as 'STANDARD' | 'PROFESSIONAL' }))
+                    }
+                    options={consultationTierOptions}
+                    searchable={false}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Allowed Channels *</label>
+                  <div className="flex flex-wrap gap-2">
+                    {(['CHAT', 'VOICE', 'VIDEO'] as const).map((ch) => {
+                      const active = form.consultationChannels.includes(ch);
+                      return (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              consultationChannels: active
+                                ? prev.consultationChannels.filter((c) => c !== ch)
+                                : [...prev.consultationChannels, ch],
+                            }))
+                          }
+                          className={cn(
+                            'rounded-xl border px-3 py-2 text-xs font-semibold transition',
+                            active
+                              ? 'border-sky-400/50 bg-sky-500/20 text-sky-100'
+                              : 'border-white/[0.1] bg-[#08111e] text-slate-400 hover:text-white',
+                          )}
+                        >
+                          {ch === 'CHAT' ? 'Chat' : ch === 'VOICE' ? 'Voice' : 'Video'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-sky-200/80">
+                Virtual consultations run 1-on-1 online. Physical room types, turnaround buffers, and off-site callout fees are automatically hidden.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-3.5 sm:p-4">
+              <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                4. Room, Staff &amp; Delivery
+              </span>
+
+              <div className={cn('grid grid-cols-1 gap-3', showLegacyRoomField ? 'sm:grid-cols-2' : 'sm:grid-cols-1')}>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Practitioners Required</label>
+                  <SpaSelect
+                    value={String(form.requiredTherapists)}
+                    onValueChange={(val) =>
+                      setForm((prev) => ({ ...prev, requiredTherapists: Number(val || 1) }))
+                    }
+                    options={practitionersOptions}
+                    searchable={false}
+                  />
+                </div>
+                {showLegacyRoomField && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-300">
+                      Room Type (for legacy rooms)
+                    </label>
+                    <SpaSelect
+                      value={form.requiresRoomType}
+                      onValueChange={(val) => setForm((prev) => ({ ...prev, requiresRoomType: val }))}
+                      options={roomTypeSelectOptions}
+                      searchable={false}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {!showLegacyRoomField && (
+                <p className="rounded-xl border border-white/[0.06] bg-[#08111e] px-3 py-2 text-[11px] text-slate-400">
+                  Assign specific <span className="text-slate-200">{SPA_RESOURCE_KIND_LABELS[currentArchetype.defaultResourceKind]}</span> stations after saving via <span className="text-[#f0c0ca]">Configure → Stations</span>.
+                </p>
+              )}
+
+              <div className="space-y-2 pt-1">
+                <label className="block text-xs font-medium text-slate-300">
+                  Delivery Modes &amp; Callout Fees (Optional Override)
+                </label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {DELIVERY_MODE_KEYS.map((mode) => {
+                    const enabled = form.supportedDeliveryModes.includes(mode);
+                    return (
+                      <div
+                        key={mode}
+                        className={cn(
+                          'flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition',
+                          enabled
+                            ? 'border-[#d894a3]/40 bg-[#d894a3]/[0.08]'
+                            : 'border-white/[0.08] bg-[#08111e]',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleDeliveryMode(mode)}
+                          className="flex min-w-0 items-center gap-2 text-left text-slate-200"
+                        >
+                          <span
+                            className={cn(
+                              'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                              enabled
+                                ? 'border-[#d894a3] bg-[#d894a3] text-[#15080d]'
+                                : 'border-white/25 bg-transparent',
+                            )}
+                          >
+                            {enabled && <Check className="h-3 w-3" />}
+                          </span>
+                          <span className="truncate">{SPA_DELIVERY_MODE_LABELS[mode]}</span>
+                        </button>
+                        {enabled && mode !== 'IN_SPA' && (
+                          <input
+                            type="number"
+                            min={0}
+                            placeholder="Fee ₦"
+                            value={form.deliverySurcharges[mode] ?? ''}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                deliverySurcharges: { ...prev.deliverySurcharges, [mode]: e.target.value },
+                              }))
+                            }
+                            className="h-7 w-24 shrink-0 rounded-lg border border-white/[0.1] bg-[#08111e] px-2 text-[11px] text-white outline-none focus:border-[#d894a3]/50"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Step 5: Photo */}
+          <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-3.5 sm:p-4">
+            <SpaImageInput
+              label="Service Photo (shown on Booking Portal & Spa POS)"
+              value={form.imageUrl}
+              onChange={(url) => setForm((prev) => ({ ...prev, imageUrl: url }))}
+            />
+          </div>
+        </form>
+      </SpaModal>
+
+      {/* Categories Popup Modal */}
+      <SpaModal
+        open={categoryModalOpen}
+        onOpenChange={setCategoryModalOpen}
+        eyebrow="Menu Organization"
+        title="Manage Categories"
+        subtitle="Group services neatly on the online booking portal and Spa POS."
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <form onSubmit={handleAddCategory} className="flex gap-2">
+            <input
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              placeholder="e.g. Couples Rituals, Bridal Prep"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#0c1624] px-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+            />
+            <button
+              type="submit"
+              disabled={saving || !newCategoryName.trim() || !locationId}
+              className="shrink-0 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 text-xs font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
+            >
+              Add
+            </button>
+          </form>
+
+          {categories.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-white/[0.09] py-6 text-center text-xs text-slate-500">
+              No categories yet. Add your first category above.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {categories.map((cat) => {
+                const count = services.filter((s) => s.category?.id === cat.id).length;
+                return (
+                  <div
+                    key={cat.id}
+                    className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#0c1624] px-3.5 py-2.5 text-xs"
+                  >
+                    <span className="font-medium text-white">{cat.name}</span>
+                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-300">
+                      {count} service{count === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
-      </div>
+      </SpaModal>
+
+      {/* Advanced Service Configuration Popup Modal */}
+      <SpaModal
+        open={Boolean(optionsService)}
+        onOpenChange={(open) => {
+          if (!open) setOptionsModalServiceId('');
+        }}
+        eyebrow="Advanced Setup"
+        title={optionsService ? optionsService.name : 'Configure Service'}
+        subtitle={
+          optionsService
+            ? `${optionsService.code} · ${optionsService.durationMinutes} min · ₦${Number(optionsService.price).toLocaleString()}`
+            : undefined
+        }
+        maxWidth="max-w-3xl"
+      >
+        {optionsService && (
+          <div className="space-y-4">
+            {/* Modal Tabs */}
+            <div className="flex gap-1.5 overflow-x-auto rounded-xl border border-white/[0.07] bg-[#0c1624] p-1 sm:flex-wrap">
+              {(
+                [
+                  { key: 'VARIANTS', label: 'Variants & Add-ons', icon: Layers },
+                  ...(!optionsService.isConsultation
+                    ? [
+                        { key: 'STATIONS', label: 'Stations', icon: Settings2 },
+                        { key: 'STEPS', label: 'Steps', icon: ListChecks },
+                      ]
+                    : []),
+                  { key: 'SAFETY', label: 'Safety & Consent', icon: ShieldCheck },
+                ] as Array<{ key: OptionsTab; label: string; icon: React.ComponentType<{ className?: string }> }>
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = optionsTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setOptionsTab(tab.key)}
+                    className={cn(
+                      'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap sm:flex-1',
+                      active
+                        ? 'bg-[#d894a3]/20 text-[#f0c0ca]'
+                        : 'text-slate-400 hover:bg-white/[0.04] hover:text-white',
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {optionsTab === 'VARIANTS' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {/* Variants */}
+                <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
+                  <div>
+                    <p className="text-xs font-semibold text-white">Variants / Options</p>
+                    <p className="text-[11px] text-slate-400">E.g. Short / Long hair, 60 / 90 min</p>
+                  </div>
+                  {(optionsService.variants ?? []).length > 0 && (
+                    <div className="space-y-1.5">
+                      {(optionsService.variants ?? []).map((v) => (
+                        <div key={v.id} className="flex items-center justify-between rounded-lg border border-white/[0.07] bg-[#08111e] px-2.5 py-1.5 text-[11px]">
+                          <span className="font-medium text-white">
+                            {v.name} <span className="font-mono text-slate-400">({v.code})</span>
+                          </span>
+                          <span className="text-emerald-300 tabular-nums">
+                            {v.durationMinutes}m · ₦{Number(v.price).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={variantForm.name}
+                      onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })}
+                      placeholder="Variant name (e.g. Short hair / 90-Min)"
+                      className="col-span-2 h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={variantForm.price}
+                      onChange={(e) => setVariantForm({ ...variantForm, price: Number(e.target.value) })}
+                      placeholder="Price ₦"
+                      className="h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                    />
+                    <input
+                      type="number"
+                      min={5}
+                      value={variantForm.durationMinutes}
+                      onChange={(e) => setVariantForm({ ...variantForm, durationMinutes: Number(e.target.value) })}
+                      placeholder="Minutes"
+                      className="h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingOption}
+                    onClick={() => void createVariant(optionsService.id)}
+                    className="w-full rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-2 text-xs font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
+                  >
+                    Save Variant
+                  </button>
+                </div>
+
+                {/* Add-ons */}
+                <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
+                  <div>
+                    <p className="text-xs font-semibold text-white">Optional Add-ons</p>
+                    <p className="text-[11px] text-slate-400">E.g. Hot stones, Scalp treatment, Gel soak-off</p>
+                  </div>
+                  {(optionsService.addonLinks ?? []).length > 0 && (
+                    <div className="space-y-1.5">
+                      {(optionsService.addonLinks ?? []).map((link) => (
+                        <div key={link.id} className="flex items-center justify-between rounded-lg border border-white/[0.07] bg-[#08111e] px-2.5 py-1.5 text-[11px]">
+                          <span className="font-medium text-white">{link.addon.name}</span>
+                          <span className="text-teal-300 tabular-nums">
+                            +{link.addon.durationMinutes}m · +₦{Number(link.addon.price).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={addonForm.name}
+                      onChange={(e) => setAddonForm({ ...addonForm, name: e.target.value })}
+                      placeholder="Add-on name (e.g. Scalp treatment)"
+                      className="col-span-2 h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={addonForm.price}
+                      onChange={(e) => setAddonForm({ ...addonForm, price: Number(e.target.value) })}
+                      placeholder="Extra ₦"
+                      className="h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={addonForm.durationMinutes}
+                      onChange={(e) => setAddonForm({ ...addonForm, durationMinutes: Number(e.target.value) })}
+                      placeholder="Extra min"
+                      className="h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingOption}
+                    onClick={() => void createAddon(optionsService.id)}
+                    className="w-full rounded-xl border border-white/[0.12] bg-white/[0.06] py-2 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
+                  >
+                    Save Add-on
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {optionsTab === 'STATIONS' && (
+              <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
+                <div>
+                  <p className="text-xs font-semibold text-white">Required Station / Resource (strict by default)</p>
+                  <p className="text-[11px] text-slate-400">
+                    Link Hair Chairs, Barber Chairs, Nail Stations, Lash Beds, or Treatment Rooms so the calendar prevents double-booking.
+                  </p>
+                </div>
+
+                {(optionsService.resourceRequirements ?? []).length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-white/[0.09] px-3 py-4 text-center text-[11px] text-slate-400">
+                    No station requirement set yet. Legacy room selection stays active.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(optionsService.resourceRequirements ?? []).map((req) => (
+                      <span
+                        key={req.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/30 bg-teal-500/10 px-2.5 py-1 text-[11px] text-teal-200"
+                      >
+                        {SPA_RESOURCE_KIND_LABELS[req.resourceKind as SpaResourceKind] || req.resourceKind}
+                        {req.variantId ? ' • variant' : ''}
+                        {req.addonId ? ' • add-on' : ''}
+                        {req.quantity > 1 ? ` ×${req.quantity}` : ''}
+                        {req.allowFallback ? ' • fallback ok' : ''}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void saveResourceRequirements(
+                              optionsService,
+                              (optionsService.resourceRequirements ?? []).filter((item) => item.id !== req.id),
+                            )
+                          }
+                          className="text-rose-300 hover:text-rose-200"
+                          aria-label="Remove requirement"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[10px] uppercase text-slate-400">Station Type</label>
+                    <SpaSelect
+                      size="sm"
+                      value={requirementForm.resourceKind}
+                      onValueChange={(val) =>
+                        setRequirementForm({ ...requirementForm, resourceKind: val as SpaResourceKind, resourceId: '' })
+                      }
+                      options={resourceKindOptions}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10px] uppercase text-slate-400">Specific Station</label>
+                    <SpaSelect
+                      size="sm"
+                      value={requirementForm.resourceId}
+                      onValueChange={(val) => setRequirementForm({ ...requirementForm, resourceId: val })}
+                      options={[
+                        { value: '', label: 'Any free station of this type' },
+                        ...resources
+                          .filter((res) => res.kind === requirementForm.resourceKind && res.isActive !== false)
+                          .map((res) => ({ value: res.id, label: res.name, badge: res.status })),
+                      ]}
+                      searchable={false}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10px] uppercase text-slate-400">Variant Scope</label>
+                    <SpaSelect
+                      size="sm"
+                      value={requirementForm.variantId}
+                      onValueChange={(val) => setRequirementForm({ ...requirementForm, variantId: val })}
+                      options={[
+                        { value: '', label: 'All variants' },
+                        ...(optionsService.variants ?? []).map((v) => ({ value: v.id, label: v.name })),
+                      ]}
+                      searchable={false}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10px] uppercase text-slate-400">Quantity Needed</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={requirementForm.quantity}
+                      onChange={(e) => setRequirementForm({ ...requirementForm, quantity: Number(e.target.value) })}
+                      className="h-9 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={savingOption}
+                  onClick={() =>
+                    void saveResourceRequirements(optionsService, [
+                      ...(optionsService.resourceRequirements ?? []).map((req) => ({
+                        variantId: req.variantId ?? null,
+                        addonId: req.addonId ?? null,
+                        resourceKind: req.resourceKind,
+                        resourceId: req.resourceId ?? null,
+                        quantity: req.quantity,
+                        allowFallback: req.allowFallback,
+                      })),
+                      {
+                        variantId: requirementForm.variantId || null,
+                        addonId: null,
+                        resourceKind: requirementForm.resourceKind,
+                        resourceId: requirementForm.resourceId || null,
+                        quantity: requirementForm.quantity,
+                        allowFallback: requirementForm.allowFallback,
+                      },
+                    ])
+                  }
+                  className="w-full rounded-xl bg-teal-500 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+                >
+                  Add Requirement
+                </button>
+              </div>
+            )}
+
+            {optionsTab === 'STEPS' && (
+              <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
+                <div>
+                  <p className="text-xs font-semibold text-white">Processing Steps</p>
+                  <p className="text-[11px] text-slate-400">
+                    Split multi-stage treatments (e.g. Apply colour → Process → Wash &amp; finish) so staff are freed during waiting phases.
+                  </p>
+                </div>
+
+                {(optionsService.steps ?? []).length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-white/[0.09] px-3 py-4 text-center text-[11px] text-slate-400">
+                    No steps configured. Booking reserves one continuous block.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(optionsService.steps ?? []).map((step) => (
+                      <div key={step.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#08111e] px-3 py-2 text-xs text-slate-200">
+                        <span>
+                          <span className="font-semibold text-white">{step.sequence}. {step.name}</span> · {step.durationMinutes} min ·{' '}
+                          <span className="text-slate-400">
+                            {step.holdsTherapist ? 'holds specialist' : 'specialist free'} ·{' '}
+                            {step.holdsResource ? 'holds station' : 'station free'}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void deleteStep(optionsService.id, step.id)}
+                          className="text-rose-300 hover:text-rose-200"
+                          aria-label="Delete step"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <input
+                    value={stepForm.name}
+                    onChange={(e) => setStepForm({ ...stepForm, name: e.target.value })}
+                    placeholder="e.g. Apply colour"
+                    className="h-9 rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={stepForm.durationMinutes}
+                    onChange={(e) => setStepForm({ ...stepForm, durationMinutes: Number(e.target.value) })}
+                    placeholder="Minutes"
+                    className="h-9 rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white"
+                  />
+                  <SpaSelect
+                    size="sm"
+                    value={stepForm.variantId}
+                    onValueChange={(val) => setStepForm({ ...stepForm, variantId: val })}
+                    options={[
+                      { value: '', label: 'All variants' },
+                      ...(optionsService.variants ?? []).map((v) => ({ value: v.id, label: v.name })),
+                    ]}
+                    searchable={false}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={stepForm.holdsTherapist}
+                      onChange={(e) => setStepForm({ ...stepForm, holdsTherapist: e.target.checked })}
+                      className="accent-indigo-400"
+                    />
+                    Holds Specialist
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={stepForm.holdsResource}
+                      onChange={(e) => setStepForm({ ...stepForm, holdsResource: e.target.checked })}
+                      className="accent-indigo-400"
+                    />
+                    Holds Station
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingOption}
+                  onClick={() => void createStep(optionsService.id)}
+                  className="w-full rounded-xl bg-indigo-500 py-2 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-50"
+                >
+                  Add Step
+                </button>
+              </div>
+            )}
+
+            {optionsTab === 'SAFETY' && (
+              <div className="space-y-4">
+                {/* Safety Intake Fields */}
+                <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
+                  <p className="text-xs font-semibold text-white">Safety Intake Fields</p>
+                  {(optionsService.formFields ?? []).length === 0 ? (
+                    <p className="text-[11px] text-slate-400">No intake fields configured yet.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {(optionsService.formFields ?? []).map((field) => (
+                        <div key={field.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#08111e] px-2.5 py-1.5 text-[11px] text-slate-200">
+                          <span>
+                            {field.label} ({field.fieldKey}) • {field.fieldType}
+                            {field.required ? ' • required' : ''}
+                            {field.isSafety ? ' • safety' : ''}
+                          </span>
+                          <button type="button" onClick={() => void deleteField(optionsService.id, field.id)} className="text-rose-300 hover:text-rose-200">
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input value={fieldForm.label} onChange={(e) => setFieldForm({ ...fieldForm, label: e.target.value })} placeholder="Question label (e.g. Known allergies)" className="h-9 rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white sm:col-span-2" />
+                    <SpaSelect
+                      size="sm"
+                      value={fieldForm.fieldType}
+                      onValueChange={(val) => setFieldForm({ ...fieldForm, fieldType: val })}
+                      options={fieldTypeOptions}
+                      searchable={false}
+                    />
+                    <SpaSelect
+                      size="sm"
+                      value={fieldForm.variantId}
+                      onValueChange={(val) => setFieldForm({ ...fieldForm, variantId: val })}
+                      options={[
+                        { value: '', label: 'All variants' },
+                        ...(optionsService.variants ?? []).map((v) => ({ value: v.id, label: v.name })),
+                      ]}
+                      searchable={false}
+                    />
+                  </div>
+                  {fieldForm.fieldType === 'SELECT' && (
+                    <input value={fieldForm.options} onChange={(e) => setFieldForm({ ...fieldForm, options: e.target.value })} placeholder="Options (comma separated)" className="h-9 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white" />
+                  )}
+                  <div className="flex flex-wrap gap-4 text-xs text-slate-300">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={fieldForm.required} onChange={(e) => setFieldForm({ ...fieldForm, required: e.target.checked })} className="accent-sky-400" />
+                      Required
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={fieldForm.isSafety} onChange={(e) => setFieldForm({ ...fieldForm, isSafety: e.target.checked })} className="accent-sky-400" />
+                      Safety check
+                    </label>
+                  </div>
+                  <button type="button" disabled={savingOption} onClick={() => void createField(optionsService.id)} className="w-full rounded-xl bg-sky-500 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50">
+                    Add Field
+                  </button>
+                </div>
+
+                {/* Consent Templates */}
+                <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
+                  <p className="text-xs font-semibold text-white">Consent Templates</p>
+                  {(optionsService.consentTemplates ?? []).length === 0 ? (
+                    <p className="text-[11px] text-slate-400">No consent templates configured yet.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {(optionsService.consentTemplates ?? []).map((template) => (
+                        <div key={template.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#08111e] px-2.5 py-1.5 text-[11px] text-slate-200">
+                          <span>
+                            {template.title} v{template.version} • {template.requiresSignature ? 'signature required' : 'no signature'}
+                          </span>
+                          <button type="button" onClick={() => void deleteConsent(optionsService.id, template.id)} className="text-rose-300 hover:text-rose-200">
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input value={consentForm.title} onChange={(e) => setConsentForm({ ...consentForm, title: e.target.value })} placeholder="Consent title" className="h-9 rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white sm:col-span-2" />
+                    <textarea value={consentForm.body} onChange={(e) => setConsentForm({ ...consentForm, body: e.target.value })} placeholder="Terms / consent statement" rows={3} className="rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 py-2 text-xs text-white sm:col-span-2" />
+                    <input value={consentForm.version} onChange={(e) => setConsentForm({ ...consentForm, version: e.target.value })} placeholder="Version" className="h-9 rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white" />
+                    <SpaSelect
+                      size="sm"
+                      value={consentForm.variantId}
+                      onValueChange={(val) => setConsentForm({ ...consentForm, variantId: val })}
+                      options={[
+                        { value: '', label: 'All variants' },
+                        ...(optionsService.variants ?? []).map((v) => ({ value: v.id, label: v.name })),
+                      ]}
+                      searchable={false}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input type="checkbox" checked={consentForm.requiresSignature} onChange={(e) => setConsentForm({ ...consentForm, requiresSignature: e.target.checked })} className="accent-sky-400" />
+                    Requires guest signature
+                  </label>
+                  <button type="button" disabled={savingOption} onClick={() => void createConsent(optionsService.id)} className="w-full rounded-xl bg-sky-500 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50">
+                    Add Consent
+                  </button>
+                </div>
+
+                {/* Patch Test Rule */}
+                <div className="space-y-2 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
+                  <p className="text-xs font-semibold text-white">Patch Test Rule</p>
+                  <p className="text-[11px] text-slate-400">
+                    Current: {optionsService.patchTestRequiredHours ? `${optionsService.patchTestRequiredHours} hours before treatment` : 'Not required'}
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={720}
+                      value={patchTestDraft}
+                      onChange={(e) => setPatchTestDraft(e.target.value)}
+                      placeholder="Hours before treatment (e.g. 48)"
+                      className="h-9 min-w-0 flex-1 rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingOption}
+                      onClick={() => void savePatchTest(optionsService.id, patchTestDraft)}
+                      className="shrink-0 rounded-xl bg-amber-500 px-4 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </SpaModal>
     </div>
   );
 }

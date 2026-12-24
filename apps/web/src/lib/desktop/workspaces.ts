@@ -245,8 +245,8 @@ export const DESKTOP_WORKSPACES: readonly DesktopWorkspaceDefinition[] = [
     shortName: 'Spa Desk',
     subtitle: 'Spa Calendar & Rooms',
     description: 'Appointment calendar, therapist schedules, intake & consent forms, and treatment room status.',
-    loginRoute: '/desktop/workspaces/spa-pos?next=/spa/calendar',
-    entryRoute: '/spa/calendar',
+    loginRoute: '/desktop/workspaces/spa-pos?next=/spa-desk',
+    entryRoute: '/spa-desk',
     terminalModes: ['SPA_RECEPTION'],
     allowedRoles: [
       'SPA_RECEPTIONIST',

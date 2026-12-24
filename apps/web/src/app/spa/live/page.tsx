@@ -17,8 +17,11 @@ import {
   Video,
   Wrench,
 } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
 import {
   computeSessionElapsedSeconds,
   formatDurationClock,
@@ -53,7 +56,13 @@ type LiveConsultRow = {
 };
 
 export default function SpaLiveOperationsPage() {
+  const pathname = usePathname() || '/spa/live';
+  const { data: session } = useLodgeCoreSession();
   const { provider, isDesktopMode: isDesktop } = useLodgeCoreProvider();
+  const showPosHandoff = useMemo(() => {
+    if (!pathname.startsWith('/spa-desk') && !pathname.startsWith('/spa-pos')) return false;
+    return resolveSpaWorkspaceAccess(session?.user as any).canAccessPos;
+  }, [pathname, session?.user]);
   const [snapshot, setSnapshot] = useState<SpaSnapshotPayload | null>(null);
   const [liveConsults, setLiveConsults] = useState<LiveConsultRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -195,12 +204,11 @@ export default function SpaLiveOperationsPage() {
           href="/spa/rooms"
         />
         <SpaKpiCard
-          label="Awaiting Checkout"
+          label="Pending Settlement"
           value={completedApps.length}
-          sublabel="Send to Spa POS"
+          sublabel="Awaiting cashier"
           icon={CreditCard}
           tone="gold"
-          href="/spa/pos"
         />
       </div>
 
@@ -467,12 +475,18 @@ export default function SpaLiveOperationsPage() {
                             {formatNaira(total)}
                           </span>
                         </div>
-                        <Link
-                          href={`/spa/pos?appointmentId=${encodeURIComponent(app.id)}`}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-1.5 text-xs font-semibold text-[#15080d] transition hover:brightness-105"
-                        >
-                          <CreditCard className="h-3.5 w-3.5" /> Checkout in Spa POS
-                        </Link>
+                        {showPosHandoff ? (
+                          <Link
+                            href={`/spa-pos/register?appointmentId=${encodeURIComponent(app.id)}`}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-1.5 text-xs font-semibold text-[#15080d] transition hover:brightness-105"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" /> Checkout in Spa POS
+                          </Link>
+                        ) : (
+                          <div className="rounded-xl border border-amber-400/25 bg-amber-500/10 py-1.5 text-center text-[11px] font-semibold text-amber-200">
+                            Pending Cashier Settlement
+                          </div>
+                        )}
                       </div>
                     );
                   })}

@@ -1,0 +1,195 @@
+export type SpaWorkspaceId = 'admin' | 'desk' | 'pos';
+
+export type SpaWorkspaceOption = {
+  id: SpaWorkspaceId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  href: string;
+};
+
+export type SpaWorkspaceAccess = {
+  role: string;
+  isManagerOrAdmin: boolean;
+  canAccessAdmin: boolean;
+  canAccessDesk: boolean;
+  canAccessPos: boolean;
+  canManageAppointments: boolean;
+  canRefund: boolean;
+  canOperateShift: boolean;
+  canViewReports: boolean;
+  isCombinedDeskAndPos: boolean;
+  defaultWorkspaceHref: string;
+  workspaces: SpaWorkspaceOption[];
+};
+
+const MANAGER_ROLES = new Set([
+  'CEO',
+  'SUPER_ADMIN',
+  'GENERAL_MANAGER',
+  'MANAGER',
+  'ADMIN',
+  'DIRECTOR',
+  'SPA_MANAGER',
+  'HOTEL_MANAGER',
+]);
+
+const DESK_ROLES = new Set([
+  'SPA_RECEPTIONIST',
+  'SPA_FRONT_DESK',
+  'SPA_SUPERVISOR',
+]);
+
+const POS_ROLES = new Set([
+  'SPA_CASHIER',
+  'SPA_FRONT_DESK',
+  'SPA_SUPERVISOR',
+]);
+
+const SUPERVISOR_ROLES = new Set([
+  'SPA_SUPERVISOR',
+  'SUPERVISOR',
+]);
+
+export const SPA_WORKSPACE_OPTIONS: Record<SpaWorkspaceId, SpaWorkspaceOption> = {
+  desk: {
+    id: 'desk',
+    label: 'Reception Desk',
+    shortLabel: 'Reception',
+    description: 'Bookings, arrivals, live floor board, consultations & guest care',
+    href: '/spa-desk',
+  },
+  pos: {
+    id: 'pos',
+    label: 'POS Terminal',
+    shortLabel: 'POS',
+    description: 'Fast register checkout, split payments, receipts & cash drawer',
+    href: '/spa-pos',
+  },
+  admin: {
+    id: 'admin',
+    label: 'Spa Admin',
+    shortLabel: 'Admin',
+    description: 'Management analytics, services, staff, inventory & settings',
+    href: '/spa',
+  },
+};
+
+export function resolveSpaWorkspaceAccess(user?: {
+  role?: string | null;
+  capabilities?: readonly string[] | null;
+  isLodgeCoreAdmin?: boolean;
+  isSuperAdmin?: boolean;
+} | null): SpaWorkspaceAccess {
+  const role = String(user?.role || '').toUpperCase();
+  const caps = new Set(Array.isArray(user?.capabilities) ? user!.capabilities! : []);
+  const isPlatformAdmin = Boolean(user?.isLodgeCoreAdmin || user?.isSuperAdmin);
+  const isManagerOrAdmin = isPlatformAdmin || MANAGER_ROLES.has(role);
+  const isSupervisor = SUPERVISOR_ROLES.has(role);
+
+  const canManageAppointments =
+    isManagerOrAdmin ||
+    isSupervisor ||
+    DESK_ROLES.has(role) ||
+    caps.has('spa.appointments.manage');
+
+  const canAccessDesk =
+    canManageAppointments ||
+    caps.has('spa.appointments.view');
+
+  const canAccessPos =
+    role === 'SPA_CASHIER' ||
+    role === 'SPA_FRONT_DESK' ||
+    caps.has('spa.pos.operate') ||
+    caps.has('spa.pos.refund');
+
+  const canRefund = caps.has('spa.pos.refund');
+
+  const canOperateShift = canAccessPos;
+
+  const canViewReports =
+    isManagerOrAdmin ||
+    role === 'ACCOUNTANT' ||
+    caps.has('spa.reports.view') ||
+    caps.has('ACCESS_ACCOUNTING');
+
+  const canAccessAdmin =
+    isManagerOrAdmin ||
+    isSupervisor ||
+    role === 'ACCOUNTANT' ||
+    role === 'SPA_STOCK_KEEPER' ||
+    role === 'SPA_THERAPIST' ||
+    caps.has('spa.dashboard.view') ||
+    caps.has('spa.services.manage') ||
+    caps.has('spa.inventory.manage') ||
+    caps.has('spa.therapists.manage') ||
+    caps.has('spa.rooms.manage') ||
+    caps.has('spa.settings.manage') ||
+    caps.has('spa.reports.view') ||
+    caps.has('spa.sessions.execute') ||
+    caps.has('spa.commissions.view');
+
+  const isCombinedDeskAndPos = canAccessDesk && canAccessPos;
+  const workspaces: SpaWorkspaceOption[] = [];
+  if (isCombinedDeskAndPos) {
+    workspaces.push({
+      id: 'pos',
+      label: 'Combined Terminal',
+      shortLabel: 'Terminal',
+      description: 'Unified Reception + Cashier POS workspace for guest care & checkout',
+      href: '/spa-pos',
+    });
+    workspaces.push(SPA_WORKSPACE_OPTIONS.desk);
+  } else {
+    if (canAccessDesk) workspaces.push(SPA_WORKSPACE_OPTIONS.desk);
+    if (canAccessPos) workspaces.push(SPA_WORKSPACE_OPTIONS.pos);
+  }
+  if (canAccessAdmin) workspaces.push(SPA_WORKSPACE_OPTIONS.admin);
+
+  let defaultWorkspaceHref = '/spa';
+  if (isCombinedDeskAndPos && !isManagerOrAdmin) {
+    defaultWorkspaceHref = '/spa-pos';
+  } else if (isManagerOrAdmin) {
+    defaultWorkspaceHref = '/spa';
+  } else if (canAccessPos) {
+    defaultWorkspaceHref = '/spa-pos';
+  } else if (canAccessDesk) {
+    defaultWorkspaceHref = '/spa-desk';
+  } else if (role === 'SPA_THERAPIST') {
+    defaultWorkspaceHref = '/spa/my-schedule';
+  } else if (role === 'SPA_STOCK_KEEPER') {
+    defaultWorkspaceHref = '/spa/inventory';
+  }
+
+  return {
+    role,
+    isManagerOrAdmin,
+    canAccessAdmin,
+    canAccessDesk,
+    canAccessPos,
+    canManageAppointments,
+    canRefund,
+    canOperateShift,
+    canViewReports,
+    isCombinedDeskAndPos,
+    defaultWorkspaceHref,
+    workspaces,
+  };
+}
+
+export function formatSpaRoleLabel(role?: string | null): string {
+  if (!role) return 'Staff';
+  const upper = role.trim().toUpperCase();
+  if (upper === 'SPA_FRONT_DESK') return 'Reception + Cashier';
+  if (upper === 'SPA_RECEPTIONIST') return 'Receptionist';
+  if (upper === 'SPA_CASHIER') return 'Cashier';
+  if (upper === 'SPA_MANAGER') return 'Spa Manager';
+  if (upper === 'SPA_SUPERVISOR') return 'Supervisor';
+  if (upper === 'SPA_THERAPIST') return 'Therapist';
+  if (upper === 'SPA_STOCK_KEEPER') return 'Stock Keeper';
+  return upper
+    .replace(/^SPA_/, '')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}

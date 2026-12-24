@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
-import { requireSpaAccess } from '@/lib/spa/spa-access';
+import { hasExplicitSpaPosPermission, requireSpaAccess } from '@/lib/spa/spa-access';
 import type { SpaModuleCode } from '@hotel-pms/db';
 
 export async function authorizeSpaApi(options?: {
   propertyId?: string | null;
   capability?: SpaModuleCode;
   permission?: { resource: string; action: string };
+  requireExplicitPosPermission?: 'operate' | 'refund';
 }) {
   const session = await auth();
   const userId = (session?.user as { id?: string } | undefined)?.id;
@@ -21,6 +22,23 @@ export async function authorizeSpaApi(options?: {
       capability: options?.capability,
       permission: options?.permission,
     });
+    if (options?.requireExplicitPosPermission) {
+      const explicitAllowed = await hasExplicitSpaPosPermission(
+        userId,
+        ctx.propertyId,
+        options.requireExplicitPosPermission,
+      );
+      if (!explicitAllowed) {
+        return {
+          error: NextResponse.json(
+            {
+              error: `Forbidden: Explicit spa.pos.${options.requireExplicitPosPermission} permission is required for POS operations.`,
+            },
+            { status: 403 },
+          ),
+        };
+      }
+    }
     return { userId, ctx };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Spa access denied';

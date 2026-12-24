@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
-import { requirePlanLimit } from '@/lib/auth/entitlement';
+import { getEffectiveLimit, requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { hasSpaCapability } from '@/lib/spa/spa-access';
 import {
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
   if ('error' in authResult) return authResult.error;
 
   const { ctx } = authResult;
-  const [locations, property] = await Promise.all([
+  const [locations, property, activeLocationsCount, canMultiBranch, maxSpaLocations] = await Promise.all([
     prisma.spaLocation.findMany({
       where: {
         organizationId: ctx.organizationId,
@@ -74,7 +74,15 @@ export async function GET(request: NextRequest) {
           },
         })
       : Promise.resolve(null),
+    prisma.spaLocation.count({
+      where: { organizationId: ctx.organizationId, isActive: true },
+    }),
+    hasSpaCapability(ctx.organizationId, 'MODULE_SPA_MULTI_BRANCH', ctx.propertyId),
+    getEffectiveLimit(ctx.organizationId, 'maxSpaLocations'),
   ]);
+  const withinLocationLimit =
+    maxSpaLocations === null || (maxSpaLocations > 0 && activeLocationsCount + 1 <= maxSpaLocations);
+  const canAddLocation = (activeLocationsCount < 1 || canMultiBranch) && withinLocationLimit;
   const publicSlug =
     property?.bookingSite?.publicSlug ||
     property?.bookingEngineConfig?.publicSlug ||
@@ -99,6 +107,10 @@ export async function GET(request: NextRequest) {
     customDomain,
     websiteOrigin,
     propertyType: property?.propertyType ?? null,
+    canMultiBranch,
+    maxSpaLocations,
+    activeLocationsCount,
+    canAddLocation,
   });
 }
 

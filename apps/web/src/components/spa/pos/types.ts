@@ -15,6 +15,7 @@ export type PosPropertyInfo = {
 export type PosServiceRow = {
   id: string;
   name: string;
+  description?: string | null;
   code?: string | null;
   department?: string | null;
   serviceType?: string | null;
@@ -274,6 +275,7 @@ export type DiscoverySection =
   | 'SALON'
   | 'BARBER'
   | 'NAILS'
+  | 'CONSULTATIONS'
   | 'PRODUCTS'
   | 'PACKAGES'
   | 'MEMBERSHIPS'

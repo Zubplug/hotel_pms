@@ -7,6 +7,7 @@ import {
   BarChart3,
   Building2,
   CalendarCheck2,
+  Clock,
   CreditCard,
   Crown,
   Gift,
@@ -47,13 +48,15 @@ import {
   previewSpaPointsRedemption,
   type SpaLoyaltyProgramSummary,
 } from '@/lib/spa/pos-utils';
-import { ProductCatalogCard, ServiceCatalogCard } from './components/PosCatalogCard';
-import { PosCheckoutModal } from './components/PosCheckoutModal';
-import { PosDashboardPanel } from './components/PosDashboardPanel';
-import { PosHeldOrdersDrawer } from './components/PosHeldOrdersDrawer';
-import { PosReceiptModal } from './components/PosReceiptModal';
-import { PosShiftModal } from './components/PosShiftModal';
-import { PosWalkInGuestModal } from './components/PosWalkInGuestModal';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { PosCartReviewModal } from './PosCartReviewModal';
+import { ProductCatalogCard, ServiceCatalogCard } from './PosCatalogCard';
+import { PosCheckoutModal } from './PosCheckoutModal';
+import { PosDashboardPanel } from './PosDashboardPanel';
+import { PosHeldOrdersDrawer } from './PosHeldOrdersDrawer';
+import { PosReceiptModal } from './PosReceiptModal';
+import { PosShiftModal } from './PosShiftModal';
+import { PosWalkInGuestModal } from './PosWalkInGuestModal';
 import type {
   ActiveShiftInfo,
   CartItem,
@@ -72,7 +75,7 @@ import type {
   RecentOrderRow,
   SplitPaymentLeg,
   UnpaidAppointmentRow,
-} from './components/types';
+} from './types';
 
 const DEFAULT_METRICS: PosMetrics = {
   todaySales: 0,
@@ -146,6 +149,7 @@ export default function SpaPosPage() {
   // Filters
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [brandFilter, setBrandFilter] = useState('ALL');
   const [apptStatusFilter, setApptStatusFilter] = useState<'ALL' | 'CHECKED_IN' | 'IN_PROGRESS' | 'COMPLETED'>('ALL');
   const [orderFilter, setOrderFilter] = useState<'ALL' | 'UNPAID' | 'PAID' | 'VOIDED'>('ALL');
   const [barcodeInput, setBarcodeInput] = useState('');
@@ -215,6 +219,7 @@ export default function SpaPosPage() {
   const [checkingOut, setCheckingOut] = useState(false);
 
   // Modals / Drawers
+  const [cartReviewOpen, setCartReviewOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
@@ -802,6 +807,23 @@ export default function SpaPosPage() {
 
   async function handleConfirmCheckout() {
     if (cart.length === 0) return;
+    if (!activeShift) {
+      toast.error('Open a cashier shift before processing payments.');
+      return;
+    }
+    if (therapists.length > 0 && !linkedAppointmentId) {
+      const missingStaffLine = cart.find((line) => {
+        if (line.kind !== 'SERVICE' || !line.spaServiceId || line.specialistId) return false;
+        const svc = services.find((s) => s.id === line.spaServiceId);
+        return Boolean(svc && (svc.requiredTherapists ?? 1) >= 1 && !svc.isConsultation);
+      });
+      if (missingStaffLine) {
+        toast.error(`Assign a specialist to "${missingStaffLine.name}" in Cart Review before checkout.`);
+        setCheckoutOpen(false);
+        setCartReviewOpen(true);
+        return;
+      }
+    }
     if (useLoyaltyPoints && loyaltyPreview?.reason && loyaltyPreview.pointsUsed === 0) {
       toast.error(loyaltyPreview.reason);
       return;
@@ -1015,20 +1037,36 @@ export default function SpaPosPage() {
     return services.filter((s) => {
       if (!matchesDept(s, section)) return false;
       if (categoryFilter !== 'ALL' && s.category?.name !== categoryFilter) return false;
-      if (q && !`${s.name} ${s.category?.name || ''} ${s.code || ''}`.toLowerCase().includes(q)) return false;
+      if (
+        q &&
+        !`${s.name} ${s.category?.name || ''} ${s.code || ''} ${s.department || ''} ${s.serviceType || ''} ${s.isConsultation ? 'consultation' : ''}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
       return true;
     });
   }, [services, section, categoryFilter, search]);
 
+  const productBrands = useMemo(() => {
+    const brands = new Set<string>();
+    retailProducts.forEach((r) => {
+      if (r.brand?.trim()) brands.add(r.brand.trim());
+    });
+    return ['ALL', ...Array.from(brands).sort()];
+  }, [retailProducts]);
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return retailProducts.filter((r) => {
+      if (brandFilter !== 'ALL' && (r.brand?.trim() || '') !== brandFilter) return false;
       if (!q) return true;
-      return `${r.posProduct?.name || ''} ${r.brand || ''} ${r.variantLabel || ''} ${r.barcode || ''}`
+      return `${r.posProduct?.name || ''} ${r.posProduct?.itemCode || ''} ${r.stockItem?.name || ''} ${r.brand || ''} ${r.variantLabel || ''} ${r.barcode || ''}`
         .toLowerCase()
         .includes(q);
     });
-  }, [retailProducts, search]);
+  }, [retailProducts, brandFilter, search]);
 
   const filteredAppointments = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1068,35 +1106,66 @@ export default function SpaPosPage() {
     return m;
   }, [cart]);
 
+  const spaCount = services.filter((s) => matchesDept(s, 'SPA')).length;
+  const salonCount = services.filter((s) => matchesDept(s, 'SALON')).length;
+  const barberCount = services.filter((s) => matchesDept(s, 'BARBER')).length;
+  const nailsCount = services.filter((s) => matchesDept(s, 'NAILS')).length;
+  const consultCount = services.filter((s) => matchesDept(s, 'CONSULTATIONS')).length;
+
+  const popularItems = useMemo(() => {
+    const freq = new Map<string, number>();
+    for (const o of recentOrders) {
+      if (o.status === 'VOIDED') continue;
+      for (const it of o.items ?? []) {
+        const key = String(it.productName || '').trim().toLowerCase();
+        if (key) freq.set(key, (freq.get(key) || 0) + Number(it.quantity || 1));
+      }
+    }
+    const entries: Array<{ key: string; label: string; kind: 'SERVICE' | 'PRODUCT'; count: number; svc?: PosServiceRow; rp?: PosRetailRow }> = [];
+    for (const svc of services) {
+      const c = freq.get(svc.name.trim().toLowerCase()) || 0;
+      if (c > 0) entries.push({ key: `s-${svc.id}`, label: svc.name, kind: 'SERVICE', count: c, svc });
+    }
+    for (const rp of retailProducts) {
+      const title = (rp.posProduct?.name || rp.stockItem?.name || '').trim();
+      const c = freq.get(title.toLowerCase()) || 0;
+      if (c > 0) entries.push({ key: `p-${rp.id}`, label: title, kind: 'PRODUCT', count: c, rp });
+    }
+    return entries.sort((a, b) => b.count - a.count).slice(0, 6);
+  }, [recentOrders, services, retailProducts]);
+
   const navItems: Array<{ key: DiscoverySection; label: string; icon: React.FC<{ className?: string }>; count?: number }> = [
-    { key: 'ALL', label: 'All Services', icon: LayoutGrid, count: services.length },
-    { key: 'SPA', label: 'Spa Treatments', icon: Sparkles, count: services.filter((s) => matchesDept(s, 'SPA')).length },
-    { key: 'SALON', label: 'Salon & Beauty', icon: Scissors, count: services.filter((s) => matchesDept(s, 'SALON')).length },
-    { key: 'BARBER', label: 'Barber', icon: Scissors, count: services.filter((s) => matchesDept(s, 'BARBER')).length },
-    { key: 'NAILS', label: 'Beauty & Maint.', icon: Sparkles, count: services.filter((s) => matchesDept(s, 'NAILS')).length },
+    { key: 'ALL', label: 'All Items', icon: LayoutGrid, count: services.length + retailProducts.length },
+    ...(spaCount > 0 ? [{ key: 'SPA' as const, label: 'Spa Treatments', icon: Sparkles, count: spaCount }] : []),
+    ...(salonCount > 0 ? [{ key: 'SALON' as const, label: 'Salon & Beauty', icon: Scissors, count: salonCount }] : []),
+    ...(barberCount > 0 ? [{ key: 'BARBER' as const, label: 'Barber', icon: Scissors, count: barberCount }] : []),
+    ...(nailsCount > 0 ? [{ key: 'NAILS' as const, label: 'Beauty & Maint.', icon: Sparkles, count: nailsCount }] : []),
+    ...(consultCount > 0 ? [{ key: 'CONSULTATIONS' as const, label: 'Consultations', icon: UserCheck, count: consultCount }] : []),
     { key: 'PRODUCTS', label: 'Products', icon: Package, count: retailProducts.length },
-    { key: 'PACKAGES', label: 'Packages', icon: ShoppingBag, count: packages.length },
-    { key: 'MEMBERSHIPS', label: 'Memberships', icon: Crown, count: membershipPlans.length },
+    ...(packages.length > 0 ? [{ key: 'PACKAGES' as const, label: 'Packages', icon: ShoppingBag, count: packages.length }] : []),
+    ...(membershipPlans.length > 0 ? [{ key: 'MEMBERSHIPS' as const, label: 'Memberships', icon: Crown, count: membershipPlans.length }] : []),
     { key: 'APPOINTMENTS', label: 'Appointments', icon: CalendarCheck2, count: appointments.length },
     { key: 'ORDERS', label: 'Orders & Unpaid', icon: RotateCcw, count: recentOrders.length },
     { key: 'DASHBOARD', label: 'Dashboard', icon: BarChart3 },
   ];
 
-  const isServiceSection = ['ALL', 'SPA', 'SALON', 'BARBER', 'NAILS'].includes(section);
+  const isServiceSection = ['ALL', 'SPA', 'SALON', 'BARBER', 'NAILS', 'CONSULTATIONS'].includes(section);
+
+  const cartCount = useMemo(() => cart.reduce((s, c) => s + c.quantity, 0), [cart]);
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] space-y-3 text-slate-100">
+    <div className="min-h-[calc(100vh-4rem)] w-full min-w-0 max-w-full space-y-3 overflow-x-hidden pb-24 text-slate-100 lg:pb-6">
       {/* Top Operational Header Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#0c1726] px-4 py-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500/30 to-[#d4a853]/20 border border-teal-400/30 text-teal-200">
+      <header className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] px-3.5 py-3 sm:px-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d894a3]/30 bg-gradient-to-br from-[#d894a3]/20 to-[#d4a853]/15 text-[#f0c0ca]">
             <CreditCard className="h-5 w-5" />
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-base md:text-lg font-bold tracking-tight text-white">LodgeCore Spa POS</h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <h1 className="truncate text-base font-bold tracking-tight text-white md:text-lg">LodgeCore Spa POS</h1>
               {locationName && (
-                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
+                <span className="truncate rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
                   {locationName}
                 </span>
               )}
@@ -1106,8 +1175,8 @@ export default function SpaPosPage() {
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-400">
-              Today: <strong className="text-[#e5c176]">{formatNaira(metrics.todaySales)}</strong> · {metrics.transactionCount} sale(s)
+            <p className="truncate text-[11px] text-slate-400">
+              Today: <strong className="text-[#e5c176] tabular-nums">{formatNaira(metrics.todaySales)}</strong> · {metrics.transactionCount} sale(s)
               {metrics.unpaidCount > 0 && (
                 <span className="text-amber-300"> · {metrics.unpaidCount} unpaid</span>
               )}
@@ -1115,50 +1184,58 @@ export default function SpaPosPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleBarcodeScan} className="relative hidden sm:block">
-            <Barcode className="absolute left-3 top-2.5 h-3.5 w-3.5 text-teal-400" />
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <form onSubmit={handleBarcodeScan} className="relative hidden md:block">
+            <Barcode className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#d894a3]" />
             <input
               value={barcodeInput}
               onChange={(e) => setBarcodeInput(e.target.value)}
               placeholder="Scan barcode…"
-              className="w-40 lg:w-48 rounded-xl border border-white/10 bg-[#060d17] py-1.5 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
+              className="w-40 rounded-xl border border-white/10 bg-[#08111e] py-1.5 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-[#d894a3]/50 focus:outline-none lg:w-44"
             />
           </form>
 
           <button
             type="button"
             onClick={() => setShiftModalOpen(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition sm:px-3 sm:text-xs ${
               activeShift
-                ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                : 'border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20'
+                : 'border-amber-400/35 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20'
             }`}
           >
-            <Wallet className="h-3.5 w-3.5" />
-            {activeShift ? `Shift Open · ${formatNaira(activeShift.expectedCash)}` : 'Open Shift'}
+            <Wallet className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {activeShift ? `Shift · ${formatNaira(activeShift.expectedCash)}` : 'Open Shift'}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => setVoucherModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 px-3 py-2 text-xs font-semibold text-[#f0d290] hover:bg-[#d4a853]/20"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 px-2.5 py-2 text-[11px] font-semibold text-[#f0d290] hover:bg-[#d4a853]/20 sm:px-3 sm:text-xs"
           >
-            <Tag className="h-3.5 w-3.5" /> Promos
+            <Tag className="h-3.5 w-3.5 shrink-0" /> Promos
           </button>
 
-          <Link
-            href="/spa/reports"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/10"
+          <button
+            type="button"
+            onClick={() => setCartReviewOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d894a3]/45 bg-[#d894a3]/15 px-3 py-2 text-[11px] font-bold text-[#f0c0ca] transition hover:bg-[#d894a3]/25 sm:text-xs"
           >
-            <BarChart3 className="h-3.5 w-3.5" /> Reports
-          </Link>
+            <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+            <span>Cart</span>
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d894a3] px-1 text-[10px] font-bold text-[#15080d] tabular-nums">
+              {cartCount}
+            </span>
+          </button>
 
           <button
             type="button"
             onClick={() => void loadWorkspace(true)}
-            className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 hover:bg-white/10"
+            className="rounded-xl border border-white/10 bg-white/[0.04] p-2 text-slate-300 hover:bg-white/[0.08]"
             title="Refresh POS"
+            aria-label="Refresh POS"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
@@ -1166,9 +1243,9 @@ export default function SpaPosPage() {
       </header>
 
       {/* Main 3-Section Commercial POS Layout */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 items-start">
+      <div className="grid grid-cols-1 min-w-0 items-start gap-3 lg:grid-cols-12">
         {/* LEFT SECTION: Discovery Navigation Rail */}
-        <aside className="lg:col-span-2 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible rounded-2xl border border-white/[0.08] bg-[#0c1726] p-2">
+        <aside className="flex min-w-0 gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624] p-2 lg:col-span-2 lg:flex-col lg:overflow-visible">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = section === item.key;
@@ -1180,9 +1257,9 @@ export default function SpaPosPage() {
                   setSection(item.key);
                   setCategoryFilter('ALL');
                 }}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:py-2.5 ${
                   active
-                    ? 'bg-gradient-to-r from-teal-500 to-emerald-500 text-slate-950 shadow-md'
+                    ? 'bg-gradient-to-r from-[#d894a3] to-[#c47a8b] text-[#15080d] shadow-md'
                     : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
@@ -1192,8 +1269,8 @@ export default function SpaPosPage() {
                 </span>
                 {item.count !== undefined && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                      active ? 'bg-slate-950/20 text-slate-950' : 'bg-white/10 text-slate-400'
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                      active ? 'bg-[#15080d]/20 text-[#15080d]' : 'bg-white/10 text-slate-400'
                     }`}
                   >
                     {item.count}
@@ -1205,7 +1282,7 @@ export default function SpaPosPage() {
         </aside>
 
         {/* CENTER SECTION: Selection Grid / Appointments / Orders / Dashboard */}
-        <main className="lg:col-span-6 space-y-3 min-w-0">
+        <main className="min-w-0 space-y-3 lg:col-span-7">
           {section !== 'DASHBOARD' && (
             <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.08] bg-[#0c1726] p-3">
               <div className="relative">
@@ -1232,6 +1309,25 @@ export default function SpaPosPage() {
                       }`}
                     >
                       {cat === 'ALL' ? 'All Categories' : cat}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {(section === 'PRODUCTS' || section === 'ALL') && productBrands.length > 2 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                  {productBrands.map((brand) => (
+                    <button
+                      key={brand}
+                      type="button"
+                      onClick={() => setBrandFilter(brand)}
+                      className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                        brandFilter === brand
+                          ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-200'
+                          : 'border-white/10 bg-[#060d17] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {brand === 'ALL' ? 'All Brands' : brand}
                     </button>
                   ))}
                 </div>
@@ -1278,7 +1374,7 @@ export default function SpaPosPage() {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div key={n} className="h-52 rounded-2xl border border-white/[0.06] bg-[#0c1726]/70 animate-pulse" />
               ))}
@@ -1295,33 +1391,82 @@ export default function SpaPosPage() {
               }}
             />
           ) : isServiceSection ? (
-            filteredServices.length === 0 ? (
+            filteredServices.length === 0 && (section !== 'ALL' || filteredProducts.length === 0) ? (
               <div className="rounded-2xl border border-dashed border-white/10 bg-[#0c1726]/50 p-12 text-center text-xs text-slate-400">
-                No matching services in this category.
+                No matching active services{section === 'ALL' ? ' or products' : ''} in this category.
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {filteredServices.map((svc) => (
-                  <ServiceCatalogCard
-                    key={svc.id}
-                    service={svc}
-                    inCartQty={qtyByServiceId.get(svc.id) || 0}
-                    onAdd={addServiceToCart}
-                  />
-                ))}
+              <div className="space-y-5">
+                {section === 'ALL' && !search.trim() && popularItems.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#e5c176]">
+                      Frequently Sold
+                    </p>
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {popularItems.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            if (item.svc) addServiceToCart(item.svc);
+                            else if (item.rp) addRetailToCart(item.rp);
+                          }}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#d4a853]/30 bg-[#d4a853]/10 px-3 py-1.5 text-xs font-medium text-[#f5dda4] transition hover:bg-[#d4a853]/20"
+                        >
+                          <span className="truncate max-w-[160px]">{item.label}</span>
+                          <span className="rounded-full bg-black/30 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+                            ×{item.count}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {filteredServices.length > 0 && (
+                  <div className="space-y-2.5">
+                    {section === 'ALL' && (
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span>Active Services ({filteredServices.length})</span>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
+                      {filteredServices.map((svc) => (
+                        <ServiceCatalogCard
+                          key={svc.id}
+                          service={svc}
+                          inCartQty={qtyByServiceId.get(svc.id) || 0}
+                          onAdd={addServiceToCart}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {section === 'ALL' && filteredProducts.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <span>Retail Products ({filteredProducts.length})</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
+                      {filteredProducts.map((rp) => (
+                        <ProductCatalogCard
+                          key={rp.id}
+                          product={rp}
+                          inCartQty={qtyByProductId.get(rp.posProduct?.id || rp.posProductId) || 0}
+                          onAdd={addRetailToCart}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )
           ) : section === 'PRODUCTS' ? (
             filteredProducts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/10 bg-[#0c1726]/50 p-12 text-center text-xs text-slate-400">
-                No retail products found. Manage stock in{' '}
-                <Link href="/spa/inventory" className="text-teal-300 underline">
-                  Inventory &amp; Retail
-                </Link>
-                .
+                No active retail products found. Ask your Spa manager to enable products or restock items.
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
                 {filteredProducts.map((rp) => (
                   <ProductCatalogCard
                     key={rp.id}
@@ -1337,11 +1482,7 @@ export default function SpaPosPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {packages.length === 0 ? (
                   <div className="col-span-full rounded-2xl border border-dashed border-white/10 p-10 text-center text-xs text-slate-400">
-                    No active packages configured. Create one in{' '}
-                    <Link href="/spa/memberships" className="text-teal-300 underline">
-                      Memberships &amp; Packages
-                    </Link>
-                    .
+                    No active packages configured yet.
                   </div>
                 ) : (
                   packages.map((pkg) => (
@@ -1413,11 +1554,7 @@ export default function SpaPosPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {membershipPlans.length === 0 ? (
                   <div className="col-span-full rounded-2xl border border-dashed border-white/10 p-10 text-center text-xs text-slate-400">
-                    No active VIP membership plans yet. Create one in{' '}
-                    <Link href="/spa/memberships" className="text-teal-300 underline">
-                      Memberships &amp; Packages
-                    </Link>
-                    .
+                    No active VIP membership plans configured yet.
                   </div>
                 ) : (
                   membershipPlans.map((plan) => (
@@ -1650,538 +1787,366 @@ export default function SpaPosPage() {
           )}
         </main>
 
-        {/* RIGHT SECTION: Current Transaction / Cart */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-4 flex flex-col rounded-2xl border border-white/[0.08] bg-[#0c1726] p-4 space-y-3 shadow-xl">
+        {/* RIGHT SECTION (Desktop): Clean Compact Cart Summary Rail */}
+        <aside className="hidden min-w-0 flex-col space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 shadow-xl lg:sticky lg:top-4 lg:col-span-3 lg:flex">
           {/* Cart Header */}
-          <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-            <div className="flex items-center gap-2">
-              <ShoppingBag className="h-4 w-4 text-teal-400" />
-              <h2 className="text-sm font-bold text-white">
-                Current Bill
-                {cart.length > 0 && (
-                  <span className="ml-1.5 rounded-full bg-teal-500/20 px-2 py-0.5 text-[10px] text-teal-200">
-                    {cart.reduce((s, c) => s + c.quantity, 0)}
-                  </span>
-                )}
-              </h2>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setHeldOpen(true)}
-                className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:bg-white/10"
-              >
-                Held ({heldOrders.length})
-              </button>
-              {cart.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleHoldCart}
-                    className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
-                    title="Pause / hold transaction"
-                  >
-                    <PauseCircle className="h-3 w-3" /> Hold
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetCart}
-                    className="rounded-lg px-2 py-1 text-[11px] text-rose-400 hover:bg-rose-500/10"
-                    title="Clear cart"
-                  >
-                    Clear
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Customer Selector */}
-          <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#060d17] p-3 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-                <User className="h-3.5 w-3.5 text-teal-400" />
-                {customerName}
-                {selectedGuestMeta?.isVip && (
-                  <span className="rounded bg-[#d4a853]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#f0d290]">VIP</span>
-                )}
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d894a3]/15 text-[#f0c0ca]">
+                <ShoppingBag className="h-4 w-4" />
               </span>
-              <div className="flex items-center gap-1.5">
-                {!isDesktopMode && (
-                  <button
-                    type="button"
-                    onClick={() => setWalkInOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-md border border-teal-400/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-semibold text-teal-200 hover:bg-teal-500/20"
-                  >
-                    <UserPlus className="h-3 w-3" /> New
-                  </button>
-                )}
-                {(guestId || folioId) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGuestId(null);
-                      setSelectedGuestMeta(null);
-                      setGuestLoyalty(null);
-                      setFolioId(null);
-                      setReservationId(null);
-                      setRoomNumber('');
-                      setCustomerName('Walk-In Guest');
-                      setCustomerPhone('');
-                    }}
-                    className="text-[10px] text-slate-400 hover:text-rose-300"
-                  >
-                    Reset
-                  </button>
-                )}
+              <div className="min-w-0">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold text-white">
+                  <span>Cart</span>
+                  {cartCount > 0 && (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d894a3] px-1 text-[10px] font-bold text-[#15080d] tabular-nums">
+                      {cartCount}
+                    </span>
+                  )}
+                </h2>
+                <p className="truncate text-[10px] text-slate-400">
+                  {cartCount === 0 ? 'Empty bill' : `${cart.length} line item${cart.length === 1 ? '' : 's'}`}
+                </p>
               </div>
             </div>
-
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
-              <input
-                value={guestQuery}
-                onChange={(e) => setGuestQuery(e.target.value)}
-                placeholder="Search customer by name, phone, email…"
-                className="w-full rounded-lg border border-white/10 bg-[#0c1726] py-1.5 pl-8 pr-2.5 text-[11px] text-white placeholder:text-slate-500"
-              />
-              {guestOptions.length > 0 && (
-                <div className="mt-1 max-h-28 space-y-1 overflow-y-auto rounded-lg border border-white/10 bg-[#0c1726] p-1">
-                  {guestOptions.map((g) => {
-                    const acc = g.spaLoyaltyAccounts?.[0];
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => {
-                          setGuestId(g.id);
-                          setSelectedGuestMeta({
-                            isVip: g.isVip,
-                            notes: g.notes,
-                            visits: g._count?.spaAppointments,
-                          });
-                          setCustomerName(`${g.firstName} ${g.lastName}`.trim());
-                          setCustomerPhone(g.phone ?? '');
-                          setGuestQuery('');
-                          setGuestOptions([]);
-                        }}
-                        className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[11px] hover:bg-white/10"
-                      >
-                        <span className="truncate font-medium text-white">
-                          {g.firstName} {g.lastName}
-                          {g.phone ? <span className="ml-1 text-slate-400">{g.phone}</span> : null}
-                        </span>
-                        <span className="shrink-0 text-[#e5c176] font-semibold">
-                          {acc ? `${acc.pointsBalance} pts` : 'New'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {selectedGuestMeta?.notes && (
-              <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[10px] text-amber-200">
-                Note: {selectedGuestMeta.notes}
-              </div>
-            )}
-
-            {(customerPackages.length > 0 || customerMemberships.length > 0) && (
-              <div className="rounded-lg border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-1.5 text-[10px] text-indigo-200">
-                Prepaid entitlement available:{' '}
-                <strong>
-                  {customerPackages.reduce((s, p) => s + p.remainingCredits, 0) +
-                    customerMemberships.reduce((s, m) => s + m.remainingCycleCredits, 0)}{' '}
-                  credit(s)
-                </strong>{' '}
-                — redeem from Packages/Memberships before charging!
-              </div>
-            )}
-
-            {guestLoyalty && loyaltyProgram?.isEnabled && (
-              <div className="flex items-center justify-between rounded-lg border border-[#d4a853]/30 bg-[#d4a853]/10 px-2.5 py-1 text-[10px]">
-                <span className="inline-flex items-center gap-1 text-[#f0d290]">
-                  <Gift className="h-3 w-3" /> {guestLoyalty.tierName}
-                </span>
-                <span className="font-bold text-[#f0d290]">
-                  {guestLoyalty.pointsBalance.toLocaleString()} pts ({formatNaira(guestLoyalty.pointsBalance * Number(loyaltyProgram.nairaPerPoint || 0))})
-                </span>
-              </div>
-            )}
-
-            {operatingMode === 'HOTEL_INTEGRATED' && (
-              <div className="space-y-1 pt-1 border-t border-white/[0.06]">
-                <div className="flex items-center justify-between text-[10px] text-indigo-300">
-                  <span className="inline-flex items-center gap-1">
-                    <Building2 className="h-3 w-3" /> Hotel Room Folio
-                  </span>
-                  {folioId && <span className="font-bold text-emerald-300">Linked: Rm {roomNumber}</span>}
-                </div>
-                <input
-                  value={hotelQuery}
-                  onChange={(e) => setHotelQuery(e.target.value)}
-                  placeholder="Lookup checked-in guest or room #…"
-                  className="w-full rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1 text-[11px] text-white placeholder:text-slate-500"
-                />
-                {hotelQuery.trim().length > 0 && inHouseGuests.length > 0 && (
-                  <div className="max-h-20 space-y-1 overflow-y-auto">
-                    {inHouseGuests.map((g) => (
-                      <button
-                        key={g.reservationId}
-                        type="button"
-                        onClick={() => {
-                          setGuestId(g.guestId ?? null);
-                          setCustomerName(g.customerName);
-                          setCustomerPhone(g.customerPhone ?? '');
-                          setReservationId(g.reservationId);
-                          setRoomId(g.roomId ?? null);
-                          setFolioId(g.folioId ?? null);
-                          setRoomNumber(g.roomNumber);
-                          setHotelQuery('');
-                        }}
-                        className="flex w-full items-center justify-between rounded-md bg-[#0c1726] px-2 py-1 text-[11px] hover:bg-white/10"
-                      >
-                        <span className="text-white">{g.customerName}</span>
-                        <span className="text-indigo-300">Rm {g.roomNumber}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setHeldOpen(true)}
+              className="shrink-0 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/[0.08]"
+            >
+              Held ({heldOrders.length})
+            </button>
           </div>
 
-          {/* Cart Items */}
-          <div className="max-h-[300px] space-y-2 overflow-y-auto pr-0.5">
-            {cart.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/10 py-10 text-center text-xs text-slate-500">
-                Tap any treatment, salon service, barber cut, or retail product to start a bill.
-              </div>
-            ) : (
-              cart.map((item) => {
-                const svc =
-                  item.kind === 'SERVICE' && item.spaServiceId
-                    ? services.find((s) => s.id === item.spaServiceId)
-                    : undefined;
-                const variants = svc?.variants ?? [];
-                const addons = (svc?.addonLinks ?? [])
-                  .map((l) => l.addon)
-                  .filter((a): a is NonNullable<typeof a> => Boolean(a));
-                return (
-                  <div key={item.key} className="rounded-xl border border-white/[0.08] bg-[#060d17] p-2.5 text-xs space-y-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-white leading-snug">{item.name}</div>
-                        <div className="text-[10px] text-slate-400">
-                          <span className={item.kind === 'RETAIL' ? 'text-indigo-300' : 'text-teal-300'}>{item.kind}</span> ·{' '}
-                          {formatNaira(item.unitPrice)} each
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCart((prev) =>
-                              prev
-                                .map((r) => (r.key === item.key ? { ...r, quantity: r.quantity - 1 } : r))
-                                .filter((r) => r.quantity > 0),
-                            )
-                          }
-                          className="rounded-md border border-white/10 p-1 text-slate-300 hover:bg-white/10"
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-                        <span className="w-5 text-center font-bold text-white">{item.quantity}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCart((prev) =>
-                              prev.map((r) => (r.key === item.key ? { ...r, quantity: r.quantity + 1 } : r)),
-                            )
-                          }
-                          className="rounded-md border border-white/10 p-1 text-slate-300 hover:bg-white/10"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCart((prev) => prev.filter((r) => r.key !== item.key))}
-                          className="ml-0.5 text-rose-400 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Specialist Assignment for Service lines */}
-                    {item.kind === 'SERVICE' && therapists.length > 0 && (
-                      <div className="flex items-center gap-1.5">
-                        <UserCheck className="h-3 w-3 text-teal-400 shrink-0" />
-                        <select
-                          value={item.specialistId || ''}
-                          onChange={(e) => {
-                            const th = therapists.find((t) => t.id === e.target.value);
-                            setCart((prev) =>
-                              prev.map((r) =>
-                                r.key === item.key
-                                  ? { ...r, specialistId: th?.id ?? null, specialistName: th?.displayName ?? null }
-                                  : r,
-                              ),
-                            );
-                          }}
-                          className="flex-1 rounded-lg border border-white/10 bg-[#0c1726] px-2 py-1 text-[10px] text-slate-200"
-                        >
-                          <option value="">Assign therapist / stylist / barber…</option>
-                          {therapists.map((th) => (
-                            <option key={th.id} value={th.id}>
-                              {th.displayName}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {/* Variants & Add-ons */}
-                    {svc && (variants.length > 0 || addons.length > 0) && (
-                      <div className="space-y-1">
-                        {variants.length > 0 && (
-                          <select
-                            value={item.variantId ?? ''}
-                            onChange={(e) => updateServiceCartLine(item.key, svc, { variantId: e.target.value || null })}
-                            className="w-full rounded-lg border border-white/10 bg-[#0c1726] px-2 py-1 text-[10px] text-slate-100"
-                          >
-                            {variants.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.name} ({formatNaira(Number(v.price))})
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        {addons.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {addons.map((ad) => {
-                              const checked = (item.addonIds ?? []).includes(ad.id);
-                              return (
-                                <label
-                                  key={ad.id}
-                                  className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
-                                    checked
-                                      ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
-                                      : 'border-white/10 bg-[#0c1726] text-slate-400'
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    className="h-2.5 w-2.5"
-                                    onChange={(e) => {
-                                      const cur = item.addonIds ?? [];
-                                      updateServiceCartLine(item.key, svc, {
-                                        addonIds: e.target.checked ? [...cur, ad.id] : cur.filter((id) => id !== ad.id),
-                                      });
-                                    }}
-                                  />
-                                  {ad.name} (+{formatNaira(Number(ad.price))})
-                                </label>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* 1-Click Upsells */}
-          {(recommendedNotes.length > 0 || cartUpsellSuggestions.length > 0) && (
-            <div className="rounded-xl border border-teal-500/25 bg-teal-500/[0.08] p-2.5 space-y-1.5 text-[11px]">
-              <div className="font-semibold text-teal-200 flex items-center gap-1">
-                <Sparkles className="h-3 w-3" /> Recommended Add-Ons
-              </div>
-              {recommendedNotes.map((n, i) => (
-                <div key={i} className="text-teal-200/80">• {n}</div>
-              ))}
-              {cartUpsellSuggestions.slice(0, 2).map((up) => (
-                <div key={up.posProductId} className="flex items-center justify-between gap-2 rounded-lg bg-[#060d17] px-2 py-1">
-                  <span className="truncate text-white">{up.productName}</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      addRetailToCart(
-                        up.retailRow || {
-                          id: up.posProductId,
-                          posProductId: up.posProductId,
-                          retailPrice: up.price,
-                          posProduct: { id: up.posProductId, name: up.productName, price: up.price },
-                        },
-                      )
-                    }
-                    className="shrink-0 rounded bg-teal-500 px-2 py-0.5 text-[10px] font-bold text-slate-950"
-                  >
-                    + {formatNaira(up.price)}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Adjustments & Totals */}
-          <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#060d17] p-3 text-xs">
-            {/* Voucher */}
-            <div className="flex items-center gap-1.5">
-              <input
-                value={voucherInput}
-                onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
-                placeholder="Promo code…"
-                disabled={Boolean(appliedVoucher)}
-                className="flex-1 rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1 font-mono text-[11px] uppercase text-white disabled:opacity-60"
-              />
-              {appliedVoucher ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAppliedVoucher(null);
-                    setVoucherInput('');
-                  }}
-                  className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-300"
-                >
-                  Clear
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleApplyVoucher()}
-                  className="rounded-lg border border-[#d4a853]/40 bg-[#d4a853]/15 px-2.5 py-1 text-[11px] font-semibold text-[#f0d290]"
-                >
-                  Apply
-                </button>
-              )}
-            </div>
-
-            {/* Discount (% or Fixed) & Tip */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <span>Discount</span>
-                  <div className="flex rounded overflow-hidden border border-white/10">
-                    <button
-                      type="button"
-                      disabled={Boolean(appliedVoucher)}
-                      onClick={() => setDiscountMode('FIXED')}
-                      className={`px-1.5 py-0.5 text-[9px] font-bold ${discountMode === 'FIXED' ? 'bg-teal-500 text-slate-950' : 'text-slate-400'}`}
-                    >
-                      ₦
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(appliedVoucher)}
-                      onClick={() => setDiscountMode('PERCENTAGE')}
-                      className={`px-1.5 py-0.5 text-[9px] font-bold ${discountMode === 'PERCENTAGE' ? 'bg-teal-500 text-slate-950' : 'text-slate-400'}`}
-                    >
-                      %
-                    </button>
-                  </div>
-                </div>
-                <input
-                  type="number"
-                  min={0}
-                  max={discountMode === 'PERCENTAGE' ? 100 : undefined}
-                  value={discountValue}
-                  disabled={Boolean(appliedVoucher)}
-                  onChange={(e) => setDiscountValue(Math.max(0, Number(e.target.value)))}
-                  className="w-full rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1 text-right text-white disabled:opacity-60"
-                />
-              </div>
-              {!isDesktopMode && (
-                <div className="space-y-1">
-                  <span className="block text-[10px] text-slate-400">Specialist Tip (₦)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={tipAmount}
-                    onChange={(e) => setTipAmount(Math.max(0, Number(e.target.value)))}
-                    className="w-full rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1 text-right text-emerald-300"
-                  />
-                </div>
-              )}
-            </div>
-
-            {loyaltyProgram?.isEnabled && guestLoyalty && guestLoyalty.pointsBalance > 0 && cart.length > 0 && (
-              <label className="flex items-center justify-between gap-2 rounded-lg border border-[#d4a853]/25 bg-[#d4a853]/5 px-2.5 py-1.5 text-[11px] cursor-pointer">
-                <span className="inline-flex items-center gap-1.5 text-[#f0d290]">
-                  <input
-                    type="checkbox"
-                    checked={useLoyaltyPoints}
-                    onChange={(e) => {
-                      setUseLoyaltyPoints(e.target.checked);
-                      if (!e.target.checked) setRequestedRedeemPoints('');
-                    }}
-                    className="accent-[#d4a853]"
-                  />
-                  Redeem Loyalty Points
-                </span>
-                {loyaltyPreview && loyaltyPreview.pointsUsed > 0 && (
-                  <span className="font-bold text-emerald-300">-{formatNaira(loyaltyPreview.discountAmount)}</span>
-                )}
-              </label>
-            )}
-
-            <div className="space-y-1 border-t border-white/[0.08] pt-2 text-[11px]">
-              <div className="flex justify-between text-slate-400">
-                <span>Services</span>
-                <span>{formatNaira(summary.serviceSubtotal)}</span>
-              </div>
-              <div className="flex justify-between text-slate-400">
-                <span>Products</span>
-                <span>{formatNaira(summary.retailSubtotal)}</span>
-              </div>
-              {summary.discount > 0 && (
-                <div className="flex justify-between text-amber-300">
-                  <span>Discount</span>
-                  <span>-{formatNaira(summary.discount)}</span>
-                </div>
-              )}
-              {summary.taxAmount > 0 && (
-                <div className="flex justify-between text-slate-400">
-                  <span>Taxes</span>
-                  <span>{formatNaira(summary.taxAmount)}</span>
-                </div>
-              )}
-              {summary.tipAmount > 0 && (
-                <div className="flex justify-between text-emerald-300">
-                  <span>Tip</span>
-                  <span>+{formatNaira(summary.tipAmount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-white/10 pt-2 text-base font-bold text-white">
-                <span>Total Payable</span>
-                <span className="text-[#e5c176]">{formatNaira(summary.netTotal)}</span>
-              </div>
-            </div>
-          </div>
-
+          {/* Compact Customer Chip */}
           <button
             type="button"
-            disabled={cart.length === 0}
-            onClick={() => {
-              if (payments.length === 1) {
-                setPayments([{ ...payments[0], amount: summary.netTotal }]);
-              }
-              setCheckoutOpen(true);
-            }}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-teal-500 to-emerald-400 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-teal-950/50 transition hover:brightness-110 disabled:opacity-40"
+            onClick={() => setCartReviewOpen(true)}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#08111e] px-3 py-2.5 text-left transition hover:border-[#d894a3]/40"
           >
-            <CreditCard className="h-4 w-4" />
-            Proceed to Checkout ({formatNaira(summary.netTotal)})
+            <div className="flex min-w-0 items-center gap-2">
+              <User className="h-3.5 w-3.5 shrink-0 text-[#d894a3]" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-xs font-semibold text-white">{customerName}</span>
+                  {selectedGuestMeta?.isVip && (
+                    <span className="shrink-0 rounded bg-[#d4a853]/20 px-1 py-0.5 text-[8px] font-bold text-[#f0d290]">
+                      VIP
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-[10px] text-slate-400">
+                  {folioId && roomNumber ? `Hotel Room ${roomNumber}` : customerPhone || 'Tap to link guest / folio'}
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 text-[10px] font-semibold text-[#f0c0ca]">Edit</span>
           </button>
+
+          {/* Compact Line Items Preview */}
+          <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-0.5">
+            {cart.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/[0.08] bg-[#08111e]/60 px-3 py-8 text-center text-[11px] text-slate-500">
+                Tap any treatment, salon service, barber cut, or product to start a bill.
+              </div>
+            ) : (
+              cart.map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] px-2.5 py-2 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setCartReviewOpen(true)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <div className="truncate font-semibold text-white">{item.name}</div>
+                    <div className="truncate text-[10px] text-slate-400">
+                      {item.quantity}× {formatNaira(item.unitPrice)}
+                      {item.specialistName ? ` · ${item.specialistName}` : ''}
+                    </div>
+                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCart((prev) =>
+                          prev
+                            .map((r) => (r.key === item.key ? { ...r, quantity: r.quantity - 1 } : r))
+                            .filter((r) => r.quantity > 0),
+                        )
+                      }
+                      aria-label="Decrease quantity"
+                      className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.09] text-slate-300 hover:bg-white/[0.08]"
+                    >
+                      <Minus className="h-2.5 w-2.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCart((prev) =>
+                          prev.map((r) => (r.key === item.key ? { ...r, quantity: r.quantity + 1 } : r)),
+                        )
+                      }
+                      aria-label="Increase quantity"
+                      className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.09] text-slate-300 hover:bg-white/[0.08]"
+                    >
+                      <Plus className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Compact Totals */}
+          <div className="space-y-1.5 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 text-[11px]">
+            <div className="flex justify-between text-slate-400">
+              <span>Subtotal</span>
+              <span className="tabular-nums">{formatNaira(summary.serviceSubtotal + summary.retailSubtotal)}</span>
+            </div>
+            {summary.discount > 0 && (
+              <div className="flex justify-between text-amber-300">
+                <span>Discount</span>
+                <span className="tabular-nums">-{formatNaira(summary.discount)}</span>
+              </div>
+            )}
+            {summary.taxAmount > 0 && (
+              <div className="flex justify-between text-slate-400">
+                <span>Taxes</span>
+                <span className="tabular-nums">{formatNaira(summary.taxAmount)}</span>
+              </div>
+            )}
+            {summary.tipAmount > 0 && (
+              <div className="flex justify-between text-emerald-300">
+                <span>Tip</span>
+                <span className="tabular-nums">+{formatNaira(summary.tipAmount)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between border-t border-white/[0.08] pt-2 text-sm font-bold text-white">
+              <span>Total</span>
+              <span className="text-[#e5c176] tabular-nums">{formatNaira(summary.netTotal)}</span>
+            </div>
+          </div>
+
+          {/* Desktop CTAs */}
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setCartReviewOpen(true)}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#d894a3]/40 bg-[#d894a3]/12 py-2.5 text-xs font-semibold text-[#f0c0ca] transition hover:bg-[#d894a3]/22"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" />
+              {cartCount > 0 ? `Review & Edit Cart (${cartCount})` : 'Customer / Review Cart'}
+            </button>
+
+            {!activeShift && (
+              <Link
+                href="/spa-pos/shift"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 py-2 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25"
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Open shift required before checkout
+              </Link>
+            )}
+
+            <button
+              type="button"
+              disabled={cart.length === 0 || !activeShift}
+              onClick={() => {
+                if (!activeShift) {
+                  toast.error('Open a cashier shift before processing payments.');
+                  return;
+                }
+                if (payments.length === 1) {
+                  setPayments([{ ...payments[0], amount: summary.netTotal }]);
+                }
+                setCheckoutOpen(true);
+              }}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-3 text-xs font-bold text-[#15080d] shadow-lg shadow-black/30 transition hover:brightness-105 disabled:opacity-40"
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              {!activeShift ? 'Open Shift to Checkout' : `Checkout (${formatNaira(summary.netTotal)})`}
+            </button>
+
+            {cart.length > 0 && (
+              <div className="flex items-center justify-between px-1 pt-0.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={handleHoldCart}
+                  className="inline-flex items-center gap-1 font-medium text-amber-300 hover:text-amber-200"
+                >
+                  <PauseCircle className="h-3 w-3" /> Hold Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={resetCart}
+                  className="font-medium text-rose-400 hover:text-rose-300"
+                >
+                  Clear Cart
+                </button>
+              </div>
+            )}
+          </div>
         </aside>
       </div>
 
+      {/* MOBILE STICKY BOTTOM CART BAR */}
+      <div className="fixed inset-x-3 bottom-3 z-30 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setCartReviewOpen(true)}
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#d894a3]/40 bg-[#0c1624]/95 px-4 py-3 text-left shadow-2xl shadow-black/70 backdrop-blur-xl transition active:scale-[0.99]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#d894a3] to-[#c47a8b] text-[#15080d]">
+              <ShoppingBag className="h-5 w-5" />
+              {cartCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e5c176] px-1 text-[10px] font-bold text-[#15080d] ring-2 ring-[#0c1624] tabular-nums">
+                  {cartCount}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-white">
+                {cartCount > 0
+                  ? `${cartCount} item${cartCount === 1 ? '' : 's'} · ${customerName}`
+                  : `Cart Empty · ${customerName}`}
+              </div>
+              <div className="truncate text-[11px] text-[#e5c176] font-semibold tabular-nums">
+                {cartCount > 0 ? formatNaira(summary.netTotal) : 'Tap to link guest or view held bills'}
+              </div>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-xl bg-white/[0.08] px-3 py-1.5 text-[11px] font-bold text-[#f0c0ca]">
+            {cartCount > 0 ? 'Review' : 'Open'}
+          </span>
+        </button>
+      </div>
+
       {/* Modals & Drawers */}
+      <PosCartReviewModal
+        open={cartReviewOpen}
+        onOpenChange={setCartReviewOpen}
+        cart={cart}
+        services={services}
+        therapists={therapists}
+        customerName={customerName}
+        customerPhone={customerPhone}
+        guestId={guestId}
+        folioId={folioId}
+        roomNumber={roomNumber}
+        selectedGuestMeta={selectedGuestMeta}
+        guestQuery={guestQuery}
+        onGuestQueryChange={setGuestQuery}
+        guestOptions={guestOptions}
+        onSelectGuest={(g) => {
+          setGuestId(g.id);
+          setSelectedGuestMeta({
+            isVip: g.isVip,
+            notes: g.notes,
+            visits: g._count?.spaAppointments,
+          });
+          setCustomerName(`${g.firstName} ${g.lastName}`.trim());
+          setCustomerPhone(g.phone ?? '');
+          setGuestQuery('');
+          setGuestOptions([]);
+        }}
+        onResetCustomer={() => {
+          setGuestId(null);
+          setSelectedGuestMeta(null);
+          setGuestLoyalty(null);
+          setFolioId(null);
+          setReservationId(null);
+          setRoomNumber('');
+          setCustomerName('Walk-In Guest');
+          setCustomerPhone('');
+        }}
+        onOpenWalkIn={() => setWalkInOpen(true)}
+        hotelQuery={hotelQuery}
+        onHotelQueryChange={setHotelQuery}
+        inHouseGuests={inHouseGuests}
+        onSelectInHouseGuest={(g) => {
+          setGuestId(g.guestId ?? null);
+          setCustomerName(g.customerName);
+          setCustomerPhone(g.customerPhone ?? '');
+          setReservationId(g.reservationId);
+          setRoomId(g.roomId ?? null);
+          setFolioId(g.folioId ?? null);
+          setRoomNumber(g.roomNumber);
+          setHotelQuery('');
+        }}
+        operatingMode={operatingMode}
+        isDesktopMode={isDesktopMode}
+        customerPackagesCount={customerPackages.reduce((s, p) => s + p.remainingCredits, 0)}
+        customerMembershipsCount={customerMemberships.reduce((s, m) => s + m.remainingCycleCredits, 0)}
+        guestLoyalty={guestLoyalty}
+        loyaltyProgram={loyaltyProgram}
+        useLoyaltyPoints={useLoyaltyPoints}
+        onUseLoyaltyPointsChange={(checked) => {
+          setUseLoyaltyPoints(checked);
+          if (!checked) setRequestedRedeemPoints('');
+        }}
+        loyaltyPreview={loyaltyPreview}
+        recommendedNotes={recommendedNotes}
+        cartUpsellSuggestions={cartUpsellSuggestions}
+        onAddUpsell={(up) =>
+          addRetailToCart(
+            up.retailRow || {
+              id: up.posProductId,
+              posProductId: up.posProductId,
+              retailPrice: up.price,
+              posProduct: { id: up.posProductId, name: up.productName, price: up.price },
+            },
+          )
+        }
+        voucherInput={voucherInput}
+        onVoucherInputChange={setVoucherInput}
+        appliedVoucher={appliedVoucher}
+        onApplyVoucher={() => void handleApplyVoucher()}
+        onClearVoucher={() => {
+          setAppliedVoucher(null);
+          setVoucherInput('');
+        }}
+        discountMode={discountMode}
+        onDiscountModeChange={setDiscountMode}
+        discountValue={discountValue}
+        onDiscountValueChange={setDiscountValue}
+        tipAmount={tipAmount}
+        onTipAmountChange={setTipAmount}
+        summary={summary}
+        onUpdateQty={(key, delta) =>
+          setCart((prev) =>
+            prev
+              .map((r) => (r.key === key ? { ...r, quantity: r.quantity + delta } : r))
+              .filter((r) => r.quantity > 0),
+          )
+        }
+        onRemoveItem={(key) => setCart((prev) => prev.filter((r) => r.key !== key))}
+        onAssignSpecialist={(key, specialistId) => {
+          const th = therapists.find((t) => t.id === specialistId);
+          setCart((prev) =>
+            prev.map((r) =>
+              r.key === key ? { ...r, specialistId: th?.id ?? null, specialistName: th?.displayName ?? null } : r,
+            ),
+          );
+        }}
+        onUpdateServiceLine={updateServiceCartLine}
+        onHoldCart={handleHoldCart}
+        onClearCart={resetCart}
+        onProceedToCheckout={() => {
+          if (!activeShift) {
+            toast.error('Open a cashier shift before processing payments.');
+            return;
+          }
+          if (payments.length === 1) {
+            setPayments([{ ...payments[0], amount: summary.netTotal }]);
+          }
+          setCartReviewOpen(false);
+          setCheckoutOpen(true);
+        }}
+      />
+
       <PosCheckoutModal
         open={checkoutOpen}
         customerName={customerName}
@@ -2349,19 +2314,22 @@ export default function SpaPosPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-[11px] text-slate-400">Payment Method</label>
-                <select
+                <SpaSelect
+                  size="sm"
                   value={settleMethod}
-                  onChange={(e) => setSettleMethod(e.target.value as SplitPaymentLeg['method'])}
-                  className="w-full rounded-xl border border-white/10 bg-[#060d17] px-3 py-2 text-white"
-                >
-                  <option value="CASH">Cash</option>
-                  <option value="POS">POS / Card</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
-                  <option value="MOBILE_PAYMENT">Mobile Pay</option>
-                  {operatingMode === 'HOTEL_INTEGRATED' && settleTarget.folioId && (
-                    <option value="ROOM_CHARGE">Room Folio</option>
-                  )}
-                </select>
+                  onValueChange={(val) => setSettleMethod(val as SplitPaymentLeg['method'])}
+                  options={[
+                    { value: 'CASH', label: 'Cash' },
+                    { value: 'POS', label: 'POS / Card' },
+                    { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+                    { value: 'MOBILE_PAYMENT', label: 'Mobile Pay' },
+                    ...(operatingMode === 'HOTEL_INTEGRATED' && settleTarget.folioId
+                      ? [{ value: 'ROOM_CHARGE', label: 'Room Folio' }]
+                      : []),
+                  ]}
+                  searchable={false}
+                  aria-label="Settlement payment method"
+                />
               </div>
               <div>
                 <label className="mb-1 block text-[11px] text-slate-400">Amount (₦)</label>
@@ -2433,19 +2401,22 @@ export default function SpaPosPage() {
 
             <div>
               <label className="mb-1 block text-[11px] text-slate-400">Payment Method</label>
-              <select
+              <SpaSelect
+                size="sm"
                 value={planSaleMethod}
-                onChange={(e) => setPlanSaleMethod(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#060d17] px-3 py-2 text-white"
-              >
-                <option value="CASH">Cash</option>
-                <option value="POS">POS / Card</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
-                <option value="MOBILE_PAYMENT">Mobile Payment</option>
-                {operatingMode === 'HOTEL_INTEGRATED' && folioId && (
-                  <option value="ROOM_CHARGE">Hotel Room Folio</option>
-                )}
-              </select>
+                onValueChange={(val) => setPlanSaleMethod(val)}
+                options={[
+                  { value: 'CASH', label: 'Cash' },
+                  { value: 'POS', label: 'POS / Card' },
+                  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+                  { value: 'MOBILE_PAYMENT', label: 'Mobile Payment' },
+                  ...(operatingMode === 'HOTEL_INTEGRATED' && folioId
+                    ? [{ value: 'ROOM_CHARGE', label: 'Hotel Room Folio' }]
+                    : []),
+                ]}
+                searchable={false}
+                aria-label="Plan sale payment method"
+              />
             </div>
 
             <div className="flex justify-end gap-2">
@@ -2521,16 +2492,19 @@ export default function SpaPosPage() {
                 onChange={(e) => setVoucherForm((f) => ({ ...f, name: e.target.value }))}
                 className="sm:col-span-2 rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
               />
-              <select
+              <SpaSelect
+                size="sm"
                 value={voucherForm.discountType}
-                onChange={(e) =>
-                  setVoucherForm((f) => ({ ...f, discountType: e.target.value as 'PERCENTAGE' | 'FIXED_AMOUNT' }))
+                onValueChange={(val) =>
+                  setVoucherForm((f) => ({ ...f, discountType: val as 'PERCENTAGE' | 'FIXED_AMOUNT' }))
                 }
-                className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
-              >
-                <option value="PERCENTAGE">Percentage (%)</option>
-                <option value="FIXED_AMOUNT">Fixed Naira (₦)</option>
-              </select>
+                options={[
+                  { value: 'PERCENTAGE', label: 'Percentage (%)' },
+                  { value: 'FIXED_AMOUNT', label: 'Fixed Naira (₦)' },
+                ]}
+                searchable={false}
+                aria-label="Voucher discount type"
+              />
               <input
                 type="number"
                 min={1}

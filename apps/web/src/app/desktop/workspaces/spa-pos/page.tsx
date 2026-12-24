@@ -57,7 +57,8 @@ export default function SpaPosWorkspacePage() {
 
   useEffect(() => {
     if (sessionStatus === 'authenticated' && session?.user) {
-      rememberActiveWorkspace(nextRoute?.startsWith('/spa/calendar') ? 'spa-reception' : 'spa-pos');
+      const targetDesk = nextRoute?.startsWith('/spa-desk') || nextRoute?.startsWith('/spa/calendar');
+      rememberActiveWorkspace(targetDesk ? 'spa-reception' : 'spa-pos');
       if (nextRoute) {
         router.push(nextRoute);
       } else {
@@ -145,16 +146,28 @@ export default function SpaPosWorkspacePage() {
   };
 
   if (!authenticated) {
+    const isReceptionPin = Boolean(
+      nextRoute?.startsWith('/spa-desk') || nextRoute?.startsWith('/spa/calendar'),
+    );
     return (
       <WorkspacePinLogin
-        workspaceId={nextRoute?.startsWith('/spa/calendar') ? 'spa-reception' : 'spa-pos'}
-        onAuthenticated={() => {
-          rememberActiveWorkspace(nextRoute?.startsWith('/spa/calendar') ? 'spa-reception' : 'spa-pos');
+        workspaceId={isReceptionPin ? 'spa-reception' : 'spa-pos'}
+        onAuthenticated={(staff) => {
+          rememberActiveWorkspace(isReceptionPin ? 'spa-reception' : 'spa-pos');
           if (nextRoute) {
             router.push(nextRoute);
-          } else {
-            setAuthenticated(true);
+            return;
           }
+          const roleUpper = String(staff?.role || staff?.position || '').toUpperCase();
+          if (roleUpper === 'SPA_RECEPTIONIST') {
+            router.push('/spa-desk');
+            return;
+          }
+          if (roleUpper === 'SPA_CASHIER' || roleUpper === 'SPA_FRONT_DESK') {
+            router.push('/spa-pos');
+            return;
+          }
+          setAuthenticated(true);
         }}
       />
     );
@@ -172,17 +185,17 @@ export default function SpaPosWorkspacePage() {
       onLock={handleLock}
       navItems={[
         { id: 'dashboard', label: 'Spa POS Dashboard', icon: LayoutDashboard, href: '/desktop/workspaces/spa-pos' },
-        { id: 'pos', label: 'Open Spa POS', icon: CreditCard, href: '/spa/pos' },
-        { id: 'calendar', label: 'Appointments', icon: CalendarDays, href: '/spa/calendar' },
+        { id: 'pos', label: 'Open Spa POS', icon: CreditCard, href: '/spa-pos' },
+        { id: 'register', label: 'POS Register', icon: ShoppingBag, href: '/spa-pos/register' },
+        { id: 'desk', label: 'Reception Desk', icon: CalendarDays, href: '/spa-desk' },
         { id: 'services', label: 'Treatments', icon: Sparkles, href: '/spa/services' },
         { id: 'inventory', label: 'Retail & Stock', icon: Package, href: '/spa/inventory' },
-        { id: 'memberships', label: 'Packages & VIP', icon: ShoppingBag, href: '/spa/memberships' },
         { id: 'loyalty', label: 'Rewards & Loyalty', icon: Gift, href: '/spa/loyalty' },
-        { id: 'customers', label: 'Customers', icon: Users, href: '/spa/customers' },
+        { id: 'customers', label: 'Customers', icon: Users, href: '/spa-pos/customers' },
       ]}
       headerExtra={
         <Link
-          href="/spa/pos"
+          href="/spa-pos/register"
           className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-lg shadow-rose-500/25 transition hover:brightness-110"
         >
           <Flower2 className="h-3.5 w-3.5" />
@@ -223,7 +236,7 @@ export default function SpaPosWorkspacePage() {
             </button>
             <button
               type="button"
-              onClick={() => router.push('/spa/pos')}
+              onClick={() => router.push('/spa-pos/register')}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg shadow-rose-500/30 hover:brightness-110"
             >
               Open Spa POS Terminal
@@ -262,7 +275,7 @@ export default function SpaPosWorkspacePage() {
                 <CalendarDays className="h-4 w-4 text-rose-300" />
                 Appointments Ready for Checkout
               </div>
-              <Link href="/spa/pos" className="text-[11px] font-bold text-rose-300 hover:underline">
+              <Link href="/spa-pos/register" className="text-[11px] font-bold text-rose-300 hover:underline">
                 Open POS →
               </Link>
             </div>
@@ -281,7 +294,7 @@ export default function SpaPosWorkspacePage() {
                       </p>
                     </div>
                     <Link
-                      href="/spa/pos"
+                      href={`/spa-pos/register?appointmentId=${encodeURIComponent(a.id)}`}
                       className="rounded-lg border border-rose-400/30 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25"
                     >
                       Checkout

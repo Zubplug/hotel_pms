@@ -889,6 +889,14 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
           customDomain: locRes.data?.customDomain ?? null,
           websiteOrigin: locRes.data?.websiteOrigin ?? null,
           propertyType: locRes.data?.propertyType ?? null,
+          canMultiBranch: Boolean(locRes.data?.canMultiBranch),
+          maxSpaLocations:
+            locRes.data?.maxSpaLocations === undefined ? null : locRes.data.maxSpaLocations,
+          activeLocationsCount:
+            typeof locRes.data?.activeLocationsCount === 'number'
+              ? locRes.data.activeLocationsCount
+              : (locRes.data?.locations?.length ?? 0),
+          canAddLocation: Boolean(locRes.data?.canAddLocation),
           domainInfo: domRes.error ? null : domRes.data,
           payInfo: payRes.error ? null : payRes.data,
         },

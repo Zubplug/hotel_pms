@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   Bell,
@@ -20,11 +21,20 @@ import {
   Sparkles,
   UserCheck,
   UserPlus,
+  Video,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
-import { checkSpaPatchTestWarning, computeSpaServiceSelectionPricing, selectSpaResourceRequirements } from '@hotel-pms/types';
+import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
+import {
+  SPA_DEPARTMENT_LABELS,
+  checkSpaPatchTestWarning,
+  computeSpaServiceSelectionPricing,
+  resolveSpaDepartment,
+  selectSpaResourceRequirements,
+} from '@hotel-pms/types';
 import {
   computeSessionElapsedSeconds,
   formatDurationClock,
@@ -86,10 +96,18 @@ function defaultStartTimeForDate(ymd: string): string {
 }
 
 export default function SpaCalendarPage() {
+  const router = useRouter();
+  const pathname = usePathname() || '/spa/calendar';
+  const { data: session } = useLodgeCoreSession();
   const { provider, isDesktopMode: isDesktop } = useLodgeCoreProvider();
+  const showPosHandoff = useMemo(() => {
+    if (!pathname.startsWith('/spa-desk') && !pathname.startsWith('/spa-pos')) return false;
+    return resolveSpaWorkspaceAccess(session?.user as any).canAccessPos;
+  }, [pathname, session?.user]);
   const [dateStr, setDateStr] = useState<string>(todayYmd);
   const [selectedLocationId, setSelectedLocationId] = useState<string>('');
   const [viewMode, setViewMode] = useState<ViewMode>('THERAPIST');
+  const [calendarDeptFilter, setCalendarDeptFilter] = useState<string>('ALL');
   const [snapshot, setSnapshot] = useState<SpaSnapshotPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -97,6 +115,9 @@ export default function SpaCalendarPage() {
   // Booking drawer state
   const [bookingOpen, setBookingOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitMode, setSubmitMode] = useState<'BOOK_ONLY' | 'BOOK_AND_PAY'>('BOOK_ONLY');
+  const [bookingDate, setBookingDate] = useState<string>(todayYmd);
+  const [bookingDeptFilter, setBookingDeptFilter] = useState<string>('ALL');
   const [source, setSource] = useState<'WALK_IN' | 'PHONE' | 'FRONT_DESK'>('WALK_IN');
   const [customerType, setCustomerType] = useState<'EXTERNAL' | 'HOTEL_GUEST'>('EXTERNAL');
   const [customerQuery, setCustomerQuery] = useState('');
@@ -118,6 +139,7 @@ export default function SpaCalendarPage() {
   const [notes, setNotes] = useState('');
   const [selectedItems, setSelectedItems] = useState<
     Array<{
+      department?: string;
       spaServiceId: string;
       variantId?: string | null;
       addonIds?: string[];
@@ -248,10 +270,58 @@ export default function SpaCalendarPage() {
     return () => clearTimeout(handle);
   }, [bookingOpen, customerQuery, searchDirectory]);
 
+  const activeServices = useMemo(
+    () => (snapshot?.services ?? []).filter((s) => s.isActive !== false),
+    [snapshot?.services],
+  );
+
+  const serviceDeptKey = useCallback((svc: SpaServiceLite): string => {
+    if (svc.isConsultation) return 'CONSULTATION';
+    return resolveSpaDepartment({
+      department: svc.department,
+      serviceType: svc.serviceType,
+      treatmentType: svc.treatmentType,
+    });
+  }, []);
+
+  const deptLabel = useCallback((key: string): string => {
+    if (key === 'CONSULTATION') return 'Consultations';
+    return SPA_DEPARTMENT_LABELS[key as keyof typeof SPA_DEPARTMENT_LABELS] || key;
+  }, []);
+
+  const itemDeptKey = useCallback(
+    (item: SpaAppointmentLite['items'][number], appointment?: SpaAppointmentLite | null): string => {
+      if (item.service?.isConsultation || appointment?.consultationRoom) return 'CONSULTATION';
+      const catalogSvc = activeServices.find((s) => s.id === item.spaServiceId);
+      if (catalogSvc?.isConsultation) return 'CONSULTATION';
+      return resolveSpaDepartment({
+        department: item.departmentSnapshot || item.service?.department || catalogSvc?.department,
+        serviceType: item.serviceTypeSnapshot || item.service?.serviceType || catalogSvc?.serviceType,
+        treatmentType: item.service?.treatmentType || catalogSvc?.treatmentType,
+      });
+    },
+    [activeServices],
+  );
+
+  const departmentOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const svc of activeServices) {
+      const key = serviceDeptKey(svc);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([key, count]) => ({
+        key,
+        label: deptLabel(key),
+        count,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [activeServices, serviceDeptKey, deptLabel]);
+
   const primaryService = useMemo(() => {
-    const firstId = selectedItems[0]?.spaServiceId || snapshot?.services?.[0]?.id;
-    return snapshot?.services.find((s) => s.id === firstId) ?? null;
-  }, [selectedItems, snapshot?.services]);
+    const firstId = selectedItems[0]?.spaServiceId || activeServices[0]?.id;
+    return activeServices.find((s) => s.id === firstId) ?? null;
+  }, [selectedItems, activeServices]);
 
   const activeLocation = useMemo(
     () => snapshot?.locations.find((l) => l.id === (selectedLocationId || snapshot.defaultLocationId)) ?? snapshot?.locations[0] ?? null,
@@ -261,7 +331,7 @@ export default function SpaCalendarPage() {
   const slotSuggestions = useMemo(() => {
     if (!snapshot || !primaryService) return [];
     return suggestAppointmentSlots({
-      dateStr,
+      dateStr: bookingDate,
       service: primaryService,
       variantId: selectedItems[0]?.variantId ?? null,
       addonIds: selectedItems[0]?.addonIds ?? [],
@@ -277,7 +347,7 @@ export default function SpaCalendarPage() {
       bookingSource: source,
       limit: 6,
     });
-  }, [snapshot, primaryService, dateStr, activeLocation, selectedItems, startTimeHm, deliveryMode, source]);
+  }, [snapshot, primaryService, bookingDate, activeLocation, selectedItems, startTimeHm, deliveryMode, source]);
 
   const estimatedBookingBreakdown = useMemo(() => {
     const svcMap = new Map((snapshot?.services ?? []).map((s) => [s.id, s]));
@@ -306,11 +376,44 @@ export default function SpaCalendarPage() {
     };
   }, [snapshot, selectedItems, deliveryMode, primaryService, activeLocation, addonLinksForSelection]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const appointments = snapshot?.appointments ?? [];
+  const allAppointments = useMemo(() => snapshot?.appointments ?? [], [snapshot?.appointments]);
   const resourceNameById = useMemo(
     () => new Map((snapshot?.resources ?? []).map((res) => [res.id, res.name])),
     [snapshot?.resources],
   );
+  const calendarDeptTabs = useMemo(() => {
+    const apptCounts = new Map<string, number>();
+    for (const app of allAppointments) {
+      const seen = new Set<string>();
+      for (const it of app.items) {
+        const key = itemDeptKey(it, app);
+        if (!seen.has(key)) {
+          seen.add(key);
+          apptCounts.set(key, (apptCounts.get(key) ?? 0) + 1);
+        }
+      }
+    }
+    const keys = new Set<string>([
+      ...departmentOptions.map((d) => d.key),
+      ...Array.from(apptCounts.keys()),
+    ]);
+    return Array.from(keys)
+      .map((key) => ({
+        key,
+        label: deptLabel(key),
+        appointmentCount: apptCounts.get(key) ?? 0,
+        serviceCount: departmentOptions.find((d) => d.key === key)?.count ?? 0,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [allAppointments, departmentOptions, itemDeptKey, deptLabel]);
+
+  const appointments = useMemo(() => {
+    if (calendarDeptFilter === 'ALL') return allAppointments;
+    return allAppointments.filter((app) =>
+      app.items.some((it) => itemDeptKey(it, app) === calendarDeptFilter),
+    );
+  }, [allAppointments, calendarDeptFilter, itemDeptKey]);
+
   const kpis = useMemo(() => {
     const active = appointments.filter((a) => a.status !== 'CANCELLED' && a.status !== 'NO_SHOW');
     return {
@@ -321,17 +424,34 @@ export default function SpaCalendarPage() {
     };
   }, [appointments]);
 
-  function openNewBookingDrawer(prefill?: { therapistId?: string; roomId?: string; timeHm?: string }) {
-    const firstService = snapshot?.services.find((s) => s.isActive !== false);
+  function openNewBookingDrawer(prefill?: {
+    therapistId?: string;
+    roomId?: string;
+    resourceId?: string;
+    department?: string;
+    timeHm?: string;
+  }) {
+    const targetDept = prefill?.department || (calendarDeptFilter !== 'ALL' ? calendarDeptFilter : 'ALL');
+    const deptPool =
+      targetDept === 'ALL'
+        ? activeServices
+        : activeServices.filter((s) => serviceDeptKey(s) === targetDept);
+    const firstService = deptPool[0] ?? activeServices[0] ?? null;
     const firstTherapist = prefill?.therapistId || snapshot?.therapists.find((t) => t.isActive !== false)?.id || '';
-    const firstRoom = prefill?.roomId || snapshot?.rooms.find((r) => r.status !== 'MAINTENANCE')?.id || '';
+    const firstRoom =
+      prefill?.resourceId
+        ? ''
+        : prefill?.roomId || snapshot?.rooms.find((r) => r.status !== 'MAINTENANCE')?.id || '';
+    setBookingDeptFilter(firstService && targetDept !== 'ALL' && deptPool.length > 0 ? targetDept : 'ALL');
+    setBookingDate(dateStr);
     setSelectedItems(
       firstService
         ? [{
+            department: serviceDeptKey(firstService),
             spaServiceId: firstService.id,
             variantId: defaultVariantForService(firstService),
             addonIds: [],
-            resourceId: null,
+            resourceId: prefill?.resourceId ?? null,
             therapistId: firstTherapist,
             therapistIds: firstTherapist ? [firstTherapist] : [],
             roomId: firstRoom,
@@ -341,6 +461,7 @@ export default function SpaCalendarPage() {
     setDeliveryMode('IN_SPA');
     setDeliveryAddress('');
     setStartTimeHm(prefill?.timeHm || defaultStartTimeForDate(dateStr));
+    setSubmitMode('BOOK_ONLY');
     setBookingOpen(true);
   }
 
@@ -371,8 +492,9 @@ export default function SpaCalendarPage() {
     }
   }
 
-  async function handleCreateAppointment(e: React.FormEvent) {
+  async function handleCreateAppointment(e: React.FormEvent, modeOverride?: 'BOOK_ONLY' | 'BOOK_AND_PAY') {
     e.preventDefault();
+    const activeMode = modeOverride ?? submitMode;
     if (!snapshot) return;
     const locId = selectedLocationId || snapshot.defaultLocationId;
     if (!locId) {
@@ -383,8 +505,21 @@ export default function SpaCalendarPage() {
       toast.error('Please enter or select a customer name.');
       return;
     }
+    if (activeServices.length === 0) {
+      toast.error('Add at least one active treatment in Spa Services before booking.');
+      return;
+    }
     if (selectedItems.length === 0 || selectedItems.some((i) => !i.spaServiceId)) {
       toast.error('Please select at least one treatment service.');
+      return;
+    }
+    const hasUnassignedConsultation = selectedItems.some((it) => {
+      const svc = activeServices.find((s) => s.id === it.spaServiceId);
+      const hasSpecialist = Boolean(it.therapistId || (it.therapistIds ?? []).some(Boolean));
+      return svc?.isConsultation && !hasSpecialist;
+    });
+    if (hasUnassignedConsultation && snapshot.therapists.some((t) => t.isActive !== false)) {
+      toast.error('Please assign a specialist/consultant so the private consultation room link is created automatically.');
       return;
     }
 
@@ -393,7 +528,7 @@ export default function SpaCalendarPage() {
       return;
     }
 
-    const scheduledStartIso = new Date(`${dateStr}T${startTimeHm}:00`).toISOString();
+    const scheduledStartIso = new Date(`${bookingDate}T${startTimeHm}:00`).toISOString();
     setSubmitting(true);
     const res = await provider.spa.createAppointment({
       spaLocationId: locId,
@@ -433,9 +568,24 @@ export default function SpaCalendarPage() {
       return;
     }
 
-    toast.success(isDesktop ? 'Appointment booked locally (queued for sync)' : 'Appointment booked');
+    const createdId = res.data?.appointment?.id as string | undefined;
     setBookingOpen(false);
     setNotes('');
+    if (bookingDate !== dateStr) {
+      setDateStr(bookingDate);
+    }
+
+    if (activeMode === 'BOOK_AND_PAY' && createdId) {
+      toast.success('Appointment booked — opening Spa POS to collect payment');
+      router.push(`/spa-pos/register?appointmentId=${encodeURIComponent(createdId)}`);
+      return;
+    }
+
+    toast.success(
+      isDesktop
+        ? 'Appointment booked locally (unpaid · queued for sync)'
+        : 'Appointment booked (unpaid — collect payment via Spa POS)',
+    );
     await loadSnapshot(true);
   }
 
@@ -480,18 +630,67 @@ export default function SpaCalendarPage() {
   const columns = useMemo(() => {
     if (!snapshot) return [];
     if (viewMode === 'ROOM') {
-      return snapshot.rooms.map((room) => ({
+      const roomCols: Array<{
+        id: string;
+        kind: 'ROOM' | 'RESOURCE' | 'VIRTUAL' | 'THERAPIST' | 'UNASSIGNED';
+        title: string;
+        subtitle: string;
+        badge: string;
+        items: SpaAppointmentLite[];
+      }> = snapshot.rooms.map((room) => ({
         id: room.id,
+        kind: 'ROOM' as const,
         title: room.name,
         subtitle: `${room.roomType || 'SINGLE'} • ${room.status}`,
         badge: room.status,
         items: appointments.filter((app) => app.items.some((it) => it.roomId === room.id)),
       }));
+      for (const res of snapshot.resources ?? []) {
+        if (res.isActive === false) continue;
+        // Skip stations that already map 1:1 to a room shown above.
+        if (roomCols.some((c) => c.id === res.id)) continue;
+        const kindLabel = SPA_RESOURCE_KIND_LABELS[res.kind as SpaResourceKind] || res.kind;
+        roomCols.push({
+          id: res.id,
+          kind: 'RESOURCE' as const,
+          title: res.name,
+          subtitle: `${kindLabel} • ${res.status}`,
+          badge: res.status,
+          items: appointments.filter((app) => app.items.some((it) => it.resourceId === res.id)),
+        });
+      }
+      const offSiteOrVirtual = appointments.filter((app) =>
+        app.items.some(
+          (it) =>
+            !it.roomId &&
+            !it.resourceId &&
+            (app.deliveryMode !== 'IN_SPA' || itemDeptKey(it, app) === 'CONSULTATION'),
+        ),
+      );
+      if (offSiteOrVirtual.length > 0) {
+        roomCols.push({
+          id: 'OFFSITE_VIRTUAL',
+          kind: 'VIRTUAL' as const,
+          title: 'Virtual & Off-Site',
+          subtitle: 'Consultations, Home, Office & Hotel Room',
+          badge: 'DISPATCH',
+          items: offSiteOrVirtual,
+        });
+      }
+      return roomCols;
     }
-    const baseCols = snapshot.therapists.map((th) => ({
+    const baseCols: Array<{
+      id: string;
+      kind: 'ROOM' | 'RESOURCE' | 'VIRTUAL' | 'THERAPIST' | 'UNASSIGNED';
+      title: string;
+      subtitle: string;
+      badge: string;
+      items: SpaAppointmentLite[];
+    }> = snapshot.therapists.map((th) => ({
       id: th.id,
+      kind: 'THERAPIST' as const,
       title: th.displayName,
-      subtitle: (th.specialties ?? []).slice(0, 2).join(', ') || 'Therapist',
+      subtitle: (th.specialties ?? []).slice(0, 2).join(', ') || 'Specialist',
       badge: th.isActive === false ? 'INACTIVE' : 'ACTIVE',
       items: appointments.filter((app) =>
         app.items.some(
@@ -499,18 +698,19 @@ export default function SpaCalendarPage() {
         ),
       ),
     }));
-    const unassigned = appointments.filter((app) => app.items.some((it) => !it.therapistId));
+    const unassigned = appointments.filter((app) => app.items.some((it) => !it.therapistId && !(it.therapists?.length)));
     if (unassigned.length > 0) {
       baseCols.push({
         id: 'UNASSIGNED',
+        kind: 'UNASSIGNED' as const,
         title: 'Unassigned Queue',
-        subtitle: 'Needs therapist assignment',
+        subtitle: 'Needs specialist assignment',
         badge: 'PENDING',
         items: unassigned,
       });
     }
     return baseCols;
-  }, [snapshot, viewMode, appointments]);
+  }, [snapshot, viewMode, appointments, itemDeptKey]);
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
@@ -531,7 +731,7 @@ export default function SpaCalendarPage() {
             )}
           </div>
           <p className="max-w-2xl text-xs leading-relaxed text-slate-400 sm:text-[13px]">
-            Book walk-ins and advance appointments, assign therapists &amp; rooms, check in guests, and hand off directly to Spa POS.
+            Unified schedule for Spa, Salon, Barber, Nails, Beauty &amp; Maintenance, Makeup, Wellness, and virtual Consultations — assign specialists, rooms &amp; stations, and settle directly in Spa POS.
           </p>
         </div>
 
@@ -592,7 +792,7 @@ export default function SpaCalendarPage() {
                   viewMode === mode ? 'bg-teal-500/20 text-teal-300' : 'text-slate-400 hover:text-white'
                 }`}
               >
-                {mode === 'THERAPIST' ? 'By Therapist' : mode === 'ROOM' ? 'By Room' : 'Agenda'}
+                {mode === 'THERAPIST' ? 'By Specialist' : mode === 'ROOM' ? 'Rooms & Stations' : 'Agenda'}
               </button>
             ))}
           </div>
@@ -637,6 +837,37 @@ export default function SpaCalendarPage() {
         </div>
       </div>
 
+      {/* Department Filter Strip */}
+      {calendarDeptTabs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-2.5">
+          <button
+            type="button"
+            onClick={() => setCalendarDeptFilter('ALL')}
+            className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+              calendarDeptFilter === 'ALL'
+                ? 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white'
+            }`}
+          >
+            All Services ({allAppointments.length})
+          </button>
+          {calendarDeptTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setCalendarDeptFilter(tab.key)}
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                calendarDeptFilter === tab.key
+                  ? 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                  : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white'
+              }`}
+            >
+              {tab.label} ({tab.appointmentCount})
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Main Schedule Body */}
       {loading ? (
         <div className="flex h-64 items-center justify-center rounded-2xl border border-white/[0.07] bg-[#0c1624]/70 text-sm text-slate-400">
@@ -644,14 +875,14 @@ export default function SpaCalendarPage() {
         </div>
       ) : viewMode === 'LIST' ? (
         <div className="overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624]">
-          <table className="w-full min-w-[720px] text-left text-xs">
+          <table className="w-full min-w-[780px] text-left text-xs">
             <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Time</th>
                 <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Treatments</th>
-                <th className="px-4 py-3">Therapist & Room</th>
-                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Department &amp; Services</th>
+                <th className="px-4 py-3">Specialist &amp; Station</th>
+                <th className="px-4 py-3">Status &amp; Payment</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -659,12 +890,22 @@ export default function SpaCalendarPage() {
               {appointments.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
-                    No appointments scheduled for {dateStr}. Click &ldquo;New Booking / Walk-In&rdquo; to book a slot.
+                    {calendarDeptFilter === 'ALL'
+                      ? `No appointments scheduled for ${dateStr}. Click “New Booking / Walk-In” to book a slot.`
+                      : `No ${deptLabel(calendarDeptFilter)} appointments scheduled for ${dateStr}.`}
                   </td>
                 </tr>
               ) : (
                 appointments.map((app) => {
                   const firstItem = app.items[0];
+                  const depts = Array.from(new Set(app.items.map((it) => itemDeptKey(it, app))));
+                  const hasConsultation = depts.includes('CONSULTATION') || Boolean(app.consultationRoom);
+                  const staffNames = (firstItem?.therapists ?? [])
+                    .map((t) => t.therapist?.displayName)
+                    .filter(Boolean) as string[];
+                  const displayStaff = staffNames.length > 0 ? staffNames.join(', ') : firstItem?.therapist?.displayName || 'Unassigned';
+                  const paymentState = app.posOrder?.paymentStatus || (app.posOrder?.status === 'PAID' || app.posOrder?.status === 'COMPLETED' ? 'PAID' : null);
+                  const isPaid = paymentState === 'PAID';
                   return (
                     <tr
                       key={app.id}
@@ -673,6 +914,11 @@ export default function SpaCalendarPage() {
                     >
                       <td className="px-4 py-3 font-medium text-white">
                         {formatTimeShort(app.scheduledStart)} – {formatTimeShort(app.scheduledEnd)}
+                        {app.deliveryMode && app.deliveryMode !== 'IN_SPA' && (
+                          <div className="mt-1 text-[10px] font-semibold text-amber-300">
+                            {SPA_DELIVERY_MODE_LABELS[app.deliveryMode as SpaDeliveryMode]?.split(' /')[0] || app.deliveryMode}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-white">{app.customerName}</div>
@@ -683,19 +929,62 @@ export default function SpaCalendarPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-200">
-                        {app.items.map((i) => spaAppointmentItemDisplayName(i)).join(', ')}
+                        <div className="mb-1 flex flex-wrap gap-1">
+                          {depts.map((d) => (
+                            <span
+                              key={d}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                                d === 'CONSULTATION'
+                                  ? 'border-sky-400/35 bg-sky-500/15 text-sky-200'
+                                  : 'border-[#d894a3]/30 bg-[#d894a3]/10 text-[#f0c0ca]'
+                              }`}
+                            >
+                              {d === 'CONSULTATION' && <Video className="h-2.5 w-2.5" />}
+                              {deptLabel(d)}
+                            </span>
+                          ))}
+                        </div>
+                        <div>{app.items.map((i) => spaAppointmentItemDisplayName(i)).join(', ')}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-300">
-                        <div>{firstItem?.therapist?.displayName || 'Unassigned'}</div>
-                        <div className="text-[11px] text-slate-400">{firstItem?.resourceId ? resourceNameById.get(firstItem.resourceId) || firstItem?.room?.name || 'Station TBA' : firstItem?.room?.name || 'No room'}</div>
+                        <div>{displayStaff}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {hasConsultation && !firstItem?.room?.name && !firstItem?.resourceId
+                            ? `Virtual (${app.consultationRoom?.channel || 'Room pending'})`
+                            : firstItem?.resourceId
+                              ? resourceNameById.get(firstItem.resourceId) || firstItem?.room?.name || 'Station TBA'
+                              : firstItem?.room?.name || (app.deliveryMode && app.deliveryMode !== 'IN_SPA' ? 'Off-Site' : 'No room')}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(app.status)}`}>
-                          {app.status}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(app.status)}`}>
+                            {app.status}
+                          </span>
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              isPaid ? 'text-emerald-300' : app.posOrderId ? 'text-amber-300' : 'text-slate-400'
+                            }`}
+                          >
+                            {isPaid
+                              ? 'Paid in POS'
+                              : app.posOrderId
+                                ? `POS: ${paymentState || app.posOrder?.status || 'Open'}`
+                                : 'Unpaid'}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {app.consultationRoom?.id && (
+                            <Link
+                              href={`/spa/consultations/${encodeURIComponent(app.consultationRoom.id)}/room`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+                            >
+                              <Video className="h-3 w-3" />
+                              Room
+                            </Link>
+                          )}
                           {(app.status === 'BOOKED' || app.status === 'CONFIRMED') && (
                             <button
                               type="button"
@@ -705,12 +994,14 @@ export default function SpaCalendarPage() {
                               Check In
                             </button>
                           )}
-                          <Link
-                            href={`/spa/pos?appointmentId=${encodeURIComponent(app.id)}`}
-                            className="rounded-lg border border-teal-500/40 bg-teal-500/15 px-2.5 py-1 text-[11px] font-semibold text-teal-300 hover:bg-teal-500/25"
-                          >
-                            Checkout POS
-                          </Link>
+                          {showPosHandoff && (
+                            <Link
+                              href={`/spa-pos/register?appointmentId=${encodeURIComponent(app.id)}`}
+                              className="rounded-lg border border-teal-500/40 bg-teal-500/15 px-2.5 py-1 text-[11px] font-semibold text-teal-300 hover:bg-teal-500/25"
+                            >
+                              {isPaid ? 'View POS' : 'Checkout POS'}
+                            </Link>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -723,32 +1014,49 @@ export default function SpaCalendarPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {columns.length === 0 ? (
-            <div className="col-span-full rounded-2xl border border-dashed border-white/[0.11] p-10 text-center text-sm text-slate-400">
-              Add therapists and treatment rooms in Spa Management before scheduling slots.
+            <div className="col-span-full space-y-3 rounded-2xl border border-dashed border-white/[0.11] p-10 text-center text-sm text-slate-400">
+              <p>
+                Set up your branch services (Spa, Salon, Barber, Nails, Beauty &amp; Maintenance, Consultations), specialists, and rooms/stations before scheduling slots.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                <Link href="/spa/services" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-[#f0c0ca] hover:bg-white/[0.07]">
+                  Manage Services
+                </Link>
+                <Link href="/spa/therapists" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-teal-300 hover:bg-white/[0.07]">
+                  Manage Specialists
+                </Link>
+                <Link href="/spa/rooms" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-slate-200 hover:bg-white/[0.07]">
+                  Rooms &amp; Stations
+                </Link>
+              </div>
             </div>
           ) : (
             columns.map((col) => (
               <div key={col.id} className="flex flex-col rounded-2xl border border-white/[0.07] bg-[#0c1624]">
-                <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
-                  <div>
-                    <div className="text-sm font-semibold text-white">{col.title}</div>
-                    <div className="text-[11px] text-slate-400">{col.subtitle}</div>
+                <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-white">{col.title}</div>
+                    <div className="truncate text-[11px] text-slate-400">{col.subtitle}</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openNewBookingDrawer(
-                        viewMode === 'ROOM'
-                          ? { roomId: col.id }
-                          : col.id !== 'UNASSIGNED'
-                            ? { therapistId: col.id }
-                            : undefined,
-                      )
-                    }
-                    className="rounded-lg border border-white/[0.11] bg-[#08111e] px-2.5 py-1 text-[11px] font-medium text-teal-300 hover:bg-white/[0.07]"
-                  >
-                    + Book
-                  </button>
+                  {col.kind !== 'VIRTUAL' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openNewBookingDrawer(
+                          col.kind === 'ROOM'
+                            ? { roomId: col.id }
+                            : col.kind === 'RESOURCE'
+                              ? { resourceId: col.id }
+                              : col.kind === 'THERAPIST'
+                                ? { therapistId: col.id }
+                                : undefined,
+                        )
+                      }
+                      className="shrink-0 rounded-lg border border-white/[0.11] bg-[#08111e] px-2.5 py-1 text-[11px] font-medium text-teal-300 hover:bg-white/[0.07]"
+                    >
+                      + Book
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex-1 space-y-2.5 p-3">
@@ -759,10 +1067,27 @@ export default function SpaCalendarPage() {
                   ) : (
                     col.items.map((app) => {
                       const activeItem =
-                        app.items.find((it) => (viewMode === 'ROOM' ? it.roomId === col.id : it.therapistId === col.id)) ??
-                        app.items[0];
+                        app.items.find((it) => {
+                          if (col.kind === 'ROOM') return it.roomId === col.id;
+                          if (col.kind === 'RESOURCE') return it.resourceId === col.id;
+                          if (col.kind === 'THERAPIST') {
+                            return it.therapistId === col.id || it.therapists?.some((t) => t.therapistId === col.id);
+                          }
+                          return false;
+                        }) ?? app.items[0];
+                      const activeDept = activeItem ? itemDeptKey(activeItem, app) : 'SPA';
+                      const isConsult = activeDept === 'CONSULTATION' || Boolean(app.consultationRoom);
                       const sess = activeItem?.session;
                       const elapsed = computeSessionElapsedSeconds(sess, nowMs);
+                      const staffNames = (activeItem?.therapists ?? [])
+                        .map((t) => t.therapist?.displayName)
+                        .filter(Boolean) as string[];
+                      const displayStaff = staffNames.length > 0 ? staffNames.join(', ') : activeItem?.therapist?.displayName || 'Unassigned';
+                      const locationLabel = isConsult && !activeItem?.room?.name && !activeItem?.resourceId
+                        ? `Virtual (${app.consultationRoom?.channel || 'Consult'})`
+                        : (activeItem?.resourceId ? resourceNameById.get(activeItem.resourceId) : null) ||
+                          activeItem?.room?.name ||
+                          (app.deliveryMode && app.deliveryMode !== 'IN_SPA' ? 'Off-Site' : 'No room');
                       return (
                         <div
                           key={`${col.id}-${app.id}`}
@@ -770,8 +1095,8 @@ export default function SpaCalendarPage() {
                           className="cursor-pointer rounded-xl border border-white/[0.07] bg-[#08111e]/85 p-3 transition hover:border-teal-500/40"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="text-xs font-bold text-white">{app.customerName}</div>
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-bold text-white">{app.customerName}</div>
                               <div className="mt-0.5 text-[11px] text-slate-400">
                                 {formatTimeShort(activeItem?.scheduledStart)} – {formatTimeShort(activeItem?.scheduledEnd)}
                                 {app.customerType === 'HOTEL_GUEST' && (app.roomNumberSnapshot || app.roomNumber)
@@ -779,19 +1104,35 @@ export default function SpaCalendarPage() {
                                   : ''}
                               </div>
                             </div>
-                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(app.status)}`}>
+                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(app.status)}`}>
                               {app.status}
                             </span>
                           </div>
 
-                          <div className="mt-2 flex items-center justify-between text-[11px]">
-                            <span className="font-medium text-teal-300">
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
+                                isConsult
+                                  ? 'border-sky-400/35 bg-sky-500/15 text-sky-200'
+                                  : 'border-[#d894a3]/30 bg-[#d894a3]/10 text-[#f0c0ca]'
+                              }`}
+                            >
+                              {isConsult && <Video className="h-2.5 w-2.5" />}
+                              {deptLabel(activeDept)}
+                            </span>
+                            {app.deliveryMode && app.deliveryMode !== 'IN_SPA' && (
+                              <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200">
+                                {SPA_DELIVERY_MODE_LABELS[app.deliveryMode as SpaDeliveryMode]?.split(' /')[0] || app.deliveryMode}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="truncate font-medium text-teal-300">
                               {activeItem ? spaAppointmentItemDisplayName(activeItem) : 'Treatment'}
                             </span>
-                            <span className="text-slate-400">
-                              {viewMode === 'ROOM'
-                                ? activeItem?.therapist?.displayName || 'Unassigned'
-                                : (activeItem?.resourceId ? resourceNameById.get(activeItem.resourceId) : null) || activeItem?.room?.name || 'No room'}
+                            <span className="shrink-0 text-slate-400">
+                              {col.kind === 'ROOM' || col.kind === 'RESOURCE' ? displayStaff : locationLabel}
                             </span>
                           </div>
 
@@ -834,9 +1175,9 @@ export default function SpaCalendarPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateAppointment} className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
+            <form onSubmit={(e) => void handleCreateAppointment(e)} className="flex-1 space-y-5 overflow-y-auto p-4 text-xs sm:p-5">
               {/* Source & Customer Type */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block font-semibold text-slate-300">Booking Source</label>
                   <select
@@ -882,8 +1223,8 @@ export default function SpaCalendarPage() {
               </div>
 
               {/* Customer Lookup */}
-              <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/90 p-3.5 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/90 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-slate-200">
                     {customerType === 'HOTEL_GUEST' ? 'Find Checked-In Hotel Guest (by Room # or Name)' : 'Find or Register Spa Customer'}
                   </span>
@@ -963,7 +1304,7 @@ export default function SpaCalendarPage() {
                 )}
 
                 {showNewCustomerInline && (
-                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-teal-500/30 bg-[#08111e] p-2.5">
+                  <div className="grid grid-cols-1 gap-2 rounded-xl border border-teal-500/30 bg-[#08111e] p-2.5 sm:grid-cols-3">
                     <input
                       type="text"
                       placeholder="First name *"
@@ -978,18 +1319,18 @@ export default function SpaCalendarPage() {
                       onChange={(e) => setNewLastName(e.target.value)}
                       className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-slate-100"
                     />
-                    <div className="flex gap-1">
+                    <div className="flex gap-1.5">
                       <input
                         type="text"
                         placeholder="Phone"
                         value={newPhone}
                         onChange={(e) => setNewPhone(e.target.value)}
-                        className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
+                        className="w-full min-w-0 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                       />
                       <button
                         type="button"
                         onClick={(e) => void handleQuickRegisterCustomer(e)}
-                        className="rounded-lg bg-teal-500 px-2.5 font-semibold text-slate-950 hover:bg-teal-400"
+                        className="shrink-0 rounded-lg bg-teal-500 px-3 font-semibold text-slate-950 hover:bg-teal-400"
                       >
                         Save
                       </button>
@@ -997,7 +1338,7 @@ export default function SpaCalendarPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[11px] text-slate-400">Customer Name *</label>
                     <input
@@ -1031,6 +1372,18 @@ export default function SpaCalendarPage() {
                       />
                     )}
                   </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-slate-400">
+                    Email (optional — for reminders, receipts &amp; virtual consultation links)
+                  </label>
+                  <input
+                    type="email"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    placeholder="guest@example.com"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
+                  />
                 </div>
               </div>
 
@@ -1099,323 +1452,467 @@ export default function SpaCalendarPage() {
 
               {/* Treatment Items & Allocation */}
               <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/90 p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">Treatments &amp; Resource Allocation</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const firstSvc = snapshot?.services[0] ?? null;
-                      const firstService = firstSvc?.id || '';
-                      setSelectedItems((prev) => [
-                        ...prev,
-                        {
-                          spaServiceId: firstService,
-                          variantId: defaultVariantForService(firstSvc),
-                          addonIds: [],
-                          resourceId: null,
-                          therapistId: '',
-                          therapistIds: [],
-                          roomId: '',
-                          equipmentId: '',
-                        },
-                      ]);
-                    }}
-                    className="text-[11px] font-semibold text-teal-300 hover:text-teal-200"
-                  >
-                    + Add Another Treatment
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-200">Department, Treatments &amp; Allocation</span>
+                  {activeServices.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const filteredPool =
+                          bookingDeptFilter === 'ALL'
+                            ? activeServices
+                            : activeServices.filter((s) => serviceDeptKey(s) === bookingDeptFilter);
+                        const firstSvc = filteredPool[0] ?? activeServices[0] ?? null;
+                        if (!firstSvc) return;
+                        setSelectedItems((prev) => [
+                          ...prev,
+                          {
+                            department: serviceDeptKey(firstSvc),
+                            spaServiceId: firstSvc.id,
+                            variantId: defaultVariantForService(firstSvc),
+                            addonIds: [],
+                            resourceId: null,
+                            therapistId: '',
+                            therapistIds: [],
+                            roomId: '',
+                            equipmentId: '',
+                          },
+                        ]);
+                      }}
+                      className="text-[11px] font-semibold text-teal-300 hover:text-teal-200"
+                    >
+                      + Add Another Treatment
+                    </button>
+                  )}
                 </div>
 
-                {selectedItems.map((item, idx) => {
-                  const rowService = snapshot?.services.find((s) => s.id === item.spaServiceId);
-                  const rowRequirements = rowService && deliveryMode === 'IN_SPA'
-                    ? selectSpaResourceRequirements(rowService.resourceRequirements ?? [], {
-                        variantId: item.variantId !== undefined ? item.variantId : defaultVariantForService(rowService),
-                        addonIds: item.addonIds ?? [],
-                      })
-                    : [];
-                  const primaryRequirement = rowRequirements[0] ?? null;
-                  const compatibleResources = (snapshot?.resources ?? []).filter((res) => {
-                    if (!primaryRequirement) return false;
-                    if (res.isActive === false || res.status === 'MAINTENANCE') return false;
-                    if (primaryRequirement.resourceId) return res.id === primaryRequirement.resourceId;
-                    return primaryRequirement.allowFallback ? true : res.kind === primaryRequirement.resourceKind;
-                  });
-                  const minTherapists = Math.max(1, Number(rowService?.requiredTherapists ?? 1));
-                  const currentIds = item.therapistIds?.length
-                    ? item.therapistIds
-                    : item.therapistId
-                      ? [item.therapistId]
-                      : [''];
-                  const slotsNeeded = Math.max(minTherapists, currentIds.length);
-                  const paddedIds = Array.from({ length: slotsNeeded }, (_, sIdx) => currentIds[sIdx] ?? '');
-
-                  const setRowTherapistAt = (slotIdx: number, tid: string) => {
-                    const next = [...paddedIds];
-                    next[slotIdx] = tid;
-                    const compact = next.filter(Boolean);
-                    setSelectedItems((prev) =>
-                      prev.map((row, i) =>
-                        i === idx ? { ...row, therapistId: compact[0] || '', therapistIds: next } : row,
-                      ),
-                    );
-                  };
-
-                  return (
-                    <div key={idx} className="space-y-2.5 rounded-xl border border-white/[0.07] bg-[#08111e] p-3">
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <div>
-                          <label className="mb-1 block text-[10px] uppercase text-slate-400">Treatment</label>
-                          <select
-                            value={item.spaServiceId}
-                            onChange={(e) => {
-                              const nextSvc = snapshot?.services.find((s) => s.id === e.target.value) ?? null;
-                              setSelectedItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx
-                                    ? {
-                                        ...row,
-                                        spaServiceId: e.target.value,
-                                        variantId: defaultVariantForService(nextSvc),
-                                        addonIds: [],
-                                        resourceId: null,
-                                      }
-                                    : row,
-                                ),
-                              );
+                {activeServices.length === 0 ? (
+                  <div className="space-y-2.5 rounded-xl border border-amber-400/30 bg-amber-500/[0.08] p-4 text-center">
+                    <div className="text-xs font-semibold text-amber-200">
+                      No active treatments or services found for this branch
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-slate-300">
+                      Add Spa treatments, Salon, Barber, Nails, Beauty, or Consultation services in the catalogue before creating appointments.
+                    </p>
+                    <Link
+                      href="/spa/services"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-3.5 py-2 text-[11px] font-semibold text-[#15080d] hover:brightness-105"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Treatments in Catalogue
+                    </Link>
+                  </div>
+                ) : (
+                  <>
+                    {/* Department quick-filter pills */}
+                    {departmentOptions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setBookingDeptFilter('ALL')}
+                          className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                            bookingDeptFilter === 'ALL'
+                              ? 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                              : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          All ({activeServices.length})
+                        </button>
+                        {departmentOptions.map((dept) => (
+                          <button
+                            key={dept.key}
+                            type="button"
+                            onClick={() => {
+                              setBookingDeptFilter(dept.key);
+                              const firstInDept = activeServices.find((s) => serviceDeptKey(s) === dept.key);
+                              if (firstInDept && selectedItems.length === 1 && serviceDeptKey(activeServices.find((s) => s.id === selectedItems[0]?.spaServiceId) ?? firstInDept) !== dept.key) {
+                                setSelectedItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === 0
+                                      ? {
+                                          ...row,
+                                          department: dept.key,
+                                          spaServiceId: firstInDept.id,
+                                          variantId: defaultVariantForService(firstInDept),
+                                          addonIds: [],
+                                          resourceId: null,
+                                        }
+                                      : row,
+                                  ),
+                                );
+                              }
                             }}
-                            className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
+                            className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                              bookingDeptFilter === dept.key
+                                ? 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                                : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white'
+                            }`}
                           >
-                            {(snapshot?.services ?? []).map((svc) => (
-                              <option key={svc.id} value={svc.id}>
-                                {svc.name} ({svc.durationMinutes}m • {formatNaira(svc.price)})
-                                {(svc.requiredTherapists ?? 1) > 1 ? ` · ${svc.requiredTherapists} Therapists` : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                            {dept.label} ({dept.count})
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
-                        {primaryRequirement ? (
-                          <div>
-                            <label className="mb-1 block text-[10px] uppercase text-slate-400">
-                              Station ({SPA_RESOURCE_KIND_LABELS[primaryRequirement.resourceKind as SpaResourceKind] || primaryRequirement.resourceKind})
-                            </label>
-                            <select
-                              value={item.resourceId ?? ''}
-                              onChange={(e) =>
-                                setSelectedItems((prev) =>
-                                  prev.map((row, i) => (i === idx ? { ...row, resourceId: e.target.value || null } : row)),
-                                )
-                              }
-                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                            >
-                              <option value="">Auto-assign free station</option>
-                              {compatibleResources.map((res) => (
-                                <option key={res.id} value={res.id}>
-                                  {res.name} ({res.status})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        ) : (
-                          <div>
-                            <label className="mb-1 block text-[10px] uppercase text-slate-400">
-                              {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
-                                ? 'Treatment Room (Off-Site)'
-                                : 'Treatment Room'}
-                            </label>
-                            <select
-                              disabled={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'}
-                              value={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE' ? '' : item.roomId}
-                              onChange={(e) =>
-                                setSelectedItems((prev) =>
-                                  prev.map((row, i) => (i === idx ? { ...row, roomId: e.target.value } : row)),
-                                )
-                              }
-                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100 disabled:opacity-50"
-                            >
-                              <option value="">
-                                {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
-                                  ? 'Not Required (Off-Site)'
-                                  : 'No Room'}
-                              </option>
-                              {(snapshot?.rooms ?? []).map((rm) => (
-                                <option key={rm.id} value={rm.id}>
-                                  {rm.name} ({rm.status})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
+                    {selectedItems.map((item, idx) => {
+                      const rowService = activeServices.find((s) => s.id === item.spaServiceId) ?? null;
+                      const rowDept =
+                        item.department && item.department !== 'ALL'
+                          ? item.department
+                          : bookingDeptFilter !== 'ALL'
+                            ? bookingDeptFilter
+                            : rowService
+                              ? serviceDeptKey(rowService)
+                              : 'ALL';
+                      const rowServiceOptions =
+                        rowDept === 'ALL'
+                          ? activeServices
+                          : activeServices.filter((s) => serviceDeptKey(s) === rowDept);
+                      const rowRequirements = rowService && deliveryMode === 'IN_SPA'
+                        ? selectSpaResourceRequirements(rowService.resourceRequirements ?? [], {
+                            variantId: item.variantId !== undefined ? item.variantId : defaultVariantForService(rowService),
+                            addonIds: item.addonIds ?? [],
+                          })
+                        : [];
+                      const primaryRequirement = rowRequirements[0] ?? null;
+                      const compatibleResources = (snapshot?.resources ?? []).filter((res) => {
+                        if (!primaryRequirement) return false;
+                        if (res.isActive === false || res.status === 'MAINTENANCE') return false;
+                        if (primaryRequirement.resourceId) return res.id === primaryRequirement.resourceId;
+                        return primaryRequirement.allowFallback ? true : res.kind === primaryRequirement.resourceKind;
+                      });
+                      const minTherapists = Math.max(1, Number(rowService?.requiredTherapists ?? 1));
+                      const currentIds = item.therapistIds?.length
+                        ? item.therapistIds
+                        : item.therapistId
+                          ? [item.therapistId]
+                          : [''];
+                      const slotsNeeded = Math.max(minTherapists, currentIds.length);
+                      const paddedIds = Array.from({ length: slotsNeeded }, (_, sIdx) => currentIds[sIdx] ?? '');
 
-                        <div className="flex items-end gap-1.5">
-                          <div className="flex-1">
-                            <label className="mb-1 block text-[10px] uppercase text-slate-400">Equipment (Add-On Fee)</label>
-                            <select
-                              value={item.equipmentId || ''}
-                              onChange={(e) =>
-                                setSelectedItems((prev) =>
-                                  prev.map((row, i) => (i === idx ? { ...row, equipmentId: e.target.value } : row)),
-                                )
-                              }
-                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                            >
-                              <option value="">None</option>
-                              {(snapshot?.equipment ?? [])
-                                .filter((eq) => eq.isActive !== false && eq.status !== 'MAINTENANCE' && eq.status !== 'RETIRED')
-                                .map((eq) => (
-                                  <option key={eq.id} value={eq.id}>
-                                    {eq.name} ({eq.quantity ?? eq.totalUnits ?? 1}u)
-                                    {Number(eq.extraFee ?? 0) > 0 ? ` +${formatNaira(eq.extraFee)}` : ''}
+                      const setRowTherapistAt = (slotIdx: number, tid: string) => {
+                        const next = [...paddedIds];
+                        next[slotIdx] = tid;
+                        const compact = next.filter(Boolean);
+                        setSelectedItems((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, therapistId: compact[0] || '', therapistIds: next } : row,
+                          ),
+                        );
+                      };
+
+                      return (
+                        <div key={idx} className="space-y-2.5 rounded-xl border border-white/[0.07] bg-[#08111e] p-3">
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[10px] uppercase text-slate-400">Department</label>
+                              <select
+                                value={rowDept}
+                                onChange={(e) => {
+                                  const nextDept = e.target.value;
+                                  const pool =
+                                    nextDept === 'ALL'
+                                      ? activeServices
+                                      : activeServices.filter((s) => serviceDeptKey(s) === nextDept);
+                                  const nextSvc = pool[0] ?? null;
+                                  setSelectedItems((prev) =>
+                                    prev.map((row, i) =>
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            department: nextDept,
+                                            spaServiceId: nextSvc?.id || '',
+                                            variantId: defaultVariantForService(nextSvc),
+                                            addonIds: [],
+                                            resourceId: null,
+                                          }
+                                        : row,
+                                    ),
+                                  );
+                                }}
+                                className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
+                              >
+                                <option value="ALL">All Departments ({activeServices.length})</option>
+                                {departmentOptions.map((dept) => (
+                                  <option key={dept.key} value={dept.key}>
+                                    {dept.label} ({dept.count})
                                   </option>
                                 ))}
-                            </select>
-                          </div>
-                          {selectedItems.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setSelectedItems((prev) => prev.filter((_, i) => i !== idx))}
-                              className="rounded-lg border border-white/[0.07] p-1.5 text-rose-400 hover:bg-rose-500/10"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {(() => {
-                        const variants = (rowService?.variants ?? []).filter((variant) => variant.isActive !== false);
-                        const activeVariantId = item.variantId ?? defaultVariantForService(rowService);
-                        const addonLinks = addonLinksForSelection(rowService, activeVariantId);
-                        const rowPricing = selectionPricingFor(rowService, activeVariantId, item.addonIds);
-                        if (!rowService || (variants.length === 0 && addonLinks.length === 0)) return null;
-                        return (
-                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-white/[0.06] bg-[#0c1624]/70 p-2 sm:grid-cols-2">
-                            {variants.length > 0 && (
-                              <div>
-                                <label className="mb-1 block text-[10px] uppercase text-slate-400">Variant / Length</label>
+                              </select>
+                            </div>
+                            <div className="flex items-end gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <label className="mb-1 block text-[10px] uppercase text-slate-400">Treatment / Service</label>
                                 <select
-                                  value={activeVariantId ?? ''}
-                                  onChange={(e) =>
+                                  value={item.spaServiceId}
+                                  onChange={(e) => {
+                                    const nextSvc = activeServices.find((s) => s.id === e.target.value) ?? null;
                                     setSelectedItems((prev) =>
                                       prev.map((row, i) =>
                                         i === idx
                                           ? {
                                               ...row,
-                                              variantId: e.target.value || null,
-                                              resourceId: row.resourceId ?? null,
-                                              addonIds: (row.addonIds ?? []).filter((id) =>
-                                                addonLinksForSelection(rowService, e.target.value || null).some(
-                                                  (link) => link.addonId === id,
-                                                ),
-                                              ),
+                                              department: nextSvc ? serviceDeptKey(nextSvc) : row.department,
+                                              spaServiceId: e.target.value,
+                                              variantId: defaultVariantForService(nextSvc),
+                                              addonIds: [],
+                                              resourceId: null,
                                             }
                                           : row,
                                       ),
+                                    );
+                                  }}
+                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
+                                >
+                                  {rowServiceOptions.map((svc) => (
+                                    <option key={svc.id} value={svc.id}>
+                                      {svc.name} ({svc.durationMinutes}m • {formatNaira(svc.price)})
+                                      {(svc.requiredTherapists ?? 1) > 1 ? ` · ${svc.requiredTherapists} Staff` : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              {selectedItems.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedItems((prev) => prev.filter((_, i) => i !== idx))}
+                                  className="shrink-0 rounded-lg border border-white/[0.07] p-1.5 text-rose-400 hover:bg-rose-500/10"
+                                  aria-label="Remove treatment"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {rowService?.isConsultation && (
+                            <div
+                              className={`rounded-lg border px-2.5 py-1.5 text-[10px] ${
+                                item.therapistId || (item.therapistIds ?? []).some(Boolean)
+                                  ? 'border-sky-400/30 bg-sky-500/10 text-sky-200'
+                                  : 'border-amber-400/35 bg-amber-500/10 text-amber-200'
+                              }`}
+                            >
+                              {item.therapistId || (item.therapistIds ?? []).some(Boolean)
+                                ? `Virtual Consultation (${rowService.consultationChannels?.join(', ') || 'CHAT'}) — confirming automatically creates a private consultation room link.`
+                                : 'Virtual Consultation — assign a Specialist/Consultant below so the private consultation room link is created automatically.'}
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {primaryRequirement ? (
+                              <div>
+                                <label className="mb-1 block text-[10px] uppercase text-slate-400">
+                                  Station ({SPA_RESOURCE_KIND_LABELS[primaryRequirement.resourceKind as SpaResourceKind] || primaryRequirement.resourceKind})
+                                </label>
+                                <select
+                                  value={item.resourceId ?? ''}
+                                  onChange={(e) =>
+                                    setSelectedItems((prev) =>
+                                      prev.map((row, i) => (i === idx ? { ...row, resourceId: e.target.value || null } : row)),
                                     )
                                   }
                                   className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                                 >
-                                  {variants.map((variant) => (
-                                    <option key={variant.id} value={variant.id}>
-                                      {variant.name} ({variant.durationMinutes}m • {formatNaira(variant.price)})
+                                  <option value="">Auto-assign free station</option>
+                                  {compatibleResources.map((res) => (
+                                    <option key={res.id} value={res.id}>
+                                      {res.name} ({res.status})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            ) : (
+                              <div>
+                                <label className="mb-1 block text-[10px] uppercase text-slate-400">
+                                  {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
+                                    ? 'Treatment Room (Off-Site)'
+                                    : 'Treatment Room'}
+                                </label>
+                                <select
+                                  disabled={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'}
+                                  value={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE' ? '' : item.roomId}
+                                  onChange={(e) =>
+                                    setSelectedItems((prev) =>
+                                      prev.map((row, i) => (i === idx ? { ...row, roomId: e.target.value } : row)),
+                                    )
+                                  }
+                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100 disabled:opacity-50"
+                                >
+                                  <option value="">
+                                    {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
+                                      ? 'Not Required (Off-Site)'
+                                      : 'Auto / No Room Selected'}
+                                  </option>
+                                  {(snapshot?.rooms ?? []).map((rm) => (
+                                    <option key={rm.id} value={rm.id}>
+                                      {rm.name} ({rm.status})
                                     </option>
                                   ))}
                                 </select>
                               </div>
                             )}
-                            {addonLinks.length > 0 && (
-                              <div>
-                                <label className="mb-1 block text-[10px] uppercase text-slate-400">Add-Ons</label>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {addonLinks.map((link) => {
-                                    const checked = (item.addonIds ?? []).includes(link.addonId);
-                                    return (
-                                      <label
-                                        key={link.id}
-                                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] ${
-                                          checked
-                                            ? 'border-teal-500/40 bg-teal-500/10 text-teal-200'
-                                            : 'border-white/[0.07] bg-[#0c1624] text-slate-300'
-                                        }`}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={checked}
-                                          onChange={() =>
-                                            setSelectedItems((prev) =>
-                                              prev.map((row, i) => {
-                                                if (i !== idx) return row;
-                                                const current = row.addonIds ?? [];
-                                                const nextIds = checked
-                                                  ? current.filter((id) => id !== link.addonId)
-                                                  : [...current, link.addonId];
-                                                return { ...row, addonIds: nextIds };
-                                              }),
-                                            )
-                                          }
-                                        />
-                                        {link.addon.name} (+{formatNaira(link.addon.price)})
-                                      </label>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-                            {rowPricing && (
-                              <div className="text-[10px] text-slate-400 sm:col-span-2">
-                                Duration: {rowPricing.durationMinutes} min · Price: {formatNaira(rowPricing.unitPrice)}
-                                {rowPricing.addonsTotal > 0 ? ` (base ${formatNaira(rowPricing.basePrice)} + add-ons ${formatNaira(rowPricing.addonsTotal)})` : ''}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
 
-                      <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] uppercase text-slate-400">
-                            Assigned Practitioners ({minTherapists} required)
-                          </span>
-                          {slotsNeeded < 3 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSelectedItems((prev) =>
-                                  prev.map((row, i) =>
-                                    i === idx ? { ...row, therapistIds: [...paddedIds, ''] } : row,
-                                  ),
-                                )
-                              }
-                              className="text-[10px] font-semibold text-teal-300 hover:text-teal-200"
-                            >
-                              + Add Co-Therapist
-                            </button>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                          {paddedIds.map((tid, tIdx) => (
-                            <select
-                              key={tIdx}
-                              value={tid}
-                              onChange={(e) => setRowTherapistAt(tIdx, e.target.value)}
-                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                            >
-                              <option value="">
-                                {tIdx === 0 ? 'Primary Therapist' : `Co-Therapist #${tIdx + 1}`}
-                              </option>
-                              {(snapshot?.therapists ?? []).map((th) => (
-                                <option key={th.id} value={th.id}>
-                                  {th.displayName}
-                                </option>
+                            <div>
+                              <label className="mb-1 block text-[10px] uppercase text-slate-400">Equipment (Add-On Fee)</label>
+                              <select
+                                value={item.equipmentId || ''}
+                                onChange={(e) =>
+                                  setSelectedItems((prev) =>
+                                    prev.map((row, i) => (i === idx ? { ...row, equipmentId: e.target.value } : row)),
+                                  )
+                                }
+                                className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
+                              >
+                                <option value="">None</option>
+                                {(snapshot?.equipment ?? [])
+                                  .filter((eq) => eq.isActive !== false && eq.status !== 'MAINTENANCE' && eq.status !== 'RETIRED')
+                                  .map((eq) => (
+                                    <option key={eq.id} value={eq.id}>
+                                      {eq.name} ({eq.quantity ?? eq.totalUnits ?? 1}u)
+                                      {Number(eq.extraFee ?? 0) > 0 ? ` +${formatNaira(eq.extraFee)}` : ''}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          {(() => {
+                            const variants = (rowService?.variants ?? []).filter((variant) => variant.isActive !== false);
+                            const activeVariantId = item.variantId ?? defaultVariantForService(rowService);
+                            const addonLinks = addonLinksForSelection(rowService, activeVariantId);
+                            const rowPricing = selectionPricingFor(rowService, activeVariantId, item.addonIds);
+                            if (!rowService || (variants.length === 0 && addonLinks.length === 0)) return null;
+                            return (
+                              <div className="grid grid-cols-1 gap-2 rounded-lg border border-white/[0.06] bg-[#0c1624]/70 p-2 sm:grid-cols-2">
+                                {variants.length > 0 && (
+                                  <div>
+                                    <label className="mb-1 block text-[10px] uppercase text-slate-400">Variant / Length</label>
+                                    <select
+                                      value={activeVariantId ?? ''}
+                                      onChange={(e) =>
+                                        setSelectedItems((prev) =>
+                                          prev.map((row, i) =>
+                                            i === idx
+                                              ? {
+                                                  ...row,
+                                                  variantId: e.target.value || null,
+                                                  resourceId: row.resourceId ?? null,
+                                                  addonIds: (row.addonIds ?? []).filter((id) =>
+                                                    addonLinksForSelection(rowService, e.target.value || null).some(
+                                                      (link) => link.addonId === id,
+                                                    ),
+                                                  ),
+                                                }
+                                              : row,
+                                          ),
+                                        )
+                                      }
+                                      className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
+                                    >
+                                      {variants.map((variant) => (
+                                        <option key={variant.id} value={variant.id}>
+                                          {variant.name} ({variant.durationMinutes}m • {formatNaira(variant.price)})
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
+                                {addonLinks.length > 0 && (
+                                  <div>
+                                    <label className="mb-1 block text-[10px] uppercase text-slate-400">Add-Ons</label>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {addonLinks.map((link) => {
+                                        const checked = (item.addonIds ?? []).includes(link.addonId);
+                                        return (
+                                          <label
+                                            key={link.id}
+                                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] ${
+                                              checked
+                                                ? 'border-teal-500/40 bg-teal-500/10 text-teal-200'
+                                                : 'border-white/[0.07] bg-[#0c1624] text-slate-300'
+                                            }`}
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={checked}
+                                              onChange={() =>
+                                                setSelectedItems((prev) =>
+                                                  prev.map((row, i) => {
+                                                    if (i !== idx) return row;
+                                                    const current = row.addonIds ?? [];
+                                                    const nextIds = checked
+                                                      ? current.filter((id) => id !== link.addonId)
+                                                      : [...current, link.addonId];
+                                                    return { ...row, addonIds: nextIds };
+                                                  }),
+                                                )
+                                              }
+                                            />
+                                            {link.addon.name} (+{formatNaira(link.addon.price)})
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                                {rowPricing && (
+                                  <div className="text-[10px] text-slate-400 sm:col-span-2">
+                                    Duration: {rowPricing.durationMinutes} min · Price: {formatNaira(rowPricing.unitPrice)}
+                                    {rowPricing.addonsTotal > 0 ? ` (base ${formatNaira(rowPricing.basePrice)} + add-ons ${formatNaira(rowPricing.addonsTotal)})` : ''}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+
+                          <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="text-[10px] uppercase text-slate-400">
+                                Assigned Practitioners ({minTherapists} required)
+                              </span>
+                              {slotsNeeded < 3 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedItems((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx ? { ...row, therapistIds: [...paddedIds, ''] } : row,
+                                      ),
+                                    )
+                                  }
+                                  className="text-[10px] font-semibold text-teal-300 hover:text-teal-200"
+                                >
+                                  + Add Co-Therapist
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                              {paddedIds.map((tid, tIdx) => (
+                                <select
+                                  key={tIdx}
+                                  value={tid}
+                                  onChange={(e) => setRowTherapistAt(tIdx, e.target.value)}
+                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
+                                >
+                                  <option value="">
+                                    {tIdx === 0 ? 'Primary Therapist / Specialist' : `Co-Therapist #${tIdx + 1}`}
+                                  </option>
+                                  {(snapshot?.therapists ?? []).map((th) => (
+                                    <option key={th.id} value={th.id}>
+                                      {th.displayName}
+                                      {th.specialties?.[0] ? ` · ${th.specialties[0]}` : ''}
+                                    </option>
+                                  ))}
+                                </select>
                               ))}
-                            </select>
-                          ))}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-[11px]">
                   <span className="text-slate-400">
@@ -1423,7 +1920,7 @@ export default function SpaCalendarPage() {
                     {estimatedBookingBreakdown.equipmentTotal > 0 ? ` + Equipment ${formatNaira(estimatedBookingBreakdown.equipmentTotal)}` : ''}
                     {estimatedBookingBreakdown.deliveryFee > 0 ? ` + Delivery ${formatNaira(estimatedBookingBreakdown.deliveryFee)}` : ''}
                   </span>
-                  <span className="font-bold text-teal-300">
+                  <span className="font-bold text-teal-300 tabular-nums">
                     Estimated Total: {formatNaira(estimatedBookingBreakdown.grandTotal)}
                   </span>
                 </div>
@@ -1431,27 +1928,27 @@ export default function SpaCalendarPage() {
                 {/* Intelligent Slot Suggestions */}
                 {slotSuggestions.length > 0 && (
                   <div className="space-y-2 pt-1">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-300">
                         <Sparkles className="h-3.5 w-3.5" />
-                        Ranked Conflict-Free Slots for {dateStr}
+                        Ranked Conflict-Free Slots for {bookingDate}
                       </div>
                       <button
                         type="button"
-                          onClick={() => {
-                            const best = slotSuggestions[0];
-                            const d = new Date(best.startIso);
-                            const matchedIds = best.therapistIds?.length ? best.therapistIds : best.therapistId ? [best.therapistId] : [];
-                            setStartTimeHm(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
-                            setSelectedItems((prev) =>
-                              prev.map((row, idx) =>
-                                idx === 0
-                                  ? { ...row, therapistId: best.therapistId, therapistIds: matchedIds, roomId: best.roomId, resourceId: best.resourceId ?? null }
-                                  : row,
-                              ),
-                            );
-                            toast.success(`Auto-assigned ${best.therapistName} + ${best.roomName} at ${best.label}`);
-                          }}
+                        onClick={() => {
+                          const best = slotSuggestions[0];
+                          const d = new Date(best.startIso);
+                          const matchedIds = best.therapistIds?.length ? best.therapistIds : best.therapistId ? [best.therapistId] : [];
+                          setStartTimeHm(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+                          setSelectedItems((prev) =>
+                            prev.map((row, idx) =>
+                              idx === 0
+                                ? { ...row, therapistId: best.therapistId, therapistIds: matchedIds, roomId: best.roomId, resourceId: best.resourceId ?? null }
+                                : row,
+                            ),
+                          );
+                          toast.success(`Auto-assigned ${best.therapistName} + ${best.roomName} at ${best.label}`);
+                        }}
                         className="rounded-lg bg-teal-500/20 px-2.5 py-1 text-[10px] font-bold text-teal-200 hover:bg-teal-500/30"
                       >
                         Auto-Assign Best Match
@@ -1489,9 +1986,19 @@ export default function SpaCalendarPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3 pt-1">
+                <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[11px] text-slate-400">Start Time</label>
+                    <label className="mb-1 block text-[11px] text-slate-400">Appointment Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={bookingDate}
+                      onChange={(e) => setBookingDate(e.target.value)}
+                      className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">Start Time *</label>
                     <input
                       type="time"
                       required
@@ -1500,20 +2007,34 @@ export default function SpaCalendarPage() {
                       className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
                     />
                   </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] text-slate-400">Notes</label>
-                    <input
-                      type="text"
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Allergies, pressure preference…"
-                      className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
-                    />
-                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-slate-400">Special Notes &amp; Preferences</label>
+                  <textarea
+                    rows={2}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Allergies, pressure preference, oil choice, celebration note…"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
+                  />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              {/* Payment & Settlement Plan */}
+              <div className="space-y-1.5 rounded-2xl border border-[#d4a853]/25 bg-[#d4a853]/[0.06] p-3.5 text-[11px]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#e5c177]">
+                  <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                  Payment &amp; Settlement Plan
+                </div>
+                <p className="leading-relaxed text-slate-300">
+                  Booking reserves the slot as <strong className="text-white">BOOKED (Unpaid)</strong> with zero duplicate invoices. Choose{' '}
+                  <strong className="text-white">Book Only</strong> to collect payment after the session, or{' '}
+                  <strong className="text-white">Book &amp; Pay in POS</strong> to take Cash, Card, Bank Transfer, Split Payment, Membership/Package Credits, Loyalty Points
+                  {snapshot?.operatingMode === 'HOTEL_INTEGRATED' ? ', or Hotel Room Folio' : ''} right now.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.07] pt-3">
                 <button
                   type="button"
                   onClick={() => setBookingOpen(false)}
@@ -1523,10 +2044,20 @@ export default function SpaCalendarPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-teal-500 px-5 py-2 font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+                  disabled={submitting || activeServices.length === 0}
+                  onClick={() => setSubmitMode('BOOK_ONLY')}
+                  className="rounded-xl border border-teal-400/35 bg-teal-500/15 px-4 py-2 font-semibold text-teal-200 hover:bg-teal-500/25 disabled:opacity-50"
                 >
-                  {submitting ? 'Booking…' : 'Confirm Booking'}
+                  {submitting && submitMode === 'BOOK_ONLY' ? 'Booking…' : 'Book Only (Pay Later)'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || activeServices.length === 0}
+                  onClick={() => setSubmitMode('BOOK_AND_PAY')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  {submitting && submitMode === 'BOOK_AND_PAY' ? 'Opening POS…' : 'Book & Pay in POS'}
                 </button>
               </div>
             </form>
@@ -1561,43 +2092,110 @@ export default function SpaCalendarPage() {
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
-              <div className="rounded-xl border border-white/[0.07] bg-[#0c1624] p-3.5 space-y-1">
-                <div className="text-[11px] font-semibold uppercase text-slate-400">Customer Details</div>
+              <div className="rounded-xl border border-white/[0.07] bg-[#0c1624] p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold uppercase text-slate-400">Customer Details</div>
+                  {(() => {
+                    const paymentState =
+                      activeAppointment.posOrder?.paymentStatus ||
+                      (activeAppointment.posOrder?.status === 'PAID' || activeAppointment.posOrder?.status === 'COMPLETED'
+                        ? 'PAID'
+                        : null);
+                    const paid = paymentState === 'PAID';
+                    return (
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          paid
+                            ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                            : activeAppointment.posOrderId
+                              ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                              : 'border-white/[0.12] bg-white/[0.05] text-slate-300'
+                        }`}
+                      >
+                        {paid
+                          ? `Paid${activeAppointment.posOrder?.orderNumber ? ` · ${activeAppointment.posOrder.orderNumber}` : ''}`
+                          : activeAppointment.posOrderId
+                            ? `POS ${paymentState || activeAppointment.posOrder?.status || 'Open'}`
+                            : 'Unpaid'}
+                      </span>
+                    );
+                  })()}
+                </div>
                 <div className="font-medium text-white">
                   {activeAppointment.customerType === 'HOTEL_GUEST'
                     ? `In-House Hotel Guest • Room ${activeAppointment.roomNumberSnapshot || activeAppointment.roomNumber || 'N/A'}`
                     : 'External Walk-In / Standalone Spa Customer'}
                 </div>
                 {activeAppointment.customerPhone && <div className="text-slate-300">Phone: {activeAppointment.customerPhone}</div>}
+                {activeAppointment.customerEmail && <div className="text-slate-300">Email: {activeAppointment.customerEmail}</div>}
+                {activeAppointment.deliveryMode && activeAppointment.deliveryMode !== 'IN_SPA' && (
+                  <div className="text-amber-200">
+                    Delivery: {SPA_DELIVERY_MODE_LABELS[activeAppointment.deliveryMode as SpaDeliveryMode] || activeAppointment.deliveryMode}
+                    {activeAppointment.deliveryAddress ? ` — ${activeAppointment.deliveryAddress}` : ''}
+                  </div>
+                )}
                 {activeAppointment.notes && <div className="text-amber-300/90">Notes: {activeAppointment.notes}</div>}
               </div>
 
+              {activeAppointment.consultationRoom?.id && (
+                <Link
+                  href={`/spa/consultations/${encodeURIComponent(activeAppointment.consultationRoom.id)}/room`}
+                  className="flex items-center justify-between rounded-xl border border-sky-400/35 bg-sky-500/10 px-3.5 py-2.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Video className="h-4 w-4" />
+                    Open Virtual Consultation Room ({activeAppointment.consultationRoom.channel || 'CHAT'})
+                  </span>
+                  <span className="text-[10px] uppercase text-sky-300">{activeAppointment.consultationRoom.status || 'SCHEDULED'}</span>
+                </Link>
+              )}
+
               <div className="space-y-2.5">
-                <div className="text-[11px] font-semibold uppercase text-slate-400">Booked Treatments & Sessions</div>
+                <div className="text-[11px] font-semibold uppercase text-slate-400">Booked Treatments &amp; Sessions</div>
                 {activeAppointment.items.map((item) => {
                   const sess = item.session;
                   const elapsed = computeSessionElapsedSeconds(sess, nowMs);
+                  const itemDept = itemDeptKey(item, activeAppointment);
+                  const staffNames = (item.therapists ?? [])
+                    .map((t) => t.therapist?.displayName)
+                    .filter(Boolean) as string[];
+                  const displayStaff = staffNames.length > 0 ? staffNames.join(', ') : item.therapist?.displayName || 'Unassigned';
+                  const stationLabel = item.resourceId
+                    ? resourceNameById.get(item.resourceId) || item.room?.name || 'Station Assigned'
+                    : item.room?.name || (itemDept === 'CONSULTATION' ? 'Virtual Room' : activeAppointment.deliveryMode && activeAppointment.deliveryMode !== 'IN_SPA' ? 'Off-Site' : 'No Room');
                   return (
                     <div key={item.id} className="rounded-xl border border-white/[0.07] bg-[#0c1624] p-3.5 space-y-2">
-                      <div className="flex items-start justify-between">
-                        <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="mb-1 flex flex-wrap gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase ${
+                                itemDept === 'CONSULTATION'
+                                  ? 'border-sky-400/35 bg-sky-500/15 text-sky-200'
+                                  : 'border-[#d894a3]/30 bg-[#d894a3]/10 text-[#f0c0ca]'
+                              }`}
+                            >
+                              {itemDept === 'CONSULTATION' && <Video className="h-2.5 w-2.5" />}
+                              {deptLabel(itemDept)}
+                            </span>
+                          </div>
                           <div className="font-semibold text-white">{spaAppointmentItemDisplayName(item)}</div>
                           <div className="text-[11px] text-slate-400">
                             {formatTimeShort(item.scheduledStart)} – {formatTimeShort(item.scheduledEnd)} • {formatNaira(item.unitPrice ?? item.price)}
                           </div>
                         </div>
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(sess?.status || item.status)}`}>
+                        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadgeClass(sess?.status || item.status)}`}>
                           {sess?.status || item.status}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
                         <span className="inline-flex items-center gap-1">
                           <UserCheck className="h-3.5 w-3.5 text-teal-400" />
-                          {item.therapist?.displayName || 'Unassigned'}
+                          {displayStaff}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <DoorOpen className="h-3.5 w-3.5 text-teal-400" />
-                          {item.room?.name || 'No Room'}
+                          {stationLabel}
                         </span>
                         {item.equipment && (
                           <span className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200">
@@ -1797,19 +2395,21 @@ export default function SpaCalendarPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className={showPosHandoff ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 gap-2'}>
                 <Link
-                  href="/spa/live"
+                  href={pathname.startsWith('/spa-desk') ? '/spa-desk/live' : '/spa/live'}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] py-2.5 text-xs font-semibold text-slate-200 hover:bg-white/[0.07]"
                 >
                   <Activity className="h-3.5 w-3.5" /> Live Floor
                 </Link>
-                <Link
-                  href={`/spa/pos?appointmentId=${encodeURIComponent(activeAppointment.id)}`}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-teal-400"
-                >
-                  <CreditCard className="h-3.5 w-3.5" /> Checkout / Spa POS
-                </Link>
+                {showPosHandoff && (
+                  <Link
+                    href={`/spa-pos/register?appointmentId=${encodeURIComponent(activeAppointment.id)}`}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-teal-400"
+                  >
+                    <CreditCard className="h-3.5 w-3.5" /> Checkout / Spa POS
+                  </Link>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <button

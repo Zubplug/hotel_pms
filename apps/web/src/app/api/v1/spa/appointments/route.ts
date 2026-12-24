@@ -89,7 +89,23 @@ export async function GET(request: NextRequest) {
     include: {
       items: {
         include: {
-          service: { select: { id: true, name: true, code: true, durationMinutes: true, bufferMinutes: true, allowPause: true, requiredTherapists: true, imageUrl: true } },
+          service: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              department: true,
+              serviceType: true,
+              treatmentType: true,
+              durationMinutes: true,
+              bufferMinutes: true,
+              allowPause: true,
+              requiredTherapists: true,
+              imageUrl: true,
+              isConsultation: true,
+              consultationChannels: true,
+            },
+          },
           therapist: { select: { id: true, displayName: true } },
           therapists: { include: { therapist: { select: { id: true, displayName: true } } }, orderBy: { role: 'asc' } },
           room: { select: { id: true, name: true, code: true, status: true } },
@@ -99,6 +115,8 @@ export async function GET(request: NextRequest) {
         },
         orderBy: { scheduledStart: 'asc' },
       },
+      consultationRoom: { select: { id: true, channel: true, status: true, consultationTier: true } },
+      posOrder: { select: { id: true, orderNumber: true, status: true, paymentStatus: true, total: true } },
       intakes: { orderBy: { createdAt: 'asc' } },
       consents: { orderBy: { createdAt: 'asc' } },
     },

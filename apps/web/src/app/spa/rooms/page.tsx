@@ -1,9 +1,18 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { DoorOpen, Plus, Sparkles, Wrench } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Armchair,
+  Check,
+  DoorOpen,
+  Plus,
+  Search,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { generateSpaCode } from '@/lib/spa/code-gen';
 import {
   SPA_RESOURCE_KINDS,
   SPA_RESOURCE_KIND_LABELS,
@@ -16,11 +25,10 @@ import {
   SpaKpiCard,
   SpaPageHeader,
   SpaSectionCard,
-  spaInputClass,
-  spaPrimaryBtnClass,
-  spaSecondaryBtnClass,
-  spaSelectClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaModal } from '@/components/spa/admin/SpaModal';
+import { SpaSelect, type SpaSelectOption } from '@/components/spa/admin/SpaSelect';
+import { cn } from '@/lib/utils';
 
 type RoomItem = {
   id: string;
@@ -54,7 +62,28 @@ type ResourceItem = {
   legacyRoomId?: string | null;
 };
 
+type CreateKind = 'ROOM' | 'RESOURCE' | 'EQUIPMENT';
+type ViewTab = 'ALL' | 'ROOMS' | 'STATIONS' | 'EQUIPMENT';
+
 const ROOM_STATUSES = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const;
+
+const STATUS_BADGE: Record<string, string> = {
+  AVAILABLE: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300',
+  OCCUPIED: 'border-rose-400/30 bg-rose-500/10 text-rose-200',
+  CLEANING: 'border-amber-400/30 bg-amber-500/10 text-amber-200',
+  MAINTENANCE: 'border-slate-500/40 bg-slate-500/15 text-slate-300',
+};
+
+const CREATE_OPTIONS: Array<{
+  key: CreateKind;
+  label: string;
+  desc: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { key: 'ROOM', label: 'Treatment Room', desc: 'Private suites & spa rooms', icon: DoorOpen },
+  { key: 'RESOURCE', label: 'Station / Chair', desc: 'Hair, barber, nail & lash', icon: Armchair },
+  { key: 'EQUIPMENT', label: 'Equipment', desc: 'Warmers, steamers & tools', icon: Wrench },
+];
 
 export default function SpaRoomsPage() {
   const { provider } = useLodgeCoreProvider();
@@ -65,25 +94,30 @@ export default function SpaRoomsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [resourceForm, setResourceForm] = useState({
+  // Filters
+  const [viewTab, setViewTab] = useState<ViewTab>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Popup modal
+  const [modalOpen, setModalOpen] = useState(false);
+  const [createKind, setCreateKind] = useState<CreateKind>('ROOM');
+
+  const [roomForm, setRoomForm] = useState({
     name: '',
-    code: '',
-    kind: 'HAIR_CHAIR' as SpaResourceKind,
+    roomType: 'SINGLE',
     capacity: 1,
     turnaroundMinutes: 15,
   });
 
-  const [roomForm, setRoomForm] = useState({
+  const [resourceForm, setResourceForm] = useState({
     name: '',
-    code: '',
-    roomType: 'SINGLE',
+    kind: 'HAIR_CHAIR' as SpaResourceKind,
     capacity: 1,
     turnaroundMinutes: 15,
   });
 
   const [eqForm, setEqForm] = useState({
     name: '',
-    serialCode: '',
     quantity: 1,
     extraFee: 0,
   });
@@ -106,58 +140,75 @@ export default function SpaRoomsPage() {
     void loadData();
   }, [loadData]);
 
-  async function handleCreateRoom(e: React.FormEvent) {
-    e.preventDefault();
-    if (!locationId) return;
-    setSaving(true);
-    const res = await provider.spa.mutateSetup('rooms', 'POST', {
-      kind: 'ROOM',
-      spaLocationId: locationId,
-      ...roomForm,
-      capacity: Number(roomForm.capacity),
-      turnaroundMinutes: Number(roomForm.turnaroundMinutes),
-    });
-    setSaving(false);
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success('Treatment room created');
-    setRoomForm({ name: '', code: '', roomType: 'SINGLE', capacity: 1, turnaroundMinutes: 15 });
-    await loadData();
+  function openCreateModal(kind: CreateKind) {
+    setCreateKind(kind);
+    setModalOpen(true);
   }
 
-  async function handleCreateResource(e: React.FormEvent) {
+  async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!locationId) return;
-    setSaving(true);
-    const res = await provider.spa.mutateSetup('resources', 'POST', {
-      spaLocationId: locationId,
-      name: resourceForm.name,
-      code: resourceForm.code,
-      kind: resourceForm.kind,
-      capacity: Number(resourceForm.capacity),
-      turnaroundMinutes: Number(resourceForm.turnaroundMinutes),
-    });
-    setSaving(false);
-    if (res.error) {
-      toast.error(res.error);
+    if (!locationId) {
+      toast.error('Please configure a Spa location in Settings first.');
       return;
     }
-    toast.success(`${SPA_RESOURCE_KIND_LABELS[resourceForm.kind]} created`);
-    setResourceForm({ name: '', code: '', kind: 'HAIR_CHAIR', capacity: 1, turnaroundMinutes: 15 });
-    await loadData();
-  }
 
-  async function handleCreateEquipment(e: React.FormEvent) {
-    e.preventDefault();
-    if (!locationId) return;
     setSaving(true);
+    if (createKind === 'ROOM') {
+      const autoCode = generateSpaCode('RM', roomForm.name, rooms.map((r) => r.code));
+      const res = await provider.spa.mutateSetup('rooms', 'POST', {
+        kind: 'ROOM',
+        spaLocationId: locationId,
+        name: roomForm.name.trim(),
+        code: autoCode,
+        roomType: roomForm.roomType,
+        capacity: Number(roomForm.capacity),
+        turnaroundMinutes: Number(roomForm.turnaroundMinutes),
+      });
+      setSaving(false);
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success('Treatment room created');
+      setRoomForm({ name: '', roomType: 'SINGLE', capacity: 1, turnaroundMinutes: 15 });
+      setModalOpen(false);
+      await loadData();
+      return;
+    }
+
+    if (createKind === 'RESOURCE') {
+      const kindPrefix =
+        resourceForm.kind
+          .split('_')
+          .map((part) => part[0] || '')
+          .join('')
+          .slice(0, 3) || 'ST';
+      const autoCode = generateSpaCode(kindPrefix, resourceForm.name, resources.map((r) => r.code));
+      const res = await provider.spa.mutateSetup('resources', 'POST', {
+        spaLocationId: locationId,
+        name: resourceForm.name.trim(),
+        code: autoCode,
+        kind: resourceForm.kind,
+        capacity: Number(resourceForm.capacity),
+        turnaroundMinutes: Number(resourceForm.turnaroundMinutes),
+      });
+      setSaving(false);
+      if (res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`${SPA_RESOURCE_KIND_LABELS[resourceForm.kind]} created`);
+      setResourceForm({ name: '', kind: 'HAIR_CHAIR', capacity: 1, turnaroundMinutes: 15 });
+      setModalOpen(false);
+      await loadData();
+      return;
+    }
+
     const res = await provider.spa.mutateSetup('rooms', 'POST', {
       kind: 'EQUIPMENT',
       spaLocationId: locationId,
-      name: eqForm.name,
-      serialCode: eqForm.serialCode || null,
+      name: eqForm.name.trim(),
+      serialCode: null,
       quantity: Number(eqForm.quantity),
       extraFee: Number(eqForm.extraFee || 0),
     });
@@ -167,7 +218,8 @@ export default function SpaRoomsPage() {
       return;
     }
     toast.success('Equipment added');
-    setEqForm({ name: '', serialCode: '', quantity: 1, extraFee: 0 });
+    setEqForm({ name: '', quantity: 1, extraFee: 0 });
+    setModalOpen(false);
     await loadData();
   }
 
@@ -181,227 +233,191 @@ export default function SpaRoomsPage() {
     await loadData();
   }
 
-  const availableCount = rooms.filter((r) => r.status === 'AVAILABLE').length;
+  const availableCount = useMemo(() => rooms.filter((r) => r.status === 'AVAILABLE').length, [rooms]);
+
+  const normalizedQ = searchQuery.trim().toLowerCase();
+  const filteredRooms = useMemo(
+    () =>
+      !normalizedQ
+        ? rooms
+        : rooms.filter((rm) =>
+            `${rm.name} ${rm.code} ${rm.roomType} ${rm.status}`.toLowerCase().includes(normalizedQ),
+          ),
+    [rooms, normalizedQ],
+  );
+  const filteredResources = useMemo(
+    () =>
+      !normalizedQ
+        ? resources
+        : resources.filter((resItem) =>
+            `${resItem.name} ${resItem.code} ${resItem.kind} ${SPA_RESOURCE_KIND_LABELS[resItem.kind as SpaResourceKind] || ''} ${resItem.status}`
+              .toLowerCase()
+              .includes(normalizedQ),
+          ),
+    [resources, normalizedQ],
+  );
+  const filteredEquipment = useMemo(
+    () =>
+      !normalizedQ
+        ? equipment
+        : equipment.filter((eq) =>
+            `${eq.name} ${eq.serialCode || ''} ${eq.status}`.toLowerCase().includes(normalizedQ),
+          ),
+    [equipment, normalizedQ],
+  );
+
+  const roomTypeOptions: SpaSelectOption[] = useMemo(
+    () => SPA_ROOM_TYPES.map((rt) => ({ value: rt, label: SPA_ROOM_TYPE_LABELS[rt] })),
+    [],
+  );
+
+  const resourceKindOptions: SpaSelectOption[] = useMemo(
+    () => SPA_RESOURCE_KINDS.map((k) => ({ value: k, label: SPA_RESOURCE_KIND_LABELS[k] })),
+    [],
+  );
+
+  const roomStatusOptions: SpaSelectOption[] = useMemo(
+    () =>
+      ROOM_STATUSES.map((st) => ({
+        value: st,
+        label: st.charAt(0) + st.slice(1).toLowerCase(),
+      })),
+    [],
+  );
+
+  const modalTitle =
+    createKind === 'ROOM'
+      ? 'Add Treatment Room'
+      : createKind === 'RESOURCE'
+        ? 'Add Station or Chair'
+        : 'Add Portable Equipment';
+
+  const modalSubtitle =
+    createKind === 'ROOM'
+      ? 'Private massage, facial, couples or hydrotherapy suites.'
+      : createKind === 'RESOURCE'
+        ? 'Hair chairs, barber chairs, nail stations, lash beds & makeup desks.'
+        : 'Shared warmers, steamers, lamps & optional add-on fee devices.';
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden">
       <SpaPageHeader
         eyebrow="Facility & Station Setup"
         title="Rooms, Stations & Equipment"
-        description="Manage room capacity, turnaround preparation times, salon/barber chairs, maintenance status, and portable spa equipment."
+        description="Manage treatment suites, salon/barber chairs, nail stations, turnaround times, live room status, and shared spa equipment."
+        actions={
+          <button
+            type="button"
+            onClick={() => openCreateModal(viewTab === 'STATIONS' ? 'RESOURCE' : viewTab === 'EQUIPMENT' ? 'EQUIPMENT' : 'ROOM')}
+            disabled={!locationId}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            Add Facility
+          </button>
+        }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SpaKpiCard label="Treatment Rooms" value={rooms.length} sublabel="Configured suites" icon={DoorOpen} tone="sky" />
         <SpaKpiCard label="Ready Now" value={availableCount} sublabel="Available for booking" icon={Sparkles} tone="teal" />
-        <SpaKpiCard label="Salon Stations" value={resources.length} sublabel="Chairs & nail beds" icon={Plus} tone="rose" />
+        <SpaKpiCard label="Salon Stations" value={resources.length} sublabel="Chairs & nail beds" icon={Armchair} tone="rose" />
         <SpaKpiCard label="Equipment Items" value={equipment.length} sublabel="Shared tools & warmers" icon={Wrench} tone="gold" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.45fr]">
-        <div className="space-y-6">
-          <SpaSectionCard title="Add Treatment Room" subtitle="Private massage or facial suites" icon={Plus}>
-            <form onSubmit={handleCreateRoom} className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Room Name</label>
-                  <input
-                    required
-                    value={roomForm.name}
-                    onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })}
-                    placeholder="Serenity Suite 1"
-                    className={spaInputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Code</label>
-                  <input
-                    required
-                    value={roomForm.code}
-                    onChange={(e) => setRoomForm({ ...roomForm, code: e.target.value })}
-                    placeholder="RM-01"
-                    className={`${spaInputClass} font-mono uppercase`}
-                  />
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Type</label>
-                  <select
-                    value={roomForm.roomType}
-                    onChange={(e) => setRoomForm({ ...roomForm, roomType: e.target.value })}
-                    className={`${spaSelectClass} w-full`}
-                  >
-                    {SPA_ROOM_TYPES.map((roomType) => (
-                      <option key={roomType} value={roomType}>
-                        {SPA_ROOM_TYPE_LABELS[roomType]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Capacity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={roomForm.capacity}
-                    onChange={(e) => setRoomForm({ ...roomForm, capacity: Number(e.target.value) })}
-                    className={spaInputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Turnaround (m)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={120}
-                    value={roomForm.turnaroundMinutes}
-                    onChange={(e) => setRoomForm({ ...roomForm, turnaroundMinutes: Number(e.target.value) })}
-                    className={spaInputClass}
-                  />
-                </div>
-              </div>
-              <button type="submit" disabled={saving || !locationId} className={`${spaPrimaryBtnClass} w-full`}>
+      {/* Search & View Tabs */}
+      <div className="w-full min-w-0 space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-3.5 sm:p-4">
+        <div className="relative min-w-0">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search room, chair, station type, code, or equipment…"
+            className="h-9 w-full min-w-0 rounded-xl border border-white/[0.09] bg-[#08111e] pl-9 pr-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/50"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { key: 'ALL', label: `All (${rooms.length + resources.length + equipment.length})` },
+              { key: 'ROOMS', label: `Treatment Rooms (${rooms.length})` },
+              { key: 'STATIONS', label: `Stations & Chairs (${resources.length})` },
+              { key: 'EQUIPMENT', label: `Equipment (${equipment.length})` },
+            ] as Array<{ key: ViewTab; label: string }>
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setViewTab(tab.key)}
+              className={cn(
+                'rounded-full border px-3 py-1 text-[11px] font-semibold transition',
+                viewTab === tab.key
+                  ? 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                  : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white',
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Directory Sections */}
+      <div className="min-w-0 space-y-5">
+        {(viewTab === 'ALL' || viewTab === 'ROOMS') && (
+          <SpaSectionCard
+            title={`Treatment Rooms (${filteredRooms.length})`}
+            subtitle="Update live room availability status"
+            icon={DoorOpen}
+            action={
+              <button
+                type="button"
+                onClick={() => openCreateModal('ROOM')}
+                disabled={!locationId}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.11] bg-[#08111e] px-2.5 py-1.5 text-[11px] font-semibold text-[#f0c0ca] transition hover:bg-white/[0.06] disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
                 Add Room
               </button>
-            </form>
-          </SpaSectionCard>
-
-          <SpaSectionCard
-            title="Add Station / Salon Resource"
-            subtitle="Hair chairs, barber chairs, nail stations, lash beds & makeup desks"
-            icon={Plus}
+            }
           >
-            <form onSubmit={handleCreateResource} className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Resource Name</label>
-                  <input
-                    required
-                    value={resourceForm.name}
-                    onChange={(e) => setResourceForm({ ...resourceForm, name: e.target.value })}
-                    placeholder="Hair Chair 1"
-                    className={spaInputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Code</label>
-                  <input
-                    required
-                    value={resourceForm.code}
-                    onChange={(e) => setResourceForm({ ...resourceForm, code: e.target.value })}
-                    placeholder="HC-01"
-                    className={`${spaInputClass} font-mono uppercase`}
-                  />
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Kind</label>
-                  <select
-                    value={resourceForm.kind}
-                    onChange={(e) => setResourceForm({ ...resourceForm, kind: e.target.value as SpaResourceKind })}
-                    className={`${spaSelectClass} w-full`}
-                  >
-                    {SPA_RESOURCE_KINDS.map((kind) => (
-                      <option key={kind} value={kind}>
-                        {SPA_RESOURCE_KIND_LABELS[kind]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Capacity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={resourceForm.capacity}
-                    onChange={(e) => setResourceForm({ ...resourceForm, capacity: Number(e.target.value) })}
-                    className={spaInputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs text-slate-400">Turnaround (m)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={120}
-                    value={resourceForm.turnaroundMinutes}
-                    onChange={(e) => setResourceForm({ ...resourceForm, turnaroundMinutes: Number(e.target.value) })}
-                    className={spaInputClass}
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={saving || !locationId}
-                className="w-full rounded-xl border border-[#d894a3]/30 bg-[#d894a3]/15 px-4 py-2.5 text-xs font-semibold text-[#f0c0ca] transition hover:bg-[#d894a3]/25 disabled:opacity-50 sm:text-sm"
-              >
-                Add Resource
-              </button>
-            </form>
-          </SpaSectionCard>
-
-          <SpaSectionCard title="Add Portable Equipment" subtitle="Shared warmers, steamers, and add-on devices" icon={Wrench}>
-            <form onSubmit={handleCreateEquipment} className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-[11px] text-slate-400">Equipment Name</label>
-                  <input
-                    required
-                    value={eqForm.name}
-                    onChange={(e) => setEqForm({ ...eqForm, name: e.target.value })}
-                    placeholder="Hot Stone Warmer"
-                    className={spaInputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">Qty</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={eqForm.quantity}
-                    onChange={(e) => setEqForm({ ...eqForm, quantity: Number(e.target.value) })}
-                    className={spaInputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">Add-On Fee (₦)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={eqForm.extraFee}
-                    onChange={(e) => setEqForm({ ...eqForm, extraFee: Number(e.target.value) })}
-                    placeholder="0"
-                    className={spaInputClass}
-                  />
-                </div>
-              </div>
-              <button type="submit" disabled={saving || !locationId} className={`${spaSecondaryBtnClass} w-full`}>
-                Save Equipment
-              </button>
-            </form>
-          </SpaSectionCard>
-        </div>
-
-        <div className="space-y-6">
-          <SpaSectionCard title={`Treatment Rooms (${rooms.length})`} subtitle="Update live room availability status" icon={DoorOpen}>
             {loading ? (
-              <p className="py-8 text-center text-xs text-slate-400">Loading rooms…</p>
-            ) : rooms.length === 0 ? (
-              <SpaEmptyState icon={DoorOpen} title="No treatment rooms yet" description="Add your first suite using the form." compact />
+              <div className="space-y-2 animate-pulse">
+                {[1, 2].map((i) => (
+                  <div key={i} className="h-16 rounded-xl border border-white/[0.06] bg-[#08111e]" />
+                ))}
+              </div>
+            ) : filteredRooms.length === 0 ? (
+              <SpaEmptyState
+                compact
+                icon={DoorOpen}
+                title={normalizedQ ? 'No matching rooms' : 'No treatment rooms yet'}
+                description="Add private massage, facial, couples or hydrotherapy suites."
+                action={
+                  !normalizedQ ? (
+                    <button
+                      type="button"
+                      onClick={() => openCreateModal('ROOM')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-3.5 py-2 text-xs font-semibold text-[#15080d] hover:brightness-105"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Treatment Room
+                    </button>
+                  ) : undefined
+                }
+              />
             ) : (
-              <div className="space-y-2.5">
-                {rooms.map((rm) => (
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                {filteredRooms.map((rm) => (
                   <div
                     key={rm.id}
-                    className="flex flex-col gap-3 rounded-xl border border-white/[0.06] bg-[#08111e] p-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex min-w-0 flex-col gap-3 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-white">{rm.name}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-words text-sm font-semibold text-white">{rm.name}</span>
                         <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-slate-300">
                           {rm.code}
                         </span>
@@ -410,62 +426,151 @@ export default function SpaRoomsPage() {
                         {rm.roomType.replace(/_/g, ' ')} · Capacity {rm.capacity} · {rm.turnaroundMinutes}m turnaround
                       </p>
                     </div>
-                    <select
-                      value={rm.status}
-                      onChange={(e) => updateRoomStatus(rm.id, e.target.value)}
-                      className={`${spaSelectClass} text-xs font-semibold`}
-                    >
-                      {ROOM_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="w-full shrink-0 sm:w-40">
+                      <SpaSelect
+                        size="sm"
+                        value={rm.status}
+                        onValueChange={(val) => void updateRoomStatus(rm.id, val)}
+                        options={roomStatusOptions}
+                        searchable={false}
+                        aria-label={`Status for ${rm.name}`}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </SpaSectionCard>
+        )}
 
-          <SpaSectionCard title={`Stations & Salon Resources (${resources.length})`} subtitle="Shared booking stations">
-            {resources.length === 0 ? (
-              <SpaEmptyState icon={Sparkles} title="No salon stations yet" compact />
+        {(viewTab === 'ALL' || viewTab === 'STATIONS') && (
+          <SpaSectionCard
+            title={`Stations & Salon Resources (${filteredResources.length})`}
+            subtitle="Hair chairs, barber chairs, nail stations, lash beds & makeup desks"
+            icon={Armchair}
+            action={
+              <button
+                type="button"
+                onClick={() => openCreateModal('RESOURCE')}
+                disabled={!locationId}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.11] bg-[#08111e] px-2.5 py-1.5 text-[11px] font-semibold text-[#f0c0ca] transition hover:bg-white/[0.06] disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Station
+              </button>
+            }
+          >
+            {loading ? (
+              <div className="space-y-2 animate-pulse">
+                {[1, 2].map((i) => (
+                  <div key={i} className="h-14 rounded-xl border border-white/[0.06] bg-[#08111e]" />
+                ))}
+              </div>
+            ) : filteredResources.length === 0 ? (
+              <SpaEmptyState
+                compact
+                icon={Armchair}
+                title={normalizedQ ? 'No matching stations' : 'No salon stations yet'}
+                description="Add chairs, nail tables, lash beds, or makeup desks for accurate scheduling."
+                action={
+                  !normalizedQ ? (
+                    <button
+                      type="button"
+                      onClick={() => openCreateModal('RESOURCE')}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#d894a3]/35 bg-[#d894a3]/15 px-3.5 py-2 text-xs font-semibold text-[#f0c0ca] hover:bg-[#d894a3]/25"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Station / Chair
+                    </button>
+                  ) : undefined
+                }
+              />
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {resources.map((resItem) => (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredResources.map((resItem) => (
                   <div
                     key={resItem.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-xs"
+                    className="flex min-w-0 items-start justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 text-xs"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-white">{resItem.name}</p>
-                      <p className="mt-0.5 text-slate-400">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="break-words text-sm font-semibold text-white">{resItem.name}</p>
+                      <p className="text-[11px] text-slate-400">
                         {SPA_RESOURCE_KIND_LABELS[resItem.kind as SpaResourceKind] || resItem.kind} ·{' '}
-                        <span className="font-mono">{resItem.code}</span> · {resItem.status}
+                        <span className="font-mono text-slate-300">{resItem.code}</span>
                       </p>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <span
+                          className={cn(
+                            'rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                            STATUS_BADGE[resItem.status] || 'border-white/[0.1] bg-white/[0.05] text-slate-300',
+                          )}
+                        >
+                          {resItem.status}
+                        </span>
+                        <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
+                          {resItem.legacyRoomId ? 'ROOM-LINKED' : 'STATION'}
+                        </span>
+                      </div>
                     </div>
-                    <span className="shrink-0 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-slate-300">
-                      {resItem.legacyRoomId ? 'ROOM-LINKED' : 'RESOURCE'}
-                    </span>
                   </div>
                 ))}
               </div>
             )}
           </SpaSectionCard>
+        )}
 
-          <SpaSectionCard title={`Equipment (${equipment.length})`} subtitle="Tracked portable tools" icon={Wrench}>
-            {equipment.length === 0 ? (
-              <SpaEmptyState icon={Wrench} title="No portable equipment tracked yet" compact />
+        {(viewTab === 'ALL' || viewTab === 'EQUIPMENT') && (
+          <SpaSectionCard
+            title={`Portable Equipment (${filteredEquipment.length})`}
+            subtitle="Tracked warmers, steamers, lamps & add-on fee devices"
+            icon={Wrench}
+            action={
+              <button
+                type="button"
+                onClick={() => openCreateModal('EQUIPMENT')}
+                disabled={!locationId}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.11] bg-[#08111e] px-2.5 py-1.5 text-[11px] font-semibold text-[#f0c0ca] transition hover:bg-white/[0.06] disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Equipment
+              </button>
+            }
+          >
+            {loading ? (
+              <div className="space-y-2 animate-pulse">
+                {[1, 2].map((i) => (
+                  <div key={i} className="h-14 rounded-xl border border-white/[0.06] bg-[#08111e]" />
+                ))}
+              </div>
+            ) : filteredEquipment.length === 0 ? (
+              <SpaEmptyState
+                compact
+                icon={Wrench}
+                title={normalizedQ ? 'No matching equipment' : 'No portable equipment tracked yet'}
+                description="Track shared tools like hot stone warmers or facial steamers."
+                action={
+                  !normalizedQ ? (
+                    <button
+                      type="button"
+                      onClick={() => openCreateModal('EQUIPMENT')}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/[0.12]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Equipment
+                    </button>
+                  ) : undefined
+                }
+              />
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {equipment.map((eq) => (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredEquipment.map((eq) => (
                   <div
                     key={eq.id}
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-xs"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 text-xs"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="break-words font-semibold text-white">{eq.name}</p>
-                      <p className="mt-0.5 text-slate-400">
+                      <p className="break-words text-sm font-semibold text-white">{eq.name}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
                         Qty: {eq.quantity} · Status: {eq.status}
                       </p>
                     </div>
@@ -479,8 +584,232 @@ export default function SpaRoomsPage() {
               </div>
             )}
           </SpaSectionCard>
-        </div>
+        )}
       </div>
+
+      {/* Add Room / Station / Equipment Popup Modal */}
+      <SpaModal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        eyebrow="Facility Setup"
+        title={modalTitle}
+        subtitle={modalSubtitle}
+        maxWidth="max-w-lg"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="add-facility-form"
+              disabled={saving || !locationId}
+              className="rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-5 py-2 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
+            >
+              {saving
+                ? 'Saving…'
+                : createKind === 'ROOM'
+                  ? 'Save Treatment Room'
+                  : createKind === 'RESOURCE'
+                    ? 'Save Station'
+                    : 'Save Equipment'}
+            </button>
+          </div>
+        }
+      >
+        <form id="add-facility-form" onSubmit={handleCreateSubmit} className="space-y-4">
+          {/* Type Switcher */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {CREATE_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const selected = createKind === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setCreateKind(opt.key)}
+                  className={cn(
+                    'flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition sm:flex-col sm:gap-1.5',
+                    selected
+                      ? 'border-[#d894a3]/60 bg-[#d894a3]/[0.14] ring-1 ring-[#d894a3]/25'
+                      : 'border-white/[0.08] bg-[#0c1624] hover:border-white/[0.16]',
+                  )}
+                >
+                  <div className="flex w-full items-center justify-between gap-1">
+                    <span
+                      className={cn(
+                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border',
+                        selected
+                          ? 'border-[#d894a3]/40 bg-[#d894a3]/20 text-[#f0c0ca]'
+                          : 'border-white/[0.08] bg-[#08111e] text-slate-400',
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#d894a3]" />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white">{opt.label}</p>
+                    <p className="text-[10px] text-slate-400">{opt.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {createKind === 'ROOM' && (
+            <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-3.5 sm:p-4">
+              <div>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-300">Room Name *</label>
+                  <span className="rounded-md border border-white/[0.08] bg-[#08111e] px-2 py-0.5 font-mono text-[10px] text-slate-400">
+                    Code auto-generated
+                  </span>
+                </div>
+                <input
+                  required
+                  value={roomForm.name}
+                  onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })}
+                  placeholder="e.g. Serenity Suite 1"
+                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Room Type</label>
+                <SpaSelect
+                  value={roomForm.roomType}
+                  onValueChange={(val) => setRoomForm({ ...roomForm, roomType: val })}
+                  options={roomTypeOptions}
+                  searchable={false}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Capacity</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={roomForm.capacity}
+                    onChange={(e) => setRoomForm({ ...roomForm, capacity: Number(e.target.value) })}
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Turnaround (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={roomForm.turnaroundMinutes}
+                    onChange={(e) => setRoomForm({ ...roomForm, turnaroundMinutes: Number(e.target.value) })}
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {createKind === 'RESOURCE' && (
+            <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-3.5 sm:p-4">
+              <div>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-300">Station / Chair Name *</label>
+                  <span className="rounded-md border border-white/[0.08] bg-[#08111e] px-2 py-0.5 font-mono text-[10px] text-slate-400">
+                    Code auto-generated
+                  </span>
+                </div>
+                <input
+                  required
+                  value={resourceForm.name}
+                  onChange={(e) => setResourceForm({ ...resourceForm, name: e.target.value })}
+                  placeholder="e.g. Barber Chair 1, Nail Table 2"
+                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Station Type</label>
+                <SpaSelect
+                  value={resourceForm.kind}
+                  onValueChange={(val) => setResourceForm({ ...resourceForm, kind: val as SpaResourceKind })}
+                  options={resourceKindOptions}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Capacity</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={resourceForm.capacity}
+                    onChange={(e) => setResourceForm({ ...resourceForm, capacity: Number(e.target.value) })}
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Turnaround (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={resourceForm.turnaroundMinutes}
+                    onChange={(e) => setResourceForm({ ...resourceForm, turnaroundMinutes: Number(e.target.value) })}
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {createKind === 'EQUIPMENT' && (
+            <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-3.5 sm:p-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Equipment Name *</label>
+                <input
+                  required
+                  value={eqForm.name}
+                  onChange={(e) => setEqForm({ ...eqForm, name: e.target.value })}
+                  placeholder="e.g. Hot Stone Warmer, Facial Steamer"
+                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Quantity</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={eqForm.quantity}
+                    onChange={(e) => setEqForm({ ...eqForm, quantity: Number(e.target.value) })}
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Optional Add-On Fee (₦)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={eqForm.extraFee}
+                    onChange={(e) => setEqForm({ ...eqForm, extraFee: Number(e.target.value) })}
+                    placeholder="0"
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </form>
+      </SpaModal>
     </div>
   );
 }

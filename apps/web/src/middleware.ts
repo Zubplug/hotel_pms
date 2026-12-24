@@ -103,10 +103,22 @@ function hasModuleAccess(req: any, pathname: string): { allowed: boolean; redire
   if (user.selfServiceOnly && !isEmployeePortalPath) {
     return { allowed: false, redirectTo: '/hr/self-service' };
   }
-  if (user.isLodgeCoreAdmin) return { allowed: true };
-
   const role = String(user.role || '').toUpperCase();
   const capabilities = Array.isArray(user.capabilities) ? user.capabilities : [];
+  if (pathname === '/spa-pos' || pathname.startsWith('/spa-pos/')) {
+    const explicitPosAllowed =
+      role === 'SPA_CASHIER' ||
+      role === 'SPA_FRONT_DESK' ||
+      capabilities.includes('spa.pos.operate') ||
+      capabilities.includes('spa.pos.refund');
+    if (explicitPosAllowed) return { allowed: true };
+    if (role === 'SPA_RECEPTIONIST' || capabilities.includes('spa.appointments.view') || capabilities.includes('spa.appointments.manage')) {
+      return { allowed: false, redirectTo: '/spa-desk' };
+    }
+    return { allowed: false, redirectTo: MANAGEMENT_ROLES.includes(role) || user.isLodgeCoreAdmin ? '/spa' : '/hub' };
+  }
+  if (user.isLodgeCoreAdmin) return { allowed: true };
+
   const can = (moduleCapability: string, roles: string[]) =>
     roles.includes(role) || capabilities.includes(moduleCapability);
 
@@ -207,6 +219,16 @@ function hasModuleAccess(req: any, pathname: string): { allowed: boolean; redire
       role === 'HOUSEKEEPING_MAINTENANCE_MANAGER'
       ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
   }
+  if (pathname === '/spa-desk' || pathname.startsWith('/spa-desk/')) {
+    const canDesk =
+      can('spa.appointments.manage', [...MANAGEMENT_ROLES, 'SPA_RECEPTIONIST', 'SPA_FRONT_DESK', 'SPA_SUPERVISOR']) ||
+      capabilities.includes('spa.appointments.view');
+    if (canDesk) return { allowed: true };
+    if (role === 'SPA_CASHIER' || capabilities.includes('spa.pos.operate')) {
+      return { allowed: false, redirectTo: '/spa-pos' };
+    }
+    return { allowed: false, redirectTo: role === 'SPA_THERAPIST' ? '/spa/my-schedule' : '/hub' };
+  }
   if (pathname === '/spa' || pathname.startsWith('/spa/') || pathname === '/api/v1/spa' || pathname.startsWith('/api/v1/spa/')) {
     return can('ACCESS_SPA', SPA_ROLES) || capabilities.some((value: string) => value.startsWith('spa.'))
       ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
@@ -257,6 +279,37 @@ export default auth((req) => {
       ? '/spa'
       : `/management${nextUrl.pathname.slice('/general-manager'.length)}`;
     return NextResponse.redirect(targetUrl, isSpaDomain ? 307 : 308);
+  }
+
+  // Dedicated workspace login entry routes (reuse existing online email/password
+  // /login UI and existing offline BCrypt PIN /desktop/workspaces/spa-pos UI)
+  const spaOnlineLoginMap: Record<string, string> = {
+    '/spa/login': '/spa',
+    '/spa-desk/login': '/spa-desk',
+    '/spa-pos/login': '/spa-pos',
+  };
+  if (spaOnlineLoginMap[nextUrl.pathname]) {
+    const loginUrl = new URL('/login', nextUrl);
+    loginUrl.searchParams.set('callbackUrl', spaOnlineLoginMap[nextUrl.pathname]);
+    return NextResponse.redirect(loginUrl, 307);
+  }
+  const spaOfflineLoginMap: Record<string, string> = {
+    '/spa/offline/login': '/spa',
+    '/spa-desk/offline/login': '/spa-desk',
+    '/spa-pos/offline/login': '/spa-pos',
+  };
+  if (spaOfflineLoginMap[nextUrl.pathname]) {
+    const pinUrl = new URL('/desktop/workspaces/spa-pos', nextUrl);
+    pinUrl.searchParams.set('mode', 'offline');
+    pinUrl.searchParams.set('next', spaOfflineLoginMap[nextUrl.pathname]);
+    return NextResponse.redirect(pinUrl, 307);
+  }
+
+  // Legacy Spa POS URL compatibility: redirect /spa/pos/* to the dedicated /spa-pos workspace
+  if (nextUrl.pathname === '/spa/pos' || nextUrl.pathname.startsWith('/spa/pos/')) {
+    const targetUrl = nextUrl.clone();
+    targetUrl.pathname = '/spa-pos/register';
+    return NextResponse.redirect(targetUrl, 307);
   }
 
   if (isSpaDomain && isHotelOnlyApiPath(nextUrl.pathname)) {

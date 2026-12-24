@@ -348,6 +348,7 @@ export async function POST(req: NextRequest) {
             staffId: payload.staffId ?? null,
             operationId,
             deviceId,
+            requireOpenShift: false,
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_POS_REFUND') {

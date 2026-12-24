@@ -133,3 +133,45 @@ export async function getSpaOperatingMode(propertyId: string): Promise<SpaOperat
   });
   return property?.propertyType === 'STANDALONE_SPA' ? 'STANDALONE' : 'HOTEL_INTEGRATED';
 }
+
+/**
+ * Checks whether a user holds an EXPLICIT Spa POS operational permission
+ * (`spa.pos:operate` or `spa.pos:refund`, or explicit cashier/front-desk role
+ * for `operate`). Deliberately does NOT auto-grant access to SUPER_ADMIN,
+ * ADMIN, MANAGER, or isLodgeCoreAdmin accounts.
+ */
+export async function hasExplicitSpaPosPermission(
+  userId: string,
+  propertyId?: string | null,
+  action: 'operate' | 'refund' = 'operate',
+): Promise<boolean> {
+  const userRoles = await prisma.userRole.findMany({
+    where: {
+      userId,
+      OR: [{ propertyId: null }, ...(propertyId ? [{ propertyId }] : [])],
+    },
+    include: {
+      role: {
+        include: {
+          permissions: {
+            include: { permission: true },
+          },
+        },
+      },
+    },
+  });
+
+  for (const ur of userRoles) {
+    const roleName = String(ur.role.name || '').toUpperCase();
+    if (action === 'operate' && (roleName === 'SPA_CASHIER' || roleName === 'SPA_FRONT_DESK')) {
+      return true;
+    }
+    for (const rp of ur.role.permissions) {
+      const res = rp.permission.resource;
+      const act = rp.permission.action;
+      if (res === 'spa.pos' && act === action) return true;
+      if (action === 'operate' && res === 'spa.pos' && act === 'refund') return true;
+    }
+  }
+  return false;
+}

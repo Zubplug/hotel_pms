@@ -160,9 +160,22 @@ export function resolveRoleLandingPath(params: {
   const role = String(params.role || '').toUpperCase();
   const capabilities = params.capabilities ?? [];
 
+  const hasPosCap =
+    role === 'SPA_CASHIER' ||
+    role === 'SPA_FRONT_DESK' ||
+    capabilities.includes('spa.pos.operate') ||
+    capabilities.includes('spa.pos.refund');
+  const hasDeskCap =
+    role === 'SPA_RECEPTIONIST' ||
+    role === 'SPA_FRONT_DESK' ||
+    capabilities.includes('spa.appointments.view') ||
+    capabilities.includes('spa.appointments.manage');
+
   if (params.isSpaDomain) {
-    if (role === 'SPA_RECEPTIONIST' || role === 'SPA_FRONT_DESK') return '/spa/calendar';
-    if (role === 'SPA_CASHIER') return '/spa/pos';
+    if (hasPosCap && hasDeskCap && role !== 'SPA_MANAGER') return '/spa-pos';
+    if (role === 'SPA_RECEPTIONIST') return hasPosCap ? '/spa-pos' : '/spa-desk';
+    if (role === 'SPA_FRONT_DESK') return '/spa-pos';
+    if (role === 'SPA_CASHIER') return '/spa-pos';
     if (role === 'SPA_THERAPIST') return '/spa/my-schedule';
     if (role === 'SPA_STOCK_KEEPER') return '/spa/inventory';
     return '/spa';
@@ -184,8 +197,9 @@ export function resolveRoleLandingPath(params: {
   }
 
   if (role === 'SPA_MANAGER') return '/spa';
-  if (role === 'SPA_RECEPTIONIST' || role === 'SPA_FRONT_DESK') return '/spa/calendar';
-  if (role === 'SPA_CASHIER') return '/spa/pos';
+  if (role === 'SPA_FRONT_DESK') return '/spa-pos';
+  if (role === 'SPA_RECEPTIONIST') return hasPosCap ? '/spa-pos' : '/spa-desk';
+  if (role === 'SPA_CASHIER') return '/spa-pos';
   if (role === 'SPA_THERAPIST') return '/spa/my-schedule';
   if (role === 'SPA_STOCK_KEEPER') return '/spa/inventory';
 
