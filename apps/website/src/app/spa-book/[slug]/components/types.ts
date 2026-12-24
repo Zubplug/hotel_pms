@@ -107,10 +107,17 @@ export type ServiceItem = {
   consultationDurationOptions?: number[];
   price: number;
   categoryName: string;
+  qualifiedTherapistIds?: string[];
   variants?: ServiceVariant[];
   formFields?: ServiceFormField[];
   consentTemplates?: ServiceConsentTemplate[];
   addons?: ServiceAddon[];
+};
+
+export type TherapistWorkingDay = {
+  dayOfWeek: number;
+  startTime: string | null;
+  endTime: string | null;
 };
 
 export type TherapistItem = {
@@ -118,6 +125,7 @@ export type TherapistItem = {
   displayName: string;
   specialties: string[];
   bio?: string | null;
+  acceptingWalkIns?: boolean;
   isConsultant?: boolean;
   consultationChannels?: string[];
   languages?: string[];
@@ -125,6 +133,8 @@ export type TherapistItem = {
   consultantPhotoUrl?: string | null;
   consultantRatingAvg?: number | null;
   consultantRatingCount?: number;
+  qualifiedServiceIds?: string[];
+  workingDays?: TherapistWorkingDay[];
 };
 
 export type EquipmentItem = {
@@ -148,6 +158,16 @@ export type SlotOption = {
   resourceName?: string | null;
 };
 
+export type PackageEligibleItem = {
+  id: string;
+  serviceId?: string | null;
+  serviceName?: string | null;
+  variantName?: string | null;
+  durationMinutes?: number | null;
+  department?: string | null;
+  serviceType?: string | null;
+};
+
 export type PackageItem = {
   id: string;
   name: string;
@@ -156,6 +176,9 @@ export type PackageItem = {
   totalCredits: number;
   validityDays: number;
   price: number;
+  isShareable?: boolean;
+  eligibleServiceName?: string | null;
+  eligibleItems?: PackageEligibleItem[];
 };
 
 export type MembershipPlanItem = {
@@ -166,6 +189,7 @@ export type MembershipPlanItem = {
   includedCreditsPerCycle: number;
   discountPercent: number;
   price: number;
+  eligibleServiceTypes?: string[];
 };
 
 export type RetailProductItem = {
@@ -173,9 +197,33 @@ export type RetailProductItem = {
   name: string;
   brand?: string | null;
   variantLabel?: string | null;
+  description?: string | null;
+  categoryName?: string | null;
+  sku?: string | null;
   imageUrl?: string | null;
   price: number;
   availableQty: number;
+  inStock?: boolean;
+  unitLabel?: string | null;
+};
+
+export type SupportTicketItem = {
+  id: string;
+  number: string;
+  subject: string;
+  status: string;
+  priority: string;
+  source: string;
+  category: string;
+  bookingNumber?: string | null;
+  channelLabel?: string | null;
+  preferredDate?: string | null;
+  timeWindowLabel?: string | null;
+  preferredSpecialistName?: string | null;
+  locationName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string | null;
 };
 
 export type StorefrontCartLine = {
@@ -185,6 +233,7 @@ export type StorefrontCartLine = {
   unitPrice: number;
   quantity: number;
   maxQty?: number;
+  imageUrl?: string | null;
 };
 
 export type LoyaltyProgramPublic = {
@@ -379,18 +428,67 @@ export type PaidReceiptPayload = {
 export const SPA_ASSETS = {
   hero: "/spa-portal/hero-sanctuary.jpg",
   treatments: "/spa-portal/cat-treatments.jpg",
+  salon: "/spa-portal/cat-salon.jpg",
   products: "/spa-portal/cat-products.jpg",
   consultation: "/spa-portal/cat-consultation.jpg",
   barber: "/spa-portal/cat-barber.jpg",
   packages: "/spa-portal/cat-packages.jpg",
+  bannerTreatments: "/spa-portal/banner-treatments.jpg",
+  bannerSalon: "/spa-portal/banner-salon.jpg",
+  bannerBarber: "/spa-portal/banner-barber.jpg",
+  bannerVip: "/spa-portal/banner-vip.jpg",
 } as const;
+
+export function spaPortalHref(
+  slug: string,
+  subpath = "",
+  params?: Record<string, string | null | undefined>,
+): string {
+  const cleanSub = subpath
+    ? subpath.startsWith("/")
+      ? subpath
+      : `/${subpath}`
+    : "";
+  const base = `/spa-book/${encodeURIComponent(slug)}${cleanSub}`;
+  if (!params) return base;
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== null && v !== undefined && v !== "") qs.set(k, v);
+  }
+  const str = qs.toString();
+  return str ? `${base}?${str}` : base;
+}
+
+export function getQualifiedSpecialists(
+  service: Pick<ServiceItem, "id" | "qualifiedTherapistIds">,
+  therapists: TherapistItem[],
+): TherapistItem[] {
+  const ids = service.qualifiedTherapistIds ?? [];
+  if (ids.length === 0) {
+    // When a service has no explicit restriction, any active specialist qualified for
+    // no specific subset (or all active specialists) can serve it.
+    return therapists.filter(
+      (t) =>
+        !t.qualifiedServiceIds ||
+        t.qualifiedServiceIds.length === 0 ||
+        t.qualifiedServiceIds.includes(service.id),
+    );
+  }
+  const set = new Set(ids);
+  return therapists.filter((t) => set.has(t.id));
+}
 
 export function getServiceFallbackImage(service: Pick<ServiceItem, "department" | "serviceType" | "isConsultation">): string {
   if (service.isConsultation) return SPA_ASSETS.consultation;
   const dept = (service.department || "").toUpperCase();
   const type = (service.serviceType || "").toUpperCase();
   if (dept === "BARBER" || type === "BARBER") return SPA_ASSETS.barber;
-  if (dept === "SALON" || dept === "NAILS" || dept === "BEAUTY" || dept === "MAKEUP") return SPA_ASSETS.hero;
+  if (
+    ["SALON", "NAILS", "BEAUTY", "MAKEUP"].includes(dept) ||
+    ["HAIR", "NAIL", "WAXING", "MAKEUP", "LASH_BROW", "AESTHETIC"].includes(type)
+  ) {
+    return SPA_ASSETS.salon;
+  }
   return SPA_ASSETS.treatments;
 }
 
@@ -411,6 +509,14 @@ export function isBarberService(service: Pick<ServiceItem, "department" | "servi
 
 export function isSpaTreatmentService(service: ServiceItem): boolean {
   return !service.isConsultation && !isBarberService(service) && !isSalonBeautyService(service);
+}
+
+export function formatWorkingDaysSummary(days?: TherapistWorkingDay[]): string | null {
+  if (!days || days.length === 0) return null;
+  const labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const sorted = Array.from(new Set(days.map((d) => d.dayOfWeek))).sort((a, b) => a - b);
+  if (sorted.length === 7) return "Available daily";
+  return sorted.map((d) => labels[d] ?? "").filter(Boolean).join(" · ");
 }
 
 export function fmtNaira(n: number): string {

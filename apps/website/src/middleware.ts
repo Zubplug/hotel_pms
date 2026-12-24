@@ -53,7 +53,12 @@ async function rewriteVerifiedCustomDomain(request: Request) {
       target.pathname = `/cms/${result.projectId}${url.pathname === "/" ? "" : url.pathname}`;
     } else if (result.slug) {
       if (result.propertyType === "STANDALONE_SPA") {
-        const cleanSubpath = url.pathname === "/" || url.pathname === "/spa" ? "" : url.pathname;
+        const cleanSubpath =
+          url.pathname === "/" || url.pathname === "/spa"
+            ? ""
+            : url.pathname.startsWith("/spa/")
+              ? url.pathname.slice(4)
+              : url.pathname;
         target.pathname = `/spa-book/${result.slug}${cleanSubpath}`;
       } else if (url.pathname === "/spa" || url.pathname.startsWith("/spa/")) {
         const spaSubpath = url.pathname === "/spa" ? "" : url.pathname.slice(4);

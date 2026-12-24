@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import Link from "next/link";
 import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
 import {
   SPA_ASSETS,
@@ -11,6 +12,7 @@ import {
   isBarberService,
   isSalonBeautyService,
   isSpaTreatmentService,
+  spaPortalHref,
   statusBadgeClass,
   type ExploreFilter,
   type LoyaltyProgramPublic,
@@ -225,24 +227,18 @@ export function HomeView({
               Discover spa treatments, skincare essentials, specialist consultations, salon, beauty and grooming — all in one calm place.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const first = featuredTreatments[0];
-                  if (first) onBookService(first);
-                  else onNavigateTab("BOOK");
-                }}
+              <Link
+                href={spaPortalHref(slug, "/treatments", { location: spa.code })}
                 className="spa-button spa-button-light spa-button-sm px-5"
               >
                 <IconSparkle className="h-3.5 w-3.5" /> Book a treatment
-              </button>
-              <button
-                type="button"
-                onClick={() => onExploreCategory("ALL")}
+              </Link>
+              <Link
+                href={spaPortalHref(slug, "/packages", { location: spa.code })}
                 className="spa-button spa-button-ghost-light spa-button-sm px-4"
               >
-                Explore menu <IconChevronRight className="h-3.5 w-3.5" />
-              </button>
+                VIP &amp; Packages <IconChevronRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </div>
         </div>
@@ -288,13 +284,12 @@ export function HomeView({
                     <IconVideo className="h-3.5 w-3.5" /> Join consult
                   </a>
                 )}
-              <button
-                type="button"
-                onClick={() => onNavigateTab("BOOKINGS")}
+              <Link
+                href={spaPortalHref(slug, "/my-bookings", { location: spa.code })}
                 className="spa-button spa-button-ghost-light spa-button-sm"
               >
                 View booking <IconChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </Link>
             </div>
           </div>
         </section>
@@ -309,21 +304,19 @@ export function HomeView({
               How may we care for you?
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={() => onExploreCategory("ALL")}
+          <Link
+            href={spaPortalHref(slug, "/treatments", { location: spa.code })}
             className="hidden items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline sm:inline-flex"
           >
-            View all <IconChevronRight className="h-3.5 w-3.5" />
-          </button>
+            Explore menu <IconChevronRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {/* 1. Spa Treatments */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/treatments", { location: spa.code })}
             id="home-cat-treatments"
-            onClick={() => onExploreCategory("SPA")}
             className="spa-cat-tile group"
           >
             <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
@@ -349,13 +342,12 @@ export function HomeView({
                 Massages, facials, scrubs &amp; wellness rituals
               </span>
             </div>
-          </button>
+          </Link>
 
           {/* 2. Products */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/products", { location: spa.code })}
             id="home-cat-products"
-            onClick={() => onNavigateTab("SHOP")}
             className="spa-cat-tile group"
           >
             <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
@@ -381,13 +373,12 @@ export function HomeView({
                 Skincare, beauty &amp; curated retail essentials
               </span>
             </div>
-          </button>
+          </Link>
 
           {/* 3. Consultation */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/consultations", { location: spa.code })}
             id="home-cat-consultation"
-            onClick={() => onNavigateTab("CONSULTATION")}
             className="spa-cat-tile group"
           >
             <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
@@ -413,27 +404,27 @@ export function HomeView({
                 Virtual video, chat or in-person specialists
               </span>
             </div>
-          </button>
+          </Link>
 
           {/* 4. Salon & Beauty */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/salon", { location: spa.code })}
             id="home-cat-salon"
-            onClick={() => onExploreCategory("SALON_BEAUTY")}
             className="spa-cat-tile group"
           >
-            <div className="relative flex h-28 w-full items-center justify-center overflow-hidden bg-[linear-gradient(145deg,#f5ede2_0%,#e6dac8_55%,#dfd0bc_100%)] sm:h-32">
+            <div className="relative h-28 w-full overflow-hidden bg-[#f5ebe5] sm:h-32">
               <img
-                src={SPA_ASSETS.hero}
+                src={SPA_ASSETS.salon}
                 alt="Salon and Beauty"
-                className="h-full w-full object-cover opacity-55 mix-blend-multiply transition duration-500 group-hover:scale-105"
+                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                 loading="lazy"
               />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#8a6332] shadow-sm">
+              <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#8a5646] shadow-sm backdrop-blur">
                 <IconSparkle className="h-4 w-4" />
               </span>
               {counts.salonCount > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-[#16241e]/75 px-2 py-0.5 text-[10px] font-semibold text-white">
+                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
                   {counts.salonCount}
                 </span>
               )}
@@ -444,13 +435,12 @@ export function HomeView({
                 Hair styling, nails, mani-pedi &amp; beauty care
               </span>
             </div>
-          </button>
+          </Link>
 
           {/* 5. Barber Services */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/barber", { location: spa.code })}
             id="home-cat-barber"
-            onClick={() => onExploreCategory("BARBER")}
             className="spa-cat-tile group"
           >
             <div className="relative h-28 w-full overflow-hidden bg-[#2b2018] sm:h-32">
@@ -476,13 +466,12 @@ export function HomeView({
                 Precision cuts, grooming &amp; beard sculpting
               </span>
             </div>
-          </button>
+          </Link>
 
           {/* 6. Packages & Memberships */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/packages", { location: spa.code })}
             id="home-cat-packages"
-            onClick={() => onExploreCategory("PACKAGES")}
             className="spa-cat-tile group"
           >
             <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-32">
@@ -508,13 +497,12 @@ export function HomeView({
                 Bundles, memberships &amp; special offers
               </span>
             </div>
-          </button>
+          </Link>
 
           {/* 7. My Bookings */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/my-bookings", { location: spa.code })}
             id="home-cat-bookings"
-            onClick={() => onNavigateTab("BOOKINGS")}
             className="spa-cat-tile group bg-[linear-gradient(155deg,#ffffff_0%,#f1f6f4_100%)] p-3.5"
           >
             <div className="flex items-start justify-between">
@@ -533,13 +521,12 @@ export function HomeView({
                 Upcoming visits, history &amp; reschedule
               </span>
             </div>
-          </button>
+          </Link>
 
           {/* 8. Support */}
-          <button
-            type="button"
+          <Link
+            href={spaPortalHref(slug, "/support", { location: spa.code })}
             id="home-cat-support"
-            onClick={() => onNavigateTab("SUPPORT")}
             className="spa-cat-tile group bg-[linear-gradient(155deg,#ffffff_0%,#f7f1e7_100%)] p-3.5"
           >
             <div className="flex items-start justify-between">
@@ -554,7 +541,7 @@ export function HomeView({
                 Call reception, get help or message us
               </span>
             </div>
-          </button>
+          </Link>
         </div>
       </section>
 
@@ -568,13 +555,12 @@ export function HomeView({
                 Featured treatments
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => onExploreCategory("ALL")}
+            <Link
+              href={spaPortalHref(slug, "/treatments", { location: spa.code })}
               className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline"
             >
               See all <IconChevronRight className="h-3.5 w-3.5" />
-            </button>
+            </Link>
           </div>
 
           <div className="spa-scroll-snap no-scrollbar -mx-4 flex gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
@@ -646,13 +632,12 @@ export function HomeView({
                 Special offers &amp; packages
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => onExploreCategory("PACKAGES")}
+            <Link
+              href={spaPortalHref(slug, "/packages", { location: spa.code })}
               className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline"
             >
               All offers <IconChevronRight className="h-3.5 w-3.5" />
-            </button>
+            </Link>
           </div>
 
           <div className="spa-scroll-snap no-scrollbar -mx-4 flex gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
@@ -776,13 +761,12 @@ export function HomeView({
                 Meet the specialists
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab("CONSULTATION")}
+            <Link
+              href={spaPortalHref(slug, "/consultations", { location: spa.code })}
               className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline"
             >
               Consult <IconChevronRight className="h-3.5 w-3.5" />
-            </button>
+            </Link>
           </div>
           <div className="spa-scroll-snap no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
             {therapists.slice(0, 6).map((t) => {

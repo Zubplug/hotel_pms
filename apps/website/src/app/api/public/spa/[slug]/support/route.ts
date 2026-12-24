@@ -15,6 +15,90 @@ const SupportSchema = z.object({
   message: z.string().trim().min(10, 'Please describe how we can help').max(2000),
 });
 
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> },
+) {
+  const { slug } = await context.params;
+  const resolved = await resolvePublicSpaTarget(slug, req.nextUrl.searchParams.get('location'));
+  if (!resolved) {
+    return NextResponse.json({ error: 'Spa support is not available for this location' }, { status: 404 });
+  }
+  const { organization, property, location } = resolved;
+
+  const session = readCustomerSessionFromRequest(req, organization.id, property.id);
+  if (!session) {
+    return NextResponse.json({ authenticated: false, tickets: [] }, { status: 401 });
+  }
+
+  try {
+    const scope = req.nextUrl.searchParams.get('scope');
+    const sourceFilter =
+      scope === 'CONSULTATION'
+        ? 'SPA_CONSULTATION_REQUEST'
+        : scope === 'ALL'
+          ? null
+          : 'SPA_CUSTOMER_PORTAL';
+
+    const rows = await prisma.supportTicket.findMany({
+      where: {
+        organizationId: organization.id,
+        requesterEmail: { equals: session.email, mode: 'insensitive' },
+      },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 40,
+      select: {
+        id: true,
+        number: true,
+        subject: true,
+        description: true,
+        status: true,
+        priority: true,
+        metadata: true,
+        createdAt: true,
+        updatedAt: true,
+        resolvedAt: true,
+      },
+    });
+
+    const filtered = rows
+      .filter((row) => {
+        const meta = (row.metadata as Record<string, unknown> | null) ?? {};
+        const src = String(meta.source || '');
+        const propId = meta.propertyId ? String(meta.propertyId) : null;
+        if (propId && propId !== property.id) return false;
+        if (sourceFilter) return src === sourceFilter;
+        return src === 'SPA_CUSTOMER_PORTAL' || src === 'SPA_CONSULTATION_REQUEST';
+      })
+      .map((row) => {
+        const meta = (row.metadata as Record<string, unknown> | null) ?? {};
+        return {
+          id: row.id,
+          number: row.number,
+          subject: row.subject.replace(/^\[[^\]]+\]\s*/, ''),
+          status: row.status,
+          priority: row.priority,
+          source: String(meta.source || 'SPA_CUSTOMER_PORTAL'),
+          category: String(meta.category || 'GENERAL'),
+          bookingNumber: meta.bookingNumber ? String(meta.bookingNumber) : null,
+          channelLabel: meta.channelLabel ? String(meta.channelLabel) : null,
+          preferredDate: meta.preferredDate ? String(meta.preferredDate) : null,
+          timeWindowLabel: meta.timeWindowLabel ? String(meta.timeWindowLabel) : null,
+          preferredSpecialistName: meta.preferredSpecialistName ? String(meta.preferredSpecialistName) : null,
+          locationName: meta.spaLocationName ? String(meta.spaLocationName) : location.name,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+          resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+        };
+      });
+
+    return NextResponse.json({ authenticated: true, tickets: filtered });
+  } catch (err) {
+    console.error('[public.spa.support.GET] failed', err);
+    return NextResponse.json({ error: 'Unable to load request history' }, { status: 500 });
+  }
+}
+
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> },

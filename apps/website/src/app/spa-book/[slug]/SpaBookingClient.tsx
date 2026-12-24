@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   selectSpaConsentTemplatesForVariant,
   selectSpaFormFieldsForVariant,
@@ -14,6 +16,7 @@ import {
   getDisplaySpaName,
   sanitizeZone,
   shouldShowOrganizationEyebrow,
+  spaPortalHref,
   toLocalDateStr,
   type AccountLookupResult,
   type DeliveryMode,
@@ -29,9 +32,9 @@ import {
   type ServiceItem,
   type SlotOption,
   type SpaInfo,
-  type StorefrontCartLine,
   type TherapistItem,
 } from "./components/types";
+import { useSpaCart } from "./components/useSpaCart";
 import {
   IconBag,
   IconBell,
@@ -60,6 +63,7 @@ export function SpaBookingClient(props: {
   slug: string;
   source?: string | null;
   zone?: string | null;
+  initialTab?: string | null;
   spa: SpaInfo;
   locations: Array<{ id: string; name: string; code: string }>;
   services: ServiceItem[];
@@ -76,6 +80,7 @@ export function SpaBookingClient(props: {
     slug,
     source,
     zone,
+    initialTab,
     spa,
     locations,
     services,
@@ -89,6 +94,7 @@ export function SpaBookingClient(props: {
     loyaltyProgram = null,
   } = props;
 
+  const router = useRouter();
   const [isStandaloneApp, setIsStandaloneApp] = useState(false);
   const isInSpaMode = source === "qr" && !isStandaloneApp;
   const supportsHotelGuests = spa.propertyType !== "STANDALONE_SPA";
@@ -96,7 +102,17 @@ export function SpaBookingClient(props: {
   const displaySpaName = getDisplaySpaName(spa.name);
   const showOrgEyebrow = shouldShowOrganizationEyebrow(spa.organizationName, displaySpaName);
 
-  const [tab, setTab] = useState<PortalTab>("HOME");
+  const normalizedInitialTab: PortalTab = (() => {
+    const up = (initialTab || "").toUpperCase();
+    if (
+      ["HOME", "EXPLORE", "BOOK", "SHOP", "CONSULTATION", "BOOKINGS", "PROFILE", "SUPPORT"].includes(up)
+    ) {
+      return up as PortalTab;
+    }
+    return "HOME";
+  })();
+
+  const [tab, setTab] = useState<PortalTab>(normalizedInitialTab);
   const [prevTab, setPrevTab] = useState<PortalTab>("HOME");
   const [exploreFilter, setExploreFilter] = useState<ExploreFilter>("ALL");
   const [selectedLocCode, setSelectedLocCode] = useState(spa.code);
@@ -137,8 +153,8 @@ export function SpaBookingClient(props: {
     consultationRoomId?: string | null;
   } | null>(null);
 
-  // Storefront bag & payment receipt
-  const [cart, setCart] = useState<StorefrontCartLine[]>([]);
+  // Storefront bag (persisted across dedicated category pages) & payment receipt
+  const { cart, addToCart, decCartLine, removeCartLine, clearCart } = useSpaCart(slug, selectedLocCode);
   const [shopError, setShopError] = useState<string | null>(null);
   const [shopPaying, setShopPaying] = useState(false);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
@@ -223,15 +239,34 @@ export function SpaBookingClient(props: {
     return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(raw) ? raw : "#1E6B5C";
   }, [spa.primaryColor]);
 
-  const navigateTab = useCallback((next: PortalTab) => {
-    setTab((cur) => {
-      if (cur !== next && next === "BOOK") setPrevTab(cur);
-      return next;
-    });
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }, []);
+  const navigateTab = useCallback(
+    (next: PortalTab) => {
+      if (next === "SHOP") {
+        router.push(spaPortalHref(slug, "/products", { location: selectedLocCode }));
+        return;
+      }
+      if (next === "CONSULTATION") {
+        router.push(spaPortalHref(slug, "/consultations", { location: selectedLocCode }));
+        return;
+      }
+      if (next === "BOOKINGS") {
+        router.push(spaPortalHref(slug, "/my-bookings", { location: selectedLocCode }));
+        return;
+      }
+      if (next === "SUPPORT") {
+        router.push(spaPortalHref(slug, "/support", { location: selectedLocCode }));
+        return;
+      }
+      setTab((cur) => {
+        if (cur !== next && next === "BOOK") setPrevTab(cur);
+        return next;
+      });
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [router, slug, selectedLocCode],
+  );
 
   const openExploreCategory = useCallback(
     (filter: ExploreFilter) => {
@@ -310,7 +345,7 @@ export function SpaBookingClient(props: {
         if (!res.ok) throw new Error(json.error || "Unable to verify online payment");
         if (json.receipt) {
           setPaidReceipt(json.receipt);
-          setCart([]);
+          clearCart();
           void loadCustomerPortal();
         }
       })
@@ -325,7 +360,7 @@ export function SpaBookingClient(props: {
         cleanUrl.searchParams.delete("trxref");
         window.history.replaceState({}, "", cleanUrl.toString());
       });
-  }, [slug, loadCustomerPortal]);
+  }, [slug, loadCustomerPortal, clearCart]);
 
   const fetchSlots = useCallback(async () => {
     if (!selectedServiceId || !dateStr) return;
@@ -369,29 +404,6 @@ export function SpaBookingClient(props: {
       url.searchParams.set("location", code);
       window.location.assign(url.toString());
     }
-  }
-
-  function addToCart(line: Omit<StorefrontCartLine, "quantity">) {
-    setCart((prev) => {
-      const existing = prev.find((c) => c.type === line.type && c.id === line.id);
-      if (existing) {
-        if (existing.maxQty && existing.quantity >= existing.maxQty) return prev;
-        return prev.map((c) => (c.type === line.type && c.id === line.id ? { ...c, quantity: c.quantity + 1 } : c));
-      }
-      return [...prev, { ...line, quantity: 1 }];
-    });
-  }
-
-  function decCartLine(type: StorefrontCartLine["type"], id: string) {
-    setCart((prev) =>
-      prev
-        .map((c) => (c.type === type && c.id === id ? { ...c, quantity: c.quantity - 1 } : c))
-        .filter((c) => c.quantity > 0),
-    );
-  }
-
-  function removeCartLine(type: StorefrontCartLine["type"], id: string) {
-    setCart((prev) => prev.filter((c) => !(c.type === type && c.id === id)));
   }
 
   async function handleConfirmBooking(e: React.FormEvent) {
@@ -604,7 +616,7 @@ export function SpaBookingClient(props: {
       if (!res.ok) throw new Error(json.error || "Unable to initialize checkout");
       if (json.instantPaidByPoints && json.receipt) {
         setPaidReceipt(json.receipt);
-        setCart([]);
+        clearCart();
         setUseShopPoints(false);
         setRequestedShopPoints("");
         void loadCustomerPortal();
@@ -744,13 +756,16 @@ export function SpaBookingClient(props: {
     ? `${portalData.guest.firstName?.[0] || ""}${portalData.guest.lastName?.[0] || ""}`.toUpperCase() || "ME"
     : null;
 
-  const desktopNav: Array<{ key: PortalTab; label: string }> = [
-    { key: "HOME", label: "Home" },
-    { key: "EXPLORE", label: "Explore" },
-    { key: "SHOP", label: "Shop" },
-    { key: "CONSULTATION", label: "Consultation" },
-    { key: "BOOKINGS", label: "Bookings" },
-    { key: "SUPPORT", label: "Support" },
+  const desktopNav: Array<{ key: string; label: string; href: string; active: boolean }> = [
+    { key: "HOME", label: "Home", href: spaPortalHref(slug, "", { location: selectedLocCode }), active: tab === "HOME" },
+    { key: "TREATMENTS", label: "Treatments", href: spaPortalHref(slug, "/treatments", { location: selectedLocCode }), active: false },
+    { key: "SALON", label: "Salon", href: spaPortalHref(slug, "/salon", { location: selectedLocCode }), active: false },
+    { key: "BARBER", label: "Barber", href: spaPortalHref(slug, "/barber", { location: selectedLocCode }), active: false },
+    { key: "PRODUCTS", label: "Products", href: spaPortalHref(slug, "/products", { location: selectedLocCode }), active: false },
+    { key: "CONSULTATIONS", label: "Consult", href: spaPortalHref(slug, "/consultations", { location: selectedLocCode }), active: false },
+    { key: "PACKAGES", label: "VIP", href: spaPortalHref(slug, "/packages", { location: selectedLocCode }), active: false },
+    { key: "BOOKINGS", label: "Bookings", href: spaPortalHref(slug, "/my-bookings", { location: selectedLocCode }), active: false },
+    { key: "SUPPORT", label: "Support", href: spaPortalHref(slug, "/support", { location: selectedLocCode }), active: false },
   ];
 
   return (
@@ -790,26 +805,26 @@ export function SpaBookingClient(props: {
           </button>
 
           {/* Desktop nav */}
-          <nav aria-label="Spa portal sections" className="hidden shrink-0 items-center gap-0.5 rounded-full border border-[color:var(--line)] bg-white/80 p-1 shadow-sm lg:inline-flex">
+          <nav aria-label="Spa portal sections" className="hidden shrink-0 items-center gap-0.5 rounded-full border border-[color:var(--line)] bg-white/80 p-1 shadow-sm xl:inline-flex">
             {desktopNav.map((item) => (
-              <button
+              <Link
                 key={item.key}
-                type="button"
-                aria-current={tab === item.key ? "page" : undefined}
-                onClick={() => navigateTab(item.key)}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition ${
-                  tab === item.key
+                href={item.href}
+                aria-current={item.active ? "page" : undefined}
+                onClick={item.key === "HOME" ? (e) => { e.preventDefault(); navigateTab("HOME"); } : undefined}
+                className={`inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 text-[11px] font-semibold transition ${
+                  item.active
                     ? "bg-[color:var(--ink)] text-white shadow-sm"
                     : "text-[color:var(--ink-2)] hover:bg-[color:var(--canvas-warm)]"
                 }`}
               >
                 {item.label}
-                {item.key === "SHOP" && cartCount > 0 && (
-                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[color:var(--champagne)] px-1 text-[10px] font-bold text-white">
+                {item.key === "PRODUCTS" && cartCount > 0 && (
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[color:var(--champagne)] px-1 text-[9px] font-bold text-white">
                     {cartCount}
                   </span>
                 )}
-              </button>
+              </Link>
             ))}
           </nav>
 
@@ -1003,7 +1018,7 @@ export function SpaBookingClient(props: {
             initialFilter={exploreFilter}
             onFilterChange={setExploreFilter}
             services={services}
-            retailProducts={retailProducts}
+            retailProducts={retailProducts.filter((r) => r.inStock !== false && r.availableQty > 0)}
             packages={packages}
             membershipPlans={membershipPlans}
             cart={cart}
@@ -1027,7 +1042,7 @@ export function SpaBookingClient(props: {
           <ShopView
             packages={packages}
             membershipPlans={membershipPlans}
-            retailProducts={retailProducts}
+            retailProducts={retailProducts.filter((r) => r.inStock !== false && r.availableQty > 0)}
             cart={cart}
             onlinePaymentAvailable={onlinePaymentAvailable}
             loyaltyProgram={loyaltyProgram}
@@ -1193,34 +1208,27 @@ export function SpaBookingClient(props: {
             aria-label="Footer navigation"
             className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[color:var(--ink-2)] sm:justify-end"
           >
-            <button
-              type="button"
-              onClick={() => navigateTab("EXPLORE")}
-              className="transition hover:text-[color:var(--brand-text)]"
-            >
-              Explore
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab("CONSULTATION")}
-              className="transition hover:text-[color:var(--brand-text)]"
-            >
-              Consultation
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab("BOOKINGS")}
-              className="transition hover:text-[color:var(--brand-text)]"
-            >
+            <Link href={spaPortalHref(slug, "/treatments", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+              Treatments
+            </Link>
+            <Link href={spaPortalHref(slug, "/products", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+              Products
+            </Link>
+            <Link href={spaPortalHref(slug, "/salon", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+              Salon
+            </Link>
+            <Link href={spaPortalHref(slug, "/barber", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+              Barber
+            </Link>
+            <Link href={spaPortalHref(slug, "/packages", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+              Packages
+            </Link>
+            <Link href={spaPortalHref(slug, "/my-bookings", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
               My Bookings
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab("SUPPORT")}
-              className="transition hover:text-[color:var(--brand-text)]"
-            >
+            </Link>
+            <Link href={spaPortalHref(slug, "/support", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
               Support
-            </button>
+            </Link>
           </nav>
         </div>
 
@@ -1254,43 +1262,58 @@ export function SpaBookingClient(props: {
 
       {/* ── G. Floating Consultation Shortcut ───────────────────────── */}
       {tab !== "CONSULTATION" && tab !== "BOOK" && !detailService && !notifOpen && (
-        <button
-          type="button"
+        <Link
+          href={spaPortalHref(slug, "/consultations", { location: selectedLocCode })}
           id="floating-consultation-btn"
-          onClick={() => navigateTab("CONSULTATION")}
           aria-label="Open Consultation"
           className="spa-fab"
         >
           <IconChat className="h-4.5 w-4.5 text-[#ead8b5]" />
           <span>Consult</span>
-        </button>
+        </Link>
       )}
 
       {/* ── H. 5-Tab Mobile Bottom Navigation ───────────────────────── */}
       <nav aria-label="Spa portal mobile navigation" className="spa-bottom-nav lg:hidden">
-        {(
-          [
-            { key: "HOME", label: "Home", Icon: IconHome },
-            { key: "EXPLORE", label: "Explore", Icon: IconCompass },
-            { key: "BOOKINGS", label: "Bookings", Icon: IconCalendar },
-            { key: "CONSULTATION", label: "Consult", Icon: IconChat },
-            { key: "PROFILE", label: "Profile", Icon: IconUser },
-          ] as const
-        ).map(({ key, label, Icon }) => {
-          const active = tab === key || (key === "EXPLORE" && (tab === "SHOP" || tab === "BOOK"));
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => navigateTab(key)}
-              aria-current={tab === key ? "page" : undefined}
-              className={`spa-bottom-tab ${active ? "spa-bottom-tab-active" : ""}`}
-            >
-              <Icon className="h-5 w-5" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
+        <button
+          type="button"
+          onClick={() => navigateTab("HOME")}
+          aria-current={tab === "HOME" ? "page" : undefined}
+          className={`spa-bottom-tab ${tab === "HOME" ? "spa-bottom-tab-active" : ""}`}
+        >
+          <IconHome className="h-5 w-5" />
+          <span>Home</span>
+        </button>
+        <Link
+          href={spaPortalHref(slug, "/treatments", { location: selectedLocCode })}
+          className={`spa-bottom-tab ${tab === "EXPLORE" || tab === "SHOP" || tab === "BOOK" ? "spa-bottom-tab-active" : ""}`}
+        >
+          <IconCompass className="h-5 w-5" />
+          <span>Services</span>
+        </Link>
+        <Link
+          href={spaPortalHref(slug, "/my-bookings", { location: selectedLocCode })}
+          className="spa-bottom-tab"
+        >
+          <IconCalendar className="h-5 w-5" />
+          <span>Bookings</span>
+        </Link>
+        <Link
+          href={spaPortalHref(slug, "/consultations", { location: selectedLocCode })}
+          className="spa-bottom-tab"
+        >
+          <IconChat className="h-5 w-5" />
+          <span>Consult</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => navigateTab("PROFILE")}
+          aria-current={tab === "PROFILE" ? "page" : undefined}
+          className={`spa-bottom-tab ${tab === "PROFILE" ? "spa-bottom-tab-active" : ""}`}
+        >
+          <IconUser className="h-5 w-5" />
+          <span>Profile</span>
+        </button>
       </nav>
 
       {/* Modals / Drawers */}
