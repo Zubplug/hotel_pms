@@ -1,12 +1,16 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   BarChart3,
+  Bell,
+  Building2,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
   CreditCard,
   DoorOpen,
   Flower2,
@@ -15,24 +19,35 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  MessageCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
   Package,
+  QrCode,
+  Search,
   Settings,
   Shield,
   ShoppingBag,
   Sparkles,
   UserCheck,
-  MessageCircle,
   Users,
   Wallet,
   X,
-  Building2,
-  QrCode,
 } from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { AppSwitcher } from '@/components/layout/AppSwitcher';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
+import {
+  SpaCommandSearchModal,
+  type SpaCommandNavItem,
+} from '@/components/spa/admin/SpaCommandSearchModal';
+import {
+  SpaNotificationDrawer,
+  type SpaOperationalAlert,
+} from '@/components/spa/admin/SpaNotificationDrawer';
 import { cn } from '@/lib/utils';
 
 type NavItem = {
@@ -51,6 +66,8 @@ type NavSection = {
 };
 
 const MANAGER_ROLES = ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'ADMIN', 'DIRECTOR', 'SPA_MANAGER'];
+const SIDEBAR_COLLAPSED_KEY = 'lodgecore_spa_sidebar_collapsed';
+const ALERTS_READ_KEY = 'lodgecore_spa_alerts_read_v1';
 
 const SPA_NAV: NavSection[] = [
   {
@@ -91,7 +108,7 @@ const SPA_NAV: NavSection[] = [
     ],
   },
   {
-    section: 'Spa Management',
+    section: 'Operations & Clients',
     items: [
       {
         name: 'Treatments & Services',
@@ -102,7 +119,7 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
-        name: 'Therapists & Staff',
+        name: 'Therapists & Specialists',
         href: '/spa/therapists',
         icon: UserCheck,
         caps: ['spa.therapists.manage', 'spa.appointments.view'],
@@ -118,14 +135,6 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
-        name: 'Staff & Access',
-        href: '/spa/team',
-        icon: Shield,
-        caps: ['spa.settings.manage'],
-        roles: [...MANAGER_ROLES],
-        phaseReady: true,
-      },
-      {
         name: 'Rooms & Equipment',
         href: '/spa/rooms',
         icon: DoorOpen,
@@ -134,11 +143,19 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
-        name: 'Customers',
+        name: 'Customers (CRM)',
         href: '/spa/customers',
         icon: Users,
         caps: ['spa.appointments.view', 'spa.pos.operate'],
         roles: [...MANAGER_ROLES, 'SPA_RECEPTIONIST', 'SPA_FRONT_DESK', 'SPA_CASHIER'],
+        phaseReady: true,
+      },
+      {
+        name: 'Staff & Access',
+        href: '/spa/team',
+        icon: Shield,
+        caps: ['spa.settings.manage'],
+        roles: [...MANAGER_ROLES],
         phaseReady: true,
       },
     ],
@@ -163,7 +180,7 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
-        name: 'Memberships & Packages',
+        name: 'Packages & Memberships',
         href: '/spa/memberships',
         icon: ShoppingBag,
         caps: ['spa.pos.operate', 'spa.appointments.manage'],
@@ -194,7 +211,7 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
-        name: 'Reports & Accounting',
+        name: 'Reports & Analytics',
         href: '/spa/reports',
         icon: BarChart3,
         caps: ['spa.reports.view', 'ACCESS_ACCOUNTING'],
@@ -222,6 +239,25 @@ const SPA_NAV: NavSection[] = [
   },
 ];
 
+function formatPageLabel(pathname: string): string {
+  if (pathname === '/spa') return 'Dashboard';
+  if (pathname.includes('/consultations/') && pathname.endsWith('/room')) return 'Consultation Room';
+  return pathname
+    .replace(/^\/spa\/?/, '')
+    .split('/')[0]
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatRoleBadge(role: string): string {
+  if (!role) return 'Staff';
+  return role
+    .replace(/^SPA_/, '')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function SpaLayout({
   children,
   enabledModules = [],
@@ -234,16 +270,39 @@ export function SpaLayout({
   isSpaDomain?: boolean;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [alerts, setAlerts] = useState<SpaOperationalAlert[]>([]);
+  const [readAlertIds, setReadAlertIds] = useState<string[]>([]);
   const [resolvedMode, setResolvedMode] = useState<'STANDALONE' | 'HOTEL_INTEGRATED'>(operatingMode);
-  const pathname = usePathname();
+  const [locationLabel, setLocationLabel] = useState<string>('');
+
+  const pathname = usePathname() || '/spa';
   const router = useRouter();
   const logout = useLogout();
   const { data: session, status: sessionStatus } = useLodgeCoreSession();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const isPosRoute = pathname === '/spa/pos' || pathname.startsWith('/spa/pos/');
 
   useEffect(() => {
     setResolvedMode(operatingMode);
   }, [operatingMode]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+      if (saved === '1') setSidebarCollapsed(true);
+      const readRaw = localStorage.getItem(ALERTS_READ_KEY);
+      if (readRaw) {
+        const parsed = JSON.parse(readRaw);
+        if (Array.isArray(parsed)) setReadAlertIds(parsed);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   useEffect(() => {
     if (isSpaDomain && typeof document !== 'undefined') {
@@ -252,27 +311,129 @@ export function SpaLayout({
   }, [isSpaDomain]);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     if (isDesktopMode && sessionStatus === 'unauthenticated') {
-      const next = pathname && pathname.startsWith('/spa') ? `?next=${encodeURIComponent(pathname)}` : '';
+      const next = pathname.startsWith('/spa') ? `?next=${encodeURIComponent(pathname)}` : '';
       router.push(`/desktop/workspaces/spa-pos${next}`);
     }
   }, [isDesktopMode, sessionStatus, pathname, router]);
 
+  // Fetch live alerts & branch name gently for notification centre & header
+  const loadHeaderPulse = useCallback(async () => {
+    const res = await provider.spa.getCommandCenter().catch(() => ({ data: null, error: null }));
+    if (!res.data) return;
+    if (res.data.operatingMode) setResolvedMode(res.data.operatingMode);
+    if (res.data.locations?.[0]?.name) setLocationLabel(res.data.locations[0].name);
+
+    const nextAlerts: SpaOperationalAlert[] = [];
+    const delayed = res.data.opsBoard?.delayedQueue?.length ?? 0;
+    const awaitingCheckout = res.data.opsBoard?.awaitingCheckout?.length ?? 0;
+    const waitingGuests = res.data.opsBoard?.counts?.waitingGuests ?? 0;
+    const lowStock = res.data.kpis?.lowStockCount ?? 0;
+    const expiring = res.data.kpis?.expiringBatchesCount ?? 0;
+    const pendingConsults = res.data.kpis?.pendingConsultationsCount ?? 0;
+    const outstanding = Number(res.data.kpis?.outstandingPaymentsTotal ?? 0);
+
+    if (delayed > 0) {
+      nextAlerts.push({
+        id: `delayed-${delayed}`,
+        category: 'APPOINTMENTS',
+        severity: 'urgent',
+        title: `${delayed} delayed arrival${delayed === 1 ? '' : 's'}`,
+        description: 'Scheduled guests are overdue for check-in. Open Command Center or Calendar to follow up.',
+        href: '/spa',
+      });
+    }
+    if (awaitingCheckout > 0) {
+      nextAlerts.push({
+        id: `checkout-${awaitingCheckout}`,
+        category: 'PAYMENTS',
+        severity: 'warn',
+        title: `${awaitingCheckout} completed treatment${awaitingCheckout === 1 ? '' : 's'} awaiting checkout`,
+        description: 'Process settlement in Spa POS to close completed visits accurately.',
+        href: '/spa/pos',
+      });
+    }
+    if (waitingGuests > 0) {
+      nextAlerts.push({
+        id: `waiting-${waitingGuests}`,
+        category: 'APPOINTMENTS',
+        severity: 'info',
+        title: `${waitingGuests} guest${waitingGuests === 1 ? '' : 's'} waiting in reception`,
+        description: 'Check Live Operations to assign available therapists and start sessions.',
+        href: '/spa/live',
+      });
+    }
+    if (pendingConsults > 0) {
+      nextAlerts.push({
+        id: `consults-${pendingConsults}`,
+        category: 'CONSULTATIONS',
+        severity: 'info',
+        title: `${pendingConsults} active or upcoming consultation${pendingConsults === 1 ? '' : 's'}`,
+        description: 'Review specialist assignments and launch waiting rooms from Consultations.',
+        href: '/spa/consultations',
+      });
+    }
+    if (lowStock > 0 || expiring > 0) {
+      nextAlerts.push({
+        id: `stock-${lowStock}-${expiring}`,
+        category: 'INVENTORY',
+        severity: lowStock > 0 ? 'warn' : 'info',
+        title: `Inventory attention: ${lowStock} low stock · ${expiring} expiring lots`,
+        description: 'Replenish retail and treatment consumables before stockouts disrupt bookings.',
+        href: '/spa/inventory',
+      });
+    }
+    if (outstanding > 0) {
+      nextAlerts.push({
+        id: `outstanding-${Math.round(outstanding)}`,
+        category: 'PAYMENTS',
+        severity: 'warn',
+        title: `Outstanding balances: ₦${Math.round(outstanding).toLocaleString()}`,
+        description: 'Unpaid or partially settled Spa POS orders require collection or reconciliation.',
+        href: '/spa/reports',
+      });
+    }
+    setAlerts(nextAlerts);
+  }, [provider]);
+
   useEffect(() => {
-    if (!isDesktopMode) return;
-    let mounted = true;
-    provider.spa
-      .getSnapshot()
-      .then((res) => {
-        if (mounted && res.data?.operatingMode) {
-          setResolvedMode(res.data.operatingMode);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, [isDesktopMode, provider]);
+    void loadHeaderPulse();
+    const timer = setInterval(() => void loadHeaderPulse(), 60_000);
+    return () => clearInterval(timer);
+  }, [loadHeaderPulse]);
+
+  function toggleSidebarCollapse() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
+  function handleMarkAllAlertsRead() {
+    const ids = alerts.map((a) => a.id);
+    setReadAlertIds(ids);
+    try {
+      localStorage.setItem(ALERTS_READ_KEY, JSON.stringify(ids));
+    } catch {
+      // ignore
+    }
+  }
 
   const user = session?.user as
     | { name?: string | null; role?: string | null; capabilities?: string[]; isSuperAdmin?: boolean; isLodgeCoreAdmin?: boolean }
@@ -297,36 +458,94 @@ export function SpaLayout({
     })).filter((group) => group.items.length > 0);
   }, [isDesktopMode, enabledModules, isPrivileged, role, capabilities]);
 
+  const flatSearchItems: SpaCommandNavItem[] = useMemo(
+    () =>
+      visibleSections.flatMap((g) =>
+        g.items
+          .filter((i) => i.phaseReady !== false)
+          .map((i) => ({ name: i.name, href: i.href, section: g.section, icon: i.icon })),
+      ),
+    [visibleSections],
+  );
+
+  const unreadAlerts = useMemo(() => {
+    const readSet = new Set(readAlertIds);
+    return alerts.filter((a) => !readSet.has(a.id)).length;
+  }, [alerts, readAlertIds]);
+
+  const activeHrefSet = useMemo(() => new Set(flatSearchItems.map((i) => i.href)), [flatSearchItems]);
+  const canBook = activeHrefSet.has('/spa/calendar');
+  const todayLabel = useMemo(
+    () => new Date().toLocaleDateString('en-NG', { weekday: 'short', month: 'short', day: 'numeric' }),
+    [],
+  );
+
   function isActive(href: string) {
     if (href === '/spa') return pathname === '/spa';
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
+  const userInitials = useMemo(() => {
+    const name = (user?.name || '').trim();
+    if (!name) return 'SP';
+    return name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0])
+      .join('')
+      .toUpperCase();
+  }, [user?.name]);
+
+  const mobileQuickTabs = useMemo(() => {
+    const tabs: Array<{ key: string; label: string; href: string; icon: React.ComponentType<{ className?: string }>; active: boolean }> = [];
+    if (activeHrefSet.has('/spa')) {
+      tabs.push({ key: 'HOME', label: 'Home', href: '/spa', icon: LayoutDashboard, active: pathname === '/spa' });
+    }
+    if (activeHrefSet.has('/spa/calendar')) {
+      tabs.push({ key: 'CAL', label: 'Calendar', href: '/spa/calendar', icon: CalendarDays, active: isActive('/spa/calendar') });
+    } else if (activeHrefSet.has('/spa/my-schedule')) {
+      tabs.push({ key: 'SCH', label: 'Schedule', href: '/spa/my-schedule', icon: UserCheck, active: isActive('/spa/my-schedule') });
+    }
+    if (activeHrefSet.has('/spa/live')) {
+      tabs.push({ key: 'LIVE', label: 'Live', href: '/spa/live', icon: Activity, active: isActive('/spa/live') });
+    }
+    if (activeHrefSet.has('/spa/pos')) {
+      tabs.push({ key: 'POS', label: 'POS', href: '/spa/pos', icon: CreditCard, active: isActive('/spa/pos') });
+    } else if (activeHrefSet.has('/spa/consultations')) {
+      tabs.push({ key: 'CON', label: 'Consults', href: '/spa/consultations', icon: MessageCircle, active: isActive('/spa/consultations') });
+    }
+    return tabs.slice(0, 4);
+  }, [activeHrefSet, pathname]);
+
   return (
-    <div className="flex h-screen bg-[#08101c] text-slate-100 overflow-hidden font-sans">
+    <div className="flex h-dvh bg-[#070e18] text-slate-100 overflow-hidden font-sans">
+      {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
+      {/* Left Enterprise Sidebar */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-68 flex-col border-r border-white/[0.08] bg-[#0b1525] transition-transform duration-200 lg:static lg:translate-x-0',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full',
+          'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/[0.07] bg-[#0a1322] transition-all duration-200 lg:static lg:translate-x-0',
+          sidebarCollapsed ? 'lg:w-[74px]' : 'w-[264px]',
+          sidebarOpen ? 'translate-x-0 w-[272px]' : '-translate-x-full',
         )}
       >
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
-          <Link href="/spa" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-300">
-              <Flower2 className="h-5 w-5" />
+        {/* Brand Header */}
+        <div className={cn('flex h-16 shrink-0 items-center border-b border-white/[0.07]', sidebarCollapsed ? 'lg:justify-center lg:px-2 px-4 justify-between' : 'justify-between px-4')}>
+          <Link href="/spa" className="flex min-w-0 items-center gap-3" onClick={() => setSidebarOpen(false)}>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d894a3]/30 bg-gradient-to-br from-[#d894a3]/20 to-[#d4a853]/10 text-[#e8b4bf]">
+              <Flower2 className="h-4.5 w-4.5" />
             </div>
-            <div>
-              <p className="text-sm font-bold tracking-tight text-white">LodgeCore Spa</p>
-              <p className="text-[11px] text-slate-400 truncate max-w-[140px]">
-                {user?.name ?? 'Wellness Workspace'}
+            <div className={cn('min-w-0', sidebarCollapsed && 'lg:hidden')}>
+              <p className="truncate text-sm font-semibold tracking-tight text-white">LodgeCore Spa</p>
+              <p className="truncate text-[10px] font-medium text-slate-400">
+                {locationLabel || 'Admin Console'}
               </p>
             </div>
           </Link>
@@ -340,130 +559,299 @@ export function SpaLayout({
           </button>
         </div>
 
-        <div className="px-4 pt-3">
+        {/* Workspace Edition Badge */}
+        <div className={cn('px-3 pt-3', sidebarCollapsed && 'lg:hidden')}>
           <div
             className={cn(
               'flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-medium',
               resolvedMode === 'HOTEL_INTEGRATED'
-                ? 'border-indigo-400/25 bg-indigo-500/10 text-indigo-200'
-                : 'border-rose-400/25 bg-rose-500/10 text-rose-200',
+                ? 'border-sky-400/20 bg-sky-500/[0.08] text-sky-200'
+                : 'border-[#d894a3]/25 bg-[#d894a3]/[0.08] text-[#ecc0ca]',
             )}
           >
             <Building2 className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {resolvedMode === 'HOTEL_INTEGRATED' ? 'Hotel PMS + Spa Integrated' : 'Standalone Spa Edition'}
+            <span className="truncate">
+              {resolvedMode === 'HOTEL_INTEGRATED' ? 'Hotel PMS + Spa' : 'Standalone Spa Edition'}
             </span>
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {visibleSections.map((group) => (
-            <div key={group.section}>
-              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                {group.section}
-              </p>
-              <div className="space-y-1">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isActive(item.href);
-                  const ready = item.phaseReady === true;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={ready ? item.href : '#'}
-                      onClick={(e) => {
-                        if (!ready) e.preventDefault();
-                        else setSidebarOpen(false);
-                      }}
-                      className={cn(
-                        'flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors',
-                        active
-                          ? 'bg-rose-500/15 text-rose-200 border border-rose-400/30 font-semibold'
-                          : ready
-                            ? 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
-                            : 'text-slate-500 cursor-not-allowed opacity-65',
-                      )}
-                      title={ready ? item.name : `${item.name} (Scheduled in upcoming phase)`}
-                    >
-                      <span className="flex items-center gap-2.5 truncate">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{item.name}</span>
-                      </span>
-                      {!ready && (
-                        <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-slate-400">
-                          Soon
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
+        {/* Collapsible Navigation Groups */}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-4">
+          {visibleSections.map((group) => {
+            const isExpanded = openGroups[group.section] !== false;
+            return (
+              <div key={group.section}>
+                {!sidebarCollapsed ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenGroups((prev) => ({
+                        ...prev,
+                        [group.section]: !isExpanded,
+                      }))
+                    }
+                    className="mb-1.5 flex w-full items-center justify-between px-2.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-500 hover:text-slate-300 transition"
+                  >
+                    <span className="truncate">{group.section}</span>
+                    {isExpanded ? (
+                      <ChevronDown className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-3 w-3 shrink-0" />
+                    )}
+                  </button>
+                ) : (
+                  <div className="mb-1.5 hidden h-px bg-white/[0.06] lg:block" />
+                )}
+
+                {(isExpanded || sidebarCollapsed) && (
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = isActive(item.href);
+                      const ready = item.phaseReady !== false;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={ready ? item.href : '#'}
+                          onClick={(e) => {
+                            if (!ready) e.preventDefault();
+                            else setSidebarOpen(false);
+                          }}
+                          title={item.name}
+                          className={cn(
+                            'group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] transition-colors',
+                            sidebarCollapsed && 'lg:justify-center lg:px-0',
+                            active
+                              ? 'bg-[#d894a3]/14 text-white font-semibold ring-1 ring-[#d894a3]/30'
+                              : ready
+                                ? 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                                : 'text-slate-500 cursor-not-allowed opacity-60',
+                          )}
+                        >
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-[#d894a3]"
+                            />
+                          )}
+                          <Icon
+                            className={cn(
+                              'h-4 w-4 shrink-0',
+                              active ? 'text-[#e8b4bf]' : 'text-slate-400 group-hover:text-slate-200',
+                            )}
+                          />
+                          <span className={cn('truncate', sidebarCollapsed && 'lg:hidden')}>
+                            {item.name}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
-        <div className="border-t border-white/[0.08] p-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            {!isSpaDomain && enabledModules.length > 1 && <AppSwitcher enabledModules={enabledModules} />}
+        {/* Bottom User / Switcher / Collapse Footer */}
+        <div className="border-t border-white/[0.07] p-2.5 space-y-2">
+          <div className={cn('flex items-center gap-2.5 rounded-xl bg-white/[0.03] px-2.5 py-2', sidebarCollapsed && 'lg:justify-center lg:px-0')}>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#d894a3]/30 to-[#d4a853]/25 text-[11px] font-bold text-white">
+              {userInitials}
+            </span>
+            <div className={cn('min-w-0 flex-1', sidebarCollapsed && 'lg:hidden')}>
+              <p className="truncate text-xs font-semibold text-white">{user?.name || 'Spa Staff'}</p>
+              <p className="truncate text-[10px] text-slate-400">{formatRoleBadge(role)}</p>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06] hover:text-white transition"
-          >
-            <LogOut className="h-4 w-4" />
-            Sign out
-          </button>
+
+          <div className={cn('flex items-center gap-1.5', sidebarCollapsed ? 'lg:flex-col' : 'justify-between')}>
+            <div className={cn('flex items-center gap-1', sidebarCollapsed && 'lg:hidden')}>
+              {!isSpaDomain && enabledModules.length > 1 && <AppSwitcher enabledModules={enabledModules} />}
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleSidebarCollapse}
+                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                className="hidden h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] text-slate-400 hover:bg-white/[0.06] hover:text-white lg:inline-flex"
+              >
+                {sidebarCollapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => logout()}
+                title="Sign out"
+                aria-label="Sign out"
+                className={cn(
+                  'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-300 hover:bg-white/[0.06] hover:text-white transition',
+                  sidebarCollapsed && 'lg:w-8 lg:px-0',
+                )}
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span className={cn(sidebarCollapsed && 'lg:hidden')}>Sign out</span>
+              </button>
+            </div>
+          </div>
         </div>
       </aside>
 
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="flex h-15 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0b1525]/90 px-4 sm:px-6 backdrop-blur-xl">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Main Content Area */}
+      <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
+        {/* Top Enterprise Header */}
+        <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0a1322]/90 px-3 sm:px-5 lg:px-6 backdrop-blur-xl">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-xl border border-white/10 p-2 text-slate-300 hover:bg-white/[0.06] lg:hidden"
+              className="rounded-xl border border-white/[0.1] p-2 text-slate-300 hover:bg-white/[0.06] lg:hidden"
               aria-label="Open Spa navigation"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4.5 w-4.5" />
             </button>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-300">
-                Spa &amp; Wellness Management
-              </p>
-              <p className="truncate text-sm font-semibold text-white">
-                {pathname === '/spa'
-                  ? 'Command Center & Setup'
-                  : pathname.replace('/spa/', '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+              <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
+                <span className="hidden sm:inline">Spa Management</span>
+                <span className="hidden sm:inline text-slate-600">/</span>
+                <span className="truncate font-semibold uppercase tracking-[0.12em] text-[#e2aeb9]">
+                  {formatPageLabel(pathname)}
+                </span>
+              </div>
+              <p className="truncate text-xs font-semibold text-white sm:text-sm">
+                {locationLabel || 'LodgeCore Spa Admin'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Global Search Trigger */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Open global search"
+              className="inline-flex h-9 items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.03] px-2.5 text-xs text-slate-400 transition hover:border-white/[0.18] hover:text-white sm:px-3"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden md:inline">Search spa...</span>
+              <kbd className="hidden rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-mono text-slate-400 xl:inline">
+                ⌘K
+              </kbd>
+            </button>
+
+            {/* Business Date Pill */}
+            <span className="hidden items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 md:inline-flex">
+              <CalendarDays className="h-3.5 w-3.5 text-[#d4a853]" />
+              {todayLabel}
+            </span>
+
+            {/* Notification Centre Trigger */}
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              aria-label="Open operational notifications"
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.03] text-slate-300 transition hover:border-white/[0.18] hover:text-white"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadAlerts > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-[#0a1322]">
+                  {unreadAlerts}
+                </span>
+              )}
+            </button>
+
+            {/* Quick Booking CTA */}
+            {canBook && !isPosRoute && (
+              <Link
+                href="/spa/calendar"
+                className="hidden items-center gap-1.5 rounded-xl bg-teal-500 px-3 py-2 text-xs font-semibold text-slate-950 transition hover:bg-teal-400 sm:inline-flex"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Booking</span>
+              </Link>
+            )}
+
             {isDesktopMode && <WorkspaceSyncPill workspaceId="spa-pos" />}
             {isDesktopMode && (
               <Link
                 href="/desktop/workspaces"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+                className="hidden items-center gap-1.5 rounded-xl border border-[#d894a3]/25 bg-[#d894a3]/10 px-2.5 py-2 text-xs font-semibold text-[#ecc0ca] hover:bg-[#d894a3]/20 sm:inline-flex"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
-                Workspaces
+                <span className="hidden xl:inline">Workspaces</span>
               </Link>
             )}
             {!isSpaDomain && enabledModules.length > 1 && (
               <Link
                 href="/hub?pick=1"
-                className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[0.08]"
+                className="hidden rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.08] xl:inline-flex"
               >
-                Workspace Hub
+                Hub
               </Link>
             )}
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</div>
-      </main>
+        {/* Scrollable Content Region */}
+        <main
+          className={cn(
+            'flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-7',
+            !isPosRoute && 'pb-20 lg:pb-8',
+          )}
+        >
+          {children}
+        </main>
+
+        {/* Mobile Bottom Quick Navigation (hidden on full-screen POS route) */}
+        {!isPosRoute && mobileQuickTabs.length > 0 && (
+          <nav
+            aria-label="Spa quick mobile navigation"
+            className="fixed inset-x-0 bottom-0 z-30 flex h-15 items-center justify-around border-t border-white/[0.08] bg-[#0a1322]/95 px-2 backdrop-blur-xl lg:hidden"
+          >
+            {mobileQuickTabs.map((t) => {
+              const Icon = t.icon;
+              return (
+                <Link
+                  key={t.key}
+                  href={t.href}
+                  className={cn(
+                    'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-medium transition',
+                    t.active ? 'text-[#e8b4bf]' : 'text-slate-400 hover:text-white',
+                  )}
+                >
+                  <Icon className="h-4.5 w-4.5" />
+                  <span className="truncate">{t.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-medium text-slate-400 hover:text-white"
+            >
+              <Menu className="h-4.5 w-4.5" />
+              <span>Menu</span>
+            </button>
+          </nav>
+        )}
+      </div>
+
+      {/* Global Search Modal */}
+      <SpaCommandSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        navItems={flatSearchItems}
+      />
+
+      {/* Operational Notifications Drawer */}
+      <SpaNotificationDrawer
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        alerts={alerts}
+        readIds={readAlertIds}
+        onMarkAllRead={handleMarkAllAlertsRead}
+      />
     </div>
   );
 }

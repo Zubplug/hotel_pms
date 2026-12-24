@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
+import { resolveDisplaySpaName } from '@hotel-pms/types';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { getSpaOperatingMode } from '@/lib/spa/spa-access';
@@ -10,6 +11,8 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const propertyId = searchParams.get('propertyId');
   const spaLocationId = searchParams.get('spaLocationId');
+  const rawDays = Number(searchParams.get('days') || 30);
+  const days = [7, 14, 30, 90].includes(rawDays) ? rawDays : 30;
 
   const authRes = await authorizeSpaApi({
     propertyId,
@@ -35,9 +38,11 @@ export async function GET(req: NextRequest) {
     const expiryWarnDate = new Date(now.getTime() + 30 * 24 * 60 * 60_000);
 
     const [
+      property,
       operatingMode,
       locations,
       appointments,
+      recentBookings,
       therapists,
       rooms,
       servicesCount,
@@ -45,7 +50,11 @@ export async function GET(req: NextRequest) {
       report,
       membershipRedemptionsToday,
       expiringBatchesCount,
+      pendingConsultationsCount,
+      activeCustomersCount,
+      todayOrdersCount,
     ] = await Promise.all([
+      prisma.property.findUnique({ where: { id: propId }, select: { name: true } }),
       getSpaOperatingMode(propId),
       prisma.spaLocation.findMany({
         where: { organizationId: orgId, propertyId: propId },
@@ -76,6 +85,31 @@ export async function GET(req: NextRequest) {
         },
         orderBy: [{ scheduledStart: 'asc' }],
       }),
+      prisma.spaAppointment.findMany({
+        where: {
+          organizationId: orgId,
+          propertyId: propId,
+          spaLocationId: targetLocId,
+        },
+        select: {
+          id: true,
+          appointmentNumber: true,
+          customerName: true,
+          source: true,
+          status: true,
+          scheduledStart: true,
+          createdAt: true,
+          items: {
+            select: {
+              service: { select: { name: true } },
+              unitPrice: true,
+            },
+            take: 2,
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+      }),
       prisma.spaTherapist.findMany({
         where: { organizationId: orgId, propertyId: propId, spaLocationId: targetLocId, isActive: true },
         select: { id: true, displayName: true, specialties: true, isActive: true, staffId: true },
@@ -87,7 +121,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.spaService.count({ where: { organizationId: orgId, propertyId: propId, isActive: true } }),
       prisma.spaEquipment.count({ where: { organizationId: orgId, propertyId: propId, isActive: true } }),
-      getSpaFinancialReport({ organizationId: orgId, propertyId: propId, spaLocationId: targetLocId, days: 30 }),
+      getSpaFinancialReport({ organizationId: orgId, propertyId: propId, spaLocationId: targetLocId, days }),
       prisma.spaCreditLedger.count({
         where: {
           organizationId: orgId,
@@ -106,7 +140,45 @@ export async function GET(req: NextRequest) {
             },
           })
         : Promise.resolve(0),
+      prisma.spaConsultationRoom
+        .count({
+          where: {
+            organizationId: orgId,
+            propertyId: propId,
+            spaLocationId: targetLocId,
+            status: { in: ['SCHEDULED', 'WAITING', 'LIVE'] },
+          },
+        })
+        .catch(() => 0),
+      prisma.spaAppointment
+        .findMany({
+          where: {
+            organizationId: orgId,
+            propertyId: propId,
+            spaLocationId: targetLocId,
+          },
+          select: { guestId: true, customerName: true },
+          distinct: ['guestId', 'customerName'],
+          take: 5000,
+        })
+        .then((rows) => rows.length)
+        .catch(() => 0),
+      defaultLoc.posOutletId
+        ? prisma.posOrder.count({
+            where: {
+              propertyId: propId,
+              outletId: defaultLoc.posOutletId,
+              status: { not: 'VOIDED' },
+              createdAt: { gte: dayStart, lte: dayEnd },
+            },
+          })
+        : Promise.resolve(0),
     ]);
+
+    const normalizedLocations = locations.map((loc) => ({
+      ...loc,
+      name: resolveDisplaySpaName(loc.name, property?.name),
+    }));
 
     const serializedApps = appointments.map((a) => ({
       ...a,
@@ -137,11 +209,31 @@ export async function GET(req: NextRequest) {
       nowMs: now.getTime(),
     });
 
+    const todayStatusCounts = {
+      pending: 0,
+      confirmed: 0,
+      checkedIn: 0,
+      inProgress: 0,
+      completed: 0,
+      cancelled: 0,
+      walkIns: 0,
+    };
+    for (const a of appointments) {
+      const st = String(a.status || '').toUpperCase();
+      if (st === 'PENDING' || st === 'BOOKED') todayStatusCounts.pending += 1;
+      else if (st === 'CONFIRMED') todayStatusCounts.confirmed += 1;
+      else if (st === 'CHECKED_IN') todayStatusCounts.checkedIn += 1;
+      else if (st === 'IN_PROGRESS') todayStatusCounts.inProgress += 1;
+      else if (st === 'COMPLETED') todayStatusCounts.completed += 1;
+      else if (st === 'CANCELLED' || st === 'NO_SHOW') todayStatusCounts.cancelled += 1;
+      if (String(a.source || '').toUpperCase() === 'WALK_IN') todayStatusCounts.walkIns += 1;
+    }
+
     return NextResponse.json({
       operatingMode,
       propertyId: propId,
       defaultLocationId: targetLocId,
-      locations,
+      locations: normalizedLocations,
       rooms,
       setupCounts: {
         services: servicesCount,
@@ -152,11 +244,50 @@ export async function GET(req: NextRequest) {
       kpis: {
         todayServiceRevenue: report.revenue.todayServiceRevenue,
         todayRetailRevenue: report.revenue.todayRetailRevenue,
+        periodTotalRevenue: report.revenue.totalRevenue,
+        periodServiceRevenue: report.revenue.serviceRevenue,
+        periodRetailRevenue: report.revenue.retailRevenue,
+        productsSoldToday: report.inventory.productsSoldToday ?? 0,
+        productsSoldPeriod: report.inventory.productsSoldPeriod ?? 0,
+        todayOrdersCount,
         membershipRedemptionsToday,
         outstandingCommissionLiability: report.profitability.outstandingCommissionLiability,
+        outstandingPaymentsTotal: report.financialControls.outstandingTotal,
+        discountTotal: report.financialControls.discountTotal,
+        refundTotal: report.financialControls.refundTotal,
         lowStockCount: report.inventory.lowStockCount,
         expiringBatchesCount,
         posConversionPct: report.operations.posConversionPct,
+        completionRatePct: report.operations.completionRatePct,
+        periodAppointments: report.operations.totalAppointments,
+        periodCompletedAppointments: report.operations.completedAppointments,
+        pendingConsultationsCount,
+        activeCustomersCount,
+        walkInsToday: todayStatusCounts.walkIns,
+      },
+      todayStatusCounts,
+      analytics: {
+        windowDays: report.windowDays,
+        dailyRevenueSeries: report.dailyRevenueSeries ?? [],
+        revenueByDepartment: report.revenueByDepartment ?? [],
+        paymentMethodBreakdown: report.paymentMethodBreakdown ?? [],
+        topServices: (report.salesByService ?? []).slice(0, 5),
+        topProducts: (report.salesByProduct ?? []).slice(0, 5),
+        therapistLeaderboard: (report.therapistLeaderboard ?? []).slice(0, 5),
+      },
+      activity: {
+        recentTransactions: report.recentTransactions ?? [],
+        recentBookings: recentBookings.map((b) => ({
+          id: b.id,
+          appointmentNumber: b.appointmentNumber,
+          customerName: b.customerName,
+          source: b.source,
+          status: b.status,
+          serviceSummary: b.items.map((it) => it.service?.name).filter(Boolean).join(', ') || 'Spa Service',
+          estimatedTotal: b.items.reduce((sum, it) => sum + Number(it.unitPrice || 0), 0),
+          scheduledStart: b.scheduledStart.toISOString(),
+          createdAt: b.createdAt.toISOString(),
+        })),
       },
       opsBoard,
     });

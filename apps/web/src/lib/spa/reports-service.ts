@@ -1,4 +1,5 @@
 import prisma from '@hotel-pms/db';
+import { resolveDisplaySpaName } from '@hotel-pms/types';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { computeTreatmentContribution } from '@/lib/spa/commission-utils';
 
@@ -9,9 +10,17 @@ export async function getSpaFinancialReport(params: {
   days?: number;
 }) {
   const defaultLoc = await ensureDefaultSpaLocation(params.organizationId, params.propertyId);
-  const loc = params.spaLocationId
-    ? (await prisma.spaLocation.findFirst({ where: { id: params.spaLocationId, propertyId: params.propertyId } })) || defaultLoc
-    : defaultLoc;
+  const [loc, property] = await Promise.all([
+    params.spaLocationId
+      ? prisma.spaLocation
+          .findFirst({ where: { id: params.spaLocationId, propertyId: params.propertyId } })
+          .then((found) => found || defaultLoc)
+      : Promise.resolve(defaultLoc),
+    prisma.property.findUnique({
+      where: { id: params.propertyId },
+      select: { name: true },
+    }),
+  ]);
 
   const days = Math.min(365, Math.max(1, params.days ?? 30));
   const since = new Date(Date.now() - days * 24 * 60 * 60_000);
@@ -107,6 +116,21 @@ export async function getSpaFinancialReport(params: {
   let retailRevenue = 0;
   let todayServiceRevenue = 0;
   let todayRetailRevenue = 0;
+  let productsSoldToday = 0;
+  let productsSoldPeriod = 0;
+  const dailyRevenueMap = new Map<
+    string,
+    { date: string; serviceRevenue: number; retailRevenue: number; orders: number }
+  >();
+  // Pre-seed continuous date buckets (capped to last 90 days for chart clarity)
+  const chartDays = Math.min(days, 90);
+  const baseDay = new Date();
+  baseDay.setUTCHours(0, 0, 0, 0);
+  for (let i = chartDays - 1; i >= 0; i -= 1) {
+    const d = new Date(baseDay.getTime() - i * 24 * 60 * 60_000);
+    const key = d.toISOString().slice(0, 10);
+    dailyRevenueMap.set(key, { date: key, serviceRevenue: 0, retailRevenue: 0, orders: 0 });
+  }
   const departmentRevenue = new Map<string, number>();
   const serviceTypeRevenue = new Map<string, number>();
   const variantRevenue = new Map<string, number>();
@@ -116,6 +140,9 @@ export async function getSpaFinancialReport(params: {
 
   for (const ord of orders) {
     const isToday = ord.createdAt >= todayStart;
+    const dayKey = ord.createdAt.toISOString().slice(0, 10);
+    const dayBucket = dailyRevenueMap.get(dayKey);
+    if (dayBucket) dayBucket.orders += 1;
     for (const item of ord.items) {
       const amt = Number(item.total);
       const qty = Number(item.quantity || 0);
@@ -134,7 +161,12 @@ export async function getSpaFinancialReport(params: {
       categoryRevenue.set(catName, (categoryRevenue.get(catName) ?? 0) + amt);
       if (isRetail) {
         retailRevenue += amt;
-        if (isToday) todayRetailRevenue += amt;
+        productsSoldPeriod += qty;
+        if (isToday) {
+          todayRetailRevenue += amt;
+          productsSoldToday += qty;
+        }
+        if (dayBucket) dayBucket.retailRevenue += amt;
         const cur = productSalesMap.get(item.productName) || { name: item.productName, quantity: 0, revenue: 0 };
         cur.quantity += qty;
         cur.revenue += amt;
@@ -142,6 +174,7 @@ export async function getSpaFinancialReport(params: {
       } else {
         serviceRevenue += amt;
         if (isToday) todayServiceRevenue += amt;
+        if (dayBucket) dayBucket.serviceRevenue += amt;
         const department = item.serviceDepartmentSnapshot || 'SPA';
         const serviceType = item.serviceTypeSnapshot || 'OTHER';
         departmentRevenue.set(department, (departmentRevenue.get(department) ?? 0) + amt);
@@ -265,9 +298,38 @@ export async function getSpaFinancialReport(params: {
     .filter((l) => l.entryType === 'REDEMPTION')
     .reduce((s, l) => s + Math.abs(Number(l.amountDelta)), 0);
 
+  const dailyRevenueSeries = Array.from(dailyRevenueMap.values()).map((row) => ({
+    date: row.date,
+    label: new Date(`${row.date}T12:00:00Z`).toLocaleDateString('en-NG', {
+      month: 'short',
+      day: 'numeric',
+    }),
+    serviceRevenue: Number(row.serviceRevenue.toFixed(2)),
+    retailRevenue: Number(row.retailRevenue.toFixed(2)),
+    totalRevenue: Number((row.serviceRevenue + row.retailRevenue).toFixed(2)),
+    orders: row.orders,
+  }));
+
+  const recentTransactions = orders.slice(0, 8).map((ord) => ({
+    id: ord.id,
+    orderNumber: ord.orderNumber,
+    customerName: ord.displayName || 'Walk-in Guest',
+    itemSummary:
+      ord.items
+        .slice(0, 2)
+        .map((it) => it.productName)
+        .join(', ') || 'Spa Sale',
+    status: ord.status,
+    paymentStatus: ord.paymentStatus,
+    total: Number(ord.total || 0),
+    createdAt: ord.createdAt.toISOString(),
+  }));
+
   return {
-    location: { id: loc.id, name: loc.name },
+    location: { id: loc.id, name: resolveDisplaySpaName(loc.name, property?.name) },
     windowDays: days,
+    dailyRevenueSeries,
+    recentTransactions,
     revenueByDepartment: Array.from(departmentRevenue.entries())
       .map(([department, revenue]) => ({ department, revenue: Number(revenue.toFixed(2)) }))
       .sort((a, b) => b.revenue - a.revenue),
@@ -340,6 +402,8 @@ export async function getSpaFinancialReport(params: {
       lowStockCount: stockItems.filter((i) => i.reorderLevel != null && Number(i.quantityOnHand) <= Number(i.reorderLevel)).length,
       stockValuation: Number(stockValuation.toFixed(2)),
       wastageValue: Number(wastageValue.toFixed(2)),
+      productsSoldToday,
+      productsSoldPeriod,
     },
     therapistLeaderboard: Array.from(therapistMap.values()).sort((a, b) => b.serviceValue - a.serviceValue),
     processingTime: {
