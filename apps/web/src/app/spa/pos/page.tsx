@@ -47,7 +47,6 @@ import {
   previewSpaPointsRedemption,
   type SpaLoyaltyProgramSummary,
 } from '@/lib/spa/pos-utils';
-import { readOfflineShift, saveOfflineShift } from '@/lib/desktop/workspaces';
 import { ProductCatalogCard, ServiceCatalogCard } from './components/PosCatalogCard';
 import { PosCheckoutModal } from './components/PosCheckoutModal';
 import { PosDashboardPanel } from './components/PosDashboardPanel';
@@ -272,36 +271,15 @@ export default function SpaPosPage() {
   }, [session]);
 
   const loadShiftBadge = useCallback(async (locId?: string) => {
-    if (isDesktopMode) {
-      const local = readOfflineShift('spa-pos', locId || 'default');
-      if (local && local.status === 'OPEN') {
-        const cashIn = local.cashMovements.filter((m) => m.type === 'CASH_IN').reduce((s, m) => s + m.amount, 0);
-        const cashOut = local.cashMovements.filter((m) => m.type === 'CASH_OUT').reduce((s, m) => s + m.amount, 0);
-        const expectedCash = local.openingCash + local.cashSalesTotal + cashIn - cashOut - local.refundTotal;
-        setActiveShift({
-          id: local.id,
-          status: local.status,
-          cashierName: local.cashierName,
-          openedAt: local.openedAt,
-          openingCash: local.openingCash,
-          expectedCash,
-          totalSales: local.cashSalesTotal + local.cardSalesTotal + local.transferSalesTotal + local.roomChargeTotal,
-        } as unknown as ActiveShiftInfo);
-      } else {
-        setActiveShift(null);
-      }
-      return;
-    }
     try {
-      const qs = locId ? `?spaLocationId=${encodeURIComponent(locId)}` : '';
-      const res = await provider.spa.mutateSetup(`pos/shifts${qs}`, 'GET');
+      const res = await provider.spa.getShiftOverview({ spaLocationId: locId || null });
       if (!res.error && res.data) {
         setActiveShift(res.data.activeShift ?? null);
       }
     } catch {
       // non-fatal
     }
-  }, [provider, isDesktopMode]);
+  }, [provider]);
 
   const loadWorkspace = useCallback(
     async (silent = false) => {
@@ -849,29 +827,7 @@ export default function SpaPosPage() {
       return;
     }
 
-    if (isDesktopMode) {
-      const local = readOfflineShift('spa-pos', locationId || 'default');
-      if (local && local.status === 'OPEN') {
-        const legs = summary.netTotal <= 0 ? [] : payments;
-        const cashAdd = legs.filter((p) => p.method === 'CASH').reduce((s, p) => s + Number(p.amount || 0), 0);
-        const cardAdd = legs.filter((p) => p.method === 'CARD' || p.method === 'POS').reduce((s, p) => s + Number(p.amount || 0), 0);
-        const trfAdd = legs.filter((p) => p.method === 'BANK_TRANSFER').reduce((s, p) => s + Number(p.amount || 0), 0);
-        const rmAdd = legs.filter((p) => p.method === 'ROOM_CHARGE').reduce((s, p) => s + Number(p.amount || 0), 0);
-        saveOfflineShift(
-          {
-            ...local,
-            cashSalesTotal: local.cashSalesTotal + cashAdd,
-            cardSalesTotal: local.cardSalesTotal + cardAdd,
-            transferSalesTotal: local.transferSalesTotal + trfAdd,
-            roomChargeTotal: local.roomChargeTotal + rmAdd,
-            transactionCount: local.transactionCount + 1,
-          },
-          'spa-pos',
-          locationId || 'default',
-        );
-        void loadShiftBadge(locationId);
-      }
-    }
+    void loadShiftBadge(locationId);
 
     toast.success(
       isDesktopMode
@@ -1159,20 +1115,18 @@ export default function SpaPosPage() {
             />
           </form>
 
-          {!isDesktopMode && (
-            <button
-              type="button"
-              onClick={() => setShiftModalOpen(true)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                activeShift
-                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                  : 'border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-              }`}
-            >
-              <Wallet className="h-3.5 w-3.5" />
-              {activeShift ? `Shift Open · ${formatNaira(activeShift.expectedCash)}` : 'Open Shift'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShiftModalOpen(true)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              activeShift
+                ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                : 'border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+            }`}
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            {activeShift ? `Shift Open · ${formatNaira(activeShift.expectedCash)}` : 'Open Shift'}
+          </button>
 
           <button
             type="button"

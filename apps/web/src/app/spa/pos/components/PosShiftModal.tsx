@@ -13,91 +13,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
-import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { formatNaira } from '@/lib/spa/phase2-types';
-import {
-  appendOfflineShiftHistory,
-  readOfflineShift,
-  readOfflineShiftHistory,
-  saveOfflineShift,
-  type OfflineShiftRecord,
-} from '@/lib/desktop/workspaces';
 import type { ShiftOverviewPayload } from './types';
-
-function buildOfflineShiftOverview(locationId: string): ShiftOverviewPayload {
-  const local = readOfflineShift('spa-pos', locationId || 'default');
-  const history = readOfflineShiftHistory('spa-pos', locationId || 'default');
-  const activeShift = local && local.status === 'OPEN'
-    ? (() => {
-        const cashIn = local.cashMovements.filter((m) => m.type === 'CASH_IN').reduce((s, m) => s + m.amount, 0);
-        const cashOut = local.cashMovements.filter((m) => m.type === 'CASH_OUT').reduce((s, m) => s + m.amount, 0);
-        const expectedCash = local.openingCash + local.cashSalesTotal + cashIn - cashOut - local.refundTotal;
-        return {
-          id: local.id,
-          status: local.status,
-          cashierName: local.cashierName,
-          openedAt: local.openedAt,
-          openingCash: local.openingCash,
-          cashSales: local.cashSalesTotal,
-          cardSales: local.cardSalesTotal,
-          transferSales: local.transferSalesTotal,
-          roomChargeSales: local.roomChargeTotal,
-          totalSales: local.cashSalesTotal + local.cardSalesTotal + local.transferSalesTotal + local.roomChargeTotal,
-          transactionCount: local.transactionCount,
-          cashIn,
-          cashOut,
-          refundTotal: local.refundTotal,
-          expectedCash,
-          movements: local.cashMovements.map((m) => ({
-            id: m.id,
-            type: m.type,
-            amount: m.amount,
-            reason: m.reason,
-            createdAt: m.createdAt,
-            createdBy: m.createdBy,
-          })),
-        };
-      })()
-    : null;
-
-  const breakdown: Record<string, number> = {};
-  if (local && local.status === 'OPEN') {
-    if (local.cashSalesTotal > 0) breakdown.CASH = local.cashSalesTotal;
-    if (local.cardSalesTotal > 0) breakdown.CARD = local.cardSalesTotal;
-    if (local.transferSalesTotal > 0) breakdown.BANK_TRANSFER = local.transferSalesTotal;
-    if (local.roomChargeTotal > 0) breakdown.ROOM_CHARGE = local.roomChargeTotal;
-  }
-
-  return {
-    activeShift: activeShift as any,
-    breakdown,
-    voidCount: 0,
-    outstandingCount: 0,
-    auditTrail: local
-      ? local.cashMovements.map((m) => ({
-          id: m.id,
-          action: m.type,
-          reason: m.reason,
-          createdAt: m.createdAt,
-        }))
-      : [],
-    recentShifts: history.map((h) => ({
-      id: h.id,
-      status: h.status,
-      businessDate: h.openedAt.slice(0, 10),
-      openedAt: h.openedAt,
-      closedAt: h.closedAt ?? null,
-      cashierName: h.cashierName,
-      openingCash: h.openingCash,
-      expectedCash: h.expectedCash ?? 0,
-      actualCash: h.actualCash ?? null,
-      variance: h.variance ?? null,
-      cashSales: h.cashSalesTotal,
-      cashRefunds: h.refundTotal,
-      reasonNotes: h.closingNotes ?? null,
-    })),
-  };
-}
 
 export function PosShiftModal({
   open,
@@ -111,7 +28,6 @@ export function PosShiftModal({
   onShiftChanged: () => void;
 }) {
   const { provider, isDesktopMode } = useLodgeCoreProvider();
-  const { data: session } = useLodgeCoreSession();
   const [data, setData] = useState<ShiftOverviewPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -129,19 +45,10 @@ export function PosShiftModal({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      if (isDesktopMode) {
-        const overview = buildOfflineShiftOverview(locationId);
-        setData(overview);
-        if (overview.activeShift && actualCash === '') {
-          setActualCash(String(overview.activeShift.expectedCash ?? 0));
-        }
-        return;
-      }
-      const qs = locationId ? `?spaLocationId=${encodeURIComponent(locationId)}` : '';
-      const res = await provider.spa.mutateSetup(`pos/shifts${qs}`, 'GET');
+      const res = await provider.spa.getShiftOverview({ spaLocationId: locationId || null });
       if (res.error) throw new Error(res.error);
-      const json = res.data || {};
-      setData(json as ShiftOverviewPayload);
+      const json = (res.data || {}) as ShiftOverviewPayload;
+      setData(json);
       if (json.activeShift && actualCash === '') {
         setActualCash(String(json.activeShift.expectedCash ?? 0));
       }
@@ -150,7 +57,7 @@ export function PosShiftModal({
     } finally {
       setLoading(false);
     }
-  }, [provider, isDesktopMode, locationId, actualCash]);
+  }, [provider, locationId, actualCash]);
 
   useEffect(() => {
     if (open) void load();
@@ -166,67 +73,12 @@ export function PosShiftModal({
   const postAction = async (payload: Record<string, any>, successMsg: string) => {
     setBusy(true);
     try {
-      if (isDesktopMode) {
-        const locKey = locationId || 'default';
-        const cashierName = (session?.user as any)?.name || 'Spa Cashier';
-        const action = String(payload.action || '').toUpperCase();
-        if (action === 'OPEN_SHIFT') {
-          const rec: OfflineShiftRecord = {
-            id: `spa-shift-${Date.now()}`,
-            workspaceId: 'spa-pos',
-            locationId: locKey,
-            cashierName,
-            cashierId: (session?.user as any)?.id,
-            openingCash: Math.max(0, Number(payload.openingCash ?? 0)),
-            openedAt: new Date().toISOString(),
-            status: 'OPEN',
-            cashMovements: [],
-            cashSalesTotal: 0,
-            cardSalesTotal: 0,
-            transferSalesTotal: 0,
-            roomChargeTotal: 0,
-            refundTotal: 0,
-            transactionCount: 0,
-          };
-          saveOfflineShift(rec, 'spa-pos', locKey);
-        } else if (action === 'CASH_MOVEMENT') {
-          const current = readOfflineShift('spa-pos', locKey);
-          if (!current) throw new Error('Open a local shift first.');
-          const type = payload.direction === 'CASH_OUT' || payload.type === 'CASH_OUT' ? 'CASH_OUT' : 'CASH_IN';
-          current.cashMovements.unshift({
-            id: `mv-${Date.now()}`,
-            type,
-            amount: Math.max(0, Number(payload.amount ?? 0)),
-            reason: String(payload.reason || payload.notes || type),
-            createdAt: new Date().toISOString(),
-            createdBy: cashierName,
-          });
-          saveOfflineShift(current, 'spa-pos', locKey);
-        } else if (action === 'CLOSE_SHIFT') {
-          const current = readOfflineShift('spa-pos', locKey);
-          if (!current) throw new Error('No open local shift found.');
-          const counted = Number(payload.actualCash ?? expectedCash);
-          const closed: OfflineShiftRecord = {
-            ...current,
-            status: 'CLOSED',
-            closedAt: new Date().toISOString(),
-            expectedCash,
-            actualCash: counted,
-            variance: Math.round((counted - expectedCash) * 100) / 100,
-            closingNotes: String(payload.notes || ''),
-          };
-          appendOfflineShiftHistory(closed, 'spa-pos', locKey);
-          saveOfflineShift(null, 'spa-pos', locKey);
-        }
-        toast.success(`${successMsg} (stored offline)`);
-        await load();
-        onShiftChanged();
-        return true;
-      }
-
-      const res = await provider.spa.mutateSetup('pos/shifts', 'POST', payload);
+      const res = await provider.spa.manageShift({
+        ...payload,
+        spaLocationId: locationId || null,
+      });
       if (res.error) throw new Error(res.error);
-      toast.success(successMsg);
+      toast.success(isDesktopMode ? `${successMsg} (saved to SQLite & queued for sync)` : successMsg);
       await load();
       onShiftChanged();
       return true;

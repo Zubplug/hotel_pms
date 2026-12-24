@@ -787,6 +787,13 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       apiFetchResult('/api/v1/spa/pos/checkout', { method: 'POST', body: JSON.stringify(data) }),
     refundPosOrder: async (data: any) =>
       apiFetchResult('/api/v1/spa/pos/refund', { method: 'POST', body: JSON.stringify(data) }),
+    getShiftOverview: async (params) => {
+      const qs = new URLSearchParams();
+      if (params?.spaLocationId) qs.set('spaLocationId', params.spaLocationId);
+      return apiFetchResult(`/api/v1/spa/pos/shifts${qs.toString() ? `?${qs.toString()}` : ''}`);
+    },
+    manageShift: async (data: any) =>
+      apiFetchResult('/api/v1/spa/pos/shifts', { method: 'POST', body: JSON.stringify(data) }),
     getMemberships: async (params) => {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);

@@ -1570,6 +1570,9 @@ export async function manageSpaShift(
   input:
     | {
         action: 'OPEN_SHIFT';
+        id?: string | null;
+        deviceId?: string | null;
+        operationId?: string | null;
         organizationId: string;
         propertyId: string;
         spaLocationId?: string | null;
@@ -1579,6 +1582,7 @@ export async function manageSpaShift(
       }
     | {
         action: 'CASH_MOVEMENT';
+        operationId?: string | null;
         organizationId: string;
         propertyId: string;
         sessionId: string;
@@ -1589,6 +1593,7 @@ export async function manageSpaShift(
       }
     | {
         action: 'CLOSE_SHIFT';
+        operationId?: string | null;
         organizationId: string;
         propertyId: string;
         sessionId: string;
@@ -1598,6 +1603,13 @@ export async function manageSpaShift(
       },
 ) {
   if (input.action === 'OPEN_SHIFT') {
+    if (input.id) {
+      const existingById = await prisma.posSession.findFirst({
+        where: { id: input.id, propertyId: input.propertyId },
+      });
+      if (existingById) return { shift: existingById, duplicate: true };
+    }
+
     const defaultLoc = await ensureDefaultSpaLocation(input.organizationId, input.propertyId);
     const loc = input.spaLocationId
       ? (await prisma.spaLocation.findFirst({ where: { id: input.spaLocationId, propertyId: input.propertyId } })) || defaultLoc
@@ -1622,8 +1634,10 @@ export async function manageSpaShift(
     const shift = await prisma.$transaction(async (tx) => {
       const created = await tx.posSession.create({
         data: {
+          ...(input.id ? { id: input.id } : {}),
           propertyId: input.propertyId,
           outletId: loc.posOutletId!,
+          ...(input.deviceId ? { deviceId: input.deviceId } : {}),
           businessDate,
           status: 'OPEN',
           controlStatus: 'OPEN',
@@ -1636,15 +1650,18 @@ export async function manageSpaShift(
           reasonNotes: input.notes || null,
         },
       });
-      await tx.shiftControlAudit.create({
-        data: {
+      const idemKey = input.operationId || `spa-shift-open-${created.id}`;
+      await tx.shiftControlAudit.upsert({
+        where: { idempotencyKey: idemKey },
+        update: {},
+        create: {
           propertyId: input.propertyId,
           posSessionId: created.id,
           action: 'OPEN_SHIFT',
           toStatus: 'OPEN',
           performedBy: input.actorId,
           reason: input.notes || `Opened shift with ₦${Number(input.openingCash).toLocaleString()} float`,
-          idempotencyKey: `spa-shift-open-${created.id}`,
+          idempotencyKey: idemKey,
         },
       });
       return created;
@@ -1653,6 +1670,19 @@ export async function manageSpaShift(
   }
 
   if (input.action === 'CASH_MOVEMENT') {
+    const idemKey = input.operationId || `spa-shift-${input.direction.toLowerCase()}-${input.sessionId}-${randomUUID()}`;
+    if (input.operationId) {
+      const priorAudit = await prisma.shiftControlAudit.findUnique({
+        where: { idempotencyKey: input.operationId },
+      });
+      if (priorAudit) {
+        const existingSession = await prisma.posSession.findFirst({
+          where: { id: input.sessionId, propertyId: input.propertyId },
+        });
+        return { shift: existingSession, duplicate: true };
+      }
+    }
+
     return prisma.$transaction(async (tx) => {
       const session = await tx.posSession.findFirst({
         where: { id: input.sessionId, propertyId: input.propertyId, status: 'OPEN' },
@@ -1682,7 +1712,7 @@ export async function manageSpaShift(
           action: input.direction,
           performedBy: input.actorId,
           reason: `${input.direction === 'CASH_IN' ? 'Added' : 'Withdrew'} ₦${amount.toLocaleString()}: ${input.reason}`,
-          idempotencyKey: `spa-shift-${input.direction.toLowerCase()}-${session.id}-${randomUUID()}`,
+          idempotencyKey: idemKey,
         },
       });
       return { shift: updated };
@@ -1691,25 +1721,34 @@ export async function manageSpaShift(
 
   // CLOSE_SHIFT
   return prisma.$transaction(async (tx) => {
-    const session = await tx.posSession.findFirst({
-      where: { id: input.sessionId, propertyId: input.propertyId, status: 'OPEN' },
+    const existing = await tx.posSession.findFirst({
+      where: { id: input.sessionId, propertyId: input.propertyId },
     });
-    if (!session) throw new Error('Active shift not found or already closed');
+    if (!existing) throw new Error('Active shift not found or already closed');
+    if (existing.status === 'CLOSED') {
+      return {
+        shift: existing,
+        expectedCash: Number(existing.expectedCash),
+        actualCash: Number(existing.actualCash ?? 0),
+        variance: Number(existing.variance ?? 0),
+        duplicate: true,
+      };
+    }
 
     const expectedCash =
       Math.round(
-        (Number(session.openingCash) +
-          Number(session.cashSales) +
-          Number(session.cashIn) -
-          Number(session.cashOut) -
-          Number(session.cashRefunds)) *
+        (Number(existing.openingCash) +
+          Number(existing.cashSales) +
+          Number(existing.cashIn) -
+          Number(existing.cashOut) -
+          Number(existing.cashRefunds)) *
           100,
       ) / 100;
     const actualCash = Math.round(Number(input.actualCash) * 100) / 100;
     const variance = Math.round((actualCash - expectedCash) * 100) / 100;
 
     const updated = await tx.posSession.update({
-      where: { id: session.id },
+      where: { id: existing.id },
       data: {
         status: 'CLOSED',
         controlStatus: 'SUBMITTED',
@@ -1717,23 +1756,26 @@ export async function manageSpaShift(
         actualCash,
         variance,
         varianceStatus: Math.abs(variance) < 0.01 ? 'BALANCED' : variance > 0 ? 'OVERAGE' : 'SHORTAGE',
-        reasonNotes: input.declarationNotes || session.reasonNotes || null,
+        reasonNotes: input.declarationNotes || existing.reasonNotes || null,
         closedBy: input.actorId,
         closedAt: new Date(),
         submittedBy: input.actorId,
         submittedAt: new Date(),
       },
     });
-    await tx.shiftControlAudit.create({
-      data: {
+    const idemKey = input.operationId || `spa-shift-close-${existing.id}`;
+    await tx.shiftControlAudit.upsert({
+      where: { idempotencyKey: idemKey },
+      update: {},
+      create: {
         propertyId: input.propertyId,
-        posSessionId: session.id,
+        posSessionId: existing.id,
         action: 'CLOSE_SHIFT',
         fromStatus: 'OPEN',
         toStatus: 'CLOSED',
         performedBy: input.actorId,
         reason: input.declarationNotes || `Closed shift (Expected ₦${expectedCash.toLocaleString()}, Actual ₦${actualCash.toLocaleString()}, Variance ₦${variance.toLocaleString()})`,
-        idempotencyKey: `spa-shift-close-${session.id}`,
+        idempotencyKey: idemKey,
       },
     });
     return { shift: updated, expectedCash, actualCash, variance };

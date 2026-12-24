@@ -249,6 +249,8 @@ export interface LodgeCoreDataProvider {
     getPosWorkspace(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     checkoutPosOrder(data: any): Promise<{ data: any; error: string | null }>;
     refundPosOrder(data: any): Promise<{ data: any; error: string | null }>;
+    getShiftOverview(params?: { spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
+    manageShift(data: any): Promise<{ data: any; error: string | null }>;
     getMemberships(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     createMembershipAction(data: any): Promise<{ data: any; error: string | null }>;
     redeemCredit(data: any): Promise<{ data: any; error: string | null }>;

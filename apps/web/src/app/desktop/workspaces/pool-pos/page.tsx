@@ -35,13 +35,8 @@ import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { formatCurrency } from '@/lib/utils';
 import {
-  appendOfflineShiftHistory,
   classifyOfflinePaymentMethod,
-  readOfflineShift,
-  readOfflineShiftHistory,
   rememberActiveWorkspace,
-  saveOfflineShift,
-  type OfflineShiftRecord,
 } from '@/lib/desktop/workspaces';
 
 type PoolTab = 'dashboard' | 'sales' | 'orders' | 'shift';
@@ -61,46 +56,21 @@ type PoolPaymentLeg = {
   reference: string;
 };
 
-type LocalPoolSale = {
-  id: string;
+type ReceiptView = {
   receiptNo: string;
   createdAt: string;
   customerName: string;
   roomNumber?: string;
-  folioId?: string;
-  guestId?: string;
   items: PoolCartLine[];
   subtotal: number;
   total: number;
-  payments: Array<PoolPaymentLeg & { status: string; label: string }>;
+  payments: Array<{ method: string; amount: number; label: string }>;
   paidSum: number;
   balanceDue: number;
-  paymentStatus: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID';
   cashierName: string;
-  syncedVia: 'POOL_IPC' | 'LOCAL_QUEUE';
 };
 
-const POOL_LOCAL_SALES_KEY = 'lc_pool_pos_local_sales_v1';
-
-function readLocalPoolSales(): LocalPoolSale[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(POOL_LOCAL_SALES_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalPoolSales(sales: LocalPoolSale[]) {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(POOL_LOCAL_SALES_KEY, JSON.stringify(sales.slice(0, 200)));
-  } catch {
-    // ignore storage quota errors
-  }
-}
+const POS_SESSION_POINTER_KEY = 'lodgecore_pos_session_id';
 
 export default function PoolPosWorkspacePage() {
   const { provider, isDesktopMode } = useLodgeCoreProvider();
@@ -116,15 +86,22 @@ export default function PoolPosWorkspacePage() {
   const [poolMetrics, setPoolMetrics] = useState({ occupancy: 0, capacity: 0, admissions: 0 });
   const [poolOutletId, setPoolOutletId] = useState('');
   const [propertyId, setPropertyId] = useState('');
+  const [deviceId, setDeviceId] = useState('');
 
-  // Local sales ledger & shift
-  const [localSales, setLocalSales] = useState<LocalPoolSale[]>([]);
-  const [shift, setShift] = useState<OfflineShiftRecord | null>(null);
-  const [shiftHistory, setShiftHistory] = useState<OfflineShiftRecord[]>([]);
+  // SQLite-backed POS session, settlement details, movements, and orders
+  const [sessionId, setSessionId] = useState<string>('');
+  const [shiftContext, setShiftContext] = useState<any>(null);
+  const [settlement, setSettlement] = useState<any>(null);
+  const [cashMovements, setCashMovements] = useState<any[]>([]);
+  const [serverOrders, setServerOrders] = useState<any[]>([]);
+  const [salesSummary, setSalesSummary] = useState<any>(null);
+
+  // Shift forms
   const [openingCashInput, setOpeningCashInput] = useState('0');
   const [cashMoveAmount, setCashMoveAmount] = useState('');
   const [cashMoveReason, setCashMoveReason] = useState('');
   const [closingCashInput, setClosingCashInput] = useState('');
+  const [shiftBusy, setShiftBusy] = useState(false);
 
   // Cart & Customer
   const [catalogFilter, setCatalogFilter] = useState<'ALL' | 'PASS' | 'PRODUCT'>('ALL');
@@ -147,7 +124,7 @@ export default function PoolPosWorkspacePage() {
   ]);
   const [allowPartial, setAllowPartial] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [receiptSale, setReceiptSale] = useState<LocalPoolSale | null>(null);
+  const [receiptSale, setReceiptSale] = useState<ReceiptView | null>(null);
 
   useEffect(() => {
     if (sessionStatus === 'authenticated' && session?.user) {
@@ -156,20 +133,60 @@ export default function PoolPosWorkspacePage() {
     }
   }, [sessionStatus, session]);
 
+  const loadShiftDetails = useCallback(
+    async (sid: string) => {
+      if (!sid) {
+        setShiftContext(null);
+        setSettlement(null);
+        setCashMovements([]);
+        return;
+      }
+      const [ctxRes, setRes, mvRes] = await Promise.all([
+        provider.pos.getSessionContext(sid).catch(() => null),
+        provider.pos.getSessionSettlementDetails(sid).catch(() => null),
+        provider.pos.getCashMovements(sid).catch(() => null),
+      ]);
+      const ctxData = ctxRes?.data ?? null;
+      const status = String(ctxData?.status ?? ctxData?.Status ?? ctxData?.session?.status ?? '').toUpperCase();
+      if (!ctxData || status === 'CLOSED' || status === 'SETTLED') {
+        setShiftContext(null);
+        setSettlement(null);
+        setCashMovements([]);
+        if (typeof window !== 'undefined' && (!ctxData || status === 'CLOSED' || status === 'SETTLED')) {
+          localStorage.removeItem(POS_SESSION_POINTER_KEY);
+          setSessionId('');
+        }
+        return;
+      }
+      setShiftContext(ctxData);
+      setSettlement(setRes?.data ?? null);
+      setCashMovements(Array.isArray(mvRes?.data) ? mvRes.data : []);
+    },
+    [provider.pos],
+  );
+
   const loadPoolWorkspace = useCallback(async () => {
     if (!authenticated) return;
     setLoading(true);
     try {
       const term = await provider.system?.getTerminalStatus?.().catch(() => null);
       const pid = (term as any)?.propertyId || (session?.user as any)?.propertyId || '';
+      const devId = (term as any)?.terminalId || '';
       setPropertyId(pid);
+      setDeviceId(devId);
 
       const snapRes = await provider.pool.getSnapshot(pid, null).catch(() => null);
       const snap = snapRes?.data ?? {};
       const fac = snap?.facility ?? snap?.facilities?.[0] ?? null;
       setFacility(fac);
       setPassTypes(Array.isArray(snap?.passTypes) ? snap.passTypes : []);
-      setPoolEntries(Array.isArray(snap?.todayEntries) ? snap.todayEntries : Array.isArray(snap?.entries) ? snap.entries : []);
+      setPoolEntries(
+        Array.isArray(snap?.todayEntries)
+          ? snap.todayEntries
+          : Array.isArray(snap?.entries)
+            ? snap.entries
+            : [],
+      );
       setPoolMetrics({
         occupancy: Number(snap?.metrics?.occupancy ?? 0),
         capacity: Number(snap?.metrics?.capacity ?? fac?.capacity ?? 0),
@@ -179,29 +196,50 @@ export default function PoolPosWorkspacePage() {
       const resolvedPoolOutlet = String(snap?.poolOutletId || (term as any)?.outletId || '');
       setPoolOutletId(resolvedPoolOutlet);
 
-      if (pid) {
-        const prodRes = await provider.pos.getProducts(pid, resolvedPoolOutlet || undefined).catch(() => null);
-        setProducts(Array.isArray(prodRes?.data) ? prodRes.data : []);
+      const storedSid =
+        typeof window !== 'undefined' ? localStorage.getItem(POS_SESSION_POINTER_KEY) || '' : '';
+      if (storedSid) {
+        setSessionId(storedSid);
+        await loadShiftDetails(storedSid);
+      } else {
+        setShiftContext(null);
+        setSettlement(null);
+        setCashMovements([]);
       }
 
-      const locKey = fac?.id || resolvedPoolOutlet || 'default';
-      setLocalSales(readLocalPoolSales());
-      setShift(readOfflineShift('pool-pos', locKey));
-      setShiftHistory(readOfflineShiftHistory('pool-pos', locKey));
+      const [prodRes, ordersRes, salesRes] = await Promise.all([
+        pid ? provider.pos.getProducts(pid, resolvedPoolOutlet || undefined).catch(() => null) : Promise.resolve(null),
+        provider.pos.getServerOrders('today', 'all', storedSid || undefined).catch(() => null),
+        provider.pos.getServerSales('today', storedSid || undefined).catch(() => null),
+      ]);
+
+      setProducts(Array.isArray(prodRes?.data) ? prodRes.data : []);
+      setServerOrders(Array.isArray(ordersRes?.data) ? ordersRes.data : []);
+      setSalesSummary(salesRes?.data ?? null);
     } finally {
       setLoading(false);
     }
-  }, [authenticated, provider, session]);
+  }, [authenticated, provider, session, loadShiftDetails]);
 
   useEffect(() => {
     void loadPoolWorkspace();
   }, [loadPoolWorkspace]);
 
-  const locKey = facility?.id || poolOutletId || 'default';
   const operatorName = (session?.user as any)?.name || 'Pool Cashier';
   const operatorRole = (session?.user as any)?.role || 'POOL_ATTENDANT';
+  const operatorId = (session?.user as any)?.staffId || (session?.user as any)?.id || '';
 
-  // Catalog items
+  const expectedCash = Number(
+    settlement?.expectedCash ?? settlement?.ExpectedCash ?? shiftContext?.expectedCash ?? 0,
+  );
+  const openingFloat = Number(
+    settlement?.openingFloat ?? settlement?.OpeningFloat ?? shiftContext?.openingCash ?? 0,
+  );
+  const cashSales = Number(settlement?.cashSales ?? settlement?.CashSales ?? 0);
+  const cardSales = Number(settlement?.cardSales ?? settlement?.CardSales ?? 0);
+  const transferSales = Number(settlement?.bankTransferSales ?? settlement?.BankTransferSales ?? 0);
+  const roomChargeSales = Number(settlement?.roomChargeSales ?? settlement?.RoomChargeSales ?? 0);
+
   const filteredPasses = useMemo(() => {
     if (catalogFilter === 'PRODUCT') return [];
     const q = search.trim().toLowerCase();
@@ -220,22 +258,41 @@ export default function PoolPosWorkspacePage() {
   );
 
   const dashboardMetrics = useMemo(() => {
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const todaySales = localSales.filter((s) => s.createdAt.slice(0, 10) === todayKey);
-    const revenue = todaySales.reduce((sum, s) => sum + s.total, 0);
-    const productsSold = todaySales.reduce(
-      (sum, s) => sum + s.items.filter((i) => i.kind === 'PRODUCT').reduce((a, b) => a + b.quantity, 0),
-      0,
+    const validOrders = serverOrders.filter((o) => {
+      const st = String(o?.status || '').toUpperCase();
+      return st !== 'VOIDED' && st !== 'CANCELLED';
+    });
+    const revenue = Number(
+      salesSummary?.totalSales ??
+        validOrders.reduce((sum, o) => sum + Number(o?.total ?? o?.totalAmount ?? 0), 0),
     );
-    const unpaidCount = localSales.filter((s) => s.paymentStatus !== 'PAID').length;
+    const productsSold = validOrders.reduce((sum, o) => {
+      const items = Array.isArray(o?.items) ? o.items : [];
+      return sum + items.reduce((a: number, b: any) => a + Number(b?.quantity ?? 1), 0);
+    }, 0);
+    const unpaidCount = validOrders.filter((o) => {
+      const ps = String(o?.paymentStatus || o?.status || '').toUpperCase();
+      return ps === 'UNPAID' || ps === 'PARTIALLY_PAID' || ps === 'OPEN' || ps === 'SUBMITTED';
+    }).length;
     const byMethod: Record<string, number> = {};
-    for (const s of todaySales) {
-      for (const p of s.payments) {
-        byMethod[p.method] = (byMethod[p.method] || 0) + p.amount;
+    if (salesSummary?.byMethod && typeof salesSummary.byMethod === 'object') {
+      for (const [k, v] of Object.entries(salesSummary.byMethod)) {
+        byMethod[k] = Number(v || 0);
       }
+    } else if (settlement) {
+      if (cashSales > 0) byMethod.CASH = cashSales;
+      if (cardSales > 0) byMethod.CARD = cardSales;
+      if (transferSales > 0) byMethod.BANK_TRANSFER = transferSales;
+      if (roomChargeSales > 0) byMethod.ROOM_CHARGE = roomChargeSales;
     }
-    return { revenue, txCount: todaySales.length, productsSold, unpaidCount, byMethod };
-  }, [localSales]);
+    return {
+      revenue,
+      txCount: Number(salesSummary?.orderCount ?? validOrders.length),
+      productsSold,
+      unpaidCount,
+      byMethod,
+    };
+  }, [serverOrders, salesSummary, settlement, cashSales, cardSales, transferSales, roomChargeSales]);
 
   const addLine = (kind: 'PASS' | 'PRODUCT', refId: string, name: string, unitPrice: number) => {
     setCart((prev) => {
@@ -274,6 +331,11 @@ export default function PoolPosWorkspacePage() {
 
   const openCheckout = () => {
     if (cart.length === 0) return;
+    if (!sessionId || !shiftContext) {
+      toast.error('Open a Pool POS cashier shift first (SQLite PosSession required).');
+      setTab('shift');
+      return;
+    }
     setPayments([{ method: 'CASH', amount: cartTotal, reference: '' }]);
     setAllowPartial(false);
     setCheckoutOpen(true);
@@ -285,6 +347,10 @@ export default function PoolPosWorkspacePage() {
 
   const completeSale = async () => {
     if (cart.length === 0 || submitting) return;
+    if (!sessionId || !shiftContext) {
+      toast.error('No open Pool POS shift. Open a shift before processing sales.');
+      return;
+    }
     if (overpaid) {
       toast.error('Payment total cannot exceed the bill amount.');
       return;
@@ -301,187 +367,157 @@ export default function PoolPosWorkspacePage() {
 
     setSubmitting(true);
     try {
-      const saleId = `pool-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const receiptNo = `PL-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}`;
       const enrichedPayments = payments
         .filter((p) => Number(p.amount) > 0)
         .map((p) => {
           const cls = classifyOfflinePaymentMethod(p.method);
           return {
-            ...p,
+            method: p.method,
             amount: Number(p.amount),
-            status: cls.settledOffline ? 'RECORDED_LOCAL' : 'PENDING_VERIFICATION',
+            reference: p.reference,
             label: cls.label,
           };
         });
 
-      let syncedVia: 'POOL_IPC' | 'LOCAL_QUEUE' = 'LOCAL_QUEUE';
-      try {
-        await provider.pool.createSale({
-          id: saleId,
-          operationId: saleId,
-          propertyId,
-          facilityId: facility?.id,
-          outletId: poolOutletId || undefined,
-          customerName: selectedGuest?.name || customerName || 'Walk-In Guest',
-          guestId: selectedGuest?.id,
-          folioId: selectedGuest?.folioId,
-          items: cart.map((l) => ({
-            kind: l.kind,
-            id: l.refId,
-            productId: l.kind === 'PRODUCT' ? l.refId : undefined,
-            passTypeId: l.kind === 'PASS' ? l.refId : undefined,
-            name: l.name,
-            quantity: l.quantity,
-            unitPrice: l.unitPrice,
-          })),
-          total: cartTotal,
-          payments: enrichedPayments,
-        });
-        syncedVia = 'POOL_IPC';
-      } catch {
-        // Still persist locally so completed offline orders are never lost.
-        syncedVia = 'LOCAL_QUEUE';
+      const res = await provider.pool.createSale({
+        propertyId,
+        outletId: poolOutletId || undefined,
+        sessionId,
+        folioId: selectedGuest?.folioId || null,
+        notes: selectedGuest ? `Guest: ${selectedGuest.name}` : `Walk-In: ${customerName || 'Guest'}`,
+        items: cart.map((l) => ({
+          productId: l.kind === 'PRODUCT' ? l.refId : null,
+          productName: l.name,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          total: l.unitPrice * l.quantity,
+        })),
+        payments: enrichedPayments.map((p) => ({
+          method: p.method,
+          amount: p.amount,
+          reference: p.reference || null,
+        })),
+      });
+
+      if (res?.success === false || res?.error) {
+        toast.error(res?.error || 'Unable to record Pool POS sale in SQLite.');
+        return;
       }
 
-      const status: LocalPoolSale['paymentStatus'] =
-        paidSum <= 0 ? 'UNPAID' : balanceDue > 0.01 ? 'PARTIALLY_PAID' : 'PAID';
+      const savedOrder = res?.data?.order ?? res?.data ?? {};
+      const receiptNo =
+        savedOrder?.orderNumber ||
+        savedOrder?.OrderNumber ||
+        `PL-${String(savedOrder?.id || Date.now()).slice(-6).toUpperCase()}`;
 
-      const saleRecord: LocalPoolSale = {
-        id: saleId,
+      setReceiptSale({
         receiptNo,
-        createdAt: new Date().toISOString(),
+        createdAt: savedOrder?.createdAt || new Date().toISOString(),
         customerName: selectedGuest?.name || customerName || 'Walk-In Guest',
         roomNumber: selectedGuest?.roomNumber,
-        folioId: selectedGuest?.folioId,
-        guestId: selectedGuest?.id,
         items: [...cart],
         subtotal: cartTotal,
-        total: cartTotal,
+        total: Number(savedOrder?.total ?? cartTotal),
         payments: enrichedPayments,
         paidSum,
         balanceDue,
-        paymentStatus: status,
         cashierName: operatorName,
-        syncedVia,
-      };
-
-      const nextSales = [saleRecord, ...localSales];
-      setLocalSales(nextSales);
-      saveLocalPoolSales(nextSales);
-
-      // Update open offline shift totals
-      if (shift && shift.status === 'OPEN') {
-        const cashAdd = enrichedPayments.filter((p) => p.method === 'CASH').reduce((s, p) => s + p.amount, 0);
-        const cardAdd = enrichedPayments.filter((p) => p.method === 'CARD').reduce((s, p) => s + p.amount, 0);
-        const trfAdd = enrichedPayments.filter((p) => p.method === 'TRANSFER').reduce((s, p) => s + p.amount, 0);
-        const rmAdd = enrichedPayments.filter((p) => p.method === 'ROOM_CHARGE').reduce((s, p) => s + p.amount, 0);
-        const updatedShift: OfflineShiftRecord = {
-          ...shift,
-          cashSalesTotal: shift.cashSalesTotal + cashAdd,
-          cardSalesTotal: shift.cardSalesTotal + cardAdd,
-          transferSalesTotal: shift.transferSalesTotal + trfAdd,
-          roomChargeTotal: shift.roomChargeTotal + rmAdd,
-          transactionCount: shift.transactionCount + 1,
-        };
-        setShift(updatedShift);
-        saveOfflineShift(updatedShift, 'pool-pos', locKey);
-      }
+      });
 
       setCart([]);
       setSelectedGuest(null);
       setCustomerName('Walk-In Guest');
       setCheckoutOpen(false);
-      setReceiptSale(saleRecord);
-      toast.success(
-        syncedVia === 'POOL_IPC'
-          ? `Sale ${receiptNo} saved to local database`
-          : `Sale ${receiptNo} saved in local offline queue`,
-      );
+      await loadPoolWorkspace();
+      toast.success(`Sale ${receiptNo} saved to SQLite & queued for SyncEngine`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to complete Pool POS sale');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleOpenShift = () => {
-    const opening = Math.max(0, Number(openingCashInput) || 0);
-    const created: OfflineShiftRecord = {
-      id: `pool-shift-${Date.now()}`,
-      workspaceId: 'pool-pos',
-      locationId: locKey,
-      cashierName: operatorName,
-      cashierId: (session?.user as any)?.staffId || (session?.user as any)?.id,
-      openingCash: opening,
-      openedAt: new Date().toISOString(),
-      status: 'OPEN',
-      cashMovements: [],
-      cashSalesTotal: 0,
-      cardSalesTotal: 0,
-      transferSalesTotal: 0,
-      roomChargeTotal: 0,
-      refundTotal: 0,
-      transactionCount: 0,
-    };
-    setShift(created);
-    saveOfflineShift(created, 'pool-pos', locKey);
-    toast.success('Pool POS shift opened locally.');
+  const handleOpenShift = async () => {
+    setShiftBusy(true);
+    try {
+      const opening = Math.max(0, Number(openingCashInput) || 0);
+      const res = await provider.pos.startSession({
+        userId: operatorId,
+        propertyId,
+        deviceId,
+        outletId: poolOutletId,
+        openingCash: opening,
+      });
+      if (res?.error) throw new Error(res.error);
+      const newSessionId = String(res?.data?.id ?? res?.data?.Id ?? '');
+      if (!newSessionId) throw new Error('Desktop engine did not return a PosSession ID.');
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(POS_SESSION_POINTER_KEY, newSessionId);
+      }
+      setSessionId(newSessionId);
+      await loadShiftDetails(newSessionId);
+      toast.success('Pool POS shift opened in SQLite & queued for sync.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to open Pool POS shift');
+    } finally {
+      setShiftBusy(false);
+    }
   };
 
-  const handleCashMovement = (type: 'CASH_IN' | 'CASH_OUT') => {
-    if (!shift || shift.status !== 'OPEN') return;
+  const handleCashMovement = async (type: 'CASH_IN' | 'CASH_OUT') => {
+    if (!sessionId) return;
     const amt = Number(cashMoveAmount) || 0;
     if (amt <= 0 || !cashMoveReason.trim()) {
       toast.error('Enter a valid amount and reason.');
       return;
     }
-    const updated: OfflineShiftRecord = {
-      ...shift,
-      cashMovements: [
-        {
-          id: `mv-${Date.now()}`,
-          type,
-          amount: amt,
-          reason: cashMoveReason.trim(),
-          createdAt: new Date().toISOString(),
-          createdBy: operatorName,
-        },
-        ...shift.cashMovements,
-      ],
-    };
-    setShift(updated);
-    saveOfflineShift(updated, 'pool-pos', locKey);
-    setCashMoveAmount('');
-    setCashMoveReason('');
-    toast.success(`${type === 'CASH_IN' ? 'Cash added' : 'Cash withdrawn'} locally.`);
+    setShiftBusy(true);
+    try {
+      const res = await provider.pos.createCashMovement(
+        propertyId,
+        sessionId,
+        amt,
+        type,
+        type,
+        cashMoveReason.trim(),
+      );
+      if (res?.error) throw new Error(res.error);
+      setCashMoveAmount('');
+      setCashMoveReason('');
+      await loadShiftDetails(sessionId);
+      toast.success(`${type === 'CASH_IN' ? 'Cash added' : 'Cash drop'} saved to SQLite & queued for sync.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to record cash movement');
+    } finally {
+      setShiftBusy(false);
+    }
   };
 
-  const expectedCash = useMemo(() => {
-    if (!shift) return 0;
-    const cashIn = shift.cashMovements.filter((m) => m.type === 'CASH_IN').reduce((s, m) => s + m.amount, 0);
-    const cashOut = shift.cashMovements.filter((m) => m.type === 'CASH_OUT').reduce((s, m) => s + m.amount, 0);
-    return shift.openingCash + shift.cashSalesTotal + cashIn - cashOut - shift.refundTotal;
-  }, [shift]);
-
-  const handleCloseShift = () => {
-    if (!shift || shift.status !== 'OPEN') return;
-    const actual = Math.max(0, Number(closingCashInput) || 0);
-    const closed: OfflineShiftRecord = {
-      ...shift,
-      status: 'CLOSED',
-      closedAt: new Date().toISOString(),
-      expectedCash,
-      actualCash: actual,
-      variance: actual - expectedCash,
-    };
-    appendOfflineShiftHistory(closed, 'pool-pos', locKey);
-    saveOfflineShift(null, 'pool-pos', locKey);
-    setShift(null);
-    setShiftHistory(readOfflineShiftHistory('pool-pos', locKey));
-    setClosingCashInput('');
-    toast.success(`Shift closed. Variance: ${formatCurrency(actual - expectedCash)}`);
+  const handleCloseShift = async () => {
+    if (!sessionId) return;
+    setShiftBusy(true);
+    try {
+      const actual = Math.max(0, Number(closingCashInput === '' ? expectedCash : closingCashInput) || 0);
+      const res = await provider.pos.settleSession(sessionId, actual, operatorId);
+      if (res?.error) throw new Error(res.error);
+      const variance = actual - expectedCash;
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(POS_SESSION_POINTER_KEY);
+      }
+      setSessionId('');
+      setShiftContext(null);
+      setSettlement(null);
+      setCashMovements([]);
+      setClosingCashInput('');
+      toast.success(`Shift settled in SQLite (Variance: ${formatCurrency(variance)}) & queued for sync.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to close Pool POS shift');
+    } finally {
+      setShiftBusy(false);
+    }
   };
 
-  const handlePrintReceipt = async (sale: LocalPoolSale) => {
+  const handlePrintReceipt = async (sale: ReceiptView) => {
     if (isDesktopMode && HardwareBridge.isAvailable()) {
       try {
         await HardwareBridge.printReceipt({
@@ -733,7 +769,7 @@ export default function PoolPosWorkspacePage() {
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-400 to-teal-400 py-3 text-xs font-black uppercase tracking-wider text-slate-950 disabled:opacity-40"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Complete Offline Sale
+              Complete SQLite Sale
             </button>
           </div>
         </div>
@@ -745,7 +781,7 @@ export default function PoolPosWorkspacePage() {
           <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-sky-400/25 bg-gradient-to-r from-sky-500/15 via-teal-500/10 to-transparent p-6">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-300">
-                Poolside Hospitality · Independent Offline Workspace
+                Poolside Hospitality · SQLite Outbox &amp; PosSession Engine
               </p>
               <h2 className="mt-1 text-2xl font-black text-white">
                 {facility?.name || 'Poolside POS Terminal'}
@@ -778,8 +814,8 @@ export default function PoolPosWorkspacePage() {
             {[
               { label: 'Pool Sales Today', value: formatCurrency(dashboardMetrics.revenue), icon: TrendingUp, color: 'text-sky-300', sub: `${dashboardMetrics.txCount} transactions` },
               { label: 'Pool Occupancy', value: `${poolMetrics.occupancy}/${poolMetrics.capacity || '—'}`, icon: Users, color: 'text-teal-300', sub: `${poolMetrics.admissions} admissions` },
-              { label: 'Products Sold', value: String(dashboardMetrics.productsSold), icon: Package, color: 'text-emerald-300', sub: `${products.length} catalog items` },
-              { label: 'Unpaid / Shift', value: String(dashboardMetrics.unpaidCount), icon: Wallet, color: 'text-amber-300', sub: shift ? 'Shift open' : 'Shift closed' },
+              { label: 'Items Sold', value: String(dashboardMetrics.productsSold), icon: Package, color: 'text-emerald-300', sub: `${products.length} catalog items` },
+              { label: 'Open / Unpaid', value: String(dashboardMetrics.unpaidCount), icon: Wallet, color: 'text-amber-300', sub: shiftContext ? 'SQLite Shift Open' : 'Shift Closed' },
             ].map((k) => {
               const Icon = k.icon;
               return (
@@ -799,7 +835,7 @@ export default function PoolPosWorkspacePage() {
             <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5">
               <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
                 <CreditCard className="h-4 w-4 text-sky-300" />
-                Payment Summary (Today)
+                Payment Summary (SQLite)
               </h3>
               <div className="mt-4 space-y-2">
                 {Object.keys(dashboardMetrics.byMethod).length === 0 ? (
@@ -818,14 +854,14 @@ export default function PoolPosWorkspacePage() {
             <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5">
               <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
                 <Clock className="h-4 w-4 text-amber-300" />
-                Cashier Shift Status
+                Cashier Shift Status (SQLite)
               </h3>
-              {shift && shift.status === 'OPEN' ? (
+              {shiftContext ? (
                 <div className="mt-4 space-y-2 text-xs">
                   <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
-                    Open Shift
+                    Open PosSession
                   </span>
-                  <p className="text-slate-300">Cashier: <strong className="text-white">{shift.cashierName}</strong></p>
+                  <p className="text-slate-300">Cashier: <strong className="text-white">{operatorName}</strong></p>
                   <p className="text-slate-300">Expected Drawer Cash: <strong className="text-sky-300">{formatCurrency(expectedCash)}</strong></p>
                 </div>
               ) : (
@@ -850,6 +886,22 @@ export default function PoolPosWorkspacePage() {
         <div className="grid h-full grid-cols-1 lg:grid-cols-12">
           {/* Catalog */}
           <section className="flex flex-col border-b border-white/[0.08] p-5 lg:col-span-8 lg:border-b-0 lg:border-r overflow-y-auto">
+            {!shiftContext && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+                <span className="flex items-center gap-2 font-semibold">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  Open a Pool POS cashier shift before completing sales (required by SQLite PosSession).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTab('shift')}
+                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-[11px] font-black text-slate-950"
+                >
+                  Open Shift
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2 mb-4">
               <div className="relative flex-1 min-w-[180px]">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -881,7 +933,7 @@ export default function PoolPosWorkspacePage() {
                 <Waves className="h-8 w-8 text-sky-400/60" />
                 <p className="mt-3 text-sm font-bold text-white">No Pool Catalogue Items Found</p>
                 <p className="mt-1 max-w-xs text-xs text-slate-400">
-                  Sync once to download pool passes and poolside products into local storage.
+                  Sync once to download pool passes and poolside products into SQLite.
                 </p>
               </div>
             ) : (
@@ -1033,13 +1085,23 @@ export default function PoolPosWorkspacePage() {
         </div>
       )}
 
-      {/* TAB 3: TRANSACTIONS */}
+      {/* TAB 3: TRANSACTIONS (SQLite LocalPosOrders) */}
       {tab === 'orders' && (
         <div className="mx-auto max-w-6xl space-y-4 p-6">
-          <h2 className="text-lg font-black text-white">Pool POS Transaction History</h2>
-          {localSales.length === 0 ? (
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-black text-white">Pool POS Transactions (SQLite)</h2>
+            <button
+              type="button"
+              onClick={() => void loadPoolWorkspace()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
+          {serverOrders.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/10 p-12 text-center text-xs text-slate-400">
-              No Pool POS transactions recorded yet.
+              No Pool POS orders recorded in SQLite yet today.
             </div>
           ) : (
             <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03]">
@@ -1047,36 +1109,28 @@ export default function PoolPosWorkspacePage() {
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-white/[0.07] bg-black/20 text-[10px] uppercase tracking-wider text-slate-400">
                     <tr>
-                      <th className="px-4 py-3">Receipt</th>
-                      <th className="px-4 py-3">Customer</th>
+                      <th className="px-4 py-3">Order</th>
+                      <th className="px-4 py-3">Notes / Guest</th>
                       <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Sync</th>
                       <th className="px-4 py-3 text-right">Total</th>
-                      <th className="px-4 py-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
-                    {localSales.map((s) => (
-                      <tr key={s.id} className="hover:bg-white/[0.03]">
-                        <td className="px-4 py-3 font-mono font-bold text-white">{s.receiptNo}</td>
-                        <td className="px-4 py-3 text-slate-300">{s.customerName}</td>
+                    {serverOrders.map((o: any) => (
+                      <tr key={o.id} className="hover:bg-white/[0.03]">
+                        <td className="px-4 py-3 font-mono font-bold text-white">
+                          {o.orderNumber || String(o.id).slice(0, 8)}
+                        </td>
+                        <td className="px-4 py-3 text-slate-300">
+                          {o.notes || o.displayName || 'Walk-In Guest'}
+                        </td>
                         <td className="px-4 py-3">
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${s.paymentStatus === 'PAID' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-200'}`}>
-                            {s.paymentStatus}
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${String(o.paymentStatus || '').toUpperCase() === 'PAID' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-200'}`}>
+                            {o.paymentStatus || o.status || 'SUBMITTED'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-[11px] text-slate-400">
-                          {s.syncedVia === 'POOL_IPC' ? 'Queued (SQLite)' : 'Local Queue'}
-                        </td>
-                        <td className="px-4 py-3 text-right font-bold text-white">{formatCurrency(s.total)}</td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setReceiptSale(s)}
-                            className="rounded-lg border border-sky-400/30 bg-sky-500/12 px-2.5 py-1 text-[11px] font-semibold text-sky-200"
-                          >
-                            Receipt
-                          </button>
+                        <td className="px-4 py-3 text-right font-bold text-white">
+                          {formatCurrency(Number(o.total ?? o.totalAmount ?? 0))}
                         </td>
                       </tr>
                     ))}
@@ -1088,14 +1142,14 @@ export default function PoolPosWorkspacePage() {
         </div>
       )}
 
-      {/* TAB 4: SHIFT */}
+      {/* TAB 4: SHIFT (SQLite LocalPosSession & LocalPosCashMovement) */}
       {tab === 'shift' && (
         <div className="mx-auto max-w-4xl space-y-6 p-6">
-          {!shift || shift.status !== 'OPEN' ? (
+          {!shiftContext ? (
             <section className="rounded-3xl border border-sky-400/25 bg-white/[0.03] p-6">
-              <h2 className="text-lg font-black text-white">Open Pool POS Shift</h2>
+              <h2 className="text-lg font-black text-white">Open Pool POS Shift (SQLite)</h2>
               <p className="mt-1 text-xs text-slate-400">
-                Tracks cash sales, drawer additions/withdrawals, and variance offline in local storage.
+                Creates an authoritative SQLite <code className="text-sky-200">PosSession</code> and queues <code className="text-sky-200">POS_SESSION_STARTED</code> on <code className="text-sky-200">SyncEngine</code> — matching PMS POS.
               </p>
               <div className="mt-4 flex flex-wrap items-end gap-3">
                 <div>
@@ -1111,9 +1165,11 @@ export default function PoolPosWorkspacePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleOpenShift}
-                  className="rounded-xl bg-gradient-to-r from-sky-400 to-teal-400 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950"
+                  disabled={shiftBusy}
+                  onClick={() => void handleOpenShift()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-400 to-teal-400 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 disabled:opacity-50"
                 >
+                  {shiftBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Open Shift
                 </button>
               </div>
@@ -1122,13 +1178,13 @@ export default function PoolPosWorkspacePage() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <section className="rounded-3xl border border-sky-400/25 bg-white/[0.03] p-6 space-y-3 text-xs">
                 <span className="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
-                  Active Local Shift
+                  Active SQLite PosSession
                 </span>
-                <p className="text-slate-300">Cashier: <strong className="text-white">{shift.cashierName}</strong></p>
-                <p className="text-slate-300">Opening Float: <strong className="text-white">{formatCurrency(shift.openingCash)}</strong></p>
-                <p className="text-slate-300">Cash Sales: <strong className="text-emerald-300">{formatCurrency(shift.cashSalesTotal)}</strong></p>
-                <p className="text-slate-300">Card / Transfer: <strong className="text-white">{formatCurrency(shift.cardSalesTotal + shift.transferSalesTotal)}</strong></p>
-                <p className="text-slate-300">Room Charges: <strong className="text-white">{formatCurrency(shift.roomChargeTotal)}</strong></p>
+                <p className="text-slate-300">Cashier: <strong className="text-white">{operatorName}</strong></p>
+                <p className="text-slate-300">Opening Float: <strong className="text-white">{formatCurrency(openingFloat)}</strong></p>
+                <p className="text-slate-300">Cash Sales: <strong className="text-emerald-300">{formatCurrency(cashSales)}</strong></p>
+                <p className="text-slate-300">Card / Transfer: <strong className="text-white">{formatCurrency(cardSales + transferSales)}</strong></p>
+                <p className="text-slate-300">Room Charges: <strong className="text-white">{formatCurrency(roomChargeSales)}</strong></p>
                 <div className="border-t border-white/10 pt-3 flex justify-between text-sm font-black text-sky-300">
                   <span>Expected Cash</span>
                   <span>{formatCurrency(expectedCash)}</span>
@@ -1137,7 +1193,7 @@ export default function PoolPosWorkspacePage() {
 
               <section className="space-y-4">
                 <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5 space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Cash Movement</h3>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Cash Movement (SQLite)</h3>
                   <input
                     type="number"
                     value={cashMoveAmount}
@@ -1148,14 +1204,24 @@ export default function PoolPosWorkspacePage() {
                   <input
                     value={cashMoveReason}
                     onChange={(e) => setCashMoveReason(e.target.value)}
-                    placeholder="Reason (e.g. Change float, drop)"
+                    placeholder="Reason (e.g. Change float, cash drop)"
                     className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white"
                   />
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => handleCashMovement('CASH_IN')} className="flex-1 rounded-xl bg-emerald-500/20 border border-emerald-400/30 py-2 text-xs font-bold text-emerald-200">
+                    <button
+                      type="button"
+                      disabled={shiftBusy}
+                      onClick={() => void handleCashMovement('CASH_IN')}
+                      className="flex-1 rounded-xl bg-emerald-500/20 border border-emerald-400/30 py-2 text-xs font-bold text-emerald-200 disabled:opacity-50"
+                    >
                       Cash In
                     </button>
-                    <button type="button" onClick={() => handleCashMovement('CASH_OUT')} className="flex-1 rounded-xl bg-rose-500/20 border border-rose-400/30 py-2 text-xs font-bold text-rose-200">
+                    <button
+                      type="button"
+                      disabled={shiftBusy}
+                      onClick={() => void handleCashMovement('CASH_OUT')}
+                      className="flex-1 rounded-xl bg-rose-500/20 border border-rose-400/30 py-2 text-xs font-bold text-rose-200 disabled:opacity-50"
+                    >
                       Cash Out
                     </button>
                   </div>
@@ -1164,41 +1230,39 @@ export default function PoolPosWorkspacePage() {
                 <div className="rounded-2xl border border-amber-400/25 bg-amber-500/[0.06] p-5 space-y-3">
                   <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-200">
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    Close &amp; Reconcile Shift
+                    Close &amp; Settle PosSession
                   </h3>
                   <input
                     type="number"
                     value={closingCashInput}
                     onChange={(e) => setClosingCashInput(e.target.value)}
-                    placeholder="Actual counted cash"
+                    placeholder={`Actual counted cash (${expectedCash})`}
                     className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs font-bold text-white"
                   />
                   <button
                     type="button"
-                    onClick={handleCloseShift}
-                    className="w-full rounded-xl bg-amber-400 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950"
+                    disabled={shiftBusy}
+                    onClick={() => void handleCloseShift()}
+                    className="w-full rounded-xl bg-amber-400 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 disabled:opacity-50"
                   >
-                    Close Shift
+                    Settle &amp; Close Shift
                   </button>
                 </div>
               </section>
             </div>
           )}
 
-          {shiftHistory.length > 0 && (
+          {cashMovements.length > 0 && (
             <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">Shift History</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">
+                Cash Drawer Movements (SQLite Audit)
+              </h3>
               <div className="space-y-2 text-xs">
-                {shiftHistory.slice(0, 8).map((h) => (
-                  <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-black/20 px-3.5 py-2">
-                    <div>
-                      <p className="font-bold text-white">{h.cashierName}</p>
-                      <p className="text-[10px] text-slate-400">{h.closedAt ? new Date(h.closedAt).toLocaleString() : ''}</p>
-                    </div>
-                    <span className="text-slate-300">Counted: {formatCurrency(h.actualCash ?? 0)}</span>
-                    <span className={`font-bold ${(h.variance ?? 0) === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                      Variance: {formatCurrency(h.variance ?? 0)}
-                    </span>
+                {cashMovements.map((m: any) => (
+                  <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-black/20 px-3.5 py-2">
+                    <span className="font-bold text-white">{m.type}</span>
+                    <span className="text-slate-300">{m.notes || m.reasonCode}</span>
+                    <span className="font-bold text-sky-300">{formatCurrency(Number(m.amount || 0))}</span>
                   </div>
                 ))}
               </div>

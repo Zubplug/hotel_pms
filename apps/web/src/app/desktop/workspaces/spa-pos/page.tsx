@@ -26,11 +26,7 @@ import { WorkspaceDashboardFrame } from '@/components/desktop/WorkspaceDashboard
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { formatCurrency } from '@/lib/utils';
-import {
-  readOfflineShift,
-  rememberActiveWorkspace,
-  type OfflineShiftRecord,
-} from '@/lib/desktop/workspaces';
+import { rememberActiveWorkspace } from '@/lib/desktop/workspaces';
 
 export default function SpaPosWorkspacePage() {
   const router = useRouter();
@@ -48,7 +44,7 @@ export default function SpaPosWorkspacePage() {
   const [appointments, setAppointments] = useState<any[]>([]);
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
   const [therapists, setTherapists] = useState<any[]>([]);
-  const [offlineShift, setOfflineShift] = useState<OfflineShiftRecord | null>(null);
+  const [activeShift, setActiveShift] = useState<{ status: string; cashierName: string; openingCash: number } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -89,7 +85,8 @@ export default function SpaPosWorkspacePage() {
       setAppointments(Array.isArray(ws?.appointments) ? ws.appointments : Array.isArray(snap?.appointments) ? snap.appointments : []);
       setRecentOrders(Array.isArray(ws?.recentOrders) ? ws.recentOrders : []);
       setTherapists(Array.isArray(snap?.therapists) ? snap.therapists : []);
-      setOfflineShift(readOfflineShift('spa-pos', locId || 'default'));
+      const shiftRes = await provider.spa.getShiftOverview({ spaLocationId: locId || null }).catch(() => null);
+      setActiveShift(shiftRes?.data?.activeShift ?? null);
     } finally {
       setLoading(false);
     }
@@ -302,21 +299,21 @@ export default function SpaPosWorkspacePage() {
                 <Clock className="h-4 w-4 text-amber-300" />
                 Cashier Shift
               </div>
-              {offlineShift && offlineShift.status === 'OPEN' ? (
+              {activeShift && activeShift.status === 'OPEN' ? (
                 <div className="mt-3 space-y-1.5 text-xs">
                   <span className="inline-flex rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
-                    Open Local Shift
+                    Open Shift (SQLite)
                   </span>
                   <p className="text-slate-300">
-                    Cashier: <span className="font-bold text-white">{offlineShift.cashierName}</span>
+                    Cashier: <span className="font-bold text-white">{activeShift.cashierName}</span>
                   </p>
                   <p className="text-slate-400">
-                    Opening Cash: <span className="text-slate-200">{formatCurrency(offlineShift.openingCash)}</span>
+                    Opening Cash: <span className="text-slate-200">{formatCurrency(activeShift.openingCash)}</span>
                   </p>
                 </div>
               ) : (
                 <p className="mt-3 text-xs text-slate-400">
-                  No local Spa shift open yet{locationId ? ` for ${locationName}` : ''}. Open a shift directly inside Spa POS.
+                  No Spa shift open yet{locationId ? ` for ${locationName}` : ''}. Open a shift directly inside Spa POS.
                 </p>
               )}
             </section>

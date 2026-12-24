@@ -159,3 +159,35 @@ test('Desktop C# Bootstrap exposes POOL_POS desktopMode cleanly', () => {
   assert.ok(cs.includes('? "SPA_POS"'));
   assert.ok(cs.includes('desktopMode = "FRONT_DESK"'));
 });
+
+test('Desktop Shifts: Spa POS & Pool POS use SQLite LocalPosSession + SyncEngine outbox (no localStorage shift/sales ledgers)', () => {
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  const spaRepo = read('apps/desktop/LodgeCore.Desktop/Services/LocalRepository.Spa.Pos.cs');
+  const spaInterop = read('apps/desktop/LodgeCore.Desktop/OfflinePMSInterop.Spa.cs');
+  const mainPage = read('apps/desktop/LodgeCore.Desktop/MainPage.xaml.cs');
+  const spaPushRoute = read('apps/web/src/app/api/v1/sync/push/spa/route.ts');
+
+  for (const eventType of ['SPA_SHIFT_OPENED', 'SPA_SHIFT_CASH_MOVEMENT', 'SPA_SHIFT_CLOSED']) {
+    assert.ok(spaRepo.includes(`"${eventType}"`), `Missing ${eventType} emission in LocalRepository.Spa.Pos.cs`);
+    assert.ok(spaPushRoute.includes(`'${eventType}'`), `Missing ${eventType} handler in api/v1/sync/push/spa/route.ts`);
+  }
+
+  for (const ipc of ['spa.getShiftOverview', 'spa.manageShift']) {
+    assert.ok(mainPage.includes(`case "${ipc}":`), `Missing IPC case ${ipc} in MainPage.xaml.cs`);
+  }
+  assert.ok(spaInterop.includes('SpaGetShiftOverviewAsync'));
+  assert.ok(spaInterop.includes('SpaManageShiftAsync'));
+
+  for (const ui of [
+    'apps/web/src/app/spa/pos/components/PosShiftModal.tsx',
+    'apps/web/src/app/spa/pos/page.tsx',
+    'apps/web/src/app/desktop/workspaces/spa-pos/page.tsx',
+    'apps/web/src/app/desktop/workspaces/pool-pos/page.tsx',
+    'apps/web/src/lib/desktop/workspaces.ts',
+  ]) {
+    const src = read(ui);
+    assert.ok(!src.includes('lc_offline_shift_'), `Legacy localStorage shift key found in ${ui}`);
+    assert.ok(!src.includes('lc_pool_pos_local_sales_v1'), `Legacy localStorage Pool sales ledger found in ${ui}`);
+  }
+});

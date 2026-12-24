@@ -254,10 +254,32 @@ public partial class LocalRepository
             if (matchedApp != null) matchedApp["posOrderId"] = orderId;
         }
 
+        var spaLocationId = input["spaLocationId"]?.GetValue<string>();
+        var spaOutletId = await ResolveSpaPosOutletIdAsync(snapshot, propertyId, spaLocationId);
+        var openShift = await _dbContext.PosSessions
+            .FirstOrDefaultAsync(s => s.PropertyId == propertyId && s.OutletId == spaOutletId && s.Status == "OPEN");
+
+        decimal cashPaid = 0m;
+        foreach (var leg in payments.OfType<JsonObject>())
+        {
+            var m = (leg["method"]?.GetValue<string>() ?? "CASH").ToUpperInvariant();
+            if (m == "CASH") cashPaid += ReadDecimal(leg["amount"]);
+        }
+
+        if (openShift != null && cashPaid > 0m)
+        {
+            openShift.CashSales += cashPaid;
+            openShift.ExpectedCash = Math.Round(
+                openShift.OpeningCash + openShift.CashSales + openShift.CashIn - openShift.CashOut - openShift.CashRefunds, 2);
+            openShift.Version++;
+            openShift.UpdatedAt = DateTime.UtcNow;
+        }
+
         var orderObj = new JsonObject
         {
             ["id"] = orderId,
             ["orderNumber"] = orderNumber,
+            ["sessionId"] = openShift?.Id,
             ["displayName"] = input["customerName"]?.DeepClone() ?? "Walk-In Guest",
             ["status"] = "CLOSED",
             ["paymentStatus"] = "PAID",
@@ -276,6 +298,10 @@ public partial class LocalRepository
         input["id"] = orderId;
         input["operationId"] = opId;
         input["actorId"] = userId;
+        if (openShift != null && string.IsNullOrWhiteSpace(input["sessionId"]?.GetValue<string>()))
+        {
+            input["sessionId"] = openShift.Id;
+        }
 
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
@@ -315,7 +341,37 @@ public partial class LocalRepository
         if (snapshot["recentOrders"] is JsonArray orders)
         {
             var target = orders.OfType<JsonObject>().FirstOrDefault(o => o["id"]?.GetValue<string>() == orderId);
-            if (target != null) target["status"] = "VOIDED";
+            if (target != null)
+            {
+                var prevStatus = target["status"]?.GetValue<string>() ?? "";
+                target["status"] = "VOIDED";
+                if (!string.Equals(prevStatus, "VOIDED", StringComparison.OrdinalIgnoreCase))
+                {
+                    var linkedSessionId = target["sessionId"]?.GetValue<string>();
+                    decimal cashRefunded = 0m;
+                    if (target["payments"] is JsonArray pLegs)
+                    {
+                        foreach (var leg in pLegs.OfType<JsonObject>())
+                        {
+                            var m = (leg["method"]?.GetValue<string>() ?? "CASH").ToUpperInvariant();
+                            if (m == "CASH") cashRefunded += ReadDecimal(leg["amount"]);
+                        }
+                    }
+                    if (!string.IsNullOrWhiteSpace(linkedSessionId) && cashRefunded > 0m)
+                    {
+                        var refundShift = await _dbContext.PosSessions
+                            .FirstOrDefaultAsync(s => s.Id == linkedSessionId && s.PropertyId == propertyId && s.Status == "OPEN");
+                        if (refundShift != null)
+                        {
+                            refundShift.CashRefunds += cashRefunded;
+                            refundShift.ExpectedCash = Math.Round(
+                                refundShift.OpeningCash + refundShift.CashSales + refundShift.CashIn - refundShift.CashOut - refundShift.CashRefunds, 2);
+                            refundShift.Version++;
+                            refundShift.UpdatedAt = DateTime.UtcNow;
+                        }
+                    }
+                }
+            }
         }
 
         if (snapshot["loyaltyTransactions"] is JsonArray ltxs &&
@@ -371,6 +427,414 @@ public partial class LocalRepository
 
         await _dbContext.SaveChangesAsync();
         return new JsonObject { ["success"] = true, ["orderId"] = orderId };
+    }
+
+    private async Task<string> ResolveSpaPosOutletIdAsync(JsonObject snapshot, string propertyId, string? spaLocationId)
+    {
+        if (snapshot["locations"] is JsonArray locations)
+        {
+            var matched = locations.OfType<JsonObject>().FirstOrDefault(l =>
+                !string.IsNullOrWhiteSpace(spaLocationId) &&
+                string.Equals(l["id"]?.GetValue<string>(), spaLocationId, StringComparison.OrdinalIgnoreCase))
+                ?? locations.OfType<JsonObject>().FirstOrDefault();
+            var locOutlet = matched?["posOutletId"]?.GetValue<string>();
+            if (!string.IsNullOrWhiteSpace(locOutlet)) return locOutlet;
+        }
+
+        var spaOutlet = await _dbContext.PosOutlets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(o => o.PropertyId == propertyId && o.Type == "SPA");
+        if (spaOutlet != null && !string.IsNullOrWhiteSpace(spaOutlet.Id))
+        {
+            return spaOutlet.Id;
+        }
+
+        return !string.IsNullOrWhiteSpace(spaLocationId) ? $"spa-{spaLocationId}" : $"spa-{propertyId}";
+    }
+
+    public async Task<JsonObject> GetSpaShiftOverviewAsync(string propertyId, string? spaLocationId)
+    {
+        var snapshot = await LoadSpaSnapshotObjectAsync();
+        var outletId = await ResolveSpaPosOutletIdAsync(snapshot, propertyId, spaLocationId);
+
+        var sessions = await _dbContext.PosSessions
+            .Include(s => s.CashMovements)
+            .Where(s => s.PropertyId == propertyId && s.OutletId == outletId)
+            .OrderByDescending(s => s.OpenedAt)
+            .Take(20)
+            .ToListAsync();
+
+        var active = sessions.FirstOrDefault(s => string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase));
+
+        var staffIds = sessions
+            .SelectMany(s => new[] { s.OpenedBy, s.PrimaryOperatorId, s.StaffId, s.UserId })
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct()
+            .ToList();
+        var staffMap = await _dbContext.Staff
+            .AsNoTracking()
+            .Where(st => staffIds.Contains(st.Id))
+            .ToDictionaryAsync(st => st.Id, st => $"{st.FirstName} {st.LastName}".Trim());
+
+        string ResolveName(LocalPosSession s)
+        {
+            foreach (var candidate in new[] { s.OpenedBy, s.PrimaryOperatorId, s.StaffId, s.UserId })
+            {
+                if (!string.IsNullOrWhiteSpace(candidate) && staffMap.TryGetValue(candidate, out var name) && !string.IsNullOrWhiteSpace(name))
+                    return name;
+            }
+            return "Spa Cashier";
+        }
+
+        var breakdown = new JsonObject();
+        int voidCount = 0;
+        int outstandingCount = 0;
+        int transactionCount = 0;
+        decimal cardSales = 0m;
+        decimal transferSales = 0m;
+        decimal roomChargeSales = 0m;
+
+        if (snapshot["recentOrders"] is JsonArray orders)
+        {
+            foreach (var o in orders.OfType<JsonObject>())
+            {
+                var st = (o["status"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                var ps = (o["paymentStatus"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                if (st == "VOIDED") { voidCount++; continue; }
+                if (ps == "UNPAID" || ps == "PARTIALLY_PAID") outstandingCount++;
+                if (active != null && string.Equals(o["sessionId"]?.GetValue<string>(), active.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    transactionCount++;
+                    if (o["payments"] is JsonArray pLegs)
+                    {
+                        foreach (var leg in pLegs.OfType<JsonObject>())
+                        {
+                            var m = (leg["method"]?.GetValue<string>() ?? "CASH").ToUpperInvariant();
+                            var amt = ReadDecimal(leg["amount"]);
+                            var cur = breakdown[m] != null ? ReadDecimal(breakdown[m]) : 0m;
+                            breakdown[m] = cur + amt;
+                            if (m == "CARD" || m == "POS") cardSales += amt;
+                            else if (m == "BANK_TRANSFER" || m == "TRANSFER") transferSales += amt;
+                            else if (m == "ROOM_CHARGE") roomChargeSales += amt;
+                        }
+                    }
+                }
+            }
+        }
+
+        JsonObject? activeNode = null;
+        if (active != null)
+        {
+            var expected = Math.Round(
+                active.OpeningCash + active.CashSales + active.CashIn - active.CashOut - active.CashRefunds, 2);
+            var movements = new JsonArray();
+            foreach (var mv in active.CashMovements.OrderByDescending(m => m.CreatedAt))
+            {
+                movements.Add(new JsonObject
+                {
+                    ["id"] = mv.Id,
+                    ["type"] = mv.Type,
+                    ["amount"] = mv.Amount,
+                    ["reason"] = mv.Notes ?? mv.ReasonCode,
+                    ["createdAt"] = mv.CreatedAt.ToString("O"),
+                    ["createdBy"] = staffMap.TryGetValue(mv.UserId, out var uName) ? uName : "Staff"
+                });
+            }
+            activeNode = new JsonObject
+            {
+                ["id"] = active.Id,
+                ["status"] = active.Status,
+                ["cashierName"] = ResolveName(active),
+                ["openedAt"] = active.OpenedAt.ToString("O"),
+                ["openingCash"] = active.OpeningCash,
+                ["cashSales"] = active.CashSales,
+                ["cardSales"] = cardSales,
+                ["transferSales"] = transferSales,
+                ["roomChargeSales"] = roomChargeSales,
+                ["totalSales"] = active.CashSales + cardSales + transferSales + roomChargeSales,
+                ["transactionCount"] = transactionCount,
+                ["cashIn"] = active.CashIn,
+                ["cashOut"] = active.CashOut,
+                ["refundTotal"] = active.CashRefunds,
+                ["expectedCash"] = expected,
+                ["movements"] = movements
+            };
+        }
+
+        var auditTrail = new JsonArray();
+        var spaShiftEventTypes = new[] { "SPA_SHIFT_OPENED", "SPA_SHIFT_CASH_MOVEMENT", "SPA_SHIFT_CLOSED" };
+        var shiftEvents = await _dbContext.OutboxEvents
+            .AsNoTracking()
+            .Where(e => e.PropertyId == propertyId && e.AggregateType == "SPA" && spaShiftEventTypes.Contains(e.EventType))
+            .OrderByDescending(e => e.CreatedAt)
+            .Take(30)
+            .ToListAsync();
+        foreach (var ev in shiftEvents)
+        {
+            string? reason = null;
+            try
+            {
+                var p = JsonNode.Parse(ev.PayloadJson)?.AsObject();
+                reason = p?["reason"]?.GetValue<string>() ?? p?["notes"]?.GetValue<string>() ?? p?["declarationNotes"]?.GetValue<string>();
+            }
+            catch { }
+            auditTrail.Add(new JsonObject
+            {
+                ["id"] = ev.Id,
+                ["action"] = ev.EventType,
+                ["reason"] = reason,
+                ["status"] = ev.Status,
+                ["createdAt"] = ev.CreatedAt.ToString("O")
+            });
+        }
+
+        var recentShifts = new JsonArray();
+        foreach (var s in sessions)
+        {
+            recentShifts.Add(new JsonObject
+            {
+                ["id"] = s.Id,
+                ["status"] = s.Status,
+                ["businessDate"] = s.BusinessDate.ToString("yyyy-MM-dd"),
+                ["openedAt"] = s.OpenedAt.ToString("O"),
+                ["closedAt"] = s.ClosedAt?.ToString("O"),
+                ["cashierName"] = ResolveName(s),
+                ["openingCash"] = s.OpeningCash,
+                ["expectedCash"] = s.ExpectedCash,
+                ["actualCash"] = s.ActualCash,
+                ["variance"] = s.Variance,
+                ["cashSales"] = s.CashSales,
+                ["cashRefunds"] = s.CashRefunds,
+                ["reasonNotes"] = s.Reason
+            });
+        }
+
+        return new JsonObject
+        {
+            ["activeShift"] = activeNode,
+            ["breakdown"] = breakdown,
+            ["voidCount"] = voidCount,
+            ["outstandingCount"] = outstandingCount,
+            ["auditTrail"] = auditTrail,
+            ["recentShifts"] = recentShifts
+        };
+    }
+
+    public async Task<JsonObject> ManageSpaShiftAsync(string dataJson, string propertyId, string userId, string deviceId)
+    {
+        var input = JsonNode.Parse(dataJson)?.AsObject() ?? throw new InvalidOperationException("Invalid shift payload");
+        var action = (input["action"]?.GetValue<string>() ?? "").ToUpperInvariant();
+        var spaLocationId = input["spaLocationId"]?.GetValue<string>();
+        var snapshot = await LoadSpaSnapshotObjectAsync();
+        var outletId = await ResolveSpaPosOutletIdAsync(snapshot, propertyId, spaLocationId);
+        var property = await _dbContext.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId);
+        var businessDate = (property?.BusinessDate ?? DateTime.UtcNow.Date).Date;
+
+        if (action == "OPEN_SHIFT")
+        {
+            var existing = await _dbContext.PosSessions
+                .FirstOrDefaultAsync(s => s.PropertyId == propertyId && s.OutletId == outletId && s.Status == "OPEN");
+            if (existing != null)
+            {
+                return new JsonObject { ["sessionId"] = existing.Id, ["alreadyOpen"] = true };
+            }
+
+            var openingCash = Math.Max(0m, Math.Round(ReadDecimal(input["openingCash"]), 2));
+            var notes = input["notes"]?.GetValue<string>();
+            var sessionId = input["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString();
+            var opId = input["operationId"]?.GetValue<string>() ?? $"spa-shift-open-{sessionId}";
+
+            var created = new LocalPosSession
+            {
+                Id = sessionId,
+                PropertyId = propertyId,
+                OutletId = outletId,
+                DeviceId = deviceId,
+                UserId = userId,
+                StaffId = userId,
+                PrimaryOperatorId = userId,
+                OpenedBy = userId,
+                Status = "OPEN",
+                ControlStatus = "OPEN",
+                BankingModel = "CENTRAL_CASHIER",
+                BankType = "CENTRAL",
+                OpeningCash = openingCash,
+                ExpectedCash = openingCash,
+                Reason = notes,
+                OpenedAt = DateTime.UtcNow,
+                BusinessDate = businessDate,
+                Version = 1,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+            _dbContext.PosSessions.Add(created);
+
+            var outboxPayload = new JsonObject
+            {
+                ["id"] = sessionId,
+                ["sessionId"] = sessionId,
+                ["spaLocationId"] = spaLocationId,
+                ["outletId"] = outletId,
+                ["openingCash"] = openingCash,
+                ["notes"] = notes,
+                ["businessDate"] = businessDate.ToString("yyyy-MM-dd"),
+                ["openedAt"] = created.OpenedAt.ToString("O"),
+                ["actorId"] = userId,
+                ["operationId"] = opId
+            };
+            _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+            {
+                Id = Guid.NewGuid().ToString(),
+                IdempotencyKey = opId,
+                PropertyId = propertyId,
+                DeviceId = deviceId,
+                OperatorId = userId,
+                AggregateType = "SPA",
+                AggregateId = sessionId,
+                EventType = "SPA_SHIFT_OPENED",
+                PayloadJson = outboxPayload.ToJsonString(SpaJsonOptions),
+                Status = "PENDING"
+            });
+
+            await _dbContext.SaveChangesAsync();
+            return new JsonObject { ["sessionId"] = sessionId, ["status"] = "OPEN" };
+        }
+
+        if (action == "CASH_MOVEMENT")
+        {
+            var sessionId = input["sessionId"]?.GetValue<string>();
+            var session = !string.IsNullOrWhiteSpace(sessionId)
+                ? await _dbContext.PosSessions.FirstOrDefaultAsync(s => s.Id == sessionId && s.PropertyId == propertyId && s.Status == "OPEN")
+                : await _dbContext.PosSessions.FirstOrDefaultAsync(s => s.PropertyId == propertyId && s.OutletId == outletId && s.Status == "OPEN");
+            if (session == null) throw new InvalidOperationException("No open Spa POS shift found.");
+
+            var direction = string.Equals(input["direction"]?.GetValue<string>() ?? input["type"]?.GetValue<string>(), "CASH_OUT", StringComparison.OrdinalIgnoreCase)
+                ? "CASH_OUT"
+                : "CASH_IN";
+            var amount = Math.Round(ReadDecimal(input["amount"]), 2);
+            if (amount <= 0m) throw new InvalidOperationException("Cash movement amount must be greater than zero.");
+            var reason = input["reason"]?.GetValue<string>() ?? input["notes"]?.GetValue<string>() ?? direction;
+            var movementId = Guid.NewGuid().ToString();
+            var opId = input["operationId"]?.GetValue<string>() ?? $"spa-shift-mv-{movementId}";
+
+            _dbContext.PosCashMovements.Add(new LocalPosCashMovement
+            {
+                Id = movementId,
+                PropertyId = propertyId,
+                DeviceId = deviceId,
+                PosSessionId = session.Id,
+                UserId = userId,
+                Amount = amount,
+                Currency = "NGN",
+                Type = direction,
+                ReasonCode = direction,
+                Notes = reason,
+                OperationId = opId,
+                BusinessDate = session.BusinessDate,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            if (direction == "CASH_IN") session.CashIn += amount;
+            else session.CashOut += amount;
+            session.ExpectedCash = Math.Round(
+                session.OpeningCash + session.CashSales + session.CashIn - session.CashOut - session.CashRefunds, 2);
+            session.Version++;
+            session.UpdatedAt = DateTime.UtcNow;
+
+            var outboxPayload = new JsonObject
+            {
+                ["sessionId"] = session.Id,
+                ["movementId"] = movementId,
+                ["direction"] = direction,
+                ["amount"] = amount,
+                ["reason"] = reason,
+                ["actorId"] = userId,
+                ["operationId"] = opId
+            };
+            _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+            {
+                Id = Guid.NewGuid().ToString(),
+                IdempotencyKey = opId,
+                PropertyId = propertyId,
+                DeviceId = deviceId,
+                OperatorId = userId,
+                AggregateType = "SPA",
+                AggregateId = session.Id,
+                EventType = "SPA_SHIFT_CASH_MOVEMENT",
+                PayloadJson = outboxPayload.ToJsonString(SpaJsonOptions),
+                Status = "PENDING"
+            });
+
+            await _dbContext.SaveChangesAsync();
+            return new JsonObject { ["sessionId"] = session.Id, ["movementId"] = movementId, ["expectedCash"] = session.ExpectedCash };
+        }
+
+        if (action == "CLOSE_SHIFT")
+        {
+            var sessionId = input["sessionId"]?.GetValue<string>();
+            var session = !string.IsNullOrWhiteSpace(sessionId)
+                ? await _dbContext.PosSessions.FirstOrDefaultAsync(s => s.Id == sessionId && s.PropertyId == propertyId && s.Status == "OPEN")
+                : await _dbContext.PosSessions.FirstOrDefaultAsync(s => s.PropertyId == propertyId && s.OutletId == outletId && s.Status == "OPEN");
+            if (session == null) throw new InvalidOperationException("Active Spa POS shift not found or already closed.");
+
+            var expectedCash = Math.Round(
+                session.OpeningCash + session.CashSales + session.CashIn - session.CashOut - session.CashRefunds, 2);
+            var actualCash = Math.Round(ReadDecimal(input["actualCash"], expectedCash), 2);
+            var variance = Math.Round(actualCash - expectedCash, 2);
+            var declarationNotes = input["declarationNotes"]?.GetValue<string>() ?? input["notes"]?.GetValue<string>();
+            var opId = input["operationId"]?.GetValue<string>() ?? $"spa-shift-close-{session.Id}";
+
+            session.Status = "CLOSED";
+            session.ControlStatus = "SUBMITTED";
+            session.ExpectedCash = expectedCash;
+            session.ActualCash = actualCash;
+            session.Variance = variance;
+            session.VarianceStatus = Math.Abs(variance) < 0.01m ? "BALANCED" : variance > 0m ? "OVERAGE" : "SHORTAGE";
+            session.Reason = declarationNotes ?? session.Reason;
+            session.ClosedBy = userId;
+            session.ClosedAt = DateTime.UtcNow;
+            session.SubmittedBy = userId;
+            session.SubmittedAt = DateTime.UtcNow;
+            session.Version++;
+            session.UpdatedAt = DateTime.UtcNow;
+
+            var outboxPayload = new JsonObject
+            {
+                ["sessionId"] = session.Id,
+                ["actualCash"] = actualCash,
+                ["expectedCash"] = expectedCash,
+                ["variance"] = variance,
+                ["declarationNotes"] = declarationNotes,
+                ["closedAt"] = session.ClosedAt?.ToString("O"),
+                ["actorId"] = userId,
+                ["operationId"] = opId
+            };
+            _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+            {
+                Id = Guid.NewGuid().ToString(),
+                IdempotencyKey = opId,
+                PropertyId = propertyId,
+                DeviceId = deviceId,
+                OperatorId = userId,
+                AggregateType = "SPA",
+                AggregateId = session.Id,
+                EventType = "SPA_SHIFT_CLOSED",
+                PayloadJson = outboxPayload.ToJsonString(SpaJsonOptions),
+                Status = "PENDING"
+            });
+
+            await _dbContext.SaveChangesAsync();
+            return new JsonObject
+            {
+                ["sessionId"] = session.Id,
+                ["status"] = "CLOSED",
+                ["expectedCash"] = expectedCash,
+                ["actualCash"] = actualCash,
+                ["variance"] = variance
+            };
+        }
+
+        throw new InvalidOperationException($"Unsupported Spa shift action: {action}");
     }
 
     public async Task<JsonObject> GetSpaLoyaltyOverviewAsync(string? propertyId, string? guestId)

@@ -14,7 +14,7 @@ import {
   saveSpaServiceBom,
   upsertSpaInventoryItem,
 } from '@/lib/spa/inventory-service';
-import { checkoutSpaOrder, refundSpaOrder } from '@/lib/spa/pos-service';
+import { checkoutSpaOrder, manageSpaShift, refundSpaOrder } from '@/lib/spa/pos-service';
 import { adjustSpaGuestPoints, updateSpaLoyaltyProgram } from '@/lib/spa/loyalty-service';
 import {
   createSpaMembershipPlan,
@@ -435,6 +435,60 @@ export async function POST(req: NextRequest) {
             reason: String(payload.reason || 'Desktop offline adjustment'),
             actorId: String(fallbackActor),
             operationId,
+          });
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_SHIFT_OPENED') {
+          const fallbackActor =
+            rawEvent.operatorId ||
+            payload.actorId ||
+            (await prisma.staff.findFirst({ where: { organizationId: property.organizationId, userId: { not: null } }, select: { userId: true } }))?.userId ||
+            property.organizationId;
+          await manageSpaShift({
+            action: 'OPEN_SHIFT',
+            id: payload.id || payload.sessionId || rawEvent.aggregateId,
+            deviceId: deviceId || null,
+            operationId,
+            organizationId: property.organizationId,
+            propertyId,
+            spaLocationId: payload.spaLocationId ?? null,
+            openingCash: Number(payload.openingCash ?? 0),
+            notes: payload.notes ?? null,
+            actorId: String(fallbackActor),
+          });
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_SHIFT_CASH_MOVEMENT') {
+          const fallbackActor =
+            rawEvent.operatorId ||
+            payload.actorId ||
+            (await prisma.staff.findFirst({ where: { organizationId: property.organizationId, userId: { not: null } }, select: { userId: true } }))?.userId ||
+            property.organizationId;
+          await manageSpaShift({
+            action: 'CASH_MOVEMENT',
+            operationId,
+            organizationId: property.organizationId,
+            propertyId,
+            sessionId: String(payload.sessionId || rawEvent.aggregateId),
+            direction: String(payload.direction || '').toUpperCase() === 'CASH_OUT' ? 'CASH_OUT' : 'CASH_IN',
+            amount: Number(payload.amount ?? 0),
+            reason: String(payload.reason || 'Cash movement'),
+            actorId: String(fallbackActor),
+          });
+          results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_SHIFT_CLOSED') {
+          const fallbackActor =
+            rawEvent.operatorId ||
+            payload.actorId ||
+            (await prisma.staff.findFirst({ where: { organizationId: property.organizationId, userId: { not: null } }, select: { userId: true } }))?.userId ||
+            property.organizationId;
+          await manageSpaShift({
+            action: 'CLOSE_SHIFT',
+            operationId,
+            organizationId: property.organizationId,
+            propertyId,
+            sessionId: String(payload.sessionId || rawEvent.aggregateId),
+            actualCash: Number(payload.actualCash ?? 0),
+            declarationNotes: payload.declarationNotes ?? payload.notes ?? null,
+            actorId: String(fallbackActor),
           });
           results.push({ eventId, status: 'APPLIED' });
         } else {
