@@ -513,21 +513,25 @@ export default function SpaCalendarPage() {
   }, [snapshot, viewMode, appointments]);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-teal-400" />
-            <h1 className="text-xl font-bold text-white">Spa Appointment Calendar</h1>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d894a3]">
+            Scheduling &amp; Dispatch
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              Spa Appointment Calendar
+            </h1>
             {isDesktop && (
-              <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300">
+              <span className="rounded-full border border-teal-400/30 bg-teal-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300">
                 Offline-First Desktop
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Book walk-ins and advance appointments, assign therapists & rooms, check in guests, and hand off directly to Spa POS.
+          <p className="max-w-2xl text-xs leading-relaxed text-slate-400 sm:text-[13px]">
+            Book walk-ins and advance appointments, assign therapists &amp; rooms, check in guests, and hand off directly to Spa POS.
           </p>
         </div>
 
@@ -536,7 +540,7 @@ export default function SpaCalendarPage() {
             <select
               value={selectedLocationId}
               onChange={(e) => setSelectedLocationId(e.target.value)}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100"
+              className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs text-slate-100"
             >
               {snapshot.locations.map((loc) => (
                 <option key={loc.id} value={loc.id}>
@@ -546,11 +550,11 @@ export default function SpaCalendarPage() {
             </select>
           )}
 
-          <div className="flex items-center rounded-xl border border-slate-800 bg-slate-900 p-1">
+          <div className="flex items-center rounded-xl border border-white/[0.07] bg-[#0c1624] p-1">
             <button
               type="button"
               onClick={() => setDateStr((d) => shiftYmd(d, -1))}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.07] hover:text-white"
               title="Previous day"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -564,21 +568,21 @@ export default function SpaCalendarPage() {
             <button
               type="button"
               onClick={() => setDateStr(todayYmd())}
-              className="rounded-lg px-2 py-1 text-[11px] font-semibold text-teal-300 hover:bg-slate-800"
+              className="rounded-lg px-2 py-1 text-[11px] font-semibold text-teal-300 hover:bg-white/[0.07]"
             >
               Today
             </button>
             <button
               type="button"
               onClick={() => setDateStr((d) => shiftYmd(d, 1))}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.07] hover:text-white"
               title="Next day"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="flex rounded-xl border border-slate-800 bg-slate-900 p-1 text-xs">
+          <div className="flex rounded-xl border border-white/[0.07] bg-[#0c1624] p-1 text-xs">
             {(['THERAPIST', 'ROOM', 'LIST'] as ViewMode[]).map((mode) => (
               <button
                 key={mode}
@@ -596,7 +600,7 @@ export default function SpaCalendarPage() {
           <button
             type="button"
             onClick={() => void loadSnapshot()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.07]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -605,7 +609,7 @@ export default function SpaCalendarPage() {
           <button
             type="button"
             onClick={() => openNewBookingDrawer()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] hover:brightness-105"
           >
             <Plus className="h-4 w-4" />
             New Booking / Walk-In
@@ -615,19 +619,19 @@ export default function SpaCalendarPage() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Appointments</div>
           <div className="mt-1 text-2xl font-bold text-white">{kpis.total}</div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">Checked-In / Waiting</div>
           <div className="mt-1 text-2xl font-bold text-amber-300">{kpis.waiting}</div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">In Treatment</div>
           <div className="mt-1 text-2xl font-bold text-emerald-300">{kpis.inProgress}</div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-400">Completed</div>
           <div className="mt-1 text-2xl font-bold text-teal-300">{kpis.completed}</div>
         </div>
@@ -635,13 +639,13 @@ export default function SpaCalendarPage() {
 
       {/* Main Schedule Body */}
       {loading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/40 text-sm text-slate-400">
+        <div className="flex h-64 items-center justify-center rounded-2xl border border-white/[0.07] bg-[#0c1624]/70 text-sm text-slate-400">
           Loading Spa schedule…
         </div>
       ) : viewMode === 'LIST' ? (
-        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+        <div className="overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624]">
+          <table className="w-full min-w-[720px] text-left text-xs">
+            <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Time</th>
                 <th className="px-4 py-3">Customer</th>
@@ -651,7 +655,7 @@ export default function SpaCalendarPage() {
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-white/[0.05]">
               {appointments.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
@@ -665,7 +669,7 @@ export default function SpaCalendarPage() {
                     <tr
                       key={app.id}
                       onClick={() => setActiveAppointment(app)}
-                      className="cursor-pointer hover:bg-slate-800/40"
+                      className="cursor-pointer hover:bg-white/[0.03]"
                     >
                       <td className="px-4 py-3 font-medium text-white">
                         {formatTimeShort(app.scheduledStart)} – {formatTimeShort(app.scheduledEnd)}
@@ -719,13 +723,13 @@ export default function SpaCalendarPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {columns.length === 0 ? (
-            <div className="col-span-full rounded-2xl border border-dashed border-slate-700 p-10 text-center text-sm text-slate-400">
+            <div className="col-span-full rounded-2xl border border-dashed border-white/[0.11] p-10 text-center text-sm text-slate-400">
               Add therapists and treatment rooms in Spa Management before scheduling slots.
             </div>
           ) : (
             columns.map((col) => (
-              <div key={col.id} className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/60">
-                <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+              <div key={col.id} className="flex flex-col rounded-2xl border border-white/[0.07] bg-[#0c1624]">
+                <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
                   <div>
                     <div className="text-sm font-semibold text-white">{col.title}</div>
                     <div className="text-[11px] text-slate-400">{col.subtitle}</div>
@@ -741,7 +745,7 @@ export default function SpaCalendarPage() {
                             : undefined,
                       )
                     }
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-teal-300 hover:bg-slate-800"
+                    className="rounded-lg border border-white/[0.11] bg-[#08111e] px-2.5 py-1 text-[11px] font-medium text-teal-300 hover:bg-white/[0.07]"
                   >
                     + Book
                   </button>
@@ -749,7 +753,7 @@ export default function SpaCalendarPage() {
 
                 <div className="flex-1 space-y-2.5 p-3">
                   {col.items.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-800/80 py-8 text-center text-xs text-slate-500">
+                    <div className="rounded-xl border border-dashed border-white/[0.06] py-8 text-center text-xs text-slate-500">
                       Open all day
                     </div>
                   ) : (
@@ -763,7 +767,7 @@ export default function SpaCalendarPage() {
                         <div
                           key={`${col.id}-${app.id}`}
                           onClick={() => setActiveAppointment(app)}
-                          className="cursor-pointer rounded-xl border border-slate-800 bg-slate-950/80 p-3 transition hover:border-teal-500/40"
+                          className="cursor-pointer rounded-xl border border-white/[0.07] bg-[#08111e]/85 p-3 transition hover:border-teal-500/40"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -811,8 +815,8 @@ export default function SpaCalendarPage() {
       {/* New Appointment Booking Drawer */}
       {bookingOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-xl flex-col border-l border-slate-800 bg-slate-950">
-            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+          <div className="flex h-full w-full max-w-xl flex-col border-l border-white/[0.07] bg-[#08111e]">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
               <div>
                 <h2 className="text-base font-bold text-white">New Spa Appointment / Walk-In</h2>
                 <p className="text-xs text-slate-400">
@@ -824,7 +828,7 @@ export default function SpaCalendarPage() {
               <button
                 type="button"
                 onClick={() => setBookingOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.07] hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -838,7 +842,7 @@ export default function SpaCalendarPage() {
                   <select
                     value={source}
                     onChange={(e) => setSource(e.target.value as 'WALK_IN' | 'PHONE' | 'FRONT_DESK')}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   >
                     <option value="WALK_IN">Walk-In</option>
                     <option value="PHONE">Phone Reservation</option>
@@ -848,7 +852,7 @@ export default function SpaCalendarPage() {
 
                 <div>
                   <label className="mb-1 block font-semibold text-slate-300">Customer Type</label>
-                  <div className="flex rounded-xl border border-slate-800 bg-slate-900 p-1">
+                  <div className="flex rounded-xl border border-white/[0.07] bg-[#0c1624] p-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -878,7 +882,7 @@ export default function SpaCalendarPage() {
               </div>
 
               {/* Customer Lookup */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-3.5 space-y-3">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/90 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-200">
                     {customerType === 'HOTEL_GUEST' ? 'Find Checked-In Hotel Guest (by Room # or Name)' : 'Find or Register Spa Customer'}
@@ -902,7 +906,7 @@ export default function SpaCalendarPage() {
                     value={customerQuery}
                     onChange={(e) => setCustomerQuery(e.target.value)}
                     placeholder={customerType === 'HOTEL_GUEST' ? 'Type room number (e.g. 204) or guest name…' : 'Search name, phone, or email…'}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pl-9 pr-3 text-slate-100 placeholder:text-slate-500"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] py-2 pl-9 pr-3 text-slate-100 placeholder:text-slate-500"
                   />
                 </div>
 
@@ -920,7 +924,7 @@ export default function SpaCalendarPage() {
                           setCustomerPhone(g.customerPhone ?? '');
                           setCustomerEmail(g.customerEmail ?? '');
                         }}
-                        className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-left hover:border-teal-500/40"
+                        className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-left hover:border-teal-500/40"
                       >
                         <div>
                           <div className="font-semibold text-white">{g.customerName}</div>
@@ -947,7 +951,7 @@ export default function SpaCalendarPage() {
                           setCustomerPhone(c.phone ?? '');
                           setCustomerEmail(c.email ?? '');
                         }}
-                        className="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-left hover:border-teal-500/40"
+                        className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-left hover:border-teal-500/40"
                       >
                         <span className="font-medium text-white">
                           {c.firstName} {c.lastName}
@@ -959,20 +963,20 @@ export default function SpaCalendarPage() {
                 )}
 
                 {showNewCustomerInline && (
-                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-teal-500/30 bg-slate-950 p-2.5">
+                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-teal-500/30 bg-[#08111e] p-2.5">
                     <input
                       type="text"
                       placeholder="First name *"
                       value={newFirstName}
                       onChange={(e) => setNewFirstName(e.target.value)}
-                      className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-slate-100"
+                      className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-slate-100"
                     />
                     <input
                       type="text"
                       placeholder="Last name"
                       value={newLastName}
                       onChange={(e) => setNewLastName(e.target.value)}
-                      className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-slate-100"
+                      className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-slate-100"
                     />
                     <div className="flex gap-1">
                       <input
@@ -980,7 +984,7 @@ export default function SpaCalendarPage() {
                         placeholder="Phone"
                         value={newPhone}
                         onChange={(e) => setNewPhone(e.target.value)}
-                        className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                        className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                       />
                       <button
                         type="button"
@@ -1002,7 +1006,7 @@ export default function SpaCalendarPage() {
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="e.g. Amaka Okafor"
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
                     />
                   </div>
                   <div>
@@ -1015,7 +1019,7 @@ export default function SpaCalendarPage() {
                         value={roomNumber}
                         onChange={(e) => setRoomNumber(e.target.value)}
                         placeholder="e.g. 204"
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                        className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
                       />
                     ) : (
                       <input
@@ -1023,7 +1027,7 @@ export default function SpaCalendarPage() {
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         placeholder="+234…"
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                        className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
                       />
                     )}
                   </div>
@@ -1031,7 +1035,7 @@ export default function SpaCalendarPage() {
               </div>
 
               {/* Delivery Mode & Off-Site Callout */}
-              <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-3.5">
+              <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/90 p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-slate-200">Service Delivery Mode</span>
                   {estimatedBookingBreakdown.deliveryFee > 0 && (
@@ -1059,7 +1063,7 @@ export default function SpaCalendarPage() {
                         className={`rounded-xl border px-2.5 py-2 text-left text-[11px] transition disabled:opacity-40 ${
                           deliveryMode === mode
                             ? 'border-teal-400 bg-teal-500/20 text-white'
-                            : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
+                            : 'border-white/[0.07] bg-[#08111e] text-slate-300 hover:border-white/[0.11]'
                         }`}
                       >
                         <div className="font-semibold">{SPA_DELIVERY_MODE_LABELS[mode].split(' /')[0]}</div>
@@ -1087,14 +1091,14 @@ export default function SpaCalendarPage() {
                             ? 'Company name, floor, suite...'
                             : 'Suite or special room access instruction'
                       }
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
                     />
                   </div>
                 )}
               </div>
 
               {/* Treatment Items & Allocation */}
-              <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-3.5">
+              <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624]/90 p-3.5">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-200">Treatments &amp; Resource Allocation</span>
                   <button
@@ -1158,7 +1162,7 @@ export default function SpaCalendarPage() {
                   };
 
                   return (
-                    <div key={idx} className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950 p-3">
+                    <div key={idx} className="space-y-2.5 rounded-xl border border-white/[0.07] bg-[#08111e] p-3">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div>
                           <label className="mb-1 block text-[10px] uppercase text-slate-400">Treatment</label>
@@ -1180,7 +1184,7 @@ export default function SpaCalendarPage() {
                                 ),
                               );
                             }}
-                            className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                            className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                           >
                             {(snapshot?.services ?? []).map((svc) => (
                               <option key={svc.id} value={svc.id}>
@@ -1203,7 +1207,7 @@ export default function SpaCalendarPage() {
                                   prev.map((row, i) => (i === idx ? { ...row, resourceId: e.target.value || null } : row)),
                                 )
                               }
-                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                             >
                               <option value="">Auto-assign free station</option>
                               {compatibleResources.map((res) => (
@@ -1228,7 +1232,7 @@ export default function SpaCalendarPage() {
                                   prev.map((row, i) => (i === idx ? { ...row, roomId: e.target.value } : row)),
                                 )
                               }
-                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100 disabled:opacity-50"
+                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100 disabled:opacity-50"
                             >
                               <option value="">
                                 {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
@@ -1254,7 +1258,7 @@ export default function SpaCalendarPage() {
                                   prev.map((row, i) => (i === idx ? { ...row, equipmentId: e.target.value } : row)),
                                 )
                               }
-                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                             >
                               <option value="">None</option>
                               {(snapshot?.equipment ?? [])
@@ -1271,7 +1275,7 @@ export default function SpaCalendarPage() {
                             <button
                               type="button"
                               onClick={() => setSelectedItems((prev) => prev.filter((_, i) => i !== idx))}
-                              className="rounded-lg border border-slate-800 p-1.5 text-rose-400 hover:bg-rose-500/10"
+                              className="rounded-lg border border-white/[0.07] p-1.5 text-rose-400 hover:bg-rose-500/10"
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
@@ -1286,7 +1290,7 @@ export default function SpaCalendarPage() {
                         const rowPricing = selectionPricingFor(rowService, activeVariantId, item.addonIds);
                         if (!rowService || (variants.length === 0 && addonLinks.length === 0)) return null;
                         return (
-                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-800/80 bg-slate-900/40 p-2 sm:grid-cols-2">
+                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-white/[0.06] bg-[#0c1624]/70 p-2 sm:grid-cols-2">
                             {variants.length > 0 && (
                               <div>
                                 <label className="mb-1 block text-[10px] uppercase text-slate-400">Variant / Length</label>
@@ -1310,7 +1314,7 @@ export default function SpaCalendarPage() {
                                       ),
                                     )
                                   }
-                                  className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                                 >
                                   {variants.map((variant) => (
                                     <option key={variant.id} value={variant.id}>
@@ -1332,7 +1336,7 @@ export default function SpaCalendarPage() {
                                         className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] ${
                                           checked
                                             ? 'border-teal-500/40 bg-teal-500/10 text-teal-200'
-                                            : 'border-slate-800 bg-slate-900 text-slate-300'
+                                            : 'border-white/[0.07] bg-[#0c1624] text-slate-300'
                                         }`}
                                       >
                                         <input
@@ -1368,7 +1372,7 @@ export default function SpaCalendarPage() {
                         );
                       })()}
 
-                      <div className="space-y-1.5 border-t border-slate-800/80 pt-2">
+                      <div className="space-y-1.5 border-t border-white/[0.06] pt-2">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] uppercase text-slate-400">
                             Assigned Practitioners ({minTherapists} required)
@@ -1395,7 +1399,7 @@ export default function SpaCalendarPage() {
                               key={tIdx}
                               value={tid}
                               onChange={(e) => setRowTherapistAt(tIdx, e.target.value)}
-                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-slate-100"
+                              className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
                             >
                               <option value="">
                                 {tIdx === 0 ? 'Primary Therapist' : `Co-Therapist #${tIdx + 1}`}
@@ -1413,7 +1417,7 @@ export default function SpaCalendarPage() {
                   );
                 })}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-[11px]">
                   <span className="text-slate-400">
                     Treatments {formatNaira(estimatedBookingBreakdown.treatmentsTotal)}
                     {estimatedBookingBreakdown.equipmentTotal > 0 ? ` + Equipment ${formatNaira(estimatedBookingBreakdown.equipmentTotal)}` : ''}
@@ -1493,7 +1497,7 @@ export default function SpaCalendarPage() {
                       required
                       value={startTimeHm}
                       onChange={(e) => setStartTimeHm(e.target.value)}
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
                     />
                   </div>
                   <div>
@@ -1503,7 +1507,7 @@ export default function SpaCalendarPage() {
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Allergies, pressure preference…"
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                      className="w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-slate-100"
                     />
                   </div>
                 </div>
@@ -1513,7 +1517,7 @@ export default function SpaCalendarPage() {
                 <button
                   type="button"
                   onClick={() => setBookingOpen(false)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 font-medium text-slate-300 hover:bg-slate-800"
+                  className="rounded-xl border border-white/[0.11] px-4 py-2 font-medium text-slate-300 hover:bg-white/[0.07]"
                 >
                   Cancel
                 </button>
@@ -1533,8 +1537,8 @@ export default function SpaCalendarPage() {
       {/* Appointment Detail & Combined Reception+Cashier Handoff Drawer */}
       {activeAppointment && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
-          <div className="flex h-full w-full max-w-md flex-col border-l border-slate-800 bg-slate-950">
-            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+          <div className="flex h-full w-full max-w-md flex-col border-l border-white/[0.07] bg-[#08111e]">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-bold text-white">{activeAppointment.customerName}</h2>
@@ -1550,14 +1554,14 @@ export default function SpaCalendarPage() {
               <button
                 type="button"
                 onClick={() => setActiveAppointment(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/[0.07] hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-1">
+              <div className="rounded-xl border border-white/[0.07] bg-[#0c1624] p-3.5 space-y-1">
                 <div className="text-[11px] font-semibold uppercase text-slate-400">Customer Details</div>
                 <div className="font-medium text-white">
                   {activeAppointment.customerType === 'HOTEL_GUEST'
@@ -1574,7 +1578,7 @@ export default function SpaCalendarPage() {
                   const sess = item.session;
                   const elapsed = computeSessionElapsedSeconds(sess, nowMs);
                   return (
-                    <div key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 space-y-2">
+                    <div key={item.id} className="rounded-xl border border-white/[0.07] bg-[#0c1624] p-3.5 space-y-2">
                       <div className="flex items-start justify-between">
                         <div>
                           <div className="font-semibold text-white">{spaAppointmentItemDisplayName(item)}</div>
@@ -1602,7 +1606,7 @@ export default function SpaCalendarPage() {
                         )}
                       </div>
                       {item.steps && item.steps.length > 0 && (
-                        <div className="space-y-1 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+                        <div className="space-y-1 rounded-lg border border-white/[0.07] bg-[#08111e]/75 p-2">
                           <div className="text-[10px] font-semibold uppercase text-slate-400">Processing Timeline</div>
                           {item.steps.map((step) => (
                             <div key={step.id} className="flex items-center justify-between gap-2 text-[11px]">
@@ -1625,7 +1629,7 @@ export default function SpaCalendarPage() {
                         </div>
                       )}
                       {sess && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-2">
                           <span className="font-mono text-xs text-teal-300">
                             {sess.startedAt ? `${formatDurationClock(elapsed)} elapsed` : 'Ready to start'}
                           </span>
@@ -1673,7 +1677,7 @@ export default function SpaCalendarPage() {
                 });
                 if (fields.length === 0 && templates.length === 0 && !warning.message) return null;
                 return (
-                  <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+                  <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#0c1624] p-3.5">
                     <div className="text-[11px] font-semibold uppercase text-slate-400">Safety Intake & Consent</div>
                     {warning.message && (
                       <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200">
@@ -1687,7 +1691,7 @@ export default function SpaCalendarPage() {
                           {field.required ? ' *' : ''}
                         </label>
                         <input
-                          className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                          className="mt-1 w-full rounded-lg border border-white/[0.11] bg-[#08111e] px-2 py-1 text-xs text-white"
                           value={intakeDraft[field.fieldKey] ?? intakes.find((row) => row.fieldKey === field.fieldKey)?.value ?? ''}
                           onChange={(e) => setIntakeDraft((prev) => ({ ...prev, [field.fieldKey]: e.target.value }))}
                         />
@@ -1696,13 +1700,13 @@ export default function SpaCalendarPage() {
                     {templates.map((template) => {
                       const signed = (activeAppointment.consents ?? []).find((row) => row.titleSnapshot === template.title);
                       return (
-                        <div key={template.id} className="rounded-lg border border-slate-700 bg-slate-950 p-2">
+                        <div key={template.id} className="rounded-lg border border-white/[0.11] bg-[#08111e] p-2">
                           <div className="text-[11px] font-semibold text-white">{template.title}</div>
                           <div className="text-[10px] text-slate-400">{template.body}</div>
                           <div className="mt-1 text-[10px] text-slate-300">Signed: {signed?.signedName || 'not signed'}</div>
                           {template.requiresSignature && (
                             <input
-                              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                              className="mt-1 w-full rounded-lg border border-white/[0.11] bg-[#08111e] px-2 py-1 text-xs text-white"
                               placeholder="Type full name to sign"
                               value={consentDraft[template.id] ?? ''}
                               onChange={(e) => setConsentDraft((prev) => ({ ...prev, [template.id]: e.target.value }))}
@@ -1715,7 +1719,7 @@ export default function SpaCalendarPage() {
                       <label className="text-[10px] text-slate-400">Patch test date (optional)</label>
                       <input
                         type="date"
-                        className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                        className="mt-1 w-full rounded-lg border border-white/[0.11] bg-[#08111e] px-2 py-1 text-xs text-white"
                         value={patchTestDraft}
                         onChange={(e) => setPatchTestDraft(e.target.value)}
                       />
@@ -1763,7 +1767,7 @@ export default function SpaCalendarPage() {
               })()}
             </div>
 
-            <div className="space-y-2 border-t border-slate-800 p-4">
+            <div className="space-y-2 border-t border-white/[0.07] p-4">
               {(activeAppointment.status === 'BOOKED' || activeAppointment.status === 'CONFIRMED') && (
                 <div className="grid grid-cols-3 gap-2">
                   <button
@@ -1778,7 +1782,7 @@ export default function SpaCalendarPage() {
                     type="button"
                     disabled={actionBusy}
                     onClick={() => void handleAppointmentAction(activeAppointment.id, 'NO_SHOW')}
-                    className="rounded-xl border border-slate-700 py-2 text-xs text-slate-300 hover:bg-slate-800"
+                    className="rounded-xl border border-white/[0.11] py-2 text-xs text-slate-300 hover:bg-white/[0.07]"
                   >
                     No Show
                   </button>
@@ -1796,7 +1800,7 @@ export default function SpaCalendarPage() {
               <div className="grid grid-cols-2 gap-2">
                 <Link
                   href="/spa/live"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] py-2.5 text-xs font-semibold text-slate-200 hover:bg-white/[0.07]"
                 >
                   <Activity className="h-3.5 w-3.5" /> Live Floor
                 </Link>
@@ -1845,7 +1849,7 @@ export default function SpaCalendarPage() {
                     URL.revokeObjectURL(url);
                     toast.success('Downloaded calendar reminder (.ics)');
                   }}
-                  className="rounded-xl border border-slate-800 bg-slate-900/70 py-2 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
+                  className="rounded-xl border border-white/[0.07] bg-[#0c1624]/80 py-2 text-[11px] font-medium text-slate-300 hover:bg-white/[0.07]"
                 >
                   Download (.ics)
                 </button>

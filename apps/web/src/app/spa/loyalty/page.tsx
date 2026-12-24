@@ -226,24 +226,28 @@ export default function SpaLoyaltyPage() {
   }, [program.earnCurrencyUnit, program.earnPointsPerUnit, program.nairaPerPoint]);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Gift className="h-5 w-5 text-amber-400" />
-            <h1 className="text-xl font-bold text-white">Spa Loyalty &amp; Points Rewards</h1>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d894a3]">
+            Retention &amp; Rewards
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              Spa Loyalty &amp; Points Rewards
+            </h1>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                 program.isEnabled
-                  ? 'border border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                  : 'border border-slate-700 bg-slate-800 text-slate-400'
+                  ? 'border border-teal-400/30 bg-teal-500/15 text-teal-200'
+                  : 'border border-white/[0.11] bg-white/[0.06] text-slate-400'
               }`}
             >
               {program.isEnabled ? 'Program Active' : 'Program Paused'}
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="max-w-2xl text-xs leading-relaxed text-slate-400 sm:text-[13px]">
             Configure points earning &amp; Naira conversion rates. Guests can use points to pay partially or cover 100% of a bill at POS or online self-checkout.
           </p>
         </div>
@@ -259,7 +263,7 @@ export default function SpaLoyaltyPage() {
           <button
             type="button"
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.07]"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </button>
@@ -268,7 +272,7 @@ export default function SpaLoyaltyPage() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Enrolled Members</span>
             <Users className="h-4 w-4 text-teal-400" />
@@ -276,7 +280,7 @@ export default function SpaLoyaltyPage() {
           <div className="mt-2 text-2xl font-bold text-white">{stats.activeMembers.toLocaleString()}</div>
           <div className="mt-1 text-[11px] text-slate-500">Guests with a points wallet</div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Outstanding Points</span>
             <Coins className="h-4 w-4 text-amber-400" />
@@ -284,7 +288,7 @@ export default function SpaLoyaltyPage() {
           <div className="mt-2 text-2xl font-bold text-amber-300">{stats.totalPointsOutstanding.toLocaleString()} pts</div>
           <div className="mt-1 text-[11px] text-slate-500">Worth {formatNaira(stats.outstandingLiabilityNaira)}</div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Redeemed Lifetime</span>
             <TrendingUp className="h-4 w-4 text-emerald-400" />
@@ -294,7 +298,7 @@ export default function SpaLoyaltyPage() {
             Value redeemed: {formatNaira(stats.totalPointsRedeemed * Number(program.nairaPerPoint || 0))}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Effective Reward Yield</span>
             <Award className="h-4 w-4 text-indigo-400" />
@@ -310,16 +314,16 @@ export default function SpaLoyaltyPage() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <form
           onSubmit={handleSaveProgram}
-          className="xl:col-span-7 space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5"
+          className="xl:col-span-7 space-y-5 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
             <div>
               <h2 className="text-sm font-bold text-white">Manager Rules &amp; Naira Conversion</h2>
               <p className="text-[11px] text-slate-400">
                 Applies immediately across Spa POS checkout and Online Customer Portal.
               </p>
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-white">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/[0.11] bg-[#08111e] px-3 py-2 text-xs font-semibold text-white">
               <input
                 type="checkbox"
                 checked={program.isEnabled}
@@ -339,7 +343,7 @@ export default function SpaLoyaltyPage() {
                 value={program.programName}
                 onChange={(e) => setProgram((p) => ({ ...p, programName: e.target.value }))}
                 placeholder="e.g. Aura Serenity Rewards"
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
             </div>
 
@@ -352,7 +356,7 @@ export default function SpaLoyaltyPage() {
                 required
                 value={program.earnCurrencyUnit}
                 onChange={(e) => setProgram((p) => ({ ...p, earnCurrencyUnit: Math.max(1, Number(e.target.value)) }))}
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
               <span className="mt-1 block text-[10px] text-slate-500">Customer earns points per this Naira spent</span>
             </div>
@@ -366,7 +370,7 @@ export default function SpaLoyaltyPage() {
                 required
                 value={program.earnPointsPerUnit}
                 onChange={(e) => setProgram((p) => ({ ...p, earnPointsPerUnit: Math.max(0.1, Number(e.target.value)) }))}
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
               <span className="mt-1 block text-[10px] text-slate-500">Multiplied by Bronze/Silver/Gold/Platinum tier</span>
             </div>
@@ -380,7 +384,7 @@ export default function SpaLoyaltyPage() {
                 required
                 value={program.nairaPerPoint}
                 onChange={(e) => setProgram((p) => ({ ...p, nairaPerPoint: Math.max(0.5, Number(e.target.value)) }))}
-                className="mt-1 w-full rounded-xl border border-amber-500/35 bg-slate-950 px-3 py-2 text-xs font-bold text-amber-200"
+                className="mt-1 w-full rounded-xl border border-amber-500/35 bg-[#08111e] px-3 py-2 text-xs font-bold text-amber-200"
               />
               <span className="mt-1 block text-[10px] text-slate-500">Used when redeeming points against bills</span>
             </div>
@@ -393,7 +397,7 @@ export default function SpaLoyaltyPage() {
                 step={1}
                 value={program.minRedeemPoints}
                 onChange={(e) => setProgram((p) => ({ ...p, minRedeemPoints: Math.max(0, Number(e.target.value)) }))}
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
             </div>
 
@@ -407,7 +411,7 @@ export default function SpaLoyaltyPage() {
                 onChange={(e) =>
                   setProgram((p) => ({ ...p, maxRedeemPercentOfBill: Math.min(100, Math.max(1, Number(e.target.value))) }))
                 }
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
               <span className="mt-1 block text-[10px] text-slate-500">100% lets points pay bills down to ₦0</span>
             </div>
@@ -420,13 +424,13 @@ export default function SpaLoyaltyPage() {
                 step={1}
                 value={program.welcomeBonusPoints}
                 onChange={(e) => setProgram((p) => ({ ...p, welcomeBonusPoints: Math.max(0, Number(e.target.value)) }))}
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
             </div>
           </div>
 
           {/* Eligible Revenue Sources */}
-          <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+          <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e]/80 p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Categories That Earn Points
             </div>
@@ -439,7 +443,7 @@ export default function SpaLoyaltyPage() {
                   { key: 'earnOnMemberships', label: 'Memberships' },
                 ] as const
               ).map((opt) => (
-                <label key={opt.key} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-slate-200">
+                <label key={opt.key} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-2 text-slate-200">
                   <input
                     type="checkbox"
                     checked={program[opt.key]}
@@ -466,7 +470,7 @@ export default function SpaLoyaltyPage() {
 
         {/* Right: Simulator + VIP Tiers */}
         <div className="xl:col-span-5 space-y-5">
-          <div className="rounded-2xl border border-amber-500/25 bg-slate-900/70 p-5 space-y-4">
+          <div className="rounded-2xl border border-amber-500/25 bg-[#0c1624]/80 p-5 space-y-4">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-amber-400" />
               <h2 className="text-sm font-bold text-white">Live Conversion &amp; Split Simulator</h2>
@@ -480,7 +484,7 @@ export default function SpaLoyaltyPage() {
                   step={500}
                   value={simBill}
                   onChange={(e) => setSimBill(Math.max(0, Number(e.target.value)))}
-                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white"
+                  className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-white"
                 />
               </div>
               <div>
@@ -491,11 +495,11 @@ export default function SpaLoyaltyPage() {
                   step={50}
                   value={simWallet}
                   onChange={(e) => setSimWallet(Math.max(0, Number(e.target.value)))}
-                  className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-white"
+                  className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-white"
                 />
               </div>
             </div>
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs">
+            <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 text-xs">
               <div className="flex justify-between text-slate-400">
                 <span>Wallet Cash Value</span>
                 <span className="font-semibold text-white">{formatNaira(simWallet * program.nairaPerPoint)}</span>
@@ -506,7 +510,7 @@ export default function SpaLoyaltyPage() {
                   {simPreview.pointsUsed.toLocaleString()} pts (-{formatNaira(simPreview.discountAmount)})
                 </span>
               </div>
-              <div className="flex justify-between border-t border-slate-800 pt-2 text-sm font-bold text-white">
+              <div className="flex justify-between border-t border-white/[0.07] pt-2 text-sm font-bold text-white">
                 <span>Customer Pays Cash/Card</span>
                 <span className="text-teal-300">{formatNaira(simPreview.remainingPayable)}</span>
               </div>
@@ -523,19 +527,19 @@ export default function SpaLoyaltyPage() {
           </div>
 
           {/* Automatic VIP Tiers */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+          <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-5 space-y-3">
             <h2 className="text-sm font-bold text-white">Automatic VIP Tiers</h2>
             <p className="text-[11px] text-slate-400">
               Tier upgrades happen automatically as lifetime points grow and stay earned forever.
             </p>
             <div className="grid grid-cols-2 gap-2.5">
               {SPA_LOYALTY_TIERS.map((t) => (
-                <div key={t.name} className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+                <div key={t.name} className="rounded-xl border border-white/[0.07] bg-[#08111e] p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold" style={{ color: t.badgeColor }}>
                       {t.name}
                     </span>
-                    <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-200">
+                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-slate-200">
                       {t.multiplier}x earn
                     </span>
                   </div>
@@ -551,7 +555,7 @@ export default function SpaLoyaltyPage() {
 
       {/* Customer Leaderboard + Ledger */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="xl:col-span-7 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+        <div className="xl:col-span-7 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-white">Customer Points Wallets ({filteredAccounts.length})</h2>
             <div className="relative">
@@ -561,7 +565,7 @@ export default function SpaLoyaltyPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search customer, phone, tier…"
-                className="rounded-xl border border-slate-800 bg-slate-950 py-1.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500"
+                className="rounded-xl border border-white/[0.07] bg-[#08111e] py-1.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500"
               />
             </div>
           </div>
@@ -569,14 +573,14 @@ export default function SpaLoyaltyPage() {
           {loading ? (
             <div className="py-8 text-center text-xs text-slate-400">Loading loyalty wallets…</div>
           ) : filteredAccounts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-800 py-10 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-dashed border-white/[0.07] py-10 text-center text-xs text-slate-500">
               No customer loyalty balances recorded yet. Points wallets are created automatically on first earn or manual gift.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-slate-400">
                     <th className="py-2 pr-3">Customer</th>
                     <th className="py-2 pr-3">Tier</th>
                     <th className="py-2 pr-3 text-right">Balance</th>
@@ -584,7 +588,7 @@ export default function SpaLoyaltyPage() {
                     <th className="py-2 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-white/[0.05]">
                   {filteredAccounts.map((acc) => {
                     const name = acc.guest ? `${acc.guest.firstName} ${acc.guest.lastName}`.trim() : acc.guestId;
                     return (
@@ -594,7 +598,7 @@ export default function SpaLoyaltyPage() {
                           <div className="text-[11px] text-slate-400">{acc.guest?.phone || acc.guest?.email || 'No contact'}</div>
                         </td>
                         <td className="py-2.5 pr-3">
-                          <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                          <span className="rounded-full border border-white/[0.11] bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-amber-300">
                             {acc.tierName}
                           </span>
                         </td>
@@ -614,7 +618,7 @@ export default function SpaLoyaltyPage() {
                               });
                               setAdjustOpen(true);
                             }}
-                            className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                            className="rounded-lg border border-white/[0.11] px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/[0.07]"
                           >
                             Adjust
                           </button>
@@ -629,10 +633,10 @@ export default function SpaLoyaltyPage() {
         </div>
 
         {/* Ledger */}
-        <div className="xl:col-span-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+        <div className="xl:col-span-5 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-5 space-y-3">
           <h2 className="text-sm font-bold text-white">Recent Points Ledger</h2>
           {transactions.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-800 py-10 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-dashed border-white/[0.07] py-10 text-center text-xs text-slate-500">
               No earn or redemption movements yet.
             </div>
           ) : (
@@ -643,12 +647,12 @@ export default function SpaLoyaltyPage() {
                 return (
                   <div
                     key={t.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-semibold text-white">{guestName}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">{t.type}</span>
+                        <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-slate-300">{t.type}</span>
                       </div>
                       <div className="truncate text-[11px] text-slate-400">{t.description || t.referenceType}</div>
                     </div>
@@ -672,9 +676,9 @@ export default function SpaLoyaltyPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleSubmitAdjustment}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-800 bg-slate-950 p-5 text-xs"
+            className="w-full max-w-md space-y-4 rounded-2xl border border-white/[0.07] bg-[#08111e] p-5 text-xs"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
               <div className="flex items-center gap-2 font-bold text-white">
                 <CheckCircle2 className="h-4 w-4 text-amber-400" /> Adjust / Gift Loyalty Points
               </div>
@@ -690,7 +694,7 @@ export default function SpaLoyaltyPage() {
                 value={guestSearch}
                 onChange={(e) => setGuestSearch(e.target.value)}
                 placeholder="Type customer name, phone or email…"
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-white"
               />
               {adjustForm.guestLabel && (
                 <div className="mt-1.5 text-[11px] text-teal-300">
@@ -698,7 +702,7 @@ export default function SpaLoyaltyPage() {
                 </div>
               )}
               {guestOptions.length > 0 && (
-                <div className="mt-2 max-h-32 space-y-1 overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-1.5">
+                <div className="mt-2 max-h-32 space-y-1 overflow-y-auto rounded-xl border border-white/[0.07] bg-[#0c1624] p-1.5">
                   {guestOptions.slice(0, 8).map((g) => (
                     <button
                       key={g.id}
@@ -710,7 +714,7 @@ export default function SpaLoyaltyPage() {
                           guestLabel: `${g.firstName} ${g.lastName}${g.phone ? ` (${g.phone})` : ''}`,
                         }))
                       }
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-slate-200 hover:bg-slate-800"
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-slate-200 hover:bg-white/[0.07]"
                     >
                       <span>{g.firstName} {g.lastName}</span>
                       <span className="text-[11px] text-slate-400">{g.phone || g.email || ''}</span>
@@ -729,7 +733,7 @@ export default function SpaLoyaltyPage() {
                 required
                 value={adjustForm.pointsDelta}
                 onChange={(e) => setAdjustForm((f) => ({ ...f, pointsDelta: Number(e.target.value) }))}
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-white"
               />
             </div>
 
@@ -741,7 +745,7 @@ export default function SpaLoyaltyPage() {
                 minLength={2}
                 value={adjustForm.reason}
                 onChange={(e) => setAdjustForm((f) => ({ ...f, reason: e.target.value }))}
-                className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-white"
+                className="mt-1 w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-white"
               />
             </div>
 
@@ -749,7 +753,7 @@ export default function SpaLoyaltyPage() {
               <button
                 type="button"
                 onClick={() => setAdjustOpen(false)}
-                className="rounded-xl border border-slate-800 px-3.5 py-2 text-slate-300 hover:bg-slate-900"
+                className="rounded-xl border border-white/[0.07] px-3.5 py-2 text-slate-300 hover:bg-[#0c1624]"
               >
                 Cancel
               </button>

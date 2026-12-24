@@ -117,7 +117,7 @@ type TabKey = 'CATALOG' | 'BATCHES' | 'BOM' | 'LEDGER';
 
 function expiryStatus(expiryIso: string | null | undefined, isExpired?: boolean): { label: string; badgeClass: string } {
   if (isExpired) return { label: 'Expired', badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300' };
-  if (!expiryIso) return { label: 'No Expiry', badgeClass: 'border-slate-700 bg-slate-800 text-slate-300' };
+  if (!expiryIso) return { label: 'No Expiry', badgeClass: 'border-white/[0.11] bg-white/[0.06] text-slate-300' };
   const diffDays = Math.ceil((new Date(expiryIso).getTime() - Date.now()) / (24 * 60 * 60_000));
   if (diffDays <= 0) return { label: 'Expired', badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300' };
   if (diffDays <= 30) return { label: `Expiring (${diffDays}d)`, badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300' };
@@ -433,20 +433,24 @@ export default function SpaInventoryPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Package className="h-5 w-5 text-teal-400" />
-            <h1 className="text-xl font-bold text-white">Spa Inventory, Retail &amp; Consumables</h1>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d894a3]">
+            Stock &amp; Retail Control
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              Spa Inventory, Retail &amp; Consumables
+            </h1>
             {isDesktopMode && (
-              <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300">
+              <span className="rounded-full border border-teal-400/30 bg-teal-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300">
                 Offline-Ready
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="max-w-2xl text-xs leading-relaxed text-slate-400 sm:text-[13px]">
             Manage retail skincare/oils, treatment consumables, batch/expiry FEFO tracking, and post-treatment retail recommendations.
           </p>
         </div>
@@ -455,7 +459,7 @@ export default function SpaInventoryPage() {
           <button
             type="button"
             onClick={() => void loadInventory()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.07]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -463,7 +467,7 @@ export default function SpaInventoryPage() {
           <button
             type="button"
             onClick={openCreateItem}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] hover:brightness-105"
           >
             <Plus className="h-4 w-4" />
             Add Product / Supply
@@ -473,29 +477,29 @@ export default function SpaInventoryPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Active SKUs</div>
           <div className="mt-1 text-2xl font-bold text-white">{stockItems.length}</div>
           <div className="mt-0.5 text-[11px] text-teal-300">
             {retailProducts.length} linked to Spa POS · {retailProducts.filter((r) => r.isSellableOnline).length} published online
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Stock Valuation</div>
           <div className="mt-1 text-2xl font-bold text-emerald-300">{formatNaira(totalValuation)}</div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">Low Stock Alerts</div>
           <div className="mt-1 text-2xl font-bold text-amber-300">{alerts.length}</div>
         </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-400">Expiring / Expired Batches</div>
           <div className="mt-1 text-2xl font-bold text-rose-300">{expiringCount}</div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-white/[0.07] pb-3">
         {(
           [
             { key: 'CATALOG', label: 'Retail & Supplies', icon: Boxes },
@@ -512,7 +516,7 @@ export default function SpaInventoryPage() {
               type="button"
               onClick={() => setTab(item.key)}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                active ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30' : 'text-slate-400 hover:bg-slate-900 hover:text-white'
+                active ? 'bg-teal-500/20 text-teal-300 border border-teal-500/30' : 'text-slate-400 hover:bg-[#0c1624] hover:text-white'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -523,7 +527,7 @@ export default function SpaInventoryPage() {
       </div>
 
       {loading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/40 text-sm text-slate-400">
+        <div className="flex h-64 items-center justify-center rounded-2xl border border-white/[0.07] bg-[#0c1624]/70 text-sm text-slate-400">
           Loading Spa inventory…
         </div>
       ) : tab === 'CATALOG' ? (
@@ -536,11 +540,11 @@ export default function SpaInventoryPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search item, SKU, or barcode…"
-                className="w-full rounded-xl border border-slate-800 bg-slate-900 py-2 pl-10 pr-4 text-xs text-slate-100"
+                className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] py-2 pl-10 pr-4 text-xs text-slate-100"
               />
             </div>
 
-            <div className="flex rounded-xl border border-slate-800 bg-slate-900 p-1 text-xs">
+            <div className="flex rounded-xl border border-white/[0.07] bg-[#0c1624] p-1 text-xs">
               {(['ALL', 'SELLABLE', 'CONSUMABLE', 'HOUSEKEEPING'] as const).map((t) => (
                 <button
                   key={t}
@@ -556,9 +560,9 @@ export default function SpaInventoryPage() {
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+              <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="px-4 py-3">Item &amp; Barcode</th>
                   <th className="px-4 py-3">Classification</th>
@@ -567,7 +571,7 @@ export default function SpaInventoryPage() {
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-white/[0.05]">
                 {filteredItems.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
@@ -581,17 +585,17 @@ export default function SpaInventoryPage() {
                     const isLow = qty <= 0 || (reorder != null && qty <= reorder);
                     const retail = item.spaRetailProducts?.[0];
                     return (
-                      <tr key={item.id} className="hover:bg-slate-800/40">
+                      <tr key={item.id} className="hover:bg-white/[0.03]">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             {retail?.imageUrl ? (
                               <img
                                 src={retail.imageUrl}
                                 alt={item.name}
-                                className="h-10 w-10 shrink-0 rounded-lg border border-slate-700 object-cover"
+                                className="h-10 w-10 shrink-0 rounded-lg border border-white/[0.11] object-cover"
                               />
                             ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-500">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-[#0c1624] text-slate-500">
                                 <Package className="h-4 w-4" />
                               </div>
                             )}
@@ -609,7 +613,7 @@ export default function SpaInventoryPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">
+                          <span className="rounded-full border border-white/[0.11] bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">
                             {item.stockType}
                           </span>
                           {retail && (
@@ -686,7 +690,7 @@ export default function SpaInventoryPage() {
                                 setAdjustTarget({ item, batch: null });
                                 setAdjustForm({ quantityDelta: -1, reason: 'WASTE', notes: '' });
                               }}
-                              className="rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                              className="rounded-lg border border-white/[0.11] px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/[0.07]"
                             >
                               Adjust / Waste
                             </button>
@@ -701,9 +705,9 @@ export default function SpaInventoryPage() {
           </div>
         </div>
       ) : tab === 'BATCHES' ? (
-        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+        <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624]">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+            <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Item</th>
                 <th className="px-4 py-3">Batch / Lot #</th>
@@ -712,7 +716,7 @@ export default function SpaInventoryPage() {
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-white/[0.05]">
               {batches.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
@@ -724,7 +728,7 @@ export default function SpaInventoryPage() {
                   const st = expiryStatus(b.expiryDate, b.isExpired);
                   const rem = Number(b.quantityRemaining);
                   return (
-                    <tr key={b.id} className="hover:bg-slate-800/40">
+                    <tr key={b.id} className="hover:bg-white/[0.03]">
                       <td className="px-4 py-3 font-semibold text-white">{b.stockItem?.name || 'Item'}</td>
                       <td className="px-4 py-3 font-mono text-slate-200">{b.batchNumber}</td>
                       <td className="px-4 py-3">
@@ -764,7 +768,7 @@ export default function SpaInventoryPage() {
         </div>
       ) : tab === 'BOM' ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
+          <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 space-y-2">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Select Treatment Service</div>
             {services.length === 0 ? (
               <div className="py-6 text-xs text-slate-500">Add treatments first under Treatments &amp; Services.</div>
@@ -777,7 +781,7 @@ export default function SpaInventoryPage() {
                   className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs transition ${
                     selectedServiceId === svc.id
                       ? 'border-teal-500/50 bg-teal-500/15 text-white'
-                      : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
+                      : 'border-white/[0.07] bg-[#08111e] text-slate-300 hover:border-white/[0.11]'
                   }`}
                 >
                   <div>
@@ -792,7 +796,7 @@ export default function SpaInventoryPage() {
             )}
           </div>
 
-          <div className="lg:col-span-2 space-y-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <div className="lg:col-span-2 space-y-5 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-white">Consumables BOM (Auto-Deducted on Session Completion)</h2>
@@ -822,18 +826,18 @@ export default function SpaInventoryPage() {
 
             <div className="space-y-2">
               {bomConsumables.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-800 py-6 text-center text-xs text-slate-500">
+                <div className="rounded-xl border border-dashed border-white/[0.07] py-6 text-center text-xs text-slate-500">
                   No consumables configured for this service yet.
                 </div>
               ) : (
                 bomConsumables.map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3 sm:grid-cols-12">
+                  <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:grid-cols-12">
                     <select
                       value={row.stockItemId}
                       onChange={(e) =>
                         setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, stockItemId: e.target.value } : r)))
                       }
-                      className="sm:col-span-4 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                      className="sm:col-span-4 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100"
                     >
                       {stockItems.map((it) => (
                         <option key={it.id} value={it.id}>
@@ -848,14 +852,14 @@ export default function SpaInventoryPage() {
                       onChange={(e) =>
                         setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)))
                       }
-                      className="sm:col-span-2 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                      className="sm:col-span-2 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100"
                     />
                     <select
                       value={row.unitOfMeasure}
                       onChange={(e) =>
                         setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, unitOfMeasure: e.target.value } : r)))
                       }
-                      className="sm:col-span-2 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-100"
+                      className="sm:col-span-2 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-xs text-slate-100"
                     >
                       {INVENTORY_UNITS.map((u) => (
                         <option key={u} value={u}>
@@ -870,7 +874,7 @@ export default function SpaInventoryPage() {
                           p.map((r, i) => (i === idx ? { ...r, consumptionType: e.target.value as any } : r)),
                         )
                       }
-                      className="sm:col-span-3 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 text-xs text-slate-100"
+                      className="sm:col-span-3 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-xs text-slate-100"
                     >
                       <option value="CONSUMABLE">Oil / Serum (Deduct)</option>
                       <option value="DISPOSABLE">Disposable (Deduct)</option>
@@ -879,7 +883,7 @@ export default function SpaInventoryPage() {
                     <button
                       type="button"
                       onClick={() => setBomConsumables((p) => p.filter((_, i) => i !== idx))}
-                      className="sm:col-span-1 flex items-center justify-center rounded-lg border border-slate-800 text-rose-400 hover:bg-rose-500/10"
+                      className="sm:col-span-1 flex items-center justify-center rounded-lg border border-white/[0.07] text-rose-400 hover:bg-rose-500/10"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -888,7 +892,7 @@ export default function SpaInventoryPage() {
               )}
             </div>
 
-            <div className="border-t border-slate-800 pt-4 space-y-3">
+            <div className="border-t border-white/[0.07] pt-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="flex items-center gap-1.5 text-sm font-bold text-white">
@@ -913,13 +917,13 @@ export default function SpaInventoryPage() {
               </div>
 
               {bomRecs.map((rec, idx) => (
-                <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3 sm:grid-cols-12">
+                <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:grid-cols-12">
                   <select
                     value={rec.posProductId}
                     onChange={(e) =>
                       setBomRecs((p) => p.map((r, i) => (i === idx ? { ...r, posProductId: e.target.value } : r)))
                     }
-                    className="sm:col-span-5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                    className="sm:col-span-5 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100"
                   >
                     {retailProducts.map((rp) => (
                       <option key={rp.posProductId} value={rp.posProductId}>
@@ -934,12 +938,12 @@ export default function SpaInventoryPage() {
                       setBomRecs((p) => p.map((r, i) => (i === idx ? { ...r, reasonNote: e.target.value } : r)))
                     }
                     placeholder="e.g. Muscle recovery balm for home care"
-                    className="sm:col-span-6 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                    className="sm:col-span-6 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100"
                   />
                   <button
                     type="button"
                     onClick={() => setBomRecs((p) => p.filter((_, i) => i !== idx))}
-                    className="sm:col-span-1 flex items-center justify-center rounded-lg border border-slate-800 text-rose-400 hover:bg-rose-500/10"
+                    className="sm:col-span-1 flex items-center justify-center rounded-lg border border-white/[0.07] text-rose-400 hover:bg-rose-500/10"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -960,9 +964,9 @@ export default function SpaInventoryPage() {
           </div>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
+        <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624]">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-950/60 text-[11px] uppercase tracking-wider text-slate-400">
+            <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Date / Time</th>
                 <th className="px-4 py-3">Source</th>
@@ -972,7 +976,7 @@ export default function SpaInventoryPage() {
                 <th className="px-4 py-3">Notes</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-white/[0.05]">
               {transactions.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
@@ -983,10 +987,10 @@ export default function SpaInventoryPage() {
                 transactions.map((tx) => {
                   const qty = Number(tx.quantity);
                   return (
-                    <tr key={tx.id} className="hover:bg-slate-800/40">
+                    <tr key={tx.id} className="hover:bg-white/[0.03]">
                       <td className="px-4 py-3 text-slate-300">{new Date(tx.timestamp).toLocaleString()}</td>
                       <td className="px-4 py-3">
-                        <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-teal-300">
+                        <span className="rounded-full border border-white/[0.11] bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-teal-300">
                           {tx.source}
                         </span>
                       </td>
@@ -1011,8 +1015,8 @@ export default function SpaInventoryPage() {
       {/* Create / Edit Item Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 p-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/[0.07] bg-[#08111e] p-5">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
               <h2 className="text-sm font-bold text-white">
                 {editingItemId ? 'Edit Spa Retail Product or Supply' : 'Add Spa Retail Product or Supply'}
               </h2>
@@ -1037,7 +1041,7 @@ export default function SpaInventoryPage() {
                     value={itemForm.name}
                     onChange={(e) => setItemForm((f) => ({ ...f, name: e.target.value }))}
                     placeholder="e.g. Aromatherapy Lavender Oil 500ml"
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1047,7 +1051,7 @@ export default function SpaInventoryPage() {
                     onChange={(e) =>
                       setItemForm((f) => ({ ...f, stockType: e.target.value, sellInPos: e.target.value === 'SELLABLE' }))
                     }
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   >
                     <option value="SELLABLE">Retail Product (Sellable)</option>
                     <option value="CONSUMABLE">Treatment Consumable (Oils / Disposables)</option>
@@ -1059,7 +1063,7 @@ export default function SpaInventoryPage() {
                   <select
                     value={itemForm.baseUnit}
                     onChange={(e) => setItemForm((f) => ({ ...f, baseUnit: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   >
                     {['BOTTLE', 'LITRE', 'ML', 'UNIT', 'JAR', 'PACK', 'PIECE', 'KG', 'GRAM', 'SET'].map((u) => (
                       <option key={u} value={u}>
@@ -1074,7 +1078,7 @@ export default function SpaInventoryPage() {
                     type="text"
                     value={itemForm.sku}
                     onChange={(e) => setItemForm((f) => ({ ...f, sku: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1083,7 +1087,7 @@ export default function SpaInventoryPage() {
                     type="text"
                     value={itemForm.barcode}
                     onChange={(e) => setItemForm((f) => ({ ...f, barcode: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1093,7 +1097,7 @@ export default function SpaInventoryPage() {
                     min="0"
                     value={itemForm.costPrice}
                     onChange={(e) => setItemForm((f) => ({ ...f, costPrice: Number(e.target.value) }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1103,7 +1107,7 @@ export default function SpaInventoryPage() {
                     min="0"
                     value={itemForm.reorderLevel}
                     onChange={(e) => setItemForm((f) => ({ ...f, reorderLevel: Number(e.target.value) }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 {!editingItemId && (
@@ -1115,7 +1119,7 @@ export default function SpaInventoryPage() {
                         min="0"
                         value={itemForm.initialQuantity}
                         onChange={(e) => setItemForm((f) => ({ ...f, initialQuantity: Number(e.target.value) }))}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                        className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                       />
                     </div>
                     <div>
@@ -1124,12 +1128,12 @@ export default function SpaInventoryPage() {
                         type="date"
                         value={itemForm.initialExpiryDate}
                         onChange={(e) => setItemForm((f) => ({ ...f, initialExpiryDate: e.target.value }))}
-                        className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                        className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                       />
                     </div>
                   </>
                 )}
-                <div className="col-span-2 flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="col-span-2 flex flex-col gap-2 rounded-xl border border-white/[0.07] bg-[#0c1624] p-3">
                   <div className="flex items-center justify-between">
                     <label className="flex items-center gap-2 font-semibold text-slate-200">
                       <input
@@ -1146,7 +1150,7 @@ export default function SpaInventoryPage() {
                         value={itemForm.retailPrice}
                         onChange={(e) => setItemForm((f) => ({ ...f, retailPrice: Number(e.target.value) }))}
                         placeholder="Retail Price"
-                        className="w-32 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-slate-100"
+                        className="w-32 rounded-lg border border-white/[0.11] bg-[#08111e] px-2.5 py-1 text-slate-100"
                       />
                     )}
                   </div>
@@ -1177,7 +1181,7 @@ export default function SpaInventoryPage() {
                     setCreateOpen(false);
                     setEditingItemId(null);
                   }}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+                  className="rounded-xl border border-white/[0.11] px-4 py-2 text-slate-300"
                 >
                   Cancel
                 </button>
@@ -1193,8 +1197,8 @@ export default function SpaInventoryPage() {
       {/* Receive Batch Modal */}
       {batchModalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.07] bg-[#08111e] p-5">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
               <h2 className="text-sm font-bold text-white">Receive Stock Batch — {batchModalItem.name}</h2>
               <button type="button" onClick={() => setBatchModalItem(null)} className="text-slate-400 hover:text-white">
                 <X className="h-4 w-4" />
@@ -1209,7 +1213,7 @@ export default function SpaInventoryPage() {
                     required
                     value={batchForm.batchNumber}
                     onChange={(e) => setBatchForm((f) => ({ ...f, batchNumber: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1218,7 +1222,7 @@ export default function SpaInventoryPage() {
                     type="date"
                     value={batchForm.expiryDate}
                     onChange={(e) => setBatchForm((f) => ({ ...f, expiryDate: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1230,7 +1234,7 @@ export default function SpaInventoryPage() {
                     required
                     value={batchForm.quantity}
                     onChange={(e) => setBatchForm((f) => ({ ...f, quantity: Number(e.target.value) }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1240,7 +1244,7 @@ export default function SpaInventoryPage() {
                     min="0"
                     value={batchForm.unitCost}
                     onChange={(e) => setBatchForm((f) => ({ ...f, unitCost: Number(e.target.value) }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
               </div>
@@ -1249,10 +1253,10 @@ export default function SpaInventoryPage() {
                 placeholder="Supplier name (optional)"
                 value={batchForm.supplierName}
                 onChange={(e) => setBatchForm((f) => ({ ...f, supplierName: e.target.value }))}
-                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
               />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setBatchModalItem(null)} className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300">
+                <button type="button" onClick={() => setBatchModalItem(null)} className="rounded-xl border border-white/[0.11] px-4 py-2 text-slate-300">
                   Cancel
                 </button>
                 <button type="submit" disabled={saving} className="rounded-xl bg-teal-500 px-4 py-2 font-bold text-slate-950">
@@ -1267,8 +1271,8 @@ export default function SpaInventoryPage() {
       {/* Adjust / Waste Modal */}
       {adjustTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.07] bg-[#08111e] p-5">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
               <h2 className="text-sm font-bold text-white">Adjust / Wastage — {adjustTarget.item.name}</h2>
               <button type="button" onClick={() => setAdjustTarget(null)} className="text-slate-400 hover:text-white">
                 <X className="h-4 w-4" />
@@ -1284,7 +1288,7 @@ export default function SpaInventoryPage() {
                     required
                     value={adjustForm.quantityDelta}
                     onChange={(e) => setAdjustForm((f) => ({ ...f, quantityDelta: Number(e.target.value) }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   />
                 </div>
                 <div>
@@ -1292,7 +1296,7 @@ export default function SpaInventoryPage() {
                   <select
                     value={adjustForm.reason}
                     onChange={(e) => setAdjustForm((f) => ({ ...f, reason: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                   >
                     <option value="WASTE">Wastage / Spillage</option>
                     <option value="DAMAGE">Damaged Bottle / Item</option>
@@ -1307,10 +1311,10 @@ export default function SpaInventoryPage() {
                 placeholder="Reason notes…"
                 value={adjustForm.notes}
                 onChange={(e) => setAdjustForm((f) => ({ ...f, notes: e.target.value }))}
-                className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
               />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setAdjustTarget(null)} className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300">
+                <button type="button" onClick={() => setAdjustTarget(null)} className="rounded-xl border border-white/[0.11] px-4 py-2 text-slate-300">
                   Cancel
                 </button>
                 <button type="submit" disabled={saving} className="rounded-xl bg-rose-500 px-4 py-2 font-bold text-white">
@@ -1325,7 +1329,7 @@ export default function SpaInventoryPage() {
       {/* Cross-Warehouse Stock Transfer Modal */}
       {transferTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-6 text-xs">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.07] bg-[#08111e] p-6 text-xs">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <ArrowRightLeft className="h-4 w-4 text-cyan-300" />
@@ -1375,7 +1379,7 @@ export default function SpaInventoryPage() {
                   required
                   value={transferForm.fromWarehouseId}
                   onChange={(e) => setTransferForm((f) => ({ ...f, fromWarehouseId: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -1390,7 +1394,7 @@ export default function SpaInventoryPage() {
                   required
                   value={transferForm.toWarehouseId}
                   onChange={(e) => setTransferForm((f) => ({ ...f, toWarehouseId: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -1410,7 +1414,7 @@ export default function SpaInventoryPage() {
                   required
                   value={transferForm.quantity}
                   onChange={(e) => setTransferForm((f) => ({ ...f, quantity: Number(e.target.value) }))}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                 />
               </div>
               <div>
@@ -1420,14 +1424,14 @@ export default function SpaInventoryPage() {
                   placeholder="Restock Spa cabinet / branch transfer…"
                   value={transferForm.notes}
                   onChange={(e) => setTransferForm((f) => ({ ...f, notes: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setTransferTarget(null)}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-slate-300"
+                  className="rounded-xl border border-white/[0.11] px-4 py-2 text-slate-300"
                 >
                   Cancel
                 </button>

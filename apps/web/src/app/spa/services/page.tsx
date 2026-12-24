@@ -5,6 +5,7 @@ import { Plus, Sparkles, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { SpaImageInput } from '@/components/spa/SpaImageInput';
+import { SpaPageHeader } from '@/components/spa/admin/SpaAdminPrimitives';
 import { SPA_DELIVERY_MODE_LABELS, type SpaDeliveryMode } from '@/lib/spa/phase2-types';
 import {
   SPA_DEPARTMENTS,
@@ -472,19 +473,18 @@ export default function SpaServicesPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Treatments &amp; Service Catalogue</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Every treatment automatically syncs a linked POS product so Reception and Spa Cashiers bill from one catalogue.
-        </p>
-      </div>
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow="Catalogue & Pricing"
+        title="Treatments & Service Catalogue"
+        description="Every treatment automatically syncs a linked POS product so Reception and Spa Cashiers bill from one unified catalogue."
+      />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.45fr]">
         <div className="space-y-6">
           <form
             onSubmit={handleCreateService}
-            className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4"
+            className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4"
           >
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <Plus className="h-4 w-4 text-rose-300" />
@@ -499,7 +499,7 @@ export default function SpaServicesPage() {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="60-Min Deep Tissue Massage"
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
               <div>
@@ -509,7 +509,7 @@ export default function SpaServicesPage() {
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}
                   placeholder="DEEP-60"
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono text-white uppercase"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white uppercase"
                 />
               </div>
             </div>
@@ -520,7 +520,7 @@ export default function SpaServicesPage() {
                 <select
                   value={form.categoryId}
                   onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 >
                   <option value="">Uncategorized</option>
                   {categories.map((cat) => (
@@ -535,7 +535,7 @@ export default function SpaServicesPage() {
                 <select
                   value={form.department}
                   onChange={(e) => setForm((prev) => ({ ...prev, department: e.target.value as SpaDepartment }))}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 >
                   {SPA_DEPARTMENTS.map((dept) => (
                     <option key={dept} value={dept}>
@@ -556,7 +556,7 @@ export default function SpaServicesPage() {
                     const department = resolveSpaDepartment({ serviceType });
                     setForm((prev) => ({ ...prev, treatmentType: serviceType, department }));
                   }}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 >
                   {SPA_SERVICE_TYPES.map((type) => (
                     <option key={type} value={type}>
@@ -570,7 +570,7 @@ export default function SpaServicesPage() {
                 <select
                   value={form.requiresRoomType}
                   onChange={(e) => setForm({ ...form, requiresRoomType: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 >
                   <option value="">Any Room</option>
                   {SPA_ROOM_TYPES.map((roomType) => (
@@ -600,7 +600,7 @@ export default function SpaServicesPage() {
                   max={480}
                   value={form.durationMinutes}
                   onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
               <div>
@@ -611,7 +611,7 @@ export default function SpaServicesPage() {
                   max={120}
                   value={form.bufferMinutes}
                   onChange={(e) => setForm({ ...form, bufferMinutes: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
               <div>
@@ -621,7 +621,7 @@ export default function SpaServicesPage() {
                   min={0}
                   value={form.price}
                   onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
             </div>
@@ -636,7 +636,7 @@ export default function SpaServicesPage() {
                   max={100}
                   value={form.taxRate}
                   onChange={(e) => setForm({ ...form, taxRate: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
             </div>
@@ -647,7 +647,7 @@ export default function SpaServicesPage() {
                 <select
                   value={form.requiredTherapists}
                   onChange={(e) => setForm({ ...form, requiredTherapists: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 >
                   <option value={1}>1 Therapist (Standard)</option>
                   <option value={2}>2 Therapists (Four-Hands / Couples)</option>
@@ -661,7 +661,7 @@ export default function SpaServicesPage() {
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   placeholder="Highlights for POS & online menu"
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
             </div>
@@ -676,7 +676,7 @@ export default function SpaServicesPage() {
                 <select
                   value={form.consultationTier}
                   onChange={(e) => setForm({ ...form, consultationTier: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 >
                   <option value="STANDARD">Standard (one-on-one)</option>
                   <option value="PROFESSIONAL">Professional (one-on-one, premium)</option>
@@ -714,7 +714,7 @@ export default function SpaServicesPage() {
               onChange={(url) => setForm((prev) => ({ ...prev, imageUrl: url }))}
             />
 
-            <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#08101c] p-3">
+            <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3">
               <label className="block text-xs font-semibold text-slate-300">
                 Delivery Modes &amp; Extra Callout Surcharges (Optional Override)
               </label>
@@ -722,7 +722,7 @@ export default function SpaServicesPage() {
                 {DELIVERY_MODE_KEYS.map((mode) => {
                   const enabled = form.supportedDeliveryModes.includes(mode);
                   return (
-                    <div key={mode} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-xs">
+                    <div key={mode} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-xs">
                       <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
                         <input
                           type="checkbox"
@@ -744,7 +744,7 @@ export default function SpaServicesPage() {
                               deliverySurcharges: { ...prev.deliverySurcharges, [mode]: e.target.value },
                             }))
                           }
-                          className="w-24 rounded border border-white/10 bg-[#08101c] px-2 py-1 text-[11px] text-white"
+                          className="w-24 rounded border border-white/[0.09] bg-[#08111e] px-2 py-1 text-[11px] text-white"
                         />
                       )}
                     </div>
@@ -756,7 +756,7 @@ export default function SpaServicesPage() {
             <button
               type="submit"
               disabled={saving || !locationId}
-              className="w-full rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-50 transition"
+              className="w-full rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2.5 text-sm font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50 transition"
             >
               {saving ? 'Saving…' : 'Create Treatment'}
             </button>
@@ -764,25 +764,25 @@ export default function SpaServicesPage() {
 
           <form
             onSubmit={handleAddCategory}
-            className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 flex gap-2"
+            className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 flex gap-2"
           >
             <input
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
               placeholder="New category (e.g. Couples Rituals)"
-              className="flex-1 rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+              className="flex-1 rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
             />
             <button
               type="submit"
               disabled={saving || !newCategoryName.trim()}
-              className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
+              className="rounded-xl border border-white/[0.12] bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
             >
               Add Category
             </button>
           </form>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-rose-300" />
@@ -801,17 +801,17 @@ export default function SpaServicesPage() {
               {services.map((svc) => (
                 <div
                   key={svc.id}
-                  className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-white/[0.06] bg-[#08101c] p-4"
+                  className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-white/[0.06] bg-[#08111e] p-4"
                 >
                   <div className="flex items-start gap-3">
                     {svc.imageUrl ? (
                       <img
                         src={svc.imageUrl}
                         alt={svc.name}
-                        className="h-12 w-12 shrink-0 rounded-xl border border-white/10 object-cover"
+                        className="h-12 w-12 shrink-0 rounded-xl border border-white/[0.09] object-cover"
                       />
                     ) : (
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#0e192b] text-rose-300">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-[#0c1624] text-rose-300">
                         <Sparkles className="h-4 w-4" />
                       </div>
                     )}
@@ -866,7 +866,7 @@ export default function SpaServicesPage() {
                     <button
                       type="button"
                       onClick={() => setOptionsServiceId(optionsServiceId === svc.id ? '' : svc.id)}
-                      className="rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white hover:bg-white/[0.12]"
+                      className="rounded-lg border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white hover:bg-white/[0.12]"
                     >
                       Options
                     </button>
@@ -876,14 +876,14 @@ export default function SpaServicesPage() {
                       className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         svc.isActive
                           ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-slate-600 bg-slate-800 text-slate-400'
+                          : 'border-slate-600 bg-white/[0.06] text-slate-400'
                       }`}
                     >
                       {svc.isActive ? 'Active' : 'Paused'}
                     </button>
                   </div>
                   {optionsServiceId === svc.id && (
-                    <div className="w-full mt-3 grid gap-3 rounded-xl border border-white/[0.08] bg-[#0e192b] p-3 sm:grid-cols-2">
+                    <div className="w-full mt-3 grid gap-3 rounded-xl border border-white/[0.07] bg-[#0c1624] p-3 sm:grid-cols-2">
                       {(() => {
                         const defaultVariant = (svc.variants ?? []).find((v) => v.isDefault) ?? (svc.variants ?? [])[0];
                         const baseDuration = Number(defaultVariant ? variantForm.durationMinutes || defaultVariant.durationMinutes : svc.durationMinutes);
@@ -906,13 +906,13 @@ export default function SpaServicesPage() {
                             value={variantForm.name}
                             onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })}
                             placeholder="Short hair"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                           <input
                             value={variantForm.code}
                             onChange={(e) => setVariantForm({ ...variantForm, code: e.target.value })}
                             placeholder="SHORT"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs font-mono text-white uppercase"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs font-mono text-white uppercase"
                           />
                           <input
                             type="number"
@@ -920,7 +920,7 @@ export default function SpaServicesPage() {
                             value={variantForm.price}
                             onChange={(e) => setVariantForm({ ...variantForm, price: Number(e.target.value) })}
                             placeholder="Price"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                           <input
                             type="number"
@@ -928,7 +928,7 @@ export default function SpaServicesPage() {
                             value={variantForm.durationMinutes}
                             onChange={(e) => setVariantForm({ ...variantForm, durationMinutes: Number(e.target.value) })}
                             placeholder="Minutes"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                         </div>
                         <button
@@ -947,13 +947,13 @@ export default function SpaServicesPage() {
                             value={addonForm.name}
                             onChange={(e) => setAddonForm({ ...addonForm, name: e.target.value })}
                             placeholder="Scalp treatment"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                           <input
                             value={addonForm.code}
                             onChange={(e) => setAddonForm({ ...addonForm, code: e.target.value })}
                             placeholder="SCALP"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs font-mono text-white uppercase"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs font-mono text-white uppercase"
                           />
                           <input
                             type="number"
@@ -961,7 +961,7 @@ export default function SpaServicesPage() {
                             value={addonForm.price}
                             onChange={(e) => setAddonForm({ ...addonForm, price: Number(e.target.value) })}
                             placeholder="Price"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                           <input
                             type="number"
@@ -969,19 +969,19 @@ export default function SpaServicesPage() {
                             value={addonForm.durationMinutes}
                             onChange={(e) => setAddonForm({ ...addonForm, durationMinutes: Number(e.target.value) })}
                             placeholder="Extra minutes"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                         </div>
                         <button
                           type="button"
                           disabled={savingOption}
                           onClick={() => createAddon(svc.id)}
-                          className="w-full rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
+                          className="w-full rounded-lg border border-white/[0.12] bg-white/[0.06] px-2 py-1.5 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
                         >
                           Save Add-on
                         </button>
                       </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#08101c] p-3 sm:col-span-2">
+                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
                         <p className="text-xs font-semibold text-slate-200">Required Station / Resource (strict by default)</p>
                         {(svc.resourceRequirements ?? []).length === 0 ? (
                           <p className="text-[11px] text-slate-400">No resource requirement. Legacy room selection stays active.</p>
@@ -1014,7 +1014,7 @@ export default function SpaServicesPage() {
                           <select
                             value={requirementForm.resourceKind}
                             onChange={(e) => setRequirementForm({ ...requirementForm, resourceKind: e.target.value as SpaResourceKind })}
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           >
                             {SPA_RESOURCE_KINDS.map((kind) => (
                               <option key={kind} value={kind}>
@@ -1025,7 +1025,7 @@ export default function SpaServicesPage() {
                           <select
                             value={requirementForm.variantId}
                             onChange={(e) => setRequirementForm({ ...requirementForm, variantId: e.target.value })}
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           >
                             <option value="">All variants</option>
                             {(svc.variants ?? []).map((variant) => (
@@ -1037,7 +1037,7 @@ export default function SpaServicesPage() {
                           <select
                             value={requirementForm.resourceId}
                             onChange={(e) => setRequirementForm({ ...requirementForm, resourceId: e.target.value })}
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           >
                             <option value="">Any of kind</option>
                             {resources
@@ -1054,7 +1054,7 @@ export default function SpaServicesPage() {
                             max={10}
                             value={requirementForm.quantity}
                             onChange={(e) => setRequirementForm({ ...requirementForm, quantity: Number(e.target.value) })}
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                           <button
                             type="button"
@@ -1085,14 +1085,14 @@ export default function SpaServicesPage() {
                           </button>
                         </div>
                       </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#08101c] p-3 sm:col-span-2">
+                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
                         <p className="text-xs font-semibold text-slate-200">Processing Steps (apply / process / finish)</p>
                         {(svc.steps ?? []).length === 0 ? (
                           <p className="text-[11px] text-slate-400">No steps. Booking uses one block for the full duration.</p>
                         ) : (
                           <div className="space-y-1.5">
                             {(svc.steps ?? []).map((step) => (
-                              <div key={step.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-[11px] text-slate-200">
+                              <div key={step.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-[11px] text-slate-200">
                                 <span>
                                   {step.sequence}. {step.name} · {step.durationMinutes} min ·{' '}
                                   {step.holdsTherapist ? 'holds therapist' : 'therapist free'} ·{' '}
@@ -1115,7 +1115,7 @@ export default function SpaServicesPage() {
                             value={stepForm.name}
                             onChange={(e) => setStepForm({ ...stepForm, name: e.target.value })}
                             placeholder="Apply colour"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white sm:col-span-2"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2"
                           />
                           <input
                             type="number"
@@ -1123,12 +1123,12 @@ export default function SpaServicesPage() {
                             value={stepForm.durationMinutes}
                             onChange={(e) => setStepForm({ ...stepForm, durationMinutes: Number(e.target.value) })}
                             placeholder="Minutes"
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           />
                           <select
                             value={stepForm.variantId}
                             onChange={(e) => setStepForm({ ...stepForm, variantId: e.target.value })}
-                            className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white"
                           >
                             <option value="">All variants</option>
                             {(svc.variants ?? []).map((variant) => (
@@ -1163,14 +1163,14 @@ export default function SpaServicesPage() {
                           </button>
                         </div>
                       </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#08101c] p-3 sm:col-span-2">
+                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
                         <p className="text-xs font-semibold text-slate-200">Safety Intake Fields</p>
                         {(svc.formFields ?? []).length === 0 ? (
                           <p className="text-[11px] text-slate-400">No intake fields.</p>
                         ) : (
                           <div className="space-y-1.5">
                             {(svc.formFields ?? []).map((field) => (
-                              <div key={field.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-[11px] text-slate-200">
+                              <div key={field.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-[11px] text-slate-200">
                                 <span>
                                   {field.label} ({field.fieldKey}) • {field.fieldType}
                                   {field.required ? ' • required' : ''}
@@ -1185,14 +1185,14 @@ export default function SpaServicesPage() {
                           </div>
                         )}
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-                          <input value={fieldForm.fieldKey} onChange={(e) => setFieldForm({ ...fieldForm, fieldKey: e.target.value })} placeholder="patch_test_date" className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white sm:col-span-2" />
-                          <input value={fieldForm.label} onChange={(e) => setFieldForm({ ...fieldForm, label: e.target.value })} placeholder="Patch test date" className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white sm:col-span-2" />
-                          <select value={fieldForm.fieldType} onChange={(e) => setFieldForm({ ...fieldForm, fieldType: e.target.value })} className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white">
+                          <input value={fieldForm.fieldKey} onChange={(e) => setFieldForm({ ...fieldForm, fieldKey: e.target.value })} placeholder="patch_test_date" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" />
+                          <input value={fieldForm.label} onChange={(e) => setFieldForm({ ...fieldForm, label: e.target.value })} placeholder="Patch test date" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" />
+                          <select value={fieldForm.fieldType} onChange={(e) => setFieldForm({ ...fieldForm, fieldType: e.target.value })} className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white">
                             {['TEXT', 'TEXTAREA', 'SELECT', 'CHECKBOX', 'DATE', 'NUMBER'].map((type) => (
                               <option key={type} value={type}>{type}</option>
                             ))}
                           </select>
-                          <select value={fieldForm.variantId} onChange={(e) => setFieldForm({ ...fieldForm, variantId: e.target.value })} className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white">
+                          <select value={fieldForm.variantId} onChange={(e) => setFieldForm({ ...fieldForm, variantId: e.target.value })} className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white">
                             <option value="">All variants</option>
                             {(svc.variants ?? []).map((variant) => (
                               <option key={variant.id} value={variant.id}>{variant.name}</option>
@@ -1206,20 +1206,20 @@ export default function SpaServicesPage() {
                             <input type="checkbox" checked={fieldForm.isSafety} onChange={(e) => setFieldForm({ ...fieldForm, isSafety: e.target.checked })} />
                             Safety
                           </label>
-                          <input value={fieldForm.options} onChange={(e) => setFieldForm({ ...fieldForm, options: e.target.value })} placeholder="Options (comma separated)" className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white sm:col-span-6" />
+                          <input value={fieldForm.options} onChange={(e) => setFieldForm({ ...fieldForm, options: e.target.value })} placeholder="Options (comma separated)" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-6" />
                           <button type="button" disabled={savingOption} onClick={() => void createField(svc.id)} className="rounded-lg bg-sky-500 px-2 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 sm:col-span-6">
                             Add Field
                           </button>
                         </div>
                       </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#08101c] p-3 sm:col-span-2">
+                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
                         <p className="text-xs font-semibold text-slate-200">Consent Templates</p>
                         {(svc.consentTemplates ?? []).length === 0 ? (
                           <p className="text-[11px] text-slate-400">No consent templates.</p>
                         ) : (
                           <div className="space-y-1.5">
                             {(svc.consentTemplates ?? []).map((template) => (
-                              <div key={template.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-[11px] text-slate-200">
+                              <div key={template.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-[11px] text-slate-200">
                                 <span>
                                   {template.title} v{template.version} • {template.requiresSignature ? 'signature required' : 'no signature'}
                                   {template.variantId ? ' • variant' : ''}
@@ -1232,10 +1232,10 @@ export default function SpaServicesPage() {
                           </div>
                         )}
                         <div className="grid grid-cols-2 gap-2">
-                          <input value={consentForm.title} onChange={(e) => setConsentForm({ ...consentForm, title: e.target.value })} placeholder="Patch test consent" className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white sm:col-span-2" />
-                          <textarea value={consentForm.body} onChange={(e) => setConsentForm({ ...consentForm, body: e.target.value })} placeholder="Consent body" className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white sm:col-span-2" rows={3} />
-                          <input value={consentForm.version} onChange={(e) => setConsentForm({ ...consentForm, version: e.target.value })} placeholder="Version" className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white" />
-                          <select value={consentForm.variantId} onChange={(e) => setConsentForm({ ...consentForm, variantId: e.target.value })} className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white">
+                          <input value={consentForm.title} onChange={(e) => setConsentForm({ ...consentForm, title: e.target.value })} placeholder="Patch test consent" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" />
+                          <textarea value={consentForm.body} onChange={(e) => setConsentForm({ ...consentForm, body: e.target.value })} placeholder="Consent body" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white sm:col-span-2" rows={3} />
+                          <input value={consentForm.version} onChange={(e) => setConsentForm({ ...consentForm, version: e.target.value })} placeholder="Version" className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white" />
+                          <select value={consentForm.variantId} onChange={(e) => setConsentForm({ ...consentForm, variantId: e.target.value })} className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white">
                             <option value="">All variants</option>
                             {(svc.variants ?? []).map((variant) => (
                               <option key={variant.id} value={variant.id}>{variant.name}</option>
@@ -1250,11 +1250,11 @@ export default function SpaServicesPage() {
                           </button>
                         </div>
                       </div>
-                      <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#08101c] p-3 sm:col-span-2">
+                      <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:col-span-2">
                         <p className="text-xs font-semibold text-slate-200">Patch Test Rule</p>
                         <p className="text-[11px] text-slate-400">Current: {svc.patchTestRequiredHours ? `${svc.patchTestRequiredHours} hours` : 'not required'}</p>
                         <div className="flex gap-2">
-                          <input id={`patch-${svc.id}`} type="number" min={0} max={720} defaultValue={svc.patchTestRequiredHours ?? ''} placeholder="Hours before treatment" className="flex-1 rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-xs text-white" />
+                          <input id={`patch-${svc.id}`} type="number" min={0} max={720} defaultValue={svc.patchTestRequiredHours ?? ''} placeholder="Hours before treatment" className="flex-1 rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-xs text-white" />
                           <button type="button" disabled={savingOption} onClick={() => {
                             const input = document.getElementById(`patch-${svc.id}`) as HTMLInputElement | null;
                             void savePatchTest(svc.id, input?.value ?? '');

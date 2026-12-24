@@ -20,6 +20,14 @@ import {
   Video,
   XCircle,
 } from 'lucide-react';
+import {
+  SpaEmptyState,
+  SpaKpiCard,
+  SpaPageHeader,
+  spaInputClass,
+  spaSecondaryBtnClass,
+  spaSelectClass,
+} from '@/components/spa/admin/SpaAdminPrimitives';
 
 type RoomRow = {
   id: string;
@@ -69,16 +77,16 @@ type RequestRow = {
 type TabKey = 'live' | 'upcoming' | 'requests' | 'completed' | 'closed';
 
 const STATUS_BADGE: Record<string, string> = {
-  SCHEDULED: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  SCHEDULED: 'bg-sky-500/15 text-sky-300 border-sky-400/30',
   WAITING: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
-  ACTIVE: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
-  ENDED: 'bg-slate-500/20 text-slate-300 border-slate-500/30',
-  NO_SHOW: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  CANCELLED: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30',
+  ACTIVE: 'bg-teal-500/20 text-teal-200 border-teal-400/40',
+  ENDED: 'bg-white/[0.06] text-slate-300 border-white/[0.12]',
+  NO_SHOW: 'bg-[#d894a3]/15 text-[#f0c0ca] border-[#d894a3]/30',
+  CANCELLED: 'bg-white/[0.04] text-slate-400 border-white/[0.08]',
   OPEN: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
   IN_PROGRESS: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
-  RESOLVED: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
-  CLOSED: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30',
+  RESOLVED: 'bg-teal-500/20 text-teal-200 border-teal-400/40',
+  CLOSED: 'bg-white/[0.04] text-slate-400 border-white/[0.08]',
 };
 
 function ChannelIcon({ channel, className = 'h-3.5 w-3.5' }: { channel: string; className?: string }) {
@@ -101,34 +109,37 @@ export default function SpaConsultationsPage() {
   const [updatingReqId, setUpdatingReqId] = useState<string | null>(null);
   const [markingNoShowId, setMarkingNoShowId] = useState<string | null>(null);
 
-  const loadAll = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    else setRefreshing(true);
-    try {
-      const qs = new URLSearchParams();
-      if (channelFilter !== 'ALL') qs.set('channel', channelFilter);
-      const rRes = await provider.spa.mutateSetup(`consultations${qs.toString() ? `?${qs.toString()}` : ''}`, 'GET');
-      if (rRes.error) throw new Error(rRes.error);
-      const rJson = rRes.data || {};
-      setRooms(rJson.rooms || []);
-      const manager = Boolean(rJson.isStaffManager);
-      setIsStaffManager(manager);
+  const loadAll = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      else setRefreshing(true);
+      try {
+        const qs = new URLSearchParams();
+        if (channelFilter !== 'ALL') qs.set('channel', channelFilter);
+        const rRes = await provider.spa.mutateSetup(`consultations${qs.toString() ? `?${qs.toString()}` : ''}`, 'GET');
+        if (rRes.error) throw new Error(rRes.error);
+        const rJson = rRes.data || {};
+        setRooms(rJson.rooms || []);
+        const manager = Boolean(rJson.isStaffManager);
+        setIsStaffManager(manager);
 
-      if (manager) {
-        const reqRes = await provider.spa.mutateSetup('consultations/requests', 'GET');
-        if (!reqRes.error && reqRes.data) {
-          setRequests(reqRes.data.requests || []);
+        if (manager) {
+          const reqRes = await provider.spa.mutateSetup('consultations/requests', 'GET');
+          if (!reqRes.error && reqRes.data) {
+            setRequests(reqRes.data.requests || []);
+          }
+        } else {
+          setRequests([]);
         }
-      } else {
-        setRequests([]);
+      } catch (e: any) {
+        if (!silent) toast.error(e?.message || 'Failed to load consultations');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-    } catch (e: any) {
-      if (!silent) toast.error(e?.message || 'Failed to load consultations');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [provider, channelFilter]);
+    },
+    [provider, channelFilter],
+  );
 
   useEffect(() => {
     void loadAll(false);
@@ -142,12 +153,7 @@ export default function SpaConsultationsPage() {
     const matchRoom = (r: RoomRow) => {
       if (!term) return true;
       const svc = r.appointment?.items?.[0]?.serviceNameSnapshot || r.appointment?.items?.[0]?.service?.name || '';
-      return [
-        r.appointment?.customerName,
-        r.appointment?.appointmentNumber,
-        r.consultant?.displayName,
-        svc,
-      ]
+      return [r.appointment?.customerName, r.appointment?.appointmentNumber, r.consultant?.displayName, svc]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -256,103 +262,96 @@ export default function SpaConsultationsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#08101c] text-slate-100 p-4 md:p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between border-b border-white/[0.08] pb-5">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-amber-300/80 font-semibold">
-            LodgeCore Spa · Virtual Desk
-          </p>
-          <h1 className="mt-1 text-2xl md:text-3xl font-semibold tracking-tight text-white">
-            Consultations Console
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            {isStaffManager
-              ? 'Monitor live waiting rooms, manage upcoming sessions, review client callback requests, and enforce retention policies.'
-              : 'Your assigned virtual consultations, waiting room alerts, and completed session records.'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {isStaffManager && (
-            <>
-              <button
-                onClick={() => runJob('no-show')}
-                disabled={runningJob !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50 transition"
-              >
-                <ShieldAlert className="h-3.5 w-3.5" />
-                {runningJob === 'no-show' ? 'Running…' : 'Run No-Show Check'}
-              </button>
-              <button
-                onClick={() => runJob('purge')}
-                disabled={runningJob !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-50 transition"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {runningJob === 'purge' ? 'Purging…' : 'Run Retention Purge'}
-              </button>
-            </>
-          )}
-          <button
-            onClick={() => loadAll(true)}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0e192b] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow="LodgeCore Spa · Virtual Desk"
+        title="Consultations Console"
+        description={
+          isStaffManager
+            ? 'Monitor live waiting rooms, manage upcoming sessions, review client callback requests, and enforce retention policies.'
+            : 'Your assigned virtual consultations, waiting room alerts, and completed session records.'
+        }
+        actions={
+          <>
+            {isStaffManager && (
+              <>
+                <button
+                  onClick={() => runJob('no-show')}
+                  disabled={runningJob !== null}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  {runningJob === 'no-show' ? 'Running…' : 'Run No-Show Check'}
+                </button>
+                <button
+                  onClick={() => runJob('purge')}
+                  disabled={runningJob !== null}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#d894a3]/30 bg-[#d894a3]/10 px-3 py-2 text-xs font-medium text-[#f0c0ca] transition hover:bg-[#d894a3]/20 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {runningJob === 'purge' ? 'Purging…' : 'Retention Purge'}
+                </button>
+              </>
+            )}
+            <button onClick={() => loadAll(true)} disabled={refreshing} className={spaSecondaryBtnClass}>
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </>
+        }
+      />
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-amber-500/25 bg-[#0e192b] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Clients Waiting</span>
-            {waitingCount > 0 && <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />}
-          </div>
-          <div className="mt-1.5 text-2xl font-semibold text-amber-200">{waitingCount}</div>
-        </div>
-        <div className="rounded-xl border border-emerald-500/20 bg-[#0e192b] p-4">
-          <div className="text-xs text-slate-400">Active Right Now</div>
-          <div className="mt-1.5 text-2xl font-semibold text-emerald-200">
-            {rooms.filter((r) => r.status === 'ACTIVE').length}
-          </div>
-        </div>
-        <div className="rounded-xl border border-white/[0.08] bg-[#0e192b] p-4">
-          <div className="text-xs text-slate-400">Upcoming Scheduled</div>
-          <div className="mt-1.5 text-2xl font-semibold text-sky-200">
-            {rooms.filter((r) => r.status === 'SCHEDULED').length}
-          </div>
-        </div>
-        <div className="rounded-xl border border-white/[0.08] bg-[#0e192b] p-4">
-          <div className="text-xs text-slate-400">{isStaffManager ? 'Open Requests' : 'Completed Sessions'}</div>
-          <div className="mt-1.5 text-2xl font-semibold text-white">
-            {isStaffManager ? openRequestsCount : rooms.filter((r) => r.status === 'ENDED').length}
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <SpaKpiCard
+          label="Clients Waiting"
+          value={waitingCount}
+          sublabel={waitingCount > 0 ? 'Join room promptly' : 'No waiting clients'}
+          icon={Clock}
+          tone="amber"
+        />
+        <SpaKpiCard
+          label="Active Right Now"
+          value={rooms.filter((r) => r.status === 'ACTIVE').length}
+          sublabel="Live sessions"
+          icon={Video}
+          tone="teal"
+        />
+        <SpaKpiCard
+          label="Upcoming Scheduled"
+          value={rooms.filter((r) => r.status === 'SCHEDULED').length}
+          sublabel="Confirmed slots"
+          icon={Calendar}
+          tone="sky"
+        />
+        <SpaKpiCard
+          label={isStaffManager ? 'Open Requests' : 'Completed Sessions'}
+          value={isStaffManager ? openRequestsCount : rooms.filter((r) => r.status === 'ENDED').length}
+          sublabel={isStaffManager ? 'Callback queue' : 'Ended records'}
+          icon={isStaffManager ? Inbox : CheckCircle2}
+          tone="rose"
+        />
       </div>
 
       {/* Tabs + Filters */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-white/[0.08] bg-[#0e192b] p-1">
+        <div className="flex flex-wrap gap-1.5 rounded-xl border border-white/[0.07] bg-[#0c1624] p-1">
           {tabs
             .filter((t) => !t.hidden)
             .map((t) => (
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   tab === t.key
-                    ? 'bg-teal-500/20 text-teal-200 border border-teal-400/30'
-                    : 'text-slate-400 hover:text-white border border-transparent'
+                    ? 'bg-[#d894a3]/15 text-[#f0c0ca] ring-1 ring-[#d894a3]/30'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {t.label}
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                    t.highlight ? 'bg-amber-400 text-slate-950 font-semibold' : 'bg-white/10 text-slate-300'
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                    t.highlight ? 'bg-amber-400 font-bold text-slate-950' : 'bg-white/[0.08] text-slate-300'
                   }`}
                 >
                   {t.count}
@@ -362,20 +361,16 @@ export default function SpaConsultationsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+          <div className="relative flex-1 sm:flex-initial">
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search client, ref, specialist…"
-              className="w-56 md:w-64 rounded-lg border border-white/10 bg-[#0e192b] pl-9 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
+              className={`${spaInputClass} pl-9 sm:w-64`}
             />
           </div>
-          <select
-            value={channelFilter}
-            onChange={(e) => setChannelFilter(e.target.value as any)}
-            className="rounded-lg border border-white/10 bg-[#0e192b] px-3 py-1.5 text-xs text-slate-200 focus:border-teal-400/50 focus:outline-none"
-          >
+          <select value={channelFilter} onChange={(e) => setChannelFilter(e.target.value as any)} className={spaSelectClass}>
             <option value="ALL">All Formats</option>
             <option value="VIDEO">Video</option>
             <option value="VOICE">Voice</option>
@@ -386,32 +381,32 @@ export default function SpaConsultationsPage() {
 
       {/* Content */}
       {loading ? (
-        <div className="grid gap-3">
+        <div className="grid gap-3 animate-pulse">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-24 rounded-xl border border-white/[0.06] bg-[#0e192b]/70 animate-pulse" />
+            <div key={n} className="h-24 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
           ))}
         </div>
       ) : tab === 'requests' ? (
         buckets.requests.length === 0 ? (
-          <div className="rounded-xl border border-white/[0.08] bg-[#0e192b] p-12 text-center">
-            <Inbox className="mx-auto h-8 w-8 text-slate-500" />
-            <p className="mt-3 text-sm font-medium text-slate-300">No consultation requests found</p>
-            <p className="mt-1 text-xs text-slate-500">Client callback and custom booking requests (CONS-*) appear here.</p>
-          </div>
+          <SpaEmptyState
+            icon={Inbox}
+            title="No consultation requests found"
+            description="Client callback and custom booking requests (CONS-*) appear here."
+          />
         ) : (
           <div className="grid gap-3">
             {buckets.requests.map((q) => (
               <div
                 key={q.id}
-                className="rounded-xl border border-white/[0.08] bg-[#0e192b] p-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between"
+                className="flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 lg:flex-row lg:items-start lg:justify-between"
               >
-                <div className="space-y-1.5 min-w-0">
+                <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-amber-300">{q.number}</span>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${STATUS_BADGE[q.status] || STATUS_BADGE.OPEN}`}>
+                    <span className="font-mono text-xs text-[#e5c177]">{q.number}</span>
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE[q.status] || STATUS_BADGE.OPEN}`}>
                       {q.status.replace('_', ' ')}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-300">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[10px] text-slate-300">
                       <ChannelIcon channel={q.channel} className="h-3 w-3" />
                       {q.channelLabel || q.channel}
                     </span>
@@ -432,15 +427,15 @@ export default function SpaConsultationsPage() {
                     )}
                     <span>Submitted {new Date(q.createdAt).toLocaleString()}</span>
                   </div>
-                  <p className="text-xs text-slate-300/90 whitespace-pre-wrap rounded-lg border border-white/[0.06] bg-[#08101c]/60 p-2.5 mt-2">
+                  <p className="mt-2 whitespace-pre-wrap rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-xs text-slate-300">
                     {q.description}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap lg:flex-col gap-2 shrink-0 lg:w-44">
+                <div className="flex shrink-0 flex-wrap gap-2 lg:w-44 lg:flex-col">
                   <Link
                     href="/spa/calendar"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-500/20 border border-teal-400/30 px-3 py-1.5 text-xs font-medium text-teal-200 hover:bg-teal-500/30 transition"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-400/30 bg-teal-500/15 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/25"
                   >
                     <Calendar className="h-3.5 w-3.5" />
                     Schedule in Calendar
@@ -449,7 +444,7 @@ export default function SpaConsultationsPage() {
                     <button
                       disabled={updatingReqId === q.id}
                       onClick={() => handleRequestStatus(q, 'IN_PROGRESS')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/20 disabled:opacity-50"
                     >
                       <UserCheck className="h-3.5 w-3.5" />
                       Mark Contacted
@@ -459,7 +454,7 @@ export default function SpaConsultationsPage() {
                     <button
                       disabled={updatingReqId === q.id}
                       onClick={() => handleRequestStatus(q, 'RESOLVED')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-400/30 bg-teal-500/10 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/20 disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Mark Scheduled
@@ -469,7 +464,7 @@ export default function SpaConsultationsPage() {
                     <button
                       disabled={updatingReqId === q.id}
                       onClick={() => handleRequestStatus(q, 'CLOSED')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08] disabled:opacity-50"
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       Close
@@ -481,11 +476,11 @@ export default function SpaConsultationsPage() {
           </div>
         )
       ) : activeRooms.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.08] bg-[#0e192b] p-12 text-center">
-          <Clock className="mx-auto h-8 w-8 text-slate-500" />
-          <p className="mt-3 text-sm font-medium text-slate-300">No consultations in this view</p>
-          <p className="mt-1 text-xs text-slate-500">Try switching tabs or adjusting your search filters.</p>
-        </div>
+        <SpaEmptyState
+          icon={Clock}
+          title="No consultations in this view"
+          description="Try switching tabs or adjusting your search filters."
+        />
       ) : (
         <div className="grid gap-3">
           {activeRooms.map((r) => {
@@ -499,25 +494,25 @@ export default function SpaConsultationsPage() {
             return (
               <div
                 key={r.id}
-                className={`rounded-xl border p-4 transition flex flex-col gap-3 md:flex-row md:items-center md:justify-between ${
+                className={`flex flex-col gap-3 rounded-2xl border p-4 transition md:flex-row md:items-center md:justify-between ${
                   r.status === 'WAITING'
-                    ? 'border-amber-400/50 bg-amber-500/[0.07]'
+                    ? 'border-amber-400/45 bg-amber-500/[0.07]'
                     : r.status === 'ACTIVE'
-                      ? 'border-emerald-400/40 bg-emerald-500/[0.05]'
-                      : 'border-white/[0.08] bg-[#0e192b]'
+                      ? 'border-teal-400/35 bg-teal-500/[0.05]'
+                      : 'border-white/[0.07] bg-[#0c1624]'
                 }`}
               >
-                <div className="space-y-1 min-w-0">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${STATUS_BADGE[r.status] || STATUS_BADGE.SCHEDULED}`}>
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE[r.status] || STATUS_BADGE.SCHEDULED}`}>
                       {r.status.replace('_', ' ')}
                     </span>
                     {r.status === 'WAITING' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-slate-950 animate-pulse">
+                      <span className="inline-flex animate-pulse items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-slate-950">
                         Customer Waiting
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-slate-300">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[10px] text-slate-300">
                       <ChannelIcon channel={r.channel} className="h-3 w-3" />
                       {r.channel}
                     </span>
@@ -525,12 +520,12 @@ export default function SpaConsultationsPage() {
                       <span className="font-mono text-[11px] text-slate-400">{r.appointment.appointmentNumber}</span>
                     )}
                     {r.rating && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-amber-300">
-                        <Star className="h-3 w-3 fill-amber-300" /> {r.rating.rating}/5
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[#e5c177]">
+                        <Star className="h-3 w-3 fill-[#e5c177]" /> {r.rating.rating}/5
                       </span>
                     )}
                   </div>
-                  <div className="text-base font-semibold text-white truncate">
+                  <div className="truncate text-base font-semibold text-white">
                     {r.appointment?.customerName || 'Client'}
                     <span className="font-normal text-slate-400"> · {serviceName}</span>
                   </div>
@@ -539,33 +534,37 @@ export default function SpaConsultationsPage() {
                     <span>{new Date(r.scheduledStart).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
                     {r.appointment?.customerPhone && <span>{r.appointment.customerPhone}</span>}
                     {typeof r._count?.messages === 'number' && r._count.messages > 0 && (
-                      <span>{r._count.messages} msg{r._count.messages === 1 ? '' : 's'}</span>
+                      <span>
+                        {r._count.messages} msg{r._count.messages === 1 ? '' : 's'}
+                      </span>
                     )}
                     {typeof r._count?.followUps === 'number' && r._count.followUps > 0 && (
-                      <span>{r._count.followUps} rec{r._count.followUps === 1 ? '' : 's'}</span>
+                      <span>
+                        {r._count.followUps} rec{r._count.followUps === 1 ? '' : 's'}
+                      </span>
                     )}
                     {r.durationSeconds ? <span>{Math.max(1, Math.round(r.durationSeconds / 60))} min</span> : null}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {canNoShow && (
                     <button
                       disabled={markingNoShowId === r.id}
                       onClick={() => handleMarkNoShow(r)}
-                      className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-200 hover:bg-rose-500/20 disabled:opacity-50 transition"
+                      className="rounded-xl border border-[#d894a3]/30 bg-[#d894a3]/10 px-3 py-2 text-xs font-medium text-[#f0c0ca] transition hover:bg-[#d894a3]/20 disabled:opacity-50"
                     >
                       {markingNoShowId === r.id ? 'Marking…' : 'Mark No-Show'}
                     </button>
                   )}
                   <Link
                     href={`/spa/consultations/${r.id}/room`}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
                       isJoinable
                         ? r.status === 'WAITING'
                           ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
-                          : 'bg-teal-500 text-slate-950 hover:bg-teal-400'
-                        : 'border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                          : 'bg-teal-400 text-[#041b17] hover:bg-teal-300'
+                        : 'border border-white/[0.12] bg-white/[0.05] text-slate-200 hover:bg-white/[0.09]'
                     }`}
                   >
                     <ChannelIcon channel={r.channel} className="h-3.5 w-3.5" />

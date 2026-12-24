@@ -12,12 +12,22 @@ import {
   ShieldCheck,
   Sparkles,
   UserCheck,
-  Wallet,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatNaira } from '@/lib/spa/phase2-types';
+import {
+  SpaEmptyState,
+  SpaKpiCard,
+  SpaPageHeader,
+  spaCardClass,
+  spaInputClass,
+  spaPrimaryBtnClass,
+  spaSecondaryBtnClass,
+  spaSelectClass,
+  spaTableHeadClass,
+} from '@/components/spa/admin/SpaAdminPrimitives';
 
 type CommissionRow = {
   id: string;
@@ -72,10 +82,10 @@ type PayrollSummaryRow = {
 };
 
 const STATUS_BADGE: Record<string, string> = {
-  ACCRUED: 'bg-amber-100 text-amber-800 border-amber-200',
-  APPROVED: 'bg-blue-100 text-blue-800 border-blue-200',
-  PAID: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  VOIDED: 'bg-rose-100 text-rose-700 border-rose-200',
+  ACCRUED: 'border-amber-400/30 bg-amber-500/15 text-amber-200',
+  APPROVED: 'border-sky-400/30 bg-sky-500/15 text-sky-200',
+  PAID: 'border-teal-400/30 bg-teal-500/15 text-teal-200',
+  VOIDED: 'border-[#d894a3]/30 bg-[#d894a3]/15 text-[#f0c0ca]',
 };
 
 export default function SpaCommissionsPage() {
@@ -248,134 +258,121 @@ export default function SpaCommissionsPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700">
-            <Wallet className="w-3.5 h-3.5" />
-            <span>{locationName} • GL 6150 / 2155 → HR Payroll</span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 mt-1">
-            {canManage ? 'Therapist Commissions & Payout Rules' : 'My Therapist Commissions'}
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Automatically accrued from eligible service revenue upon session completion and bridged into Nigerian Payroll.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={loadData}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          {canManage && (
-            <button
-              onClick={() => setRuleModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-teal-700 text-white hover:bg-teal-800 shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              New Commission Rule
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow={`${locationName} • GL 6150 / 2155 → HR Payroll`}
+        title={canManage ? 'Therapist Commissions & Payout Rules' : 'My Therapist Commissions'}
+        description="Automatically accrued from eligible service revenue upon session completion and bridged into Nigerian Payroll."
+        actions={
+          <>
+            <button onClick={loadData} disabled={loading} className={spaSecondaryBtnClass}>
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
             </button>
-          )}
-        </div>
-      </div>
+            {canManage && (
+              <button onClick={() => setRuleModalOpen(true)} className={spaPrimaryBtnClass}>
+                <Plus className="h-3.5 w-3.5" />
+                New Commission Rule
+              </button>
+            )}
+          </>
+        }
+      />
 
       {offlineError && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 sm:text-sm">
           <span>{offlineError}</span>
-          <button onClick={loadData} className="underline font-medium">
+          <button onClick={loadData} className="font-semibold underline hover:text-amber-100">
             Retry
           </button>
         </div>
       )}
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Accrued (Pending Approval)</span>
-            <Coins className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-2">{formatNaira(metrics.accrued)}</p>
-          <p className="text-xs text-slate-500 mt-1">{metrics.accruedCount} session(s) awaiting manager approval</p>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Approved for Next Payroll</span>
-            <BadgeCheck className="w-4 h-4 text-blue-600" />
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-2">{formatNaira(metrics.approved)}</p>
-          <p className="text-xs text-slate-500 mt-1">Claimed automatically on next HR payroll run</p>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Paid via Payslips</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-2">{formatNaira(metrics.paid)}</p>
-          <p className="text-xs text-slate-500 mt-1">Settled on generated payslips</p>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Total Recent Commissions</span>
-            <Sparkles className="w-4 h-4 text-teal-600" />
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-2">{formatNaira(metrics.total)}</p>
-          <p className="text-xs text-slate-500 mt-1">{rules.filter((r) => r.isActive).length} active rule(s)</p>
-        </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+        <SpaKpiCard
+          label="Accrued (Pending Approval)"
+          value={formatNaira(metrics.accrued)}
+          sublabel={`${metrics.accruedCount} session(s) awaiting approval`}
+          icon={Coins}
+          tone="amber"
+        />
+        <SpaKpiCard
+          label="Approved for Next Payroll"
+          value={formatNaira(metrics.approved)}
+          sublabel="Claimed on next HR payroll run"
+          icon={BadgeCheck}
+          tone="sky"
+        />
+        <SpaKpiCard
+          label="Paid via Payslips"
+          value={formatNaira(metrics.paid)}
+          sublabel="Settled on generated payslips"
+          icon={CheckCircle2}
+          tone="teal"
+        />
+        <SpaKpiCard
+          label="Total Recent Commissions"
+          value={formatNaira(metrics.total)}
+          sublabel={`${rules.filter((r) => r.isActive).length} active rule(s)`}
+          icon={Sparkles}
+          tone="rose"
+        />
       </div>
 
       {/* Tabs + Controls */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="border-b border-slate-200 px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <div className="flex items-center gap-2">
+      <div className={`${spaCardClass} overflow-hidden`}>
+        <div className="flex flex-col gap-3 border-b border-white/[0.07] px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.06] bg-[#08111e] p-1">
             <button
               onClick={() => setTab('LEDGER')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                tab === 'LEDGER' ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                tab === 'LEDGER'
+                  ? 'bg-[#d894a3]/15 text-[#f0c0ca] ring-1 ring-[#d894a3]/30'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Commission Ledger ({commissions.length})
+              Ledger ({commissions.length})
             </button>
             {canManage && (
               <button
                 onClick={() => setTab('RULES')}
-                className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                  tab === 'RULES' ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  tab === 'RULES'
+                    ? 'bg-[#d894a3]/15 text-[#f0c0ca] ring-1 ring-[#d894a3]/30'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Commission Rules ({rules.length})
+                Rules ({rules.length})
               </button>
             )}
             <button
               onClick={() => setTab('PAYROLL')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${
-                tab === 'PAYROLL' ? 'bg-teal-50 text-teal-800 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                tab === 'PAYROLL'
+                  ? 'bg-[#d894a3]/15 text-[#f0c0ca] ring-1 ring-[#d894a3]/30'
+                  : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Salary &amp; Commission Summary ({payrollSummary.length})
+              Salary &amp; Payroll ({payrollSummary.length})
             </button>
           </div>
 
           {tab === 'LEDGER' && (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <div className="relative flex-1 sm:flex-initial">
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Therapist, service, rule..."
-                  className="pl-9 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className={`${spaInputClass} pl-8 sm:w-56`}
                 />
               </div>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
-                className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white"
+                className={spaSelectClass}
               >
                 <option value="ALL">All Statuses</option>
                 <option value="ACCRUED">Accrued</option>
@@ -386,9 +383,9 @@ export default function SpaCommissionsPage() {
                 <button
                   onClick={handleApproveSelected}
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-semibold text-[#06111c] transition hover:bg-sky-400 disabled:opacity-50"
                 >
-                  <ShieldCheck className="w-4 h-4" />
+                  <ShieldCheck className="h-3.5 w-3.5" />
                   Approve {selectedIds.length} for Payroll
                 </button>
               )}
@@ -397,33 +394,35 @@ export default function SpaCommissionsPage() {
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">Loading commission records...</div>
+          <div className="p-10 text-center text-xs text-slate-400 sm:text-sm">Loading commission records...</div>
         ) : tab === 'PAYROLL' ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
-                <tr>
-                  <th className="px-4 py-3 text-left">Practitioner</th>
-                  <th className="px-4 py-3 text-left">Compensation Model</th>
-                  <th className="px-4 py-3 text-right">Monthly Salary</th>
-                  <th className="px-4 py-3 text-right">Accrued Comm.</th>
-                  <th className="px-4 py-3 text-right">Approved / Paid Comm.</th>
-                  <th className="px-4 py-3 text-right">Total Estimated Payout</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {payrollSummary.length === 0 ? (
+          payrollSummary.length === 0 ? (
+            <div className="p-6">
+              <SpaEmptyState
+                icon={UserCheck}
+                title="No active practitioners"
+                description="No active practitioners found for this Spa location."
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-xs sm:text-sm">
+                <thead className={spaTableHeadClass}>
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                      No active practitioners found for this Spa location.
-                    </td>
+                    <th className="px-4 py-3 text-left">Practitioner</th>
+                    <th className="px-4 py-3 text-left">Compensation Model</th>
+                    <th className="px-4 py-3 text-right">Monthly Salary</th>
+                    <th className="px-4 py-3 text-right">Accrued Comm.</th>
+                    <th className="px-4 py-3 text-right">Approved / Paid</th>
+                    <th className="px-4 py-3 text-right">Est. Payout</th>
                   </tr>
-                ) : (
-                  payrollSummary.map((row) => (
-                    <tr key={row.therapistId} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-semibold text-slate-900">{row.displayName}</td>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {payrollSummary.map((row) => (
+                    <tr key={row.therapistId} className="transition hover:bg-white/[0.025]">
+                      <td className="px-4 py-3 font-semibold text-white">{row.displayName}</td>
                       <td className="px-4 py-3">
-                        <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                        <span className="inline-flex items-center rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
                           {row.compensationType === 'SALARY_ONLY'
                             ? 'Salary Only'
                             : row.compensationType === 'SALARY_PLUS_COMMISSION'
@@ -431,52 +430,61 @@ export default function SpaCommissionsPage() {
                               : `Commission Only${row.defaultCommissionPercent != null ? ` (${row.defaultCommissionPercent}%)` : ''}`}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-700 tabular-nums">{formatNaira(row.monthlySalary)}</td>
-                      <td className="px-4 py-3 text-right text-amber-700 tabular-nums">{formatNaira(row.accruedCommission)}</td>
-                      <td className="px-4 py-3 text-right text-emerald-700 tabular-nums">{formatNaira(row.approvedCommission)}</td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums">
+                      <td className="px-4 py-3 text-right text-slate-300 tabular-nums">
+                        {formatNaira(row.monthlySalary)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-amber-300 tabular-nums">
+                        {formatNaira(row.accruedCommission)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-teal-300 tabular-nums">
+                        {formatNaira(row.approvedCommission)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-white tabular-nums">
                         {formatNaira(row.totalEstimatedPayout)}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : tab === 'LEDGER' ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-slate-600 text-xs uppercase">
-                <tr>
-                  {canManage && (
-                    <th className="px-4 py-3 text-left w-10">
-                      <input
-                        type="checkbox"
-                        checked={selectableAccruedIds.length > 0 && selectedIds.length === selectableAccruedIds.length}
-                        onChange={toggleSelectAllAccrued}
-                        aria-label="Select all accrued commissions"
-                      />
-                    </th>
-                  )}
-                  <th className="px-4 py-3 text-left">Earned</th>
-                  <th className="px-4 py-3 text-left">Therapist</th>
-                  <th className="px-4 py-3 text-left">Treatment</th>
-                  <th className="px-4 py-3 text-left">Rule Applied</th>
-                  <th className="px-4 py-3 text-right">Eligible Rev</th>
-                  <th className="px-4 py-3 text-right">Commission</th>
-                  <th className="px-4 py-3 text-left">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredCommissions.length === 0 ? (
+          filteredCommissions.length === 0 ? (
+            <div className="p-6">
+              <SpaEmptyState
+                icon={Coins}
+                title="No therapist commissions found"
+                description="Complete treatment sessions with an active commission rule to accrue payouts."
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-xs sm:text-sm">
+                <thead className={spaTableHeadClass}>
                   <tr>
-                    <td colSpan={canManage ? 8 : 7} className="px-4 py-10 text-center text-slate-500">
-                      No therapist commissions found for this filter. Complete treatment sessions with an active rule to accrue commissions.
-                    </td>
+                    {canManage && (
+                      <th className="w-10 px-4 py-3 text-left">
+                        <input
+                          type="checkbox"
+                          checked={selectableAccruedIds.length > 0 && selectedIds.length === selectableAccruedIds.length}
+                          onChange={toggleSelectAllAccrued}
+                          aria-label="Select all accrued commissions"
+                          className="rounded border-white/20 bg-[#08111e] accent-[#d894a3]"
+                        />
+                      </th>
+                    )}
+                    <th className="px-4 py-3 text-left">Earned</th>
+                    <th className="px-4 py-3 text-left">Therapist</th>
+                    <th className="px-4 py-3 text-left">Treatment</th>
+                    <th className="px-4 py-3 text-left">Rule Applied</th>
+                    <th className="px-4 py-3 text-right">Eligible Rev</th>
+                    <th className="px-4 py-3 text-right">Commission</th>
+                    <th className="px-4 py-3 text-left">Status</th>
                   </tr>
-                ) : (
-                  filteredCommissions.map((c) => (
-                    <tr key={c.id} className="hover:bg-slate-50/70">
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {filteredCommissions.map((c) => (
+                    <tr key={c.id} className="transition hover:bg-white/[0.025]">
                       {canManage && (
                         <td className="px-4 py-3">
                           <input
@@ -484,113 +492,136 @@ export default function SpaCommissionsPage() {
                             disabled={c.status !== 'ACCRUED'}
                             checked={selectedIds.includes(c.id)}
                             onChange={() => toggleSelect(c.id)}
+                            className="rounded border-white/20 bg-[#08111e] accent-[#d894a3] disabled:opacity-30"
                           />
                         </td>
                       )}
-                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-400">
                         {new Date(c.earnedAt).toLocaleDateString()}
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">
+                      <td className="px-4 py-3 font-medium text-white">
                         <div className="flex items-center gap-1.5">
-                          <UserCheck className="w-3.5 h-3.5 text-teal-600" />
+                          <UserCheck className="h-3.5 w-3.5 text-teal-400" />
                           <span>{c.therapist?.displayName || 'Therapist'}</span>
                         </div>
                         {!c.therapist?.staffId && (
-                          <span className="text-[11px] text-amber-700">Unlinked from HR Staff</span>
+                          <span className="text-[11px] text-amber-300">Unlinked from HR Staff</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{c.service?.name || 'Spa Service'}</td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-4 py-3 text-slate-300">{c.service?.name || 'Spa Service'}</td>
+                      <td className="px-4 py-3 text-slate-400">
                         {c.rule
                           ? `${c.rule.name} (${c.rule.ruleType === 'PERCENTAGE' ? `${Number(c.rule.rate)}%` : formatNaira(c.rule.rate)})`
                           : 'Custom'}
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-700">{formatNaira(c.eligibleRevenue)}</td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-900">{formatNaira(c.commissionAmount)}</td>
+                      <td className="px-4 py-3 text-right text-slate-300 tabular-nums">
+                        {formatNaira(c.eligibleRevenue)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-white tabular-nums">
+                        {formatNaira(c.commissionAmount)}
+                      </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex px-2 py-0.5 text-xs font-semibold rounded-full border ${
-                            STATUS_BADGE[c.status] || 'bg-slate-100 text-slate-700 border-slate-200'
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                            STATUS_BADGE[c.status] || 'border-white/[0.1] bg-white/[0.04] text-slate-300'
                           }`}
                         >
                           {c.status}
                         </span>
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : rules.length === 0 ? (
+          <div className="p-6">
+            <SpaEmptyState
+              icon={Layers}
+              title="No commission rules configured"
+              description="Create a default or therapist/service rule to begin accruing commissions."
+              action={
+                canManage ? (
+                  <button onClick={() => setRuleModalOpen(true)} className={spaPrimaryBtnClass}>
+                    <Plus className="h-3.5 w-3.5" />
+                    New Commission Rule
+                  </button>
+                ) : undefined
+              }
+            />
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
-            {rules.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                No commission rules configured yet. Create a default or therapist/service rule to begin accruing commissions.
-              </div>
-            ) : (
-              rules.map((r) => (
-                <div key={r.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-teal-700" />
-                      <span className="font-semibold text-slate-900">{r.name}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                        {r.eligibleBasis === 'NET_SERVICE_ONLY' ? 'Net of VAT' : 'Gross Service'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">{getRuleScopeLabel(r)}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-base font-bold text-teal-800">
-                      {r.ruleType === 'PERCENTAGE' ? `${Number(r.rate)}%` : formatNaira(r.rate)}
-                    </span>
-                    <span
-                      className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                        r.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {r.isActive ? 'Active' : 'Inactive'}
+          <div className="divide-y divide-white/[0.05]">
+            {rules.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-col justify-between gap-3 p-4 transition hover:bg-white/[0.02] sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Layers className="h-4 w-4 text-[#d894a3]" />
+                    <span className="font-semibold text-white">{r.name}</span>
+                    <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-slate-300">
+                      {r.eligibleBasis === 'NET_SERVICE_ONLY' ? 'Net of VAT' : 'Gross Service'}
                     </span>
                   </div>
+                  <p className="mt-1 text-xs text-slate-400">{getRuleScopeLabel(r)}</p>
                 </div>
-              ))
-            )}
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="text-base font-semibold text-[#e5c177] tabular-nums">
+                    {r.ruleType === 'PERCENTAGE' ? `${Number(r.rate)}%` : formatNaira(r.rate)}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      r.isActive
+                        ? 'border-teal-400/30 bg-teal-500/15 text-teal-200'
+                        : 'border-white/[0.08] bg-white/[0.04] text-slate-400'
+                    }`}
+                  >
+                    {r.isActive ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
       {/* Create Rule Modal */}
       {ruleModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/[0.1] bg-[#0c1624] p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">New Spa Commission Rule</h2>
-              <button onClick={() => setRuleModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
+              <h2 className="text-base font-semibold text-white sm:text-lg">New Spa Commission Rule</h2>
+              <button
+                onClick={() => setRuleModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/[0.06] hover:text-white"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-400">
               Specificity order: Therapist + Treatment &gt; Therapist Override &gt; Treatment Override &gt; Location Default.
             </p>
-            <form onSubmit={handleCreateRule} className="space-y-4">
+            <form onSubmit={handleCreateRule} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Rule Name</label>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Rule Name</label>
                 <input
                   required
                   value={ruleForm.name}
                   onChange={(e) => setRuleForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="e.g. Standard Therapist 20% or Hot Stone Bonus"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  className={spaInputClass}
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Therapist (Optional)</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Therapist (Optional)</label>
                   <select
                     value={ruleForm.therapistId}
                     onChange={(e) => setRuleForm((f) => ({ ...f, therapistId: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className={`${spaSelectClass} w-full`}
                   >
                     <option value="">All Therapists</option>
                     {therapists.map((t) => (
@@ -601,11 +632,11 @@ export default function SpaCommissionsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Treatment (Optional)</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Treatment (Optional)</label>
                   <select
                     value={ruleForm.spaServiceId}
                     onChange={(e) => setRuleForm((f) => ({ ...f, spaServiceId: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className={`${spaSelectClass} w-full`}
                   >
                     <option value="">All Treatments</option>
                     {services.map((s) => (
@@ -616,55 +647,57 @@ export default function SpaCommissionsPage() {
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Variant (Optional)</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Variant (Optional)</label>
                   <select
                     value={ruleForm.variantId}
                     onChange={(e) => setRuleForm((f) => ({ ...f, variantId: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className={`${spaSelectClass} w-full`}
                   >
                     <option value="">All Variants</option>
-                    {services.flatMap((s: any) => (s.variants ?? []).map((v: any) => (
-                      <option key={v.id} value={v.id}>
-                        {s.name} • {v.name}
-                      </option>
-                    )))}
+                    {services.flatMap((s: any) =>
+                      (s.variants ?? []).map((v: any) => (
+                        <option key={v.id} value={v.id}>
+                          {s.name} • {v.name}
+                        </option>
+                      )),
+                    )}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Department (Optional)</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Department (Optional)</label>
                   <input
                     value={ruleForm.department}
                     onChange={(e) => setRuleForm((f) => ({ ...f, department: e.target.value }))}
                     placeholder="e.g. HAIR, NAILS"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    className={spaInputClass}
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Service Type (Optional)</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Service Type (Optional)</label>
                   <input
                     value={ruleForm.serviceType}
                     onChange={(e) => setRuleForm((f) => ({ ...f, serviceType: e.target.value }))}
                     placeholder="e.g. HAIR_COLOR, MANICURE"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    className={spaInputClass}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Rule Type</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">Rule Type</label>
                   <select
                     value={ruleForm.ruleType}
                     onChange={(e) => setRuleForm((f) => ({ ...f, ruleType: e.target.value as any }))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                    className={`${spaSelectClass} w-full`}
                   >
                     <option value="PERCENTAGE">Percentage (%)</option>
                     <option value="FIXED_AMOUNT">Fixed Amount (₦)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
                     {ruleForm.ruleType === 'PERCENTAGE' ? 'Rate (%)' : 'Flat Payout (₦)'}
                   </label>
                   <input
@@ -674,34 +707,26 @@ export default function SpaCommissionsPage() {
                     step="0.01"
                     value={ruleForm.rate}
                     onChange={(e) => setRuleForm((f) => ({ ...f, rate: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    className={spaInputClass}
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Eligible Revenue Basis</label>
+                <label className="mb-1 block text-xs font-medium text-slate-300">Eligible Revenue Basis</label>
                 <select
                   value={ruleForm.eligibleBasis}
                   onChange={(e) => setRuleForm((f) => ({ ...f, eligibleBasis: e.target.value as any }))}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                  className={`${spaSelectClass} w-full`}
                 >
                   <option value="NET_SERVICE_ONLY">Net Service Revenue Only (Strips Embedded VAT)</option>
                   <option value="GROSS_SERVICE">Gross Service Charge (Excludes Retail &amp; Packages)</option>
                 </select>
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setRuleModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 rounded-lg border border-slate-200 hover:bg-slate-50"
-                >
+                <button type="button" onClick={() => setRuleModalOpen(false)} className={spaSecondaryBtnClass}>
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800 disabled:opacity-50"
-                >
+                <button type="submit" disabled={saving} className={spaPrimaryBtnClass}>
                   {saving ? 'Saving...' : 'Save Rule'}
                 </button>
               </div>

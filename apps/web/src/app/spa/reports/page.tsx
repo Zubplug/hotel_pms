@@ -5,20 +5,40 @@ import {
   Activity,
   Award,
   BarChart3,
+  Clock,
+  CreditCard,
   Download,
   Package,
   RefreshCw,
   ShoppingBag,
   Sparkles,
   TrendingUp,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatNaira } from '@/lib/spa/phase2-types';
+import {
+  SpaEmptyState,
+  SpaKpiCard,
+  SpaPageHeader,
+  SpaSectionCard,
+  spaPrimaryBtnClass,
+  spaSecondaryBtnClass,
+  spaSelectClass,
+  spaTableHeadClass,
+} from '@/components/spa/admin/SpaAdminPrimitives';
+import {
+  type DailyRevenuePoint,
+  SpaDepartmentBars,
+  SpaPaymentMixChart,
+  SpaRevenueTrendChart,
+} from '@/components/spa/admin/SpaRevenueCharts';
 
 type SpaReportPayload = {
   location: { id: string; name: string };
   windowDays: number;
+  dailyRevenueSeries?: DailyRevenuePoint[];
   revenue: {
     serviceRevenue: number;
     retailRevenue: number;
@@ -155,426 +175,545 @@ export default function SpaReportsPage() {
       : 0;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700">
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>{report?.location.name || 'Spa'} • Service (4150) vs Retail (4160) &amp; GL Analytics</span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 mt-1">Spa Financial Control &amp; Analytics</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Tracks treatment vs retail P&amp;L, consumable BOM cost, commission liabilities, prepaid recognition, and therapist productivity.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white font-medium text-slate-700"
-          >
-            <option value={7}>Last 7 Days</option>
-            <option value={30}>Last 30 Days</option>
-            <option value={90}>Last 90 Days</option>
-            <option value={365}>Last 365 Days</option>
-          </select>
-          <button
-            onClick={loadReport}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button
-            onClick={handleExportCsv}
-            disabled={!report}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-50"
-          >
-            <Download className="w-4 h-4" />
-            Export CSV
-          </button>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow={`${report?.location.name || 'Spa'} • GL 4150 / 4160 Analytics`}
+        title="Financial Control & Analytics"
+        description="Treatment vs retail P&L, consumable BOM cost, commission liabilities, prepaid recognition, payment mix, and therapist productivity."
+        actions={
+          <>
+            <select
+              value={days}
+              onChange={(e) => setDays(Number(e.target.value))}
+              className={spaSelectClass}
+              aria-label="Report time window"
+            >
+              <option value={7}>Last 7 Days</option>
+              <option value={30}>Last 30 Days</option>
+              <option value={90}>Last 90 Days</option>
+              <option value={365}>Last 365 Days</option>
+            </select>
+            <button onClick={loadReport} disabled={loading} className={spaSecondaryBtnClass}>
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            <button onClick={handleExportCsv} disabled={!report} className={spaPrimaryBtnClass}>
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </button>
+          </>
+        }
+      />
 
       {error && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 sm:text-sm">
           <span>{error}</span>
-          <button onClick={loadReport} className="underline font-medium">
+          <button onClick={loadReport} className="font-semibold underline hover:text-amber-100">
             Retry
           </button>
         </div>
       )}
 
       {loading && !report ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-          Compiling spa financial ledger and analytics...
+        <div className="space-y-4 animate-pulse">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-28 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+            ))}
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="h-72 rounded-2xl border border-white/[0.06] bg-[#0c1624] lg:col-span-2" />
+            <div className="h-72 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+          </div>
         </div>
       ) : report ? (
         <>
           {/* Revenue & Margin KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                <span>Service Revenue (GL 4150)</span>
-                <Sparkles className="w-4 h-4 text-teal-600" />
-              </div>
-              <p className="text-2xl font-bold text-slate-900 mt-2">{formatNaira(report.revenue.serviceRevenue)}</p>
-              <p className="text-xs text-slate-500 mt-1">Today: {formatNaira(report.revenue.todayServiceRevenue)}</p>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                <span>Retail Product Sales (GL 4160)</span>
-                <ShoppingBag className="w-4 h-4 text-indigo-600" />
-              </div>
-              <p className="text-2xl font-bold text-slate-900 mt-2">{formatNaira(report.revenue.retailRevenue)}</p>
-              <p className="text-xs text-slate-500 mt-1">Today: {formatNaira(report.revenue.todayRetailRevenue)}</p>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                <span>Treatment Contribution Margin</span>
-                <TrendingUp className="w-4 h-4 text-emerald-600" />
-              </div>
-              <p className="text-2xl font-bold text-slate-900 mt-2">{formatNaira(report.profitability.netMargin)}</p>
-              <p className="text-xs text-emerald-700 font-semibold mt-1">
-                {report.profitability.marginPercent}% after consumables &amp; commissions
-              </p>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                <span>Unpaid Commission Liability (2155)</span>
-                <Wallet className="w-4 h-4 text-amber-600" />
-              </div>
-              <p className="text-2xl font-bold text-slate-900 mt-2">
-                {formatNaira(report.profitability.outstandingCommissionLiability)}
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Total accrued ({report.windowDays}d): {formatNaira(report.profitability.totalCommissionAccrued)}
-              </p>
-            </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            <SpaKpiCard
+              label="Service Revenue (GL 4150)"
+              value={formatNaira(report.revenue.serviceRevenue)}
+              sublabel={`Today: ${formatNaira(report.revenue.todayServiceRevenue)}`}
+              icon={Sparkles}
+              tone="teal"
+            />
+            <SpaKpiCard
+              label="Retail Product Sales (GL 4160)"
+              value={formatNaira(report.revenue.retailRevenue)}
+              sublabel={`Today: ${formatNaira(report.revenue.todayRetailRevenue)}`}
+              icon={ShoppingBag}
+              tone="sky"
+            />
+            <SpaKpiCard
+              label="Treatment Contribution Margin"
+              value={formatNaira(report.profitability.netMargin)}
+              sublabel={`${report.profitability.marginPercent}% after BOM & commissions`}
+              icon={TrendingUp}
+              tone="gold"
+            />
+            <SpaKpiCard
+              label="Unpaid Commission (2155)"
+              value={formatNaira(report.profitability.outstandingCommissionLiability)}
+              sublabel={`Accrued (${report.windowDays}d): ${formatNaira(report.profitability.totalCommissionAccrued)}`}
+              icon={Wallet}
+              tone="amber"
+              href="/spa/commissions"
+            />
           </div>
 
-          {/* Revenue Split + Profitability & Liability */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-              <h2 className="text-sm font-bold text-slate-900">Service vs Retail Mix &amp; Deferred Liability</h2>
-              <div>
-                <div className="flex justify-between text-xs font-medium text-slate-600 mb-1.5">
-                  <span>Treatments ({serviceSharePct}%)</span>
-                  <span>Retail ({report.revenue.totalRevenue > 0 ? 100 - serviceSharePct : 0}%)</span>
-                </div>
-                <div className="w-full h-3 rounded-full bg-indigo-100 overflow-hidden">
-                  <div className="h-full bg-teal-600" style={{ width: `${serviceSharePct}%` }} />
-                </div>
-                <p className="text-xs text-slate-500 mt-2">
-                  Combined Spa POS Revenue: <strong className="text-slate-900">{formatNaira(report.revenue.totalRevenue)}</strong>
-                </p>
-              </div>
-              <div className="pt-3 border-t border-slate-100 space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Prepaid Sold (GL 2350 Cr)</span>
-                  <span className="font-semibold text-slate-900">{formatNaira(report.revenue.prepaidSold)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Credits Redeemed (2350 → 4150)</span>
-                  <span className="font-semibold text-teal-700">{formatNaira(report.revenue.prepaidRedeemed)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Consumable BOM Cost (GL 5060)</span>
-                  <span className="font-semibold text-rose-700">-{formatNaira(report.profitability.consumableCostTotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Commission Expense (GL 6150)</span>
-                  <span className="font-semibold text-rose-700">-{formatNaira(report.profitability.totalCommissionAccrued)}</span>
-                </div>
-              </div>
-            </div>
+          {/* Interactive Revenue Trend + Payment Mix Charts */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <SpaSectionCard
+              title="Revenue Trend"
+              subtitle={`Daily service vs retail revenue (${report.windowDays}d window)`}
+              icon={BarChart3}
+              className="lg:col-span-2"
+            >
+              {report.dailyRevenueSeries && report.dailyRevenueSeries.length > 0 ? (
+                <SpaRevenueTrendChart data={report.dailyRevenueSeries} windowDays={report.windowDays} />
+              ) : (
+                <SpaEmptyState
+                  icon={BarChart3}
+                  title="No daily revenue series"
+                  description="Revenue buckets appear once POS orders are settled in this period."
+                  compact
+                />
+              )}
+            </SpaSectionCard>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-teal-700" />
-                <h2 className="text-sm font-bold text-slate-900">Appointment &amp; Checkout Funnel</h2>
-              </div>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-xs text-slate-500">Bookings</div>
-                  <div className="text-xl font-bold text-slate-900">{report.operations.totalAppointments}</div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-xs text-slate-500">Completed ({report.operations.completionRatePct}%)</div>
-                  <div className="text-xl font-bold text-emerald-700">{report.operations.completedAppointments}</div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-xs text-slate-500">Checked Out at POS</div>
-                  <div className="text-xl font-bold text-teal-700">{report.operations.convertedToPos}</div>
-                  <div className="text-[11px] text-slate-500">{report.operations.posConversionPct}% of completed</div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3">
-                  <div className="text-xs text-slate-500">Cancelled / No-Show</div>
-                  <div className="text-xl font-bold text-rose-700">{report.operations.cancelledOrNoShow}</div>
-                </div>
-              </div>
-            </div>
+            <SpaSectionCard
+              title="Payment Method Mix"
+              subtitle="Collections by tender type"
+              icon={CreditCard}
+            >
+              <SpaPaymentMixChart data={report.paymentMethodBreakdown ?? []} />
+            </SpaSectionCard>
+          </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 text-teal-700" />
-                <h2 className="text-sm font-bold text-slate-900">Spa Stock Valuation &amp; Wastage</h2>
-              </div>
-              <div className="space-y-3 pt-1">
-                <div className="rounded-lg bg-slate-50 p-3 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs text-slate-500">Current Stock Valuation</div>
-                    <div className="text-xl font-bold text-slate-900">{formatNaira(report.inventory.stockValuation)}</div>
+          {/* Revenue Split + Profitability & Liability + Operations Funnel + Stock Valuation */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <SpaSectionCard
+              title="Service vs Retail & Deferred Liability"
+              subtitle="GL revenue split and prepaid recognition"
+              icon={Sparkles}
+            >
+              <div className="space-y-4">
+                <div>
+                  <div className="mb-1.5 flex justify-between text-xs font-medium text-slate-300">
+                    <span>Treatments ({serviceSharePct}%)</span>
+                    <span>Retail ({report.revenue.totalRevenue > 0 ? 100 - serviceSharePct : 0}%)</span>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-700">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-sky-500/20">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#2dd4bf] to-[#d894a3] transition-all"
+                      style={{ width: `${serviceSharePct}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs text-slate-400">
+                    Combined POS Revenue:{' '}
+                    <strong className="font-semibold text-white tabular-nums">
+                      {formatNaira(report.revenue.totalRevenue)}
+                    </strong>
+                  </p>
+                </div>
+                <div className="space-y-2.5 border-t border-white/[0.06] pt-3 text-xs sm:text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400">Prepaid Sold (GL 2350 Cr)</span>
+                    <span className="font-semibold text-white tabular-nums">
+                      {formatNaira(report.revenue.prepaidSold)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400">Credits Redeemed (2350 → 4150)</span>
+                    <span className="font-semibold text-teal-300 tabular-nums">
+                      {formatNaira(report.revenue.prepaidRedeemed)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400">Consumable BOM Cost (GL 5060)</span>
+                    <span className="font-semibold text-[#e5aeb9] tabular-nums">
+                      -{formatNaira(report.profitability.consumableCostTotal)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400">Commission Expense (GL 6150)</span>
+                    <span className="font-semibold text-[#e5aeb9] tabular-nums">
+                      -{formatNaira(report.profitability.totalCommissionAccrued)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </SpaSectionCard>
+
+            <SpaSectionCard
+              title="Appointment & Checkout Funnel"
+              subtitle="Booking completion to POS conversion"
+              icon={Activity}
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3">
+                  <div className="text-[11px] text-slate-400">Bookings</div>
+                  <div className="mt-1 text-xl font-semibold text-white tabular-nums">
+                    {report.operations.totalAppointments}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3">
+                  <div className="text-[11px] text-slate-400">Completed ({report.operations.completionRatePct}%)</div>
+                  <div className="mt-1 text-xl font-semibold text-teal-300 tabular-nums">
+                    {report.operations.completedAppointments}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3">
+                  <div className="text-[11px] text-slate-400">Checked Out at POS</div>
+                  <div className="mt-1 text-xl font-semibold text-sky-300 tabular-nums">
+                    {report.operations.convertedToPos}
+                  </div>
+                  <div className="text-[10px] text-slate-500">{report.operations.posConversionPct}% of completed</div>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3">
+                  <div className="text-[11px] text-slate-400">Cancelled / No-Show</div>
+                  <div className="mt-1 text-xl font-semibold text-[#e5aeb9] tabular-nums">
+                    {report.operations.cancelledOrNoShow}
+                  </div>
+                </div>
+              </div>
+            </SpaSectionCard>
+
+            <SpaSectionCard
+              title="Stock Valuation & Wastage"
+              subtitle="Inventory balance and recorded loss"
+              icon={Package}
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
+                  <div>
+                    <div className="text-[11px] text-slate-400">Current Stock Valuation</div>
+                    <div className="mt-0.5 text-xl font-semibold text-white tabular-nums">
+                      {formatNaira(report.inventory.stockValuation)}
+                    </div>
+                  </div>
+                  <span className="rounded-lg border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 tabular-nums">
                     {report.inventory.skuCount} SKUs
                   </span>
                 </div>
-                <div className="rounded-lg bg-slate-50 p-3 flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
                   <div>
-                    <div className="text-xs text-slate-500">Recorded Wastage ({report.windowDays}d)</div>
-                    <div className="text-lg font-bold text-rose-700">{formatNaira(report.inventory.wastageValue)}</div>
+                    <div className="text-[11px] text-slate-400">Recorded Wastage ({report.windowDays}d)</div>
+                    <div className="mt-0.5 text-lg font-semibold text-[#e5aeb9] tabular-nums">
+                      {formatNaira(report.inventory.wastageValue)}
+                    </div>
                   </div>
                   <span
-                    className={`text-xs font-semibold px-2 py-1 rounded-md ${
-                      report.inventory.lowStockCount > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold tabular-nums ${
+                      report.inventory.lowStockCount > 0
+                        ? 'border-amber-400/30 bg-amber-500/15 text-amber-200'
+                        : 'border-teal-400/30 bg-teal-500/15 text-teal-200'
                     }`}
                   >
                     {report.inventory.lowStockCount} Low Stock
                   </span>
                 </div>
               </div>
-            </div>
+            </SpaSectionCard>
           </div>
 
           {/* Therapist Performance Leaderboard */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-teal-700" />
-                <h2 className="text-sm font-bold text-slate-900">Therapist Performance Leaderboard</h2>
-              </div>
-              <span className="text-xs text-slate-500">{report.therapistLeaderboard.length} active performer(s)</span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-xs uppercase text-slate-600">
-                  <tr>
-                    <th className="px-4 py-3 text-left">Rank</th>
-                    <th className="px-4 py-3 text-left">Therapist</th>
-                    <th className="px-4 py-3 text-right">Sessions Completed</th>
-                    <th className="px-4 py-3 text-right">Service Revenue</th>
-                    <th className="px-4 py-3 text-right">Commission Accrued</th>
-                    <th className="px-4 py-3 text-right">Net Contribution</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {report.therapistLeaderboard.length === 0 ? (
+          <SpaSectionCard
+            title="Therapist Performance Leaderboard"
+            subtitle="Completed treatment revenue and accrued commission contribution"
+            icon={Award}
+            action={
+              <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-slate-300 tabular-nums">
+                {report.therapistLeaderboard.length} active performer(s)
+              </span>
+            }
+          >
+            {report.therapistLeaderboard.length === 0 ? (
+              <SpaEmptyState
+                icon={Award}
+                title="No completed sessions yet"
+                description={`No completed therapist sessions recorded in this ${report.windowDays}-day window.`}
+                compact
+              />
+            ) : (
+              <div className="overflow-x-auto -mx-4 sm:mx-0">
+                <table className="w-full min-w-[640px] text-xs sm:text-sm">
+                  <thead className={spaTableHeadClass}>
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                        No completed therapist sessions in this {report.windowDays}-day window.
-                      </td>
+                      <th className="px-4 py-3 text-left">Rank</th>
+                      <th className="px-4 py-3 text-left">Therapist</th>
+                      <th className="px-4 py-3 text-right">Sessions</th>
+                      <th className="px-4 py-3 text-right">Service Revenue</th>
+                      <th className="px-4 py-3 text-right">Commission</th>
+                      <th className="px-4 py-3 text-right">Net Contribution</th>
                     </tr>
-                  ) : (
-                    report.therapistLeaderboard.map((t, idx) => (
-                      <tr key={t.therapistId} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3 font-semibold text-slate-500">#{idx + 1}</td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">{t.displayName}</td>
-                        <td className="px-4 py-3 text-right text-slate-700">{t.sessionsCompleted}</td>
-                        <td className="px-4 py-3 text-right font-medium text-slate-900">{formatNaira(t.serviceValue)}</td>
-                        <td className="px-4 py-3 text-right text-amber-700">{formatNaira(t.commissionEarned)}</td>
-                        <td className="px-4 py-3 text-right font-semibold text-emerald-700">
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {report.therapistLeaderboard.map((t, idx) => (
+                      <tr key={t.therapistId} className="transition hover:bg-white/[0.025]">
+                        <td className="px-4 py-3 font-semibold text-slate-400 tabular-nums">#{idx + 1}</td>
+                        <td className="px-4 py-3 font-semibold text-white">{t.displayName}</td>
+                        <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{t.sessionsCompleted}</td>
+                        <td className="px-4 py-3 text-right font-medium text-white tabular-nums">
+                          {formatNaira(t.serviceValue)}
+                        </td>
+                        <td className="px-4 py-3 text-right text-amber-300 tabular-nums">
+                          {formatNaira(t.commissionEarned)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold text-teal-300 tabular-nums">
                           {formatNaira(Math.max(0, t.serviceValue - t.commissionEarned))}
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </SpaSectionCard>
 
           {/* Catalogue breakdowns */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Revenue by Department</h2>
-              <div className="space-y-2">
-                {(report.revenueByDepartment ?? []).map((r) => (
-                  <div key={r.department} className="flex justify-between text-sm">
-                    <span className="text-slate-600">{r.department}</span>
-                    <span className="font-semibold text-slate-900">{formatNaira(r.revenue)}</span>
-                  </div>
-                ))}
-                {(report.revenueByDepartment ?? []).length === 0 && (
-                  <p className="text-xs text-slate-500">No department revenue in this window.</p>
-                )}
-              </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Revenue by Service Type</h2>
-              <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <SpaSectionCard title="Revenue by Department" subtitle="Category performance breakdown">
+              <SpaDepartmentBars rows={report.revenueByDepartment ?? []} />
+            </SpaSectionCard>
+
+            <SpaSectionCard title="Revenue by Service Type" subtitle="Service classification split">
+              <div className="space-y-2.5">
                 {(report.revenueByServiceType ?? []).map((r) => (
-                  <div key={r.serviceType} className="flex justify-between text-sm">
-                    <span className="text-slate-600">{r.serviceType}</span>
-                    <span className="font-semibold text-slate-900">{formatNaira(r.revenue)}</span>
+                  <div
+                    key={r.serviceType}
+                    className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#08111e] px-3 py-2 text-xs sm:text-sm"
+                  >
+                    <span className="truncate text-slate-300">{r.serviceType}</span>
+                    <span className="shrink-0 font-semibold text-white tabular-nums">{formatNaira(r.revenue)}</span>
                   </div>
                 ))}
                 {(report.revenueByServiceType ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">No service type revenue in this window.</p>
                 )}
               </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Revenue by Variant</h2>
-              <div className="space-y-2">
+            </SpaSectionCard>
+
+            <SpaSectionCard title="Revenue by Variant" subtitle="Option & duration mix">
+              <div className="space-y-2.5">
                 {(report.revenueByVariant ?? []).map((r) => (
-                  <div key={r.variantName} className="flex justify-between text-sm">
-                    <span className="text-slate-600">{r.variantName}</span>
-                    <span className="font-semibold text-slate-900">{formatNaira(r.revenue)}</span>
+                  <div
+                    key={r.variantName}
+                    className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#08111e] px-3 py-2 text-xs sm:text-sm"
+                  >
+                    <span className="truncate text-slate-300">{r.variantName}</span>
+                    <span className="shrink-0 font-semibold text-white tabular-nums">{formatNaira(r.revenue)}</span>
                   </div>
                 ))}
                 {(report.revenueByVariant ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">No variant revenue in this window.</p>
                 )}
               </div>
-            </div>
+            </SpaSectionCard>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Processing Time</h2>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between"><span className="text-slate-600">Completed sessions</span><span className="font-semibold text-slate-900">{report.processingTime.completedSessions}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Avg actual minutes</span><span className="font-semibold text-slate-900">{report.processingTime.avgActualMinutes}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Avg scheduled minutes</span><span className="font-semibold text-slate-900">{report.processingTime.avgScheduledMinutes}</span></div>
+          {/* Processing Time & Resource Utilization */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <SpaSectionCard title="Processing Time" subtitle="Actual vs scheduled session duration" icon={Clock}>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
+                  <div className="text-[11px] text-slate-400">Completed</div>
+                  <div className="mt-1 text-lg font-semibold text-white tabular-nums">
+                    {report.processingTime.completedSessions}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
+                  <div className="text-[11px] text-slate-400">Avg Actual</div>
+                  <div className="mt-1 text-lg font-semibold text-teal-300 tabular-nums">
+                    {report.processingTime.avgActualMinutes}m
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
+                  <div className="text-[11px] text-slate-400">Avg Scheduled</div>
+                  <div className="mt-1 text-lg font-semibold text-slate-200 tabular-nums">
+                    {report.processingTime.avgScheduledMinutes}m
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Resource Utilization</h2>
+            </SpaSectionCard>
+
+            <SpaSectionCard title="Resource Utilization" subtitle="Room and suite booking hours">
               <div className="space-y-2">
                 {(report.resourceUtilization ?? []).map((r) => (
-                  <div key={r.resourceName} className="flex justify-between text-sm">
-                    <span className="text-slate-600">{r.resourceName}</span>
-                    <span className="font-semibold text-slate-900">{r.sessions} sessions / {r.minutes} min</span>
+                  <div
+                    key={r.resourceName}
+                    className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#08111e] px-3 py-2 text-xs sm:text-sm"
+                  >
+                    <span className="truncate text-slate-300">{r.resourceName}</span>
+                    <span className="shrink-0 font-semibold text-white tabular-nums">
+                      {r.sessions} sessions · {r.minutes} min
+                    </span>
                   </div>
                 ))}
                 {(report.resourceUtilization ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">No resource utilization in this window.</p>
                 )}
               </div>
-            </div>
+            </SpaSectionCard>
           </div>
 
           {/* POS Financial Controls & Collections */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
-              <h2 className="text-sm font-bold text-slate-900">Discounts, Refunds &amp; Balances</h2>
-              <div className="space-y-1.5 text-sm">
-                <div className="flex justify-between"><span className="text-slate-600">Discounts Granted</span><span className="font-semibold text-amber-700">{formatNaira(report.financialControls?.discountTotal ?? 0)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Refunds &amp; Voids</span><span className="font-semibold text-rose-700">{formatNaira(report.financialControls?.refundTotal ?? 0)}</span></div>
-                <div className="flex justify-between"><span className="text-slate-600">Outstanding Balances</span><span className="font-semibold text-amber-800">{formatNaira(report.financialControls?.outstandingTotal ?? 0)}</span></div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <SpaSectionCard title="Discounts, Refunds & Balances" subtitle="Revenue adjustments and receivables">
+              <div className="space-y-2.5 text-xs sm:text-sm">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Discounts Granted</span>
+                  <span className="font-semibold text-amber-300 tabular-nums">
+                    {formatNaira(report.financialControls?.discountTotal ?? 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Refunds &amp; Voids</span>
+                  <span className="font-semibold text-[#e5aeb9] tabular-nums">
+                    {formatNaira(report.financialControls?.refundTotal ?? 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-white/[0.06] pt-2">
+                  <span className="text-slate-400">Outstanding Balances</span>
+                  <span className="font-semibold text-[#e5c177] tabular-nums">
+                    {formatNaira(report.financialControls?.outstandingTotal ?? 0)}
+                  </span>
+                </div>
               </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
-              <h2 className="text-sm font-bold text-slate-900">Collections by Payment Method</h2>
-              <div className="space-y-1.5 text-sm">
+            </SpaSectionCard>
+
+            <SpaSectionCard title="Collections by Payment Method" subtitle="Exact settled amounts">
+              <div className="space-y-2 text-xs sm:text-sm">
                 {(report.paymentMethodBreakdown ?? []).map((p) => (
-                  <div key={p.method} className="flex justify-between">
-                    <span className="text-slate-600">{p.method.replace(/_/g, ' ')}</span>
-                    <span className="font-semibold text-slate-900">{formatNaira(p.amount)}</span>
+                  <div key={p.method} className="flex justify-between gap-2">
+                    <span className="text-slate-400">{p.method.replace(/_/g, ' ')}</span>
+                    <span className="font-semibold text-white tabular-nums">{formatNaira(p.amount)}</span>
                   </div>
                 ))}
                 {(report.paymentMethodBreakdown ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">No payments recorded in this window.</p>
                 )}
               </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
-              <h2 className="text-sm font-bold text-slate-900">Sales by Cashier</h2>
-              <div className="space-y-1.5 text-sm">
+            </SpaSectionCard>
+
+            <SpaSectionCard title="Sales by Cashier" subtitle="POS operator volume" icon={Users}>
+              <div className="space-y-2 text-xs sm:text-sm">
                 {(report.salesByCashier ?? []).map((c) => (
-                  <div key={c.cashier} className="flex justify-between">
-                    <span className="text-slate-600">{c.cashier} ({c.orders})</span>
-                    <span className="font-semibold text-slate-900">{formatNaira(c.revenue)}</span>
+                  <div key={c.cashier} className="flex justify-between gap-2">
+                    <span className="truncate text-slate-400">
+                      {c.cashier} <span className="text-slate-500">({c.orders})</span>
+                    </span>
+                    <span className="shrink-0 font-semibold text-white tabular-nums">{formatNaira(c.revenue)}</span>
                   </div>
                 ))}
                 {(report.salesByCashier ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">No cashier transactions yet.</p>
                 )}
               </div>
-            </div>
+            </SpaSectionCard>
           </div>
 
           {/* Best-Performing Services & Products */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Best-Performing Treatments &amp; Services</h2>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <SpaSectionCard title="Best-Performing Treatments & Services" subtitle="Top 10 by revenue">
               <div className="space-y-2">
-                {(report.salesByService ?? []).slice(0, 10).map((s) => (
-                  <div key={s.name} className="flex justify-between text-sm">
-                    <span className="text-slate-700">{s.name} <span className="text-xs text-slate-400">({s.quantity}×)</span></span>
-                    <span className="font-semibold text-slate-900">{formatNaira(s.revenue)}</span>
+                {(report.salesByService ?? []).slice(0, 10).map((s, idx) => (
+                  <div
+                    key={s.name}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.05] bg-[#08111e] px-3 py-2 text-xs sm:text-sm"
+                  >
+                    <span className="truncate text-slate-200">
+                      <span className="mr-2 text-slate-500 tabular-nums">#{idx + 1}</span>
+                      {s.name} <span className="text-xs text-slate-500">({s.quantity}×)</span>
+                    </span>
+                    <span className="shrink-0 font-semibold text-teal-300 tabular-nums">{formatNaira(s.revenue)}</span>
                   </div>
                 ))}
                 {(report.salesByService ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">No service sales recorded in this window.</p>
                 )}
               </div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Best-Selling Retail Products</h2>
+            </SpaSectionCard>
+
+            <SpaSectionCard title="Best-Selling Retail Products" subtitle="Top 10 by revenue">
               <div className="space-y-2">
-                {(report.salesByProduct ?? []).slice(0, 10).map((p) => (
-                  <div key={p.name} className="flex justify-between text-sm">
-                    <span className="text-slate-700">{p.name} <span className="text-xs text-slate-400">({p.quantity}×)</span></span>
-                    <span className="font-semibold text-slate-900">{formatNaira(p.revenue)}</span>
+                {(report.salesByProduct ?? []).slice(0, 10).map((p, idx) => (
+                  <div
+                    key={p.name}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.05] bg-[#08111e] px-3 py-2 text-xs sm:text-sm"
+                  >
+                    <span className="truncate text-slate-200">
+                      <span className="mr-2 text-slate-500 tabular-nums">#{idx + 1}</span>
+                      {p.name} <span className="text-xs text-slate-500">({p.quantity}×)</span>
+                    </span>
+                    <span className="shrink-0 font-semibold text-[#e5c177] tabular-nums">{formatNaira(p.revenue)}</span>
                   </div>
                 ))}
                 {(report.salesByProduct ?? []).length === 0 && (
                   <p className="text-xs text-slate-500">No product sales recorded in this window.</p>
                 )}
               </div>
-            </div>
+            </SpaSectionCard>
           </div>
 
           {/* Shift Variances */}
           {(report.shiftVariances ?? []).length > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200 p-5 overflow-x-auto">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">Cashier Shift Reconciliation &amp; Variances</h2>
-              <table className="w-full text-xs text-left">
-                <thead className="text-slate-500 border-b border-slate-200">
-                  <tr>
-                    <th className="py-2 pr-3">Date</th>
-                    <th className="py-2 pr-3">Status</th>
-                    <th className="py-2 pr-3 text-right">Opening</th>
-                    <th className="py-2 pr-3 text-right">Cash Sales</th>
-                    <th className="py-2 pr-3 text-right">Expected</th>
-                    <th className="py-2 pr-3 text-right">Actual</th>
-                    <th className="py-2 text-right">Variance</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {report.shiftVariances!.map((sh) => (
-                    <tr key={sh.id}>
-                      <td className="py-2 pr-3">{new Date(sh.openedAt).toLocaleString()}</td>
-                      <td className="py-2 pr-3 font-medium">{sh.status}</td>
-                      <td className="py-2 pr-3 text-right">{formatNaira(sh.openingCash)}</td>
-                      <td className="py-2 pr-3 text-right">{formatNaira(sh.cashSales)}</td>
-                      <td className="py-2 pr-3 text-right">{formatNaira(sh.expectedCash)}</td>
-                      <td className="py-2 pr-3 text-right">{sh.actualCash != null ? formatNaira(sh.actualCash) : '—'}</td>
-                      <td className={`py-2 text-right font-semibold ${!sh.variance || Math.abs(sh.variance) < 0.01 ? 'text-emerald-700' : sh.variance > 0 ? 'text-sky-700' : 'text-rose-700'}`}>
-                        {sh.variance != null ? formatNaira(sh.variance) : '—'}
-                      </td>
+            <SpaSectionCard
+              title="Cashier Shift Reconciliation & Variances"
+              subtitle="Opening float vs expected and counted cash"
+              icon={Wallet}
+            >
+              <div className="overflow-x-auto -mx-4 sm:mx-0">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead className={spaTableHeadClass}>
+                    <tr>
+                      <th className="px-4 py-2.5">Opened</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Opening</th>
+                      <th className="px-4 py-2.5 text-right">Cash Sales</th>
+                      <th className="px-4 py-2.5 text-right">Expected</th>
+                      <th className="px-4 py-2.5 text-right">Actual</th>
+                      <th className="px-4 py-2.5 text-right">Variance</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {report.shiftVariances!.map((sh) => (
+                      <tr key={sh.id} className="transition hover:bg-white/[0.025]">
+                        <td className="px-4 py-2.5 text-slate-300">{new Date(sh.openedAt).toLocaleString()}</td>
+                        <td className="px-4 py-2.5">
+                          <span className="rounded-full border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-slate-200">
+                            {sh.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-slate-300 tabular-nums">
+                          {formatNaira(sh.openingCash)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-slate-300 tabular-nums">
+                          {formatNaira(sh.cashSales)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-white tabular-nums">
+                          {formatNaira(sh.expectedCash)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-slate-300 tabular-nums">
+                          {sh.actualCash != null ? formatNaira(sh.actualCash) : '—'}
+                        </td>
+                        <td
+                          className={`px-4 py-2.5 text-right font-semibold tabular-nums ${
+                            !sh.variance || Math.abs(sh.variance) < 0.01
+                              ? 'text-teal-300'
+                              : sh.variance > 0
+                                ? 'text-sky-300'
+                                : 'text-[#e5aeb9]'
+                          }`}
+                        >
+                          {sh.variance != null ? formatNaira(sh.variance) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </SpaSectionCard>
           )}
         </>
       ) : null}

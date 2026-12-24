@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import type { SpaStaffRoleCode, SpaStaffRoleOption } from '@/lib/spa/staff-role-assignment';
+import { SpaPageHeader, spaPrimaryBtnClass } from '@/components/spa/admin/SpaAdminPrimitives';
 
 type SpaTeamMember = {
   id: string;
@@ -254,28 +255,20 @@ export default function SpaTeamPage() {
   const selectedRoleMeta = roleOptions.find((r) => r.code === form.roleName);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <Shield className="h-6 w-6 text-rose-400" />
-            Spa Staff &amp; Role Access
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Create logins and POS PINs for Spa Receptionists, Cashiers, Combined Front Desk, Stock Keepers, Therapists, and Managers.
-          </p>
-        </div>
-        {!isDesktopMode && (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-400 transition"
-          >
-            <UserPlus className="h-4 w-4" />
-            Add Spa Staff
-          </button>
-        )}
-      </div>
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow="Workforce & Permissions"
+        title="Spa Staff & Role Access"
+        description="Create logins and POS PINs for Spa Receptionists, Cashiers, Combined Front Desk, Stock Keepers, Therapists, and Managers."
+        actions={
+          !isDesktopMode ? (
+            <button type="button" onClick={openCreateModal} className={spaPrimaryBtnClass}>
+              <UserPlus className="h-3.5 w-3.5" />
+              Add Spa Staff
+            </button>
+          ) : undefined
+        }
+      />
 
       {isDesktopMode && (
         <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-4 text-xs text-amber-200">
@@ -295,7 +288,7 @@ export default function SpaTeamPage() {
               <button
                 type="button"
                 onClick={() => copyValue(createdBanner.employeeId, 'Employer ID')}
-                className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-0.5 font-mono font-bold text-teal-300 hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded bg-[#0c1624] px-2 py-0.5 font-mono font-bold text-teal-300 hover:bg-white/[0.07]"
               >
                 {createdBanner.employeeId}
                 <Copy className="h-3 w-3" />
@@ -318,7 +311,7 @@ export default function SpaTeamPage() {
         {roleOptions.map((r) => (
           <div
             key={r.code}
-            className="rounded-2xl border border-white/[0.08] bg-[#0b1525] p-4 space-y-1.5"
+            className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 space-y-1.5"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-white">{r.label}</span>
@@ -332,8 +325,8 @@ export default function SpaTeamPage() {
       </div>
 
       {/* Team Table */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#0b1525] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
           <h2 className="text-sm font-semibold text-white">Staff Directory ({staff.length})</h2>
           <Link href="/spa/therapists" className="text-xs text-rose-300 hover:underline">
             Manage Practitioner Profiles &amp; Shifts →
@@ -418,7 +411,7 @@ export default function SpaTeamPage() {
                             className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                               m.hasPosPin
                                 ? 'bg-teal-500/15 text-teal-300'
-                                : 'bg-slate-800 text-slate-400'
+                                : 'bg-white/[0.06] text-slate-400'
                             }`}
                           >
                             {m.hasPosPin ? '4-Digit PIN' : 'No PIN'}
@@ -445,7 +438,7 @@ export default function SpaTeamPage() {
                         <button
                           type="button"
                           onClick={() => openEditModal(m)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-slate-200 hover:bg-white/[0.08]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-slate-200 hover:bg-white/[0.08]"
                         >
                           <Pencil className="h-3 w-3" /> Edit / Reset
                         </button>
@@ -464,7 +457,7 @@ export default function SpaTeamPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleSubmit}
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1525] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/[0.09] bg-[#0c1624] p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -487,7 +480,7 @@ export default function SpaTeamPage() {
                   required
                   value={form.firstName}
                   onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
               <div>
@@ -496,7 +489,7 @@ export default function SpaTeamPage() {
                   required
                   value={form.lastName}
                   onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
             </div>
@@ -511,7 +504,7 @@ export default function SpaTeamPage() {
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   placeholder="reception@yourspa.com"
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white disabled:opacity-60"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white disabled:opacity-60"
                 />
               </div>
               <div>
@@ -520,7 +513,7 @@ export default function SpaTeamPage() {
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   placeholder="+234 800 000 0000"
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
               </div>
             </div>
@@ -530,7 +523,7 @@ export default function SpaTeamPage() {
               <select
                 value={form.roleName}
                 onChange={(e) => setForm({ ...form, roleName: e.target.value as SpaStaffRoleCode })}
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
               >
                 {roleOptions.map((r) => (
                   <option key={r.code} value={r.code}>
@@ -554,7 +547,7 @@ export default function SpaTeamPage() {
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
                   placeholder={editingMember ? 'Leave blank to keep existing' : 'Min 8 characters'}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
                 />
                 <p className="mt-1 text-[10px] text-slate-500">
                   Used on Web login &amp; Employee ID login.
@@ -570,7 +563,7 @@ export default function SpaTeamPage() {
                   value={form.posPin}
                   onChange={(e) => setForm({ ...form, posPin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
                   placeholder={editingMember?.hasPosPin ? '•••• (Enter to override)' : 'e.g. 1234'}
-                  className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white font-mono"
                 />
                 <p className="mt-1 text-[10px] text-slate-500">
                   Used on Offline Desktop Spa Reception &amp; POS terminals.
@@ -585,7 +578,7 @@ export default function SpaTeamPage() {
                   {locations.map((loc) => (
                     <label
                       key={loc.id}
-                      className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#08101c] px-3 py-2 text-xs text-slate-200 cursor-pointer"
+                      className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs text-slate-200 cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -618,7 +611,7 @@ export default function SpaTeamPage() {
                         value={form.specialtiesText}
                         onChange={(e) => setForm({ ...form, specialtiesText: e.target.value })}
                         placeholder="Specialties (comma-separated)"
-                        className="w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-white"
+                        className="w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-white"
                       />
                     </div>
                     <select
@@ -629,7 +622,7 @@ export default function SpaTeamPage() {
                           compensationType: e.target.value as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
                         })
                       }
-                      className="rounded-lg border border-white/10 bg-[#08101c] px-2 py-1.5 text-white"
+                      className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-white"
                     >
                       <option value="COMMISSION_ONLY">Commission Only</option>
                       <option value="SALARY_ONLY">Salary Only</option>
@@ -642,7 +635,7 @@ export default function SpaTeamPage() {
                         value={form.monthlySalary}
                         onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
                         placeholder={`Salary (${formatNaira(0)})`}
-                        className="rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-white"
+                        className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-white"
                       />
                     )}
                     {form.compensationType !== 'SALARY_ONLY' && (
@@ -653,7 +646,7 @@ export default function SpaTeamPage() {
                         value={form.defaultCommissionPercent}
                         onChange={(e) => setForm({ ...form, defaultCommissionPercent: e.target.value })}
                         placeholder="Commission %"
-                        className="rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-white"
+                        className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-white"
                       />
                     )}
                   </div>
@@ -665,7 +658,7 @@ export default function SpaTeamPage() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-slate-300"
+                className="rounded-xl border border-white/[0.09] px-4 py-2 text-xs text-slate-300"
               >
                 Cancel
               </button>

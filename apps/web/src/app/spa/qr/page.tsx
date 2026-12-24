@@ -259,43 +259,43 @@ export default function SpaQrMenuPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_right,rgba(15,61,46,0.08),transparent_55%),linear-gradient(180deg,#f0f4fa_0%,#e8eef7_100%)] pb-24">
-      <div className="relative overflow-hidden bg-[#0f3d2e] px-5 py-8 text-white sm:px-8 lg:px-10">
-        <div className="relative mx-auto max-w-[1440px]">
-          <div className="mb-7 flex items-center gap-3">
+    <div className="min-h-screen bg-[#070e18] pb-24 text-slate-100">
+      <div className="border-b border-white/[0.07] bg-gradient-to-b from-[#0c1624] to-[#08111e] px-5 py-6 text-white sm:px-6 sm:py-8">
+        <div className="mx-auto max-w-[1440px]">
+          <div className="mb-5 flex items-center gap-2.5">
             <button
               onClick={() => goBack(router, '/spa/settings')}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
               aria-label="Back"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
-            <span className="text-xs font-semibold text-slate-300">Spa Settings</span>
-            <span className="text-slate-500">/</span>
-            <span className="text-xs font-semibold text-[#d4a853]">In-Spa QR Menus</span>
+            <span className="text-xs font-medium text-slate-400">Spa Settings</span>
+            <span className="text-slate-600">/</span>
+            <span className="text-xs font-semibold text-[#e5c177]">In-Spa QR Menus</span>
           </div>
 
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.24em] text-[#d4a853]">
-                <span className="flex h-7 w-7 items-center justify-center rounded-xl border border-[#d4a853]/20 bg-[#d4a853]/15">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d894a3]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg border border-[#d4a853]/25 bg-[#d4a853]/10 text-[#e5c177]">
                   <QrCode className="h-3.5 w-3.5" />
                 </span>
                 In-Spa QR Menus
               </div>
-              <h1 className="text-3xl font-semibold tracking-[-0.045em] sm:text-4xl">Spa QR Menu Cards</h1>
-              <p className="mt-2 text-sm text-slate-300">
-                Print QR cards for each branch. Guests scan to browse and book.
+              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Spa QR Menu Cards</h1>
+              <p className="max-w-xl text-xs text-slate-400 sm:text-sm">
+                Print branded QR cards for each branch. Guests scan to browse services and book online.
               </p>
             </div>
             <div className="flex gap-3">
-              <div className="flex min-w-[80px] flex-col items-center justify-center rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-center">
-                <span className="text-2xl font-black text-white">{locations.length}</span>
-                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Branches</span>
+              <div className="flex min-w-[88px] flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#08111e] px-4 py-3 text-center">
+                <span className="text-2xl font-semibold text-white tabular-nums">{locations.length}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Branches</span>
               </div>
-              <div className="flex min-w-[80px] flex-col items-center justify-center rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-center">
-                <span className="text-2xl font-black text-[#d4a853]">{selectedIds.size}</span>
-                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Selected</span>
+              <div className="flex min-w-[88px] flex-col items-center justify-center rounded-2xl border border-[#d4a853]/25 bg-[#d4a853]/10 px-4 py-3 text-center">
+                <span className="text-2xl font-semibold text-[#e5c177] tabular-nums">{selectedIds.size}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#e5c177]/80">Selected</span>
               </div>
             </div>
           </div>
@@ -303,7 +303,7 @@ export default function SpaQrMenuPage() {
       </div>
 
       <div className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-8">
-        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-sm">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -311,14 +311,14 @@ export default function SpaQrMenuPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search branch name or code…"
-              className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#070d1b] pl-10 pr-4 text-sm font-medium text-white placeholder:text-slate-500 focus:border-[#d4a853]/50 focus:outline-none focus:ring-2 focus:ring-[#d4a853]/20"
+              className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] pl-10 pr-4 text-sm font-medium text-white placeholder:text-slate-500 focus:border-[#d4a853]/50 focus:outline-none focus:ring-2 focus:ring-[#d4a853]/20"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={zoneInput}
               onChange={(e) => setZoneInput(e.target.value)}
-              className="h-10 rounded-xl border border-white/[0.1] bg-[#070d1b] px-3 text-xs font-medium text-white"
+              className="h-10 rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-xs font-medium text-white"
             >
               <option value="">All zones</option>
               {ZONE_PRESETS.map((z) => (
@@ -332,7 +332,7 @@ export default function SpaQrMenuPage() {
               value={zoneInput && !ZONE_PRESETS.includes(zoneInput) ? zoneInput : ''}
               onChange={(e) => setZoneInput(e.target.value)}
               placeholder="Custom zone"
-              className="h-10 w-36 rounded-xl border border-white/[0.1] bg-[#070d1b] px-3 text-xs font-medium text-white placeholder:text-slate-500"
+              className="h-10 w-36 rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-xs font-medium text-white placeholder:text-slate-500"
             />
             <button
               type="button"
@@ -384,7 +384,7 @@ export default function SpaQrMenuPage() {
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Loading branches…</p>
           </div>
         ) : isError ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] px-6 py-20 text-center">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] px-6 py-20 text-center">
             <QrCode className="h-12 w-12 text-rose-400" />
             <h3 className="font-bold text-white">Unable to load branches</h3>
             <p className="max-w-md text-xs text-slate-400">
@@ -399,7 +399,7 @@ export default function SpaQrMenuPage() {
             </button>
           </div>
         ) : !publicSlug ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] px-6 py-20 text-center">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] px-6 py-20 text-center">
             <QrCode className="h-10 w-10 text-slate-500" />
             <h3 className="text-sm font-bold text-white">
               {isDesktopMode
@@ -429,7 +429,7 @@ export default function SpaQrMenuPage() {
             </div>
           </div>
         ) : activeLocations.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.08] bg-[#111216] px-6 py-20 text-center">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] px-6 py-20 text-center">
             <QrCode className="h-10 w-10 text-slate-500" />
             <h3 className="text-sm font-bold text-white">No branches with online booking</h3>
             <p className="text-xs text-slate-400">Enable online booking for a branch in Spa Settings.</p>
@@ -451,10 +451,10 @@ export default function SpaQrMenuPage() {
               return (
                 <div
                   key={loc.id}
-                  className={`group relative flex flex-col rounded-2xl border bg-[#111216] transition-all hover:-translate-y-0.5 ${
+                  className={`group relative flex flex-col rounded-2xl border bg-[#0c1624] transition-all hover:-translate-y-0.5 ${
                     isSelected
                       ? 'border-[#d4a853]/60 shadow-[0_12px_30px_rgba(212,168,83,0.16)]'
-                      : 'border-white/[0.08] hover:border-[#d4a853]/40'
+                      : 'border-white/[0.07] hover:border-[#d4a853]/40'
                   }`}
                 >
                   <button
@@ -475,7 +475,7 @@ export default function SpaQrMenuPage() {
                   <div className="flex flex-col items-center gap-2 p-4 pt-8 text-center">
                     <div
                       className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border bg-white p-1.5 ${
-                        isSelected ? 'border-[#d4a853]' : 'border-white/15'
+                        isSelected ? 'border-[#d4a853]' : 'border-white/[0.12]'
                       }`}
                     >
                       {url ? (
@@ -532,7 +532,7 @@ export default function SpaQrMenuPage() {
             className="w-full max-w-sm overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0D0E12] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#0b1120] px-5 py-4">
+            <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#0b1120] px-5 py-4">
               <div>
                 <h3 className="text-sm font-bold text-white">QR Card Preview</h3>
                 <p className="text-xs text-slate-400">

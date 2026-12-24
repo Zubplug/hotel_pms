@@ -260,3 +260,28 @@ export function SpaDashboardSkeleton() {
     </div>
   );
 }
+
+/** Shared design-system tokens for secondary Spa Admin sub-pages. */
+export const spaInputClass =
+  'w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 transition focus:border-[#d894a3]/50 focus:outline-none focus:ring-1 focus:ring-[#d894a3]/30 sm:text-sm';
+
+export const spaSelectClass =
+  'rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-xs text-slate-100 transition focus:border-[#d894a3]/50 focus:outline-none focus:ring-1 focus:ring-[#d894a3]/30 sm:text-sm';
+
+export const spaPrimaryBtnClass =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-3.5 py-2 text-xs font-semibold text-[#15080d] shadow-sm transition hover:brightness-105 disabled:opacity-50 sm:text-sm';
+
+export const spaSecondaryBtnClass =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-white/[0.18] hover:bg-white/[0.08] disabled:opacity-50 sm:text-sm';
+
+export const spaGoldBtnClass =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#d4a853] px-3.5 py-2 text-xs font-semibold text-[#140f05] transition hover:bg-[#e0b96a] disabled:opacity-50 sm:text-sm';
+
+export const spaTableWrapClass =
+  'overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624]';
+
+export const spaTableHeadClass =
+  'border-b border-white/[0.07] bg-[#08111e]/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400';
+
+export const spaCardClass =
+  'rounded-2xl border border-white/[0.07] bg-[#0c1624]';

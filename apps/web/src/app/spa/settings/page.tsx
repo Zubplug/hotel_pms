@@ -9,6 +9,7 @@ import {
   SPA_SERVICE_HUB_META,
   type SpaServiceHubKey,
 } from '@hotel-pms/types';
+import { SpaPageHeader } from '@/components/spa/admin/SpaAdminPrimitives';
 
 type SpaLocationItem = {
   id: string;
@@ -264,16 +265,15 @@ export default function SpaSettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-5xl">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Spa Locations &amp; Settings</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Each Spa location owns one unified POS outlet and one dedicated Store Warehouse for offline Reception, Cashier POS, and stock control.
-        </p>
-      </div>
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow="Branch Configuration & Portal"
+        title="Spa Locations & Settings"
+        description="Each Spa location owns one unified POS outlet, one dedicated Store Warehouse, delivery fee rules, and its own Customer Portal Service Hub visibility."
+      />
 
       <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <MapPin className="h-4 w-4 text-rose-300" />
@@ -294,7 +294,7 @@ export default function SpaSettingsPage() {
               {locations.map((loc) => (
                 <div
                   key={loc.id}
-                  className="rounded-xl border border-white/[0.06] bg-[#08101c] p-4 space-y-3"
+                  className="rounded-xl border border-white/[0.06] bg-[#08111e] p-4 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -314,7 +314,7 @@ export default function SpaSettingsPage() {
                       className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         loc.allowOnlineBooking
                           ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-white/10 bg-white/[0.04] text-slate-300'
+                          : 'border-white/[0.09] bg-white/[0.04] text-slate-300'
                       }`}
                     >
                       {loc.allowOnlineBooking ? 'Online Booking On' : 'Online Booking Off'}
@@ -335,7 +335,7 @@ export default function SpaSettingsPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="rounded-lg border border-white/[0.08] bg-[#0e192b] p-3 space-y-2">
+                  <div className="rounded-lg border border-white/[0.07] bg-[#0c1624] p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-slate-200">
                         Default Off-Site Callout Surcharges (₦)
@@ -365,7 +365,7 @@ export default function SpaSettingsPage() {
                               },
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white"
+                          className="mt-1 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white"
                         />
                       </label>
                       <label className="block">
@@ -383,7 +383,7 @@ export default function SpaSettingsPage() {
                               },
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white"
+                          className="mt-1 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white"
                         />
                       </label>
                       <label className="block">
@@ -401,12 +401,12 @@ export default function SpaSettingsPage() {
                               },
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white"
+                          className="mt-1 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white"
                         />
                       </label>
                     </div>
                   </div>
-                  <div className="rounded-lg border border-white/[0.08] bg-[#0e192b] p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="rounded-lg border border-white/[0.07] bg-[#0c1624] p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <div className="text-[11px] font-semibold text-slate-200">
                         Consultation Transcript Retention
@@ -427,7 +427,7 @@ export default function SpaSettingsPage() {
                             [loc.id]: Number(e.target.value),
                           }))
                         }
-                        className="w-20 rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white text-center"
+                        className="w-20 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-xs text-white text-center"
                       />
                       <span className="text-[11px] text-slate-400">mo</span>
                       <button
@@ -447,7 +447,7 @@ export default function SpaSettingsPage() {
                       isAuto ? SPA_SERVICE_HUB_KEYS : currentHub,
                     );
                     return (
-                      <div className="rounded-lg border border-white/[0.08] bg-[#0e192b] p-3 space-y-2.5">
+                      <div className="rounded-lg border border-white/[0.07] bg-[#0c1624] p-3 space-y-2.5">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <div className="text-[11px] font-semibold text-slate-200">
@@ -465,7 +465,7 @@ export default function SpaSettingsPage() {
                                 type="button"
                                 disabled={savingHubId === loc.id}
                                 onClick={() => void saveLocationHubCategories(loc.id, null)}
-                                className="rounded-lg border border-white/15 bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-slate-300 hover:bg-white/[0.08] disabled:opacity-50"
+                                className="rounded-lg border border-white/[0.12] bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-slate-300 hover:bg-white/[0.08] disabled:opacity-50"
                               >
                                 Reset to Auto
                               </button>
@@ -499,7 +499,7 @@ export default function SpaSettingsPage() {
                                 className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs transition cursor-pointer ${
                                   checked
                                     ? 'border-rose-400/35 bg-rose-500/10 text-white'
-                                    : 'border-white/[0.06] bg-[#08101c] text-slate-400 hover:border-white/15'
+                                    : 'border-white/[0.06] bg-[#08111e] text-slate-400 hover:border-white/[0.12]'
                                 }`}
                               >
                                 <input
@@ -571,7 +571,7 @@ export default function SpaSettingsPage() {
 
         <form
           onSubmit={handleCreateLocation}
-          className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4 self-start"
+          className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4 self-start"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Plus className="h-4 w-4 text-rose-300" />
@@ -587,7 +587,7 @@ export default function SpaSettingsPage() {
               value={newLoc.name}
               onChange={(e) => setNewLoc({ ...newLoc, name: e.target.value })}
               placeholder="Victoria Island Flagship Spa"
-              className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -598,7 +598,7 @@ export default function SpaSettingsPage() {
                 value={newLoc.code}
                 onChange={(e) => setNewLoc({ ...newLoc, code: e.target.value })}
                 placeholder="SPA-VI"
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono text-white uppercase"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white uppercase"
               />
             </div>
             <div>
@@ -609,14 +609,14 @@ export default function SpaSettingsPage() {
                 max={120}
                 value={newLoc.defaultTurnaroundMinutes}
                 onChange={(e) => setNewLoc({ ...newLoc, defaultTurnaroundMinutes: Number(e.target.value) })}
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
               />
             </div>
           </div>
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+            className="w-full rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2.5 text-sm font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
           >
             {saving ? 'Provisioning…' : 'Create Spa Location'}
           </button>
@@ -624,7 +624,7 @@ export default function SpaSettingsPage() {
       </div>
 
       {/* Custom Domain & Branded Booking URL */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4">
+      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -654,7 +654,7 @@ export default function SpaSettingsPage() {
             value={domainInput}
             onChange={(e) => setDomainInput(e.target.value.trim().toLowerCase())}
             placeholder="book.yourspa.com"
-            className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono text-white"
+            className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
           />
           <button
             type="button"
@@ -673,7 +673,7 @@ export default function SpaSettingsPage() {
               toast.success('Custom domain requested. Complete add-on activation in Portal Billing, then click Save Domain.');
               await loadLocations();
             }}
-            className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] disabled:opacity-50"
+            className="rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] disabled:opacity-50"
           >
             1. Request Domain
           </button>
@@ -719,7 +719,7 @@ export default function SpaSettingsPage() {
         </div>
 
         {domainInfo?.bookingSite?.verificationToken && (
-          <div className="rounded-xl border border-white/[0.08] bg-[#08101c] p-3 text-xs text-slate-300 space-y-1">
+          <div className="rounded-xl border border-white/[0.07] bg-[#08111e] p-3 text-xs text-slate-300 space-y-1">
             <div>
               Status: <strong className="text-cyan-300">{domainInfo.bookingSite.domainStatus || 'PENDING'}</strong>
               {domainInfo.bookingSite.verifiedAt ? ` • Verified ${new Date(domainInfo.bookingSite.verifiedAt).toLocaleString()}` : ''}
@@ -736,7 +736,7 @@ export default function SpaSettingsPage() {
       </div>
 
       {/* Online Payment Gateway (Paystack / Flutterwave) & Webhook URL */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4">
+      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -751,7 +751,7 @@ export default function SpaSettingsPage() {
             className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
               payInfo?.account?.hasSecret
                 ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-slate-700 bg-slate-800 text-slate-300'
+                : 'border-white/[0.11] bg-white/[0.06] text-slate-300'
             }`}
           >
             {payInfo?.account?.hasSecret
@@ -761,11 +761,11 @@ export default function SpaSettingsPage() {
         </div>
 
         {/* Webhook URL Display */}
-        <div className="rounded-xl border border-teal-500/25 bg-[#08101c] p-3.5 space-y-2 text-xs">
+        <div className="rounded-xl border border-teal-500/25 bg-[#08111e] p-3.5 space-y-2 text-xs">
           <div className="font-semibold text-teal-200">
             Webhook URL (paste into your Paystack / Flutterwave Dashboard → Settings → Webhooks)
           </div>
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950 px-3 py-2">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.09] bg-[#08111e] px-3 py-2">
             <code className="truncate font-mono text-emerald-300">
               {payInfo?.webhookUrl || `${websiteOrigin}/api/v1/public/payment/webhook`}
             </code>
@@ -810,7 +810,7 @@ export default function SpaSettingsPage() {
             <select
               value={payForm.provider}
               onChange={(e) => setPayForm((f) => ({ ...f, provider: e.target.value as 'PAYSTACK' | 'FLUTTERWAVE' }))}
-              className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
             >
               <option value="PAYSTACK">Paystack</option>
               <option value="FLUTTERWAVE">Flutterwave</option>
@@ -822,7 +822,7 @@ export default function SpaSettingsPage() {
               value={payForm.currency}
               onChange={(e) => setPayForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))}
               placeholder="NGN"
-              className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono uppercase text-white"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono uppercase text-white"
             />
           </div>
           <div>
@@ -835,7 +835,7 @@ export default function SpaSettingsPage() {
               value={payForm.secretKey}
               onChange={(e) => setPayForm((f) => ({ ...f, secretKey: e.target.value }))}
               placeholder={payInfo?.account?.hasSecret ? 'Leave blank to keep saved secret key' : payForm.provider === 'PAYSTACK' ? 'sk_live_…' : 'FLWSECK-…'}
-              className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono text-white"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
             />
           </div>
           <div>
@@ -848,7 +848,7 @@ export default function SpaSettingsPage() {
                 value={payForm.publicKey}
                 onChange={(e) => setPayForm((f) => ({ ...f, publicKey: e.target.value }))}
                 placeholder="pk_live_…"
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
               />
             ) : (
               <input
@@ -857,7 +857,7 @@ export default function SpaSettingsPage() {
                 value={payForm.webhookSecret}
                 onChange={(e) => setPayForm((f) => ({ ...f, webhookSecret: e.target.value }))}
                 placeholder={payInfo?.account?.hasWebhookSecret ? 'Leave blank to keep saved secret hash' : 'Your Flutterwave webhook secret hash'}
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm font-mono text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm font-mono text-white"
               />
             )}
           </div>
@@ -874,13 +874,13 @@ export default function SpaSettingsPage() {
       </div>
 
       {/* Standalone → Hybrid Hotel + Spa Upgrade */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Building2 className="h-4 w-4 text-emerald-300" />
             Operating Model &amp; Hotel Expansion
             {propertyType && (
-              <span className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-mono text-slate-300">
+              <span className="rounded-full border border-white/[0.09] bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-mono text-slate-300">
                 {propertyType}
               </span>
             )}

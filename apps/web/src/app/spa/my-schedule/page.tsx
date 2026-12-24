@@ -17,6 +17,13 @@ import {
   spaAppointmentItemDisplayName,
   statusBadgeClass,
 } from '@/lib/spa/phase2-types';
+import {
+  SpaEmptyState,
+  SpaPageHeader,
+  spaInputClass,
+  spaSecondaryBtnClass,
+  spaSelectClass,
+} from '@/components/spa/admin/SpaAdminPrimitives';
 
 type SessionEntry = {
   appointment: SpaAppointmentLite;
@@ -130,55 +137,49 @@ export default function SpaMySchedulePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <UserCheck className="h-5 w-5 text-teal-400" />
-            <h1 className="text-xl font-bold text-white">Therapist Schedule &amp; Treatment Execution</h1>
-            {isDesktop && (
-              <span className="rounded-full border border-teal-500/30 bg-teal-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300">
-                Offline-Ready
-              </span>
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow="Specialist Workspace"
+        title="My Schedule & Treatment Execution"
+        description="View assigned treatments for today, run pause-aware session timers, check patch-test alerts, and log product recommendations."
+        badges={
+          isDesktop ? (
+            <span className="rounded-full border border-teal-400/30 bg-teal-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300">
+              Offline-Ready
+            </span>
+          ) : undefined
+        }
+        actions={
+          <>
+            {snapshot && snapshot.therapists.length > 0 && (
+              <select
+                value={selectedTherapistId}
+                onChange={(e) => setSelectedTherapistId(e.target.value)}
+                className={spaSelectClass}
+                aria-label="Select therapist"
+              >
+                {snapshot.therapists.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.displayName}
+                  </option>
+                ))}
+              </select>
             )}
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            View assigned treatments for today, start/pause/complete sessions, and note post-treatment product recommendations.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {snapshot && snapshot.therapists.length > 0 && (
-            <select
-              value={selectedTherapistId}
-              onChange={(e) => setSelectedTherapistId(e.target.value)}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-100"
-            >
-              {snapshot.therapists.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.displayName}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            onClick={() => void loadSnapshot()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </button>
-        </div>
-      </div>
+            <button type="button" onClick={() => void loadSnapshot()} className={spaSecondaryBtnClass}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+          </>
+        }
+      />
 
       {consultations.length > 0 && (
-        <section className="rounded-2xl border border-teal-500/25 bg-[#0e192b] p-4 space-y-3">
+        <section className="space-y-3 rounded-2xl border border-teal-400/20 bg-[#0c1624] p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-teal-200">
               <Video className="h-4 w-4" /> My Virtual Consultations ({consultations.length})
             </h2>
-            <Link href="/spa/consultations" className="text-xs text-teal-300 hover:underline">
+            <Link href="/spa/consultations" className="text-xs font-medium text-teal-300 hover:underline">
               Open Console →
             </Link>
           </div>
@@ -186,10 +187,10 @@ export default function SpaMySchedulePage() {
             {consultations.map((c) => (
               <div
                 key={c.id}
-                className={`rounded-xl border p-3 flex items-center justify-between gap-2 ${
+                className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${
                   c.status === 'WAITING'
-                    ? 'border-amber-400/50 bg-amber-500/10'
-                    : 'border-white/[0.08] bg-[#08101c]'
+                    ? 'border-amber-400/45 bg-amber-500/10'
+                    : 'border-white/[0.07] bg-[#08111e]'
                 }`}
               >
                 <div className="min-w-0">
@@ -198,7 +199,7 @@ export default function SpaMySchedulePage() {
                       {c.appointment?.customerName || 'Client'}
                     </span>
                     {c.status === 'WAITING' && (
-                      <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 animate-pulse">
+                      <span className="animate-pulse rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold text-slate-950">
                         WAITING
                       </span>
                     )}
@@ -209,7 +210,7 @@ export default function SpaMySchedulePage() {
                 </div>
                 <Link
                   href={`/spa/consultations/${c.id}/room`}
-                  className="shrink-0 rounded-lg bg-teal-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-teal-400"
+                  className="shrink-0 rounded-lg bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-2.5 py-1 text-[11px] font-semibold text-[#15080d] transition hover:brightness-105"
                 >
                   Join
                 </Link>
@@ -220,13 +221,17 @@ export default function SpaMySchedulePage() {
       )}
 
       {loading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/40 text-sm text-slate-400">
-          Loading therapist queue…
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 animate-pulse">
+          {[1, 2].map((i) => (
+            <div key={i} className="h-60 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+          ))}
         </div>
       ) : myQueue.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 p-12 text-center text-sm text-slate-400">
-          No treatments scheduled for this therapist today ({todayStr}).
-        </div>
+        <SpaEmptyState
+          icon={UserCheck}
+          title="No treatments scheduled today"
+          description={`No assigned treatments found for this specialist on ${todayStr}.`}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {myQueue.map(({ appointment, item }) => {
@@ -240,10 +245,10 @@ export default function SpaMySchedulePage() {
             };
 
             return (
-              <div key={item.id} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+              <div key={item.id} className="space-y-4 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-base font-bold text-white">{spaAppointmentItemDisplayName(item)}</div>
+                  <div className="min-w-0">
+                    <div className="text-base font-semibold text-white">{spaAppointmentItemDisplayName(item)}</div>
                     <div className="mt-0.5 text-xs text-slate-300">
                       Guest: <span className="font-semibold text-white">{appointment.customerName}</span>
                       {appointment.customerType === 'HOTEL_GUEST' && (appointment.roomNumberSnapshot || appointment.roomNumber)
@@ -255,8 +260,8 @@ export default function SpaMySchedulePage() {
                       {item.room?.name || 'Room TBA'}
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(sessStatus)}`}>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${statusBadgeClass(sessStatus)}`}>
                       {sessStatus}
                     </span>
                     <span className="text-[10px] text-slate-500">Appt: {appointment.status}</span>
@@ -264,14 +269,14 @@ export default function SpaMySchedulePage() {
                 </div>
 
                 {item.steps && item.steps.length > 0 && (
-                  <div className="space-y-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-                    <div className="text-[10px] font-semibold uppercase text-slate-400">Processing Timeline</div>
+                  <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-[#08111e] px-3 py-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Processing Timeline</div>
                     {item.steps.map((step) => (
                       <div key={step.id} className="flex items-center justify-between gap-2 text-[11px]">
                         <span
                           className={
                             step.status === 'IN_PROGRESS'
-                              ? 'font-semibold text-emerald-300'
+                              ? 'font-semibold text-teal-300'
                               : step.status === 'COMPLETED'
                                 ? 'text-slate-500 line-through'
                                 : 'text-slate-300'
@@ -279,7 +284,7 @@ export default function SpaMySchedulePage() {
                         >
                           {step.sequence}. {step.nameSnapshot} ({step.durationMinutes}m)
                         </span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-slate-400 tabular-nums">
                           {formatTimeShort(step.scheduledStart)}–{formatTimeShort(step.scheduledEnd)} • {step.status}
                         </span>
                       </div>
@@ -300,14 +305,14 @@ export default function SpaMySchedulePage() {
                   });
                   if (!warning.message && !(appointment.consents ?? []).length) return null;
                   return (
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       {warning.message && (
-                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                        <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                           {warning.message}
                         </div>
                       )}
                       {(appointment.consents ?? []).length > 0 && (
-                        <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-300">
+                        <div className="rounded-xl border border-white/[0.06] bg-[#08111e] px-3 py-2 text-xs text-slate-300">
                           Consents:{' '}
                           {(appointment.consents ?? [])
                             .map((consent) => `${consent.titleSnapshot} ${consent.signedName ? '(signed)' : '(unsigned)'}`)
@@ -319,18 +324,18 @@ export default function SpaMySchedulePage() {
                 })()}
 
                 {appointment.notes && (
-                  <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                     Reception Note: {appointment.notes}
                   </div>
                 )}
 
                 {sess && (sess.startedAt || sessStatus === 'IN_PROGRESS' || sessStatus === 'PAUSED') && (
-                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-4 py-2.5">
-                    <span className="flex items-center gap-2 font-mono text-base font-bold text-teal-300">
+                  <div className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#08111e] px-4 py-2.5">
+                    <span className="flex items-center gap-2 font-mono text-base font-semibold text-teal-300 tabular-nums">
                       <Clock className="h-4 w-4" />
                       {formatDurationClock(elapsed)}
                     </span>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-slate-400 tabular-nums">
                       Target: {item.durationMinutes ?? item.service?.durationMinutes ?? 60} mins
                     </span>
                   </div>
@@ -350,11 +355,11 @@ export default function SpaMySchedulePage() {
                           }))
                         }
                         placeholder="Pressure level, focus areas…"
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+                        className={spaInputClass}
                       />
                     </div>
                     <div>
-                      <label className="mb-1 flex items-center gap-1 text-[11px] text-teal-300">
+                      <label className="mb-1 flex items-center gap-1 text-[11px] text-[#e5aeb9]">
                         <Sparkles className="h-3 w-3" /> Recommended Retail Product
                       </label>
                       {(() => {
@@ -378,7 +383,7 @@ export default function SpaMySchedulePage() {
                                       },
                                     }))
                                   }
-                                  className="rounded-lg border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-medium text-teal-200 hover:bg-teal-500/20"
+                                  className="rounded-lg border border-teal-400/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-medium text-teal-200 transition hover:bg-teal-500/20"
                                 >
                                   + {label}
                                 </button>
@@ -397,7 +402,7 @@ export default function SpaMySchedulePage() {
                           }))
                         }
                         placeholder="e.g. Muscle Recovery Balm"
-                        className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+                        className={spaInputClass}
                       />
                     </div>
                   </div>
@@ -410,7 +415,7 @@ export default function SpaMySchedulePage() {
                         type="button"
                         disabled={busySessionId === sess.id}
                         onClick={() => void handleAction(sess.id, 'START')}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-400 py-2.5 text-xs font-semibold text-[#041b17] transition hover:bg-teal-300 disabled:opacity-50"
                       >
                         <Play className="h-4 w-4" /> Start Treatment
                       </button>
@@ -422,7 +427,7 @@ export default function SpaMySchedulePage() {
                             type="button"
                             disabled={busySessionId === sess.id}
                             onClick={() => void handleAction(sess.id, 'STEP_COMPLETE')}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 py-2.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/20"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/10 py-2.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/20 disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-4 w-4" /> Complete Step
                           </button>
@@ -432,7 +437,7 @@ export default function SpaMySchedulePage() {
                             type="button"
                             disabled={busySessionId === sess.id}
                             onClick={() => void handleAction(sess.id, 'PAUSE')}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 py-2.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
                           >
                             <Pause className="h-4 w-4" /> Pause
                           </button>
@@ -441,7 +446,7 @@ export default function SpaMySchedulePage() {
                           type="button"
                           disabled={busySessionId === sess.id}
                           onClick={() => void handleAction(sess.id, 'COMPLETE')}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-teal-400"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-2.5 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
                         >
                           <CheckCircle2 className="h-4 w-4" /> Complete Session
                         </button>
@@ -453,7 +458,7 @@ export default function SpaMySchedulePage() {
                           type="button"
                           disabled={busySessionId === sess.id}
                           onClick={() => void handleAction(sess.id, 'RESUME')}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-400 py-2.5 text-xs font-semibold text-[#041b17] transition hover:bg-teal-300 disabled:opacity-50"
                         >
                           <RotateCcw className="h-4 w-4" /> Resume
                         </button>
@@ -461,14 +466,14 @@ export default function SpaMySchedulePage() {
                           type="button"
                           disabled={busySessionId === sess.id}
                           onClick={() => void handleAction(sess.id, 'COMPLETE')}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-teal-400"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-2.5 text-xs font-semibold text-[#15080d] transition hover:brightness-105 disabled:opacity-50"
                         >
                           <CheckCircle2 className="h-4 w-4" /> Complete
                         </button>
                       </>
                     )}
                     {sessStatus === 'COMPLETED' && (
-                      <div className="w-full rounded-xl border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-200">
+                      <div className="w-full rounded-xl border border-teal-400/25 bg-teal-500/10 px-3 py-2 text-xs text-teal-200">
                         Completed {sess.recommendedProductNote ? `• Recommended: ${sess.recommendedProductNote}` : ''}
                       </div>
                     )}

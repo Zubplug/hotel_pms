@@ -5,6 +5,7 @@ import { CalendarClock, Plus, Star, Trash2, UserCheck, Video, X } from 'lucide-r
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { SpaImageInput } from '@/components/spa/SpaImageInput';
+import { SpaPageHeader } from '@/components/spa/admin/SpaAdminPrimitives';
 
 type ShiftRow = {
   dayOfWeek: number;
@@ -293,18 +294,17 @@ export default function SpaTherapistsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Therapists &amp; Practitioners</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Configure therapist specialties and qualified treatments for intelligent appointment matching.
-        </p>
-      </div>
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+      <SpaPageHeader
+        eyebrow="Specialists & Rosters"
+        title="Therapists & Practitioners"
+        description="Configure therapist specialties, qualified treatments, weekly shift rosters, leave dates, and consultation profiles."
+      />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.45fr]">
         <form
           onSubmit={handleCreateTherapist}
-          className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5 space-y-4 self-start"
+          className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 space-y-4 self-start"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Plus className="h-4 w-4 text-rose-300" />
@@ -318,7 +318,7 @@ export default function SpaTherapistsPage() {
               value={form.displayName}
               onChange={(e) => setForm({ ...form, displayName: e.target.value })}
               placeholder="Amaka Okafor"
-              className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
             />
           </div>
 
@@ -330,7 +330,7 @@ export default function SpaTherapistsPage() {
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 placeholder="amaka@spa.com"
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
               />
             </div>
             <div>
@@ -339,7 +339,7 @@ export default function SpaTherapistsPage() {
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="0800 000 0000"
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
               />
             </div>
           </div>
@@ -349,11 +349,11 @@ export default function SpaTherapistsPage() {
             <input
               value={form.specialtiesText}
               onChange={(e) => setForm({ ...form, specialtiesText: e.target.value })}
-              className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-sm text-white"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
             />
           </div>
 
-          <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#08101c] p-3">
+          <div className="space-y-2.5 rounded-xl border border-white/[0.07] bg-[#08111e] p-3">
             <label className="block text-xs font-semibold text-slate-300">Compensation Structure</label>
             <select
               value={form.compensationType}
@@ -363,7 +363,7 @@ export default function SpaTherapistsPage() {
                   compensationType: e.target.value as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
                 })
               }
-              className="w-full rounded-xl border border-white/10 bg-[#0e192b] px-3 py-2 text-xs text-white"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#0c1624] px-3 py-2 text-xs text-white"
             >
               <option value="COMMISSION_ONLY">Commission Only (Per Completed Session)</option>
               <option value="SALARY_ONLY">Fixed Monthly Salary Only</option>
@@ -378,7 +378,7 @@ export default function SpaTherapistsPage() {
                     min={0}
                     value={form.monthlySalary}
                     onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
-                    className="w-full rounded-xl border border-white/10 bg-[#0e192b] px-3 py-1.5 text-xs text-white"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#0c1624] px-3 py-1.5 text-xs text-white"
                   />
                 </div>
               )}
@@ -392,7 +392,7 @@ export default function SpaTherapistsPage() {
                     step="0.5"
                     value={form.defaultCommissionPercent}
                     onChange={(e) => setForm({ ...form, defaultCommissionPercent: Number(e.target.value) })}
-                    className="w-full rounded-xl border border-white/10 bg-[#0e192b] px-3 py-1.5 text-xs text-white"
+                    className="w-full rounded-xl border border-white/[0.09] bg-[#0c1624] px-3 py-1.5 text-xs text-white"
                   />
                 </div>
               )}
@@ -413,7 +413,7 @@ export default function SpaTherapistsPage() {
                       className={`rounded-lg border px-2.5 py-1 text-xs transition ${
                         selected
                           ? 'border-rose-400/50 bg-rose-500/15 text-rose-200'
-                          : 'border-white/10 bg-[#08101c] text-slate-400 hover:text-white'
+                          : 'border-white/[0.09] bg-[#08111e] text-slate-400 hover:text-white'
                       }`}
                     >
                       {svc.name}
@@ -434,7 +434,7 @@ export default function SpaTherapistsPage() {
             Accepting walk-in appointments
           </label>
 
-          <div className="space-y-3 rounded-xl border border-teal-500/25 bg-[#08101c] p-3.5">
+          <div className="space-y-3 rounded-xl border border-teal-500/25 bg-[#08111e] p-3.5">
             <label className="flex items-center gap-2 text-xs font-semibold text-teal-200">
               <input
                 type="checkbox"
@@ -466,7 +466,7 @@ export default function SpaTherapistsPage() {
                           className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                             active
                               ? 'border-teal-400/50 bg-teal-500/20 text-teal-200'
-                              : 'border-white/10 bg-[#0e192b] text-slate-400'
+                              : 'border-white/[0.09] bg-[#0c1624] text-slate-400'
                           }`}
                         >
                           {ch}
@@ -481,7 +481,7 @@ export default function SpaTherapistsPage() {
                     value={form.languagesText}
                     onChange={(e) => setForm({ ...form, languagesText: e.target.value })}
                     placeholder="English, French, Yoruba"
-                    className="w-full rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-xs text-white"
+                    className="w-full rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
                 <div>
@@ -491,7 +491,7 @@ export default function SpaTherapistsPage() {
                     value={form.consultantBio}
                     onChange={(e) => setForm({ ...form, consultantBio: e.target.value })}
                     placeholder="Clinical background, skincare focus, or holistic approach…"
-                    className="w-full rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-xs text-white"
+                    className="w-full rounded-lg border border-white/[0.09] bg-[#0c1624] px-2.5 py-1.5 text-xs text-white"
                   />
                 </div>
                 <SpaImageInput
@@ -506,13 +506,13 @@ export default function SpaTherapistsPage() {
           <button
             type="submit"
             disabled={saving || !locationId}
-            className="w-full rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-400 disabled:opacity-50 transition"
+            className="w-full rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2.5 text-sm font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50 transition"
           >
             {saving ? 'Saving…' : 'Save Therapist'}
           </button>
         </form>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0e192b] p-5">
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5">
           <h2 className="text-base font-semibold text-white flex items-center gap-2 mb-4">
             <UserCheck className="h-4 w-4 text-emerald-300" />
             Spa Team ({therapists.length})
@@ -527,7 +527,7 @@ export default function SpaTherapistsPage() {
               {therapists.map((th) => (
                 <div
                   key={th.id}
-                  className="rounded-xl border border-white/[0.06] bg-[#08101c] p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                  className="rounded-xl border border-white/[0.06] bg-[#08111e] p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -607,8 +607,8 @@ export default function SpaTherapistsPage() {
 
       {scheduleTherapist && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-800 bg-[#0b1525] p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/[0.07] bg-[#0c1624] p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
               <div>
                 <h2 className="text-base font-bold text-white">Shifts &amp; Leave — {scheduleTherapist.displayName}</h2>
                 <p className="text-xs text-slate-400">Enforced automatically by the Intelligent Appointment Scheduler.</p>
@@ -622,7 +622,7 @@ export default function SpaTherapistsPage() {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Weekly Work Roster</h3>
               <div className="space-y-2">
                 {shiftDraft.map((row) => (
-                  <div key={row.dayOfWeek} className="grid grid-cols-[110px_90px_1fr_1fr] items-center gap-2 rounded-xl border border-slate-800 bg-[#08101c] px-3 py-2 text-xs">
+                  <div key={row.dayOfWeek} className="grid grid-cols-[110px_90px_1fr_1fr] items-center gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs">
                     <span className="font-medium text-white">{WEEKDAY_LABELS[row.dayOfWeek]}</span>
                     <label className="flex items-center gap-1.5 text-slate-300">
                       <input
@@ -646,7 +646,7 @@ export default function SpaTherapistsPage() {
                           prev.map((s) => (s.dayOfWeek === row.dayOfWeek ? { ...s, startTime: e.target.value } : s)),
                         )
                       }
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100 disabled:opacity-40"
+                      className="rounded-lg border border-white/[0.11] bg-[#0c1624] px-2 py-1 text-slate-100 disabled:opacity-40"
                     />
                     <input
                       type="time"
@@ -657,7 +657,7 @@ export default function SpaTherapistsPage() {
                           prev.map((s) => (s.dayOfWeek === row.dayOfWeek ? { ...s, endTime: e.target.value } : s)),
                         )
                       }
-                      className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100 disabled:opacity-40"
+                      className="rounded-lg border border-white/[0.11] bg-[#0c1624] px-2 py-1 text-slate-100 disabled:opacity-40"
                     />
                   </div>
                 ))}
@@ -673,13 +673,13 @@ export default function SpaTherapistsPage() {
               </div>
             </form>
 
-            <form onSubmit={addTherapistLeave} className="space-y-3 border-t border-slate-800 pt-4">
+            <form onSubmit={addTherapistLeave} className="space-y-3 border-t border-white/[0.07] pt-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Schedule Leave / Time Off</h3>
               <div className="grid gap-2 sm:grid-cols-4 text-xs">
                 <select
                   value={leaveForm.leaveType}
                   onChange={(e) => setLeaveForm((f) => ({ ...f, leaveType: e.target.value as any }))}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                  className="rounded-lg border border-white/[0.11] bg-[#0c1624] px-2.5 py-2 text-white"
                 >
                   <option value="OFF">Day Off</option>
                   <option value="ANNUAL">Annual Leave</option>
@@ -691,14 +691,14 @@ export default function SpaTherapistsPage() {
                   required
                   value={leaveForm.startsAt}
                   onChange={(e) => setLeaveForm((f) => ({ ...f, startsAt: e.target.value }))}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                  className="rounded-lg border border-white/[0.11] bg-[#0c1624] px-2.5 py-2 text-white"
                 />
                 <input
                   type="datetime-local"
                   required
                   value={leaveForm.endsAt}
                   onChange={(e) => setLeaveForm((f) => ({ ...f, endsAt: e.target.value }))}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-white"
+                  className="rounded-lg border border-white/[0.11] bg-[#0c1624] px-2.5 py-2 text-white"
                 />
                 <button
                   type="submit"
@@ -714,7 +714,7 @@ export default function SpaTherapistsPage() {
                   {(scheduleTherapist.leaves ?? [])
                     .filter((l) => l.status === 'APPROVED')
                     .map((lv) => (
-                      <div key={lv.id} className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#08101c] px-3 py-2 text-xs">
+                      <div key={lv.id} className="flex items-center justify-between rounded-lg border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs">
                         <span className="text-slate-200">
                           <strong>{lv.leaveType}</strong>: {new Date(lv.startsAt).toLocaleString()} → {new Date(lv.endsAt).toLocaleString()}
                         </span>
@@ -739,9 +739,9 @@ export default function SpaTherapistsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <form
             onSubmit={saveConsultantProfile}
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-[#0b1525] p-6 space-y-4"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/[0.07] bg-[#0c1624] p-6 space-y-4"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
               <div>
                 <h2 className="text-base font-bold text-white">
                   Consultant Profile — {consultantTherapist.displayName}
@@ -789,7 +789,7 @@ export default function SpaTherapistsPage() {
                       className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                         active
                           ? 'border-teal-400/50 bg-teal-500/20 text-teal-200'
-                          : 'border-white/10 bg-[#08101c] text-slate-400'
+                          : 'border-white/[0.09] bg-[#08111e] text-slate-400'
                       }`}
                     >
                       {ch}
@@ -805,7 +805,7 @@ export default function SpaTherapistsPage() {
                 value={consultantDraft.languagesText}
                 onChange={(e) => setConsultantDraft((d) => ({ ...d, languagesText: e.target.value }))}
                 placeholder="English, French, Yoruba"
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-xs text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
             </div>
 
@@ -816,7 +816,7 @@ export default function SpaTherapistsPage() {
                 value={consultantDraft.consultantBio}
                 onChange={(e) => setConsultantDraft((d) => ({ ...d, consultantBio: e.target.value }))}
                 placeholder="Clinical certifications, skincare specialties, holistic wellness philosophy…"
-                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-xs text-white"
+                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-xs text-white"
               />
             </div>
 
@@ -826,18 +826,18 @@ export default function SpaTherapistsPage() {
               onChange={(url) => setConsultantDraft((d) => ({ ...d, consultantPhotoUrl: url }))}
             />
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => setConsultantTherapist(null)}
-                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
+                className="rounded-xl border border-white/[0.09] px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+                className="rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save Consultant Profile'}
               </button>
