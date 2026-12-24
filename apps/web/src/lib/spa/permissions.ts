@@ -51,6 +51,20 @@ export const SPA_ROLE_TEMPLATES: Record<string, { description: string; permissio
  */
 export async function ensureSpaRolesAndPermissions(organizationId: string) {
   const permissionRecords = new Map<string, string>();
+  const accessPos = await prisma.permission.upsert({
+    where: { name: 'ACCESS_POS' },
+    update: {},
+    create: {
+      name: 'ACCESS_POS',
+      resource: 'SYSTEM',
+      action: 'ACCESS',
+      riskLevel: 'LOW',
+      description: 'Access POS module',
+    },
+    select: { id: true, name: true },
+  });
+  permissionRecords.set(accessPos.name, accessPos.id);
+
   for (const perm of SPA_PERMISSIONS) {
     const record = await prisma.permission.upsert({
       where: { name: perm.name },

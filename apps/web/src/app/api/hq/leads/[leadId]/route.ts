@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '@hotel-pms/db';
 import { requireHQAdmin } from '@/lib/auth/hq';
 import { sendCustomerInvitationEmail } from '@/lib/email/send-customer-invitation';
+import { ensureSpaRolesAndPermissions } from '@/lib/spa/permissions';
 
 function slugify(value: string) {
   return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'customer';
@@ -92,6 +93,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return { organization, account, updatedLead };
     });
     userId = result.account.id;
+    try {
+      await ensureSpaRolesAndPermissions(result.organization.id);
+    } catch (seedError) {
+      console.error('[hq.customer-invitation] ensureSpaRolesAndPermissions failed', seedError);
+    }
     const websiteOrigin = process.env.WEBSITE_URL || process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://lodgecore.zubplug.com.ng';
     await sendCustomerInvitationEmail({ to: portalEmail, inviteUrl: `${websiteOrigin}/portal/invite/${rawToken}`, expiresAt, organizationName: result.organization.name });
     const updatedLead = await prisma.salesLead.update({ where: { id: lead.id }, data: { status: 'CONVERTED', convertedAt: new Date() } });
