@@ -14,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
+  Video,
   Wrench,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -34,9 +35,19 @@ type FlattenedSessionRow = {
   item: SpaAppointmentItemLite;
 };
 
+type LiveConsultRow = {
+  id: string;
+  status: string;
+  channel: string;
+  scheduledStart: string;
+  consultant?: { displayName?: string | null } | null;
+  appointment?: { customerName?: string | null } | null;
+};
+
 export default function SpaLiveOperationsPage() {
   const { provider, isDesktopMode: isDesktop } = useLodgeCoreProvider();
   const [snapshot, setSnapshot] = useState<SpaSnapshotPayload | null>(null);
+  const [liveConsults, setLiveConsults] = useState<LiveConsultRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -50,6 +61,18 @@ export default function SpaLiveOperationsPage() {
         toast.error(res.error);
       } else if (res.data) {
         setSnapshot(res.data as SpaSnapshotPayload);
+      }
+      try {
+        const cRes = await provider.spa.mutateSetup('consultations', 'GET');
+        if (!cRes.error && cRes.data) {
+          setLiveConsults(
+            ((cRes.data.rooms || []) as LiveConsultRow[]).filter(
+              (r) => r.status === 'WAITING' || r.status === 'ACTIVE',
+            ),
+          );
+        }
+      } catch {
+        // non-fatal
       }
       if (!silent) setLoading(false);
     },
@@ -138,6 +161,13 @@ export default function SpaLiveOperationsPage() {
 
         <div className="flex items-center gap-2">
           <Link
+            href="/spa/consultations"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+          >
+            <Video className="h-3.5 w-3.5" />
+            Consultations{liveConsults.length > 0 ? ` (${liveConsults.length})` : ''}
+          </Link>
+          <Link
             href="/spa/calendar"
             className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
           >
@@ -153,6 +183,54 @@ export default function SpaLiveOperationsPage() {
           </button>
         </div>
       </div>
+
+      {liveConsults.length > 0 && (
+        <section className="rounded-2xl border border-amber-400/35 bg-amber-500/[0.06] p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+              <Video className="h-4 w-4" />
+              Active &amp; Waiting Virtual Consultations ({liveConsults.length})
+            </h2>
+            <Link href="/spa/consultations" className="text-xs text-amber-200 hover:underline">
+              Manage all →
+            </Link>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {liveConsults.map((c) => (
+              <div
+                key={c.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#08101c]/90 px-3 py-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold text-white">
+                      {c.appointment?.customerName || 'Client'}
+                    </span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                        c.status === 'WAITING'
+                          ? 'bg-amber-400 text-slate-950 animate-pulse'
+                          : 'bg-emerald-500/20 text-emerald-200'
+                      }`}
+                    >
+                      {c.status}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 truncate">
+                    {c.channel} · {c.consultant?.displayName || 'Specialist'}
+                  </div>
+                </div>
+                <Link
+                  href={`/spa/consultations/${c.id}/room`}
+                  className="shrink-0 rounded-lg bg-teal-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-teal-400"
+                >
+                  Open
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {loading ? (
         <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/40 text-sm text-slate-400">

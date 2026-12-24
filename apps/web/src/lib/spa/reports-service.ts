@@ -18,7 +18,7 @@ export async function getSpaFinancialReport(params: {
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  const [orders, appointments, sessions, commissions, stockItems, wasteTx, creditLedger] = await Promise.all([
+  const [orders, appointments, sessions, commissions, stockItems, wasteTx, creditLedger, allOrders, shifts] = await Promise.all([
     loc.posOutletId
       ? prisma.posOrder.findMany({
           where: { propertyId: params.propertyId, outletId: loc.posOutletId, createdAt: { gte: since }, status: { not: 'VOIDED' } },
@@ -67,6 +67,40 @@ export async function getSpaFinancialReport(params: {
       where: { organizationId: params.organizationId, propertyId: params.propertyId, createdAt: { gte: since } },
       select: { entryType: true, amountDelta: true, creditsDelta: true },
     }),
+    loc.posOutletId
+      ? prisma.posOrder.findMany({
+          where: { propertyId: params.propertyId, outletId: loc.posOutletId, createdAt: { gte: since } },
+          select: {
+            id: true,
+            status: true,
+            paymentStatus: true,
+            total: true,
+            discount: true,
+            serverStaff: { select: { id: true, firstName: true, lastName: true } },
+            payments: { select: { method: true, amount: true, status: true } },
+          },
+        })
+      : [],
+    loc.posOutletId
+      ? prisma.posSession.findMany({
+          where: { propertyId: params.propertyId, outletId: loc.posOutletId, openedAt: { gte: since } },
+          select: {
+            id: true,
+            status: true,
+            businessDate: true,
+            openedAt: true,
+            closedAt: true,
+            openingCash: true,
+            expectedCash: true,
+            actualCash: true,
+            variance: true,
+            cashSales: true,
+            cashRefunds: true,
+          },
+          orderBy: { openedAt: 'desc' },
+          take: 30,
+        })
+      : [],
   ]);
 
   let serviceRevenue = 0;
@@ -76,11 +110,15 @@ export async function getSpaFinancialReport(params: {
   const departmentRevenue = new Map<string, number>();
   const serviceTypeRevenue = new Map<string, number>();
   const variantRevenue = new Map<string, number>();
+  const categoryRevenue = new Map<string, number>();
+  const serviceSalesMap = new Map<string, { name: string; quantity: number; revenue: number }>();
+  const productSalesMap = new Map<string, { name: string; quantity: number; revenue: number }>();
 
   for (const ord of orders) {
     const isToday = ord.createdAt >= todayStart;
     for (const item of ord.items) {
       const amt = Number(item.total);
+      const qty = Number(item.quantity || 0);
       const hasServiceSnapshot = Boolean(
         item.serviceCodeSnapshot ||
           item.serviceDepartmentSnapshot ||
@@ -92,9 +130,15 @@ export async function getSpaFinancialReport(params: {
       const isRetail = hasServiceSnapshot
         ? false
         : Boolean(item.product?.spaRetailProduct) || item.product?.category?.name === 'Spa Retail';
+      const catName = item.product?.category?.name || (isRetail ? 'Retail Products' : item.serviceDepartmentSnapshot || 'Spa Treatments');
+      categoryRevenue.set(catName, (categoryRevenue.get(catName) ?? 0) + amt);
       if (isRetail) {
         retailRevenue += amt;
         if (isToday) todayRetailRevenue += amt;
+        const cur = productSalesMap.get(item.productName) || { name: item.productName, quantity: 0, revenue: 0 };
+        cur.quantity += qty;
+        cur.revenue += amt;
+        productSalesMap.set(item.productName, cur);
       } else {
         serviceRevenue += amt;
         if (isToday) todayServiceRevenue += amt;
@@ -104,7 +148,44 @@ export async function getSpaFinancialReport(params: {
         serviceTypeRevenue.set(serviceType, (serviceTypeRevenue.get(serviceType) ?? 0) + amt);
         const variantName = item.variantNameSnapshot || 'Standard';
         variantRevenue.set(variantName, (variantRevenue.get(variantName) ?? 0) + amt);
+        const cur = serviceSalesMap.get(item.productName) || { name: item.productName, quantity: 0, revenue: 0 };
+        cur.quantity += qty;
+        cur.revenue += amt;
+        serviceSalesMap.set(item.productName, cur);
       }
+    }
+  }
+
+  let discountTotal = 0;
+  let refundTotal = 0;
+  let outstandingTotal = 0;
+  const paymentMethodMap = new Map<string, number>();
+  const cashierSalesMap = new Map<string, { cashier: string; orders: number; revenue: number }>();
+
+  for (const ord of allOrders) {
+    if (ord.status === 'VOIDED') {
+      refundTotal += Number(ord.total || 0);
+      continue;
+    }
+    discountTotal += Number(ord.discount || 0);
+    const cashierName = ord.serverStaff ? `${ord.serverStaff.firstName} ${ord.serverStaff.lastName}`.trim() : 'Unassigned';
+    const cRow = cashierSalesMap.get(cashierName) || { cashier: cashierName, orders: 0, revenue: 0 };
+    cRow.orders += 1;
+    cRow.revenue += Number(ord.total || 0);
+    cashierSalesMap.set(cashierName, cRow);
+
+    let paid = 0;
+    for (const p of ord.payments) {
+      if (p.status === 'CONFIRMED' || p.status === 'PAID') {
+        const amt = Number(p.amount || 0);
+        paid += amt;
+        paymentMethodMap.set(p.method, (paymentMethodMap.get(p.method) ?? 0) + amt);
+      } else if (p.status === 'REFUNDED') {
+        refundTotal += Number(p.amount || 0);
+      }
+    }
+    if (ord.paymentStatus === 'UNPAID' || ord.paymentStatus === 'PARTIALLY_PAID') {
+      outstandingTotal += Math.max(0, Number(ord.total || 0) - paid);
     }
   }
 
@@ -196,6 +277,41 @@ export async function getSpaFinancialReport(params: {
     revenueByVariant: Array.from(variantRevenue.entries())
       .map(([variantName, revenue]) => ({ variantName, revenue: Number(revenue.toFixed(2)) }))
       .sort((a, b) => b.revenue - a.revenue),
+    salesByCategory: Array.from(categoryRevenue.entries())
+      .map(([category, revenue]) => ({ category, revenue: Number(revenue.toFixed(2)) }))
+      .sort((a, b) => b.revenue - a.revenue),
+    salesByService: Array.from(serviceSalesMap.values())
+      .map((s) => ({ ...s, revenue: Number(s.revenue.toFixed(2)) }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 20),
+    salesByProduct: Array.from(productSalesMap.values())
+      .map((p) => ({ ...p, revenue: Number(p.revenue.toFixed(2)) }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 20),
+    salesByCashier: Array.from(cashierSalesMap.values())
+      .map((c) => ({ ...c, revenue: Number(c.revenue.toFixed(2)) }))
+      .sort((a, b) => b.revenue - a.revenue),
+    paymentMethodBreakdown: Array.from(paymentMethodMap.entries())
+      .map(([method, amount]) => ({ method, amount: Number(amount.toFixed(2)) }))
+      .sort((a, b) => b.amount - a.amount),
+    financialControls: {
+      discountTotal: Number(discountTotal.toFixed(2)),
+      refundTotal: Number(refundTotal.toFixed(2)),
+      outstandingTotal: Number(outstandingTotal.toFixed(2)),
+    },
+    shiftVariances: shifts.map((sh) => ({
+      id: sh.id,
+      status: sh.status,
+      businessDate: sh.businessDate.toISOString(),
+      openedAt: sh.openedAt.toISOString(),
+      closedAt: sh.closedAt?.toISOString() ?? null,
+      openingCash: Number(sh.openingCash),
+      expectedCash: Number(sh.expectedCash),
+      actualCash: sh.actualCash != null ? Number(sh.actualCash) : null,
+      variance: sh.variance != null ? Number(sh.variance) : null,
+      cashSales: Number(sh.cashSales),
+      cashRefunds: Number(sh.cashRefunds),
+    })),
     revenue: {
       serviceRevenue: Number(serviceRevenue.toFixed(2)),
       retailRevenue: Number(retailRevenue.toFixed(2)),

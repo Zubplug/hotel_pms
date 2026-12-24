@@ -278,7 +278,7 @@ export function HomeView({
               {upcomingAppointment.consultationRoom &&
                 !["ENDED", "CANCELLED", "NO_SHOW"].includes(upcomingAppointment.consultationRoom.status) && (
                   <a
-                    href={`/spa-book/${encodeURIComponent(slug)}/consultations/${upcomingAppointment.consultationRoom.id}/waiting`}
+                    href={`/spa-book/${encodeURIComponent(slug)}/consultations/${upcomingAppointment.consultationRoom.id}/waiting${upcomingAppointment.consultationRoom.accessToken ? `?token=${encodeURIComponent(upcomingAppointment.consultationRoom.accessToken)}` : ""}`}
                     className="spa-button spa-button-light spa-button-sm"
                   >
                     <IconVideo className="h-3.5 w-3.5" /> Join consult

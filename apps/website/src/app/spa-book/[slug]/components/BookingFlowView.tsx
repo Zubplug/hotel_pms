@@ -103,6 +103,7 @@ type BookingFlowViewProps = {
     scheduledStart: string;
     confirmationIcs: string;
     consultationRoomId?: string | null;
+    consultationAccessToken?: string | null;
   } | null;
   onResetConfirmed: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -207,7 +208,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
           <div className="flex flex-wrap justify-center gap-2.5">
             {p.confirmed.consultationRoomId && (
               <a
-                href={`/spa-book/${encodeURIComponent(p.slug)}/consultations/${p.confirmed.consultationRoomId}/waiting`}
+                href={`/spa-book/${encodeURIComponent(p.slug)}/consultations/${p.confirmed.consultationRoomId}/waiting${p.confirmed.consultationAccessToken ? `?token=${encodeURIComponent(p.confirmed.consultationAccessToken)}` : ""}`}
                 className="spa-button spa-button-brand w-full sm:w-auto"
               >
                 <IconVideo className="h-4 w-4" /> Enter waiting room

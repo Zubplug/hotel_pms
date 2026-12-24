@@ -15,6 +15,7 @@ import {
   selectSpaStepsForSelection,
   validateSpaIntakeAndConsents,
 } from "@hotel-pms/types";
+import { signConsultationRoomToken } from "@/lib/spa-consultation-auth";
 
 const BookSchema = z.object({
   locationCode: z.string().optional().nullable(),
@@ -558,6 +559,15 @@ export async function POST(
       endIso: result.appointment.scheduledEnd.toISOString(),
     });
 
+    let consultationAccessToken: string | null = null;
+    if (result.consultationRoomId) {
+      try {
+        consultationAccessToken = signConsultationRoomToken(result.consultationRoomId);
+      } catch {
+        consultationAccessToken = null;
+      }
+    }
+
     return NextResponse.json(
       {
         appointment: {
@@ -568,8 +578,10 @@ export async function POST(
           scheduledEnd: result.appointment.scheduledEnd.toISOString(),
           status: result.appointment.status,
           consultationRoomId: result.consultationRoomId,
+          consultationAccessToken,
         },
         consultationRoomId: result.consultationRoomId,
+        consultationAccessToken,
         confirmationIcs,
       },
       { status: 201 },

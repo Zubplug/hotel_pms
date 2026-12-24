@@ -18,6 +18,7 @@ import {
   type SpaDeliveryMode,
 } from '@/lib/spa-booking';
 import { checkPackageEntitlement } from '@/lib/spa-entitlements';
+import { signConsultationRoomToken } from '@/lib/spa-consultation-auth';
 import {
   buildSpaStepTimeline,
   computeSpaServiceSelectionPricing,
@@ -190,6 +191,7 @@ export async function initializeSpaOnlineCheckout(params: {
     customerType?: 'EXTERNAL' | 'HOTEL_GUEST';
     roomNumber?: string | null;
     notes?: string | null;
+    consultationChannel?: 'CHAT' | 'VOICE' | 'VIDEO' | null;
   };
 }) {
   const resolved = await resolvePublicSpaTarget(params.slug, params.locationCode);
@@ -958,6 +960,8 @@ async function fulfillSpaOnlineTx(
       serviceName: string;
       scheduledStart: string;
       confirmationIcs: string;
+      consultationRoomId?: string | null;
+      consultationAccessToken?: string | null;
     } | null = null;
 
     let serviceRevenue = 0;
@@ -1426,6 +1430,8 @@ async function fulfillSpaOnlineTx(
             ],
           });
         }
+        let consultationRoomId: string | null = null;
+        let consultationAccessToken: string | null = null;
         if (!service.isConsultation) {
           await tx.spaTreatmentSession.create({
             data: {
@@ -1456,6 +1462,12 @@ async function fulfillSpaOnlineTx(
               scheduledEnd: end,
             },
           });
+          consultationRoomId = room.id;
+          try {
+            consultationAccessToken = signConsultationRoomToken(room.id);
+          } catch {
+            consultationAccessToken = null;
+          }
           await tx.spaAppointment.update({
             where: { id: appt.id },
             data: { consultationChannel },
@@ -1466,6 +1478,8 @@ async function fulfillSpaOnlineTx(
           appointmentNumber: appt.appointmentNumber,
           serviceName: selectedVariant ? `${service.name} — ${selectedVariant.name}` : service.name,
           scheduledStart: appt.scheduledStart.toISOString(),
+          consultationRoomId,
+          consultationAccessToken,
           confirmationIcs: buildAppointmentIcs({
             id: appt.id,
             appointmentNumber: appt.appointmentNumber,

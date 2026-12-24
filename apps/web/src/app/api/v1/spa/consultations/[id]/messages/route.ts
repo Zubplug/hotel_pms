@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
-import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { handleSpaApiError } from '@/lib/spa/api-auth';
+import { authorizeConsultationRoom } from '@/lib/spa/consultation-auth';
 
 const SendSchema = z.object({
   body: z.string().trim().min(1).max(2000),
@@ -16,14 +17,8 @@ export async function GET(
   const room = await prisma.spaConsultationRoom.findUnique({ where: { id } });
   if (!room) return NextResponse.json({ error: 'Consultation not found' }, { status: 404 });
 
-  const authRes = await authorizeSpaApi({
-    propertyId: room.propertyId,
-    permission: { resource: 'spa.appointments', action: 'view' },
-  });
+  const authRes = await authorizeConsultationRoom(room, 'view');
   if ('error' in authRes) return authRes.error;
-  if (room.organizationId !== authRes.ctx.organizationId) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
 
   try {
     const cursor = req.nextUrl.searchParams.get('cursor');
@@ -52,14 +47,8 @@ export async function POST(
   const room = await prisma.spaConsultationRoom.findUnique({ where: { id } });
   if (!room) return NextResponse.json({ error: 'Consultation not found' }, { status: 404 });
 
-  const authRes = await authorizeSpaApi({
-    propertyId: room.propertyId,
-    permission: { resource: 'spa.appointments', action: 'manage' },
-  });
+  const authRes = await authorizeConsultationRoom(room, 'manage');
   if ('error' in authRes) return authRes.error;
-  if (room.organizationId !== authRes.ctx.organizationId) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
 
   try {
     const body = SendSchema.parse(await req.json());

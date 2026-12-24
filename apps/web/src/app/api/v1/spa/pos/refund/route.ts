@@ -7,6 +7,8 @@ const refundSchema = z.object({
   propertyId: z.string().uuid().optional(),
   orderId: z.string().uuid(),
   reason: z.string().trim().min(3).max(240),
+  amount: z.coerce.number().positive().optional(),
+  mode: z.enum(['REFUND', 'VOID']).optional().default('REFUND'),
   operationId: z.string().trim().max(140).optional(),
 });
 
@@ -30,6 +32,8 @@ export async function POST(request: NextRequest) {
       propertyId: ctx.propertyId,
       orderId: parsed.data.orderId,
       reason: parsed.data.reason,
+      amount: parsed.data.amount,
+      mode: parsed.data.mode,
       actorId: ctx.userId,
       operationId: parsed.data.operationId || `spa-ref-${parsed.data.orderId}-${Date.now()}`,
     });

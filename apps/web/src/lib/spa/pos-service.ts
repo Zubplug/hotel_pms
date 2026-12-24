@@ -88,16 +88,45 @@ export async function getSpaPosWorkspace(params: {
 }) {
   const defaultLoc = await ensureDefaultSpaLocation(params.organizationId, params.propertyId);
   const location = params.spaLocationId
-    ? await prisma.spaLocation.findFirst({
+    ? (await prisma.spaLocation.findFirst({
         where: { id: params.spaLocationId, organizationId: params.organizationId, propertyId: params.propertyId },
         include: { posOutlet: true, warehouse: true },
-      }) || defaultLoc
+      })) || defaultLoc
     : defaultLoc;
 
   const operatingMode = await getSpaOperatingMode(params.propertyId);
   const outletId = location.posOutletId;
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
 
-  const [services, retailProducts, appointments, openSessions, recentOrders, vouchers, loyaltyProgram] = await Promise.all([
+  const [
+    property,
+    services,
+    retailProducts,
+    therapists,
+    appointments,
+    openSessions,
+    recentOrders,
+    todayOrders,
+    vouchers,
+    loyaltyProgram,
+    packages,
+    membershipPlans,
+  ] = await Promise.all([
+    prisma.property.findUnique({
+      where: { id: params.propertyId },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        city: true,
+        state: true,
+        country: true,
+        phone: true,
+        email: true,
+        baseCurrency: true,
+      },
+    }),
     prisma.spaService.findMany({
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: location.id, isActive: true },
       include: {
@@ -131,9 +160,20 @@ export async function getSpaPosWorkspace(params: {
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: location.id, isActive: true },
       include: {
         posProduct: { select: { id: true, name: true, itemCode: true, price: true, taxRate: true, taxTreatment: true, image: true } },
-        stockItem: { select: { id: true, name: true, baseUnit: true, quantityOnHand: true } },
+        stockItem: { select: { id: true, name: true, baseUnit: true, quantityOnHand: true, reorderLevel: true } },
       },
       orderBy: [{ createdAt: 'desc' }],
+    }),
+    prisma.spaTherapist.findMany({
+      where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: location.id, isActive: true },
+      select: {
+        id: true,
+        displayName: true,
+        specialties: true,
+        acceptingWalkIns: true,
+        qualifiedServices: { select: { serviceId: true } },
+      },
+      orderBy: [{ displayName: 'asc' }],
     }),
     prisma.spaAppointment.findMany({
       where: {
@@ -146,7 +186,19 @@ export async function getSpaPosWorkspace(params: {
       include: {
         items: {
           include: {
-            service: { select: { id: true, name: true, price: true, taxRate: true, taxTreatment: true, posProductId: true, imageUrl: true } },
+            service: {
+              select: {
+                id: true,
+                name: true,
+                price: true,
+                taxRate: true,
+                taxTreatment: true,
+                posProductId: true,
+                imageUrl: true,
+                department: true,
+                serviceType: true,
+              },
+            },
             therapist: { select: { id: true, displayName: true } },
             therapists: { include: { therapist: { select: { id: true, displayName: true } } }, orderBy: { role: 'asc' } },
             room: { select: { id: true, name: true } },
@@ -157,7 +209,7 @@ export async function getSpaPosWorkspace(params: {
         },
       },
       orderBy: [{ scheduledStart: 'asc' }],
-      take: 60,
+      take: 80,
     }),
     outletId
       ? prisma.posSession.findMany({
@@ -170,11 +222,58 @@ export async function getSpaPosWorkspace(params: {
       ? prisma.posOrder.findMany({
           where: { propertyId: params.propertyId, outletId },
           include: {
-            items: { select: { id: true, productName: true, quantity: true, unitPrice: true, total: true } },
-            payments: { select: { id: true, method: true, amount: true, status: true, paidAt: true } },
+            serverStaff: { select: { id: true, firstName: true, lastName: true } },
+            items: {
+              select: {
+                id: true,
+                productName: true,
+                quantity: true,
+                unitPrice: true,
+                subtotal: true,
+                taxAmount: true,
+                total: true,
+                notes: true,
+                serviceDepartmentSnapshot: true,
+                serviceTypeSnapshot: true,
+                variantNameSnapshot: true,
+              },
+            },
+            payments: {
+              select: {
+                id: true,
+                method: true,
+                amount: true,
+                status: true,
+                reference: true,
+                paidAt: true,
+              },
+            },
+            voids: {
+              select: { id: true, reason: true, authorizerId: true, createdAt: true },
+              orderBy: { createdAt: 'desc' },
+            },
+            spaAppointments: { select: { id: true, appointmentNumber: true }, take: 1 },
           },
           orderBy: [{ createdAt: 'desc' }],
-          take: 25,
+          take: 60,
+        })
+      : [],
+    outletId
+      ? prisma.posOrder.findMany({
+          where: { propertyId: params.propertyId, outletId, createdAt: { gte: todayStart } },
+          include: {
+            items: {
+              select: {
+                quantity: true,
+                total: true,
+                serviceCodeSnapshot: true,
+                serviceDepartmentSnapshot: true,
+                product: { select: { spaRetailProduct: { select: { id: true } } } },
+              },
+            },
+            payments: { select: { method: true, amount: true, status: true } },
+            spaAppointments: { select: { id: true }, take: 1 },
+          },
         })
       : [],
     prisma.spaVoucher.findMany({
@@ -188,19 +287,90 @@ export async function getSpaPosWorkspace(params: {
       earnPointsPerUnit: Number(prog.earnPointsPerUnit),
       nairaPerPoint: Number(prog.nairaPerPoint),
     })),
+    prisma.spaPackage.findMany({
+      where: { organizationId: params.organizationId, propertyId: params.propertyId, isActive: true },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 40,
+    }),
+    prisma.spaMembershipPlan.findMany({
+      where: { organizationId: params.organizationId, propertyId: params.propertyId, isActive: true },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 40,
+    }),
   ]);
+
+  let todaySales = 0;
+  let transactionCount = 0;
+  let servicesSold = 0;
+  let productsSold = 0;
+  let outstandingBalances = 0;
+  let unpaidCount = 0;
+  let walkInCount = 0;
+  let appointmentCount = 0;
+  const paymentMethodBreakdown: Record<string, number> = {};
+
+  for (const ord of todayOrders) {
+    if (ord.status === 'VOIDED' || ord.status === 'CANCELLED') continue;
+    transactionCount += 1;
+    const total = Number(ord.total || 0);
+    todaySales += total;
+    if (ord.spaAppointments && ord.spaAppointments.length > 0) appointmentCount += 1;
+    else walkInCount += 1;
+
+    let paid = 0;
+    for (const p of ord.payments) {
+      if (p.status === 'CONFIRMED' || p.status === 'PAID') {
+        const amt = Number(p.amount || 0);
+        paid += amt;
+        paymentMethodBreakdown[p.method] = Math.round(((paymentMethodBreakdown[p.method] || 0) + amt) * 100) / 100;
+      }
+    }
+    const due = Math.max(0, total - paid);
+    if (due > 0.5 || ord.paymentStatus === 'UNPAID' || ord.paymentStatus === 'PARTIALLY_PAID') {
+      outstandingBalances += due;
+      unpaidCount += 1;
+    }
+    for (const it of ord.items) {
+      const qty = Number(it.quantity || 0);
+      const isRetail = !it.serviceCodeSnapshot && !it.serviceDepartmentSnapshot && Boolean(it.product?.spaRetailProduct);
+      if (isRetail) productsSold += qty;
+      else servicesSold += qty;
+    }
+  }
 
   return {
     operatingMode,
     propertyId: params.propertyId,
+    property,
     location,
     services,
     retailProducts,
+    therapists: therapists.map((t) => ({
+      id: t.id,
+      displayName: t.displayName,
+      specialties: t.specialties,
+      acceptingWalkIns: t.acceptingWalkIns,
+      qualifiedServiceIds: t.qualifiedServices.map((q) => q.serviceId),
+    })),
     appointments,
     openSessions,
     recentOrders,
     vouchers,
     loyaltyProgram,
+    packages,
+    membershipPlans,
+    posMetrics: {
+      todaySales: Math.round(todaySales * 100) / 100,
+      transactionCount,
+      servicesSold,
+      productsSold,
+      avgTicket: transactionCount > 0 ? Math.round((todaySales / transactionCount) * 100) / 100 : 0,
+      outstandingBalances: Math.round(outstandingBalances * 100) / 100,
+      unpaidCount,
+      walkInCount,
+      appointmentCount,
+      paymentMethodBreakdown,
+    },
   };
 }
 
@@ -219,6 +389,8 @@ export async function checkoutSpaOrder(input: {
   folioId?: string | null;
   roomNumber?: string | null;
   discountAmount?: number;
+  tipAmount?: number;
+  allowPartial?: boolean;
   voucherCode?: string | null;
   redeemPoints?: number | null;
   notes?: string | null;
@@ -472,15 +644,17 @@ export async function checkoutSpaOrder(input: {
     const summary = calculateSpaCheckoutSummary({
       items: pricedItems,
       discountAmount: effectiveDiscount,
+      tipAmount: input.tipAmount ?? 0,
       taxMode,
       serviceChargeRate,
     });
 
-    validateSpaSplitPayments({
+    const paymentCheck = validateSpaSplitPayments({
       payments: input.payments,
       netTotal: summary.netTotal,
       operatingMode,
       hasFolioId: Boolean(resolvedFolioId),
+      allowPartial: input.allowPartial,
     });
 
     // Resolve or lazily open an active Spa POS shift session
@@ -523,6 +697,7 @@ export async function checkoutSpaOrder(input: {
       taxRate: number;
       taxAmount: number;
       total: number;
+      notes: string | null;
       snapshot: PosItemSnapshot | null;
     }> = [];
 
@@ -575,6 +750,10 @@ export async function checkoutSpaOrder(input: {
         throw new Error(`Unable to resolve POS product for item "${line.name}"`);
       }
 
+      const itemNoteParts: string[] = [];
+      if (line.specialistName?.trim()) itemNoteParts.push(`Specialist: ${line.specialistName.trim()}`);
+      if (line.notes?.trim()) itemNoteParts.push(line.notes.trim());
+
       resolvedItems.push({
         productId,
         productName: line.name,
@@ -584,11 +763,18 @@ export async function checkoutSpaOrder(input: {
         taxRate: taxLine.taxRate,
         taxAmount: taxLine.taxAmount,
         total: taxLine.total,
+        notes: itemNoteParts.length > 0 ? itemNoteParts.join(' | ') : null,
         snapshot: itemSnapshots[i] ?? null,
       });
     }
 
     await GLMappingService.ensureSpaGlAccounts(input.propertyId, tx);
+
+    const orderNoteParts: string[] = [];
+    if (input.notes?.trim()) orderNoteParts.push(input.notes.trim());
+    if (summary.tipAmount > 0) orderNoteParts.push(`Tip: ₦${summary.tipAmount.toFixed(2)}`);
+    if (input.voucherCode?.trim()) orderNoteParts.push(`Voucher: ${input.voucherCode.trim().toUpperCase()}`);
+    if (resolvedGuestId) orderNoteParts.push(`GuestRef:${resolvedGuestId}`);
 
     const order = await tx.posOrder.create({
       data: {
@@ -612,7 +798,7 @@ export async function checkoutSpaOrder(input: {
         total: summary.netTotal,
         displayName: input.customerName.trim(),
         tableNumber: input.roomNumber || undefined,
-        notes: input.notes || undefined,
+        notes: orderNoteParts.length > 0 ? orderNoteParts.join(' | ') : undefined,
         operationId: input.operationId,
         deviceId: input.deviceId || undefined,
         items: {
@@ -625,6 +811,7 @@ export async function checkoutSpaOrder(input: {
             taxRate: it.taxRate,
             taxAmount: it.taxAmount,
             total: it.total,
+            notes: it.notes || undefined,
             ...(it.snapshot
               ? {
                   serviceCodeSnapshot: it.snapshot.serviceCodeSnapshot,
@@ -759,20 +946,34 @@ export async function checkoutSpaOrder(input: {
       );
     }
 
-    // Deduct retail product inventory (treatments have inventoryMode = NON_STOCK)
-    await InventoryService.commitSaleInTransaction(tx, order.id, input.actorId, `SPA_SALE_${input.operationId}`);
+    const isFullyPaid = paymentCheck.paymentStatus === 'PAID';
+    const nextPaymentStatus =
+      paymentCheck.paymentStatus === 'PAID'
+        ? 'PAID'
+        : paymentCheck.paymentStatus === 'PARTIAL'
+          ? 'PARTIALLY_PAID'
+          : 'UNPAID';
+
+    // Only commit finalized retail inventory deduction once full payment is recorded and verified.
+    if (isFullyPaid) {
+      await InventoryService.commitSaleInTransaction(tx, order.id, input.actorId, `SPA_SALE_${input.operationId}`);
+    }
 
     const closedOrder = await tx.posOrder.update({
       where: { id: order.id },
       data: {
-        paymentStatus: 'PAID',
-        status: 'CLOSED',
-        closedAt: new Date(),
+        paymentStatus: nextPaymentStatus,
+        status: isFullyPaid ? 'CLOSED' : 'SUBMITTED',
+        closedAt: isFullyPaid ? new Date() : null,
       },
-      include: { items: true, payments: true },
+      include: {
+        serverStaff: { select: { id: true, firstName: true, lastName: true } },
+        items: true,
+        payments: true,
+      },
     });
 
-    if (input.appointmentId) {
+    if (input.appointmentId && isFullyPaid) {
       await tx.spaAppointment.updateMany({
         where: { id: input.appointmentId, organizationId: input.organizationId, propertyId: input.propertyId },
         data: { posOrderId: closedOrder.id },
@@ -780,7 +981,7 @@ export async function checkoutSpaOrder(input: {
     }
 
     let loyaltyAward: Awaited<ReturnType<typeof awardSpaPointsInTx>> | null = null;
-    if (resolvedGuestId && summary.netTotal > 0) {
+    if (isFullyPaid && resolvedGuestId && summary.netBeforeTip > 0) {
       let serviceGross = 0;
       let retailGross = 0;
       for (let i = 0; i < pricedItems.length; i++) {
@@ -793,8 +994,8 @@ export async function checkoutSpaOrder(input: {
       }
       const grossLines = serviceGross + retailGross;
       const serviceAmountPaid =
-        grossLines > 0 ? Math.round(((serviceGross / grossLines) * summary.netTotal) * 100) / 100 : summary.netTotal;
-      const retailAmountPaid = Math.round((summary.netTotal - serviceAmountPaid) * 100) / 100;
+        grossLines > 0 ? Math.round(((serviceGross / grossLines) * summary.netBeforeTip) * 100) / 100 : summary.netBeforeTip;
+      const retailAmountPaid = Math.round((summary.netBeforeTip - serviceAmountPaid) * 100) / 100;
 
       loyaltyAward = await awardSpaPointsInTx(tx, {
         organizationId: input.organizationId,
@@ -814,6 +1015,7 @@ export async function checkoutSpaOrder(input: {
       order: closedOrder,
       payments: createdPayments,
       summary,
+      balanceDue: paymentCheck.balanceDue,
       loyalty: {
         guestId: resolvedGuestId,
         redeemedPoints: loyaltyRedemption?.pointsUsed ?? 0,
@@ -826,11 +1028,191 @@ export async function checkoutSpaOrder(input: {
   });
 }
 
+export async function settleSpaOrderBalance(input: {
+  organizationId: string;
+  propertyId: string;
+  orderId: string;
+  folioId?: string | null;
+  reservationId?: string | null;
+  guestId?: string | null;
+  payments: SpaSplitPaymentInput[];
+  actorId: string;
+  operationId: string;
+}) {
+  return prisma.$transaction(async (tx) => {
+    const order = await tx.posOrder.findFirst({
+      where: { id: input.orderId, propertyId: input.propertyId },
+      include: {
+        property: { select: { id: true, organizationId: true, propertyType: true, businessDate: true, timezone: true, baseCurrency: true } },
+        outlet: true,
+        items: true,
+        payments: true,
+      },
+    });
+    if (!order) throw new Error('Spa POS order not found');
+    if (order.status === 'VOIDED' || order.status === 'CANCELLED') {
+      throw new Error('Cannot collect payment on a voided or cancelled order');
+    }
+
+    const total = Number(order.total || 0);
+    const alreadyPaid = order.payments
+      .filter((p) => p.status === 'CONFIRMED' || p.status === 'PAID')
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const remaining = Math.round(Math.max(0, total - alreadyPaid) * 100) / 100;
+    if (remaining <= 0.5) {
+      return { order, alreadyPaid: true, balanceDue: 0 };
+    }
+
+    const operatingMode = order.property.propertyType === 'STANDALONE_SPA' ? 'STANDALONE' : 'HOTEL_INTEGRATED';
+    const businessDate = order.property.businessDate || getPropertyBusinessDate(order.property.timezone);
+    const resolvedFolioId = input.folioId || order.folioId || null;
+    const resolvedReservationId = input.reservationId || order.reservationId || null;
+
+    const addCheck = validateSpaSplitPayments({
+      payments: input.payments,
+      netTotal: remaining,
+      operatingMode,
+      hasFolioId: Boolean(resolvedFolioId),
+      allowPartial: true,
+    });
+
+    const resolvedStaffId =
+      (await tx.staff.findFirst({ where: { userId: input.actorId, organizationId: input.organizationId }, select: { id: true } }))?.id ||
+      order.serverStaffId ||
+      null;
+
+    // Ensure open session for cash tracking
+    let sessionId = order.sessionId;
+    if (!sessionId) {
+      const openSession = await tx.posSession.findFirst({
+        where: { propertyId: input.propertyId, outletId: order.outletId, status: 'OPEN' },
+        orderBy: { openedAt: 'desc' },
+        select: { id: true },
+      });
+      sessionId = openSession?.id ?? null;
+    }
+
+    for (let idx = 0; idx < input.payments.length; idx++) {
+      const leg = input.payments[idx];
+      const legOpId = `${input.operationId}_settle_${idx}`;
+
+      if (leg.method === 'ROOM_CHARGE' && resolvedFolioId) {
+        const folio = await tx.folio.findUniqueOrThrow({ where: { id: resolvedFolioId }, include: { reservation: true } });
+        if (folio.status === 'CLOSED') throw new Error('Selected hotel folio is closed');
+        await tx.folioItem.create({
+          data: {
+            folioId: folio.id,
+            businessDate,
+            type: 'CHARGE',
+            source: FolioItemSource.SPA,
+            revenueCategory: 'OTHER',
+            revenueClass: 'SPA',
+            description: `Spa Balance Settlement - Order #${order.orderNumber}`,
+            quantity: 1,
+            unitAmount: leg.amount,
+            amount: leg.amount,
+            currency: order.property.baseCurrency || 'NGN',
+            baseAmount: leg.amount,
+            posTransactionId: order.id,
+            postedBy: input.actorId,
+            operationId: `folio_settle_${legOpId}`,
+            reservationId: resolvedReservationId || folio.reservationId,
+            guestId: folio.guestId,
+          },
+        });
+        await tx.folio.update({
+          where: { id: folio.id },
+          data: { totalCharges: { increment: leg.amount }, balance: { increment: leg.amount } },
+        });
+        await reconcileFolioBalanceFromCounters(tx, folio.id);
+      }
+
+      const payment = await tx.posPayment.create({
+        data: {
+          orderId: order.id,
+          method: leg.method as PaymentMethod,
+          amount: leg.amount,
+          currency: order.property.baseCurrency || 'NGN',
+          status: 'CONFIRMED',
+          sessionId: sessionId || undefined,
+          processedById: resolvedStaffId || undefined,
+          reference: leg.reference || order.orderNumber,
+          operationId: legOpId,
+          businessDate,
+          paidAt: new Date(),
+        },
+      });
+
+      if (leg.method === 'CASH' && sessionId) {
+        await tx.posSession.update({
+          where: { id: sessionId },
+          data: { cashSales: { increment: leg.amount } },
+        });
+      }
+
+      await PosPaymentAccountingService.processPaymentAccounting(
+        tx,
+        payment,
+        order as any,
+        resolvedStaffId || input.actorId,
+      );
+    }
+
+    const isNowPaid = addCheck.balanceDue <= 0.5;
+    if (isNowPaid) {
+      await InventoryService.commitSaleInTransaction(
+        tx,
+        order.id,
+        input.actorId,
+        `SPA_SALE_${order.operationId || order.id}`,
+      );
+    }
+
+    const updatedOrder = await tx.posOrder.update({
+      where: { id: order.id },
+      data: {
+        paymentStatus: isNowPaid ? 'PAID' : 'PARTIALLY_PAID',
+        status: isNowPaid ? 'CLOSED' : 'SUBMITTED',
+        closedAt: isNowPaid ? new Date() : null,
+        folioId: resolvedFolioId || order.folioId || undefined,
+      },
+      include: {
+        serverStaff: { select: { id: true, firstName: true, lastName: true } },
+        items: true,
+        payments: true,
+      },
+    });
+
+    if (isNowPaid) {
+      const guestMatch = order.notes?.match(/GuestRef:([0-9a-f-]{36})/i);
+      const resolvedGuestId = input.guestId || guestMatch?.[1] || null;
+      if (resolvedGuestId && total > 0) {
+        await awardSpaPointsInTx(tx, {
+          organizationId: input.organizationId,
+          propertyId: input.propertyId,
+          guestId: resolvedGuestId,
+          serviceAmountPaid: total,
+          retailAmountPaid: 0,
+          referenceType: 'POS_ORDER',
+          referenceId: order.id,
+          description: `Earned on settled Spa POS order ${order.orderNumber}`,
+          actorId: input.actorId,
+          operationId: `${input.operationId}_earn`,
+        }).catch(() => {});
+      }
+    }
+
+    return { order: updatedOrder, balanceDue: addCheck.balanceDue };
+  });
+}
+
 export async function refundSpaOrder(input: {
   organizationId: string;
   propertyId: string;
   orderId: string;
   reason: string;
+  amount?: number;
+  mode?: 'REFUND' | 'VOID';
   actorId: string;
   operationId: string;
 }) {
@@ -848,12 +1230,97 @@ export async function refundSpaOrder(input: {
     if (!order) throw new Error('Spa POS order not found');
     if (order.status === 'VOIDED') throw new Error('Order has already been refunded/voided');
 
+    const confirmedPayments = order.payments.filter((p) => p.status === 'CONFIRMED' || p.status === 'PAID');
+    const totalConfirmed = confirmedPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const isPartialRefund =
+      input.mode !== 'VOID' &&
+      input.amount != null &&
+      input.amount > 0 &&
+      input.amount < totalConfirmed - 0.5;
+
+    if (isPartialRefund) {
+      const partialAmt = Math.round(Number(input.amount) * 100) / 100;
+      await tx.posVoid.create({
+        data: {
+          orderId: order.id,
+          reason: `[Partial Refund ₦${partialAmt.toLocaleString()}] ${input.reason.trim()}`,
+          authorizerId: input.actorId,
+          businessDate: order.businessDate,
+          operationId: input.operationId,
+        },
+      });
+
+      const primaryPay = confirmedPayments[0];
+      if (primaryPay) {
+        const assetAccountId = await GLMappingService.getAssetAccountForMethod(order.propertyId, primaryPay.method);
+        const refundGlAccount = await tx.chartOfAccount.findFirst({
+          where: { propertyId: order.propertyId, code: '4910', isActive: true },
+        });
+        if (refundGlAccount) {
+          await GeneralLedgerService.postJournal(
+            {
+              userId: input.actorId,
+              propertyIds: [order.propertyId],
+              organizationId: input.organizationId,
+              role: 'SYSTEM',
+              permissions: [],
+              outletIds: [],
+            } as any,
+            {
+              propertyId: order.propertyId,
+              entryDate: order.businessDate,
+              reference: `PREFUND-${order.orderNumber}`,
+              description: `Spa POS Partial Refund (${input.reason}) - Order #${order.orderNumber}`,
+              sourceModule: 'POS',
+              lines: [
+                {
+                  accountId: refundGlAccount.id,
+                  debit: partialAmt,
+                  credit: 0,
+                  description: `Partial refund contra-revenue for ${order.orderNumber}`,
+                  sourceType: 'POS_REFUND',
+                  sourceId: primaryPay.id,
+                  outletId: order.outletId,
+                },
+                {
+                  accountId: assetAccountId,
+                  debit: 0,
+                  credit: partialAmt,
+                  description: `Partial refund (${primaryPay.method}) for ${order.orderNumber}`,
+                  sourceType: 'POS_REFUND',
+                  sourceId: primaryPay.id,
+                  outletId: order.outletId,
+                },
+              ],
+            },
+            tx,
+          );
+        }
+        if (primaryPay.method === 'CASH' && order.sessionId) {
+          await tx.posSession.update({
+            where: { id: order.sessionId },
+            data: { cashRefunds: { increment: partialAmt } },
+          });
+        }
+      }
+
+      const nextNotes = [order.notes, `Partial Refund: ₦${partialAmt.toFixed(2)} (${input.reason.trim()})`]
+        .filter(Boolean)
+        .join(' | ');
+      await tx.posOrder.update({
+        where: { id: order.id },
+        data: { notes: nextNotes, updatedBy: input.actorId },
+      });
+
+      return { success: true, orderId: order.id, partial: true, refundedAmount: partialAmt };
+    }
+
     await InventoryService.restoreSale(order.id, input.actorId, `SPA_REFUND_${input.operationId}`, tx);
 
     await tx.posVoid.create({
       data: {
         orderId: order.id,
-        reason: input.reason.trim(),
+        reason: `[${input.mode === 'VOID' ? 'Void' : 'Full Refund'}] ${input.reason.trim()}`,
         authorizerId: input.actorId,
         businessDate: order.businessDate,
         operationId: input.operationId,
@@ -861,7 +1328,6 @@ export async function refundSpaOrder(input: {
     });
 
     let cashTotal = 0;
-    const confirmedPayments = order.payments.filter((p) => p.status === 'CONFIRMED' || p.status === 'PAID');
     for (const pay of confirmedPayments) {
       await tx.posPayment.update({
         where: { id: pay.id },
@@ -973,5 +1439,303 @@ export async function refundSpaOrder(input: {
     });
 
     return { success: true, orderId: order.id };
+  });
+}
+
+export async function getSpaShiftOverview(params: {
+  organizationId: string;
+  propertyId: string;
+  spaLocationId?: string | null;
+}) {
+  const defaultLoc = await ensureDefaultSpaLocation(params.organizationId, params.propertyId);
+  const loc = params.spaLocationId
+    ? (await prisma.spaLocation.findFirst({
+        where: { id: params.spaLocationId, organizationId: params.organizationId, propertyId: params.propertyId },
+      })) || defaultLoc
+    : defaultLoc;
+
+  if (!loc.posOutletId) {
+    return { activeShift: null, recentShifts: [], breakdown: {}, voidCount: 0, outstandingCount: 0, auditTrail: [] };
+  }
+
+  const [activeShift, recentShifts] = await Promise.all([
+    prisma.posSession.findFirst({
+      where: { propertyId: params.propertyId, outletId: loc.posOutletId, status: 'OPEN' },
+      include: {
+        primaryOperator: { select: { id: true, firstName: true, lastName: true } },
+        controlAudits: { orderBy: { createdAt: 'desc' }, take: 20 },
+      },
+      orderBy: { openedAt: 'desc' },
+    }),
+    prisma.posSession.findMany({
+      where: { propertyId: params.propertyId, outletId: loc.posOutletId, status: { not: 'OPEN' } },
+      include: { primaryOperator: { select: { id: true, firstName: true, lastName: true } } },
+      orderBy: { closedAt: 'desc' },
+      take: 15,
+    }),
+  ]);
+
+  const breakdown: Record<string, number> = {};
+  let totalSales = 0;
+  let totalRefunds = 0;
+  let voidCount = 0;
+  let outstandingCount = 0;
+
+  if (activeShift) {
+    const orders = await prisma.posOrder.findMany({
+      where: { propertyId: params.propertyId, sessionId: activeShift.id },
+      include: { payments: true },
+    });
+    for (const o of orders) {
+      if (o.status === 'VOIDED') {
+        voidCount += 1;
+        totalRefunds += Number(o.total || 0);
+        continue;
+      }
+      totalSales += Number(o.total || 0);
+      if (o.paymentStatus === 'UNPAID' || o.paymentStatus === 'PARTIALLY_PAID') {
+        outstandingCount += 1;
+      }
+      for (const p of o.payments) {
+        if (p.status === 'CONFIRMED' || p.status === 'PAID') {
+          breakdown[p.method] = Math.round(((breakdown[p.method] || 0) + Number(p.amount || 0)) * 100) / 100;
+        }
+      }
+    }
+  }
+
+  const expectedCash = activeShift
+    ? Math.round(
+        (Number(activeShift.openingCash || 0) +
+          Number(activeShift.cashSales || 0) +
+          Number(activeShift.cashIn || 0) -
+          Number(activeShift.cashOut || 0) -
+          Number(activeShift.cashRefunds || 0)) *
+          100,
+      ) / 100
+    : 0;
+
+  return {
+    locationId: loc.id,
+    activeShift: activeShift
+      ? {
+          id: activeShift.id,
+          status: activeShift.status,
+          controlStatus: activeShift.controlStatus,
+          openedAt: activeShift.openedAt.toISOString(),
+          businessDate: activeShift.businessDate.toISOString(),
+          cashierName: activeShift.primaryOperator
+            ? `${activeShift.primaryOperator.firstName} ${activeShift.primaryOperator.lastName}`.trim()
+            : 'Cashier',
+          openingCash: Number(activeShift.openingCash),
+          cashSales: Number(activeShift.cashSales),
+          cashRefunds: Number(activeShift.cashRefunds),
+          cashIn: Number(activeShift.cashIn),
+          cashOut: Number(activeShift.cashOut),
+          expectedCash,
+          totalSales: Math.round(totalSales * 100) / 100,
+          totalRefunds: Math.round(totalRefunds * 100) / 100,
+        }
+      : null,
+    breakdown,
+    voidCount,
+    outstandingCount,
+    auditTrail: activeShift?.controlAudits.map((a) => ({
+      id: a.id,
+      action: a.action,
+      reason: a.reason,
+      createdAt: a.createdAt.toISOString(),
+    })) ?? [],
+    recentShifts: recentShifts.map((s) => ({
+      id: s.id,
+      status: s.status,
+      businessDate: s.businessDate.toISOString(),
+      openedAt: s.openedAt.toISOString(),
+      closedAt: s.closedAt?.toISOString() ?? null,
+      cashierName: s.primaryOperator
+        ? `${s.primaryOperator.firstName} ${s.primaryOperator.lastName}`.trim()
+        : 'Cashier',
+      openingCash: Number(s.openingCash),
+      expectedCash: Number(s.expectedCash),
+      actualCash: s.actualCash != null ? Number(s.actualCash) : null,
+      variance: s.variance != null ? Number(s.variance) : null,
+      cashSales: Number(s.cashSales),
+      cashRefunds: Number(s.cashRefunds),
+      reasonNotes: s.reasonNotes,
+    })),
+  };
+}
+
+export async function manageSpaShift(
+  input:
+    | {
+        action: 'OPEN_SHIFT';
+        organizationId: string;
+        propertyId: string;
+        spaLocationId?: string | null;
+        openingCash: number;
+        notes?: string | null;
+        actorId: string;
+      }
+    | {
+        action: 'CASH_MOVEMENT';
+        organizationId: string;
+        propertyId: string;
+        sessionId: string;
+        direction: 'CASH_IN' | 'CASH_OUT';
+        amount: number;
+        reason: string;
+        actorId: string;
+      }
+    | {
+        action: 'CLOSE_SHIFT';
+        organizationId: string;
+        propertyId: string;
+        sessionId: string;
+        actualCash: number;
+        declarationNotes?: string | null;
+        actorId: string;
+      },
+) {
+  if (input.action === 'OPEN_SHIFT') {
+    const defaultLoc = await ensureDefaultSpaLocation(input.organizationId, input.propertyId);
+    const loc = input.spaLocationId
+      ? (await prisma.spaLocation.findFirst({ where: { id: input.spaLocationId, propertyId: input.propertyId } })) || defaultLoc
+      : defaultLoc;
+    if (!loc.posOutletId) throw new Error('Spa POS outlet is not configured');
+
+    const property = await prisma.property.findUniqueOrThrow({
+      where: { id: input.propertyId },
+      select: { businessDate: true, timezone: true },
+    });
+    const businessDate = property.businessDate || getPropertyBusinessDate(property.timezone);
+    const existing = await prisma.posSession.findFirst({
+      where: { propertyId: input.propertyId, outletId: loc.posOutletId, status: 'OPEN' },
+    });
+    if (existing) return { shift: existing, alreadyOpen: true };
+
+    const staff = await prisma.staff.findFirst({
+      where: { userId: input.actorId, organizationId: input.organizationId },
+      select: { id: true },
+    });
+
+    const shift = await prisma.$transaction(async (tx) => {
+      const created = await tx.posSession.create({
+        data: {
+          propertyId: input.propertyId,
+          outletId: loc.posOutletId!,
+          businessDate,
+          status: 'OPEN',
+          controlStatus: 'OPEN',
+          bankType: 'CENTRAL',
+          bankingModel: 'CENTRAL_CASHIER',
+          openingCash: input.openingCash,
+          expectedCash: input.openingCash,
+          openedBy: input.actorId,
+          primaryOperatorId: staff?.id ?? null,
+          reasonNotes: input.notes || null,
+        },
+      });
+      await tx.shiftControlAudit.create({
+        data: {
+          propertyId: input.propertyId,
+          posSessionId: created.id,
+          action: 'OPEN_SHIFT',
+          toStatus: 'OPEN',
+          performedBy: input.actorId,
+          reason: input.notes || `Opened shift with ₦${Number(input.openingCash).toLocaleString()} float`,
+          idempotencyKey: `spa-shift-open-${created.id}`,
+        },
+      });
+      return created;
+    });
+    return { shift };
+  }
+
+  if (input.action === 'CASH_MOVEMENT') {
+    return prisma.$transaction(async (tx) => {
+      const session = await tx.posSession.findFirst({
+        where: { id: input.sessionId, propertyId: input.propertyId, status: 'OPEN' },
+      });
+      if (!session) throw new Error('Active shift not found');
+
+      const amount = Math.round(Number(input.amount) * 100) / 100;
+      const nextCashIn = Number(session.cashIn) + (input.direction === 'CASH_IN' ? amount : 0);
+      const nextCashOut = Number(session.cashOut) + (input.direction === 'CASH_OUT' ? amount : 0);
+      const expectedCash =
+        Math.round(
+          (Number(session.openingCash) + Number(session.cashSales) + nextCashIn - nextCashOut - Number(session.cashRefunds)) * 100,
+        ) / 100;
+
+      const updated = await tx.posSession.update({
+        where: { id: session.id },
+        data: {
+          cashIn: nextCashIn,
+          cashOut: nextCashOut,
+          expectedCash,
+        },
+      });
+      await tx.shiftControlAudit.create({
+        data: {
+          propertyId: input.propertyId,
+          posSessionId: session.id,
+          action: input.direction,
+          performedBy: input.actorId,
+          reason: `${input.direction === 'CASH_IN' ? 'Added' : 'Withdrew'} ₦${amount.toLocaleString()}: ${input.reason}`,
+          idempotencyKey: `spa-shift-${input.direction.toLowerCase()}-${session.id}-${randomUUID()}`,
+        },
+      });
+      return { shift: updated };
+    });
+  }
+
+  // CLOSE_SHIFT
+  return prisma.$transaction(async (tx) => {
+    const session = await tx.posSession.findFirst({
+      where: { id: input.sessionId, propertyId: input.propertyId, status: 'OPEN' },
+    });
+    if (!session) throw new Error('Active shift not found or already closed');
+
+    const expectedCash =
+      Math.round(
+        (Number(session.openingCash) +
+          Number(session.cashSales) +
+          Number(session.cashIn) -
+          Number(session.cashOut) -
+          Number(session.cashRefunds)) *
+          100,
+      ) / 100;
+    const actualCash = Math.round(Number(input.actualCash) * 100) / 100;
+    const variance = Math.round((actualCash - expectedCash) * 100) / 100;
+
+    const updated = await tx.posSession.update({
+      where: { id: session.id },
+      data: {
+        status: 'CLOSED',
+        controlStatus: 'SUBMITTED',
+        expectedCash,
+        actualCash,
+        variance,
+        varianceStatus: Math.abs(variance) < 0.01 ? 'BALANCED' : variance > 0 ? 'OVERAGE' : 'SHORTAGE',
+        reasonNotes: input.declarationNotes || session.reasonNotes || null,
+        closedBy: input.actorId,
+        closedAt: new Date(),
+        submittedBy: input.actorId,
+        submittedAt: new Date(),
+      },
+    });
+    await tx.shiftControlAudit.create({
+      data: {
+        propertyId: input.propertyId,
+        posSessionId: session.id,
+        action: 'CLOSE_SHIFT',
+        fromStatus: 'OPEN',
+        toStatus: 'CLOSED',
+        performedBy: input.actorId,
+        reason: input.declarationNotes || `Closed shift (Expected ₦${expectedCash.toLocaleString()}, Actual ₦${actualCash.toLocaleString()}, Variance ₦${variance.toLocaleString()})`,
+        idempotencyKey: `spa-shift-close-${session.id}`,
+      },
+    });
+    return { shift: updated, expectedCash, actualCash, variance };
   });
 }

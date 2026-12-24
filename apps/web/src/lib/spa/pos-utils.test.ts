@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateSpaCheckoutSummary, evaluateSpaVoucher, validateSpaSplitPayments } from './pos-utils';
+import {
+  calculateSpaCheckoutSummary,
+  calculateSpaDiscountAmount,
+  evaluateSpaVoucher,
+  validateSpaSplitPayments,
+} from './pos-utils';
 
-test('calculateSpaCheckoutSummary separates service and retail totals and applies discount cleanly', () => {
+test('calculateSpaCheckoutSummary separates service and retail totals and applies discount and tip cleanly', () => {
   const summary = calculateSpaCheckoutSummary({
     items: [
       { kind: 'SERVICE', name: 'Deep Tissue Massage', quantity: 1, unitPrice: 35000, taxRate: 7.5 },
@@ -10,6 +15,7 @@ test('calculateSpaCheckoutSummary separates service and retail totals and applie
       { kind: 'RETAIL', name: 'Body Scrub', quantity: 1, unitPrice: 8000, taxRate: 7.5 },
     ],
     discountAmount: 5000,
+    tipAmount: 2500,
     taxMode: 'INCLUSIVE',
   });
 
@@ -17,10 +23,14 @@ test('calculateSpaCheckoutSummary separates service and retail totals and applie
   assert.equal(summary.retailSubtotal, 20000);
   assert.equal(summary.subtotal, 55000);
   assert.equal(summary.discount, 5000);
-  assert.equal(summary.netTotal, 50000);
+  assert.equal(summary.tipAmount, 2500);
+  assert.equal(summary.netBeforeTip, 50000);
+  assert.equal(summary.netTotal, 52500);
+  assert.equal(calculateSpaDiscountAmount({ grossTotal: 50000, mode: 'PERCENTAGE', value: 10 }), 5000);
+  assert.equal(calculateSpaDiscountAmount({ grossTotal: 50000, mode: 'FIXED', value: 70000 }), 50000);
 });
 
-test('validateSpaSplitPayments allows mixed cash + room charge on HOTEL_INTEGRATED and blocks room charge on STANDALONE', () => {
+test('validateSpaSplitPayments allows mixed cash + room charge on HOTEL_INTEGRATED, supports partial when enabled, and blocks overpayment or room charge on STANDALONE', () => {
   assert.deepEqual(
     validateSpaSplitPayments({
       payments: [
@@ -31,7 +41,41 @@ test('validateSpaSplitPayments allows mixed cash + room charge on HOTEL_INTEGRAT
       operatingMode: 'HOTEL_INTEGRATED',
       hasFolioId: true,
     }),
-    { paidSum: 50000 },
+    { paidSum: 50000, balanceDue: 0, paymentStatus: 'PAID' },
+  );
+
+  assert.deepEqual(
+    validateSpaSplitPayments({
+      payments: [{ method: 'CASH', amount: 20000 }],
+      netTotal: 50000,
+      operatingMode: 'STANDALONE',
+      hasFolioId: false,
+      allowPartial: true,
+    }),
+    { paidSum: 20000, balanceDue: 30000, paymentStatus: 'PARTIAL' },
+  );
+
+  assert.deepEqual(
+    validateSpaSplitPayments({
+      payments: [],
+      netTotal: 50000,
+      operatingMode: 'STANDALONE',
+      hasFolioId: false,
+      allowPartial: true,
+    }),
+    { paidSum: 0, balanceDue: 50000, paymentStatus: 'UNPAID' },
+  );
+
+  assert.throws(
+    () =>
+      validateSpaSplitPayments({
+        payments: [{ method: 'CASH', amount: 60000 }],
+        netTotal: 50000,
+        operatingMode: 'STANDALONE',
+        hasFolioId: false,
+        allowPartial: true,
+      }),
+    /cannot exceed the checkout total/i,
   );
 
   assert.throws(

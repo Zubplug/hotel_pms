@@ -27,6 +27,7 @@ const updateLocationSchema = z.object({
   allowOnlineBooking: z.boolean().optional(),
   operatingHours: z.record(z.unknown()).optional(),
   deliveryFeeConfig: deliveryFeeConfigSchema,
+  consultationTranscriptRetentionMonths: z.coerce.number().int().min(0).max(120).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -203,6 +204,9 @@ export async function PATCH(request: NextRequest) {
         ...(parsed.data.allowOnlineBooking !== undefined ? { allowOnlineBooking: parsed.data.allowOnlineBooking } : {}),
         ...(parsed.data.operatingHours !== undefined ? { operatingHours: parsed.data.operatingHours as any } : {}),
         ...(parsed.data.deliveryFeeConfig !== undefined ? { deliveryFeeConfig: parsed.data.deliveryFeeConfig as any } : {}),
+        ...(parsed.data.consultationTranscriptRetentionMonths !== undefined
+          ? { consultationTranscriptRetentionMonths: parsed.data.consultationTranscriptRetentionMonths }
+          : {}),
         ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
       },
       include: {

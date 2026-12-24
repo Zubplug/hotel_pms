@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, Plus, Trash2, UserCheck, X } from 'lucide-react';
+import { CalendarClock, Plus, Star, Trash2, UserCheck, Video, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { SpaImageInput } from '@/components/spa/SpaImageInput';
 
 type ShiftRow = {
   dayOfWeek: number;
@@ -32,12 +33,20 @@ type TherapistItem = {
   defaultCommissionPercent?: string | number | null;
   acceptingWalkIns: boolean;
   isActive: boolean;
+  isConsultant?: boolean;
+  consultationChannels?: string[];
+  languages?: string[];
+  consultantBio?: string | null;
+  consultantPhotoUrl?: string | null;
+  consultantRatingAvg?: string | number | null;
+  consultantRatingCount?: number;
   qualifiedServices: Array<{ service: { id: string; name: string; code: string } }>;
   schedules?: ShiftRow[];
   leaves?: LeaveRow[];
 };
 
 const WEEKDAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const CONSULT_CHANNELS = ['CHAT', 'VOICE', 'VIDEO'] as const;
 
 type ServiceOption = { id: string; name: string; code: string };
 
@@ -57,6 +66,14 @@ export default function SpaTherapistsPage() {
     endsAt: '',
     reason: '',
   });
+  const [consultantTherapist, setConsultantTherapist] = useState<TherapistItem | null>(null);
+  const [consultantDraft, setConsultantDraft] = useState({
+    isConsultant: false,
+    consultationChannels: ['VIDEO', 'CHAT'] as Array<'CHAT' | 'VOICE' | 'VIDEO'>,
+    languagesText: 'English',
+    consultantBio: '',
+    consultantPhotoUrl: '',
+  });
 
   const [form, setForm] = useState({
     displayName: '',
@@ -68,6 +85,11 @@ export default function SpaTherapistsPage() {
     defaultCommissionPercent: 20,
     acceptingWalkIns: true,
     qualifiedServiceIds: [] as string[],
+    isConsultant: false,
+    consultationChannels: ['VIDEO', 'CHAT'] as Array<'CHAT' | 'VOICE' | 'VIDEO'>,
+    languagesText: 'English',
+    consultantBio: '',
+    consultantPhotoUrl: '',
   });
 
   const loadData = useCallback(async () => {
@@ -104,6 +126,10 @@ export default function SpaTherapistsPage() {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const languages = form.languagesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const res = await provider.spa.mutateSetup('therapists', 'POST', {
       spaLocationId: locationId,
       displayName: form.displayName,
@@ -120,6 +146,11 @@ export default function SpaTherapistsPage() {
             : null,
       qualifiedServiceIds: form.qualifiedServiceIds,
       acceptingWalkIns: form.acceptingWalkIns,
+      isConsultant: form.isConsultant,
+      consultationChannels: form.isConsultant ? form.consultationChannels : [],
+      languages,
+      consultantBio: form.consultantBio.trim() || null,
+      consultantPhotoUrl: form.consultantPhotoUrl.trim() || null,
     });
     setSaving(false);
     if (res.error) {
@@ -137,7 +168,52 @@ export default function SpaTherapistsPage() {
       defaultCommissionPercent: 20,
       acceptingWalkIns: true,
       qualifiedServiceIds: [],
+      isConsultant: false,
+      consultationChannels: ['VIDEO', 'CHAT'],
+      languagesText: 'English',
+      consultantBio: '',
+      consultantPhotoUrl: '',
     });
+    await loadData();
+  }
+
+  function openConsultantModal(th: TherapistItem) {
+    setConsultantDraft({
+      isConsultant: Boolean(th.isConsultant),
+      consultationChannels:
+        Array.isArray(th.consultationChannels) && th.consultationChannels.length > 0
+          ? (th.consultationChannels.filter((c) => ['CHAT', 'VOICE', 'VIDEO'].includes(c)) as Array<'CHAT' | 'VOICE' | 'VIDEO'>)
+          : ['VIDEO', 'CHAT'],
+      languagesText: (th.languages ?? []).join(', ') || 'English',
+      consultantBio: th.consultantBio || '',
+      consultantPhotoUrl: th.consultantPhotoUrl || '',
+    });
+    setConsultantTherapist(th);
+  }
+
+  async function saveConsultantProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!consultantTherapist) return;
+    setSaving(true);
+    const languages = consultantDraft.languagesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const res = await provider.spa.mutateSetup('therapists', 'PATCH', {
+      id: consultantTherapist.id,
+      isConsultant: consultantDraft.isConsultant,
+      consultationChannels: consultantDraft.isConsultant ? consultantDraft.consultationChannels : [],
+      languages,
+      consultantBio: consultantDraft.consultantBio.trim() || null,
+      consultantPhotoUrl: consultantDraft.consultantPhotoUrl.trim() || null,
+    });
+    setSaving(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`Consultant profile updated for ${consultantTherapist.displayName}`);
+    setConsultantTherapist(null);
     await loadData();
   }
 
@@ -358,6 +434,75 @@ export default function SpaTherapistsPage() {
             Accepting walk-in appointments
           </label>
 
+          <div className="space-y-3 rounded-xl border border-teal-500/25 bg-[#08101c] p-3.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-teal-200">
+              <input
+                type="checkbox"
+                checked={form.isConsultant}
+                onChange={(e) => setForm({ ...form, isConsultant: e.target.checked })}
+                className="accent-teal-400"
+              />
+              Enable as Virtual Consultant
+            </label>
+            {form.isConsultant && (
+              <div className="space-y-2.5 pt-1">
+                <div>
+                  <span className="block text-[11px] text-slate-400 mb-1">Consultation Formats</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CONSULT_CHANNELS.map((ch) => {
+                      const active = form.consultationChannels.includes(ch);
+                      return (
+                        <button
+                          key={ch}
+                          type="button"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              consultationChannels: active
+                                ? prev.consultationChannels.filter((c) => c !== ch)
+                                : [...prev.consultationChannels, ch],
+                            }))
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                            active
+                              ? 'border-teal-400/50 bg-teal-500/20 text-teal-200'
+                              : 'border-white/10 bg-[#0e192b] text-slate-400'
+                          }`}
+                        >
+                          {ch}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Languages (comma-separated)</label>
+                  <input
+                    value={form.languagesText}
+                    onChange={(e) => setForm({ ...form, languagesText: e.target.value })}
+                    placeholder="English, French, Yoruba"
+                    className="w-full rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Consultant Bio</label>
+                  <textarea
+                    rows={2}
+                    value={form.consultantBio}
+                    onChange={(e) => setForm({ ...form, consultantBio: e.target.value })}
+                    placeholder="Clinical background, skincare focus, or holistic approach…"
+                    className="w-full rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <SpaImageInput
+                  label="Consultant Photo"
+                  value={form.consultantPhotoUrl}
+                  onChange={(url) => setForm({ ...form, consultantPhotoUrl: url })}
+                />
+              </div>
+            )}
+          </div>
+
           <button
             type="submit"
             disabled={saving || !locationId}
@@ -394,6 +539,18 @@ export default function SpaTherapistsPage() {
                             ? `₦${Number(th.monthlySalary ?? 0).toLocaleString()}/mo + ${th.defaultCommissionPercent ?? 'Rule'}%`
                             : `${th.defaultCommissionPercent != null ? `${th.defaultCommissionPercent}% ` : ''}Commission`}
                       </span>
+                      {th.isConsultant && (
+                        <span className="inline-flex items-center gap-1 rounded bg-teal-500/15 border border-teal-400/30 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
+                          <Video className="h-2.5 w-2.5" />
+                          Consultant{(th.consultationChannels?.length ?? 0) > 0 ? ` · ${th.consultationChannels!.join('/')}` : ''}
+                        </span>
+                      )}
+                      {th.isConsultant && Number(th.consultantRatingCount || 0) > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-300">
+                          <Star className="h-2.5 w-2.5 fill-amber-300" />
+                          {Number(th.consultantRatingAvg || 0).toFixed(1)} ({th.consultantRatingCount})
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
                       {th.specialties.length ? th.specialties.join(' · ') : 'General Wellness'}
@@ -413,6 +570,14 @@ export default function SpaTherapistsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 self-start">
+                    <button
+                      type="button"
+                      onClick={() => openConsultantModal(th)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-teal-400/30 bg-teal-500/10 px-2.5 py-1 text-xs font-medium text-teal-200 hover:bg-teal-500/20"
+                    >
+                      <Video className="h-3.5 w-3.5" />
+                      Consultant
+                    </button>
                     <button
                       type="button"
                       onClick={() => openScheduleModal(th)}
@@ -567,6 +732,117 @@ export default function SpaTherapistsPage() {
               )}
             </form>
           </div>
+        </div>
+      )}
+
+      {consultantTherapist && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={saveConsultantProfile}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-[#0b1525] p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h2 className="text-base font-bold text-white">
+                  Consultant Profile — {consultantTherapist.displayName}
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Shown to clients browsing virtual consultations on your online portal.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConsultantTherapist(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <label className="flex items-center gap-2 text-sm font-medium text-teal-200">
+              <input
+                type="checkbox"
+                checked={consultantDraft.isConsultant}
+                onChange={(e) => setConsultantDraft((d) => ({ ...d, isConsultant: e.target.checked }))}
+                className="accent-teal-400"
+              />
+              Available for Virtual Consultations
+            </label>
+
+            <div>
+              <span className="block text-xs text-slate-400 mb-1.5">Consultation Formats</span>
+              <div className="flex flex-wrap gap-2">
+                {CONSULT_CHANNELS.map((ch) => {
+                  const active = consultantDraft.consultationChannels.includes(ch);
+                  return (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() =>
+                        setConsultantDraft((d) => ({
+                          ...d,
+                          consultationChannels: active
+                            ? d.consultationChannels.filter((c) => c !== ch)
+                            : [...d.consultationChannels, ch],
+                        }))
+                      }
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                        active
+                          ? 'border-teal-400/50 bg-teal-500/20 text-teal-200'
+                          : 'border-white/10 bg-[#08101c] text-slate-400'
+                      }`}
+                    >
+                      {ch}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Languages (comma-separated)</label>
+              <input
+                value={consultantDraft.languagesText}
+                onChange={(e) => setConsultantDraft((d) => ({ ...d, languagesText: e.target.value }))}
+                placeholder="English, French, Yoruba"
+                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Consultant Bio</label>
+              <textarea
+                rows={4}
+                value={consultantDraft.consultantBio}
+                onChange={(e) => setConsultantDraft((d) => ({ ...d, consultantBio: e.target.value }))}
+                placeholder="Clinical certifications, skincare specialties, holistic wellness philosophy…"
+                className="w-full rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <SpaImageInput
+              label="Consultant Portrait"
+              value={consultantDraft.consultantPhotoUrl}
+              onChange={(url) => setConsultantDraft((d) => ({ ...d, consultantPhotoUrl: url }))}
+            />
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setConsultantTherapist(null)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-slate-300 hover:bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : 'Save Consultant Profile'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

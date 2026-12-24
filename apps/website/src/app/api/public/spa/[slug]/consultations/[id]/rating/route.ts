@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
+import { authorizeCustomerConsultationRequest } from '@/lib/spa-consultation-auth';
 
 const RatingSchema = z.object({
   rating: z.number().int().min(1).max(5),
@@ -16,6 +17,12 @@ export async function POST(
     const body = RatingSchema.parse(await req.json());
     const room = await prisma.spaConsultationRoom.findUnique({ where: { id: roomId } });
     if (!room) return NextResponse.json({ error: 'Consultation not found' }, { status: 404 });
+
+    const authCheck = await authorizeCustomerConsultationRequest(req, room);
+    if (!authCheck.ok) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+
     if (room.status !== 'ENDED') {
       return NextResponse.json({ error: 'Consultation must be completed before rating' }, { status: 400 });
     }
@@ -25,9 +32,6 @@ export async function POST(
 
     const appointment = await prisma.spaAppointment.findUnique({ where: { id: room.appointmentId } });
     if (!appointment) return NextResponse.json({ error: 'Appointment not found' }, { status: 404 });
-
-    const customerId = room.customerId || appointment.guestId;
-    if (!customerId) return NextResponse.json({ error: 'No customer linked' }, { status: 400 });
 
     const rating = await prisma.spaConsultationRating.create({
       data: {
@@ -44,7 +48,10 @@ export async function POST(
     const consultant = await prisma.spaTherapist.findUnique({ where: { id: room.consultantId } });
     if (consultant) {
       const newCount = (consultant.consultantRatingCount || 0) + 1;
-      const newAvg = (((Number(consultant.consultantRatingAvg) || 0) * (consultant.consultantRatingCount || 0) + body.rating) / newCount);
+      const newAvg =
+        (Number(consultant.consultantRatingAvg || 0) * (consultant.consultantRatingCount || 0) +
+          body.rating) /
+        newCount;
       await prisma.spaTherapist.update({
         where: { id: room.consultantId },
         data: { consultantRatingAvg: newAvg, consultantRatingCount: newCount },

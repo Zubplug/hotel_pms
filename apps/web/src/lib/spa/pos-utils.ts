@@ -6,6 +6,9 @@ export type SpaCartLineInput = {
   variantId?: string | null;
   addonIds?: string[] | null;
   posProductId?: string | null;
+  specialistId?: string | null;
+  specialistName?: string | null;
+  notes?: string | null;
   name: string;
   quantity: number;
   unitPrice: number;
@@ -21,9 +24,24 @@ export type SpaSplitPaymentInput = {
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+export function calculateSpaDiscountAmount(params: {
+  grossTotal: number;
+  mode: 'FIXED' | 'PERCENTAGE';
+  value: number;
+}): number {
+  const gross = Math.max(0, round2(Number(params.grossTotal) || 0));
+  const raw = Math.max(0, Number(params.value) || 0);
+  if (params.mode === 'PERCENTAGE') {
+    const pct = Math.min(100, raw);
+    return round2(Math.min(gross, (gross * pct) / 100));
+  }
+  return round2(Math.min(gross, raw));
+}
+
 export function calculateSpaCheckoutSummary(params: {
   items: SpaCartLineInput[];
   discountAmount?: number;
+  tipAmount?: number;
   taxMode?: PosTaxMode;
   serviceChargeRate?: number;
 }) {
@@ -52,7 +70,9 @@ export function calculateSpaCheckoutSummary(params: {
 
   const maxDiscount = totals.total;
   const discount = Math.min(maxDiscount, Math.max(0, round2(Number(params.discountAmount ?? 0))));
-  const netTotal = round2(Math.max(0, totals.total - discount));
+  const tipAmount = Math.max(0, round2(Number(params.tipAmount ?? 0)));
+  const netBeforeTip = round2(Math.max(0, totals.total - discount));
+  const netTotal = round2(netBeforeTip + tipAmount);
 
   return {
     subtotal: totals.subtotal,
@@ -61,7 +81,9 @@ export function calculateSpaCheckoutSummary(params: {
     taxAmount: totals.taxAmount,
     serviceCharge: totals.serviceCharge,
     discount,
+    tipAmount,
     grossTotal: totals.total,
+    netBeforeTip,
     netTotal,
     lines: totals.lines,
   };
@@ -116,11 +138,12 @@ export function validateSpaSplitPayments(params: {
   netTotal: number;
   operatingMode: 'STANDALONE' | 'HOTEL_INTEGRATED';
   hasFolioId: boolean;
+  allowPartial?: boolean;
 }) {
   if (params.netTotal <= 0 && params.payments.length === 0) {
-    return { paidSum: 0 };
+    return { paidSum: 0, balanceDue: 0, paymentStatus: 'PAID' as const };
   }
-  if (!params.payments.length) {
+  if (!params.payments.length && !params.allowPartial) {
     throw new Error('At least one payment leg is required');
   }
 
@@ -140,11 +163,19 @@ export function validateSpaSplitPayments(params: {
     paidSum = round2(paidSum + Number(p.amount));
   }
 
-  if (Math.abs(paidSum - params.netTotal) > 0.5) {
+  if (paidSum > params.netTotal + 0.5) {
+    throw new Error(`Total payments (${paidSum.toFixed(2)}) cannot exceed the checkout total (${params.netTotal.toFixed(2)})`);
+  }
+
+  if (!params.allowPartial && Math.abs(paidSum - params.netTotal) > 0.5) {
     throw new Error(`Split payments (${paidSum.toFixed(2)}) must equal the checkout total (${params.netTotal.toFixed(2)})`);
   }
 
-  return { paidSum };
+  const balanceDue = round2(Math.max(0, params.netTotal - paidSum));
+  const paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID' =
+    balanceDue <= 0.5 ? 'PAID' : paidSum > 0 ? 'PARTIAL' : 'UNPAID';
+
+  return { paidSum, balanceDue, paymentStatus };
 }
 
 export const SPA_LOYALTY_TIERS = [

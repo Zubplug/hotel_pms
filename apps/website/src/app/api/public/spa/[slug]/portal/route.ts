@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma, { resolveLoyaltyTier } from '@hotel-pms/db';
 import { buildAppointmentIcs, resolvePublicSpaTarget } from '@/lib/spa-booking';
 import { readCustomerSessionFromRequest } from '@/lib/spa-customer-auth';
+import { signConsultationRoomToken } from '@/lib/spa-consultation-auth';
 
 const UpdateProfileSchema = z.object({
   firstName: z.string().trim().min(1).max(60),
@@ -276,6 +277,13 @@ export async function GET(
               channel: a.consultationRoom.channel,
               scheduledStart: a.consultationRoom.scheduledStart.toISOString(),
               scheduledEnd: a.consultationRoom.scheduledEnd.toISOString(),
+              accessToken: (() => {
+                try {
+                  return signConsultationRoomToken(a.consultationRoom.id);
+                } catch {
+                  return null;
+                }
+              })(),
             }
           : null,
         confirmationIcs: buildAppointmentIcs({

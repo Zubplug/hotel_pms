@@ -312,7 +312,7 @@ export function BookingsView({
                     <div className="flex flex-wrap gap-2 border-t border-[color:var(--line)] pt-3">
                       {hasJoinableRoom && (
                         <a
-                          href={`/spa-book/${encodeURIComponent(slug)}/consultations/${appt.consultationRoom!.id}/waiting`}
+                          href={`/spa-book/${encodeURIComponent(slug)}/consultations/${appt.consultationRoom!.id}/waiting${appt.consultationRoom!.accessToken ? `?token=${encodeURIComponent(appt.consultationRoom!.accessToken)}` : ""}`}
                           className="spa-button spa-button-brand spa-button-sm"
                         >
                           <IconVideo className="h-3.5 w-3.5" /> Join consultation

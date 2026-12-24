@@ -75,6 +75,31 @@ export async function POST(
       where: { appointmentId: appt.id },
       data: { status: 'CANCELLED' },
     });
+    const activeRoom = await tx.spaConsultationRoom.findFirst({
+      where: {
+        appointmentId: appt.id,
+        status: { notIn: ['ENDED', 'CANCELLED', 'NO_SHOW'] },
+      },
+      select: { id: true },
+    });
+    if (activeRoom) {
+      await tx.spaConsultationRoom.update({
+        where: { id: activeRoom.id },
+        data: { status: 'CANCELLED', endedAt: new Date() },
+      });
+      await tx.spaConsultationEvent
+        .create({
+          data: {
+            organizationId: organization.id,
+            propertyId: property.id,
+            roomId: activeRoom.id,
+            eventType: 'ROOM_CANCELLED',
+            actorType: 'CUSTOMER',
+            metadata: { reason, source: 'portal_cancel' },
+          },
+        })
+        .catch(() => {});
+    }
     await tx.notification
       .create({
         data: {

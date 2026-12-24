@@ -151,6 +151,7 @@ export function SpaBookingClient(props: {
     scheduledStart: string;
     confirmationIcs: string;
     consultationRoomId?: string | null;
+    consultationAccessToken?: string | null;
   } | null>(null);
 
   // Storefront bag (persisted across dedicated category pages) & payment receipt
@@ -505,6 +506,7 @@ export function SpaBookingClient(props: {
               customerType: effectiveCustomerType,
               roomNumber: effectiveCustomerType === "HOTEL_GUEST" ? roomNumber : null,
               notes: [notes?.trim(), safeZone ? `Zone: ${safeZone}` : null].filter(Boolean).join(" | ") || null,
+              consultationChannel: selectedService.isConsultation ? consultationChannel : null,
               intakes: intakesForSubmit,
               consents: consentsForSubmit,
               patchTestDate: patchTestDate || null,
@@ -563,6 +565,7 @@ export function SpaBookingClient(props: {
         scheduledStart: json.appointment.scheduledStart,
         confirmationIcs: json.confirmationIcs,
         consultationRoomId: json.consultationRoomId ?? json.appointment?.consultationRoomId ?? null,
+        consultationAccessToken: json.consultationAccessToken ?? json.appointment?.consultationAccessToken ?? null,
       });
       void loadCustomerPortal();
     } catch (err) {

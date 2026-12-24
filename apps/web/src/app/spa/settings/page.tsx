@@ -18,6 +18,7 @@ type SpaLocationItem = {
     HOME_SERVICE?: number;
     OFFICE_SERVICE?: number;
   } | null;
+  consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
   posOutlet: { id: string; name: string; type: string; posType: string; desktopTerminalEnabled: boolean } | null;
   warehouse: { id: string; name: string; isActive: boolean } | null;
@@ -73,6 +74,8 @@ export default function SpaSettingsPage() {
   const [converting, setConverting] = useState(false);
   const [feeEdits, setFeeEdits] = useState<Record<string, { HOTEL_ROOM: number; HOME_SERVICE: number; OFFICE_SERVICE: number }>>({});
   const [savingFeesId, setSavingFeesId] = useState<string | null>(null);
+  const [retentionEdits, setRetentionEdits] = useState<Record<string, number>>({});
+  const [savingRetentionId, setSavingRetentionId] = useState<string | null>(null);
 
   const [newLoc, setNewLoc] = useState({
     name: '',
@@ -91,14 +94,17 @@ export default function SpaSettingsPage() {
       const locs: SpaLocationItem[] = json.locations ?? [];
       setLocations(locs);
       const initialFeeEdits: Record<string, { HOTEL_ROOM: number; HOME_SERVICE: number; OFFICE_SERVICE: number }> = {};
+      const initialRetentionEdits: Record<string, number> = {};
       for (const loc of locs) {
         initialFeeEdits[loc.id] = {
           HOTEL_ROOM: Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0),
           HOME_SERVICE: Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0),
           OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
         };
+        initialRetentionEdits[loc.id] = Number(loc.consultationTranscriptRetentionMonths ?? 12);
       }
       setFeeEdits(initialFeeEdits);
+      setRetentionEdits(initialRetentionEdits);
       setPublicSlug(json.publicSlug ?? null);
       setCustomDomain(json.customDomain ?? null);
       if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
@@ -177,6 +183,26 @@ export default function SpaSettingsPage() {
       return;
     }
     toast.success('Off-site delivery fees saved');
+    await loadLocations();
+  }
+
+  async function saveLocationRetention(locId: string) {
+    const months = Number(retentionEdits[locId] ?? 12);
+    if (!Number.isFinite(months) || months < 0 || months > 120) {
+      toast.error('Enter retention between 0 and 120 months');
+      return;
+    }
+    setSavingRetentionId(locId);
+    const res = await provider.spa.mutateSetup('locations', 'PATCH', {
+      id: locId,
+      consultationTranscriptRetentionMonths: Math.round(months),
+    });
+    setSavingRetentionId(null);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success('Consultation transcript retention saved');
     await loadLocations();
   }
 
@@ -337,6 +363,40 @@ export default function SpaSettingsPage() {
                           className="mt-1 w-full rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white"
                         />
                       </label>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/[0.08] bg-[#0e192b] p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-200">
+                        Consultation Transcript Retention
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        Months before ended consultation messages are purged (0 disables auto-purge).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={retentionEdits[loc.id] ?? 12}
+                        onChange={(e) =>
+                          setRetentionEdits((prev) => ({
+                            ...prev,
+                            [loc.id]: Number(e.target.value),
+                          }))
+                        }
+                        className="w-20 rounded-lg border border-white/10 bg-[#08101c] px-2.5 py-1.5 text-xs text-white text-center"
+                      />
+                      <span className="text-[11px] text-slate-400">mo</span>
+                      <button
+                        type="button"
+                        disabled={savingRetentionId === loc.id}
+                        onClick={() => void saveLocationRetention(loc.id)}
+                        className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+                      >
+                        {savingRetentionId === loc.id ? 'Saving…' : 'Save'}
+                      </button>
                     </div>
                   </div>
                   {loc.allowOnlineBooking && publicSlug && (

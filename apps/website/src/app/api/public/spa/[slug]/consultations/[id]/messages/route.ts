@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
+import { authorizeCustomerConsultationRequest } from '@/lib/spa-consultation-auth';
 
 const SendSchema = z.object({
   body: z.string().trim().min(1).max(2000),
@@ -18,6 +19,11 @@ export async function GET(
       include: { appointment: true },
     });
     if (!room) return NextResponse.json({ error: 'Consultation not found' }, { status: 404 });
+
+    const authCheck = await authorizeCustomerConsultationRequest(req, room);
+    if (!authCheck.ok) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
 
     const cursor = req.nextUrl.searchParams.get('cursor');
     const limit = Math.min(Number(req.nextUrl.searchParams.get('limit') || 50), 100);
@@ -50,13 +56,18 @@ export async function POST(
     const body = SendSchema.parse(await req.json());
     const room = await prisma.spaConsultationRoom.findUnique({ where: { id: roomId } });
     if (!room) return NextResponse.json({ error: 'Consultation not found' }, { status: 404 });
+
+    const authCheck = await authorizeCustomerConsultationRequest(req, room);
+    if (!authCheck.ok) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+
     if (['CANCELLED', 'NO_SHOW', 'ENDED'].includes(room.status)) {
       return NextResponse.json({ error: 'Consultation is not active' }, { status: 400 });
     }
 
     const appointment = await prisma.spaAppointment.findUnique({ where: { id: room.appointmentId } });
-    const customerId = room.customerId || appointment?.guestId;
-    if (!customerId) return NextResponse.json({ error: 'No customer linked' }, { status: 400 });
+    const customerId = authCheck.customerId || room.customerId || appointment?.guestId || null;
 
     const message = await prisma.spaConsultationMessage.create({
       data: {

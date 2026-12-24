@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
-import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { handleSpaApiError } from '@/lib/spa/api-auth';
+import { authorizeConsultationRoom } from '@/lib/spa/consultation-auth';
 import crypto from 'crypto';
 import { issueLiveKitToken } from '@/lib/spa/livekit-token';
 
 function signToken(payload: string): string {
-  const secret = process.env.CONSULTATION_TOKEN_SECRET || process.env.NEXTAUTH_SECRET || 'dev-secret';
-  return crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const secret = process.env.CONSULTATION_TOKEN_SECRET || process.env.NEXTAUTH_SECRET;
+  const key = secret || (process.env.NODE_ENV === 'production' ? '' : 'lodgecore-local-consultation-secret');
+  if (!key) throw new Error('CONSULTATION_TOKEN_SECRET or NEXTAUTH_SECRET must be set');
+  return crypto.createHmac('sha256', key).update(payload).digest('hex');
 }
 
 export async function POST(
@@ -15,17 +18,14 @@ export async function POST(
 ) {
   const { id } = await context.params;
 
-  const room = await prisma.spaConsultationRoom.findUnique({ where: { id } });
+  const room = await prisma.spaConsultationRoom.findUnique({
+    where: { id },
+    include: { consultant: { select: { displayName: true } } },
+  });
   if (!room) return NextResponse.json({ error: 'Consultation not found' }, { status: 404 });
 
-  const authRes = await authorizeSpaApi({
-    propertyId: room.propertyId,
-    permission: { resource: 'spa.appointments', action: 'manage' },
-  });
+  const authRes = await authorizeConsultationRoom(room, 'manage');
   if ('error' in authRes) return authRes.error;
-  if (room.organizationId !== authRes.ctx.organizationId) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
 
   try {
     if (['CANCELLED', 'NO_SHOW', 'ENDED'].includes(room.status)) {
@@ -35,20 +35,35 @@ export async function POST(
     if (!room.consultantJoinedAt) {
       await prisma.spaConsultationRoom.update({
         where: { id },
-        data: { consultantJoinedAt: new Date(), status: room.status === 'SCHEDULED' || room.status === 'WAITING' ? 'ACTIVE' : room.status },
+        data: {
+          consultantJoinedAt: new Date(),
+          status: room.status === 'SCHEDULED' || room.status === 'WAITING' ? 'ACTIVE' : room.status,
+        },
       });
+      await prisma.spaConsultationEvent
+        .create({
+          data: {
+            organizationId: room.organizationId,
+            propertyId: room.propertyId,
+            roomId: id,
+            eventType: 'CONSULTANT_JOINED',
+            actorType: 'CONSULTANT',
+            actorId: room.consultantId,
+          },
+        })
+        .catch(() => {});
     }
 
     const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
     const chatPayload = `${id}:${room.consultantId}:${expiresAt}`;
-    const chatToken = `${Buffer.from(chatPayload).toString('base64')}.${signToken(chatPayload)}`;
+    const chatToken = `${Buffer.from(chatPayload).toString('base64url')}.${signToken(chatPayload)}`;
 
     let livekit: { token: string; url: string } | null = null;
     if (room.channel === 'VOICE' || room.channel === 'VIDEO') {
       livekit = issueLiveKitToken({
         roomName: `consultation-${id}`,
         identity: `consultant-${room.consultantId}`,
-        displayName: 'Consultant',
+        displayName: room.consultant?.displayName || 'Specialist',
       });
     }
 
@@ -56,6 +71,7 @@ export async function POST(
       token: chatToken,
       expiresAt,
       roomName: `consultation-${id}`,
+      channel: room.channel,
       livekitUrl: livekit?.url || null,
       livekitToken: livekit?.token || null,
     });

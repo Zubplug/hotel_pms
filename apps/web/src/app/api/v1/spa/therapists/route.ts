@@ -21,6 +21,7 @@ const createTherapistSchema = z.object({
   acceptingWalkIns: z.boolean().default(true),
   isConsultant: z.boolean().optional().default(false),
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
+  languages: z.array(z.string().trim().min(1).max(40)).optional(),
   consultantBio: z.string().trim().max(1000).nullable().optional(),
   consultantPhotoUrl: z.string().trim().max(500).nullable().optional(),
 });
@@ -40,6 +41,7 @@ const updateTherapistSchema = z.object({
   isActive: z.boolean().optional(),
   isConsultant: z.boolean().optional(),
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
+  languages: z.array(z.string().trim().min(1).max(40)).optional(),
   consultantBio: z.string().trim().max(1000).nullable().optional(),
   consultantPhotoUrl: z.string().trim().max(500).nullable().optional(),
 });
@@ -114,6 +116,7 @@ export async function POST(request: NextRequest) {
           acceptingWalkIns: parsed.data.acceptingWalkIns,
           isConsultant: parsed.data.isConsultant ?? false,
           consultationChannels: parsed.data.consultationChannels ?? [],
+          languages: parsed.data.languages ?? [],
           consultantBio: parsed.data.consultantBio ?? null,
           consultantPhotoUrl: parsed.data.consultantPhotoUrl ?? null,
         },
@@ -184,6 +187,7 @@ export async function PATCH(request: NextRequest) {
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
           ...(parsed.data.isConsultant !== undefined ? { isConsultant: parsed.data.isConsultant } : {}),
           ...(parsed.data.consultationChannels !== undefined ? { consultationChannels: parsed.data.consultationChannels } : {}),
+          ...(parsed.data.languages !== undefined ? { languages: parsed.data.languages } : {}),
           ...(parsed.data.consultantBio !== undefined ? { consultantBio: parsed.data.consultantBio } : {}),
           ...(parsed.data.consultantPhotoUrl !== undefined ? { consultantPhotoUrl: parsed.data.consultantPhotoUrl } : {}),
         },

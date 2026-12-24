@@ -1,17 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import prisma from '@hotel-pms/db';
-import crypto from 'crypto';
 import { issueLiveKitToken } from '@/lib/livekit-token';
-
-const QuerySchema = z.object({
-  token: z.string().optional(), // signed link token
-});
-
-function signToken(payload: string): string {
-  const secret = process.env.CONSULTATION_TOKEN_SECRET || process.env.NEXTAUTH_SECRET || 'dev-secret';
-  return crypto.createHmac('sha256', secret).update(payload).digest('hex');
-}
+import {
+  authorizeCustomerConsultationRequest,
+  signConsultationChatToken,
+} from '@/lib/spa-consultation-auth';
 
 export async function POST(
   req: NextRequest,
@@ -25,11 +18,11 @@ export async function POST(
     });
     if (!room) return NextResponse.json({ error: 'Consultation not found' }, { status: 404 });
 
-    // Resolve slug -> location
-    const location = await prisma.spaLocation.findFirst({
-      where: { /* slug not on location; match by id via room */ id: room.spaLocationId },
-    });
-    if (!location) return NextResponse.json({ error: 'Location not found' }, { status: 404 });
+    // Require verified OTP session OR valid signed room token.
+    const authCheck = await authorizeCustomerConsultationRequest(req, room);
+    if (!authCheck.ok) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
 
     // Status gate
     if (['CANCELLED', 'NO_SHOW', 'ENDED'].includes(room.status)) {
@@ -39,30 +32,56 @@ export async function POST(
       return NextResponse.json({ error: 'Consultation window expired' }, { status: 400 });
     }
 
-    // Auth: customer session cookie (OTP) — for now trust a customer session header
-    // We require a valid guest/customer context; reuse appointment guest
-    const appointment = await prisma.spaAppointment.findUnique({ where: { id: room.appointmentId } });
-    const guestId = room.customerId || appointment?.guestId;
-    if (!guestId) return NextResponse.json({ error: 'No customer linked' }, { status: 400 });
+    const guestId = authCheck.customerId || room.customerId || room.appointment?.guestId || room.appointmentId;
 
-    // Record join
+    // Record join & notify staff when customer enters waiting room for the first time.
     if (!room.customerJoinedAt) {
       await prisma.spaConsultationRoom.update({
         where: { id: roomId },
-        data: { customerJoinedAt: new Date(), status: room.status === 'SCHEDULED' ? 'WAITING' : room.status },
+        data: {
+          customerJoinedAt: new Date(),
+          status: room.status === 'SCHEDULED' ? 'WAITING' : room.status,
+        },
       });
+      await prisma.spaConsultationEvent
+        .create({
+          data: {
+            organizationId: room.organizationId,
+            propertyId: room.propertyId,
+            roomId,
+            eventType: 'CUSTOMER_JOINED',
+            actorType: 'CUSTOMER',
+            actorId: room.customerId || room.appointment?.guestId || null,
+          },
+        })
+        .catch(() => {});
+      await prisma.notification
+        .create({
+          data: {
+            organizationId: room.organizationId,
+            propertyId: room.propertyId,
+            recipientType: 'staff',
+            channel: 'in_app',
+            subject: `Customer Waiting for ${room.channel} Consultation`,
+            body: `${room.appointment?.customerName || 'A customer'} is waiting in consultation room (${room.appointment?.appointmentNumber || roomId.slice(0, 8)}).`,
+            status: 'sent',
+            sentAt: new Date(),
+            category: 'GUESTS',
+            priority: 'P1',
+          },
+        })
+        .catch(() => {});
     }
 
     const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString();
-    const chatPayload = `${roomId}:${guestId}:${expiresAt}`;
-    const chatToken = `${Buffer.from(chatPayload).toString('base64')}.${signToken(chatPayload)}`;
+    const chatToken = signConsultationChatToken(roomId, guestId, expiresAt);
 
     let livekit: { token: string; url: string } | null = null;
     if (room.channel === 'VOICE' || room.channel === 'VIDEO') {
       livekit = issueLiveKitToken({
         roomName: `consultation-${roomId}`,
         identity: `customer-${guestId}`,
-        displayName: appointment?.customerName || 'Customer',
+        displayName: room.appointment?.customerName || 'Customer',
       });
     }
 
@@ -70,6 +89,7 @@ export async function POST(
       token: chatToken,
       expiresAt,
       roomName: `consultation-${roomId}`,
+      channel: room.channel,
       livekitUrl: livekit?.url || null,
       livekitToken: livekit?.token || null,
     });

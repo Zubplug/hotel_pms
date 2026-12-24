@@ -265,6 +265,7 @@ export type PortalAppointment = {
     channel: string;
     scheduledStart: string;
     scheduledEnd: string;
+    accessToken?: string | null;
   } | null;
   confirmationIcs: string;
   treatments: Array<{

@@ -61,6 +61,25 @@ type SpaReportPayload = {
   revenueByDepartment: Array<{ department: string; revenue: number }>;
   revenueByServiceType: Array<{ serviceType: string; revenue: number }>;
   revenueByVariant: Array<{ variantName: string; revenue: number }>;
+  salesByCategory?: Array<{ category: string; revenue: number }>;
+  salesByService?: Array<{ name: string; quantity: number; revenue: number }>;
+  salesByProduct?: Array<{ name: string; quantity: number; revenue: number }>;
+  salesByCashier?: Array<{ cashier: string; orders: number; revenue: number }>;
+  paymentMethodBreakdown?: Array<{ method: string; amount: number }>;
+  financialControls?: { discountTotal: number; refundTotal: number; outstandingTotal: number };
+  shiftVariances?: Array<{
+    id: string;
+    status: string;
+    businessDate: string;
+    openedAt: string;
+    closedAt: string | null;
+    openingCash: number;
+    expectedCash: number;
+    actualCash: number | null;
+    variance: number | null;
+    cashSales: number;
+    cashRefunds: number;
+  }>;
   processingTime: { completedSessions: number; avgActualMinutes: number; avgScheduledMinutes: number };
   resourceUtilization: Array<{ resourceName: string; sessions: number; minutes: number }>;
 };
@@ -450,6 +469,113 @@ export default function SpaReportsPage() {
               </div>
             </div>
           </div>
+
+          {/* POS Financial Controls & Collections */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+              <h2 className="text-sm font-bold text-slate-900">Discounts, Refunds &amp; Balances</h2>
+              <div className="space-y-1.5 text-sm">
+                <div className="flex justify-between"><span className="text-slate-600">Discounts Granted</span><span className="font-semibold text-amber-700">{formatNaira(report.financialControls?.discountTotal ?? 0)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Refunds &amp; Voids</span><span className="font-semibold text-rose-700">{formatNaira(report.financialControls?.refundTotal ?? 0)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-600">Outstanding Balances</span><span className="font-semibold text-amber-800">{formatNaira(report.financialControls?.outstandingTotal ?? 0)}</span></div>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+              <h2 className="text-sm font-bold text-slate-900">Collections by Payment Method</h2>
+              <div className="space-y-1.5 text-sm">
+                {(report.paymentMethodBreakdown ?? []).map((p) => (
+                  <div key={p.method} className="flex justify-between">
+                    <span className="text-slate-600">{p.method.replace(/_/g, ' ')}</span>
+                    <span className="font-semibold text-slate-900">{formatNaira(p.amount)}</span>
+                  </div>
+                ))}
+                {(report.paymentMethodBreakdown ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No payments recorded in this window.</p>
+                )}
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+              <h2 className="text-sm font-bold text-slate-900">Sales by Cashier</h2>
+              <div className="space-y-1.5 text-sm">
+                {(report.salesByCashier ?? []).map((c) => (
+                  <div key={c.cashier} className="flex justify-between">
+                    <span className="text-slate-600">{c.cashier} ({c.orders})</span>
+                    <span className="font-semibold text-slate-900">{formatNaira(c.revenue)}</span>
+                  </div>
+                ))}
+                {(report.salesByCashier ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No cashier transactions yet.</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Best-Performing Services & Products */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Best-Performing Treatments &amp; Services</h2>
+              <div className="space-y-2">
+                {(report.salesByService ?? []).slice(0, 10).map((s) => (
+                  <div key={s.name} className="flex justify-between text-sm">
+                    <span className="text-slate-700">{s.name} <span className="text-xs text-slate-400">({s.quantity}×)</span></span>
+                    <span className="font-semibold text-slate-900">{formatNaira(s.revenue)}</span>
+                  </div>
+                ))}
+                {(report.salesByService ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No service sales recorded in this window.</p>
+                )}
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Best-Selling Retail Products</h2>
+              <div className="space-y-2">
+                {(report.salesByProduct ?? []).slice(0, 10).map((p) => (
+                  <div key={p.name} className="flex justify-between text-sm">
+                    <span className="text-slate-700">{p.name} <span className="text-xs text-slate-400">({p.quantity}×)</span></span>
+                    <span className="font-semibold text-slate-900">{formatNaira(p.revenue)}</span>
+                  </div>
+                ))}
+                {(report.salesByProduct ?? []).length === 0 && (
+                  <p className="text-xs text-slate-500">No product sales recorded in this window.</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Shift Variances */}
+          {(report.shiftVariances ?? []).length > 0 && (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 overflow-x-auto">
+              <h2 className="text-sm font-bold text-slate-900 mb-3">Cashier Shift Reconciliation &amp; Variances</h2>
+              <table className="w-full text-xs text-left">
+                <thead className="text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2 pr-3">Date</th>
+                    <th className="py-2 pr-3">Status</th>
+                    <th className="py-2 pr-3 text-right">Opening</th>
+                    <th className="py-2 pr-3 text-right">Cash Sales</th>
+                    <th className="py-2 pr-3 text-right">Expected</th>
+                    <th className="py-2 pr-3 text-right">Actual</th>
+                    <th className="py-2 text-right">Variance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {report.shiftVariances!.map((sh) => (
+                    <tr key={sh.id}>
+                      <td className="py-2 pr-3">{new Date(sh.openedAt).toLocaleString()}</td>
+                      <td className="py-2 pr-3 font-medium">{sh.status}</td>
+                      <td className="py-2 pr-3 text-right">{formatNaira(sh.openingCash)}</td>
+                      <td className="py-2 pr-3 text-right">{formatNaira(sh.cashSales)}</td>
+                      <td className="py-2 pr-3 text-right">{formatNaira(sh.expectedCash)}</td>
+                      <td className="py-2 pr-3 text-right">{sh.actualCash != null ? formatNaira(sh.actualCash) : '—'}</td>
+                      <td className={`py-2 text-right font-semibold ${!sh.variance || Math.abs(sh.variance) < 0.01 ? 'text-emerald-700' : sh.variance > 0 ? 'text-sky-700' : 'text-rose-700'}`}>
+                        {sh.variance != null ? formatNaira(sh.variance) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       ) : null}
     </div>

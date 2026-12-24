@@ -36,6 +36,7 @@ const CheckoutSchema = z.object({
       customerType: z.enum(["EXTERNAL", "HOTEL_GUEST"]).optional(),
       roomNumber: z.string().trim().max(24).optional().nullable(),
       notes: z.string().trim().max(400).optional().nullable(),
+      consultationChannel: z.enum(["CHAT", "VOICE", "VIDEO"]).optional().nullable(),
       intakes: z.array(z.object({
         appointmentItemId: z.string().uuid().nullable().optional(),
         fieldKey: z.string().trim().min(1).max(60),

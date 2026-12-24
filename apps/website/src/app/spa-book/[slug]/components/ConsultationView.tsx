@@ -185,7 +185,7 @@ export function ConsultationView({
                       </p>
                     </div>
                     <a
-                      href={`/spa-book/${encodeURIComponent(slug)}/consultations/${room.id}/waiting`}
+                      href={`/spa-book/${encodeURIComponent(slug)}/consultations/${room.id}/waiting${room.accessToken ? `?token=${encodeURIComponent(room.accessToken)}` : ""}`}
                       className="spa-button spa-button-light spa-button-sm self-start sm:self-center"
                     >
                       Enter waiting room

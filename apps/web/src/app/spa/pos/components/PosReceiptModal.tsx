@@ -1,0 +1,337 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Check, Copy, Download, Printer, Share2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { HardwareBridge, toReceiptPrintData } from '@/lib/desktop/HardwareBridge';
+import { formatNaira } from '@/lib/spa/phase2-types';
+import type { PosPropertyInfo, ReceiptLoyaltyInfo, RecentOrderRow } from './types';
+
+export function PosReceiptModal({
+  order,
+  property,
+  locationName,
+  loyalty,
+  isDesktopMode = false,
+  onClose,
+}: {
+  order: RecentOrderRow | null;
+  property: PosPropertyInfo | null;
+  locationName?: string | null;
+  loyalty?: ReceiptLoyaltyInfo;
+  isDesktopMode?: boolean;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  if (!order) return null;
+
+  const brandName = property?.name ? `${property.name} · Spa` : 'LodgeCore Spa & Wellness';
+  const contactLine = [property?.address, property?.city, property?.phone].filter(Boolean).join(' · ');
+  const cashierName = order.serverStaff
+    ? `${order.serverStaff.firstName} ${order.serverStaff.lastName}`.trim()
+    : 'Spa Cashier';
+  const total = Number(order.total || 0);
+  const subtotal = Number(order.subtotal ?? total);
+  const discount = Number(order.discount ?? 0);
+  const taxAmount = Number(order.taxAmount ?? 0);
+  const serviceCharge = Number(order.serviceCharge ?? 0);
+  const confirmedPayments = (order.payments ?? []).filter(
+    (p) => p.status === 'CONFIRMED' || p.status === 'PAID',
+  );
+  const paidAmount = confirmedPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const balanceDue = Math.max(0, total - paidAmount);
+  const tipMatch = order.notes?.match(/Tip:\s*₦?([0-9,.]+)/i);
+  const tipAmount = tipMatch ? Number(tipMatch[1].replace(/,/g, '')) : 0;
+
+  const buildTextReceipt = () => {
+    const lines = [
+      brandName,
+      locationName ? `Branch: ${locationName}` : '',
+      `Receipt #: ${order.orderNumber}`,
+      `Date: ${new Date(order.createdAt).toLocaleString()}`,
+      `Cashier: ${cashierName}`,
+      `Customer: ${order.displayName || 'Walk-In Guest'}`,
+      '--------------------------------',
+      ...(order.items ?? []).map(
+        (it) =>
+          `${Number(it.quantity)}x ${it.productName} - ${formatNaira(it.total)}${
+            it.notes ? ` (${it.notes})` : ''
+          }`,
+      ),
+      '--------------------------------',
+      `Subtotal: ${formatNaira(subtotal)}`,
+      discount > 0 ? `Discount: -${formatNaira(discount)}` : '',
+      serviceCharge > 0 ? `Service Charge: ${formatNaira(serviceCharge)}` : '',
+      taxAmount > 0 ? `Tax: ${formatNaira(taxAmount)}` : '',
+      tipAmount > 0 ? `Tip: ${formatNaira(tipAmount)}` : '',
+      `TOTAL: ${formatNaira(total)}`,
+      `Paid: ${formatNaira(paidAmount)}`,
+      balanceDue > 0.5 ? `Balance Due: ${formatNaira(balanceDue)}` : '',
+      `Status: ${order.paymentStatus || order.status}`,
+      'Thank you for visiting us!',
+    ];
+    return lines.filter(Boolean).join('\n');
+  };
+
+  const handlePrint = async () => {
+    if (isDesktopMode && HardwareBridge.isAvailable()) {
+      try {
+        await HardwareBridge.printReceipt(
+          toReceiptPrintData({
+            ...order,
+            outletName: brandName,
+          }),
+        );
+        if ((order.payments ?? []).some((p) => p.method === 'CASH')) {
+          await HardwareBridge.openCashDrawer().catch(() => {});
+        }
+        toast.success('Sent receipt to thermal printer');
+        return;
+      } catch {
+        // Fallback to standard browser print
+      }
+    }
+    window.print();
+  };
+
+  const handleCopyShare = async () => {
+    try {
+      await navigator.clipboard.writeText(buildTextReceipt());
+      setCopied(true);
+      toast.success('Digital receipt copied to clipboard');
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error('Could not copy receipt');
+    }
+  };
+
+  const handleWhatsApp = () => {
+    const encoded = encodeURIComponent(buildTextReceipt());
+    window.open(`https://wa.me/?text=${encoded}`, '_blank', 'noopener,noreferrer');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <style>{`
+        @media print {
+          body * { visibility: hidden !important; }
+          #spa-pos-printable-receipt, #spa-pos-printable-receipt * { visibility: visible !important; }
+          #spa-pos-printable-receipt {
+            position: fixed !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 80mm !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            box-shadow: none !important;
+            border: none !important;
+            padding: 4mm !important;
+          }
+        }
+      `}</style>
+
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#0b1523] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5 print:hidden">
+          <span className="text-sm font-bold text-white">Spa Receipt Preview</span>
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Printable Thermal Receipt Card */}
+        <div className="max-h-[65vh] overflow-y-auto p-5 bg-[#060d17]">
+          <div
+            id="spa-pos-printable-receipt"
+            className="mx-auto w-full max-w-[340px] rounded-2xl bg-[#fffdf8] p-5 text-[#141414] shadow-xl font-sans"
+          >
+            <div className="text-center border-b border-dashed border-stone-300 pb-3">
+              <div className="text-[10px] uppercase tracking-[0.22em] text-amber-700 font-semibold">
+                Official Receipt
+              </div>
+              <h2 className="mt-0.5 text-lg font-bold tracking-tight">{brandName}</h2>
+              {locationName && <div className="text-[11px] text-stone-600">{locationName}</div>}
+              {contactLine && <div className="mt-0.5 text-[10px] text-stone-500">{contactLine}</div>}
+              {property?.email && <div className="text-[10px] text-stone-500">{property.email}</div>}
+            </div>
+
+            <div className="mt-3 space-y-1 text-[11px] border-b border-dashed border-stone-300 pb-3">
+              <div className="flex justify-between">
+                <span className="text-stone-500">Receipt / Ref #</span>
+                <span className="font-mono font-semibold">{order.orderNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-stone-500">Date &amp; Time</span>
+                <span>{new Date(order.createdAt).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-stone-500">Cashier</span>
+                <span>{cashierName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-stone-500">Customer</span>
+                <span className="font-semibold">{order.displayName || 'Walk-In Guest'}</span>
+              </div>
+              {order.tableNumber && (
+                <div className="flex justify-between">
+                  <span className="text-stone-500">Room / Ref</span>
+                  <span>{order.tableNumber}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-stone-500">Status</span>
+                <span className="font-bold uppercase">
+                  {order.status === 'VOIDED' ? 'VOIDED / REFUNDED' : order.paymentStatus || order.status}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-2 border-b border-dashed border-stone-300 pb-3 text-[11px]">
+              {(order.items ?? []).map((it, idx) => (
+                <div key={it.id || idx} className="space-y-0.5">
+                  <div className="flex justify-between gap-2 font-medium">
+                    <span>
+                      {Number(it.quantity)}× {it.productName}
+                    </span>
+                    <span className="shrink-0">{formatNaira(it.total)}</span>
+                  </div>
+                  {it.notes && <div className="text-[10px] text-stone-500 pl-3">{it.notes}</div>}
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 space-y-1 text-[11px] border-b border-dashed border-stone-300 pb-3">
+              <div className="flex justify-between text-stone-600">
+                <span>Subtotal</span>
+                <span>{formatNaira(subtotal)}</span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-stone-600">
+                  <span>Discount</span>
+                  <span>-{formatNaira(discount)}</span>
+                </div>
+              )}
+              {serviceCharge > 0 && (
+                <div className="flex justify-between text-stone-600">
+                  <span>Service Charge</span>
+                  <span>{formatNaira(serviceCharge)}</span>
+                </div>
+              )}
+              {taxAmount > 0 && (
+                <div className="flex justify-between text-stone-600">
+                  <span>Taxes</span>
+                  <span>{formatNaira(taxAmount)}</span>
+                </div>
+              )}
+              {tipAmount > 0 && (
+                <div className="flex justify-between text-stone-600">
+                  <span>Tip</span>
+                  <span>{formatNaira(tipAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between pt-1 text-sm font-bold border-t border-stone-300">
+                <span>TOTAL</span>
+                <span>{formatNaira(total)}</span>
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-1 text-[11px]">
+              {(order.payments ?? []).map((p, idx) => (
+                <div key={p.id || idx} className="flex justify-between text-stone-600">
+                  <span>
+                    {p.method}
+                    {p.status === 'REFUNDED' ? ' (REFUNDED)' : ''}
+                  </span>
+                  <span>{formatNaira(p.amount)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between font-semibold pt-1">
+                <span>Amount Paid</span>
+                <span>{formatNaira(paidAmount)}</span>
+              </div>
+              {balanceDue > 0.5 && order.status !== 'VOIDED' && (
+                <div className="flex justify-between font-bold text-amber-700">
+                  <span>Balance Due</span>
+                  <span>{formatNaira(balanceDue)}</span>
+                </div>
+              )}
+            </div>
+
+            {loyalty && (loyalty.redeemedPoints > 0 || loyalty.pointsEarned > 0) && (
+              <div className="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-2 text-[10px] space-y-0.5 text-amber-900">
+                {loyalty.redeemedPoints > 0 && (
+                  <div className="flex justify-between">
+                    <span>Points Redeemed</span>
+                    <span>-{loyalty.redeemedPoints.toLocaleString()} pts</span>
+                  </div>
+                )}
+                {loyalty.pointsEarned > 0 && (
+                  <div className="flex justify-between">
+                    <span>Points Earned ({loyalty.tierName || 'BRONZE'})</span>
+                    <span>+{loyalty.pointsEarned.toLocaleString()} pts</span>
+                  </div>
+                )}
+                {loyalty.pointsBalance != null && (
+                  <div className="flex justify-between font-bold">
+                    <span>Wallet Balance</span>
+                    <span>{Number(loyalty.pointsBalance).toLocaleString()} pts</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 text-center text-[10px] text-stone-500">
+              Thank you for choosing {brandName}.
+              <br />
+              Powered by LodgeCore Spa
+            </div>
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="space-y-2 border-t border-white/[0.08] p-4 print:hidden">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => void handlePrint()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-teal-400"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print / Thermal
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
+            >
+              <Download className="h-3.5 w-3.5" /> Save PDF
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopyShare()}
+              className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/10 py-2 text-[11px] text-slate-300 hover:bg-white/5"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              onClick={handleWhatsApp}
+              className="inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+            >
+              <Share2 className="h-3.5 w-3.5" /> Share
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-white/10 py-2 text-[11px] font-semibold text-slate-200 hover:bg-white/5"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -99,6 +99,7 @@ export function BookPageClient({
     scheduledStart: string;
     confirmationIcs: string;
     consultationRoomId?: string | null;
+    consultationAccessToken?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -254,6 +255,7 @@ export function BookPageClient({
               customerType: effectiveCustomerType,
               roomNumber: effectiveCustomerType === "HOTEL_GUEST" ? roomNumber : null,
               notes: notes?.trim() || null,
+              consultationChannel: selectedService.isConsultation ? consultationChannel : null,
               intakes: intakesForSubmit,
               consents: consentsForSubmit,
               patchTestDate: patchTestDate || null,
@@ -268,6 +270,8 @@ export function BookPageClient({
             serviceName: json.receipt.appointment.serviceName,
             scheduledStart: json.receipt.appointment.scheduledStart,
             confirmationIcs: json.receipt.appointment.confirmationIcs,
+            consultationRoomId: json.receipt.appointment.consultationRoomId ?? null,
+            consultationAccessToken: json.receipt.appointment.consultationAccessToken ?? null,
           });
           void refreshPortal();
           return;
@@ -314,6 +318,7 @@ export function BookPageClient({
         scheduledStart: json.appointment.scheduledStart,
         confirmationIcs: json.confirmationIcs,
         consultationRoomId: json.consultationRoomId ?? json.appointment?.consultationRoomId ?? null,
+        consultationAccessToken: json.consultationAccessToken ?? json.appointment?.consultationAccessToken ?? null,
       });
       void refreshPortal();
     } catch (err) {

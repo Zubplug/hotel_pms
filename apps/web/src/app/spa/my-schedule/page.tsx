@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock, Pause, Play, RefreshCw, RotateCcw, Sparkles, UserCheck } from 'lucide-react';
+import Link from 'next/link';
+import { CheckCircle2, Clock, Pause, Play, RefreshCw, RotateCcw, Sparkles, UserCheck, Video } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
@@ -22,10 +23,19 @@ type SessionEntry = {
   item: SpaAppointmentItemLite;
 };
 
+type ConsultRow = {
+  id: string;
+  status: string;
+  channel: string;
+  scheduledStart: string;
+  appointment?: { customerName?: string | null; appointmentNumber?: string | null } | null;
+};
+
 export default function SpaMySchedulePage() {
   const { provider, isDesktopMode: isDesktop } = useLodgeCoreProvider();
   const { data: session } = useLodgeCoreSession();
   const [snapshot, setSnapshot] = useState<SpaSnapshotPayload | null>(null);
+  const [consultations, setConsultations] = useState<ConsultRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTherapistId, setSelectedTherapistId] = useState<string>('');
   const [notesBySession, setNotesBySession] = useState<Record<string, { therapistNotes: string; recommendedProductNote: string }>>({});
@@ -58,11 +68,31 @@ export default function SpaMySchedulePage() {
     [provider, todayStr, selectedTherapistId, session],
   );
 
+  const loadConsultations = useCallback(async () => {
+    try {
+      const qs = new URLSearchParams();
+      if (selectedTherapistId) qs.set('consultantId', selectedTherapistId);
+      const res = await provider.spa.mutateSetup(`consultations${qs.toString() ? `?${qs.toString()}` : ''}`, 'GET');
+      if (!res.error && res.data) {
+        const rows = (res.data.rooms || []) as ConsultRow[];
+        setConsultations(rows.filter((r) => ['WAITING', 'ACTIVE', 'SCHEDULED'].includes(r.status)).slice(0, 6));
+      }
+    } catch {
+      // non-fatal
+    }
+  }, [provider, selectedTherapistId]);
+
   useEffect(() => {
     void loadSnapshot();
     const timer = setInterval(() => void loadSnapshot(true), 20_000);
     return () => clearInterval(timer);
   }, [loadSnapshot]);
+
+  useEffect(() => {
+    void loadConsultations();
+    const timer = setInterval(() => void loadConsultations(), 20_000);
+    return () => clearInterval(timer);
+  }, [loadConsultations]);
 
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
@@ -141,6 +171,53 @@ export default function SpaMySchedulePage() {
           </button>
         </div>
       </div>
+
+      {consultations.length > 0 && (
+        <section className="rounded-2xl border border-teal-500/25 bg-[#0e192b] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-teal-200">
+              <Video className="h-4 w-4" /> My Virtual Consultations ({consultations.length})
+            </h2>
+            <Link href="/spa/consultations" className="text-xs text-teal-300 hover:underline">
+              Open Console →
+            </Link>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {consultations.map((c) => (
+              <div
+                key={c.id}
+                className={`rounded-xl border p-3 flex items-center justify-between gap-2 ${
+                  c.status === 'WAITING'
+                    ? 'border-amber-400/50 bg-amber-500/10'
+                    : 'border-white/[0.08] bg-[#08101c]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold text-white">
+                      {c.appointment?.customerName || 'Client'}
+                    </span>
+                    {c.status === 'WAITING' && (
+                      <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold text-slate-950 animate-pulse">
+                        WAITING
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {c.channel} · {new Date(c.scheduledStart).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                </div>
+                <Link
+                  href={`/spa/consultations/${c.id}/room`}
+                  className="shrink-0 rounded-lg bg-teal-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-teal-400"
+                >
+                  Join
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {loading ? (
         <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900/40 text-sm text-slate-400">
