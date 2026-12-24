@@ -89,7 +89,8 @@ export function SpaBookingClient(props: {
     loyaltyProgram = null,
   } = props;
 
-  const isInSpaMode = source === "qr";
+  const [isStandaloneApp, setIsStandaloneApp] = useState(false);
+  const isInSpaMode = source === "qr" && !isStandaloneApp;
   const supportsHotelGuests = spa.propertyType !== "STANDALONE_SPA";
   const safeZone = sanitizeZone(zone);
   const displaySpaName = getDisplaySpaName(spa.name);
@@ -168,6 +169,26 @@ export function SpaBookingClient(props: {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
+  // An installed app always opens the full portal, even if it was installed from a QR link.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const standalone = ["standalone", "fullscreen", "minimal-ui", "window-controls-overlay"].some((mode) => {
+      try {
+        return window.matchMedia(`(display-mode: ${mode})`).matches;
+      } catch {
+        return false;
+      }
+    });
+    if (!standalone) return;
+    setIsStandaloneApp(true);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("source") || url.searchParams.has("zone")) {
+      url.searchParams.delete("source");
+      url.searchParams.delete("zone");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, []);
+
   // Keep the guest type and delivery type valid for this business and service.
   useEffect(() => {
     if (!supportsHotelGuests && customerType === "HOTEL_GUEST") {
@@ -178,11 +199,9 @@ export function SpaBookingClient(props: {
 
   useEffect(() => {
     const svc = services.find((s) => s.id === selectedServiceId);
-    const allowed = (isInSpaMode
-      ? ["IN_SPA"]
-      : svc?.supportedDeliveryModes?.length
-        ? svc.supportedDeliveryModes
-        : ["IN_SPA"]
+    const allowed = (svc?.supportedDeliveryModes?.length
+      ? svc.supportedDeliveryModes
+      : ["IN_SPA"]
     ).filter(
       (m): m is DeliveryMode =>
         m in DELIVERY_MODE_META && (supportsHotelGuests || m !== "HOTEL_ROOM"),
@@ -191,7 +210,7 @@ export function SpaBookingClient(props: {
     if (!allowed.includes(deliveryMode)) {
       setDeliveryMode(allowed.includes("IN_SPA") ? "IN_SPA" : allowed[0]);
     }
-  }, [services, selectedServiceId, isInSpaMode, supportsHotelGuests, deliveryMode]);
+  }, [services, selectedServiceId, supportsHotelGuests, deliveryMode]);
 
   // Guest quick lookup state
   const [lookupQuery, setLookupQuery] = useState("");

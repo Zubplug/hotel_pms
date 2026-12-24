@@ -148,12 +148,10 @@ export function BookingFlowView(p: BookingFlowViewProps) {
   });
 
   const supportsHotelGuests = p.spa.propertyType !== "STANDALONE_SPA";
-  const supportedDeliveryModes: DeliveryMode[] = p.isInSpaMode
-    ? ["IN_SPA"]
-    : (selectedService?.supportedDeliveryModes ?? ["IN_SPA"]).filter(
-        (m): m is DeliveryMode =>
-          m in DELIVERY_MODE_META && (supportsHotelGuests || m !== "HOTEL_ROOM"),
-      );
+  const supportedDeliveryModes: DeliveryMode[] = (selectedService?.supportedDeliveryModes ?? ["IN_SPA"]).filter(
+    (m): m is DeliveryMode =>
+      m in DELIVERY_MODE_META && (supportsHotelGuests || m !== "HOTEL_ROOM"),
+  );
   const effectiveDeliveryMode: DeliveryMode = supportedDeliveryModes.includes(p.deliveryMode)
     ? p.deliveryMode
     : supportedDeliveryModes[0] ?? "IN_SPA";
@@ -434,7 +432,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             )}
 
             {/* Service delivery type */}
-            {!p.isInSpaMode && supportedDeliveryModes.length > 0 && (
+            {supportedDeliveryModes.length > 0 && (
               <div className="min-w-0">
                 <label className="spa-label" htmlFor="book-delivery-mode">
                   Service delivery type
