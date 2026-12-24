@@ -17,7 +17,10 @@ export default function DesktopAuthGuard({ children }: { children: React.ReactNo
         // not require the separate global/front-desk session; requiring it
         // here creates a redirect loop after /desktop auto-opens POS.
         const terminalStatus = await provider.system?.getTerminalStatus?.();
-        if ((terminalStatus as any)?.registrationState === 'ACTIVE' && (terminalStatus as any)?.desktopMode === 'POS') {
+        if (
+          (terminalStatus as any)?.registrationState === 'ACTIVE' &&
+          ((terminalStatus as any)?.desktopMode === 'POS' || (terminalStatus as any)?.desktopMode === 'POOL_POS')
+        ) {
           setIsAuthenticated(true);
           return;
         }

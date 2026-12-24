@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLodgeCoreProvider as useLodgeCore } from '@/lib/desktop/DataProviderContext';
 import { Button } from '@/components/ui/button';
-import { TerminalAuthScreen } from '@/components/pos/TerminalAuthScreen';
-import PosApp from '@/components/pos/PosApp';
+import { WorkspaceHub } from '@/components/desktop/WorkspaceHub';
 import { AlertTriangle, ServerOff, ShieldAlert, Loader2 } from 'lucide-react';
 
 type TerminalState = {
   registrationState: 'UNREGISTERED' | 'ACTIVE' | 'CORRUPTED' | 'UNKNOWN';
-  desktopMode?: 'FRONT_DESK' | 'POS' | 'SPA_RECEPTION' | 'SPA_POS' | 'UNKNOWN';
+  desktopMode?: 'FRONT_DESK' | 'POS' | 'POOL_POS' | 'SPA_RECEPTION' | 'SPA_POS' | 'UNKNOWN';
+  enabledModules?: string[];
   error?: string;
   terminalId?: string;
   name?: string;
@@ -124,44 +124,13 @@ export default function DesktopEntryPage() {
     );
   }
 
-  if (terminalState.desktopMode === 'POS') {
-    // Render the Restaurant/Bar POS shell in place. Navigating from this bootstrap
-    // page to /pos can leave WebView2 waiting on a client-side route transition.
-    // Dedicated SPA_POS terminals fall through to TerminalAuthScreen below and
-    // route directly into /spa/pos.
-    return <PosApp />;
-  }
-
-  // ── Active & configured → unified GLOBAL auth screen ────────────────────
-  const allowedRoles =
-    terminalState.desktopMode === 'FRONT_DESK'
-      ? ['RECEPTIONIST', 'FRONT_DESK']
-      : terminalState.desktopMode === 'SPA_RECEPTION'
-        ? ['SPA_RECEPTIONIST', 'SPA_FRONT_DESK', 'SPA_CASHIER', 'SPA_MANAGER', 'MANAGER', 'SUPER_ADMIN']
-        : terminalState.desktopMode === 'SPA_POS'
-          ? ['SPA_CASHIER', 'SPA_FRONT_DESK', 'SPA_MANAGER', 'MANAGER', 'SUPER_ADMIN']
-          : ['WAITER', 'WAITRESS', 'CASHIER', 'FNB_MANAGER'];
-
+  // ── Active & configured → Independent Workspace Selection Hub ────────────
   return (
-    <div className="flex h-screen bg-slate-900">
-      <TerminalAuthScreen
-        authMode="GLOBAL"
-        isOpen={true}
-        cancellable={false}
-        allowedRoles={allowedRoles}
-        onAuthenticated={(desktopMode) => {
-          const resolvedMode = desktopMode || terminalState.desktopMode;
-          if (resolvedMode === 'FRONT_DESK') {
-            router.push('/frontdesk');
-          } else if (resolvedMode === 'SPA_RECEPTION') {
-            router.push('/spa/calendar');
-          } else if (resolvedMode === 'SPA_POS') {
-            router.push('/spa/pos');
-          } else {
-            router.push('/pos');
-          }
-        }}
-      />
-    </div>
+    <WorkspaceHub
+      terminalName={terminalState.name}
+      terminalMode={terminalState.desktopMode}
+      enabledModules={Array.isArray(terminalState.enabledModules) ? terminalState.enabledModules : []}
+    />
   );
 }
+

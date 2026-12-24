@@ -79,7 +79,11 @@ public class TerminalBootstrapService
                         ? "SPA_POS"
                         : "SPA_RECEPTION";
                 }
-                else if (outletType == "RESTAURANT" || outletType == "BAR" || outletType == "POOL" || outletType == "ROOM_SERVICE")
+                else if (outletType == "POOL")
+                {
+                    desktopMode = "POOL_POS";
+                }
+                else if (outletType == "RESTAURANT" || outletType == "BAR" || outletType == "ROOM_SERVICE")
                 {
                     desktopMode = "POS";
                 }

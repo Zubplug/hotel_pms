@@ -229,6 +229,16 @@ export function PosSidebar({
         {isDesktop && (
           <NavItem icon={RefreshCw}  label="Sync Center"  onClick={onOpenSyncCenter} />
         )}
+        {isDesktop && (
+          <Link
+            href="/desktop/workspaces"
+            title={collapsed ? 'Switch Workspace' : undefined}
+            className={`relative group flex items-center gap-3 w-full rounded-xl transition-all duration-150 font-semibold text-sm touch-manipulation text-slate-500 hover:bg-slate-100 hover:text-slate-800 ${collapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'}`}
+          >
+            <LayoutGrid className={`shrink-0 text-slate-400 group-hover:text-indigo-500 ${collapsed ? 'w-5 h-5' : 'w-[18px] h-[18px]'}`} />
+            {!collapsed && <span className="flex-1 text-left truncate">Workspaces</span>}
+          </Link>
+        )}
       </div>
 
 

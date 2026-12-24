@@ -493,6 +493,16 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
 
           <div className="h-4 w-px bg-white/10 hidden lg:block" />
 
+          {isDesktopMode && (
+            <Link
+              href="/desktop/workspaces"
+              className="hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-bold border border-[#E5C17B]/25 bg-[#E5C17B]/10 text-[#F3DDA8] hover:bg-[#E5C17B]/20 transition-all"
+              title="Switch LodgeCore Desktop Workspace"
+            >
+              Workspaces
+            </Link>
+          )}
+
           {/* Hardware status is meaningful only inside the offline desktop shell. */}
           {isDesktopMode && <DropdownMenu>
             <DropdownMenuTrigger className="outline-none">

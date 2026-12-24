@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   BarChart3,
@@ -12,6 +12,7 @@ import {
   Flower2,
   Gift,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Menu,
   Package,
@@ -31,6 +32,7 @@ import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { AppSwitcher } from '@/components/layout/AppSwitcher';
+import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
 import { cn } from '@/lib/utils';
 
 type NavItem = {
@@ -234,8 +236,9 @@ export function SpaLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [resolvedMode, setResolvedMode] = useState<'STANDALONE' | 'HOTEL_INTEGRATED'>(operatingMode);
   const pathname = usePathname();
+  const router = useRouter();
   const logout = useLogout();
-  const { data: session } = useLodgeCoreSession();
+  const { data: session, status: sessionStatus } = useLodgeCoreSession();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
 
   useEffect(() => {
@@ -247,6 +250,13 @@ export function SpaLayout({
       document.title = 'LodgeCore Spa & Wellness';
     }
   }, [isSpaDomain]);
+
+  useEffect(() => {
+    if (isDesktopMode && sessionStatus === 'unauthenticated') {
+      const next = pathname && pathname.startsWith('/spa') ? `?next=${encodeURIComponent(pathname)}` : '';
+      router.push(`/desktop/workspaces/spa-pos${next}`);
+    }
+  }, [isDesktopMode, sessionStatus, pathname, router]);
 
   useEffect(() => {
     if (!isDesktopMode) return;
@@ -431,6 +441,16 @@ export function SpaLayout({
           </div>
 
           <div className="flex items-center gap-2">
+            {isDesktopMode && <WorkspaceSyncPill workspaceId="spa-pos" />}
+            {isDesktopMode && (
+              <Link
+                href="/desktop/workspaces"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Workspaces
+              </Link>
+            )}
             {!isSpaDomain && enabledModules.length > 1 && (
               <Link
                 href="/hub?pick=1"

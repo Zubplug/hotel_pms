@@ -40,6 +40,8 @@ export function isDesktopOperationalRoute(pathname: string, desktopMode?: string
     pathname.startsWith('/frontdesk') ||
     pathname.startsWith('/pos') ||
     pathname.startsWith('/desktop/pos') ||
+    pathname.startsWith('/desktop/workspaces') ||
+    pathname.startsWith('/spa') ||
     pathname.startsWith('/housekeeping') ||
     pathname.startsWith('/maintenance') ||
     pathname.startsWith('/cash-management') ||

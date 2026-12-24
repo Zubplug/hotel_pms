@@ -7,6 +7,7 @@ import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { TerminalAuthScreen } from '@/components/pos/TerminalAuthScreen';
+import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
 import {
   Waves, Ticket, ScanLine, Users, LayoutGrid,
   ShieldCheck, BarChart3, Clock, Settings2, ScrollText,
@@ -488,14 +489,25 @@ export function PoolTerminalShell({ children }: PoolTerminalShellProps) {
           {/* Workspace switcher: changes the workspace only; the provisioned
               terminal outlet and current POS shift remain unchanged. */}
           <nav aria-label="POS workspace" className="hidden lg:flex items-center gap-1 rounded-xl border p-1" style={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.03)' }}>
+            {isDesktopMode && (
+              <Link
+                href="/desktop/workspaces"
+                className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition-colors hover:bg-white/5"
+                style={{ color: '#94a3b8' }}
+                title="Switch LodgeCore Desktop workspace"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Workspaces
+              </Link>
+            )}
             <Link
-              href="/pos"
+              href={isDesktopMode ? '/desktop/workspaces/pool-pos' : '/pos'}
               className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition-colors"
               style={{ color: '#94a3b8' }}
-              title="Return to Pool Bar POS sales"
+              title="Open Pool POS sales"
             >
               <ShoppingCart className="h-3.5 w-3.5" />
-              POS Sales
+              {isDesktopMode ? 'Pool POS' : 'POS Sales'}
             </Link>
             <span className="flex items-center gap-1.5 rounded-lg bg-sky-400/15 px-2.5 py-1.5 text-[10px] font-bold text-sky-300" aria-current="page">
               <Waves className="h-3.5 w-3.5" />
@@ -540,8 +552,8 @@ export function PoolTerminalShell({ children }: PoolTerminalShellProps) {
             </div>
           )}
 
-          {/* Sync status */}
-          <SyncStatusChip />
+          {/* Sync status (isolated POOL queue) */}
+          {isDesktopMode ? <WorkspaceSyncPill workspaceId="pool-pos" /> : <SyncStatusChip />}
 
           {/* Quick refresh */}
           <button

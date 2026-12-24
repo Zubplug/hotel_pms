@@ -14,7 +14,7 @@ export function PosWalkInGuestModal({
   onClose: () => void;
   onCreated: (guest: { id: string; name: string; phone: string }) => void;
 }) {
-  const { provider } = useLodgeCoreProvider();
+  const { provider, isDesktopMode } = useLodgeCoreProvider();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
@@ -32,18 +32,21 @@ export function PosWalkInGuestModal({
     }
     setSaving(true);
     try {
-      const res = await provider.spa.mutateSetup('guests', 'POST', {
+      const payload = {
         firstName: firstName.trim(),
         lastName: lastName.trim() || 'Guest',
         phone: phone.trim() || null,
         email: email.trim() || null,
         notes: notes.trim() || null,
-      });
+      };
+      const res = isDesktopMode
+        ? await provider.spa.registerCustomer(payload)
+        : await provider.spa.mutateSetup('guests', 'POST', payload);
       if (res.error) throw new Error(res.error);
       const json = res.data || {};
       const g = json.customer || json.guest || json;
       const fullName = `${g.firstName || firstName} ${g.lastName || lastName || ''}`.trim();
-      toast.success(`Registered ${fullName}`);
+      toast.success(isDesktopMode ? `Saved ${fullName} offline` : `Registered ${fullName}`);
       onCreated({ id: g.id, name: fullName, phone: g.phone || phone.trim() });
       setFirstName('');
       setLastName('');
