@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
+import type { SpaServiceHubKey } from "@hotel-pms/types";
 import {
   SPA_ASSETS,
   fmtNaira,
@@ -36,6 +37,7 @@ import {
 type ExploreViewProps = {
   initialFilter: ExploreFilter;
   onFilterChange: (next: ExploreFilter) => void;
+  enabledHubCategories?: SpaServiceHubKey[];
   services: ServiceItem[];
   retailProducts: RetailProductItem[];
   packages: PackageItem[];
@@ -47,20 +49,21 @@ type ExploreViewProps = {
   onOpenShop: () => void;
 };
 
-const FILTER_TABS: Array<{ key: ExploreFilter; label: string }> = [
+const FILTER_TABS: Array<{ key: ExploreFilter; label: string; hubKey?: SpaServiceHubKey }> = [
   { key: "ALL", label: "All" },
-  { key: "SPA", label: "Spa Treatments" },
-  { key: "SALON_BEAUTY", label: "Salon & Beauty" },
-  { key: "BEAUTY_MAINTENANCE", label: "Beauty & Maintenance" },
-  { key: "BARBER", label: "Barber" },
-  { key: "CONSULTATION", label: "Consultations" },
-  { key: "PRODUCTS", label: "Products" },
-  { key: "PACKAGES", label: "Packages & VIP" },
+  { key: "SPA", label: "Spa Treatments", hubKey: "TREATMENTS" },
+  { key: "SALON_BEAUTY", label: "Salon & Beauty", hubKey: "SALON" },
+  { key: "BEAUTY_MAINTENANCE", label: "Beauty & Maintenance", hubKey: "BEAUTY_MAINTENANCE" },
+  { key: "BARBER", label: "Barber", hubKey: "BARBER" },
+  { key: "CONSULTATION", label: "Consultations", hubKey: "CONSULTATIONS" },
+  { key: "PRODUCTS", label: "Products", hubKey: "PRODUCTS" },
+  { key: "PACKAGES", label: "Packages & VIP", hubKey: "PACKAGES" },
 ];
 
 export function ExploreView({
   initialFilter,
   onFilterChange,
+  enabledHubCategories,
   services,
   retailProducts,
   packages,
@@ -71,6 +74,13 @@ export function ExploreView({
   onAddToCart,
   onOpenShop,
 }: ExploreViewProps) {
+  const visibleFilterTabs = useMemo(
+    () =>
+      enabledHubCategories
+        ? FILTER_TABS.filter((t) => !t.hubKey || enabledHubCategories.includes(t.hubKey))
+        : FILTER_TABS,
+    [enabledHubCategories],
+  );
   const [query, setQuery] = useState("");
   const [subCategory, setSubCategory] = useState("ALL");
 
@@ -180,7 +190,7 @@ export function ExploreView({
 
         {/* Filter pills */}
         <div className="no-scrollbar -mx-4 mt-3.5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-          {FILTER_TABS.map((t) => (
+          {visibleFilterTabs.map((t) => (
             <button
               key={t.key}
               type="button"

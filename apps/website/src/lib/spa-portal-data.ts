@@ -3,16 +3,25 @@ import prisma from "@hotel-pms/db";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
-import { resolveSpaDepartment } from "@hotel-pms/types";
-import type {
-  EquipmentItem,
-  LoyaltyProgramPublic,
-  MembershipPlanItem,
-  PackageItem,
-  RetailProductItem,
-  ServiceItem,
-  SpaInfo,
-  TherapistItem,
+import {
+  extractDeliveryFeeNumbers,
+  extractEnabledHubCategories,
+  resolveSpaDepartment,
+  type SpaServiceHubKey,
+} from "@hotel-pms/types";
+import {
+  isBarberService,
+  isBeautyMaintenanceService,
+  isSalonBeautyService,
+  isSpaTreatmentService,
+  type EquipmentItem,
+  type LoyaltyProgramPublic,
+  type MembershipPlanItem,
+  type PackageItem,
+  type RetailProductItem,
+  type ServiceItem,
+  type SpaInfo,
+  type TherapistItem,
 } from "@/app/spa-book/[slug]/components/types";
 
 export type SpaPortalLoadedData = {
@@ -269,32 +278,7 @@ export async function loadSpaPortalData(
 
   const popularServiceIds = popularItems.map((p) => p.spaServiceId);
 
-  return {
-    slug,
-    spa: {
-      name: location.name,
-      code: location.code,
-      propertyType: property.propertyType,
-      organizationName: property.bookingSite?.siteName || organization.name,
-      logoUrl: property.bookingSite?.logoUrl || organization.logoUrl || null,
-      primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#1E6B5C",
-      phone: property.phone || null,
-      email: property.email || null,
-      address:
-        [property.address, property.city, property.state, property.country]
-          .filter(Boolean)
-          .join(", ") || null,
-      city: property.city || null,
-      state: property.state || null,
-      operatingHours:
-        (location.operatingHours as Record<
-          string,
-          { open?: string; close?: string; closed?: boolean }
-        > | null) ?? null,
-      deliveryFeeConfig: (location.deliveryFeeConfig as Record<string, number> | null) ?? {},
-    },
-    locations: locations.map((l) => ({ id: l.id, name: l.name, code: l.code })),
-    services: services.map((s) => ({
+  const mappedServices: ServiceItem[] = services.map((s) => ({
       id: s.id,
       name: s.name,
       description: s.description,
@@ -318,7 +302,7 @@ export async function loadSpaPortalData(
       price: Number(s.price),
       categoryName: s.category?.name ?? "Signature Treatments",
       qualifiedTherapistIds: (s.therapistQualifications ?? []).map((q) => q.therapistId),
-      variants: s.variants.map((v) => ({
+      variants: (s.variants ?? []).map((v) => ({
         id: v.id,
         name: v.name,
         code: v.code,
@@ -326,7 +310,7 @@ export async function loadSpaPortalData(
         durationMinutes: v.durationMinutes,
         bufferMinutes: v.bufferMinutes,
         price: Number(v.price),
-        isDefault: v.isDefault,
+        isDefault: Boolean(v.isDefault),
         patchTestRequiredHours: v.patchTestRequiredHours ?? null,
       })),
       formFields: (s.formFields ?? []).map((f) => ({
@@ -336,29 +320,73 @@ export async function loadSpaPortalData(
         label: f.label,
         fieldType: f.fieldType,
         options: f.options ?? null,
-        required: f.required,
-        isSafety: f.isSafety,
+        required: Boolean(f.required),
+        isSafety: Boolean(f.isSafety),
         sortOrder: f.sortOrder,
       })),
-      consentTemplates: (s.consentTemplates ?? []).map((t) => ({
-        id: t.id,
-        variantId: t.variantId ?? null,
-        title: t.title,
-        body: t.body,
-        version: t.version,
-        requiresSignature: t.requiresSignature,
+      consentTemplates: (s.consentTemplates ?? []).map((c) => ({
+        id: c.id,
+        variantId: c.variantId ?? null,
+        title: c.title,
+        body: c.body,
+        version: c.version,
+        requiresSignature: Boolean(c.requiresSignature),
       })),
-      addons: s.addonLinks.map((link) => ({
-        id: link.addon.id,
-        linkId: link.id,
-        variantId: link.variantId,
-        name: link.addon.name,
-        code: link.addon.code,
-        description: link.addon.description,
-        price: Number(link.addon.price),
-        durationMinutes: link.addon.durationMinutes,
-      })),
-    })),
+      addons: (s.addonLinks ?? [])
+        .filter((l) => l.addon && l.addon.isActive)
+        .map((l) => ({
+          id: l.addon.id,
+          linkId: l.id,
+          variantId: l.variantId ?? null,
+          name: l.addon.name,
+          code: l.addon.code,
+          description: l.addon.description,
+          price: Number(l.addon.price),
+          durationMinutes: l.addon.durationMinutes,
+        })),
+  }));
+
+  const configuredHubCategories = extractEnabledHubCategories(location.deliveryFeeConfig);
+  const autoHubCategories: SpaServiceHubKey[] = [];
+  if (mappedServices.some(isSpaTreatmentService)) autoHubCategories.push("TREATMENTS");
+  if (retailProducts.length > 0) autoHubCategories.push("PRODUCTS");
+  if (mappedServices.some((s) => Boolean(s.isConsultation))) autoHubCategories.push("CONSULTATIONS");
+  if (mappedServices.some((s) => !s.isConsultation && isSalonBeautyService(s))) autoHubCategories.push("SALON");
+  if (mappedServices.some((s) => !s.isConsultation && isBeautyMaintenanceService(s))) autoHubCategories.push("BEAUTY_MAINTENANCE");
+  if (mappedServices.some((s) => !s.isConsultation && isBarberService(s))) autoHubCategories.push("BARBER");
+  if (packages.length > 0 || membershipPlans.length > 0) autoHubCategories.push("PACKAGES");
+
+  const activeHubCategories =
+    configuredHubCategories !== null ? configuredHubCategories : autoHubCategories;
+
+  return {
+    slug,
+    spa: {
+      name: location.name,
+      code: location.code,
+      propertyType: property.propertyType,
+      organizationName: property.bookingSite?.siteName || organization.name,
+      logoUrl: property.bookingSite?.logoUrl || organization.logoUrl || null,
+      primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#1E6B5C",
+      phone: property.phone || null,
+      email: property.email || null,
+      address:
+        [property.address, property.city, property.state, property.country]
+          .filter(Boolean)
+          .join(", ") || null,
+      city: property.city || null,
+      state: property.state || null,
+      operatingHours:
+        (location.operatingHours as Record<
+          string,
+          { open?: string; close?: string; closed?: boolean }
+        > | null) ?? null,
+      deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
+      enabledHubCategories: configuredHubCategories,
+      activeHubCategories,
+    },
+    locations: locations.map((l) => ({ id: l.id, name: l.name, code: l.code })),
+    services: mappedServices,
     therapists: therapists.map((t) => ({
       id: t.id,
       displayName: t.displayName,

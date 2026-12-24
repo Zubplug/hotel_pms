@@ -527,3 +527,100 @@ export const SPA_CATALOG = {
   resourceKinds: SPA_RESOURCE_KINDS.map((code) => ({ code, label: SPA_RESOURCE_KIND_LABELS[code] })),
   resourceStatuses: [...SPA_RESOURCE_STATUSES],
 } as const;
+
+export const SPA_SERVICE_HUB_KEYS = [
+  'TREATMENTS',
+  'PRODUCTS',
+  'CONSULTATIONS',
+  'SALON',
+  'BEAUTY_MAINTENANCE',
+  'BARBER',
+  'PACKAGES',
+] as const;
+
+export type SpaServiceHubKey = (typeof SPA_SERVICE_HUB_KEYS)[number];
+
+export const spaServiceHubKeySchema = z.enum(SPA_SERVICE_HUB_KEYS);
+
+export const SPA_SERVICE_HUB_META: Record<
+  SpaServiceHubKey,
+  { label: string; shortLabel: string; description: string; path: string }
+> = {
+  TREATMENTS: {
+    label: 'Spa Treatments',
+    shortLabel: 'Treatments',
+    description: 'Massages, facials, scrubs & wellness rituals',
+    path: '/treatments',
+  },
+  PRODUCTS: {
+    label: 'Products',
+    shortLabel: 'Products',
+    description: 'Skincare, beauty & curated retail essentials',
+    path: '/products',
+  },
+  CONSULTATIONS: {
+    label: 'Consultation',
+    shortLabel: 'Consult',
+    description: 'Virtual video, chat or in-person specialists',
+    path: '/consultations',
+  },
+  SALON: {
+    label: 'Salon & Beauty',
+    shortLabel: 'Salon',
+    description: 'Hair styling, treatments, makeup & beauty care',
+    path: '/salon',
+  },
+  BEAUTY_MAINTENANCE: {
+    label: 'Beauty & Maintenance',
+    shortLabel: 'Beauty',
+    description: 'Pedicure, manicure, nail fixing, lashes & brow tinting',
+    path: '/beauty-maintenance',
+  },
+  BARBER: {
+    label: 'Barber Services',
+    shortLabel: 'Barber',
+    description: 'Precision cuts, grooming & beard sculpting',
+    path: '/barber',
+  },
+  PACKAGES: {
+    label: 'Packages & VIP',
+    shortLabel: 'VIP',
+    description: 'Bundles, memberships & special offers',
+    path: '/packages',
+  },
+};
+
+export const SPA_DELIVERY_FEE_KEYS = ['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE'] as const;
+
+/**
+ * Extracts explicit admin-configured Service Hub categories from SpaLocation.deliveryFeeConfig.
+ * Returns null when unconfigured (meaning "Auto" mode: show only categories with active items).
+ */
+export function extractEnabledHubCategories(config: unknown): SpaServiceHubKey[] | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const raw = (config as Record<string, unknown>).enabledHubCategories;
+  if (!Array.isArray(raw)) return null;
+  const validSet = new Set<string>(SPA_SERVICE_HUB_KEYS);
+  const seen = new Set<SpaServiceHubKey>();
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const normalized = item.trim().toUpperCase();
+      if (validSet.has(normalized)) seen.add(normalized as SpaServiceHubKey);
+    }
+  }
+  return Array.from(seen);
+}
+
+/** Extracts strictly numeric delivery surcharge entries without non-numeric metadata keys. */
+export function extractDeliveryFeeNumbers(config: unknown): Record<string, number> {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return {};
+  const src = config as Record<string, unknown>;
+  const out: Record<string, number> = {};
+  for (const key of SPA_DELIVERY_FEE_KEYS) {
+    const val = src[key];
+    if (val !== undefined && val !== null && Number.isFinite(Number(val))) {
+      out[key] = Math.max(0, Number(val));
+    }
+  }
+  return out;
+}

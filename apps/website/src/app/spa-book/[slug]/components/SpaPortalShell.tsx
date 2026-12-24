@@ -3,9 +3,12 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SPA_SERVICE_HUB_META, type SpaServiceHubKey } from "@hotel-pms/types";
 import {
   fmtNaira,
   getDisplaySpaName,
+  getFirstEnabledHubPath,
+  isHubCategoryEnabled,
   spaPortalHref,
   type PortalData,
   type SpaInfo,
@@ -20,6 +23,7 @@ import {
   IconCompass,
   IconHome,
   IconLeaf,
+  IconLifeBuoy,
   IconMinus,
   IconPlus,
   IconShield,
@@ -29,6 +33,7 @@ import {
 } from "./Icons";
 import { NotificationsDrawer } from "./NotificationsDrawer";
 import { InstallPrompt } from "./InstallPrompt";
+import { CategoryUnavailable } from "./CategoryUnavailable";
 
 export type SpaNavKey =
   | "HOME"
@@ -134,22 +139,53 @@ export function SpaPortalShell({
     ? `${portalData.guest.firstName?.[0] || ""}${portalData.guest.lastName?.[0] || ""}`.toUpperCase() || "ME"
     : null;
 
-  const desktopNav: Array<{ key: SpaNavKey; label: string; href: string }> = [
+  const consultationEnabled = isHubCategoryEnabled(spa, "CONSULTATIONS");
+  const firstServicePath = getFirstEnabledHubPath(spa);
+
+  const hubKeyForNav = (nav: SpaNavKey): SpaServiceHubKey | null => {
+    if (
+      nav === "TREATMENTS" ||
+      nav === "PRODUCTS" ||
+      nav === "CONSULTATIONS" ||
+      nav === "SALON" ||
+      nav === "BEAUTY_MAINTENANCE" ||
+      nav === "BARBER" ||
+      nav === "PACKAGES"
+    ) {
+      return nav;
+    }
+    return null;
+  };
+
+  const activeHubKey = hubKeyForNav(activeNav);
+  const isRouteDisabled =
+    activeHubKey !== null && !isHubCategoryEnabled(spa, activeHubKey);
+
+  const allDesktopNav: Array<{ key: SpaNavKey; label: string; href: string; hubKey?: SpaServiceHubKey }> = [
     { key: "HOME", label: "Home", href: spaPortalHref(slug, "", { location: locParam }) },
-    { key: "TREATMENTS", label: "Treatments", href: spaPortalHref(slug, "/treatments", { location: locParam }) },
-    { key: "SALON", label: "Salon", href: spaPortalHref(slug, "/salon", { location: locParam }) },
-    { key: "BEAUTY_MAINTENANCE", label: "Beauty", href: spaPortalHref(slug, "/beauty-maintenance", { location: locParam }) },
-    { key: "BARBER", label: "Barber", href: spaPortalHref(slug, "/barber", { location: locParam }) },
-    { key: "PRODUCTS", label: "Products", href: spaPortalHref(slug, "/products", { location: locParam }) },
-    { key: "CONSULTATIONS", label: "Consult", href: spaPortalHref(slug, "/consultations", { location: locParam }) },
-    { key: "PACKAGES", label: "VIP", href: spaPortalHref(slug, "/packages", { location: locParam }) },
+    { key: "TREATMENTS", label: "Treatments", href: spaPortalHref(slug, "/treatments", { location: locParam }), hubKey: "TREATMENTS" },
+    { key: "SALON", label: "Salon", href: spaPortalHref(slug, "/salon", { location: locParam }), hubKey: "SALON" },
+    { key: "BEAUTY_MAINTENANCE", label: "Beauty", href: spaPortalHref(slug, "/beauty-maintenance", { location: locParam }), hubKey: "BEAUTY_MAINTENANCE" },
+    { key: "BARBER", label: "Barber", href: spaPortalHref(slug, "/barber", { location: locParam }), hubKey: "BARBER" },
+    { key: "PRODUCTS", label: "Products", href: spaPortalHref(slug, "/products", { location: locParam }), hubKey: "PRODUCTS" },
+    { key: "CONSULTATIONS", label: "Consult", href: spaPortalHref(slug, "/consultations", { location: locParam }), hubKey: "CONSULTATIONS" },
+    { key: "PACKAGES", label: "VIP", href: spaPortalHref(slug, "/packages", { location: locParam }), hubKey: "PACKAGES" },
     { key: "BOOKINGS", label: "Bookings", href: spaPortalHref(slug, "/my-bookings", { location: locParam }) },
     { key: "SUPPORT", label: "Support", href: spaPortalHref(slug, "/support", { location: locParam }) },
   ];
+  const desktopNav = allDesktopNav.filter(
+    (item) => !item.hubKey || isHubCategoryEnabled(spa, item.hubKey),
+  );
 
   const resolvedBackHref = backHref ?? spaPortalHref(slug, "", { location: locParam });
   const effectiveHideFab =
-    hideFab || activeNav === "CONSULTATIONS" || activeNav === "BOOK" || notifOpen || cartOpen;
+    hideFab ||
+    !consultationEnabled ||
+    isRouteDisabled ||
+    activeNav === "CONSULTATIONS" ||
+    activeNav === "BOOK" ||
+    notifOpen ||
+    cartOpen;
 
   return (
     <div
@@ -270,7 +306,16 @@ export function SpaPortalShell({
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-2 pt-4 sm:px-6 sm:pt-6 lg:pb-8">
-        {children}
+        {isRouteDisabled && activeHubKey ? (
+          <CategoryUnavailable
+            slug={slug}
+            locationCode={locParam}
+            categoryLabel={SPA_SERVICE_HUB_META[activeHubKey].label}
+            spaName={displaySpaName}
+          />
+        ) : (
+          children
+        )}
       </main>
 
       {/* Footer */}
@@ -299,24 +344,36 @@ export function SpaPortalShell({
             aria-label="Footer navigation"
             className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[color:var(--ink-2)] sm:justify-end"
           >
-            <Link href={spaPortalHref(slug, "/treatments", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
-              Treatments
-            </Link>
-            <Link href={spaPortalHref(slug, "/products", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
-              Products
-            </Link>
-            <Link href={spaPortalHref(slug, "/salon", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
-              Salon
-            </Link>
-            <Link href={spaPortalHref(slug, "/beauty-maintenance", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
-              Beauty &amp; Maintenance
-            </Link>
-            <Link href={spaPortalHref(slug, "/barber", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
-              Barber
-            </Link>
-            <Link href={spaPortalHref(slug, "/packages", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
-              Packages
-            </Link>
+            {isHubCategoryEnabled(spa, "TREATMENTS") && (
+              <Link href={spaPortalHref(slug, "/treatments", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
+                Treatments
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "PRODUCTS") && (
+              <Link href={spaPortalHref(slug, "/products", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
+                Products
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "SALON") && (
+              <Link href={spaPortalHref(slug, "/salon", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
+                Salon
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "BEAUTY_MAINTENANCE") && (
+              <Link href={spaPortalHref(slug, "/beauty-maintenance", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
+                Beauty &amp; Maintenance
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "BARBER") && (
+              <Link href={spaPortalHref(slug, "/barber", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
+                Barber
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "PACKAGES") && (
+              <Link href={spaPortalHref(slug, "/packages", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
+                Packages
+              </Link>
+            )}
             <Link href={spaPortalHref(slug, "/my-bookings", { location: locParam })} className="transition hover:text-[color:var(--brand-text)]">
               My Bookings
             </Link>
@@ -355,7 +412,7 @@ export function SpaPortalShell({
         </Link>
       )}
 
-      {/* Mobile 5-Tab Bottom Navigation */}
+      {/* Mobile Bottom Navigation */}
       <nav aria-label="Spa portal mobile navigation" className="spa-bottom-nav lg:hidden">
         {(
           [
@@ -366,20 +423,24 @@ export function SpaPortalShell({
               active: activeNav === "HOME",
               Icon: IconHome,
             },
-            {
-              key: "SERVICES",
-              label: "Services",
-              href: spaPortalHref(slug, "/treatments", { location: locParam }),
-              active:
-                activeNav === "TREATMENTS" ||
-                activeNav === "SALON" ||
-                activeNav === "BEAUTY_MAINTENANCE" ||
-                activeNav === "BARBER" ||
-                activeNav === "PACKAGES" ||
-                activeNav === "PRODUCTS" ||
-                activeNav === "BOOK",
-              Icon: IconCompass,
-            },
+            ...(firstServicePath
+              ? [
+                  {
+                    key: "SERVICES" as const,
+                    label: "Services",
+                    href: spaPortalHref(slug, firstServicePath, { location: locParam }),
+                    active:
+                      activeNav === "TREATMENTS" ||
+                      activeNav === "SALON" ||
+                      activeNav === "BEAUTY_MAINTENANCE" ||
+                      activeNav === "BARBER" ||
+                      activeNav === "PACKAGES" ||
+                      activeNav === "PRODUCTS" ||
+                      activeNav === "BOOK",
+                    Icon: IconCompass,
+                  },
+                ]
+              : []),
             {
               key: "BOOKINGS",
               label: "Bookings",
@@ -387,13 +448,21 @@ export function SpaPortalShell({
               active: activeNav === "BOOKINGS",
               Icon: IconCalendar,
             },
-            {
-              key: "CONSULTATIONS",
-              label: "Consult",
-              href: spaPortalHref(slug, "/consultations", { location: locParam }),
-              active: activeNav === "CONSULTATIONS",
-              Icon: IconChat,
-            },
+            consultationEnabled
+              ? {
+                  key: "CONSULTATIONS" as const,
+                  label: "Consult",
+                  href: spaPortalHref(slug, "/consultations", { location: locParam }),
+                  active: activeNav === "CONSULTATIONS",
+                  Icon: IconChat,
+                }
+              : {
+                  key: "SUPPORT" as const,
+                  label: "Support",
+                  href: spaPortalHref(slug, "/support", { location: locParam }),
+                  active: activeNav === "SUPPORT",
+                  Icon: IconLifeBuoy,
+                },
             {
               key: "PROFILE",
               label: "Profile",

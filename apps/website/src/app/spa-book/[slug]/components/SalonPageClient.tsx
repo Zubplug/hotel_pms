@@ -8,6 +8,7 @@ import {
   formatWorkingDaysSummary,
   getQualifiedSpecialists,
   getServiceFallbackImage,
+  isHubCategoryEnabled,
   isSalonBeautyService,
   spaPortalHref,
   type ServiceItem,
@@ -171,27 +172,29 @@ export function SalonPageClient({
         </section>
 
         {/* ── Cross-Link to Beauty & Maintenance ──────────────────── */}
-        <Link
-          href={spaPortalHref(slug, "/beauty-maintenance", { location: locationCode })}
-          className="spa-surface flex items-center justify-between gap-3 border-[color:var(--champagne-line)] bg-[linear-gradient(135deg,#f9eff2_0%,#ffffff_100%)] p-4 transition hover:border-[#9a5b6a]"
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#864556] shadow-sm ring-1 ring-[#ebd2d9]">
-              <IconGem className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#9a5b6a]">
-                Beauty &amp; Maintenance
+        {isHubCategoryEnabled(spa, "BEAUTY_MAINTENANCE") && (
+          <Link
+            href={spaPortalHref(slug, "/beauty-maintenance", { location: locationCode })}
+            className="spa-surface flex items-center justify-between gap-3 border-[color:var(--champagne-line)] bg-[linear-gradient(135deg,#f9eff2_0%,#ffffff_100%)] p-4 transition hover:border-[#9a5b6a]"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-[#864556] shadow-sm ring-1 ring-[#ebd2d9]">
+                <IconGem className="h-5 w-5" />
               </span>
-              <span className="block truncate text-xs font-semibold text-[color:var(--ink)] sm:text-sm">
-                Pedicure, manicure, nail fixing, lash extensions &amp; brow tinting
-              </span>
+              <div className="min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[#9a5b6a]">
+                  Beauty &amp; Maintenance
+                </span>
+                <span className="block truncate text-xs font-semibold text-[color:var(--ink)] sm:text-sm">
+                  Pedicure, manicure, nail fixing, lash extensions &amp; brow tinting
+                </span>
+              </div>
             </div>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#7d4252]">
-            Explore <IconChevronRight className="h-3.5 w-3.5" />
-          </span>
-        </Link>
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#7d4252]">
+              Explore <IconChevronRight className="h-3.5 w-3.5" />
+            </span>
+          </Link>
+        )}
 
         {/* ── Interactive Stylist & Technician Spotlight Strip ─────── */}
         {stylists.length > 0 && salonServices.length > 0 && (

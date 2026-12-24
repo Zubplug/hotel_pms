@@ -7,10 +7,12 @@ import {
   SPA_ASSETS,
   fmtNaira,
   getDisplaySpaName,
+  getFirstEnabledHubPath,
   getGreeting,
   getServiceFallbackImage,
   isBarberService,
   isBeautyMaintenanceService,
+  isHubCategoryEnabled,
   isSalonBeautyService,
   isSpaTreatmentService,
   spaPortalHref,
@@ -230,18 +232,29 @@ export function HomeView({
               Discover spa treatments, skincare essentials, specialist consultations, salon, beauty and grooming — all in one calm place.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
-              <Link
-                href={spaPortalHref(slug, "/treatments", { location: spa.code })}
-                className="spa-button spa-button-light spa-button-sm px-5"
-              >
-                <IconSparkle className="h-3.5 w-3.5" /> Book a treatment
-              </Link>
-              <Link
-                href={spaPortalHref(slug, "/packages", { location: spa.code })}
-                className="spa-button spa-button-ghost-light spa-button-sm px-4"
-              >
-                VIP &amp; Packages <IconChevronRight className="h-3.5 w-3.5" />
-              </Link>
+              {(() => {
+                const primaryPath = isHubCategoryEnabled(spa, "TREATMENTS")
+                  ? "/treatments"
+                  : getFirstEnabledHubPath(spa);
+                if (!primaryPath) return null;
+                return (
+                  <Link
+                    href={spaPortalHref(slug, primaryPath, { location: spa.code })}
+                    className="spa-button spa-button-light spa-button-sm px-5"
+                  >
+                    <IconSparkle className="h-3.5 w-3.5" />{" "}
+                    {isHubCategoryEnabled(spa, "TREATMENTS") ? "Book a treatment" : "Explore services"}
+                  </Link>
+                );
+              })()}
+              {isHubCategoryEnabled(spa, "PACKAGES") && (
+                <Link
+                  href={spaPortalHref(slug, "/packages", { location: spa.code })}
+                  className="spa-button spa-button-ghost-light spa-button-sm px-4"
+                >
+                  VIP &amp; Packages <IconChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -298,240 +311,288 @@ export function HomeView({
         </section>
       )}
 
-      {/* ── B. Quick Service Selection (8 Primary Categories) ────────── */}
+      {/* ── B. Quick Service Selection (Per-Spa Enabled Categories) ──── */}
       <section aria-labelledby="quick-services-heading" className="spa-rise">
         <div className="mb-3.5 flex items-end justify-between gap-3">
           <div>
             <span className="spa-eyebrow text-[color:var(--champagne)]">Service hub</span>
-            <h2 id="quick-services-heading" className="spa-display mt-0.5 text-[1.65rem] font-semibold leading-tight sm:text-3xl">
+            <h2 id="quick-services-heading" className="spa-display mt-0.5 text-[1.65rem] font-semibold leading-tight text-[color:var(--ink)] sm:text-3xl">
               How may we care for you?
             </h2>
           </div>
-          <Link
-            href={spaPortalHref(slug, "/treatments", { location: spa.code })}
-            className="hidden items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline sm:inline-flex"
-          >
-            Explore menu <IconChevronRight className="h-3.5 w-3.5" />
-          </Link>
+          {getFirstEnabledHubPath(spa) && (
+            <Link
+              href={spaPortalHref(slug, getFirstEnabledHubPath(spa)!, { location: spa.code })}
+              className="hidden items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline sm:inline-flex"
+            >
+              Explore menu <IconChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-          {/* 1. Spa Treatments */}
-          <Link
-            href={spaPortalHref(slug, "/treatments", { location: spa.code })}
-            id="home-cat-treatments"
-            className="spa-cat-tile group"
-          >
-            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
-              <img
-                src={SPA_ASSETS.treatments}
-                alt="Spa Treatments"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="eager"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
-                <IconLeaf className="h-4 w-4" />
-              </span>
-              {counts.spaCount > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-                  {counts.spaCount}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-1 flex-col p-3.5">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Spa Treatments</span>
-              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Massages, facials, scrubs &amp; wellness rituals
-              </span>
-            </div>
-          </Link>
+        {(() => {
+          const showTreatments = isHubCategoryEnabled(spa, "TREATMENTS");
+          const showProducts = isHubCategoryEnabled(spa, "PRODUCTS");
+          const showConsult = isHubCategoryEnabled(spa, "CONSULTATIONS");
+          const showSalon = isHubCategoryEnabled(spa, "SALON");
+          const showBeauty = isHubCategoryEnabled(spa, "BEAUTY_MAINTENANCE");
+          const showBarber = isHubCategoryEnabled(spa, "BARBER");
+          const showPackages = isHubCategoryEnabled(spa, "PACKAGES");
+          const visibleImageCount =
+            Number(showTreatments) +
+            Number(showProducts) +
+            Number(showConsult) +
+            Number(showSalon) +
+            Number(showBeauty) +
+            Number(showBarber) +
+            Number(showPackages);
+          const packagesFullMobile = showPackages && visibleImageCount % 2 === 1;
+          const desktopCols = visibleImageCount + 2 === 8 ? "lg:grid-cols-4" : "lg:grid-cols-3";
 
-          {/* 2. Products */}
-          <Link
-            href={spaPortalHref(slug, "/products", { location: spa.code })}
-            id="home-cat-products"
-            className="spa-cat-tile group"
-          >
-            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
-              <img
-                src={SPA_ASSETS.products}
-                alt="Skincare and Retail Products"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="eager"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
-                <IconBag className="h-4 w-4" />
-              </span>
-              {retailProducts.length > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-                  {retailProducts.length}
-                </span>
+          return (
+            <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${desktopCols}`}>
+              {/* 1. Spa Treatments */}
+              {showTreatments && (
+                <Link
+                  href={spaPortalHref(slug, "/treatments", { location: spa.code })}
+                  id="home-cat-treatments"
+                  className="spa-cat-tile group"
+                >
+                  <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
+                    <img
+                      src={SPA_ASSETS.treatments}
+                      alt="Spa Treatments"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      loading="eager"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+                    <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
+                      <IconLeaf className="h-4 w-4" />
+                    </span>
+                    {counts.spaCount > 0 && (
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                        {counts.spaCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Spa Treatments</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                      Massages, facials, scrubs &amp; wellness rituals
+                    </span>
+                  </div>
+                </Link>
               )}
-            </div>
-            <div className="flex flex-1 flex-col p-3.5">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Products</span>
-              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Skincare, beauty &amp; curated retail essentials
-              </span>
-            </div>
-          </Link>
 
-          {/* 3. Consultation */}
-          <Link
-            href={spaPortalHref(slug, "/consultations", { location: spa.code })}
-            id="home-cat-consultation"
-            className="spa-cat-tile group"
-          >
-            <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
-              <img
-                src={SPA_ASSETS.consultation}
-                alt="Specialist Consultation"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="eager"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
-                <IconChat className="h-4 w-4" />
-              </span>
-              {counts.consultCount > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-                  {counts.consultCount}
-                </span>
+              {/* 2. Products */}
+              {showProducts && (
+                <Link
+                  href={spaPortalHref(slug, "/products", { location: spa.code })}
+                  id="home-cat-products"
+                  className="spa-cat-tile group"
+                >
+                  <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
+                    <img
+                      src={SPA_ASSETS.products}
+                      alt="Skincare and Retail Products"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      loading="eager"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+                    <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
+                      <IconBag className="h-4 w-4" />
+                    </span>
+                    {retailProducts.length > 0 && (
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                        {retailProducts.length}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Products</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                      Skincare, beauty &amp; curated retail essentials
+                    </span>
+                  </div>
+                </Link>
               )}
-            </div>
-            <div className="flex flex-1 flex-col p-3.5">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Consultation</span>
-              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Virtual video, chat or in-person specialists
-              </span>
-            </div>
-          </Link>
 
-          {/* 4. Salon & Beauty */}
-          <Link
-            href={spaPortalHref(slug, "/salon", { location: spa.code })}
-            id="home-cat-salon"
-            className="spa-cat-tile group"
-          >
-            <div className="relative h-28 w-full overflow-hidden bg-[#f5ebe5] sm:h-36">
-              <img
-                src={SPA_ASSETS.salon}
-                alt="Salon and Beauty"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="lazy"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#8a5646] shadow-sm backdrop-blur">
-                <IconSparkle className="h-4 w-4" />
-              </span>
-              {counts.salonCount > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-                  {counts.salonCount}
-                </span>
+              {/* 3. Consultation */}
+              {showConsult && (
+                <Link
+                  href={spaPortalHref(slug, "/consultations", { location: spa.code })}
+                  id="home-cat-consultation"
+                  className="spa-cat-tile group"
+                >
+                  <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
+                    <img
+                      src={SPA_ASSETS.consultation}
+                      alt="Specialist Consultation"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      loading="eager"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+                    <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
+                      <IconChat className="h-4 w-4" />
+                    </span>
+                    {counts.consultCount > 0 && (
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                        {counts.consultCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Consultation</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                      Virtual video, chat or in-person specialists
+                    </span>
+                  </div>
+                </Link>
               )}
-            </div>
-            <div className="flex flex-1 flex-col p-3.5">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Salon &amp; Beauty</span>
-              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Hair styling, treatments, makeup &amp; beauty care
-              </span>
-            </div>
-          </Link>
 
-          {/* 5. Beauty & Maintenance */}
-          <Link
-            href={spaPortalHref(slug, "/beauty-maintenance", { location: spa.code })}
-            id="home-cat-beauty-maintenance"
-            className="spa-cat-tile group"
-          >
-            <div className="relative h-28 w-full overflow-hidden bg-[#f5ebee] sm:h-36">
-              <img
-                src={SPA_ASSETS.beautyMaintenance}
-                alt="Beauty and Maintenance"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="lazy"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/32 via-transparent to-transparent" />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#864556] shadow-sm backdrop-blur">
-                <IconGem className="h-4 w-4" />
-              </span>
-              {counts.beautyCount > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-                  {counts.beautyCount}
-                </span>
+              {/* 4. Salon & Beauty */}
+              {showSalon && (
+                <Link
+                  href={spaPortalHref(slug, "/salon", { location: spa.code })}
+                  id="home-cat-salon"
+                  className="spa-cat-tile group"
+                >
+                  <div className="relative h-28 w-full overflow-hidden bg-[#f5ebe5] sm:h-36">
+                    <img
+                      src={SPA_ASSETS.salon}
+                      alt="Salon and Beauty"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+                    <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#8a5646] shadow-sm backdrop-blur">
+                      <IconSparkle className="h-4 w-4" />
+                    </span>
+                    {counts.salonCount > 0 && (
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                        {counts.salonCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Salon &amp; Beauty</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                      Hair styling, treatments, makeup &amp; beauty care
+                    </span>
+                  </div>
+                </Link>
               )}
-            </div>
-            <div className="flex flex-1 flex-col p-3.5">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Beauty &amp; Maintenance</span>
-              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Pedicure, manicure, nail fixing, lashes &amp; brow tinting
-              </span>
-            </div>
-          </Link>
 
-          {/* 6. Barber Services */}
-          <Link
-            href={spaPortalHref(slug, "/barber", { location: spa.code })}
-            id="home-cat-barber"
-            className="spa-cat-tile group"
-          >
-            <div className="relative h-28 w-full overflow-hidden bg-[#2b2018] sm:h-36">
-              <img
-                src={SPA_ASSETS.barber}
-                alt="Barber Services"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="lazy"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#5c3e26] shadow-sm backdrop-blur">
-                <IconScissors className="h-4 w-4" />
-              </span>
-              {counts.barberCount > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-                  {counts.barberCount}
-                </span>
+              {/* 5. Beauty & Maintenance */}
+              {showBeauty && (
+                <Link
+                  href={spaPortalHref(slug, "/beauty-maintenance", { location: spa.code })}
+                  id="home-cat-beauty-maintenance"
+                  className="spa-cat-tile group"
+                >
+                  <div className="relative h-28 w-full overflow-hidden bg-[#f5ebee] sm:h-36">
+                    <img
+                      src={SPA_ASSETS.beautyMaintenance}
+                      alt="Beauty and Maintenance"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/32 via-transparent to-transparent" />
+                    <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#864556] shadow-sm backdrop-blur">
+                      <IconGem className="h-4 w-4" />
+                    </span>
+                    {counts.beautyCount > 0 && (
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                        {counts.beautyCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Beauty &amp; Maintenance</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                      Pedicure, manicure, nail fixing, lashes &amp; brow tinting
+                    </span>
+                  </div>
+                </Link>
               )}
-            </div>
-            <div className="flex flex-1 flex-col p-3.5">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Barber Services</span>
-              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Precision cuts, grooming &amp; beard sculpting
-              </span>
-            </div>
-          </Link>
 
-          {/* 7. Packages & Memberships */}
-          <Link
-            href={spaPortalHref(slug, "/packages", { location: spa.code })}
-            id="home-cat-packages"
-            className="spa-cat-tile group col-span-2 flex-row lg:col-span-1 lg:flex-col"
-          >
-            <div className="relative h-auto w-[42%] shrink-0 overflow-hidden bg-[#efe8da] lg:h-36 lg:w-full">
-              <img
-                src={SPA_ASSETS.packages}
-                alt="Packages and Memberships"
-                className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                loading="lazy"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/28 via-transparent to-transparent" />
-              <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#805f24] shadow-sm backdrop-blur">
-                <IconGift className="h-4 w-4" />
-              </span>
-              {counts.offersCount > 0 && (
-                <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
-                  {counts.offersCount}
-                </span>
+              {/* 6. Barber Services */}
+              {showBarber && (
+                <Link
+                  href={spaPortalHref(slug, "/barber", { location: spa.code })}
+                  id="home-cat-barber"
+                  className="spa-cat-tile group"
+                >
+                  <div className="relative h-28 w-full overflow-hidden bg-[#2b2018] sm:h-36">
+                    <img
+                      src={SPA_ASSETS.barber}
+                      alt="Barber Services"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+                    <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#5c3e26] shadow-sm backdrop-blur">
+                      <IconScissors className="h-4 w-4" />
+                    </span>
+                    {counts.barberCount > 0 && (
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                        {counts.barberCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-3.5">
+                    <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Barber Services</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                      Precision cuts, grooming &amp; beard sculpting
+                    </span>
+                  </div>
+                </Link>
               )}
-            </div>
-            <div className="flex flex-1 flex-col justify-center p-3.5 lg:justify-start">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Packages &amp; VIP</span>
-              <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
-                Bundles, memberships &amp; special offers
-              </span>
-            </div>
-          </Link>
+
+              {/* 7. Packages & Memberships */}
+              {showPackages && (
+                <Link
+                  href={spaPortalHref(slug, "/packages", { location: spa.code })}
+                  id="home-cat-packages"
+                  className={`spa-cat-tile group ${
+                    packagesFullMobile ? "col-span-2 flex-row lg:col-span-1 lg:flex-col" : ""
+                  }`}
+                >
+                  <div
+                    className={`relative overflow-hidden bg-[#efe8da] ${
+                      packagesFullMobile
+                        ? "h-auto w-[42%] shrink-0 lg:h-36 lg:w-full"
+                        : "h-28 w-full sm:h-36"
+                    }`}
+                  >
+                    <img
+                      src={SPA_ASSETS.packages}
+                      alt="Packages and Memberships"
+                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/28 via-transparent to-transparent" />
+                    <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#805f24] shadow-sm backdrop-blur">
+                      <IconGift className="h-4 w-4" />
+                    </span>
+                    {counts.offersCount > 0 && (
+                      <span className="absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+                        {counts.offersCount}
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`flex flex-1 flex-col p-3.5 ${
+                      packagesFullMobile ? "justify-center lg:justify-start" : ""
+                    }`}
+                  >
+                    <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Packages &amp; VIP</span>
+                    <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[color:var(--muted)]">
+                      Bundles, memberships &amp; special offers
+                    </span>
+                  </div>
+                </Link>
+              )}
 
           {/* 8. My Bookings */}
           <Link
@@ -557,26 +618,28 @@ export function HomeView({
             </div>
           </Link>
 
-          {/* 9. Support */}
-          <Link
-            href={spaPortalHref(slug, "/support", { location: spa.code })}
-            id="home-cat-support"
-            className="spa-cat-tile group bg-[linear-gradient(155deg,#ffffff_0%,#f7f1e7_100%)] p-3.5"
-          >
-            <div className="flex items-start justify-between">
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[color:var(--champagne-soft)] text-[#7c5c22]">
-                <IconLifeBuoy className="h-5 w-5" />
-              </span>
-              <IconChevronRight className="h-4 w-4 text-[color:var(--muted-light)] transition group-hover:translate-x-0.5" />
+              {/* 9. Support */}
+              <Link
+                href={spaPortalHref(slug, "/support", { location: spa.code })}
+                id="home-cat-support"
+                className="spa-cat-tile group bg-[linear-gradient(155deg,#ffffff_0%,#f7f1e7_100%)] p-3.5"
+              >
+                <div className="flex items-start justify-between">
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[color:var(--champagne-soft)] text-[#7c5c22]">
+                    <IconLifeBuoy className="h-5 w-5" />
+                  </span>
+                  <IconChevronRight className="h-4 w-4 text-[color:var(--muted-light)] transition group-hover:translate-x-0.5" />
+                </div>
+                <div className="mt-4 flex flex-1 flex-col justify-end">
+                  <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Support</span>
+                  <span className="mt-0.5 text-[11px] leading-snug text-[color:var(--muted)]">
+                    Call reception, get help or message us
+                  </span>
+                </div>
+              </Link>
             </div>
-            <div className="mt-4 flex flex-1 flex-col justify-end">
-              <span className="text-[14px] font-bold leading-snug text-[color:var(--ink)]">Support</span>
-              <span className="mt-0.5 text-[11px] leading-snug text-[color:var(--muted)]">
-                Call reception, get help or message us
-              </span>
-            </div>
-          </Link>
-        </div>
+          );
+        })()}
       </section>
 
       {/* ── C. Featured Treatments ───────────────────────────────────── */}
@@ -795,12 +858,14 @@ export function HomeView({
                 Meet the specialists
               </h2>
             </div>
-            <Link
-              href={spaPortalHref(slug, "/consultations", { location: spa.code })}
-              className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline"
-            >
-              Consult <IconChevronRight className="h-3.5 w-3.5" />
-            </Link>
+            {isHubCategoryEnabled(spa, "CONSULTATIONS") && (
+              <Link
+                href={spaPortalHref(slug, "/consultations", { location: spa.code })}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[color:var(--brand-text)] hover:underline"
+              >
+                Consult <IconChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
           </div>
           <div className="spa-scroll-snap no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
             {therapists.slice(0, 6).map((t) => {

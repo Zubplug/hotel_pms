@@ -4,10 +4,17 @@ import prisma from '@hotel-pms/db';
 import { requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { hasSpaCapability } from '@/lib/spa/spa-access';
+import {
+  extractDeliveryFeeNumbers,
+  extractEnabledHubCategories,
+  spaServiceHubKeySchema,
+} from '@hotel-pms/types';
 
 const deliveryFeeConfigSchema = z
   .record(z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE']), z.coerce.number().min(0))
   .optional();
+
+const enabledHubCategoriesSchema = z.array(spaServiceHubKeySchema).nullable().optional();
 
 const createLocationSchema = z.object({
   propertyId: z.string().uuid().optional(),
@@ -17,6 +24,7 @@ const createLocationSchema = z.object({
   defaultTurnaroundMinutes: z.number().int().min(0).max(120).default(15),
   allowOnlineBooking: z.boolean().default(false),
   deliveryFeeConfig: deliveryFeeConfigSchema,
+  enabledHubCategories: enabledHubCategoriesSchema,
 });
 
 const updateLocationSchema = z.object({
@@ -27,6 +35,7 @@ const updateLocationSchema = z.object({
   allowOnlineBooking: z.boolean().optional(),
   operatingHours: z.record(z.unknown()).optional(),
   deliveryFeeConfig: deliveryFeeConfigSchema,
+  enabledHubCategories: enabledHubCategoriesSchema,
   consultationTranscriptRetentionMonths: z.coerce.number().int().min(0).max(120).optional(),
   isActive: z.boolean().optional(),
 });
@@ -76,8 +85,13 @@ export async function GET(request: NextRequest) {
       ? property.bookingSite.customDomain
       : null;
   const websiteOrigin = (process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://lodgecore.zubplug.com.ng').replace(/\/$/, '');
+  const enrichedLocations = locations.map((loc) => ({
+    ...loc,
+    deliveryFeeConfig: extractDeliveryFeeNumbers(loc.deliveryFeeConfig),
+    enabledHubCategories: extractEnabledHubCategories(loc.deliveryFeeConfig),
+  }));
   return NextResponse.json({
-    locations,
+    locations: enrichedLocations,
     publicSlug,
     customDomain,
     websiteOrigin,
@@ -154,12 +168,17 @@ export async function POST(request: NextRequest) {
           timezone: parsed.data.timezone,
           defaultTurnaroundMinutes: parsed.data.defaultTurnaroundMinutes,
           allowOnlineBooking: parsed.data.allowOnlineBooking,
-          deliveryFeeConfig: (parsed.data.deliveryFeeConfig ?? {
-            IN_SPA: 0,
-            HOTEL_ROOM: 0,
-            HOME_SERVICE: 0,
-            OFFICE_SERVICE: 0,
-          }) as any,
+          deliveryFeeConfig: {
+            ...(parsed.data.deliveryFeeConfig ?? {
+              IN_SPA: 0,
+              HOTEL_ROOM: 0,
+              HOME_SERVICE: 0,
+              OFFICE_SERVICE: 0,
+            }),
+            ...(parsed.data.enabledHubCategories !== undefined && parsed.data.enabledHubCategories !== null
+              ? { enabledHubCategories: Array.from(new Set(parsed.data.enabledHubCategories)) }
+              : {}),
+          } as any,
         },
         include: {
           posOutlet: { select: { id: true, name: true, type: true, posType: true, desktopTerminalEnabled: true } },
@@ -168,7 +187,16 @@ export async function POST(request: NextRequest) {
       });
     });
 
-    return NextResponse.json({ location }, { status: 201 });
+    return NextResponse.json(
+      {
+        location: {
+          ...location,
+          deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
+          enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
+        },
+      },
+      { status: 201 },
+    );
   } catch (error) {
     return handleSpaApiError(error, 'Unable to create Spa location');
   }
@@ -195,6 +223,25 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    let nextDeliveryFeeConfig: Record<string, unknown> | undefined;
+    if (parsed.data.deliveryFeeConfig !== undefined || parsed.data.enabledHubCategories !== undefined) {
+      const existingConfig =
+        existing.deliveryFeeConfig && typeof existing.deliveryFeeConfig === 'object' && !Array.isArray(existing.deliveryFeeConfig)
+          ? { ...(existing.deliveryFeeConfig as Record<string, unknown>) }
+          : {};
+      if (parsed.data.deliveryFeeConfig !== undefined) {
+        Object.assign(existingConfig, parsed.data.deliveryFeeConfig);
+      }
+      if (parsed.data.enabledHubCategories !== undefined) {
+        if (parsed.data.enabledHubCategories === null) {
+          delete existingConfig.enabledHubCategories;
+        } else {
+          existingConfig.enabledHubCategories = Array.from(new Set(parsed.data.enabledHubCategories));
+        }
+      }
+      nextDeliveryFeeConfig = existingConfig;
+    }
+
     const location = await prisma.spaLocation.update({
       where: { id: existing.id },
       data: {
@@ -203,7 +250,7 @@ export async function PATCH(request: NextRequest) {
         ...(parsed.data.defaultTurnaroundMinutes !== undefined ? { defaultTurnaroundMinutes: parsed.data.defaultTurnaroundMinutes } : {}),
         ...(parsed.data.allowOnlineBooking !== undefined ? { allowOnlineBooking: parsed.data.allowOnlineBooking } : {}),
         ...(parsed.data.operatingHours !== undefined ? { operatingHours: parsed.data.operatingHours as any } : {}),
-        ...(parsed.data.deliveryFeeConfig !== undefined ? { deliveryFeeConfig: parsed.data.deliveryFeeConfig as any } : {}),
+        ...(nextDeliveryFeeConfig !== undefined ? { deliveryFeeConfig: nextDeliveryFeeConfig as any } : {}),
         ...(parsed.data.consultationTranscriptRetentionMonths !== undefined
           ? { consultationTranscriptRetentionMonths: parsed.data.consultationTranscriptRetentionMonths }
           : {}),
@@ -215,7 +262,13 @@ export async function PATCH(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({ location });
+    return NextResponse.json({
+      location: {
+        ...location,
+        deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
+        enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
+      },
+    });
   } catch (error) {
     return handleSpaApiError(error, 'Unable to update Spa location');
   }

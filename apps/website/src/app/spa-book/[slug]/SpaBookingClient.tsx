@@ -7,6 +7,7 @@ import {
   selectSpaConsentTemplatesForVariant,
   selectSpaFormFieldsForVariant,
   validateSpaIntakeAndConsents,
+  type SpaServiceHubKey,
 } from "@hotel-pms/types";
 import {
   DELIVERY_MODE_META,
@@ -14,6 +15,8 @@ import {
   downloadIcs,
   fmtNaira,
   getDisplaySpaName,
+  getFirstEnabledHubPath,
+  isHubCategoryEnabled,
   sanitizeZone,
   shouldShowOrganizationEyebrow,
   spaPortalHref,
@@ -44,6 +47,7 @@ import {
   IconCompass,
   IconHome,
   IconLeaf,
+  IconLifeBuoy,
   IconPin,
   IconUser,
 } from "./components/Icons";
@@ -759,18 +763,24 @@ export function SpaBookingClient(props: {
     ? `${portalData.guest.firstName?.[0] || ""}${portalData.guest.lastName?.[0] || ""}`.toUpperCase() || "ME"
     : null;
 
-  const desktopNav: Array<{ key: string; label: string; href: string; active: boolean }> = [
+  const consultationEnabled = isHubCategoryEnabled(spa, "CONSULTATIONS");
+  const firstServicePath = getFirstEnabledHubPath(spa);
+
+  const allDesktopNav: Array<{ key: string; label: string; href: string; active: boolean; hubKey?: SpaServiceHubKey }> = [
     { key: "HOME", label: "Home", href: spaPortalHref(slug, "", { location: selectedLocCode }), active: tab === "HOME" },
-    { key: "TREATMENTS", label: "Treatments", href: spaPortalHref(slug, "/treatments", { location: selectedLocCode }), active: false },
-    { key: "SALON", label: "Salon", href: spaPortalHref(slug, "/salon", { location: selectedLocCode }), active: false },
-    { key: "BEAUTY_MAINTENANCE", label: "Beauty", href: spaPortalHref(slug, "/beauty-maintenance", { location: selectedLocCode }), active: false },
-    { key: "BARBER", label: "Barber", href: spaPortalHref(slug, "/barber", { location: selectedLocCode }), active: false },
-    { key: "PRODUCTS", label: "Products", href: spaPortalHref(slug, "/products", { location: selectedLocCode }), active: false },
-    { key: "CONSULTATIONS", label: "Consult", href: spaPortalHref(slug, "/consultations", { location: selectedLocCode }), active: false },
-    { key: "PACKAGES", label: "VIP", href: spaPortalHref(slug, "/packages", { location: selectedLocCode }), active: false },
+    { key: "TREATMENTS", label: "Treatments", href: spaPortalHref(slug, "/treatments", { location: selectedLocCode }), active: false, hubKey: "TREATMENTS" },
+    { key: "SALON", label: "Salon", href: spaPortalHref(slug, "/salon", { location: selectedLocCode }), active: false, hubKey: "SALON" },
+    { key: "BEAUTY_MAINTENANCE", label: "Beauty", href: spaPortalHref(slug, "/beauty-maintenance", { location: selectedLocCode }), active: false, hubKey: "BEAUTY_MAINTENANCE" },
+    { key: "BARBER", label: "Barber", href: spaPortalHref(slug, "/barber", { location: selectedLocCode }), active: false, hubKey: "BARBER" },
+    { key: "PRODUCTS", label: "Products", href: spaPortalHref(slug, "/products", { location: selectedLocCode }), active: false, hubKey: "PRODUCTS" },
+    { key: "CONSULTATIONS", label: "Consult", href: spaPortalHref(slug, "/consultations", { location: selectedLocCode }), active: false, hubKey: "CONSULTATIONS" },
+    { key: "PACKAGES", label: "VIP", href: spaPortalHref(slug, "/packages", { location: selectedLocCode }), active: false, hubKey: "PACKAGES" },
     { key: "BOOKINGS", label: "Bookings", href: spaPortalHref(slug, "/my-bookings", { location: selectedLocCode }), active: false },
     { key: "SUPPORT", label: "Support", href: spaPortalHref(slug, "/support", { location: selectedLocCode }), active: false },
   ];
+  const desktopNav = allDesktopNav.filter(
+    (item) => !item.hubKey || isHubCategoryEnabled(spa, item.hubKey),
+  );
 
   return (
     <div className="spa-portal" style={{ "--brand": brandColor } as React.CSSProperties}>
@@ -1021,6 +1031,7 @@ export function SpaBookingClient(props: {
           <ExploreView
             initialFilter={exploreFilter}
             onFilterChange={setExploreFilter}
+            enabledHubCategories={spa.activeHubCategories}
             services={services}
             retailProducts={retailProducts.filter((r) => r.inStock !== false && r.availableQty > 0)}
             packages={packages}
@@ -1212,24 +1223,36 @@ export function SpaBookingClient(props: {
             aria-label="Footer navigation"
             className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[color:var(--ink-2)] sm:justify-end"
           >
-            <Link href={spaPortalHref(slug, "/treatments", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
-              Treatments
-            </Link>
-            <Link href={spaPortalHref(slug, "/products", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
-              Products
-            </Link>
-            <Link href={spaPortalHref(slug, "/salon", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
-              Salon
-            </Link>
-            <Link href={spaPortalHref(slug, "/beauty-maintenance", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
-              Beauty &amp; Maintenance
-            </Link>
-            <Link href={spaPortalHref(slug, "/barber", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
-              Barber
-            </Link>
-            <Link href={spaPortalHref(slug, "/packages", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
-              Packages
-            </Link>
+            {isHubCategoryEnabled(spa, "TREATMENTS") && (
+              <Link href={spaPortalHref(slug, "/treatments", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+                Treatments
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "PRODUCTS") && (
+              <Link href={spaPortalHref(slug, "/products", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+                Products
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "SALON") && (
+              <Link href={spaPortalHref(slug, "/salon", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+                Salon
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "BEAUTY_MAINTENANCE") && (
+              <Link href={spaPortalHref(slug, "/beauty-maintenance", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+                Beauty &amp; Maintenance
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "BARBER") && (
+              <Link href={spaPortalHref(slug, "/barber", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+                Barber
+              </Link>
+            )}
+            {isHubCategoryEnabled(spa, "PACKAGES") && (
+              <Link href={spaPortalHref(slug, "/packages", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
+                Packages
+              </Link>
+            )}
             <Link href={spaPortalHref(slug, "/my-bookings", { location: selectedLocCode })} className="transition hover:text-[color:var(--brand-text)]">
               My Bookings
             </Link>
@@ -1268,7 +1291,7 @@ export function SpaBookingClient(props: {
       </footer>
 
       {/* ── G. Floating Consultation Shortcut ───────────────────────── */}
-      {tab !== "CONSULTATION" && tab !== "BOOK" && !detailService && !notifOpen && (
+      {consultationEnabled && tab !== "CONSULTATION" && tab !== "BOOK" && !detailService && !notifOpen && (
         <Link
           href={spaPortalHref(slug, "/consultations", { location: selectedLocCode })}
           id="floating-consultation-btn"
@@ -1280,7 +1303,7 @@ export function SpaBookingClient(props: {
         </Link>
       )}
 
-      {/* ── H. 5-Tab Mobile Bottom Navigation ───────────────────────── */}
+      {/* ── H. Mobile Bottom Navigation ─────────────────────────────── */}
       <nav aria-label="Spa portal mobile navigation" className="spa-bottom-nav lg:hidden">
         <button
           type="button"
@@ -1291,13 +1314,15 @@ export function SpaBookingClient(props: {
           <IconHome className="h-5 w-5" />
           <span>Home</span>
         </button>
-        <Link
-          href={spaPortalHref(slug, "/treatments", { location: selectedLocCode })}
-          className={`spa-bottom-tab ${tab === "EXPLORE" || tab === "SHOP" || tab === "BOOK" ? "spa-bottom-tab-active" : ""}`}
-        >
-          <IconCompass className="h-5 w-5" />
-          <span>Services</span>
-        </Link>
+        {firstServicePath && (
+          <Link
+            href={spaPortalHref(slug, firstServicePath, { location: selectedLocCode })}
+            className={`spa-bottom-tab ${tab === "EXPLORE" || tab === "SHOP" || tab === "BOOK" ? "spa-bottom-tab-active" : ""}`}
+          >
+            <IconCompass className="h-5 w-5" />
+            <span>Services</span>
+          </Link>
+        )}
         <Link
           href={spaPortalHref(slug, "/my-bookings", { location: selectedLocCode })}
           className="spa-bottom-tab"
@@ -1305,13 +1330,23 @@ export function SpaBookingClient(props: {
           <IconCalendar className="h-5 w-5" />
           <span>Bookings</span>
         </Link>
-        <Link
-          href={spaPortalHref(slug, "/consultations", { location: selectedLocCode })}
-          className="spa-bottom-tab"
-        >
-          <IconChat className="h-5 w-5" />
-          <span>Consult</span>
-        </Link>
+        {consultationEnabled ? (
+          <Link
+            href={spaPortalHref(slug, "/consultations", { location: selectedLocCode })}
+            className="spa-bottom-tab"
+          >
+            <IconChat className="h-5 w-5" />
+            <span>Consult</span>
+          </Link>
+        ) : (
+          <Link
+            href={spaPortalHref(slug, "/support", { location: selectedLocCode })}
+            className="spa-bottom-tab"
+          >
+            <IconLifeBuoy className="h-5 w-5" />
+            <span>Support</span>
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => navigateTab("PROFILE")}

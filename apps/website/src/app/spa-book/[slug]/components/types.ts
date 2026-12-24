@@ -1,3 +1,5 @@
+import { SPA_SERVICE_HUB_META, type SpaServiceHubKey } from "@hotel-pms/types";
+
 export type PortalTab =
   | "HOME"
   | "EXPLORE"
@@ -43,7 +45,34 @@ export type SpaInfo = {
   state?: string | null;
   operatingHours?: OperatingHoursMap | null;
   deliveryFeeConfig?: Record<string, number> | null;
+  enabledHubCategories?: SpaServiceHubKey[] | null;
+  activeHubCategories?: SpaServiceHubKey[];
 };
+
+export function isHubCategoryEnabled(
+  spa: Pick<SpaInfo, "activeHubCategories">,
+  key: SpaServiceHubKey,
+): boolean {
+  if (!spa.activeHubCategories) return true;
+  return spa.activeHubCategories.includes(key);
+}
+
+export function getFirstEnabledHubPath(spa: Pick<SpaInfo, "activeHubCategories">): string | null {
+  const keys = spa.activeHubCategories ?? [];
+  const order: SpaServiceHubKey[] = [
+    "TREATMENTS",
+    "SALON",
+    "BEAUTY_MAINTENANCE",
+    "BARBER",
+    "PRODUCTS",
+    "PACKAGES",
+    "CONSULTATIONS",
+  ];
+  for (const k of order) {
+    if (keys.includes(k)) return SPA_SERVICE_HUB_META[k].path;
+  }
+  return null;
+}
 
 export type ServiceVariant = {
   id: string;

@@ -3,7 +3,11 @@ import prisma from "@hotel-pms/db";
 import { computePublicSpaSlots, resolvePublicSpaTarget, type OperatingHoursMap } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
-import { resolveSpaDepartment } from "@hotel-pms/types";
+import {
+  extractDeliveryFeeNumbers,
+  extractEnabledHubCategories,
+  resolveSpaDepartment,
+} from "@hotel-pms/types";
 
 export async function GET(
   req: NextRequest,
@@ -201,7 +205,8 @@ export async function GET(
       city: property.city || null,
       state: property.state || null,
       operatingHours: location.operatingHours ?? null,
-      deliveryFeeConfig: location.deliveryFeeConfig ?? {},
+      deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
+      enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
       organizationName: property.bookingSite?.siteName || organization.name,
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,
       primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#1E6B5C",

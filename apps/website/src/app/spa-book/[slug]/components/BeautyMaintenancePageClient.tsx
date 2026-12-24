@@ -10,6 +10,7 @@ import {
   getQualifiedSpecialists,
   getServiceFallbackImage,
   isBeautyMaintenanceService,
+  isHubCategoryEnabled,
   spaPortalHref,
   type BeautyMaintenancePillar,
   type ServiceItem,
@@ -489,12 +490,14 @@ export function BeautyMaintenancePageClient({
                     >
                       Contact reception
                     </Link>
-                    <Link
-                      href={spaPortalHref(slug, "/salon", { location: locationCode })}
-                      className="spa-button spa-button-outline spa-button-sm"
-                    >
-                      Explore Salon &amp; Beauty <IconChevronRight className="h-3.5 w-3.5" />
-                    </Link>
+                    {isHubCategoryEnabled(spa, "SALON") && (
+                      <Link
+                        href={spaPortalHref(slug, "/salon", { location: locationCode })}
+                        className="spa-button spa-button-outline spa-button-sm"
+                      >
+                        Explore Salon &amp; Beauty <IconChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    )}
                   </>
                 )}
               </div>
@@ -610,12 +613,14 @@ export function BeautyMaintenancePageClient({
                 : "Arrive with clean lashes and oil-free skin for longer-lasting lash extensions and brow tinting. Need acrylic or gel removal? Mention it when booking your slot."}
             </p>
           </div>
-          <Link
-            href={spaPortalHref(slug, "/salon", { location: locationCode })}
-            className="spa-button spa-button-outline spa-button-sm shrink-0"
-          >
-            Salon &amp; Beauty <IconChevronRight className="h-3.5 w-3.5" />
-          </Link>
+          {isHubCategoryEnabled(spa, "SALON") && (
+            <Link
+              href={spaPortalHref(slug, "/salon", { location: locationCode })}
+              className="spa-button spa-button-outline spa-button-sm shrink-0"
+            >
+              Salon &amp; Beauty <IconChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
         </section>
       </div>
     </SpaPortalShell>

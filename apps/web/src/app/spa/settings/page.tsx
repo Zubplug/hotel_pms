@@ -4,6 +4,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Building2, CreditCard, Globe, MapPin, Monitor, Plus, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import {
+  SPA_SERVICE_HUB_KEYS,
+  SPA_SERVICE_HUB_META,
+  type SpaServiceHubKey,
+} from '@hotel-pms/types';
 
 type SpaLocationItem = {
   id: string;
@@ -18,6 +23,7 @@ type SpaLocationItem = {
     HOME_SERVICE?: number;
     OFFICE_SERVICE?: number;
   } | null;
+  enabledHubCategories?: SpaServiceHubKey[] | null;
   consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
   posOutlet: { id: string; name: string; type: string; posType: string; desktopTerminalEnabled: boolean } | null;
@@ -76,6 +82,8 @@ export default function SpaSettingsPage() {
   const [savingFeesId, setSavingFeesId] = useState<string | null>(null);
   const [retentionEdits, setRetentionEdits] = useState<Record<string, number>>({});
   const [savingRetentionId, setSavingRetentionId] = useState<string | null>(null);
+  const [hubEdits, setHubEdits] = useState<Record<string, SpaServiceHubKey[] | null>>({});
+  const [savingHubId, setSavingHubId] = useState<string | null>(null);
 
   const [newLoc, setNewLoc] = useState({
     name: '',
@@ -95,6 +103,7 @@ export default function SpaSettingsPage() {
       setLocations(locs);
       const initialFeeEdits: Record<string, { HOTEL_ROOM: number; HOME_SERVICE: number; OFFICE_SERVICE: number }> = {};
       const initialRetentionEdits: Record<string, number> = {};
+      const initialHubEdits: Record<string, SpaServiceHubKey[] | null> = {};
       for (const loc of locs) {
         initialFeeEdits[loc.id] = {
           HOTEL_ROOM: Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0),
@@ -102,9 +111,13 @@ export default function SpaSettingsPage() {
           OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
         };
         initialRetentionEdits[loc.id] = Number(loc.consultationTranscriptRetentionMonths ?? 12);
+        initialHubEdits[loc.id] = Array.isArray(loc.enabledHubCategories)
+          ? [...loc.enabledHubCategories]
+          : null;
       }
       setFeeEdits(initialFeeEdits);
       setRetentionEdits(initialRetentionEdits);
+      setHubEdits(initialHubEdits);
       setPublicSlug(json.publicSlug ?? null);
       setCustomDomain(json.customDomain ?? null);
       if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
@@ -203,6 +216,34 @@ export default function SpaSettingsPage() {
       return;
     }
     toast.success('Consultation transcript retention saved');
+    await loadLocations();
+  }
+
+  function toggleHubCategory(locId: string, key: SpaServiceHubKey) {
+    setHubEdits((prev) => {
+      const current = prev[locId] ?? [...SPA_SERVICE_HUB_KEYS];
+      const next = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
+      return { ...prev, [locId]: next };
+    });
+  }
+
+  async function saveLocationHubCategories(locId: string, override?: SpaServiceHubKey[] | null) {
+    const payload = override !== undefined ? override : (hubEdits[locId] ?? null);
+    setSavingHubId(locId);
+    const res = await provider.spa.mutateSetup('locations', 'PATCH', {
+      id: locId,
+      enabledHubCategories: payload,
+    });
+    setSavingHubId(null);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(
+      payload === null
+        ? 'Portal set to Auto (shows categories with active items)'
+        : 'Customer portal Service Hub categories saved',
+    );
     await loadLocations();
   }
 
@@ -399,6 +440,90 @@ export default function SpaSettingsPage() {
                       </button>
                     </div>
                   </div>
+                  {(() => {
+                    const currentHub = hubEdits[loc.id];
+                    const isAuto = currentHub === null || currentHub === undefined;
+                    const activeKeys = new Set<SpaServiceHubKey>(
+                      isAuto ? SPA_SERVICE_HUB_KEYS : currentHub,
+                    );
+                    return (
+                      <div className="rounded-lg border border-white/[0.08] bg-[#0e192b] p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="text-[11px] font-semibold text-slate-200">
+                              Customer Portal Service Hub Categories
+                            </div>
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              {isAuto
+                                ? 'Auto mode: customers only see categories with active services, products, or packages at this branch.'
+                                : 'Custom mode: customers only see the exact categories checked below.'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {!isAuto && (
+                              <button
+                                type="button"
+                                disabled={savingHubId === loc.id}
+                                onClick={() => void saveLocationHubCategories(loc.id, null)}
+                                className="rounded-lg border border-white/15 bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-slate-300 hover:bg-white/[0.08] disabled:opacity-50"
+                              >
+                                Reset to Auto
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={savingHubId === loc.id}
+                              onClick={() =>
+                                void saveLocationHubCategories(
+                                  loc.id,
+                                  isAuto ? [...SPA_SERVICE_HUB_KEYS] : currentHub,
+                                )
+                              }
+                              className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                            >
+                              {savingHubId === loc.id
+                                ? 'Saving…'
+                                : isAuto
+                                  ? 'Customize'
+                                  : 'Save'}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {SPA_SERVICE_HUB_KEYS.map((key) => {
+                            const meta = SPA_SERVICE_HUB_META[key];
+                            const checked = activeKeys.has(key);
+                            return (
+                              <label
+                                key={key}
+                                className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs transition cursor-pointer ${
+                                  checked
+                                    ? 'border-rose-400/35 bg-rose-500/10 text-white'
+                                    : 'border-white/[0.06] bg-[#08101c] text-slate-400 hover:border-white/15'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleHubCategory(loc.id, key)}
+                                  className="mt-0.5 h-3.5 w-3.5 accent-rose-400"
+                                />
+                                <span className="min-w-0">
+                                  <span className="block font-medium leading-tight">{meta.label}</span>
+                                  <span className="block text-[10px] text-slate-400 leading-snug">
+                                    {meta.description}
+                                  </span>
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          My Bookings and Support are always visible so guests can manage visits and contact reception.
+                        </p>
+                      </div>
+                    );
+                  })()}
                   {loc.allowOnlineBooking && publicSlug && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
