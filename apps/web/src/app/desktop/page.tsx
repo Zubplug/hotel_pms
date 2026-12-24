@@ -161,7 +161,22 @@ export default function DesktopEntryPage() {
       <WorkspacePinLogin
         workspaceId={matchedWorkspace.id}
         showHubLink={true}
-        onAuthenticated={() => {
+        onAuthenticated={(staff) => {
+          const isSpaTerminal =
+            matchedWorkspace.id === 'spa-pos' || matchedWorkspace.id === 'spa-reception';
+          if (isSpaTerminal) {
+            const roleUpper = String(staff?.role || staff?.position || '').toUpperCase();
+            if (roleUpper === 'SPA_RECEPTIONIST') {
+              rememberActiveWorkspace('spa-reception');
+              router.push('/spa-desk');
+              return;
+            }
+            if (roleUpper === 'SPA_CASHIER' || roleUpper === 'SPA_FRONT_DESK') {
+              rememberActiveWorkspace('spa-pos');
+              router.push('/spa-pos');
+              return;
+            }
+          }
           rememberActiveWorkspace(matchedWorkspace.id);
           router.push(matchedWorkspace.entryRoute);
         }}

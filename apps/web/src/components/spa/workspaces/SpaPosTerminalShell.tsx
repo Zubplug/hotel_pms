@@ -196,7 +196,12 @@ export function SpaPosTerminalShell({
 
   useEffect(() => {
     if (sessionStatus === 'authenticated') {
-      if (!access.canAccessPos) {
+      const roleUpper = String(user?.role || '').toUpperCase();
+      const desktopPosRoleAllowed =
+        isDesktopMode &&
+        !Array.isArray(user?.capabilities) &&
+        ['SPA_CASHIER', 'SPA_FRONT_DESK', 'SPA_MANAGER', 'SPA_SUPERVISOR', 'CASHIER', 'POS_CASHIER'].includes(roleUpper);
+      if (!access.canAccessPos && !desktopPosRoleAllowed) {
         router.replace(access.defaultWorkspaceHref || '/hub');
         return;
       }
@@ -204,7 +209,7 @@ export function SpaPosTerminalShell({
         router.replace('/spa-pos');
       }
     }
-  }, [sessionStatus, access, isCombined, pathname, router]);
+  }, [sessionStatus, access, isCombined, isDesktopMode, user?.capabilities, user?.role, pathname, router]);
 
   const loadPulse = useCallback(async () => {
     const [wsRes, shiftRes] = await Promise.all([

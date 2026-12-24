@@ -187,8 +187,9 @@ test('Desktop Shifts: Spa POS & Pool POS use SQLite LocalPosSession + SyncEngine
   assert.ok(spaInterop.includes('SpaManageShiftAsync'));
 
   for (const ui of [
-    'apps/web/src/app/spa/pos/components/PosShiftModal.tsx',
-    'apps/web/src/app/spa/pos/page.tsx',
+    'apps/web/src/components/spa/pos/PosShiftModal.tsx',
+    'apps/web/src/components/spa/pos/SpaPosRegisterView.tsx',
+    'apps/web/src/app/spa-pos/shift/page.tsx',
     'apps/web/src/app/desktop/workspaces/spa-pos/page.tsx',
     'apps/web/src/app/desktop/workspaces/pool-pos/page.tsx',
     'apps/web/src/lib/desktop/workspaces.ts',

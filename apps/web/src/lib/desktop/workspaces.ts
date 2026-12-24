@@ -154,7 +154,7 @@ export const DESKTOP_WORKSPACES: readonly DesktopWorkspaceDefinition[] = [
     subtitle: 'Spa & Wellness Operations',
     description: 'Independent treatment, salon, barber, nails, retail, package, and membership sales with local persistence.',
     loginRoute: '/desktop/workspaces/spa-pos',
-    entryRoute: '/desktop/workspaces/spa-pos',
+    entryRoute: '/spa-pos',
     terminalModes: ['SPA_POS'],
     allowedRoles: [
       'SPA_CASHIER',
