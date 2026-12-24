@@ -127,6 +127,9 @@ export async function POST(
       if (!supportedModes.includes(deliveryMode)) {
         throw new Error(`${service.name} does not support ${deliveryMode.replace(/_/g, " ").toLowerCase()}`);
       }
+      if (property.propertyType === "STANDALONE_SPA" && deliveryMode === "HOTEL_ROOM") {
+        throw new Error("Hotel room delivery is not available for standalone spas");
+      }
       if ((deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE") && !body.deliveryAddress?.trim()) {
         throw new Error("Please enter a street address for home or office callout service");
       }

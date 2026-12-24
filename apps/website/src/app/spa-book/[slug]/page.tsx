@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
-import { Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
 import prisma from "@hotel-pms/db";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
@@ -8,20 +7,6 @@ import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
 import { resolveSpaDepartment } from "@hotel-pms/types";
 import { SpaBookingClient } from "./SpaBookingClient";
 import "./spa-portal.css";
-
-const cormorant = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-spa-serif",
-  display: "swap",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-spa-sans",
-  display: "swap",
-});
 
 export const dynamic = "force-dynamic";
 
@@ -204,7 +189,7 @@ export default async function PublicSpaBookingPage(props: {
   const popularServiceIds = popularItems.map((p) => p.spaServiceId);
 
   return (
-    <div className={`${cormorant.variable} ${jakarta.variable}`}>
+    <div>
       <SpaBookingClient
         slug={slug}
         source={source ?? null}

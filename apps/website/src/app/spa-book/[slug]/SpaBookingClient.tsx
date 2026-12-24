@@ -7,6 +7,7 @@ import {
   validateSpaIntakeAndConsents,
 } from "@hotel-pms/types";
 import {
+  DELIVERY_MODE_META,
   computeOnlinePointsPreview,
   downloadIcs,
   fmtNaira,
@@ -89,6 +90,7 @@ export function SpaBookingClient(props: {
   } = props;
 
   const isInSpaMode = source === "qr";
+  const supportsHotelGuests = spa.propertyType !== "STANDALONE_SPA";
   const safeZone = sanitizeZone(zone);
   const displaySpaName = getDisplaySpaName(spa.name);
   const showOrgEyebrow = shouldShowOrganizationEyebrow(spa.organizationName, displaySpaName);
@@ -165,6 +167,31 @@ export function SpaBookingClient(props: {
   });
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
+  // Keep the guest type and delivery type valid for this business and service.
+  useEffect(() => {
+    if (!supportsHotelGuests && customerType === "HOTEL_GUEST") {
+      setCustomerType("EXTERNAL");
+      setRoomNumber("");
+    }
+  }, [supportsHotelGuests, customerType]);
+
+  useEffect(() => {
+    const svc = services.find((s) => s.id === selectedServiceId);
+    const allowed = (isInSpaMode
+      ? ["IN_SPA"]
+      : svc?.supportedDeliveryModes?.length
+        ? svc.supportedDeliveryModes
+        : ["IN_SPA"]
+    ).filter(
+      (m): m is DeliveryMode =>
+        m in DELIVERY_MODE_META && (supportsHotelGuests || m !== "HOTEL_ROOM"),
+    );
+    if (allowed.length === 0) return;
+    if (!allowed.includes(deliveryMode)) {
+      setDeliveryMode(allowed.includes("IN_SPA") ? "IN_SPA" : allowed[0]);
+    }
+  }, [services, selectedServiceId, isInSpaMode, supportsHotelGuests, deliveryMode]);
 
   // Guest quick lookup state
   const [lookupQuery, setLookupQuery] = useState("");
@@ -393,6 +420,8 @@ export function SpaBookingClient(props: {
       setBookError("Please provide your street or office address for callout service.");
       return;
     }
+    const effectiveCustomerType: "EXTERNAL" | "HOTEL_GUEST" =
+      supportsHotelGuests && customerType === "HOTEL_GUEST" ? "HOTEL_GUEST" : "EXTERNAL";
     if (bookPayMode === "PAY_ONLINE" && !customerEmail.trim()) {
       setBookError("Email address is required for online payment receipt.");
       return;
@@ -442,8 +471,8 @@ export function SpaBookingClient(props: {
                   ? deliveryAddress.trim()
                   : null,
               scheduledStartIso: chosenSlot.startIso,
-              customerType,
-              roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
+              customerType: effectiveCustomerType,
+              roomNumber: effectiveCustomerType === "HOTEL_GUEST" ? roomNumber : null,
               notes: [notes?.trim(), safeZone ? `Zone: ${safeZone}` : null].filter(Boolean).join(" | ") || null,
               intakes: intakesForSubmit,
               consents: consentsForSubmit,
@@ -483,11 +512,11 @@ export function SpaBookingClient(props: {
               ? deliveryAddress.trim()
               : null,
           scheduledStartIso: chosenSlot.startIso,
-          customerType,
+          customerType: effectiveCustomerType,
           customerName,
           customerPhone,
           customerEmail: customerEmail || null,
-          roomNumber: customerType === "HOTEL_GUEST" ? roomNumber : null,
+          roomNumber: effectiveCustomerType === "HOTEL_GUEST" ? roomNumber : null,
           notes: [notes?.trim(), safeZone ? `Zone: ${safeZone}` : null].filter(Boolean).join(" | ") || null,
           consultationChannel: selectedService.isConsultation ? consultationChannel : null,
           intakes: intakesForSubmit,
@@ -1248,6 +1277,7 @@ export function SpaBookingClient(props: {
       {/* Modals / Drawers */}
       <ServiceDetailSheet
         service={detailService}
+        supportsHotelGuests={supportsHotelGuests}
         onClose={() => setDetailService(null)}
         onBook={(svc) => openBookService(svc)}
       />

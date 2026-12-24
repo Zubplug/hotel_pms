@@ -147,11 +147,16 @@ export function BookingFlowView(p: BookingFlowViewProps) {
     })),
   });
 
+  const supportsHotelGuests = p.spa.propertyType !== "STANDALONE_SPA";
   const supportedDeliveryModes: DeliveryMode[] = p.isInSpaMode
     ? ["IN_SPA"]
     : (selectedService?.supportedDeliveryModes ?? ["IN_SPA"]).filter(
-        (m): m is DeliveryMode => m in DELIVERY_MODE_META,
+        (m): m is DeliveryMode =>
+          m in DELIVERY_MODE_META && (supportsHotelGuests || m !== "HOTEL_ROOM"),
       );
+  const effectiveDeliveryMode: DeliveryMode = supportedDeliveryModes.includes(p.deliveryMode)
+    ? p.deliveryMode
+    : supportedDeliveryModes[0] ?? "IN_SPA";
 
   const feeForMode = (mode: DeliveryMode) => {
     if (mode === "IN_SPA") return 0;
@@ -162,7 +167,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
     return 0;
   };
 
-  const deliverySurcharge = feeForMode(p.deliveryMode);
+  const deliverySurcharge = feeForMode(effectiveDeliveryMode);
   const selectedEquipment = p.equipment.find((eq) => eq.id === p.selectedEquipmentId) ?? null;
   const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
   const totalAmount = pricing.unitPrice + deliverySurcharge + equipmentFee;
@@ -428,36 +433,40 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               </div>
             )}
 
-            {/* Delivery mode */}
-            {supportedDeliveryModes.length > 1 && (
+            {/* Service delivery type */}
+            {!p.isInSpaMode && supportedDeliveryModes.length > 0 && (
               <div className="min-w-0">
-                <div className="spa-label">Location preference</div>
-                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                <label className="spa-label" htmlFor="book-delivery-mode">
+                  Service delivery type
+                </label>
+                <select
+                  id="book-delivery-mode"
+                  value={effectiveDeliveryMode}
+                  onChange={(e) => p.onDeliveryModeChange(e.target.value as DeliveryMode)}
+                  className="spa-field spa-field-select min-w-0"
+                >
                   {supportedDeliveryModes.map((mode) => {
                     const fee = feeForMode(mode);
-                    const active = p.deliveryMode === mode;
                     return (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => p.onDeliveryModeChange(mode)}
-                        className={`spa-select-card min-w-0 p-3 text-left ${active ? "spa-select-card-active" : ""}`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-bold text-[color:var(--ink)]">
-                          <span>{DELIVERY_MODE_META[mode].label}</span>
-                          {fee > 0 && <span className="tabular-nums text-[color:var(--brand-text)]">+{fmtNaira(fee)}</span>}
-                        </div>
-                        <div className="mt-0.5 text-[11px] leading-snug text-[color:var(--muted)]">
-                          {DELIVERY_MODE_META[mode].desc}
-                        </div>
-                      </button>
+                      <option key={mode} value={mode}>
+                        {DELIVERY_MODE_META[mode].label}
+                        {fee > 0 ? ` (+${fmtNaira(fee)} callout fee)` : ""}
+                      </option>
                     );
                   })}
-                </div>
+                </select>
+                <p className="mt-1.5 text-[11px] leading-snug text-[color:var(--muted)]">
+                  {DELIVERY_MODE_META[effectiveDeliveryMode].desc}
+                  {effectiveDeliveryMode !== "IN_SPA"
+                    ? deliverySurcharge > 0
+                      ? ` A callout fee of ${fmtNaira(deliverySurcharge)} applies for outside-spa service.`
+                      : " Outside-spa service may cost an extra callout fee."
+                    : ""}
+                </p>
               </div>
             )}
 
-            {(p.deliveryMode === "HOME_SERVICE" || p.deliveryMode === "OFFICE_SERVICE") && (
+            {(effectiveDeliveryMode === "HOME_SERVICE" || effectiveDeliveryMode === "OFFICE_SERVICE") && (
               <div>
                 <label className="spa-label" htmlFor="delivery-addr">Callout address</label>
                 <input
@@ -714,25 +723,27 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
-            {(["EXTERNAL", "HOTEL_GUEST"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={p.customerType === t}
-                onClick={() => p.onCustomerTypeChange(t)}
-                className={`min-w-0 rounded-xl border px-2.5 py-2.5 text-[11px] font-semibold leading-snug transition sm:px-3 sm:text-xs ${
-                  p.customerType === t
-                    ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white"
-                    : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
-                }`}
-              >
-                {t === "EXTERNAL" ? "Walk-in / Day guest" : "In-house hotel guest"}
-              </button>
-            ))}
-          </div>
+          {supportsHotelGuests && (
+            <div className="grid grid-cols-2 gap-2">
+              {(["EXTERNAL", "HOTEL_GUEST"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={p.customerType === t}
+                  onClick={() => p.onCustomerTypeChange(t)}
+                  className={`min-w-0 rounded-xl border px-2.5 py-2.5 text-[11px] font-semibold leading-snug transition sm:px-3 sm:text-xs ${
+                    p.customerType === t
+                      ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white"
+                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                  }`}
+                >
+                  {t === "EXTERNAL" ? "Walk-in / Day guest" : "In-house hotel guest"}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {p.customerType === "HOTEL_GUEST" && (
+          {supportsHotelGuests && p.customerType === "HOTEL_GUEST" && (
             <input
               value={p.roomNumber}
               onChange={(e) => p.onRoomNumberChange(e.target.value)}

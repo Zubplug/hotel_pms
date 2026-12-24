@@ -13,10 +13,12 @@ import { IconCalendar, IconClock, IconShield, IconVideo, IconX } from "./Icons";
 
 export function ServiceDetailSheet({
   service,
+  supportsHotelGuests = true,
   onClose,
   onBook,
 }: {
   service: ServiceItem | null;
+  supportsHotelGuests?: boolean;
   onClose: () => void;
   onBook: (service: ServiceItem) => void;
 }) {
@@ -26,7 +28,8 @@ export function ServiceDetailSheet({
     SPA_DEPARTMENT_LABELS[(service.department?.toUpperCase() || "SPA") as SpaDepartment] || service.categoryName;
   const imgSrc = service.imageUrl || getServiceFallbackImage(service);
   const deliveryModes = (service.supportedDeliveryModes ?? ["IN_SPA"]).filter(
-    (m): m is DeliveryMode => m in DELIVERY_MODE_META,
+    (m): m is DeliveryMode =>
+      m in DELIVERY_MODE_META && (supportsHotelGuests || m !== "HOTEL_ROOM"),
   );
 
   return (

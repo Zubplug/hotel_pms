@@ -280,6 +280,9 @@ export async function initializeSpaOnlineCheckout(params: {
     if (!supported.includes(deliveryMode)) {
       throw new Error(`${service.name} does not support ${deliveryMode.replace(/_/g, ' ').toLowerCase()}`);
     }
+    if (property.propertyType === 'STANDALONE_SPA' && deliveryMode === 'HOTEL_ROOM') {
+      throw new Error('Hotel room delivery is not available for standalone spas');
+    }
     if ((deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE') && !appointmentInput.deliveryAddress?.trim()) {
       throw new Error('Please enter a destination address for home or office callout service');
     }

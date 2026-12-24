@@ -4,9 +4,28 @@
    Strictly mobile-first · zero horizontal overflow · scoped to .spa-portal
    ========================================================================== */
 
+/* Self-hosted variable fonts so production builds do not fetch Google Fonts. */
+@font-face {
+  font-family: "Spa Serif";
+  src: url("/spa-portal/fonts/cormorant-garamond.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Spa Sans";
+  src: url("/spa-portal/fonts/plus-jakarta-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer components {
   .spa-portal {
     color-scheme: light;
+    --font-spa-serif: "Spa Serif";
+    --font-spa-sans: "Spa Sans";
     --brand: #1e6b5c;
     --brand-deep: color-mix(in srgb, var(--brand) 82%, #0c1f19);
     --brand-text: color-mix(in srgb, var(--brand) 74%, #0c1f19);
