@@ -966,6 +966,7 @@ export function SpaBookingClient(props: {
         ) : tab === "CONSULTATION" ? (
           <ConsultationView
             slug={slug}
+            selectedLocCode={selectedLocCode}
             spa={spa}
             services={services}
             therapists={therapists}
