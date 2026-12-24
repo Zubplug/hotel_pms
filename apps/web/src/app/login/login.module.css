@@ -1,0 +1,265 @@
+/* Scoped design tokens & subtle micro-interactions for the shared
+   LodgeCore PMS & Spa staff login experience. */
+
+.shell {
+  --lc-canvas: #f6f5f1;
+  --lc-surface: #ffffff;
+  --lc-surface-subtle: #faf9f6;
+  --lc-ink: #121722;
+  --lc-ink-secondary: #4e5664;
+  --lc-ink-muted: #767e8c;
+  --lc-border: #e5e2dc;
+  --lc-border-hover: #cfc9be;
+
+  /* Default (PMS) palette: Midnight Navy + Warm Champagne Brass */
+  --lc-brand: #1c2e54;
+  --lc-brand-hover: #142240;
+  --lc-brand-active: #0e1930;
+  --lc-brand-soft: #eef1f7;
+  --lc-brand-ring: rgba(28, 46, 84, 0.16);
+  --lc-accent: #c4a265;
+  --lc-scrim-top: rgba(12, 18, 30, 0.56);
+  --lc-scrim-mid: rgba(12, 18, 30, 0.24);
+  --lc-scrim-bot: rgba(10, 15, 25, 0.88);
+  --lc-badge-bg: rgba(28, 46, 84, 0.06);
+  --lc-badge-border: rgba(28, 46, 84, 0.14);
+  --lc-badge-ink: #1c2e54;
+  --lc-link: #1c2e54;
+  --lc-link-hover: #0e1930;
+
+  background-color: var(--lc-canvas);
+  color: var(--lc-ink);
+  min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.spaTheme {
+  /* Spa palette: Deep Botanical Pine + Warm Terracotta Bronze */
+  --lc-brand: #174440;
+  --lc-brand-hover: #113431;
+  --lc-brand-active: #0c2624;
+  --lc-brand-soft: #ecf3f2;
+  --lc-brand-ring: rgba(23, 68, 64, 0.16);
+  --lc-accent: #c99788;
+  --lc-scrim-top: rgba(11, 24, 22, 0.52);
+  --lc-scrim-mid: rgba(11, 24, 22, 0.2);
+  --lc-scrim-bot: rgba(9, 20, 19, 0.88);
+  --lc-badge-bg: rgba(23, 68, 64, 0.065);
+  --lc-badge-border: rgba(23, 68, 64, 0.16);
+  --lc-badge-ink: #174440;
+  --lc-link: #174440;
+  --lc-link-hover: #0c2624;
+}
+
+.employeeMode {
+  --lc-brand: #145344;
+  --lc-brand-hover: #0f4034;
+  --lc-brand-active: #0a2d25;
+  --lc-brand-ring: rgba(20, 83, 68, 0.16);
+  --lc-badge-bg: rgba(20, 83, 68, 0.07);
+  --lc-badge-border: rgba(20, 83, 68, 0.18);
+  --lc-badge-ink: #145344;
+  --lc-link: #145344;
+  --lc-link-hover: #0a2d25;
+}
+
+.heroScrim {
+  background: linear-gradient(
+    180deg,
+    var(--lc-scrim-top) 0%,
+    rgba(11, 17, 28, 0.18) 32%,
+    rgba(10, 15, 24, 0.56) 62%,
+    rgba(8, 12, 20, 0.93) 100%
+  );
+}
+
+.mobileScrim {
+  background: linear-gradient(
+    180deg,
+    rgba(9, 14, 22, 0.62) 0%,
+    rgba(9, 14, 22, 0.72) 100%
+  );
+}
+
+.heroImage {
+  transition: transform 1.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+
+.card {
+  background-color: var(--lc-surface);
+  border: 1px solid var(--lc-border);
+  box-shadow:
+    0 1px 2px rgba(18, 23, 34, 0.04),
+    0 12px 36px -16px rgba(18, 23, 34, 0.1);
+}
+
+.input {
+  background-color: #fcfcfa;
+  border: 1px solid var(--lc-border);
+  color: var(--lc-ink);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.input::placeholder {
+  color: #9aa1ad;
+}
+
+.input:hover:not(:focus):not([aria-invalid='true']) {
+  border-color: var(--lc-border-hover);
+  background-color: #ffffff;
+}
+
+.input:focus {
+  outline: none;
+  background-color: #ffffff;
+  border-color: var(--lc-brand);
+  box-shadow: 0 0 0 3.5px var(--lc-brand-ring);
+}
+
+.input[aria-invalid='true'] {
+  border-color: #b42318;
+  background-color: #fffbfa;
+}
+
+.input[aria-invalid='true']:focus {
+  border-color: #b42318;
+  box-shadow: 0 0 0 3.5px rgba(180, 35, 24, 0.12);
+}
+
+/* Override Chrome/Edge autofill yellow/blue background so inputs stay crisp */
+.input:-webkit-autofill,
+.input:-webkit-autofill:hover,
+.input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--lc-ink);
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.submitBtn {
+  background-color: var(--lc-brand);
+  color: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(18, 23, 34, 0.12),
+    0 10px 22px -12px rgba(18, 23, 34, 0.45);
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease, opacity 160ms ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background-color: var(--lc-brand-hover);
+  box-shadow:
+    0 2px 4px rgba(18, 23, 34, 0.14),
+    0 14px 26px -12px rgba(18, 23, 34, 0.5);
+}
+
+.submitBtn:active:not(:disabled) {
+  background-color: var(--lc-brand-active);
+  transform: translateY(0.5px);
+}
+
+.submitBtn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--lc-canvas), 0 0 0 5px var(--lc-brand);
+}
+
+.brandBadge {
+  background-color: var(--lc-badge-bg);
+  border: 1px solid var(--lc-badge-border);
+  color: var(--lc-badge-ink);
+}
+
+.brandLink {
+  color: var(--lc-link);
+  transition: color 150ms ease, opacity 150ms ease;
+}
+
+.brandLink:hover {
+  color: var(--lc-link-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: #ffffff;
+  border: 1.5px solid #c9c4ba;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  height: 17px;
+  width: 17px;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.checkbox::before {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border-left: 1.8px solid #ffffff;
+  border-bottom: 1.8px solid #ffffff;
+  transform: rotate(-45deg) translate(0.5px, -0.5px) scale(0);
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.checkbox:hover:not(:checked) {
+  border-color: var(--lc-brand);
+}
+
+.checkbox:checked {
+  background-color: var(--lc-brand);
+  border-color: var(--lc-brand);
+}
+
+.checkbox:checked::before {
+  transform: rotate(-45deg) translate(0.5px, -0.5px) scale(1);
+}
+
+.checkbox:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--lc-brand-ring);
+}
+
+.panelReveal {
+  animation: lcReveal 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.alertReveal {
+  animation: lcAlert 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lcReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lcAlert {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panelReveal,
+  .alertReveal {
+    animation: none;
+  }
+  .heroImage,
+  .input,
+  .submitBtn,
+  .checkbox {
+    transition: none;
+  }
+}

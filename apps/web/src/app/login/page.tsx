@@ -9,8 +9,6 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
-  BedDouble,
-  CalendarDays,
   Delete,
   Eye,
   EyeOff,
@@ -20,25 +18,34 @@ import {
   Loader2,
   Lock,
   Mail,
-  MoonStar,
+  Monitor,
   Search,
   ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  Store,
   User,
 } from 'lucide-react';
 import { useIsSpaDomain } from '@/lib/use-is-spa-domain';
+import { PMS_DEFAULT_HOST, SPA_DEFAULT_HOST } from '@/lib/domain-brand';
+import { LodgeCoreMark } from '@/components/auth/LodgeCoreMark';
+import styles from './login.module.css';
 
-// Compile-time constant — no runtime mismatch
+// Compile-time constant — keeps desktop static export safe from runtime mismatch
 const IS_DESKTOP = process.env.NEXT_PUBLIC_IS_DESKTOP === 'true';
 const CURRENT_YEAR = new Date().getFullYear();
+
+const STORAGE_REMEMBER_KEY = 'lodgecore.login.remember';
+const STORAGE_EMAIL_KEY = 'lodgecore.login.email';
+const STORAGE_EMPLOYER_ID_KEY = 'lodgecore.login.employerId';
 
 interface DesktopStaff {
   Id: string;
   FirstName: string;
   LastName: string;
   Role: string;
+}
+
+interface FieldErrors {
+  identifier?: string;
+  password?: string;
 }
 
 function getSafeCallbackUrl(raw: string | null, fallback: string): string {
@@ -49,80 +56,79 @@ function getSafeCallbackUrl(raw: string | null, fallback: string): string {
   return fallback;
 }
 
-const CAPABILITY_PILLARS = [
-  {
-    icon: BedDouble,
-    title: 'Front Desk & Guest Folios',
-    detail: 'Live room rack, instant check-in/out, deposits, and corporate billing.',
-    accent: 'text-indigo-300 border-indigo-400/25 bg-indigo-400/10',
-  },
-  {
-    icon: MoonStar,
-    title: 'Automated Night Audit',
-    detail: 'Balanced revenue snapshots, rate decomposition, and subledger proof.',
-    accent: 'text-emerald-300 border-emerald-400/25 bg-emerald-400/10',
-  },
-  {
-    icon: Store,
-    title: 'F&B POS & Inventory',
-    detail: 'Real-time outlet synchronization, kitchen routing, and shift handovers.',
-    accent: 'text-cyan-300 border-cyan-400/25 bg-cyan-400/10',
-  },
-];
+function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
 
-const SPA_CAPABILITY_PILLARS = [
-  {
-    icon: CalendarDays,
-    title: 'Smart Spa Scheduling',
-    detail: 'Intelligent slot matching across qualified therapists, rooms, and equipment.',
-    accent: 'text-rose-300 border-rose-400/25 bg-rose-400/10',
-  },
-  {
-    icon: ShoppingBag,
-    title: 'Unified Spa POS & Packages',
-    detail: 'Check out treatments, retail skincare, memberships, and loyalty redemptions.',
-    accent: 'text-teal-300 border-teal-400/25 bg-teal-400/10',
-  },
-  {
-    icon: Sparkles,
-    title: 'Therapists & Consumables',
-    detail: 'Commission rules, treatment consumption tracking, and live command metrics.',
-    accent: 'text-amber-300 border-amber-400/25 bg-amber-400/10',
-  },
-];
+const PMS_ECOSYSTEM = ['Front Desk', 'Night Audit', 'F&B & POS', 'Inventory'] as const;
+const SPA_ECOSYSTEM = ['Scheduling', 'Therapists', 'Spa POS', 'Memberships'] as const;
 
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const isSpaDomain = useIsSpaDomain('Sign in · LodgeCore Spa & Wellness');
+  const isSpaDomain = useIsSpaDomain('Sign in · LodgeCore Spa');
 
-  // Web state
+  // Web credentials state
   const [email, setEmail] = useState('');
   const [employerId, setEmployerId] = useState('');
   const [loginMode, setLoginMode] = useState<'account' | 'employee'>('account');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
-  // Desktop state
+  // Desktop offline workstation state
   const [activeStaff, setActiveStaff] = useState<DesktopStaff[]>([]);
   const [staffLoading, setStaffLoading] = useState(IS_DESKTOP);
   const [staffQuery, setStaffQuery] = useState('');
   const [selectedStaff, setSelectedStaff] = useState<DesktopStaff | null>(null);
   const [pin, setPin] = useState('');
 
-  // Shared state
+  // Shared UI state
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const isEmployee = !isSpaDomain && !IS_DESKTOP && loginMode === 'employee';
   const callbackParam = searchParams.get('callbackUrl');
   const redirectNotice = Boolean(
-    callbackParam &&
-      !['/', '/hub', '/spa'].includes(callbackParam) &&
-      !IS_DESKTOP,
+    callbackParam && !['/', '/hub', '/spa'].includes(callbackParam) && !IS_DESKTOP,
   );
 
-  // Fetch active staff if on desktop
+  // Sync document title for PMS web as well (useIsSpaDomain handles Spa)
+  useEffect(() => {
+    if (!isSpaDomain && typeof document !== 'undefined') {
+      document.title = IS_DESKTOP
+        ? 'Sign in · LodgeCore Workstation'
+        : 'Sign in · LodgeCore PMS';
+    }
+  }, [isSpaDomain]);
+
+  // Restore remembered username/email safely on client mount (never passwords)
+  useEffect(() => {
+    if (IS_DESKTOP || typeof window === 'undefined') return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const remembered = window.localStorage.getItem(STORAGE_REMEMBER_KEY) === 'true';
+        if (remembered) {
+          setRememberMe(true);
+          const savedEmail = window.localStorage.getItem(STORAGE_EMAIL_KEY);
+          const savedEmpId = window.localStorage.getItem(STORAGE_EMPLOYER_ID_KEY);
+          if (savedEmail) setEmail(savedEmail);
+          if (savedEmpId) setEmployerId(savedEmpId);
+        }
+      } catch {
+        // Ignore storage access errors in restricted private browsing modes
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Fetch active staff when running inside the offline desktop app
   useEffect(() => {
     if (!IS_DESKTOP) return;
     let cancelled = false;
@@ -159,6 +165,46 @@ function LoginContent() {
     );
   }, [activeStaff, staffQuery]);
 
+  const brand = useMemo(() => {
+    if (isSpaDomain) {
+      return {
+        shortLabel: 'Spa',
+        fullName: 'LodgeCore Spa',
+        domain: SPA_DEFAULT_HOST,
+        heroWebp: '/images/login-spa.webp',
+        heroJpg: '/images/login-spa.jpg',
+        heroAlt: 'Serene sunlit travertine thermal spa sanctuary with calm mineral pool',
+        supportCopy:
+          'Orchestrating treatment schedules, therapist rosters, rooms, memberships, and wellness retail from one calm workspace.',
+        ecosystem: SPA_ECOSYSTEM,
+        emailPlaceholder: 'name@yourspa.com',
+        formSubtitle: 'Sign in with your staff account to manage your spa & wellness workspace.',
+        ctaLabel: 'Sign in to Spa',
+        WorkspaceIcon: Flower2,
+      };
+    }
+
+    return {
+      shortLabel: IS_DESKTOP ? 'Workstation' : 'PMS',
+      fullName: 'LodgeCore PMS',
+      domain: PMS_DEFAULT_HOST,
+      heroWebp: '/images/login-pms.webp',
+      heroJpg: '/images/login-pms.jpg',
+      heroAlt: 'Modern luxury hotel lobby lounge with warm travertine walls and walnut paneling',
+      supportCopy:
+        'Unifying reservations, guest folios, night audit, housekeeping, and outlet POS across every property.',
+      ecosystem: PMS_ECOSYSTEM,
+      emailPlaceholder: 'name@yourproperty.com',
+      formSubtitle: IS_DESKTOP
+        ? 'Select your operator profile to sign in on this terminal.'
+        : 'Sign in with your staff account to access your property workspace.',
+      ctaLabel: 'Sign in to PMS',
+      WorkspaceIcon: IS_DESKTOP ? Monitor : Hotel,
+    };
+  }, [isSpaDomain]);
+
+  const WorkspaceIcon = brand.WorkspaceIcon;
+
   /**
    * Desktop login: authenticates via SQLite LocalStaff DB (OfflinePMSInterop).
    * Verified entirely locally using the Staff PIN.
@@ -191,25 +237,74 @@ function LoginContent() {
   }
 
   /**
+   * Persists or clears remembered identifier (never stores password).
+   */
+  function syncRememberedIdentifier(mode: 'account' | 'employee', value: string) {
+    try {
+      if (rememberMe) {
+        window.localStorage.setItem(STORAGE_REMEMBER_KEY, 'true');
+        if (mode === 'employee') {
+          window.localStorage.setItem(STORAGE_EMPLOYER_ID_KEY, value);
+        } else {
+          window.localStorage.setItem(STORAGE_EMAIL_KEY, value);
+        }
+      } else {
+        window.localStorage.removeItem(STORAGE_REMEMBER_KEY);
+        window.localStorage.removeItem(STORAGE_EMAIL_KEY);
+        window.localStorage.removeItem(STORAGE_EMPLOYER_ID_KEY);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  /**
    * Web login: uses NextAuth credentials provider.
    */
   async function handleWebLogin(e: React.FormEvent) {
     e.preventDefault();
-    setIsLoading(true);
     setError('');
+
+    const nextErrors: FieldErrors = {};
+    const trimmedEmail = email.trim();
+    const trimmedEmployerId = employerId.trim();
+
+    if (loginMode === 'employee' && !isSpaDomain) {
+      if (!trimmedEmployerId) {
+        nextErrors.identifier = 'Enter your Employer ID.';
+      }
+    } else {
+      if (!trimmedEmail) {
+        nextErrors.identifier = 'Enter your work email address.';
+      } else if (!isValidEmail(trimmedEmail)) {
+        nextErrors.identifier = 'Enter a valid email address.';
+      }
+    }
+
+    if (!password) {
+      nextErrors.password = 'Enter your password.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    setFieldErrors({});
+    setIsLoading(true);
 
     try {
       const result = await signIn('credentials', {
-        ...(loginMode === 'employee'
-          ? { employerId: employerId.trim(), loginType: 'employee' }
-          : { email: email.trim() }),
+        ...(loginMode === 'employee' && !isSpaDomain
+          ? { employerId: trimmedEmployerId, loginType: 'employee' }
+          : { email: trimmedEmail }),
         password,
         redirect: false,
       });
 
       if (result?.error) {
         setError(
-          loginMode === 'employee'
+          loginMode === 'employee' && !isSpaDomain
             ? 'Invalid Employer ID or password. Verify your credentials and try again.'
             : 'Invalid email or password. Verify your credentials and try again.',
         );
@@ -217,9 +312,17 @@ function LoginContent() {
         return;
       }
 
-      const defaultDest = loginMode === 'employee'
-        ? (isSpaDomain ? '/spa' : '/hr/self-service')
-        : (isSpaDomain ? '/hub' : '/hub');
+      syncRememberedIdentifier(
+        loginMode === 'employee' && !isSpaDomain ? 'employee' : 'account',
+        loginMode === 'employee' && !isSpaDomain ? trimmedEmployerId : trimmedEmail,
+      );
+
+      const defaultDest =
+        loginMode === 'employee' && !isSpaDomain
+          ? isSpaDomain
+            ? '/spa'
+            : '/hr/self-service'
+          : '/hub';
       const destination = getSafeCallbackUrl(callbackParam, defaultDest);
       router.push(destination);
       router.refresh();
@@ -250,56 +353,55 @@ function LoginContent() {
         <div className="space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-300/80">
-                Terminal Access
-              </p>
-              <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">
-                Select Operator
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Tap your profile below to authenticate on this workstation.
+              <h1 className="text-[1.65rem] font-semibold tracking-[-0.025em] text-[#121722]">
+                Select operator
+              </h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#5c6472]">
+                Choose your profile to authenticate on this workstation.
               </p>
             </div>
-            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] font-semibold text-slate-300">
+            <span className="mt-1 shrink-0 rounded-full border border-[#e5e2dc] bg-[#f6f5f1] px-2.5 py-1 text-xs font-medium text-[#4e5664] tabular-nums">
               {activeStaff.length} staff
             </span>
           </div>
 
           {activeStaff.length > 4 && (
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a919e]" />
               <input
+                id="operator-search"
                 type="search"
                 value={staffQuery}
                 onChange={(e) => setStaffQuery(e.target.value)}
-                placeholder="Filter by operator name or role..."
+                placeholder="Search name or role…"
                 aria-label="Filter operators"
-                className="w-full rounded-xl border border-white/[0.1] bg-[#04070f] py-2.5 pl-10 pr-4 text-xs text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-400/50 focus:ring-2 focus:ring-indigo-500/20"
+                className={`${styles.input} h-11 w-full rounded-[10px] pl-10 pr-4 text-sm`}
               />
             </div>
           )}
 
           {staffLoading ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-12 text-slate-400">
-              <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
-              <span className="text-xs">Loading provisioned operators…</span>
+            <div className="flex flex-col items-center justify-center gap-3 py-12 text-[#5c6472]">
+              <Loader2 className="h-5 w-5 animate-spin text-[var(--lc-brand)]" />
+              <span className="text-sm">Loading provisioned operators…</span>
             </div>
           ) : filteredStaff.length === 0 ? (
-            <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-5 py-10 text-center text-slate-400">
-              <User className="mx-auto mb-2.5 h-6 w-6 text-slate-500" />
-              <p className="text-sm font-medium text-white">
+            <div className="rounded-[12px] border border-dashed border-[#d9d5cc] bg-[#faf9f6] px-5 py-10 text-center">
+              <User className="mx-auto mb-2.5 h-6 w-6 text-[#8a919e]" />
+              <p className="text-sm font-semibold text-[#121722]">
                 {activeStaff.length === 0 ? 'No active staff synced' : 'No matching operators'}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-[#697180]">
                 {activeStaff.length === 0
                   ? 'Ensure this terminal is provisioned and synced with cloud PMS.'
                   : 'Try another name or role keyword.'}
               </p>
             </div>
           ) : (
-            <div className="grid max-h-[50vh] grid-cols-2 gap-2.5 overflow-y-auto pr-1">
+            <div className="grid max-h-[46vh] grid-cols-2 gap-2.5 overflow-y-auto pr-1">
               {filteredStaff.map((staff) => {
-                const initials = `${staff.FirstName?.[0] || ''}${staff.LastName?.[0] || ''}`.toUpperCase();
+                const initials =
+                  `${staff.FirstName?.[0] || ''}${staff.LastName?.[0] || ''}`.toUpperCase();
                 return (
                   <button
                     key={staff.Id}
@@ -309,15 +411,15 @@ function LoginContent() {
                       setError('');
                       setPin('');
                     }}
-                    className="group flex flex-col items-center rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-center transition-all hover:-translate-y-0.5 hover:border-indigo-400/35 hover:bg-indigo-500/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                    className="group flex flex-col items-center rounded-[12px] border border-[#e5e2dc] bg-[#fcfcfa] p-4 text-center transition-all hover:border-[#1c2e54]/40 hover:bg-white hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lc-brand)]"
                   >
-                    <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl border border-indigo-400/25 bg-indigo-500/15 text-xs font-bold text-indigo-200 transition group-hover:bg-indigo-500 group-hover:text-white">
-                      {initials || <User className="h-5 w-5" />}
+                    <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#eef1f7] text-xs font-semibold text-[#1c2e54] transition group-hover:bg-[#1c2e54] group-hover:text-white">
+                      {initials || <User className="h-4 w-4" />}
                     </div>
-                    <span className="line-clamp-1 text-sm font-semibold text-white">
+                    <span className="line-clamp-1 text-sm font-semibold text-[#121722]">
                       {staff.FirstName} {staff.LastName}
                     </span>
-                    <span className="mt-1 rounded-md border border-white/[0.07] bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                    <span className="mt-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e7684]">
                       {staff.Role.replaceAll('_', ' ')}
                     </span>
                   </button>
@@ -329,7 +431,8 @@ function LoginContent() {
       );
     }
 
-    const initials = `${selectedStaff.FirstName?.[0] || ''}${selectedStaff.LastName?.[0] || ''}`.toUpperCase();
+    const initials =
+      `${selectedStaff.FirstName?.[0] || ''}${selectedStaff.LastName?.[0] || ''}`.toUpperCase();
 
     return (
       <div className="space-y-5">
@@ -342,19 +445,19 @@ function LoginContent() {
               setError('');
             }}
             aria-label="Back to operator selection"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-slate-300 transition hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#e5e2dc] bg-white text-[#4e5664] transition hover:border-[#cfc9be] hover:text-[#121722] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lc-brand)]"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-400/30 bg-indigo-500/15 text-xs font-bold text-indigo-200">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1c2e54] text-xs font-semibold text-white">
               {initials || <User className="h-4 w-4" />}
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-bold text-white">
+              <h1 className="truncate text-lg font-semibold tracking-[-0.02em] text-[#121722]">
                 {selectedStaff.FirstName} {selectedStaff.LastName}
-              </h2>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-indigo-300/80">
+              </h1>
+              <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6e7684]">
                 {selectedStaff.Role.replaceAll('_', ' ')}
               </p>
             </div>
@@ -366,22 +469,24 @@ function LoginContent() {
             <div
               role="alert"
               aria-live="polite"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+              className={`${styles.alertReveal} flex items-start gap-2.5 rounded-[10px] border border-[#f0c7c3] bg-[#fef3f2] px-3.5 py-2.5 text-[13px] text-[#912018]`}
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#d92d20]" />
               <span>{error}</span>
             </div>
           )}
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <label htmlFor="pin" className="font-semibold text-slate-300">
-                Enter Operator PIN
+              <label htmlFor="pin" className="font-medium text-[#2c3340]">
+                Operator PIN
               </label>
-              <span className="font-mono text-[11px] text-slate-500">{pin.length} digits</span>
+              <span className="font-mono text-[11px] text-[#767e8c] tabular-nums">
+                {pin.length} / 8 digits
+              </span>
             </div>
             <div className="relative">
-              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a919e]" />
               <input
                 id="pin"
                 type={showPassword ? 'text' : 'password'}
@@ -396,13 +501,14 @@ function LoginContent() {
                   setPin(e.target.value.replace(/\D/g, '').slice(0, 8));
                 }}
                 placeholder="••••"
-                className="w-full rounded-xl border border-white/[0.1] bg-[#04070f] py-3.5 pl-10 pr-11 text-center font-mono text-xl tracking-[0.7em] text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-500/20"
+                className={`${styles.input} h-[46px] w-full rounded-[10px] pl-10 pr-11 text-center font-mono text-xl tracking-[0.55em]`}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide PIN' : 'Show PIN'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+                aria-pressed={showPassword}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-[8px] p-1.5 text-[#767e8c] transition hover:bg-[#f1efe9] hover:text-[#121722]"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -416,7 +522,7 @@ function LoginContent() {
                 type="button"
                 onClick={() => appendPinDigit(digit)}
                 disabled={isLoading}
-                className="h-11 rounded-xl border border-white/[0.08] bg-white/[0.03] font-mono text-sm font-semibold text-white transition hover:border-indigo-400/35 hover:bg-white/[0.08] active:scale-[0.98]"
+                className="h-12 rounded-[10px] border border-[#e5e2dc] bg-[#fcfcfa] font-mono text-[15px] font-semibold text-[#121722] transition hover:border-[#cfc9be] hover:bg-white active:scale-[0.98] disabled:opacity-50"
               >
                 {digit}
               </button>
@@ -425,7 +531,7 @@ function LoginContent() {
               type="button"
               onClick={() => setPin('')}
               disabled={isLoading || pin.length === 0}
-              className="h-11 rounded-xl border border-white/[0.08] bg-white/[0.02] text-xs font-semibold text-slate-400 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+              className="h-12 rounded-[10px] border border-[#e5e2dc] bg-[#f6f5f1] text-xs font-medium text-[#5c6472] transition hover:bg-[#eceae4] hover:text-[#121722] disabled:opacity-40"
             >
               Clear
             </button>
@@ -433,7 +539,7 @@ function LoginContent() {
               type="button"
               onClick={() => appendPinDigit('0')}
               disabled={isLoading}
-              className="h-11 rounded-xl border border-white/[0.08] bg-white/[0.03] font-mono text-sm font-semibold text-white transition hover:border-indigo-400/35 hover:bg-white/[0.08] active:scale-[0.98]"
+              className="h-12 rounded-[10px] border border-[#e5e2dc] bg-[#fcfcfa] font-mono text-[15px] font-semibold text-[#121722] transition hover:border-[#cfc9be] hover:bg-white active:scale-[0.98] disabled:opacity-50"
             >
               0
             </button>
@@ -442,7 +548,7 @@ function LoginContent() {
               onClick={backspacePin}
               disabled={isLoading || pin.length === 0}
               aria-label="Backspace PIN digit"
-              className="flex h-11 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.02] text-slate-300 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+              className="flex h-12 items-center justify-center rounded-[10px] border border-[#e5e2dc] bg-[#f6f5f1] text-[#4e5664] transition hover:bg-[#eceae4] hover:text-[#121722] disabled:opacity-40"
             >
               <Delete className="h-4 w-4" />
             </button>
@@ -451,17 +557,17 @@ function LoginContent() {
           <button
             type="submit"
             disabled={isLoading || pin.length < 4}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-blue-500 py-3.5 text-sm font-semibold text-white shadow-[0_12px_32px_-8px_rgba(99,102,241,0.6)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+            className={`${styles.submitBtn} group flex h-[48px] w-full items-center justify-center gap-2 rounded-[10px] text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50`}
           >
             {isLoading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Authenticating…
+                <span>Signing in…</span>
               </>
             ) : (
               <>
-                Sign in to Workstation
-                <ArrowRight className="h-4 w-4" />
+                <span>Sign in to Workstation</span>
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
               </>
             )}
           </button>
@@ -470,410 +576,429 @@ function LoginContent() {
     );
   };
 
-  const renderWebUI = () => {
-    const isEmployee = !isSpaDomain && loginMode === 'employee';
+  const renderWebUI = () => (
+    <div className="space-y-6">
+      {/* Heading & instruction */}
+      <div>
+        <h1 className="text-[1.75rem] font-semibold leading-[1.18] tracking-[-0.03em] text-[#121722] sm:text-[1.875rem]">
+          {isEmployee ? 'Employee sign in' : 'Welcome back'}
+        </h1>
+        <p className="mt-2 text-[14px] leading-relaxed text-[#5c6472]">
+          {isEmployee
+            ? 'Enter your Employer ID and password to open HR self-service.'
+            : brand.formSubtitle}
+        </p>
+      </div>
 
-    return (
-      <div className="space-y-6">
-        <div>
-          <div
-            className={`inline-flex items-center gap-2 rounded-full border border-white/[0.09] bg-white/[0.04] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] ${
-              isSpaDomain ? 'text-rose-300' : 'text-indigo-300'
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isEmployee ? 'bg-emerald-400' : isSpaDomain ? 'bg-rose-400' : 'bg-indigo-400'
-              }`}
-            />
-            {isEmployee
-              ? 'HR Self-Service Portal'
-              : (isSpaDomain ? 'Spa & Wellness Console' : 'Operations Console')}
-          </div>
-          <h2 className="mt-3 text-2xl font-bold tracking-tight text-white">
-            {isEmployee
-              ? 'Employee Sign In'
-              : (isSpaDomain ? 'Sign in to LodgeCore Spa' : 'Sign in to LodgeCore')}
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-400">
-            {isEmployee
-              ? 'Access payslips, schedules, leave requests, and staff self-service.'
-              : (isSpaDomain
-                  ? 'Enter your spa credentials to manage appointments, therapists, and Spa POS.'
-                  : 'Enter your hotel credentials to launch your property command workspace.')}
-          </p>
-        </div>
-
-        {/* Segmented Auth Mode Switcher (PMS HR Self-Service login uses Employee ID; Standalone Spa signs in via account credentials) */}
-        {!isSpaDomain && (
+      {/* Mode switcher (PMS web only — Spa signs in via account credentials) */}
+      {!isSpaDomain && (
           <div
             role="tablist"
-            aria-label="Login type"
-            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.07] bg-[#050914] p-1"
+            aria-label="Sign-in method"
+            className="grid grid-cols-2 gap-1 rounded-[11px] border border-[#e5e2dc] bg-[#f3f1ec] p-1"
           >
             <button
               type="button"
               role="tab"
+              id="tab-account"
               aria-selected={!isEmployee}
               onClick={() => {
                 setLoginMode('account');
                 setError('');
+                setFieldErrors({});
               }}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lc-brand)] ${
                 !isEmployee
-                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-[0_6px_20px_-6px_rgba(99,102,241,0.7)]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#121722] shadow-[0_1px_2px_rgba(18,23,34,0.08)]'
+                  : 'text-[#5c6472] hover:text-[#121722]'
               }`}
             >
               <Mail className="h-3.5 w-3.5" />
-              Account Login
+              Account
             </button>
             <button
               type="button"
               role="tab"
+              id="tab-employee"
               aria-selected={isEmployee}
               onClick={() => {
                 setLoginMode('employee');
                 setError('');
+                setFieldErrors({});
               }}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lc-brand)] ${
                 isEmployee
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-[0_6px_20px_-6px_rgba(16,185,129,0.65)]'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-white text-[#121722] shadow-[0_1px_2px_rgba(18,23,34,0.08)]'
+                  : 'text-[#5c6472] hover:text-[#121722]'
               }`}
             >
               <BadgeCheck className="h-3.5 w-3.5" />
               Employee ID
             </button>
           </div>
-        )}
+      )}
 
-        {redirectNotice && (
-          <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.08] px-3.5 py-2.5 text-xs text-indigo-200">
-            Authentication required — you will return to your requested page after sign-in.
+      {redirectNotice && (
+        <div className="rounded-[10px] border border-[#d6dce8] bg-[#f4f6fa] px-3.5 py-2.5 text-[13px] leading-snug text-[#273654]">
+          Sign in required — you’ll return to your requested page once verified.
+        </div>
+      )}
+
+      <form onSubmit={handleWebLogin} noValidate className="space-y-4">
+        {error && (
+          <div
+            role="alert"
+            aria-live="polite"
+            className={`${styles.alertReveal} flex items-start gap-2.5 rounded-[10px] border border-[#f0c7c3] bg-[#fef3f2] px-3.5 py-3 text-[13px] leading-snug text-[#912018]`}
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#d92d20]" />
+            <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleWebLogin} className="space-y-4">
-          {error && (
-            <div
-              role="alert"
-              aria-live="polite"
-              className="flex items-start gap-2.5 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-3 text-xs leading-relaxed text-rose-200"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {isEmployee ? (
-            <div className="space-y-1.5">
-              <label htmlFor="employerId" className="block text-xs font-semibold text-slate-300">
-                Employer ID
-              </label>
-              <div className="relative">
-                <BadgeCheck className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  id="employerId"
-                  name="employerId"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  value={employerId}
-                  onChange={(e) => {
-                    setEmployerId(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder="EMP-0001"
-                  className="w-full rounded-xl border border-white/[0.1] bg-[#04070f] py-3 pl-10 pr-4 font-mono text-sm text-white outline-none transition placeholder:font-sans placeholder:text-slate-500 focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <label htmlFor="email" className="block text-xs font-semibold text-slate-300">
-                Work Email Address
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (error) setError('');
-                  }}
-                  placeholder={isSpaDomain ? 'manager@serenityspa.com' : 'manager@hotel-property.com'}
-                  className="w-full rounded-xl border border-white/[0.1] bg-[#04070f] py-3 pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-400/60 focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-            </div>
-          )}
-
+        {/* Identifier field (Work Email or Employer ID) */}
+        {isEmployee ? (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="password" className="block text-xs font-semibold text-slate-300">
-                Password
-              </label>
-              {!isEmployee && (
-                <Link
-                  href="/forgot-password"
-                  className="text-xs font-medium text-indigo-300 transition hover:text-indigo-200 focus-visible:underline focus-visible:outline-none"
-                >
-                  Forgot password?
-                </Link>
-              )}
-            </div>
+            <label
+              htmlFor="employerId"
+              className="block text-[13px] font-medium text-[#2c3340]"
+            >
+              Employer ID
+            </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <BadgeCheck className="pointer-events-none absolute left-3.5 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-[#8a919e]" />
               <input
-                id="password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                required
-                value={password}
+                id="employerId"
+                name="employerId"
+                type="text"
+                autoComplete="username"
+                aria-invalid={Boolean(fieldErrors.identifier)}
+                aria-describedby={fieldErrors.identifier ? 'identifier-error' : undefined}
+                value={employerId}
                 onChange={(e) => {
-                  setPassword(e.target.value);
+                  setEmployerId(e.target.value);
+                  if (fieldErrors.identifier) {
+                    setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
+                  }
                   if (error) setError('');
                 }}
-                onKeyUp={handleKeyModifiers}
-                onKeyDown={handleKeyModifiers}
-                placeholder="••••••••••••"
-                className={`w-full rounded-xl border border-white/[0.1] bg-[#04070f] py-3 pl-10 pr-11 text-sm text-white outline-none transition placeholder:text-slate-600 focus:ring-2 ${
-                  isEmployee
-                    ? 'focus:border-emerald-400/60 focus:ring-emerald-500/20'
-                    : 'focus:border-indigo-400/60 focus:ring-indigo-500/20'
-                }`}
+                placeholder="EMP-0001"
+                className={`${styles.input} h-[46px] w-full rounded-[10px] pl-10 pr-4 font-mono text-base placeholder:font-sans sm:text-sm`}
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
             </div>
-            {capsLockOn && (
-              <p className="flex items-center gap-1.5 pt-0.5 text-[11px] font-medium text-amber-300">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                Caps Lock is active
+            {fieldErrors.identifier && (
+              <p id="identifier-error" className="text-xs font-medium text-[#b42318]">
+                {fieldErrors.identifier}
               </p>
             )}
           </div>
+        ) : (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="email"
+              className="block text-[13px] font-medium text-[#2c3340]"
+            >
+              Work email
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-[#8a919e]" />
+              <input
+                id="email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={Boolean(fieldErrors.identifier)}
+                aria-describedby={fieldErrors.identifier ? 'identifier-error' : undefined}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.identifier) {
+                    setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
+                  }
+                  if (error) setError('');
+                }}
+                placeholder={brand.emailPlaceholder}
+                className={`${styles.input} h-[46px] w-full rounded-[10px] pl-10 pr-4 text-base sm:text-sm`}
+              />
+            </div>
+            {fieldErrors.identifier && (
+              <p id="identifier-error" className="text-xs font-medium text-[#b42318]">
+                {fieldErrors.identifier}
+              </p>
+            )}
+          </div>
+        )}
 
+        {/* Password field */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="password"
+            className="block text-[13px] font-medium text-[#2c3340]"
+          >
+            Password
+          </label>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-[#8a919e]" />
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                }
+                if (error) setError('');
+              }}
+              onKeyUp={handleKeyModifiers}
+              onKeyDown={handleKeyModifiers}
+              placeholder="Enter your password"
+              className={`${styles.input} h-[46px] w-full rounded-[10px] pl-10 pr-12 text-base sm:text-sm`}
+            />
+            <button
+              type="button"
+              id="toggle-password"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[#767e8c] transition hover:bg-[#f1efe9] hover:text-[#121722] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lc-brand)]"
+            >
+              {showPassword ? (
+                <EyeOff className="h-[17px] w-[17px]" />
+              ) : (
+                <Eye className="h-[17px] w-[17px]" />
+              )}
+            </button>
+          </div>
+          {fieldErrors.password && (
+            <p id="password-error" className="text-xs font-medium text-[#b42318]">
+              {fieldErrors.password}
+            </p>
+          )}
+          {capsLockOn && (
+            <p className="flex items-center gap-1.5 pt-0.5 text-xs font-medium text-[#9a5b13]">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              Caps Lock is on
+            </p>
+          )}
+        </div>
+
+        {/* Remember me & Forgot password */}
+        <div className="flex items-center justify-between gap-3 pt-0.5">
+          <label
+            htmlFor="remember-me"
+            className="inline-flex cursor-pointer select-none items-center gap-2 text-[13px] text-[#4e5664]"
+          >
+            <input
+              id="remember-me"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className={styles.checkbox}
+            />
+            <span>Remember me</span>
+          </label>
+
+          {!isEmployee && (
+            <Link
+              href="/forgot-password"
+              className={`${styles.brandLink} text-[13px] font-medium focus-visible:outline-none focus-visible:underline`}
+            >
+              Forgot password?
+            </Link>
+          )}
+        </div>
+
+        {/* Primary submit button */}
+        <div className="pt-2">
           <button
             type="submit"
+            id="login-submit"
             disabled={isLoading}
-            className={`group flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold text-white transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a1122] disabled:cursor-not-allowed disabled:opacity-55 ${
-              isEmployee
-                ? 'bg-gradient-to-r from-emerald-600 to-teal-500 shadow-[0_12px_32px_-8px_rgba(16,185,129,0.55)] focus-visible:ring-emerald-400'
-                : isSpaDomain
-                  ? 'bg-gradient-to-r from-rose-600 via-rose-500 to-teal-500 shadow-[0_12px_32px_-8px_rgba(244,63,94,0.55)] focus-visible:ring-rose-400'
-                  : 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-blue-500 shadow-[0_12px_32px_-8px_rgba(99,102,241,0.65)] focus-visible:ring-indigo-400'
-            }`}
+            className={`${styles.submitBtn} group flex h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] text-[14px] font-semibold tracking-[-0.01em] disabled:cursor-not-allowed disabled:opacity-65`}
           >
             {isLoading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Verifying credentials…
+                <span>Signing in…</span>
               </>
             ) : (
               <>
-                <span>{isEmployee ? 'Open HR Self-Service' : isSpaDomain ? 'Sign in to Spa Console' : 'Sign in to Console'}</span>
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                <span>{isEmployee ? 'Sign in to HR Self-Service' : brand.ctaLabel}</span>
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
               </>
             )}
           </button>
-        </form>
-      </div>
-    );
-  };
+        </div>
+      </form>
+    </div>
+  );
+
+  const ActiveBadgeIcon = isEmployee ? BadgeCheck : WorkspaceIcon;
 
   return (
     <div
-      className="relative min-h-screen overflow-hidden bg-[#040814] text-slate-100"
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 12% 18%, rgba(79,70,229,0.22), transparent 40%), radial-gradient(circle at 86% 80%, rgba(16,185,129,0.12), transparent 42%), radial-gradient(circle at 75% 15%, rgba(56,189,248,0.14), transparent 34%)',
-      }}
+      className={`${styles.shell} ${isSpaDomain ? styles.spaTheme : ''} ${isEmployee ? styles.employeeMode : ''} flex flex-col lg:grid lg:grid-cols-[1.16fr_0.84fr] xl:grid-cols-[1.22fr_0.78fr]`}
     >
-      {/* Subtle architectural hairline grid */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 opacity-[0.14]"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(148,163,184,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.12) 1px, transparent 1px)',
-          backgroundSize: '48px 48px',
-          maskImage: 'radial-gradient(ellipse at center, black 40%, transparent 85%)',
-        }}
-      />
+      {/* =================================================================
+          DESKTOP LEFT SECTION — Architectural Branding & Hospitality Visual
+         ================================================================= */}
+      <aside className="relative hidden min-h-[100dvh] flex-col justify-between overflow-hidden bg-[#101622] lg:flex">
+        <picture className="pointer-events-none absolute inset-0 h-full w-full">
+          <source srcSet={brand.heroWebp} type="image/webp" />
+          <img
+            src={brand.heroJpg}
+            alt={brand.heroAlt}
+            fetchPriority="high"
+            className={`${styles.heroImage} h-full w-full object-cover object-center`}
+          />
+        </picture>
 
-      <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-[1360px] grid-cols-1 items-center gap-10 px-4 py-8 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14 lg:px-12">
-        {/* Left Editorial Hospitality Column */}
-        <section className="hidden flex-col justify-between space-y-10 lg:flex">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-2 pr-4 backdrop-blur-md">
-              <span
-                className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                  isSpaDomain ? 'border-rose-400/30' : 'border-indigo-400/30'
-                }`}
-                style={{
-                  background: isSpaDomain
-                    ? 'linear-gradient(135deg, rgba(244,63,94,0.35), rgba(20,184,166,0.22))'
-                    : 'linear-gradient(135deg, rgba(99,102,241,0.35), rgba(59,130,246,0.22))',
-                  boxShadow: isSpaDomain
-                    ? '0 0 24px rgba(244,63,94,0.3)'
-                    : '0 0 24px rgba(99,102,241,0.3)',
-                }}
-              >
-                {isSpaDomain ? (
-                  <Flower2 className="h-5 w-5 text-rose-200" />
-                ) : (
-                  <Hotel className="h-5 w-5 text-indigo-200" />
-                )}
-              </span>
-              <div>
-                <p className="text-sm font-bold tracking-tight text-white">
-                  {isSpaDomain ? 'LodgeCore Spa & Wellness' : 'LodgeCore PMS'}
-                </p>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-[0.18em] ${
-                    isSpaDomain ? 'text-rose-300/80' : 'text-indigo-300/80'
-                  }`}
-                >
-                  {IS_DESKTOP
-                    ? 'Offline Workstation'
-                    : isSpaDomain
-                      ? 'Standalone Spa Platform'
-                      : 'Hospitality Cloud Platform'}
-                </p>
-              </div>
-            </div>
+        <div aria-hidden="true" className={`${styles.heroScrim} pointer-events-none absolute inset-0`} />
 
-            {isSpaDomain ? (
-              <>
-                <h1 className="max-w-xl text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-[2.85rem]">
-                  Every treatment, therapist, and retail checkout in{' '}
-                  <span className="bg-gradient-to-r from-rose-300 via-teal-200 to-amber-200 bg-clip-text text-transparent">
-                    one calm workspace.
-                  </span>
-                </h1>
-                <p className="max-w-lg text-sm leading-relaxed text-slate-400">
-                  Built for independent spas and wellness centers—unifying appointment
-                  calendars, treatment room readiness, packages, loyalty, commissions, and
-                  retail POS.
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 className="max-w-xl text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-[2.85rem]">
-                  Every room, guest folio, and night audit in{' '}
-                  <span className="bg-gradient-to-r from-indigo-300 via-sky-200 to-emerald-300 bg-clip-text text-transparent">
-                    one command surface.
-                  </span>
-                </h1>
-                <p className="max-w-lg text-sm leading-relaxed text-slate-400">
-                  Built for high-velocity hotel operations—unifying reservations, point-of-sale
-                  outlets, housekeeping readiness, and audited financial controls across every
-                  department.
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Domain Capability Cards */}
-          <div className="grid gap-3">
-            {(isSpaDomain ? SPA_CAPABILITY_PILLARS : CAPABILITY_PILLARS).map((pillar) => {
-              const Icon = pillar.icon;
-              return (
-                <div
-                  key={pillar.title}
-                  className="flex items-start gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4 backdrop-blur-md transition hover:border-white/[0.14] hover:bg-white/[0.04]"
-                >
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${pillar.accent}`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h2 className="text-sm font-semibold text-white">{pillar.title}</h2>
-                    <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
-                      {pillar.detail}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 border-t border-white/[0.07] pt-5 text-xs text-slate-400">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              Role-scoped access control
+        {/* Top Brand Lockup */}
+        <header className="relative z-10 flex items-center justify-between px-10 pt-10 xl:px-14 xl:pt-12">
+          <div className="flex items-center gap-3.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/25 bg-white/12 text-white backdrop-blur-md">
+              <LodgeCoreMark className="h-[22px] w-[22px]" />
             </span>
-            <span className="h-1 w-1 rounded-full bg-slate-600" />
-            <span>{isSpaDomain ? 'Treatment & retail revenue separation' : 'Property-isolated ledger integrity'}</span>
-            <span className="h-1 w-1 rounded-full bg-slate-600" />
-            <span>Audit-logged sessions</span>
-          </div>
-        </section>
-
-        {/* Right Authentication Column */}
-        <section className="mx-auto w-full max-w-[460px]">
-          {/* Mobile Brand Header */}
-          <div className="mb-7 flex flex-col items-center text-center lg:hidden">
-            <div
-              className={`mb-3 flex h-13 w-13 items-center justify-center rounded-2xl border ${
-                isSpaDomain ? 'border-rose-400/30' : 'border-indigo-400/30'
-              }`}
-              style={{
-                background: isSpaDomain
-                  ? 'linear-gradient(135deg, rgba(244,63,94,0.35), rgba(20,184,166,0.2))'
-                  : 'linear-gradient(135deg, rgba(99,102,241,0.35), rgba(59,130,246,0.2))',
-                boxShadow: isSpaDomain
-                  ? '0 0 28px rgba(244,63,94,0.3)'
-                  : '0 0 28px rgba(99,102,241,0.3)',
-              }}
-            >
-              {isSpaDomain ? (
-                <Flower2 className="h-6 w-6 text-rose-200" />
-              ) : (
-                <Hotel className="h-6 w-6 text-indigo-200" />
-              )}
+            <div className="flex items-baseline gap-3">
+              <span className="text-[1.2rem] font-semibold tracking-[-0.025em] text-white">
+                LodgeCore
+              </span>
+              <span className="h-3.5 w-px bg-white/30" aria-hidden="true" />
+              <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-white/85">
+                {brand.shortLabel}
+              </span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              {isSpaDomain ? 'LodgeCore Spa & Wellness' : 'LodgeCore PMS'}
-            </h1>
-            <p className="mt-1 text-xs text-slate-400">
-              {isSpaDomain ? 'Spa Operations & Retail Console' : 'Hospitality Property Management Console'}
+          </div>
+        </header>
+
+        {/* Bottom Editorial Welcome Statement */}
+        <div className="relative z-10 px-10 pb-10 xl:px-14 xl:pb-12">
+          <div className="max-w-xl">
+            <div
+              className="mb-6 h-[2px] w-10 rounded-full"
+              style={{ backgroundColor: 'var(--lc-accent)' }}
+              aria-hidden="true"
+            />
+            <p className="text-[clamp(2.2rem,3vw,3.1rem)] font-semibold leading-[1.06] tracking-[-0.032em] text-white">
+              Welcome to LodgeCore
+            </p>
+            <p className="mt-4 text-[1.0625rem] font-normal leading-[1.45] tracking-[-0.01em] text-white/95">
+              One intelligent workspace for hospitality operations.
+            </p>
+            <p className="mt-2.5 max-w-md text-[14px] leading-relaxed text-white/78">
+              {brand.supportCopy}
             </p>
           </div>
 
-          {/* Auth Card */}
-          <div className="relative overflow-hidden rounded-[28px] border border-white/[0.1] bg-[#0a1122]/85 p-7 shadow-[0_32px_100px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-8">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-indigo-400/50 to-transparent"
-            />
-            {IS_DESKTOP ? renderDesktopUI() : renderWebUI()}
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/20 pt-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-medium tracking-[0.02em] text-white/85">
+              {brand.ecosystem.map((item, idx) => (
+                <React.Fragment key={item}>
+                  {idx > 0 && (
+                    <span className="text-white/35" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                  <span>{item}</span>
+                </React.Fragment>
+              ))}
+            </div>
+            {!IS_DESKTOP && (
+              <span className="font-mono text-[11px] tracking-[0.02em] text-white/65">
+                {brand.domain}
+              </span>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* =================================================================
+          MOBILE & TABLET COMPACT HEADER (< 1024px)
+         ================================================================= */}
+      <header className="relative flex h-[134px] shrink-0 items-center overflow-hidden bg-[#101622] px-5 pb-6 pt-[max(1.25rem,env(safe-area-inset-top))] sm:h-[188px] sm:justify-center sm:px-8 sm:pb-14 lg:hidden">
+        <picture className="pointer-events-none absolute inset-0 h-full w-full">
+          <source srcSet={brand.heroWebp} type="image/webp" />
+          <img
+            src={brand.heroJpg}
+            alt=""
+            aria-hidden="true"
+            className="h-full w-full object-cover object-center"
+          />
+        </picture>
+        <div aria-hidden="true" className={`${styles.mobileScrim} pointer-events-none absolute inset-0`} />
+
+        <div className="relative z-10 flex w-full max-w-[440px] items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-white/25 bg-white/14 text-white backdrop-blur-md">
+            <LodgeCoreMark className="h-5 w-5" />
+          </span>
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <p className="text-[1.125rem] font-semibold leading-tight tracking-[-0.025em] text-white">
+              LodgeCore
+            </p>
+            <span className="h-3 w-px bg-white/35" aria-hidden="true" />
+            <p className="truncate text-[11px] font-medium uppercase tracking-[0.18em] text-white/85">
+              {brand.shortLabel}
+            </p>
+          </div>
+        </div>
+      </header>
+
+      {/* =================================================================
+          RIGHT SECTION — Clean Authentication Surface
+         ================================================================= */}
+      <main className="relative z-10 -mt-5 flex flex-1 flex-col rounded-t-[24px] bg-white px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 shadow-[0_-12px_32px_rgba(10,15,24,0.12)] sm:mx-auto sm:-mt-11 sm:mb-10 sm:w-[calc(100%-3rem)] sm:max-w-[468px] sm:flex-none sm:rounded-[18px] sm:border sm:border-[#e5e2dc] sm:px-9 sm:py-9 sm:shadow-[0_20px_50px_-24px_rgba(18,23,34,0.16)] lg:m-0 lg:min-h-[100dvh] lg:w-full lg:max-w-none lg:justify-between lg:rounded-none lg:border-0 lg:border-l lg:border-[#e5e2dc] lg:px-12 lg:py-10 lg:shadow-none xl:px-16">
+        {/* Top subtle workspace identity bar (desktop) */}
+        <div className="hidden items-center justify-between lg:flex">
+          <span
+            className={`${styles.brandBadge} inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold tracking-[-0.005em]`}
+          >
+            <ActiveBadgeIcon className="h-3.5 w-3.5" />
+            <span>{isEmployee ? 'HR Self-Service' : brand.fullName}</span>
+          </span>
+          {!IS_DESKTOP && (
+            <span className="font-mono text-[11px] text-[#8a919e]">{brand.domain}</span>
+          )}
+        </div>
+
+        {/* Form wrapper */}
+        <div
+          className={`${styles.panelReveal} mx-auto w-full max-w-[392px] lg:my-auto lg:py-10`}
+        >
+          {/* Compact workspace identity bar inside sheet on mobile/tablet */}
+          <div className="mb-5 flex items-center justify-between gap-2 lg:hidden">
+            <span
+              className={`${styles.brandBadge} inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold`}
+            >
+              <ActiveBadgeIcon className="h-3 w-3" />
+              <span>{isEmployee ? 'HR Self-Service' : brand.fullName}</span>
+            </span>
+            {!IS_DESKTOP && (
+              <span className="font-mono text-[11px] text-[#8a919e]">{brand.domain}</span>
+            )}
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
-            <span>© {CURRENT_YEAR} {isSpaDomain ? 'LodgeCore Spa & Wellness' : 'LodgeCore PMS'}</span>
-            <span className="inline-flex items-center gap-1.5 text-slate-400">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400/80" />
-              Encrypted session
-            </span>
-          </div>
-        </section>
-      </div>
+          {IS_DESKTOP ? renderDesktopUI() : renderWebUI()}
+        </div>
+
+        {/* Subtle trust & copyright footer */}
+        <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#f0eee9] pt-5 text-[12px] text-[#767e8c] sm:mt-8 lg:mt-0 lg:border-0 lg:pt-0">
+          <span>© {CURRENT_YEAR} LodgeCore</span>
+          <span className="inline-flex items-center gap-1.5 text-[#5c6472]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#17705c]" />
+            <span>Encrypted staff access</span>
+          </span>
+        </footer>
+      </main>
     </div>
   );
 }
@@ -882,8 +1007,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#040814]">
-          <Loader2 className="h-7 w-7 animate-spin text-indigo-400" />
+        <div className="flex min-h-[100dvh] items-center justify-center bg-[#f6f5f1]">
+          <Loader2 className="h-6 w-6 animate-spin text-[#1c2e54]" />
         </div>
       }
     >
