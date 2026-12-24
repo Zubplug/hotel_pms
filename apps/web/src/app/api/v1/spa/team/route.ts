@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { auth } from '@/lib/auth';
 import { requirePlanLimit } from '@/lib/auth/entitlement';
+import { resolveTrustedRequestOrigin } from '@/lib/domain-brand';
+import { sendEmployeeInvitationEmail } from '@/lib/email/send-employee-invitation';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { ensureSpaRolesAndPermissions } from '@/lib/spa/permissions';
@@ -15,6 +17,62 @@ import {
   SPA_STAFF_ROLE_OPTIONS,
   syncStaffOutletAccessInTx,
 } from '@/lib/spa/staff-role-assignment';
+
+async function issueSpaStaffSetPasswordInvite(
+  request: NextRequest,
+  params: {
+    userId: string;
+    email: string;
+    employeeName: string;
+    employeeId?: string | null;
+    roleLabel?: string | null;
+    organizationId: string;
+    hasPosPin?: boolean;
+  },
+): Promise<{ inviteSent: boolean; inviteWarning?: string; inviteExpiresAt: string }> {
+  const rawToken = randomBytes(32).toString('hex');
+  const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.passwordResetToken.updateMany({
+      where: { userId: params.userId, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    await tx.passwordResetToken.create({
+      data: { userId: params.userId, tokenHash, expiresAt },
+    });
+  });
+
+  const org = await prisma.organization.findUnique({
+    where: { id: params.organizationId },
+    select: { name: true },
+  });
+  const origin = resolveTrustedRequestOrigin(request);
+  const inviteUrl = `${origin}/reset-password/${rawToken}`;
+
+  try {
+    await sendEmployeeInvitationEmail({
+      to: params.email,
+      inviteUrl,
+      expiresAt,
+      employeeName: params.employeeName,
+      organizationName: org?.name || 'LodgeCore Spa',
+      brand: 'SPA',
+      employeeId: params.employeeId,
+      roleLabel: params.roleLabel,
+      hasPosPin: params.hasPosPin,
+    });
+    return { inviteSent: true, inviteExpiresAt: expiresAt.toISOString() };
+  } catch (err) {
+    console.error('[spa.team] welcome/set-password email failed:', err);
+    return {
+      inviteSent: false,
+      inviteWarning: err instanceof Error ? err.message : 'Unable to send welcome email',
+      inviteExpiresAt: expiresAt.toISOString(),
+    };
+  }
+}
 
 const createSpaTeamMemberSchema = z.object({
   propertyId: z.string().uuid().optional(),
@@ -30,19 +88,14 @@ const createSpaTeamMemberSchema = z.object({
     'SPA_THERAPIST',
     'SPA_MANAGER',
   ]),
-  password: z.string().min(8).max(128).nullable().optional(),
-  posPin: z
-    .string()
-    .regex(/^\d{4}$/, 'POS PIN must be exactly 4 digits')
-    .nullable()
-    .optional(),
+  sendInviteEmail: z.boolean().optional().default(true),
   spaLocationIds: z.array(z.string().uuid()).optional(),
   createTherapistProfile: z.boolean().optional(),
   specialties: z.array(z.string().trim()).optional(),
   compensationType: z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']).optional(),
   monthlySalary: z.coerce.number().min(0).optional(),
   defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
-});
+}).strict();
 
 const updateSpaTeamMemberSchema = z.object({
   id: z.string().uuid(),
@@ -59,15 +112,10 @@ const updateSpaTeamMemberSchema = z.object({
       'SPA_MANAGER',
     ])
     .optional(),
-  password: z.string().min(8).max(128).nullable().optional(),
-  posPin: z
-    .string()
-    .regex(/^\d{4}$/, 'POS PIN must be exactly 4 digits')
-    .nullable()
-    .optional(),
+  resendInvite: z.boolean().optional(),
   spaLocationIds: z.array(z.string().uuid()).optional(),
   isActive: z.boolean().optional(),
-});
+}).strict();
 
 export async function GET(request: NextRequest) {
   const propertyId = request.nextUrl.searchParams.get('propertyId');
@@ -226,7 +274,6 @@ export async function POST(request: NextRequest) {
       .filter((id): id is string => Boolean(id));
 
     const roleMeta = resolveSpaRoleMeta(parsed.data.roleName);
-    const posPinHash = parsed.data.posPin ? await hash(parsed.data.posPin, 10) : null;
 
     const created = await prisma.$transaction(async (tx) => {
       const employeeId = `EMP-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
@@ -240,7 +287,7 @@ export async function POST(request: NextRequest) {
           phone: parsed.data.phone || null,
           department: roleMeta?.department || 'Spa & Wellness',
           position: parsed.data.roleName,
-          posPinHash,
+          posPinHash: null,
           propertyAccess: [propertyId],
         },
       });
@@ -251,7 +298,7 @@ export async function POST(request: NextRequest) {
         propertyId,
         email: normalizedEmail,
         existingEmployeeId: employeeId,
-        password: parsed.data.password ?? null,
+        password: null,
         roleName: parsed.data.roleName,
         actorUserId,
         actorRole,
@@ -288,12 +335,38 @@ export async function POST(request: NextRequest) {
 
       return {
         ...staff,
+        userId: provisioned.userId,
         employeeId: provisioned.employeeId,
         roleName: provisioned.assignedRoleName || parsed.data.roleName,
       };
     });
 
-    return NextResponse.json({ staff: created }, { status: 201 });
+    let inviteResult: { inviteSent: boolean; inviteWarning?: string; inviteExpiresAt?: string } = {
+      inviteSent: false,
+    };
+    const shouldSendInvite =
+      parsed.data.sendInviteEmail !== false && Boolean(created.userId);
+    if (shouldSendInvite && created.userId) {
+      inviteResult = await issueSpaStaffSetPasswordInvite(request, {
+        userId: created.userId,
+        email: created.email,
+        employeeName: `${created.firstName} ${created.lastName}`.trim(),
+        employeeId: created.employeeId,
+        roleLabel: roleMeta?.label || created.roleName,
+        organizationId: ctx.organizationId,
+        hasPosPin: false,
+      });
+    }
+
+    return NextResponse.json(
+      {
+        staff: created,
+        inviteSent: inviteResult.inviteSent,
+        inviteWarning: inviteResult.inviteWarning,
+        inviteExpiresAt: inviteResult.inviteExpiresAt,
+      },
+      { status: 201 },
+    );
   } catch (error) {
     return handleSpaApiError(error, 'Unable to create Spa team member');
   }
@@ -338,7 +411,6 @@ export async function PATCH(request: NextRequest) {
 
     await ensureSpaRolesAndPermissions(ctx.organizationId);
     const roleMeta = parsed.data.roleName ? resolveSpaRoleMeta(parsed.data.roleName) : null;
-    const nextPinHash = parsed.data.posPin ? await hash(parsed.data.posPin, 10) : existing.posPinHash;
 
     let outletIdsToSync: string[] | null = null;
     if (parsed.data.spaLocationIds) {
@@ -367,18 +439,18 @@ export async function PATCH(request: NextRequest) {
               }
             : {}),
           ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
-          posPinHash: nextPinHash,
+          posPinHash: existing.posPinHash,
         },
       });
 
-      await provisionStaffUserAccountAndRoleInTx(tx, {
+      const provisioned = await provisionStaffUserAccountAndRoleInTx(tx, {
         staffId: existing.id,
         organizationId: existing.organizationId,
         propertyId: targetPropertyId,
         email: existing.email,
         existingStaffUserId: existing.userId,
         existingEmployeeId: existing.employeeId,
-        password: parsed.data.password ?? null,
+        password: null,
         roleName: parsed.data.roleName ?? null,
         actorUserId,
         actorRole,
@@ -393,8 +465,38 @@ export async function PATCH(request: NextRequest) {
         });
       }
 
-      return staff;
+      return {
+        ...staff,
+        userId: provisioned.userId || existing.userId,
+        employeeId: provisioned.employeeId || existing.employeeId,
+        roleName: provisioned.assignedRoleName || parsed.data.roleName || existing.position,
+      };
     });
+
+    if (parsed.data.resendInvite) {
+      if (!updated.userId) {
+        return NextResponse.json(
+          { error: 'This staff member does not have a linked web login account yet.' },
+          { status: 400 },
+        );
+      }
+      const resolvedMeta = resolveSpaRoleMeta(updated.roleName);
+      const inviteResult = await issueSpaStaffSetPasswordInvite(request, {
+        userId: updated.userId,
+        email: updated.email,
+        employeeName: `${updated.firstName} ${updated.lastName}`.trim(),
+        employeeId: updated.employeeId,
+        roleLabel: resolvedMeta?.label || updated.roleName,
+        organizationId: existing.organizationId,
+        hasPosPin: Boolean(updated.posPinHash),
+      });
+      return NextResponse.json({
+        staff: updated,
+        inviteSent: inviteResult.inviteSent,
+        inviteWarning: inviteResult.inviteWarning,
+        inviteExpiresAt: inviteResult.inviteExpiresAt,
+      });
+    }
 
     return NextResponse.json({ staff: updated });
   } catch (error) {

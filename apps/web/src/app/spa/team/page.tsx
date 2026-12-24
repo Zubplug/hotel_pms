@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Copy,
   KeyRound,
+  Mail,
   Pencil,
   Plus,
   Shield,
@@ -56,11 +57,14 @@ export default function SpaTeamPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<SpaTeamMember | null>(null);
   const [saving, setSaving] = useState(false);
+  const [resendingId, setResendingId] = useState<string | null>(null);
   const [createdBanner, setCreatedBanner] = useState<{
     name: string;
     email: string;
     employeeId: string;
     roleLabel: string;
+    inviteSent?: boolean;
+    inviteWarning?: string;
   } | null>(null);
 
   const [form, setForm] = useState({
@@ -70,7 +74,7 @@ export default function SpaTeamPage() {
     phone: '',
     roleName: 'SPA_RECEPTIONIST' as SpaStaffRoleCode,
     password: '',
-    posPin: '',
+    sendInviteEmail: true,
     spaLocationIds: [] as string[],
     createTherapistProfile: true,
     specialtiesText: 'Swedish Massage, Deep Tissue',
@@ -116,8 +120,8 @@ export default function SpaTeamPage() {
       phone: '',
       roleName: 'SPA_RECEPTIONIST',
       password: '',
-      posPin: '',
-      spaLocationIds: locations.map((l) => l.id),
+      sendInviteEmail: true,
+        spaLocationIds: locations.map((l) => l.id),
       createTherapistProfile: true,
       specialtiesText: 'Swedish Massage, Deep Tissue',
       compensationType: 'COMMISSION_ONLY',
@@ -144,8 +148,8 @@ export default function SpaTeamPage() {
       phone: member.phone || '',
       roleName: matchedRole,
       password: '',
-      posPin: '',
-      spaLocationIds: matchedLocIds.length > 0 ? matchedLocIds : locations.map((l) => l.id),
+      sendInviteEmail: false,
+        spaLocationIds: matchedLocIds.length > 0 ? matchedLocIds : locations.map((l) => l.id),
       createTherapistProfile: false,
       specialtiesText: '',
       compensationType: 'COMMISSION_ONLY',
@@ -167,14 +171,6 @@ export default function SpaTeamPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (form.posPin && !/^\d{4}$/.test(form.posPin)) {
-      toast.error('POS PIN must be exactly 4 digits');
-      return;
-    }
-    if (!editingMember && !form.password && !form.posPin) {
-      toast.error('Set a Console Password (8+ chars) or a 4-digit POS PIN');
-      return;
-    }
 
     setSaving(true);
     try {
@@ -185,8 +181,6 @@ export default function SpaTeamPage() {
             lastName: form.lastName.trim(),
             phone: form.phone.trim() || null,
             roleName: form.roleName,
-            ...(form.password.trim() ? { password: form.password } : {}),
-            ...(form.posPin.trim() ? { posPin: form.posPin } : {}),
             spaLocationIds: form.spaLocationIds,
             isActive: form.isActive,
           }
@@ -196,8 +190,7 @@ export default function SpaTeamPage() {
             email: form.email.trim(),
             phone: form.phone.trim() || null,
             roleName: form.roleName,
-            password: form.password.trim() || null,
-            posPin: form.posPin.trim() || null,
+            sendInviteEmail: true,
             spaLocationIds: form.spaLocationIds,
             createTherapistProfile: form.roleName === 'SPA_THERAPIST' && form.createTherapistProfile,
             specialties: form.specialtiesText
@@ -222,15 +215,42 @@ export default function SpaTeamPage() {
           email: res.data.staff.email,
           employeeId: res.data.staff.employeeId || 'Pending',
           roleLabel: meta?.label || form.roleName,
+          inviteSent: Boolean(res.data.inviteSent),
+          inviteWarning: res.data.inviteWarning,
         });
       }
-      toast.success(editingMember ? 'Staff account updated' : 'Spa staff member created');
+      toast.success(
+        editingMember
+          ? 'Staff account updated'
+          : res.data.inviteSent
+            ? 'Staff created — welcome & set-password email sent'
+            : res.data.inviteWarning
+              ? `Staff created, but invite email failed: ${res.data.inviteWarning}`
+              : 'Spa staff member created',
+      );
       setModalOpen(false);
       await loadDirectory();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to save staff member');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleResendInvite(member: SpaTeamMember) {
+    setResendingId(member.id);
+    try {
+      const res = await provider.spa.updateTeamMember({ id: member.id, resendInvite: true });
+      if (res.error) throw new Error(res.error);
+      if (res.data?.inviteSent) {
+        toast.success(`Set-password link emailed to ${member.email}`);
+      } else {
+        toast.error(res.data?.inviteWarning || 'Unable to send invite email');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send invite email');
+    } finally {
+      setResendingId(null);
     }
   }
 
@@ -294,6 +314,17 @@ export default function SpaTeamPage() {
                 <Copy className="h-3 w-3" />
               </button>
             </p>
+            {createdBanner.inviteSent ? (
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
+                <Mail className="h-3.5 w-3.5 shrink-0" />
+                Secure 48-hour set-password email sent to {createdBanner.email}.
+              </p>
+            ) : createdBanner.inviteWarning ? (
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-300">
+                <Mail className="h-3.5 w-3.5 shrink-0" />
+                Invite email not delivered ({createdBanner.inviteWarning}). Use &ldquo;Send Invite&rdquo; in the table below to retry.
+              </p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -435,13 +466,25 @@ export default function SpaTeamPage() {
                         </button>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(m)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-slate-200 hover:bg-white/[0.08]"
-                        >
-                          <Pencil className="h-3 w-3" /> Edit / Reset
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={resendingId === m.id}
+                            onClick={() => void handleResendInvite(m)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-teal-400/25 bg-teal-500/10 px-2.5 py-1 text-teal-200 hover:bg-teal-500/20 disabled:opacity-50"
+                            title="Email a secure 48-hour link so staff can set or reset their own password"
+                          >
+                            <Mail className="h-3 w-3" />
+                            {resendingId === m.id ? 'Sending…' : m.hasLoginPassword ? 'Reset Link' : 'Send Invite'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(m)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-slate-200 hover:bg-white/[0.08]"
+                          >
+                            <Pencil className="h-3 w-3" /> Edit
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -536,39 +579,13 @@ export default function SpaTeamPage() {
               )}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">
-                  {editingMember ? 'Reset Login Password (Optional)' : 'Console Login Password'}
-                </label>
-                <input
-                  type="password"
-                  minLength={8}
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder={editingMember ? 'Leave blank to keep existing' : 'Min 8 characters'}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-                />
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Used on Web login &amp; Employee ID login.
-                </p>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">
-                  {editingMember ? 'Reset 4-Digit POS PIN' : '4-Digit POS Terminal PIN'}
-                </label>
-                <input
-                  type="password"
-                  maxLength={4}
-                  value={form.posPin}
-                  onChange={(e) => setForm({ ...form, posPin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-                  placeholder={editingMember?.hasPosPin ? '•••• (Enter to override)' : 'e.g. 1234'}
-                  className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white font-mono"
-                />
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Used on Offline Desktop Spa Reception &amp; POS terminals.
-                </p>
-              </div>
+            <div className="rounded-xl border border-teal-400/30 bg-teal-500/[0.08] p-3 text-[11px] leading-relaxed text-slate-200">
+              <span className="block font-semibold text-teal-200">
+                {editingMember ? 'Credentials are managed by the staff member' : 'Staff set their own credentials'}
+              </span>
+              {editingMember
+                ? 'Use Send Invite / Reset Link in the table so this staff member sets a new password or POS PIN privately via email.'
+                : 'A welcome email with a 48-hour single-use link is sent automatically. The staff member sets their own online password and 4-digit offline POS PIN. Admins never see either.'}
             </div>
 
             {locations.length > 0 && (
