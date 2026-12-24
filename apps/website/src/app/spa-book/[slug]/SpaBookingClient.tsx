@@ -1123,21 +1123,83 @@ export function SpaBookingClient(props: {
       </main>
 
       {/* Footer */}
-      <footer className="mx-auto max-w-6xl px-4 pb-28 sm:px-6 lg:pb-10">
-        <div className="spa-divider mb-4" />
-        <div className="flex flex-col items-center justify-between gap-2 text-center text-[11px] text-[color:var(--muted)] sm:flex-row sm:text-left">
-          <span>{displaySpaName} · Powered by LodgeCore</span>
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={() => navigateTab("CONSULTATION")} className="hover:text-[color:var(--ink)]">
+      <footer
+        className={`mx-auto w-full max-w-6xl px-4 sm:px-6 ${
+          tab === "CONSULTATION" || tab === "BOOK" ? "spa-footer-no-fab" : "spa-footer"
+        }`}
+      >
+        <div className="spa-divider mb-5" />
+        <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
+          <div className="min-w-0">
+            <p className="spa-display text-base font-semibold leading-snug text-[color:var(--ink)]">
+              {displaySpaName}
+            </p>
+            {(spa.city || spa.state) && (
+              <p className="mt-0.5 text-[11px] text-[color:var(--muted)]">
+                {[spa.city, spa.state].filter(Boolean).join(", ")}
+              </p>
+            )}
+          </div>
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[color:var(--ink-2)] sm:justify-end"
+          >
+            <button
+              type="button"
+              onClick={() => navigateTab("EXPLORE")}
+              className="transition hover:text-[color:var(--brand-text)]"
+            >
+              Explore
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTab("CONSULTATION")}
+              className="transition hover:text-[color:var(--brand-text)]"
+            >
               Consultation
             </button>
-            <button type="button" onClick={() => navigateTab("BOOKINGS")} className="hover:text-[color:var(--ink)]">
+            <button
+              type="button"
+              onClick={() => navigateTab("BOOKINGS")}
+              className="transition hover:text-[color:var(--brand-text)]"
+            >
               My Bookings
             </button>
-            <button type="button" onClick={() => navigateTab("SUPPORT")} className="hover:text-[color:var(--ink)]">
+            <button
+              type="button"
+              onClick={() => navigateTab("SUPPORT")}
+              className="transition hover:text-[color:var(--brand-text)]"
+            >
               Support
             </button>
-          </div>
+          </nav>
+        </div>
+
+        <div className="mt-5 flex justify-center border-t border-[color:var(--line)] pt-4">
+          <a
+            href="https://lodgecore.zubplug.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="spa-focus group inline-flex items-center gap-2 rounded-full border border-[color:var(--line-strong)] bg-white/85 px-3.5 py-1.5 text-[11px] text-[color:var(--muted)] shadow-[0_6px_18px_-14px_rgba(22,36,30,0.45)] transition hover:border-[color:var(--brand-line)] hover:bg-white hover:text-[color:var(--ink)]"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[color:var(--champagne)]" aria-hidden="true" />
+            <span>
+              Powered by{" "}
+              <span className="font-semibold tracking-[0.02em] text-[color:var(--ink)]">LodgeCore</span>
+            </span>
+            <svg
+              className="h-3 w-3 shrink-0 opacity-55 transition group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:opacity-100"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M7 17 17 7M7 7h10v10" />
+            </svg>
+          </a>
         </div>
       </footer>
 

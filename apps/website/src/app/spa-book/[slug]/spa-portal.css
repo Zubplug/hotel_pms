@@ -577,6 +577,22 @@
     font-weight: 700;
   }
 
+  /* ── Portal Footer Clearance ───────────────────────────────────────── */
+  .spa-footer {
+    padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+  }
+
+  .spa-footer-no-fab {
+    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom));
+  }
+
+  @media (min-width: 1024px) {
+    .spa-footer,
+    .spa-footer-no-fab {
+      padding-bottom: 2.5rem;
+    }
+  }
+
   /* ── Bottom Sheet / Modal ──────────────────────────────────────────── */
   .spa-sheet-backdrop {
     position: fixed;
