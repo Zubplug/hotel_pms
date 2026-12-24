@@ -1,12 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash, randomBytes } from 'node:crypto';
 import prisma from '@hotel-pms/db';
+import { checkRateLimit, getClientIp } from '@/lib/security/rate-limit';
 import { sendPasswordResetEmail } from '@/lib/email/send-password-reset';
 import { getAppSurfaceBrand, resolveTrustedRequestOrigin } from '@/lib/domain-brand';
 
 const genericResponse = { ok: true, message: 'If an account exists for that email, a password reset link has been sent.' };
 
 export async function POST(request: NextRequest) {
+  const rl = checkRateLimit(`forgot-pw:${getClientIp(request)}`, 5, 900000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Too many attempts. Please wait and try again.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } },
+    );
+  }
   const body = await request.json().catch(() => ({}));
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (!email || !email.includes('@') || email.length > 254) return NextResponse.json(genericResponse);

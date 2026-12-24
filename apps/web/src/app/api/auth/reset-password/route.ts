@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp } from '@/lib/security/rate-limit';
 import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -64,6 +65,13 @@ async function loadTokenMeta(rawToken: string) {
 }
 
 export async function GET(request: NextRequest) {
+  const rl = checkRateLimit(`reset-pw-get:${getClientIp(request)}`, 30, 60000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Too many attempts. Please wait and try again.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } },
+    );
+  }
   const token = request.nextUrl.searchParams.get('token')?.trim() || '';
   if (token.length < 32) {
     return NextResponse.json({ valid: false, error: 'Invalid or expired link.' }, { status: 400 });
@@ -83,6 +91,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const rl = checkRateLimit(`reset-pw-post:${getClientIp(request)}`, 10, 60000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: 'Too many attempts. Please wait and try again.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } },
+    );
+  }
   const rawBody = await request.json().catch(() => ({}));
   const cleanedPin =
     typeof rawBody?.posPin === 'string' && rawBody.posPin.trim().length > 0
