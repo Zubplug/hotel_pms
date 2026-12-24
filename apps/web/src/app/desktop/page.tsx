@@ -4,7 +4,10 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLodgeCoreProvider as useLodgeCore } from '@/lib/desktop/DataProviderContext';
 import { Button } from '@/components/ui/button';
+import PosApp from '@/components/pos/PosApp';
 import { WorkspaceHub } from '@/components/desktop/WorkspaceHub';
+import { WorkspacePinLogin } from '@/components/desktop/WorkspacePinLogin';
+import { getWorkspaceForDesktopMode, rememberActiveWorkspace } from '@/lib/desktop/workspaces';
 import { AlertTriangle, ServerOff, ShieldAlert, Loader2 } from 'lucide-react';
 
 type TerminalState = {
@@ -20,8 +23,15 @@ export default function DesktopEntryPage() {
   const router = useRouter();
   const { provider } = useLodgeCore();
   const [terminalState, setTerminalState] = useState<TerminalState | null>(null);
+  const [forceHub, setForceHub] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('hub') === '1') {
+        setForceHub(true);
+      }
+    }
     async function checkTerminal() {
       try {
         const res = await provider.system?.getTerminalStatus?.();
@@ -124,7 +134,42 @@ export default function DesktopEntryPage() {
     );
   }
 
-  // ── Active & configured → Independent Workspace Selection Hub ────────────
+  // Explicit hub request (?hub=1)
+  if (forceHub) {
+    return (
+      <WorkspaceHub
+        terminalName={terminalState.name}
+        terminalMode={terminalState.desktopMode}
+        enabledModules={Array.isArray(terminalState.enabledModules) ? terminalState.enabledModules : []}
+      />
+    );
+  }
+
+  // Preserve zero-regression in-place boot for provisioned Restaurant/Bar POS
+  // terminals (avoids WebView2 routing stall and double PIN prompts). Staff can
+  // still switch to any authorized workspace via "Workspaces" in PosSidebar.
+  if (terminalState.desktopMode === 'POS') {
+    return <PosApp />;
+  }
+
+  // Provisioned FRONT_DESK, SPA_POS, SPA_RECEPTION, and POOL_POS terminals open
+  // directly into their own branded offline PIN login screen (with the Workspaces
+  // switcher button in the header).
+  const matchedWorkspace = getWorkspaceForDesktopMode(terminalState.desktopMode);
+  if (matchedWorkspace) {
+    return (
+      <WorkspacePinLogin
+        workspaceId={matchedWorkspace.id}
+        showHubLink={true}
+        onAuthenticated={() => {
+          rememberActiveWorkspace(matchedWorkspace.id);
+          router.push(matchedWorkspace.entryRoute);
+        }}
+      />
+    );
+  }
+
+  // Fallback → Independent Workspace Selection Hub
   return (
     <WorkspaceHub
       terminalName={terminalState.name}

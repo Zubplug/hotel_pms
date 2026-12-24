@@ -47,23 +47,30 @@ test('Desktop Workspaces: Role authorization isolates staff access per workspace
   const poolPos = getWorkspaceById('pool-pos');
 
   assert.equal(isRoleAuthorizedForWorkspace('RECEPTIONIST', frontDesk), true);
+  assert.equal(isRoleAuthorizedForWorkspace('Front Desk', frontDesk), true);
   assert.equal(isRoleAuthorizedForWorkspace('SPA_CASHIER', frontDesk), false);
   assert.equal(isRoleAuthorizedForWorkspace('POOL_ATTENDANT', frontDesk), false);
 
   assert.equal(isRoleAuthorizedForWorkspace('WAITER', pmsPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('POS Cashier', pmsPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('GENERAL_CASHIER', pmsPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('HOTEL_MANAGER', pmsPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('SPA_THERAPIST', pmsPos), false);
 
   assert.equal(isRoleAuthorizedForWorkspace('SPA_CASHIER', spaPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('Spa Cashier', spaPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('WAITER', spaPos), false);
 
   assert.equal(isRoleAuthorizedForWorkspace('POOL_ATTENDANT', poolPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('LIFEGUARD', poolPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('POS_CASHIER', poolPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('SPA_THERAPIST', poolPos), false);
 
-  // Managers can switch across workspaces
+  // Managers & owners can switch across workspaces
   for (const ws of DESKTOP_WORKSPACES) {
     assert.equal(isRoleAuthorizedForWorkspace('GENERAL_MANAGER', ws), true);
     assert.equal(isRoleAuthorizedForWorkspace('SUPER_ADMIN', ws), true);
+    assert.equal(isRoleAuthorizedForWorkspace('OWNER', ws), true);
     assert.equal(isRoleAuthorizedForWorkspace(null, ws), false);
   }
 });

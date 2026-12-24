@@ -319,7 +319,15 @@ export default function SetupSyncPage() {
                 {terminalMeta.name}
                 {terminalMeta.desktopMode && (
                   <span className="ml-1.5 text-cyan-300">
-                    · {terminalMeta.desktopMode === 'FRONT_DESK' ? 'Front Desk' : 'POS'}
+                    · {terminalMeta.desktopMode === 'FRONT_DESK'
+                      ? 'Front Desk'
+                      : terminalMeta.desktopMode === 'POOL_POS'
+                        ? 'Pool POS'
+                        : terminalMeta.desktopMode === 'SPA_POS'
+                          ? 'Spa POS'
+                          : terminalMeta.desktopMode === 'SPA_RECEPTION'
+                            ? 'Spa Reception'
+                            : 'PMS POS'}
                   </span>
                 )}
               </span>

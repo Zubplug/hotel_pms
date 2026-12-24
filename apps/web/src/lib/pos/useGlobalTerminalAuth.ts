@@ -75,8 +75,15 @@ export function useGlobalTerminalAuth({
         res = await provider.pos.getActiveStaff(propertyId);
       }
       if (res?.data) {
-        const roles = new Set((allowedRoles || []).map(role => role.toUpperCase()));
-        setStaff(roles.size === 0 ? res.data : res.data.filter((member: StaffProfile) => roles.has(String(member.role || member.position || '').toUpperCase())));
+        const normalizeRole = (r: string) => r.trim().toUpperCase().replace(/[\s_-]+/g, '');
+        const roles = new Set((allowedRoles || []).map(normalizeRole));
+        setStaff(
+          roles.size === 0
+            ? res.data
+            : res.data.filter((member: StaffProfile) =>
+                roles.has(normalizeRole(String(member.role || member.position || ''))),
+              ),
+        );
       }
     } catch (e) {
       console.error('[GlobalAuth] Failed to load staff', e);

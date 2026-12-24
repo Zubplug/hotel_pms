@@ -200,7 +200,12 @@ export default function PmsPosWorkspacePage() {
             </button>
             <button
               type="button"
-              onClick={() => router.push('/desktop/pos')}
+              onClick={() => {
+                if (typeof window !== 'undefined' && localStorage.getItem('lodgecore_pos_session_id')) {
+                  localStorage.setItem('lodgecore_pos_return_preserve_operator', '1');
+                }
+                router.push('/desktop/pos');
+              }}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg shadow-indigo-500/30 hover:brightness-110"
             >
               Open Full POS Terminal
