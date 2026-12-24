@@ -32,6 +32,14 @@ async function loadLogoDataUri(logoUrl: string | null | undefined, origin: strin
   }
 }
 
+// Use the public origin. Behind a reverse proxy, req.nextUrl.origin is the
+// internal container address, which phones cannot load.
+function publicOrigin(req: NextRequest) {
+  const proto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || req.nextUrl.protocol.replace(":", "") || "https";
+  const host = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || req.headers.get("host")?.split(",")[0]?.trim() || req.nextUrl.host;
+  return `${proto}://${host}`;
+}
+
 export async function GET(req: NextRequest, context: { params: Promise<{ slug: string; size: string }> }) {
   const { slug, size: sizeKey } = await context.params;
   const spec = ICON_SIZES[sizeKey];
@@ -51,11 +59,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
     resolved?.property.bookingSite?.primaryColor || resolved?.organization.primaryColor,
     "#16241e",
   );
-  const origin = req.nextUrl.origin;
+  const origin = publicOrigin(req);
   const logoDataUri = await loadLogoDataUri(logoUrl, origin);
 
   if (!logoDataUri) {
-    return NextResponse.redirect(new URL(fallbackFile, origin), 307);
+    return new Response(null, { status: 307, headers: { Location: fallbackFile, "Cache-Control": "public, max-age=300" } });
   }
 
   const { size, maskable } = spec;
@@ -108,6 +116,6 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
       },
     });
   } catch {
-    return NextResponse.redirect(new URL(fallbackFile, origin), 307);
+    return new Response(null, { status: 307, headers: { Location: fallbackFile, "Cache-Control": "public, max-age=300" } });
   }
 }

@@ -12,6 +12,7 @@ const INSTALLED_KEY = "lodgecore-spa-app-installed";
 const DISMISSED_KEY = "lodgecore-spa-install-dismissed";
 const DISMISS_DAYS = 7;
 const AUTO_SHOW_DELAY_MS = 1800;
+const MANUAL_SHOW_DELAY_MS = 6000;
 
 function readStorage(key: string): string | null {
   try {
@@ -79,6 +80,7 @@ export function InstallPrompt({
 }) {
   const [visible, setVisible] = useState(false);
   const [ios, setIos] = useState(false);
+  const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
   const deferredRef = useRef<BeforeInstallPromptEvent | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -119,10 +121,11 @@ export function InstallPrompt({
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // Register the pass-through service worker so mobile browsers allow installation.
+    // Register the pass-through service worker with a scope that also covers
+    // the page itself (/spa-book/{slug}), so Chrome can attach the install prompt.
     if ("serviceWorker" in navigator) {
-      const scope = `/spa-book/${encodeURIComponent(slug)}/`;
-      navigator.serviceWorker.register(`${scope}sw`, { scope }).catch(() => {
+      const scope = `/spa-book/${encodeURIComponent(slug)}`;
+      navigator.serviceWorker.register(`${scope}/sw`, { scope }).catch(() => {
         // Installation still works on browsers that do not need a service worker.
       });
     }
@@ -134,6 +137,7 @@ export function InstallPrompt({
       if (isAppInstalled()) return;
       deferredRef.current = event as BeforeInstallPromptEvent;
       setIos(false);
+      setManual(false);
       scheduleShow(AUTO_SHOW_DELAY_MS);
     };
 
@@ -161,12 +165,24 @@ export function InstallPrompt({
     }
 
     // iOS Safari does not fire beforeinstallprompt, so show the Add to Home Screen guide.
+    let manualTimer: number | null = null;
     if (isIosDevice()) {
       setIos(true);
       scheduleShow(AUTO_SHOW_DELAY_MS + 600);
+    } else {
+      // Chrome can delay beforeinstallprompt until the visitor engages. If it
+      // has not arrived shortly after load, show the manual install steps.
+      manualTimer = window.setTimeout(() => {
+        manualTimer = null;
+        if (deferredRef.current) return;
+        if (isAppInstalled() || wasDismissedRecently()) return;
+        setManual(true);
+        setVisible(true);
+      }, MANUAL_SHOW_DELAY_MS);
     }
 
     return () => {
+      if (manualTimer != null) window.clearTimeout(manualTimer);
       clearTimer();
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
       window.removeEventListener("appinstalled", onAppInstalled);
@@ -183,7 +199,11 @@ export function InstallPrompt({
       return;
     }
     const promptEvent = deferredRef.current;
-    if (!promptEvent) return;
+    if (!promptEvent) {
+      setManual(true);
+      setVisible(true);
+      return;
+    }
     setBusy(true);
     try {
       await promptEvent.prompt();
@@ -256,9 +276,34 @@ export function InstallPrompt({
           wellness profile.
         </p>
 
-        {ios ? (
+        {ios || manual ? (
           <div className="spa-surface-soft space-y-3 p-4 text-xs text-[color:var(--ink-2)]">
-            <div className="font-bold text-[color:var(--ink)]">Add to your iPhone home screen</div>
+            <div className="font-bold text-[color:var(--ink)]">
+              {ios ? "Add to your iPhone home screen" : "Install from your browser menu"}
+            </div>
+            {!ios && (
+              <ol className="space-y-2">
+                <li className="flex gap-2">
+                  <span className="font-bold text-[color:var(--brand-text)]">1.</span>
+                  <span>
+                    Tap the <strong>browser menu</strong> (the three dots at the top corner).
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="font-bold text-[color:var(--brand-text)]">2.</span>
+                  <span>
+                    Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="font-bold text-[color:var(--brand-text)]">3.</span>
+                  <span>
+                    Confirm <strong>Install</strong>. The app icon appears on your home screen.
+                  </span>
+                </li>
+              </ol>
+            )}
+            {ios && (
             <ol className="space-y-2">
               <li className="flex gap-2">
                 <span className="font-bold text-[color:var(--brand-text)]">1.</span>
@@ -279,6 +324,7 @@ export function InstallPrompt({
                 </span>
               </li>
             </ol>
+            )}
           </div>
         ) : (
           <ul className="space-y-2 text-xs text-[color:var(--ink-2)]">
@@ -299,9 +345,9 @@ export function InstallPrompt({
 
         <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
           <button type="button" onClick={dismiss} className="spa-button spa-button-outline spa-button-sm">
-            {ios ? "Got it" : "Not now"}
+            {ios || manual ? "Got it" : "Not now"}
           </button>
-          {!ios && (
+          {!ios && !manual && (
             <button
               type="button"
               onClick={() => void handleInstall()}

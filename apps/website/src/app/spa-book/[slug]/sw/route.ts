@@ -24,7 +24,7 @@ self.addEventListener("fetch", (event) => {
     headers: {
       "Content-Type": "application/javascript; charset=utf-8",
       "Cache-Control": "no-cache, no-store, must-revalidate",
-      "Service-Worker-Allowed": `/spa-book/${encodedSlug}/`,
+      "Service-Worker-Allowed": `/spa-book/${encodedSlug}`,
     },
   });
 }
