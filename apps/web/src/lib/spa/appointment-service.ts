@@ -4,6 +4,7 @@ import { accrueSpaSessionCommissionInTx } from '@/lib/spa/commission-service';
 import { resolveDeliverySurcharge, type DeliveryFeeConfigMap } from '@/lib/spa/phase2-types';
 import {
   buildSpaStepTimeline,
+  resolveSpaVariantUnitPrice,
   selectSpaResourceRequirements,
   selectSpaStepsForSelection,
   type SpaStepTimelineEntry,
@@ -352,7 +353,9 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         ? stepTimeline.filter((step) => step.holdsTherapist)
         : [];
 
-      const basePrice = new Prisma.Decimal(selectedVariant?.price ?? service.price);
+      const basePrice = new Prisma.Decimal(
+        resolveSpaVariantUnitPrice(Number(service.price), selectedVariant ? Number(selectedVariant.price) : null),
+      );
       const addonsTotalDecimal = new Prisma.Decimal(addonsTotal);
       const finalUnitPrice = basePrice.plus(addonsTotalDecimal);
       const effectiveTaxRate = new Prisma.Decimal(selectedVariant?.taxRate ?? service.taxRate);

@@ -32,6 +32,7 @@ import {
 import {
   SPA_DEPARTMENT_LABELS,
   resolveSpaDepartment,
+  resolveSpaVariantUnitPrice,
   selectSpaResourceRequirements,
 } from '@hotel-pms/types';
 
@@ -94,7 +95,7 @@ function selectionPricingFor(
   const addons = addonLinksForSelection(service, variant?.id ?? null)
     .filter((link) => addonIds.includes(link.addonId))
     .map((link) => link.addon);
-  const basePrice = Number(variant?.price ?? service.price ?? 0);
+  const basePrice = resolveSpaVariantUnitPrice(service.price, variant?.price);
   const addonsTotal = addons.reduce((sum, addon) => sum + Number(addon.price ?? 0), 0);
   const durationMinutes =
     Number(variant?.durationMinutes ?? service.durationMinutes ?? 60) +

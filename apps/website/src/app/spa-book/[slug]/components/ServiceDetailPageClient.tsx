@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { computeSpaServiceSelectionPricing } from "@hotel-pms/types";
+import { computeSpaServiceSelectionPricing, resolveSpaVariantUnitPrice } from "@hotel-pms/types";
 import {
   DELIVERY_MODE_META,
   extractTherapistExperience,
@@ -282,7 +282,7 @@ export function ServiceDetailPageClient({
                           )}
                         </div>
                         <span className="shrink-0 text-sm font-bold tabular-nums text-[color:var(--ink)]">
-                          {fmtNaira(v.price)}
+                          {fmtNaira(resolveSpaVariantUnitPrice(service.price, v.price))}
                         </span>
                       </button>
                     );

@@ -33,6 +33,7 @@ import {
   checkSpaPatchTestWarning,
   computeSpaServiceSelectionPricing,
   resolveSpaDepartment,
+  resolveSpaVariantUnitPrice,
   selectSpaResourceRequirements,
 } from '@hotel-pms/types';
 import {
@@ -1812,7 +1813,7 @@ export default function SpaCalendarPage() {
                                     >
                                       {variants.map((variant) => (
                                         <option key={variant.id} value={variant.id}>
-                                          {variant.name} ({variant.durationMinutes}m • {formatNaira(variant.price)})
+                                          {variant.name} ({variant.durationMinutes}m • {formatNaira(resolveSpaVariantUnitPrice(rowService.price, variant.price))})
                                         </option>
                                       ))}
                                     </select>

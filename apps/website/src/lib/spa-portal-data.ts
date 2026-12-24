@@ -8,6 +8,7 @@ import {
   extractEnabledHubCategories,
   resolveDisplaySpaName,
   resolveSpaDepartment,
+  resolveSpaVariantUnitPrice,
   type SpaServiceHubKey,
 } from "@hotel-pms/types";
 import {
@@ -310,7 +311,7 @@ export async function loadSpaPortalData(
         description: v.description,
         durationMinutes: v.durationMinutes,
         bufferMinutes: v.bufferMinutes,
-        price: Number(v.price),
+        price: resolveSpaVariantUnitPrice(Number(s.price), Number(v.price)),
         isDefault: Boolean(v.isDefault),
         patchTestRequiredHours: v.patchTestRequiredHours ?? null,
       })),

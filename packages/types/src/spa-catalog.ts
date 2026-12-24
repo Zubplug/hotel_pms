@@ -221,6 +221,16 @@ export type SpaPricingAddon = {
  * Shared client and server pricing rule for one service line.
  * Variant replaces the base price and duration. Each add-on adds price, duration and buffer.
  */
+export function resolveSpaVariantUnitPrice(
+  basePrice: number | string | null | undefined,
+  variantPrice: number | string | null | undefined,
+): number {
+  const servicePrice = Number(basePrice ?? 0);
+  const optionPrice = variantPrice == null ? NaN : Number(variantPrice);
+  if (Number.isFinite(optionPrice) && optionPrice > 0) return optionPrice;
+  return Number.isFinite(servicePrice) ? servicePrice : 0;
+}
+
 export function computeSpaServiceSelectionPricing(params: {
   basePrice: number | string;
   baseDurationMinutes: number;
@@ -228,7 +238,7 @@ export function computeSpaServiceSelectionPricing(params: {
   variant?: SpaPricingVariant | null;
   addons?: SpaPricingAddon[] | null;
 }) {
-  const basePrice = Number(params.variant?.price ?? params.basePrice ?? 0);
+  const basePrice = resolveSpaVariantUnitPrice(params.basePrice, params.variant?.price);
   const baseDuration = Number(params.variant?.durationMinutes ?? params.baseDurationMinutes ?? 0);
   const baseBuffer = Number(params.variant?.bufferMinutes ?? params.baseBufferMinutes ?? 0);
   const addons = params.addons ?? [];

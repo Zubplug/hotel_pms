@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
+import { SPA_DEPARTMENT_LABELS, resolveSpaVariantUnitPrice, type SpaDepartment } from "@hotel-pms/types";
 import {
   DELIVERY_MODE_META,
   fmtNaira,
@@ -93,7 +93,7 @@ export function ServiceDetailSheet({
                       <div className="font-semibold text-[color:var(--ink)]">{v.name}</div>
                       <div className="text-[color:var(--muted)]">{v.durationMinutes} min</div>
                     </div>
-                    <span className="font-bold tabular-nums text-[color:var(--ink)]">{fmtNaira(v.price)}</span>
+                    <span className="font-bold tabular-nums text-[color:var(--ink)]">{fmtNaira(resolveSpaVariantUnitPrice(service.price, v.price))}</span>
                   </div>
                 ))}
               </div>

@@ -3,6 +3,7 @@
 import React from "react";
 import {
   computeSpaServiceSelectionPricing,
+  resolveSpaVariantUnitPrice,
   selectSpaConsentTemplatesForVariant,
   selectSpaFormFieldsForVariant,
 } from "@hotel-pms/types";
@@ -365,7 +366,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                           <div className="text-[11px] text-[color:var(--muted)]">{v.durationMinutes} min</div>
                         </div>
                         <span className="shrink-0 text-xs font-bold tabular-nums text-[color:var(--ink)]">
-                          {fmtNaira(v.price)}
+                          {fmtNaira(resolveSpaVariantUnitPrice(selectedService.price, v.price))}
                         </span>
                       </button>
                     );

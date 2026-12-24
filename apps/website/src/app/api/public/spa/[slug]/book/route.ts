@@ -10,6 +10,7 @@ import {
 } from "@/lib/spa-booking";
 import {
   buildSpaStepTimeline,
+  resolveSpaVariantUnitPrice,
   selectSpaConsentTemplatesForVariant,
   selectSpaFormFieldsForVariant,
   selectSpaStepsForSelection,
@@ -186,7 +187,7 @@ export async function POST(
       });
       const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
 
-      const basePrice = Number(variant?.price ?? service.price);
+      const basePrice = resolveSpaVariantUnitPrice(Number(service.price), variant ? Number(variant.price) : null);
       const addonsTotal = addons.reduce((sum, addon) => sum + Number(addon.price), 0);
       const unitPrice = Math.round((basePrice + addonsTotal + Number.EPSILON) * 100) / 100;
       const serviceTaxRate = Number(variant?.taxRate ?? service.taxRate ?? 0);

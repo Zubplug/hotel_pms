@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { getSpaOperatingMode } from '@/lib/spa/spa-access';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
+import { resolveSpaVariantUnitPrice } from '@hotel-pms/types';
 import { isNightAuditTransactionLocked } from '@/lib/night-audit-guard';
 import { InventoryService } from '@/lib/inventory/InventoryService';
 import { GLMappingService } from '@/lib/services/gl-mapping-service';
@@ -487,7 +488,7 @@ export async function checkoutSpaOrder(input: {
         return link.addon;
       });
 
-      const basePrice = Number(variant?.price ?? service.price);
+      const basePrice = resolveSpaVariantUnitPrice(Number(service.price), variant ? Number(variant.price) : null);
       const addonsTotal = addons.reduce((sum, addon) => sum + Number(addon.price), 0);
       const unitPrice = Math.round((basePrice + addonsTotal + Number.EPSILON) * 100) / 100;
       if (Math.abs(unitPrice - Number(line.unitPrice)) > 0.01) {

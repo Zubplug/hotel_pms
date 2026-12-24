@@ -457,6 +457,7 @@ export default function SpaServicesPage() {
   const [savingOption, setSavingOption] = useState(false);
 
   const [variantForm, setVariantForm] = useState({ name: '', code: '', price: 0, durationMinutes: 60 });
+  const [editingVariantId, setEditingVariantId] = useState<string | null>(null);
   const [addonForm, setAddonForm] = useState({ name: '', code: '', price: 0, durationMinutes: 0 });
   const [requirementForm, setRequirementForm] = useState({
     resourceKind: 'HAIR_CHAIR' as SpaResourceKind,
@@ -655,6 +656,13 @@ export default function SpaServicesPage() {
   function openOptionsModal(svc: SpaServiceItem, initialTab?: OptionsTab) {
     setOptionsModalServiceId(svc.id);
     setOptionsTab(initialTab || (svc.isConsultation ? 'SAFETY' : 'VARIANTS'));
+    setEditingVariantId(null);
+    setVariantForm({
+      name: '',
+      code: '',
+      price: Number(svc.price) || 0,
+      durationMinutes: Number(svc.durationMinutes) || 60,
+    });
   }
 
   function selectArchetype(key: ServiceArchetypeKey) {
@@ -789,27 +797,53 @@ export default function SpaServicesPage() {
     setSubmitThenConfigure(false);
   }
 
-  async function createVariant(serviceId: string) {
+  async function saveVariant(serviceId: string) {
     if (!variantForm.name.trim()) {
       toast.error('Enter a variant name.');
       return;
     }
-    const existingCodes = (services.find((s) => s.id === serviceId)?.variants ?? []).map((v) => v.code);
-    const autoCode = generateSpaCode('VAR', variantForm.name, existingCodes);
+    const parentService = services.find((s) => s.id === serviceId);
+    const parentPrice = Number(parentService?.price ?? 0);
+    const nextPrice = Number(variantForm.price);
+    if (!Number.isFinite(nextPrice) || nextPrice < 0) {
+      toast.error('Enter a valid variant price.');
+      return;
+    }
+    if (parentPrice > 0 && nextPrice === 0) {
+      toast.error(`Enter a price greater than ₦0 (service price is ₦${parentPrice.toLocaleString()}).`);
+      return;
+    }
     setSavingOption(true);
-    const res = await provider.spa.mutateSetup(`services/${serviceId}/variants`, 'POST', {
-      name: variantForm.name.trim(),
-      code: autoCode,
-      price: Number(variantForm.price),
-      durationMinutes: Number(variantForm.durationMinutes),
-    });
+    const res = editingVariantId
+      ? await provider.spa.mutateSetup(`services/${serviceId}/variants`, 'PATCH', {
+          id: editingVariantId,
+          name: variantForm.name.trim(),
+          price: nextPrice,
+          durationMinutes: Number(variantForm.durationMinutes),
+        })
+      : await provider.spa.mutateSetup(`services/${serviceId}/variants`, 'POST', {
+          name: variantForm.name.trim(),
+          code: generateSpaCode(
+            'VAR',
+            variantForm.name,
+            (parentService?.variants ?? []).map((v) => v.code),
+          ),
+          price: nextPrice,
+          durationMinutes: Number(variantForm.durationMinutes),
+        });
     setSavingOption(false);
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success('Variant added');
-    setVariantForm({ name: '', code: '', price: 0, durationMinutes: 60 });
+    toast.success(editingVariantId ? 'Variant updated' : 'Variant added');
+    setEditingVariantId(null);
+    setVariantForm({
+      name: '',
+      code: '',
+      price: parentPrice,
+      durationMinutes: Number(parentService?.durationMinutes ?? 60),
+    });
     await loadData();
   }
 
@@ -2035,50 +2069,102 @@ export default function SpaServicesPage() {
                   </div>
                   {(optionsService.variants ?? []).length > 0 && (
                     <div className="space-y-1.5">
-                      {(optionsService.variants ?? []).map((v) => (
-                        <div key={v.id} className="flex items-center justify-between rounded-lg border border-white/[0.07] bg-[#08111e] px-2.5 py-1.5 text-[11px]">
-                          <span className="font-medium text-white">
-                            {v.name} <span className="font-mono text-slate-400">({v.code})</span>
-                          </span>
-                          <span className="text-emerald-300 tabular-nums">
-                            {v.durationMinutes}m · ₦{Number(v.price).toLocaleString()}
-                          </span>
-                        </div>
-                      ))}
+                      {(optionsService.variants ?? []).map((v) => {
+                        const rawVariantPrice = Number(v.price);
+                        const parentPrice = Number(optionsService.price ?? 0);
+                        const isFallbackPrice = rawVariantPrice === 0 && parentPrice > 0;
+                        return (
+                          <div key={v.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#08111e] px-2.5 py-1.5 text-[11px]">
+                            <span className="min-w-0 truncate font-medium text-white">
+                              {v.name} <span className="font-mono text-slate-400">({v.code})</span>
+                            </span>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className={cn('tabular-nums', isFallbackPrice ? 'text-amber-300' : 'text-emerald-300')}>
+                                {v.durationMinutes}m · ₦{(isFallbackPrice ? parentPrice : rawVariantPrice).toLocaleString()}
+                                {isFallbackPrice ? ' (base)' : ''}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingVariantId(v.id);
+                                  setVariantForm({
+                                    name: v.name,
+                                    code: v.code,
+                                    price: isFallbackPrice ? parentPrice : rawVariantPrice,
+                                    durationMinutes: Number(v.durationMinutes) || 60,
+                                  });
+                                }}
+                                title="Edit variant"
+                                className="rounded p-1 text-slate-400 hover:bg-white/[0.06] hover:text-white"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={variantForm.name}
-                      onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })}
-                      placeholder="Variant name (e.g. Short hair / 90-Min)"
-                      className="col-span-2 h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      value={variantForm.price}
-                      onChange={(e) => setVariantForm({ ...variantForm, price: Number(e.target.value) })}
-                      placeholder="Price ₦"
-                      className="h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
-                    />
-                    <input
-                      type="number"
-                      min={5}
-                      value={variantForm.durationMinutes}
-                      onChange={(e) => setVariantForm({ ...variantForm, durationMinutes: Number(e.target.value) })}
-                      placeholder="Minutes"
-                      className="h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
-                    />
+                    <div className="col-span-2">
+                      <label className="mb-1 block text-[10px] font-medium text-slate-400">Variant name</label>
+                      <input
+                        value={variantForm.name}
+                        onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })}
+                        placeholder="e.g. Short hair / 90-Min"
+                        className="h-9 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-medium text-slate-400">Price (₦)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={variantForm.price}
+                        onChange={(e) => setVariantForm({ ...variantForm, price: Number(e.target.value) })}
+                        placeholder={`e.g. ${Number(optionsService.price ?? 0)}`}
+                        className="h-9 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10px] font-medium text-slate-400">Duration (min)</label>
+                      <input
+                        type="number"
+                        min={5}
+                        value={variantForm.durationMinutes}
+                        onChange={(e) => setVariantForm({ ...variantForm, durationMinutes: Number(e.target.value) })}
+                        placeholder="Minutes"
+                        className="h-9 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
+                      />
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={savingOption}
-                    onClick={() => void createVariant(optionsService.id)}
-                    className="w-full rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-2 text-xs font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
-                  >
-                    Save Variant
-                  </button>
+                  <div className="flex gap-2">
+                    {editingVariantId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingVariantId(null);
+                          setVariantForm({
+                            name: '',
+                            code: '',
+                            price: Number(optionsService.price) || 0,
+                            durationMinutes: Number(optionsService.durationMinutes) || 60,
+                          });
+                        }}
+                        className="rounded-xl border border-white/[0.12] px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/[0.05]"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={savingOption}
+                      onClick={() => void saveVariant(optionsService.id)}
+                      className="flex-1 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] py-2 text-xs font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
+                    >
+                      {editingVariantId ? 'Update Variant' : 'Save Variant'}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Add-ons */}

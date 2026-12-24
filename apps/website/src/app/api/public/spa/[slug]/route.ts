@@ -8,6 +8,7 @@ import {
   extractEnabledHubCategories,
   resolveDisplaySpaName,
   resolveSpaDepartment,
+  resolveSpaVariantUnitPrice,
 } from "@hotel-pms/types";
 
 export async function GET(
@@ -255,7 +256,7 @@ export async function GET(
         description: v.description,
         durationMinutes: v.durationMinutes,
         bufferMinutes: v.bufferMinutes,
-        price: Number(v.price),
+        price: resolveSpaVariantUnitPrice(Number(s.price), Number(v.price)),
         isDefault: v.isDefault,
         attributes: v.attributes ?? null,
         patchTestRequiredHours: v.patchTestRequiredHours ?? null,

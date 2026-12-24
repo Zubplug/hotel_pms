@@ -40,6 +40,24 @@ test('Spa variant/add-on pricing: variant replaces base price and add-ons add pr
   assert.equal(pricing.addonCount, 2);
 });
 
+test('Spa variant pricing: 0 variant price falls back to parent service price, free services stay 0', () => {
+  const paidWithZeroVariant = computeSpaServiceSelectionPricing({
+    basePrice: 30000,
+    baseDurationMinutes: 60,
+    variant: { id: 'v0', name: '60', price: 0, durationMinutes: 60, bufferMinutes: 15 },
+  });
+  assert.equal(paidWithZeroVariant.basePrice, 30000);
+  assert.equal(paidWithZeroVariant.unitPrice, 30000);
+
+  const freeConsultation = computeSpaServiceSelectionPricing({
+    basePrice: 0,
+    baseDurationMinutes: 30,
+    variant: { id: 'vf', name: 'Initial', price: 0, durationMinutes: 30, bufferMinutes: 0 },
+  });
+  assert.equal(freeConsultation.basePrice, 0);
+  assert.equal(freeConsultation.unitPrice, 0);
+});
+
 test('Commission rules: old rules keep the same result', () => {
   const rules: CommissionRuleLike[] = [
     { ...baseRule, id: 'loc' },
