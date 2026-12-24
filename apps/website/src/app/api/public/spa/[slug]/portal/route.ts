@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma, { resolveLoyaltyTier } from '@hotel-pms/db';
+import { resolveDisplaySpaName } from '@hotel-pms/types';
 import { buildAppointmentIcs, resolvePublicSpaTarget } from '@/lib/spa-booking';
 import { readCustomerSessionFromRequest } from '@/lib/spa-customer-auth';
 import { signConsultationRoomToken } from '@/lib/spa-consultation-auth';
@@ -258,10 +259,11 @@ export async function GET(
           return i.variantNameSnapshot ? `${base} (${i.variantNameSnapshot})` : base;
         })
         .join(', ');
+      const resolvedLocName = resolveDisplaySpaName(a.spaLocation?.name || location.name, property.name);
       return {
         id: a.id,
         appointmentNumber: a.appointmentNumber,
-        locationName: a.spaLocation?.name || location.name,
+        locationName: resolvedLocName,
         customerName: a.customerName,
         status: a.status,
         isPaid: Boolean(a.posOrderId),
@@ -289,7 +291,7 @@ export async function GET(
         confirmationIcs: buildAppointmentIcs({
           id: a.id,
           appointmentNumber: a.appointmentNumber,
-          spaName: a.spaLocation?.name || location.name,
+          spaName: resolvedLocName,
           serviceName: serviceSummary,
           customerName: a.customerName,
           startIso: a.scheduledStart.toISOString(),

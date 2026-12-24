@@ -7,6 +7,7 @@ import { hasSpaCapability } from '@/lib/spa/spa-access';
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  resolveDisplaySpaName,
   spaServiceHubKeySchema,
 } from '@hotel-pms/types';
 
@@ -63,6 +64,7 @@ export async function GET(request: NextRequest) {
           where: { id: ctx.propertyId },
           select: {
             code: true,
+            name: true,
             propertyType: true,
             organization: { select: { slug: true } },
             bookingEngineConfig: { select: { publicSlug: true } },
@@ -87,6 +89,7 @@ export async function GET(request: NextRequest) {
   const websiteOrigin = (process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://lodgecore.zubplug.com.ng').replace(/\/$/, '');
   const enrichedLocations = locations.map((loc) => ({
     ...loc,
+    name: resolveDisplaySpaName(loc.name, property?.name),
     deliveryFeeConfig: extractDeliveryFeeNumbers(loc.deliveryFeeConfig),
     enabledHubCategories: extractEnabledHubCategories(loc.deliveryFeeConfig),
   }));

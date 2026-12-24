@@ -1,4 +1,4 @@
-import { SPA_SERVICE_HUB_META, type SpaServiceHubKey } from "@hotel-pms/types";
+import { SPA_SERVICE_HUB_META, resolveDisplaySpaName, type SpaServiceHubKey } from "@hotel-pms/types";
 
 export type PortalTab =
   | "HOME"
@@ -726,8 +726,8 @@ export function sanitizeZone(raw: string | null | undefined): string {
   return raw.replace(/[^a-zA-Z0-9\s\-_#/.]/g, "").trim().slice(0, 60);
 }
 
-export function getDisplaySpaName(spaName: string): string {
-  return spaName.replace(/\s+Spa\s+Spa$/i, " Spa").trim();
+export function getDisplaySpaName(spaName: string, propertyName?: string | null): string {
+  return resolveDisplaySpaName(spaName, propertyName);
 }
 
 export function shouldShowOrganizationEyebrow(

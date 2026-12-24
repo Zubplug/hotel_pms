@@ -6,6 +6,7 @@ import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  resolveDisplaySpaName,
   resolveSpaDepartment,
   type SpaServiceHubKey,
 } from "@hotel-pms/types";
@@ -47,7 +48,7 @@ export async function buildSpaPageMetadata(params: {
 }): Promise<Metadata> {
   const { slug, locationCode, sectionTitle, sectionDescription } = params;
   const resolved = await resolvePublicSpaTarget(slug, locationCode).catch(() => null);
-  const spaName = resolved?.location.name || "Spa & Wellness";
+  const spaName = resolveDisplaySpaName(resolved?.location.name, resolved?.property.name);
   const orgName =
     resolved?.property.bookingSite?.siteName || resolved?.organization.name || "LodgeCore";
   const encodedSlug = encodeURIComponent(slug);
@@ -362,7 +363,7 @@ export async function loadSpaPortalData(
   return {
     slug,
     spa: {
-      name: location.name,
+      name: resolveDisplaySpaName(location.name, property.name),
       code: location.code,
       propertyType: property.propertyType,
       organizationName: property.bookingSite?.siteName || organization.name,
@@ -385,7 +386,11 @@ export async function loadSpaPortalData(
       enabledHubCategories: configuredHubCategories,
       activeHubCategories,
     },
-    locations: locations.map((l) => ({ id: l.id, name: l.name, code: l.code })),
+    locations: locations.map((l) => ({
+      id: l.id,
+      name: resolveDisplaySpaName(l.name, property.name),
+      code: l.code,
+    })),
     services: mappedServices,
     therapists: therapists.map((t) => ({
       id: t.id,

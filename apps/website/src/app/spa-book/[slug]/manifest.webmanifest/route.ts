@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveDisplaySpaName } from "@hotel-pms/types";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 
 export async function GET(
@@ -7,7 +8,9 @@ export async function GET(
 ) {
   const { slug } = await context.params;
   const resolved = await resolvePublicSpaTarget(slug).catch(() => null);
-  const name = resolved?.location.name || "LodgeCore Spa";
+  const name = resolved
+    ? resolveDisplaySpaName(resolved.location.name, resolved.property.name)
+    : "LodgeCore Spa";
   const themeColor = resolved?.property.bookingSite?.primaryColor || resolved?.organization.primaryColor || "#1E6B5C";
   const encodedSlug = encodeURIComponent(slug);
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
+import { resolveDisplaySpaName } from '@hotel-pms/types';
 import {
   allocateOnlineAppointmentResourcesInTx,
   buildAppointmentIcs,
@@ -254,7 +255,7 @@ export async function POST(
     const confirmationIcs = buildAppointmentIcs({
       id: updated.id,
       appointmentNumber: updated.appointmentNumber,
-      spaName: appt.spaLocation?.name || location.name,
+      spaName: resolveDisplaySpaName(appt.spaLocation?.name || location.name, property.name),
       serviceName: primaryItem.serviceNameSnapshot || primaryItem.service.name,
       customerName: appt.customerName,
       startIso: newStart.toISOString(),

@@ -1,4 +1,5 @@
 import prisma from '@hotel-pms/db';
+import { formatDefaultSpaLocationName, formatDefaultSpaStoreName } from '@hotel-pms/types';
 
 const DEFAULT_CATEGORIES = ['Massages', 'Facials', 'Body Treatments'] as const;
 
@@ -43,8 +44,7 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
     });
     if (again) return again;
 
-    const trimmedPropName = property.name.trim();
-    const outletName = /\bspa$/i.test(trimmedPropName) ? trimmedPropName : `${trimmedPropName} Spa`;
+    const outletName = formatDefaultSpaLocationName(property.name);
     const posOutlet = await tx.posOutlet.create({
       data: {
         propertyId,
@@ -61,7 +61,7 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
     const warehouse = await tx.warehouse.create({
       data: {
         propertyId,
-        name: `${property.name} Spa Store`,
+        name: formatDefaultSpaStoreName(property.name),
         location: outletName,
         posOutletId: posOutlet.id,
         isActive: true,

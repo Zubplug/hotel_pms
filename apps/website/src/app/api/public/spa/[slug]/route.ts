@@ -6,6 +6,7 @@ import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  resolveDisplaySpaName,
   resolveSpaDepartment,
 } from "@hotel-pms/types";
 
@@ -194,7 +195,7 @@ export async function GET(
 
   return NextResponse.json({
     spa: {
-      name: location.name,
+      name: resolveDisplaySpaName(location.name, property.name),
       code: location.code,
       timezone: location.timezone,
       propertyType: property.propertyType,
@@ -211,7 +212,11 @@ export async function GET(
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,
       primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#1E6B5C",
     },
-    locations: locations.map((l) => ({ id: l.id, name: l.name, code: l.code })),
+    locations: locations.map((l) => ({
+      id: l.id,
+      name: resolveDisplaySpaName(l.name, property.name),
+      code: l.code,
+    })),
     services: services.map((s) => ({
       id: s.id,
       name: s.name,

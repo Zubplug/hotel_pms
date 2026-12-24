@@ -1,5 +1,9 @@
 import prisma, { hasEntitlement } from "@hotel-pms/db";
-import { selectSpaResourceRequirements, selectSpaStepsForSelection } from "@hotel-pms/types";
+import {
+  resolveDisplaySpaName,
+  selectSpaResourceRequirements,
+  selectSpaStepsForSelection,
+} from "@hotel-pms/types";
 
 export type OperatingHoursDay = {
   open: string;
@@ -49,7 +53,7 @@ export async function resolvePublicSpaTarget(slug: string, locationCode?: string
   const bookingEntitled = await checkOnlineBookingEntitlement(property.organizationId, property.id);
   if (!bookingEntitled) return null;
 
-  const locations = await prisma.spaLocation.findMany({
+  const rawLocations = await prisma.spaLocation.findMany({
     where: {
       organizationId: property.organizationId,
       propertyId: property.id,
@@ -59,7 +63,12 @@ export async function resolvePublicSpaTarget(slug: string, locationCode?: string
     orderBy: [{ createdAt: "asc" }],
   });
 
-  if (locations.length === 0) return null;
+  if (rawLocations.length === 0) return null;
+
+  const locations = rawLocations.map((l) => ({
+    ...l,
+    name: resolveDisplaySpaName(l.name, property.name),
+  }));
 
   const location = locationCode
     ? locations.find((l) => l.code.toUpperCase() === locationCode.toUpperCase() || l.id === locationCode) || locations[0]

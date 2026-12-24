@@ -624,3 +624,60 @@ export function extractDeliveryFeeNumbers(config: unknown): Record<string, numbe
   }
   return out;
 }
+
+/**
+ * Computes the default SpaLocation / PosOutlet name for a property without
+ * appending a redundant trailing "Spa" when the property name already mentions Spa.
+ */
+export function formatDefaultSpaLocationName(propertyName: string): string {
+  const trimmed = propertyName.trim();
+  if (!trimmed) return 'Main Spa';
+  return /\bspa\b/i.test(trimmed) ? trimmed : `${trimmed} Spa`;
+}
+
+/** Computes the default Spa Warehouse name without duplicating "Spa". */
+export function formatDefaultSpaStoreName(propertyName: string): string {
+  const trimmed = propertyName.trim();
+  if (!trimmed) return 'Spa Store';
+  return /\bspa\b/i.test(trimmed) ? `${trimmed} Store` : `${trimmed} Spa Store`;
+}
+
+/**
+ * Normalizes a Spa location display name so legacy auto-generated names like
+ * "Psyche Therapy Aesthetics Spa and Wellness Spa" render cleanly as
+ * "Psyche Therapy Aesthetics Spa and Wellness", while preserving intentional
+ * names like "Grand Horizon Hotel Spa" or custom branch names.
+ */
+export function resolveDisplaySpaName(
+  locationName: string | null | undefined,
+  propertyName?: string | null,
+): string {
+  const loc = (locationName || '').trim();
+  const prop = (propertyName || '').trim();
+  if (!loc) return prop || 'Spa & Wellness';
+
+  // Exact match for legacy `${propertyName} Spa` when propertyName already contains "Spa"
+  if (
+    prop &&
+    /\bspa\b/i.test(prop) &&
+    loc.toLowerCase() === `${prop.toLowerCase()} spa`
+  ) {
+    return prop;
+  }
+
+  // Collapse repeated trailing "Spa Spa" -> "Spa"
+  const collapsed = loc.replace(/\s+Spa\s+Spa$/i, ' Spa').trim();
+
+  // If the name ends with a redundant trailing " Spa" and already contains "Spa" earlier
+  // (e.g. "Psyche Therapy Aesthetics Spa and Wellness Spa"), drop the trailing duplicate.
+  const withoutTrailingSpa = collapsed.replace(/\s+Spa$/i, '').trim();
+  if (
+    withoutTrailingSpa !== collapsed &&
+    withoutTrailingSpa.length > 0 &&
+    /\bspa\b/i.test(withoutTrailingSpa)
+  ) {
+    return withoutTrailingSpa;
+  }
+
+  return collapsed;
+}
