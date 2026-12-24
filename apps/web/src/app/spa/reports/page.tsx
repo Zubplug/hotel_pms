@@ -175,7 +175,7 @@ export default function SpaReportsPage() {
       : 0;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       <SpaPageHeader
         eyebrow={`${report?.location.name || 'Spa'} • GL 4150 / 4160 Analytics`}
         title="Financial Control & Analytics"
@@ -515,21 +515,21 @@ export default function SpaReportsPage() {
           {/* Processing Time & Resource Utilization */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <SpaSectionCard title="Processing Time" subtitle="Actual vs scheduled session duration" icon={Clock}>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
+              <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-3 sm:gap-3">
+                <div className="min-w-0 rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
                   <div className="text-[11px] text-slate-400">Completed</div>
                   <div className="mt-1 text-lg font-semibold text-white tabular-nums">
                     {report.processingTime.completedSessions}
                   </div>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
+                <div className="min-w-0 rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
                   <div className="text-[11px] text-slate-400">Avg Actual</div>
                   <div className="mt-1 text-lg font-semibold text-teal-300 tabular-nums">
                     {report.processingTime.avgActualMinutes}m
                   </div>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Avg Scheduled</div>
+                <div className="min-w-0 rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-center">
+                  <div className="text-[11px] text-slate-400">Avg Sched.</div>
                   <div className="mt-1 text-lg font-semibold text-slate-200 tabular-nums">
                     {report.processingTime.avgScheduledMinutes}m
                   </div>

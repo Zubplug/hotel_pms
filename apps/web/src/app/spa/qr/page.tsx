@@ -259,7 +259,7 @@ export default function SpaQrMenuPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#070e18] pb-24 text-slate-100">
+    <div className="-mx-4 -mt-4 sm:-mx-6 sm:-mt-6 lg:-mx-7 lg:-mt-7 min-h-screen w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] lg:w-[calc(100%+3.5rem)] overflow-x-hidden bg-[#070e18] pb-24 text-slate-100">
       <div className="border-b border-white/[0.07] bg-gradient-to-b from-[#0c1624] to-[#08111e] px-5 py-6 text-white sm:px-6 sm:py-8">
         <div className="mx-auto max-w-[1440px]">
           <div className="mb-5 flex items-center gap-2.5">
@@ -557,7 +557,7 @@ export default function SpaQrMenuPage() {
               </div>
             </div>
             <div className="flex justify-center bg-[#090e1a] p-6">
-              <div className="w-[320px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+              <div className="w-[320px] max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
                 <div className="bg-[#0f3d2e] px-5 pt-5 pb-4 text-center text-white">
                   <div className="text-[10px] font-bold uppercase tracking-widest text-[#d4a853]">Spa Menu</div>
                   <div className="mt-1 text-xl font-black">{propertyName}</div>

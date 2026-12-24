@@ -19,15 +19,15 @@ export function SpaPageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0 space-y-1">
+    <div className="flex w-full min-w-0 flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0 flex-1 space-y-1">
         {eyebrow && (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d894a3]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d894a3] break-words">
             {eyebrow}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="truncate text-xl font-semibold tracking-tight text-white sm:text-2xl">
+          <h1 className="break-words text-xl font-semibold tracking-tight text-white sm:text-2xl">
             {title}
           </h1>
           {badges}
@@ -105,12 +105,12 @@ export function SpaKpiCard({
   const content = (
     <div
       className={cn(
-        'group relative flex h-full flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 transition-all duration-200 sm:p-5',
+        'group relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 transition-all duration-200 sm:p-5',
         href && [styles.hoverBorder, 'hover:bg-[#0f1b2d] hover:-translate-y-[1px]'],
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-medium tracking-wide text-slate-400">
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <span className="min-w-0 break-words text-[11px] font-medium tracking-wide text-slate-400">
           {label}
         </span>
         <span
@@ -123,19 +123,19 @@ export function SpaKpiCard({
           <Icon className="h-4 w-4" />
         </span>
       </div>
-      <div className="mt-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">
+      <div className="mt-3 min-w-0">
+        <div className="flex min-w-0 items-baseline justify-between gap-2">
+          <p className="min-w-0 break-words text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">
             {value}
           </p>
           {href && (
-            <ArrowUpRight className="h-3.5 w-3.5 text-slate-600 transition group-hover:text-slate-300" />
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition group-hover:text-slate-300" />
           )}
         </div>
         {sublabel && (
-          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
+          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400">
             <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', styles.dot)} />
-            <span className="truncate">{sublabel}</span>
+            <span className="min-w-0 truncate">{sublabel}</span>
           </p>
         )}
       </div>
@@ -144,7 +144,7 @@ export function SpaKpiCard({
 
   if (href) {
     return (
-      <Link href={href} className="block h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d894a3]/50 rounded-2xl">
+      <Link href={href} className="block h-full min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d894a3]/50 rounded-2xl">
         {content}
       </Link>
     );
@@ -170,23 +170,23 @@ export function SpaSectionCard({
   return (
     <section
       className={cn(
-        'flex flex-col rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 sm:p-5',
+        'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 sm:p-5',
         className,
       )}
     >
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+      <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-white">
             {Icon && <Icon className="h-4 w-4 shrink-0 text-[#d894a3]" />}
-            <span className="truncate">{title}</span>
+            <span className="min-w-0 break-words">{title}</span>
           </h2>
           {subtitle && (
-            <p className="mt-0.5 text-[11px] text-slate-400">{subtitle}</p>
+            <p className="mt-0.5 break-words text-[11px] text-slate-400">{subtitle}</p>
           )}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
-      {children}
+      <div className="min-w-0">{children}</div>
     </section>
   );
 }
@@ -284,4 +284,4 @@ export const spaTableHeadClass =
   'border-b border-white/[0.07] bg-[#08111e]/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400';
 
 export const spaCardClass =
-  'rounded-2xl border border-white/[0.07] bg-[#0c1624]';
+  'min-w-0 rounded-2xl border border-white/[0.07] bg-[#0c1624]';

@@ -262,7 +262,7 @@ export default function SpaConsultationsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       <SpaPageHeader
         eyebrow="LodgeCore Spa · Virtual Desk"
         title="Consultations Console"

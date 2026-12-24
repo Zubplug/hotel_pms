@@ -294,7 +294,7 @@ export default function SpaTherapistsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       <SpaPageHeader
         eyebrow="Specialists & Rosters"
         title="Therapists & Practitioners"
@@ -622,7 +622,7 @@ export default function SpaTherapistsPage() {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Weekly Work Roster</h3>
               <div className="space-y-2">
                 {shiftDraft.map((row) => (
-                  <div key={row.dayOfWeek} className="grid grid-cols-[110px_90px_1fr_1fr] items-center gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2 text-xs">
+                  <div key={row.dayOfWeek} className="grid grid-cols-2 items-center gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2.5 text-xs sm:grid-cols-[110px_90px_1fr_1fr]">
                     <span className="font-medium text-white">{WEEKDAY_LABELS[row.dayOfWeek]}</span>
                     <label className="flex items-center gap-1.5 text-slate-300">
                       <input

@@ -433,7 +433,7 @@ export default function SpaInventoryPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-1">
@@ -560,8 +560,8 @@ export default function SpaInventoryPage() {
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624]">
-            <table className="w-full text-left text-xs">
+          <div className="w-full min-w-0 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624]">
+            <table className="w-full min-w-[680px] text-left text-xs">
               <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="px-4 py-3">Item &amp; Barcode</th>
@@ -705,8 +705,8 @@ export default function SpaInventoryPage() {
           </div>
         </div>
       ) : tab === 'BATCHES' ? (
-        <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624]">
-          <table className="w-full text-left text-xs">
+        <div className="w-full min-w-0 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624]">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Item</th>
@@ -964,8 +964,8 @@ export default function SpaInventoryPage() {
           </div>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c1624]">
-          <table className="w-full text-left text-xs">
+        <div className="w-full min-w-0 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624]">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="border-b border-white/[0.07] bg-[#08111e]/75 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3">Date / Time</th>

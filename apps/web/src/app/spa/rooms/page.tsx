@@ -184,7 +184,7 @@ export default function SpaRoomsPage() {
   const availableCount = rooms.filter((r) => r.status === 'AVAILABLE').length;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       <SpaPageHeader
         eyebrow="Facility & Station Setup"
         title="Rooms, Stations & Equipment"
@@ -461,10 +461,10 @@ export default function SpaRoomsPage() {
                 {equipment.map((eq) => (
                   <div
                     key={eq.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-xs"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-xs"
                   >
-                    <div>
-                      <p className="font-semibold text-white">{eq.name}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-semibold text-white">{eq.name}</p>
                       <p className="mt-0.5 text-slate-400">
                         Qty: {eq.quantity} · Status: {eq.status}
                       </p>

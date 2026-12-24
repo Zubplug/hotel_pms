@@ -265,7 +265,7 @@ export default function SpaSettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       <SpaPageHeader
         eyebrow="Branch Configuration & Portal"
         title="Spa Locations & Settings"
@@ -296,22 +296,22 @@ export default function SpaSettingsPage() {
                   key={loc.id}
                   className="rounded-xl border border-white/[0.06] bg-[#08111e] p-4 space-y-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-white">{loc.name}</span>
-                        <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[10px] font-mono text-slate-300">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="min-w-0 break-words font-semibold text-white">{loc.name}</span>
+                        <span className="shrink-0 rounded bg-white/[0.06] px-2 py-0.5 text-[10px] font-mono text-slate-300">
                           {loc.code}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 mt-1">
+                      <p className="mt-1 break-words text-xs text-slate-400">
                         Timezone: {loc.timezone} · Default turnaround: {loc.defaultTurnaroundMinutes} mins
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => toggleOnlineBooking(loc)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                      className={`shrink-0 self-start rounded-lg border px-2.5 py-1 text-xs font-medium ${
                         loc.allowOnlineBooking
                           ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
                           : 'border-white/[0.09] bg-white/[0.04] text-slate-300'
@@ -321,16 +321,16 @@ export default function SpaSettingsPage() {
                     </button>
                   </div>
 
-                  <div className="grid gap-2 sm:grid-cols-2 text-xs pt-2 border-t border-white/[0.06]">
-                    <div className="flex items-center gap-2 text-slate-300">
-                      <Monitor className="h-3.5 w-3.5 text-cyan-300" />
-                      <span>
+                  <div className="grid min-w-0 gap-2 border-t border-white/[0.06] pt-2 text-xs sm:grid-cols-2">
+                    <div className="flex min-w-0 items-start gap-2 text-slate-300">
+                      <Monitor className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                      <span className="min-w-0 break-words">
                         Outlet: <strong>{loc.posOutlet?.name || 'Unlinked'}</strong> ({loc.posOutlet?.type || '—'})
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-slate-300">
-                      <Settings className="h-3.5 w-3.5 text-amber-300" />
-                      <span>
+                    <div className="flex min-w-0 items-start gap-2 text-slate-300">
+                      <Settings className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <span className="min-w-0 break-words">
                         Warehouse: <strong>{loc.warehouse?.name || 'Unlinked'}</strong>
                       </span>
                     </div>

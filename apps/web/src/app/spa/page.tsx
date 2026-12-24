@@ -397,7 +397,7 @@ export default function SpaManagerDashboardPage() {
   const setupIncomplete = completedSteps < setupChecklist.length;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       {/* ── Page Header & Timeframe Controls ─────────────────────── */}
       <SpaPageHeader
         eyebrow="Spa Manager Command Center"
@@ -1038,12 +1038,12 @@ export default function SpaManagerDashboardPage() {
                 compact
               />
             ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-3">
                 {data.rooms.slice(0, 6).map((rm) => (
-                  <div key={rm.id} className="rounded-xl border border-white/[0.06] bg-[#08111e] p-2.5 text-xs space-y-2">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate font-semibold text-white">{rm.name}</span>
-                      <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${statusBadgeClass(rm.status)}`}>
+                  <div key={rm.id} className="min-w-0 space-y-2 rounded-xl border border-white/[0.06] bg-[#08111e] p-2.5 text-xs">
+                    <div className="flex min-w-0 items-center justify-between gap-1.5">
+                      <span className="min-w-0 truncate font-semibold text-white">{rm.name}</span>
+                      <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${statusBadgeClass(rm.status)}`}>
                         {rm.status}
                       </span>
                     </div>
@@ -1084,7 +1084,7 @@ export default function SpaManagerDashboardPage() {
                 {opsBoard.therapistStatuses.slice(0, 6).map((th) => (
                   <div
                     key={th.id}
-                    className="flex items-center justify-between rounded-xl border border-white/[0.05] bg-[#08111e] px-3 py-2 text-xs"
+                    className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/[0.05] bg-[#08111e] px-3 py-2 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-white">{th.displayName}</div>
@@ -1110,7 +1110,7 @@ export default function SpaManagerDashboardPage() {
       </div>
 
       {/* ── Setup Checklist & Branch Infrastructure ──────────────── */}
-      <div className="grid gap-5 lg:grid-cols-[1.35fr_0.95fr]">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[1.35fr_0.95fr]">
         <SpaSectionCard
           title="Spa Setup Checklist"
           subtitle={`${completedSteps}/${setupChecklist.length} core foundation items configured`}
@@ -1131,17 +1131,17 @@ export default function SpaManagerDashboardPage() {
                 <Link
                   key={item.label}
                   href={item.href}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#08111e] px-3.5 py-2.5 hover:border-[#d894a3]/35 transition"
+                  className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#08111e] px-3.5 py-2.5 transition hover:border-[#d894a3]/35"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <CheckCircle2
                       className={`h-4 w-4 shrink-0 ${item.done ? 'text-emerald-400' : 'text-slate-600'}`}
                     />
-                    <span className={`text-xs ${item.done ? 'text-slate-300' : 'text-white font-medium'}`}>
+                    <span className={`min-w-0 break-words text-xs ${item.done ? 'text-slate-300' : 'font-medium text-white'}`}>
                       {item.label}
                     </span>
                   </div>
-                  <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                 </Link>
               ))}
             </div>
@@ -1157,22 +1157,26 @@ export default function SpaManagerDashboardPage() {
           subtitle="POS outlet, store warehouse & attention counts"
           icon={Monitor}
         >
-          <div className="space-y-2 rounded-xl border border-white/[0.05] bg-[#08111e] p-3.5 text-xs">
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-400">POS Outlet</span>
-              <span className="truncate font-medium text-slate-200">{primaryLocation?.posOutlet?.name || '—'}</span>
+          <div className="space-y-2.5 rounded-xl border border-white/[0.05] bg-[#08111e] p-3.5 text-xs">
+            <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <span className="shrink-0 text-slate-400">POS Outlet</span>
+              <span className="min-w-0 break-words font-medium text-slate-200 sm:text-right">
+                {primaryLocation?.posOutlet?.name || '—'}
+              </span>
             </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-400">Store Warehouse</span>
-              <span className="truncate text-slate-200">{primaryLocation?.warehouse?.name || '—'}</span>
+            <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <span className="shrink-0 text-slate-400">Store Warehouse</span>
+              <span className="min-w-0 break-words text-slate-200 sm:text-right">
+                {primaryLocation?.warehouse?.name || '—'}
+              </span>
             </div>
-            <div className="flex justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
               <span className="text-slate-400">Stock Alerts</span>
-              <span className="font-medium text-amber-300">
+              <span className="font-medium text-amber-300 tabular-nums">
                 {kpis.lowStockCount} low · {kpis.expiringBatchesCount} expiring
               </span>
             </div>
-            <div className="flex justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
               <span className="text-slate-400">Commission Liability ({effectiveWindow}d)</span>
               <span className="font-medium text-slate-200 tabular-nums">
                 {data.offlineSnapshot ? 'Offline' : formatNaira(kpis.outstandingCommissionLiability)}
@@ -1184,14 +1188,14 @@ export default function SpaManagerDashboardPage() {
               href="/spa/settings"
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 py-2 text-xs font-medium text-white hover:bg-white/[0.08]"
             >
-              <Package className="h-3.5 w-3.5" />
+              <Package className="h-3.5 w-3.5 shrink-0" />
               Locations &amp; Settings
             </Link>
             <Link
               href="/spa/consultations"
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 py-2 text-xs font-medium text-white hover:bg-white/[0.08]"
             >
-              <MessageCircle className="h-3.5 w-3.5" />
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" />
               Consultations ({kpis.pendingConsultationsCount ?? 0})
             </Link>
           </div>

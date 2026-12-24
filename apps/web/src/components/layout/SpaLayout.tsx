@@ -796,7 +796,7 @@ export function SpaLayout({
         {/* Scrollable Content Region */}
         <main
           className={cn(
-            'flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-7',
+            'w-full min-w-0 max-w-full flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-7',
             !isPosRoute && 'pb-20 lg:pb-8',
           )}
         >

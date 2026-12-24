@@ -226,7 +226,7 @@ export default function SpaLoyaltyPage() {
   }, [program.earnCurrencyUnit, program.earnPointsPerUnit, program.nairaPerPoint]);
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 p-4 sm:p-6">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-1">
