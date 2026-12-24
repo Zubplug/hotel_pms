@@ -3,6 +3,7 @@
 import { useSession } from 'next-auth/react';
 import { useQuery } from '@tanstack/react-query';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { extractDesktopCapabilities } from '@/lib/spa/workspace-access';
 
 const IS_DESKTOP = process.env.NEXT_PUBLIC_IS_DESKTOP === 'true';
 
@@ -55,6 +56,7 @@ export function useLodgeCoreSession() {
     const propId = desktopSession?.propertyId || desktopSession?.PropertyId;
     const sid = desktopSession?.sessionId || desktopSession?.SessionId;
     const expires = desktopSession?.expiresAt || desktopSession?.ExpiresAt;
+    const capabilities = extractDesktopCapabilities(desktopSession);
     return {
       data: {
         user: {
@@ -64,6 +66,7 @@ export function useLodgeCoreSession() {
           role: role,
           staffId: staffId,
           propertyId: propId,
+          ...(capabilities ? { capabilities } : {}),
         },
         sessionId: sid,
         expires: expires ?? '',

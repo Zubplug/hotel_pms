@@ -8,6 +8,10 @@ import PosApp from '@/components/pos/PosApp';
 import { WorkspaceHub } from '@/components/desktop/WorkspaceHub';
 import { WorkspacePinLogin } from '@/components/desktop/WorkspacePinLogin';
 import { getWorkspaceForDesktopMode, rememberActiveWorkspace } from '@/lib/desktop/workspaces';
+import {
+  extractDesktopCapabilities,
+  resolveSpaDesktopPostLoginRoute,
+} from '@/lib/spa/workspace-access';
 import { AlertTriangle, ServerOff, ShieldAlert, Loader2 } from 'lucide-react';
 
 type TerminalState = {
@@ -161,21 +165,34 @@ export default function DesktopEntryPage() {
       <WorkspacePinLogin
         workspaceId={matchedWorkspace.id}
         showHubLink={true}
-        onAuthenticated={(staff) => {
+        onAuthenticated={async (staff) => {
           const isSpaTerminal =
             matchedWorkspace.id === 'spa-pos' || matchedWorkspace.id === 'spa-reception';
           if (isSpaTerminal) {
-            const roleUpper = String(staff?.role || staff?.position || '').toUpperCase();
-            if (roleUpper === 'SPA_RECEPTIONIST') {
-              rememberActiveWorkspace('spa-reception');
-              router.push('/spa-desk');
-              return;
+            let rawSession: unknown = null;
+            try {
+              const sessionRes = await provider.auth.getSession();
+              const parsed =
+                typeof sessionRes === 'string' ? JSON.parse(sessionRes) : sessionRes;
+              rawSession = parsed?.data || parsed;
+            } catch {
+              rawSession = null;
             }
-            if (roleUpper === 'SPA_CASHIER' || roleUpper === 'SPA_FRONT_DESK') {
-              rememberActiveWorkspace('spa-pos');
-              router.push('/spa-pos');
-              return;
-            }
+            const s = (rawSession && typeof rawSession === 'object'
+              ? (rawSession as Record<string, unknown>)
+              : {}) as Record<string, unknown>;
+            const role = String(
+              s.role || s.Role || staff?.role || staff?.position || '',
+            );
+            const capabilities = extractDesktopCapabilities(rawSession);
+            const target = resolveSpaDesktopPostLoginRoute({
+              role,
+              capabilities,
+              terminalWorkspace: matchedWorkspace.id as 'spa-pos' | 'spa-reception',
+            });
+            rememberActiveWorkspace(target.workspaceId);
+            router.push(target.href);
+            return;
           }
           rememberActiveWorkspace(matchedWorkspace.id);
           router.push(matchedWorkspace.entryRoute);

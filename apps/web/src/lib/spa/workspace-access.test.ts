@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveSpaWorkspaceAccess } from './workspace-access';
+import {
+  extractDesktopCapabilities,
+  resolveSpaDesktopPostLoginRoute,
+  resolveSpaWorkspaceAccess,
+} from './workspace-access';
 
 test('Config 1: Receptionist only -> Reception Desk only', () => {
   const a = resolveSpaWorkspaceAccess({
@@ -88,4 +92,84 @@ test('Config 7: Administrator WITHOUT POS permissions -> Admin only, NO POS', ()
   assert.equal(a.canAccessPos, false);
   assert.equal(a.canRefund, false);
   assert.ok(!a.workspaces.some((w) => w.id === 'pos'));
+});
+
+test('Desktop extracts camelCase and PascalCase permissions into capabilities', () => {
+  assert.deepEqual(
+    extractDesktopCapabilities({ Permissions: ['ACCESS_SPA', 'spa.pos.operate', ''] }),
+    ['ACCESS_SPA', 'spa.pos.operate'],
+  );
+  assert.deepEqual(
+    extractDesktopCapabilities({ permissions: ['spa.appointments.manage', 'spa.pos.refund'] }),
+    ['spa.appointments.manage', 'spa.pos.refund'],
+  );
+  assert.equal(extractDesktopCapabilities({ permissions: [] }), undefined);
+  assert.equal(extractDesktopCapabilities(null), undefined);
+});
+
+test('Desktop post-PIN routing handles built-in and custom combined roles', () => {
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_FRONT_DESK',
+      capabilities: undefined,
+      terminalWorkspace: 'spa-reception',
+    }),
+    { workspaceId: 'spa-pos', href: '/spa-pos' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_RECEPTIONIST',
+      capabilities: ['ACCESS_SPA', 'spa.appointments.manage', 'spa.pos.operate'],
+      terminalWorkspace: 'spa-reception',
+    }),
+    { workspaceId: 'spa-pos', href: '/spa-pos' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_RECEPTIONIST',
+      capabilities: ['ACCESS_SPA', 'spa.appointments.manage', 'spa.pos.operate'],
+      terminalWorkspace: 'spa-pos',
+    }),
+    { workspaceId: 'spa-pos', href: '/spa-pos' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_RECEPTIONIST',
+      capabilities: ['ACCESS_SPA', 'spa.appointments.manage'],
+      terminalWorkspace: 'spa-pos',
+    }),
+    { workspaceId: 'spa-reception', href: '/spa-desk' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_CASHIER',
+      capabilities: undefined,
+      terminalWorkspace: 'spa-reception',
+    }),
+    { workspaceId: 'spa-pos', href: '/spa-pos' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_MANAGER',
+      capabilities: ['ACCESS_SPA', 'spa.appointments.manage'],
+      terminalWorkspace: 'spa-pos',
+    }),
+    { workspaceId: 'spa-reception', href: '/spa-desk' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_MANAGER',
+      capabilities: ['ACCESS_SPA', 'spa.appointments.manage', 'spa.pos.operate'],
+      terminalWorkspace: 'spa-pos',
+    }),
+    { workspaceId: 'spa-pos', href: '/spa-pos' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_MANAGER',
+      capabilities: ['ACCESS_SPA', 'spa.appointments.manage', 'spa.pos.operate'],
+      terminalWorkspace: 'spa-reception',
+    }),
+    { workspaceId: 'spa-reception', href: '/spa-desk' },
+  );
 });

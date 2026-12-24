@@ -193,3 +193,57 @@ export function formatSpaRoleLabel(role?: string | null): string {
     .toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+/**
+ * Extracts synced permission strings from a C# DesktopSession payload
+ * (camelCase or PascalCase). Returns `undefined` when permissions are absent
+ * or empty (e.g., PIN-only offline staff records with no linked UserRole) so
+ * callers preserve existing offline-only fallbacks without weakening web RBAC.
+ */
+export function extractDesktopCapabilities(rawSession: unknown): string[] | undefined {
+  if (!rawSession || typeof rawSession !== 'object') return undefined;
+  const s = rawSession as Record<string, unknown>;
+  const rawPerms = s.permissions ?? s.Permissions ?? s.capabilities ?? s.Capabilities;
+  if (!Array.isArray(rawPerms)) return undefined;
+  const normalized = rawPerms.filter(
+    (p): p is string => typeof p === 'string' && p.trim().length > 0,
+  );
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+export function resolveSpaDesktopPostLoginRoute({
+  role,
+  capabilities,
+  terminalWorkspace,
+}: {
+  role?: string | null;
+  capabilities?: readonly string[] | null;
+  terminalWorkspace: 'spa-pos' | 'spa-reception';
+}): { workspaceId: 'spa-pos' | 'spa-reception'; href: string } {
+  const access = resolveSpaWorkspaceAccess({ role, capabilities });
+  if (access.isCombinedDeskAndPos && !access.isManagerOrAdmin) {
+    return { workspaceId: 'spa-pos', href: '/spa-pos' };
+  }
+  if (access.canAccessPos && !access.canAccessDesk) {
+    return { workspaceId: 'spa-pos', href: '/spa-pos' };
+  }
+  if (access.canAccessDesk && !access.canAccessPos) {
+    return { workspaceId: 'spa-reception', href: '/spa-desk' };
+  }
+  if (terminalWorkspace === 'spa-reception' && access.canAccessDesk) {
+    return { workspaceId: 'spa-reception', href: '/spa-desk' };
+  }
+  if (access.canAccessPos) {
+    return { workspaceId: 'spa-pos', href: '/spa-pos' };
+  }
+  if (!Array.isArray(capabilities)) {
+    const roleUpper = String(role || '').toUpperCase();
+    if (roleUpper === 'CASHIER' || roleUpper === 'POS_CASHIER') {
+      return { workspaceId: 'spa-pos', href: '/spa-pos' };
+    }
+  }
+  return {
+    workspaceId: terminalWorkspace,
+    href: access.defaultWorkspaceHref || (terminalWorkspace === 'spa-reception' ? '/spa-desk' : '/spa-pos'),
+  };
+}
