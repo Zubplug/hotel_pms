@@ -184,12 +184,14 @@ export function BookingFlowView(p: BookingFlowViewProps) {
   if (p.confirmed) {
     return (
       <section className="spa-surface spa-rise mx-auto max-w-xl overflow-hidden">
-        <div className="spa-ink-panel rounded-none border-0 p-7 text-center sm:p-9">
+        <div className="spa-ink-panel rounded-none border-0 p-6 text-center sm:p-9">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-white/20 bg-white/10 text-[#ead8b5]">
             <IconCheck className="h-6 w-6" />
           </span>
           <span className="spa-eyebrow mt-4 justify-center text-[#e5cfa4]">Booking confirmed</span>
-          <h1 className="spa-display mt-2 text-4xl font-semibold text-white">{p.confirmed.appointmentNumber}</h1>
+          <h1 className="spa-display mt-2 break-words text-3xl font-semibold text-white sm:text-4xl">
+            {p.confirmed.appointmentNumber}
+          </h1>
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-white/75 sm:text-sm">
             Your <strong className="text-white">{p.confirmed.serviceName}</strong> is reserved for{" "}
             <strong className="text-white">
@@ -198,12 +200,12 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             .
           </p>
         </div>
-        <div className="space-y-3 p-6 text-center sm:p-8">
+        <div className="space-y-3 p-5 text-center sm:p-8">
           <div className="flex flex-wrap justify-center gap-2.5">
             {p.confirmed.consultationRoomId && (
               <a
                 href={`/spa-book/${encodeURIComponent(p.slug)}/consultations/${p.confirmed.consultationRoomId}/waiting`}
-                className="spa-button spa-button-brand"
+                className="spa-button spa-button-brand w-full sm:w-auto"
               >
                 <IconVideo className="h-4 w-4" /> Enter waiting room
               </a>
@@ -211,11 +213,11 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             <button
               type="button"
               onClick={() => downloadIcs(p.confirmed!.confirmationIcs, p.confirmed!.appointmentNumber)}
-              className="spa-button spa-button-ink"
+              className="spa-button spa-button-ink w-full sm:w-auto"
             >
               <IconCalendar className="h-4 w-4" /> Add to calendar
             </button>
-            <button type="button" onClick={p.onResetConfirmed} className="spa-button spa-button-outline">
+            <button type="button" onClick={p.onResetConfirmed} className="spa-button spa-button-outline w-full sm:w-auto">
               Book another
             </button>
           </div>
@@ -227,63 +229,108 @@ export function BookingFlowView(p: BookingFlowViewProps) {
     );
   }
 
+  const activeStep = !selectedService ? 1 : !p.chosenSlot ? 2 : 3;
+
   return (
-    <div className="space-y-5 pb-6">
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={p.onBack} className="spa-icon-button" aria-label="Go back">
+    <div className="min-w-0 space-y-4 pb-4 sm:space-y-5">
+      {/* Header */}
+      <div className="flex min-w-0 items-center gap-3">
+        <button type="button" onClick={p.onBack} className="spa-icon-button shrink-0" aria-label="Go back">
           <IconArrowLeft className="h-4 w-4" />
         </button>
-        <div>
+        <div className="min-w-0">
           <span className="spa-eyebrow text-[color:var(--champagne)]">Reserve</span>
-          <h1 className="spa-display text-3xl font-semibold leading-none text-[color:var(--ink)]">
+          <h1 className="spa-display mt-0.5 text-[1.65rem] font-semibold leading-[1.1] text-[color:var(--ink)] sm:text-3xl">
             Book your appointment
           </h1>
         </div>
       </div>
 
-      {/* Compact stepper */}
-      <div className="flex items-center gap-2 text-[11px] font-semibold">
+      {/* Responsive connected stepper */}
+      <div className="no-scrollbar flex w-full min-w-0 items-center gap-1.5 overflow-x-auto text-[10.5px] font-semibold sm:gap-2 sm:text-[11px]">
         {[
-          { n: 1, label: "Service", done: Boolean(selectedService) },
-          { n: 2, label: "Date & Time", done: Boolean(p.chosenSlot) },
-          { n: 3, label: "Details", done: false },
-        ].map((step, i) => (
-          <React.Fragment key={step.n}>
-            {i > 0 && <span className="h-px flex-1 bg-[color:var(--line-strong)]" />}
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-2.5 py-1 shadow-sm ring-1 ring-[color:var(--line)]">
+          { n: 1, label: "Service", mobileLabel: "Service", done: Boolean(selectedService) },
+          { n: 2, label: "Date & Time", mobileLabel: "Time", done: Boolean(p.chosenSlot) },
+          { n: 3, label: "Details", mobileLabel: "Details", done: false },
+        ].map((step, i) => {
+          const isActive = activeStep === step.n;
+          return (
+            <React.Fragment key={step.n}>
+              {i > 0 && <span className="h-px min-w-[6px] flex-1 bg-[color:var(--line-strong)]" />}
               <span
-                className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
-                  step.done ? "bg-[color:var(--brand-deep)] text-white" : "bg-[color:var(--canvas-warm)] text-[color:var(--ink-2)]"
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 shadow-sm ring-1 sm:px-3 sm:py-1.5 ${
+                  isActive
+                    ? "bg-[color:var(--ink)] text-white ring-[color:var(--ink)]"
+                    : "bg-white text-[color:var(--ink-2)] ring-[color:var(--line)]"
                 }`}
               >
-                {step.done ? <IconCheck className="h-3 w-3" /> : step.n}
+                <span
+                  className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full text-[9.5px] font-bold sm:h-5 sm:w-5 sm:text-[10px] ${
+                    step.done
+                      ? "bg-[color:var(--brand-deep)] text-white"
+                      : isActive
+                        ? "bg-white/20 text-white"
+                        : "bg-[color:var(--canvas-warm)] text-[color:var(--ink-2)]"
+                  }`}
+                >
+                  {step.done ? <IconCheck className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> : step.n}
+                </span>
+                <span className="whitespace-nowrap min-[360px]:hidden">{step.mobileLabel}</span>
+                <span className="hidden whitespace-nowrap min-[360px]:inline">{step.label}</span>
               </span>
-              {step.label}
-            </span>
-          </React.Fragment>
-        ))}
+            </React.Fragment>
+          );
+        })}
       </div>
 
-      <form onSubmit={p.onSubmit} className="grid gap-5 lg:grid-cols-[1.25fr_0.85fr] lg:items-start">
-        {/* Left column */}
-        <div className="space-y-4">
+      <form onSubmit={p.onSubmit} className="grid min-w-0 gap-4 sm:gap-5 lg:grid-cols-[1.25fr_0.85fr] lg:items-start">
+        {/* Left column — min-w-0 prevents horizontal date strip from blowing out the CSS grid on mobile */}
+        <div className="min-w-0 space-y-4">
           {/* 1. Service selector */}
-          <section className="spa-surface space-y-3.5 p-5">
+          <section className="spa-surface min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
             <div>
-              <label className="spa-label" htmlFor="book-service-select">Selected service</label>
-              <select
-                id="book-service-select"
-                value={p.selectedServiceId}
-                onChange={(e) => p.onSelectServiceId(e.target.value)}
-                className="spa-field spa-field-select"
-              >
-                {p.services.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} — {fmtNaira(s.price)} ({s.durationMinutes} min)
-                  </option>
-                ))}
-              </select>
+              <span className="spa-eyebrow text-[color:var(--champagne)]">Step 1</span>
+              <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)]">
+                Choose treatment
+              </h2>
             </div>
+
+            {p.services.length === 0 ? (
+              <div className="spa-surface-soft p-4 text-center text-xs leading-relaxed text-[color:var(--muted)]">
+                No bookable services are currently published for this location. Please check back soon or call reception.
+              </div>
+            ) : (
+              <div>
+                <label className="spa-label" htmlFor="book-service-select">Selected service</label>
+                <select
+                  id="book-service-select"
+                  value={p.selectedServiceId}
+                  onChange={(e) => p.onSelectServiceId(e.target.value)}
+                  className="spa-field spa-field-select min-w-0"
+                >
+                  {p.services.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} — {fmtNaira(s.price)} ({s.durationMinutes} min)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {selectedService && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#f5f0e7] px-3.5 py-2.5 text-xs">
+                <span className="font-bold tabular-nums text-[color:var(--ink)]">{fmtNaira(pricing.unitPrice)}</span>
+                <span className="text-[color:var(--line-strong)]">•</span>
+                <span className="inline-flex items-center gap-1 text-[color:var(--ink-2)]">
+                  <IconClock className="h-3.5 w-3.5 text-[color:var(--brand-text)]" /> {totalDuration} min
+                </span>
+                {selectedService.categoryName && (
+                  <span className="spa-badge spa-badge-soft ml-auto max-w-full whitespace-normal">
+                    {selectedService.categoryName}
+                  </span>
+                )}
+              </div>
+            )}
 
             {selectedService?.description && (
               <p className="text-xs leading-relaxed text-[color:var(--muted)]">{selectedService.description}</p>
@@ -291,9 +338,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
 
             {/* Variants */}
             {selectedService?.variants && selectedService.variants.length > 0 && (
-              <div>
+              <div className="min-w-0">
                 <div className="spa-label">Choose option</div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                   {selectedService.variants.map((v) => {
                     const active = selectedVariant?.id === v.id;
                     return (
@@ -301,15 +348,17 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         key={v.id}
                         type="button"
                         onClick={() => p.onSelectVariantId(v.id)}
-                        className={`spa-select-card flex items-center justify-between gap-2 p-3 text-left ${
+                        className={`spa-select-card flex min-w-0 items-center justify-between gap-2 p-3 text-left ${
                           active ? "spa-select-card-active" : ""
                         }`}
                       >
-                        <div>
-                          <div className="text-xs font-bold text-[color:var(--ink)]">{v.name}</div>
+                        <div className="min-w-0">
+                          <div className="break-words text-xs font-bold text-[color:var(--ink)]">{v.name}</div>
                           <div className="text-[11px] text-[color:var(--muted)]">{v.durationMinutes} min</div>
                         </div>
-                        <span className="text-xs font-bold tabular-nums text-[color:var(--ink)]">{fmtNaira(v.price)}</span>
+                        <span className="shrink-0 text-xs font-bold tabular-nums text-[color:var(--ink)]">
+                          {fmtNaira(v.price)}
+                        </span>
                       </button>
                     );
                   })}
@@ -319,7 +368,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
 
             {/* Consultation channel picker */}
             {selectedService?.isConsultation && (
-              <div>
+              <div className="min-w-0">
                 <div className="spa-label">Consultation format</div>
                 <div className="flex flex-wrap gap-2">
                   {(selectedService.consultationChannels?.length ? selectedService.consultationChannels : ["CHAT"]).map((ch) => {
@@ -332,7 +381,13 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         onClick={() => p.onConsultationChannelChange(val)}
                         className={`spa-pill ${active ? "spa-pill-active" : ""}`}
                       >
-                        {val === "VIDEO" ? <IconVideo className="h-3.5 w-3.5" /> : val === "VOICE" ? <IconPhone className="h-3.5 w-3.5" /> : <IconChat className="h-3.5 w-3.5" />}
+                        {val === "VIDEO" ? (
+                          <IconVideo className="h-3.5 w-3.5" />
+                        ) : val === "VOICE" ? (
+                          <IconPhone className="h-3.5 w-3.5" />
+                        ) : (
+                          <IconChat className="h-3.5 w-3.5" />
+                        )}
                         {val}
                       </button>
                     );
@@ -343,9 +398,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
 
             {/* Add-ons */}
             {availableAddons.length > 0 && (
-              <div>
+              <div className="min-w-0">
                 <div className="spa-label">Optional enhancements</div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                   {availableAddons.map((addon) => {
                     const checked = p.selectedAddonIds.includes(addon.id);
                     return (
@@ -353,12 +408,12 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         key={addon.id}
                         type="button"
                         onClick={() => p.onToggleAddonId(addon.id)}
-                        className={`spa-select-card flex items-center justify-between gap-2 p-3 text-left ${
+                        className={`spa-select-card flex min-w-0 items-center justify-between gap-2 p-3 text-left ${
                           checked ? "spa-select-card-active" : ""
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-bold text-[color:var(--ink)]">{addon.name}</div>
+                          <div className="break-words text-xs font-bold text-[color:var(--ink)]">{addon.name}</div>
                           <div className="text-[11px] text-[color:var(--muted)]">
                             +{fmtNaira(addon.price)}{addon.durationMinutes > 0 ? ` · +${addon.durationMinutes} min` : ""}
                           </div>
@@ -375,9 +430,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
 
             {/* Delivery mode */}
             {supportedDeliveryModes.length > 1 && (
-              <div>
+              <div className="min-w-0">
                 <div className="spa-label">Location preference</div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                   {supportedDeliveryModes.map((mode) => {
                     const fee = feeForMode(mode);
                     const active = p.deliveryMode === mode;
@@ -386,13 +441,15 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         key={mode}
                         type="button"
                         onClick={() => p.onDeliveryModeChange(mode)}
-                        className={`spa-select-card p-3 text-left ${active ? "spa-select-card-active" : ""}`}
+                        className={`spa-select-card min-w-0 p-3 text-left ${active ? "spa-select-card-active" : ""}`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-[color:var(--ink)]">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-bold text-[color:var(--ink)]">
                           <span>{DELIVERY_MODE_META[mode].label}</span>
-                          {fee > 0 && <span className="text-[color:var(--brand-text)]">+{fmtNaira(fee)}</span>}
+                          {fee > 0 && <span className="tabular-nums text-[color:var(--brand-text)]">+{fmtNaira(fee)}</span>}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-[color:var(--muted)]">{DELIVERY_MODE_META[mode].desc}</div>
+                        <div className="mt-0.5 text-[11px] leading-snug text-[color:var(--muted)]">
+                          {DELIVERY_MODE_META[mode].desc}
+                        </div>
                       </button>
                     );
                   })}
@@ -409,20 +466,20 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                   value={p.deliveryAddress}
                   onChange={(e) => p.onDeliveryAddressChange(e.target.value)}
                   placeholder="Street address, estate or office suite"
-                  className="spa-field"
+                  className="spa-field min-w-0"
                 />
               </div>
             )}
 
             {/* Therapist & Equipment */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
                 <label className="spa-label" htmlFor="book-therapist">Preferred specialist</label>
                 <select
                   id="book-therapist"
                   value={p.preferredTherapistId}
                   onChange={(e) => p.onPreferredTherapistChange(e.target.value)}
-                  className="spa-field spa-field-select"
+                  className="spa-field spa-field-select min-w-0"
                 >
                   <option value="">First available specialist</option>
                   {p.therapists.map((t) => (
@@ -433,13 +490,13 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 </select>
               </div>
               {p.equipment.length > 0 && (
-                <div>
+                <div className="min-w-0">
                   <label className="spa-label" htmlFor="book-equip">Equipment add-on</label>
                   <select
                     id="book-equip"
                     value={p.selectedEquipmentId}
                     onChange={(e) => p.onEquipmentChange(e.target.value)}
-                    className="spa-field spa-field-select"
+                    className="spa-field spa-field-select min-w-0"
                   >
                     <option value="">None</option>
                     {p.equipment.map((eq) => (
@@ -454,23 +511,28 @@ export function BookingFlowView(p: BookingFlowViewProps) {
           </section>
 
           {/* 2. Date & Time Slots */}
-          <section className="spa-surface space-y-4 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+          <section className="spa-surface min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0">
                 <span className="spa-eyebrow text-[color:var(--champagne)]">Step 2</span>
-                <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)]">Pick date &amp; time</h2>
+                <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)]">
+                  Pick date &amp; time
+                </h2>
               </div>
-              <input
-                type="date"
-                value={p.dateStr}
-                min={upcomingDates[0]}
-                onChange={(e) => p.onDateChange(e.target.value)}
-                aria-label="Choose another date"
-                className="spa-field max-w-[165px] py-2 text-xs"
-              />
+              <div className="w-full sm:w-[175px]">
+                <label className="sr-only" htmlFor="book-date-input">Choose another date</label>
+                <input
+                  id="book-date-input"
+                  type="date"
+                  value={p.dateStr}
+                  min={upcomingDates[0]}
+                  onChange={(e) => p.onDateChange(e.target.value)}
+                  className="spa-field min-h-[42px] w-full min-w-0 py-2 text-sm sm:text-xs"
+                />
+              </div>
             </div>
 
-            <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            <div className="spa-scroll-snap no-scrollbar flex w-full max-w-full gap-2 overflow-x-auto pb-1">
               {upcomingDates.map((ds) => {
                 const chip = formatDateChip(ds);
                 const active = p.dateStr === ds;
@@ -479,35 +541,36 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                     key={ds}
                     type="button"
                     aria-label={formatLongDate(ds)}
+                    aria-pressed={active}
                     onClick={() => p.onDateChange(ds)}
-                    className={`flex min-w-[60px] shrink-0 flex-col items-center rounded-2xl border px-3 py-2 text-center transition ${
+                    className={`flex min-w-[58px] shrink-0 flex-col items-center rounded-2xl border px-2.5 py-2 text-center transition ${
                       active
                         ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white shadow-sm"
-                        : "border-[color:var(--line)] bg-white text-[color:var(--ink)]"
+                        : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
                     }`}
                   >
-                    <span className="text-[10px] font-semibold uppercase opacity-75">{chip.weekday}</span>
-                    <span className="text-base font-bold tabular-nums">{chip.day}</span>
-                    <span className="text-[10px] opacity-75">{chip.month}</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide opacity-75">{chip.weekday}</span>
+                    <span className="mt-0.5 text-base font-bold leading-none tabular-nums">{chip.day}</span>
+                    <span className="mt-0.5 text-[10px] opacity-75">{chip.month}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div className="spa-label">Available slots · {formatLongDate(p.dateStr)}</div>
               {p.loadingSlots ? (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
                   {[1, 2, 3, 4, 5, 6].map((i) => (
                     <div key={i} className="spa-skeleton h-12" />
                   ))}
                 </div>
               ) : p.slots.length === 0 ? (
-                <div className="spa-surface-soft p-5 text-center text-xs text-[color:var(--muted)]">
+                <div className="spa-surface-soft break-words p-4 text-center text-xs leading-relaxed text-[color:var(--muted)] sm:p-5">
                   No open times on this date. Try selecting another day or clearing your specialist preference.
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
                   {p.slots.map((slot) => {
                     const selected =
                       p.chosenSlot?.startIso === slot.startIso && p.chosenSlot?.therapistId === slot.therapistId;
@@ -515,8 +578,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       <button
                         key={`${slot.startIso}-${slot.therapistId}`}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => p.onChooseSlot(slot)}
-                        className={`rounded-2xl border px-2 py-2.5 text-center transition ${
+                        className={`min-w-0 rounded-2xl border px-2 py-2.5 text-center transition ${
                           selected
                             ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-deep)] text-white shadow-sm"
                             : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
@@ -536,7 +600,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
 
           {/* Intake forms & consents (only shown when configured on service) */}
           {(formFields.length > 0 || consentTemplates.length > 0 || (selectedService?.patchTestRequiredHours ?? 0) > 0) && (
-            <section className="spa-surface space-y-4 p-5">
+            <section className="spa-surface min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
               <h2 className="spa-display text-2xl font-semibold text-[color:var(--ink)]">Preparation &amp; consent</h2>
               {(selectedService?.patchTestRequiredHours ?? 0) > 0 && (
                 <div>
@@ -548,7 +612,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                     type="date"
                     value={p.patchTestDate}
                     onChange={(e) => p.onPatchTestDateChange(e.target.value)}
-                    className="spa-field"
+                    className="spa-field min-w-0"
                   />
                 </div>
               )}
@@ -564,7 +628,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       required={field.required}
                       value={p.intakeValues[field.fieldKey] ?? ""}
                       onChange={(e) => p.onIntakeChange(field.fieldKey, e.target.value)}
-                      className="spa-field"
+                      className="spa-field min-w-0"
                     />
                   ) : field.fieldType === "CHECKBOX" ? (
                     <label className="flex items-center gap-2 text-xs text-[color:var(--ink-2)]">
@@ -582,7 +646,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       required={field.required}
                       value={p.intakeValues[field.fieldKey] ?? ""}
                       onChange={(e) => p.onIntakeChange(field.fieldKey, e.target.value)}
-                      className="spa-field"
+                      className="spa-field min-w-0"
                     />
                   )}
                 </div>
@@ -599,7 +663,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       value={p.consentSigned[tpl.id] ?? ""}
                       onChange={(e) => p.onConsentChange(tpl.id, e.target.value)}
                       placeholder="Type your full name to sign"
-                      className="spa-field"
+                      className="spa-field min-w-0"
                     />
                   )}
                 </div>
@@ -608,42 +672,44 @@ export function BookingFlowView(p: BookingFlowViewProps) {
           )}
         </div>
 
-        {/* Right column: Details & Summary */}
-        <section className="spa-surface sticky top-20 space-y-4 p-5">
+        {/* Right column: Details & Summary (sticky on desktop only) */}
+        <section className="spa-surface min-w-0 space-y-4 overflow-hidden p-4 sm:p-5 lg:sticky lg:top-20">
           <div>
             <span className="spa-eyebrow text-[color:var(--champagne)]">Step 3</span>
             <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)]">Your details</h2>
           </div>
 
           {selectedService && (
-            <div className="spa-surface-soft space-y-1.5 p-4 text-xs">
-              <div className="font-bold text-[color:var(--ink)]">
+            <div className="spa-surface-soft min-w-0 space-y-2 p-4 text-xs">
+              <div className="break-words font-bold text-[color:var(--ink)]">
                 {selectedService.name}{selectedVariant ? ` · ${selectedVariant.name}` : ""}
               </div>
-              <div className="flex items-center gap-2 text-[color:var(--muted)]">
-                <IconClock className="h-3.5 w-3.5" /> {totalDuration} min
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[color:var(--muted)]">
+                <span className="inline-flex items-center gap-1">
+                  <IconClock className="h-3.5 w-3.5 shrink-0" /> {totalDuration} min
+                </span>
                 {p.chosenSlot && (
                   <>
                     <span>·</span>
-                    <span>{formatLongDate(p.dateStr)}, {p.chosenSlot.label}</span>
+                    <span className="break-words">{formatLongDate(p.dateStr)}, {p.chosenSlot.label}</span>
                   </>
                 )}
               </div>
               {deliverySurcharge > 0 && (
-                <div className="flex justify-between pt-1 text-[color:var(--muted)]">
+                <div className="flex items-center justify-between gap-2 pt-1 text-[color:var(--muted)]">
                   <span>Callout fee</span>
-                  <span className="tabular-nums">{fmtNaira(deliverySurcharge)}</span>
+                  <span className="shrink-0 tabular-nums">{fmtNaira(deliverySurcharge)}</span>
                 </div>
               )}
               {equipmentFee > 0 && (
-                <div className="flex justify-between text-[color:var(--muted)]">
+                <div className="flex items-center justify-between gap-2 text-[color:var(--muted)]">
                   <span>Equipment</span>
-                  <span className="tabular-nums">{fmtNaira(equipmentFee)}</span>
+                  <span className="shrink-0 tabular-nums">{fmtNaira(equipmentFee)}</span>
                 </div>
               )}
-              <div className="flex justify-between border-t border-[color:var(--line)] pt-2 text-sm font-bold text-[color:var(--ink)]">
+              <div className="flex items-center justify-between gap-2 border-t border-[color:var(--line)] pt-2.5 text-sm font-bold text-[color:var(--ink)]">
                 <span>Total</span>
-                <span className="tabular-nums">{fmtNaira(netPayable)}</span>
+                <span className="shrink-0 tabular-nums">{fmtNaira(netPayable)}</span>
               </div>
             </div>
           )}
@@ -653,8 +719,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               <button
                 key={t}
                 type="button"
+                aria-pressed={p.customerType === t}
                 onClick={() => p.onCustomerTypeChange(t)}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                className={`min-w-0 rounded-xl border px-2.5 py-2.5 text-[11px] font-semibold leading-snug transition sm:px-3 sm:text-xs ${
                   p.customerType === t
                     ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white"
                     : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
@@ -670,7 +737,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               value={p.roomNumber}
               onChange={(e) => p.onRoomNumberChange(e.target.value)}
               placeholder="Room number"
-              className="spa-field"
+              className="spa-field min-w-0"
             />
           )}
 
@@ -680,14 +747,15 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               value={p.customerName}
               onChange={(e) => p.onCustomerNameChange(e.target.value)}
               placeholder="Full name"
-              className="spa-field"
+              className="spa-field min-w-0"
             />
             <input
               required
+              type="tel"
               value={p.customerPhone}
               onChange={(e) => p.onCustomerPhoneChange(e.target.value)}
               placeholder="Phone number"
-              className="spa-field"
+              className="spa-field min-w-0"
             />
             <input
               type="email"
@@ -695,14 +763,14 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               value={p.customerEmail}
               onChange={(e) => p.onCustomerEmailChange(e.target.value)}
               placeholder={p.bookPayMode === "PAY_ONLINE" ? "Email (required for receipt)" : "Email (optional)"}
-              className="spa-field"
+              className="spa-field min-w-0"
             />
             <textarea
               rows={2}
               value={p.notes}
               onChange={(e) => p.onNotesChange(e.target.value)}
               placeholder="Pressure preferences, allergies or notes (optional)"
-              className="spa-field"
+              className="spa-field min-w-0"
             />
           </div>
 
@@ -712,6 +780,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
+                  aria-pressed={p.bookPayMode === "PAY_AT_SPA"}
                   onClick={() => p.onBookPayModeChange("PAY_AT_SPA")}
                   className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
                     p.bookPayMode === "PAY_AT_SPA"
@@ -723,6 +792,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={p.bookPayMode === "PAY_ONLINE"}
                   onClick={() => p.onBookPayModeChange("PAY_ONLINE")}
                   className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
                     p.bookPayMode === "PAY_ONLINE"
@@ -755,13 +825,17 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                   value={p.requestedBookPoints}
                   onChange={(e) => p.onRequestedBookPointsChange(e.target.value)}
                   placeholder="Points to apply (blank = max)"
-                  className="spa-field min-h-[38px] py-1.5 text-xs"
+                  className="spa-field min-h-[38px] min-w-0 py-1.5 text-xs"
                 />
               )}
             </div>
           )}
 
-          {p.bookError && <p className="text-xs font-medium text-[#9e352e]">{p.bookError}</p>}
+          {p.bookError && (
+            <p role="alert" className="rounded-xl border border-[#f5cbc7] bg-[#fdecea] px-3 py-2 text-xs font-medium text-[#9e352e]">
+              {p.bookError}
+            </p>
+          )}
 
           <button type="submit" disabled={p.submitting || !p.chosenSlot} className="spa-button spa-button-ink w-full">
             {p.submitting && (
@@ -776,9 +850,15 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 : "Confirm appointment"}
           </button>
 
-          <p className="flex items-start gap-1.5 text-[11px] text-[color:var(--muted)]">
+          {!p.chosenSlot && (
+            <p className="text-center text-[11px] font-medium text-[color:var(--brand-text)]">
+              Select an available date and time slot in Step 2 to enable confirmation.
+            </p>
+          )}
+
+          <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[color:var(--muted)]">
             <IconShield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Instant confirmation. Reschedule or cancel online up to 2 hours before your visit.
+            <span>Instant confirmation. Reschedule or cancel online up to 2 hours before your visit.</span>
           </p>
         </section>
       </form>
