@@ -53,6 +53,7 @@ import { BookingFlowView } from "./components/BookingFlowView";
 import { ProfileView } from "./components/ProfileView";
 import { ServiceDetailSheet } from "./components/ServiceDetailSheet";
 import { NotificationsDrawer } from "./components/NotificationsDrawer";
+import { InstallPrompt } from "./components/InstallPrompt";
 
 export function SpaBookingClient(props: {
   slug: string;
@@ -823,7 +824,7 @@ export function SpaBookingClient(props: {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-4 sm:px-6 sm:pt-6 lg:pb-16">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-1 pt-4 sm:px-6 sm:pb-2 sm:pt-6 lg:pb-6">
         {locations.length > 1 && (
           <div className="mb-4 xl:hidden">
             <select
@@ -1256,6 +1257,7 @@ export function SpaBookingClient(props: {
         portalData={portalData}
         onNavigate={navigateTab}
       />
+      <InstallPrompt slug={slug} displaySpaName={displaySpaName} logoUrl={spa.logoUrl} />
     </div>
   );
 }

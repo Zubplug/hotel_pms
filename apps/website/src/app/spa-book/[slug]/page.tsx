@@ -46,6 +46,13 @@ export async function generateMetadata(props: {
     title: `${spaName} — Book Treatments, Salon & Consultations`,
     description: `Discover luxury spa rituals, skincare products, consultations, salon & barber services, packages and memberships at ${spaName}.`,
     manifest: `/spa-book/${encodeURIComponent(slug)}/manifest.webmanifest`,
+    icons: {
+      icon: [
+        { url: `/spa-book/${encodeURIComponent(slug)}/icon/192`, sizes: "192x192", type: "image/png" },
+        { url: `/spa-book/${encodeURIComponent(slug)}/icon/512`, sizes: "512x512", type: "image/png" },
+      ],
+      apple: [{ url: `/spa-book/${encodeURIComponent(slug)}/icon/180`, sizes: "180x180", type: "image/png" }],
+    },
     appleWebApp: {
       capable: true,
       title: spaName,
