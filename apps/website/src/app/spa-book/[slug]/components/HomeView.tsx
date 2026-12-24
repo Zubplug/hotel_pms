@@ -5,6 +5,7 @@ import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
 import {
   SPA_ASSETS,
   fmtNaira,
+  getDisplaySpaName,
   getGreeting,
   getServiceFallbackImage,
   isBarberService,
@@ -83,7 +84,7 @@ export function HomeView({
   onOpenServiceDetail,
   onAddToCart,
 }: HomeViewProps) {
-  const displaySpaName = spa.name.replace(/\s+Spa\s+Spa$/i, " Spa");
+  const displaySpaName = getDisplaySpaName(spa.name);
   const guestFirstName = portalData?.guest?.firstName?.trim() || null;
 
   const counts = useMemo(() => {
@@ -188,18 +189,18 @@ export function HomeView({
         <img
           src={SPA_ASSETS.hero}
           alt={displaySpaName}
-          className="h-[250px] w-full object-cover sm:h-[300px] lg:h-[340px]"
+          className="absolute inset-0 h-full w-full object-cover"
           loading="eager"
         />
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-t from-[#0e1b16]/90 via-[#0e1b16]/45 to-[#0e1b16]/15"
         />
-        <div className="absolute inset-0 flex flex-col justify-between p-5 sm:p-8 lg:p-10">
+        <div className="relative flex min-h-[260px] flex-col justify-between gap-6 p-5 sm:min-h-[300px] sm:gap-8 sm:p-8 lg:min-h-[340px] lg:p-10">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="spa-badge spa-badge-dark">
-              <IconLeaf className="h-3 w-3 text-[#e6cfa2]" />
-              {isInSpaMode ? `In-Spa · ${safeZone || "Sanctuary Menu"}` : displaySpaName}
+            <span className="spa-badge spa-badge-dark max-w-full whitespace-normal text-left">
+              <IconLeaf className="h-3 w-3 shrink-0 text-[#e6cfa2]" />
+              <span>{isInSpaMode ? `In-Spa · ${safeZone || "Sanctuary Menu"}` : displaySpaName}</span>
             </span>
             {portalData?.authenticated && activeLoyalty?.isEnabled && portalData.loyalty?.account && (
               <button
@@ -207,7 +208,7 @@ export function HomeView({
                 onClick={() => onNavigateTab("PROFILE")}
                 className="spa-badge spa-badge-dark hover:bg-white/20 transition"
               >
-                <IconCrown className="h-3 w-3 text-[#e6cfa2]" />
+                <IconCrown className="h-3 w-3 shrink-0 text-[#e6cfa2]" />
                 {portalData.loyalty.account.pointsBalance.toLocaleString()} pts · {portalData.loyalty.account.tierName}
               </button>
             )}
@@ -220,7 +221,7 @@ export function HomeView({
             <h1 className="spa-display mt-1 text-[2rem] font-semibold leading-[1.03] text-[#fffdf9] sm:text-[2.75rem] lg:text-5xl">
               Your quiet ritual starts here.
             </h1>
-            <p className="mt-2 line-clamp-2 max-w-md text-xs leading-relaxed text-white/80 sm:text-sm">
+            <p className="mt-2 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
               Discover spa treatments, skincare essentials, specialist consultations, salon, beauty and grooming — all in one calm place.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2.5">

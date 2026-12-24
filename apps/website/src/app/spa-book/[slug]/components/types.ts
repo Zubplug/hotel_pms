@@ -534,3 +534,27 @@ export function sanitizeZone(raw: string | null | undefined): string {
   if (!raw) return "";
   return raw.replace(/[^a-zA-Z0-9\s\-_#/.]/g, "").trim().slice(0, 60);
 }
+
+export function getDisplaySpaName(spaName: string): string {
+  return spaName.replace(/\s+Spa\s+Spa$/i, " Spa").trim();
+}
+
+export function shouldShowOrganizationEyebrow(
+  organizationName: string | null | undefined,
+  displaySpaName: string,
+): boolean {
+  const org = (organizationName || "").trim();
+  if (!org) return false;
+  const normalize = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const orgNorm = normalize(org);
+  const spaNorm = normalize(displaySpaName);
+  if (!orgNorm || orgNorm === spaNorm) return false;
+  if (spaNorm.startsWith(orgNorm) || orgNorm.startsWith(spaNorm)) return false;
+  return true;
+}
+

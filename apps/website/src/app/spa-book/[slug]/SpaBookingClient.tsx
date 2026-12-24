@@ -10,7 +10,9 @@ import {
   computeOnlinePointsPreview,
   downloadIcs,
   fmtNaira,
+  getDisplaySpaName,
   sanitizeZone,
+  shouldShowOrganizationEyebrow,
   toLocalDateStr,
   type AccountLookupResult,
   type DeliveryMode,
@@ -87,7 +89,8 @@ export function SpaBookingClient(props: {
 
   const isInSpaMode = source === "qr";
   const safeZone = sanitizeZone(zone);
-  const displaySpaName = spa.name.replace(/\s+Spa\s+Spa$/i, " Spa");
+  const displaySpaName = getDisplaySpaName(spa.name);
+  const showOrgEyebrow = shouldShowOrganizationEyebrow(spa.organizationName, displaySpaName);
 
   const [tab, setTab] = useState<PortalTab>("HOME");
   const [prevTab, setPrevTab] = useState<PortalTab>("HOME");
@@ -705,38 +708,40 @@ export function SpaBookingClient(props: {
     <div className="spa-portal" style={{ "--brand": brandColor } as React.CSSProperties}>
       {/* ── A. Sticky Mobile-First Welcome Header ──────────────────── */}
       <header className="sticky top-0 z-30 border-b border-[color:var(--line)] bg-[var(--surface-glass)] backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 sm:py-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3.5 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
           <button
             type="button"
             onClick={() => navigateTab("HOME")}
-            className="spa-focus flex min-w-0 items-center gap-2.5 rounded-2xl text-left"
+            className="spa-focus flex min-w-0 items-center gap-2 rounded-2xl text-left sm:gap-2.5"
           >
             {spa.logoUrl ? (
               <img
                 src={spa.logoUrl}
                 alt={displaySpaName}
-                className="h-10 w-10 shrink-0 rounded-2xl object-cover ring-1 ring-[color:var(--line)]"
+                className="h-9 w-9 shrink-0 rounded-2xl object-cover ring-1 ring-[color:var(--line)] sm:h-10 sm:w-10"
               />
             ) : (
               <span
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm sm:h-10 sm:w-10"
                 style={{ background: "linear-gradient(135deg, #14261f 0%, var(--brand-deep) 100%)" }}
               >
-                <IconLeaf className="h-5 w-5 text-[#ead8b5]" />
+                <IconLeaf className="h-4.5 w-4.5 text-[#ead8b5] sm:h-5 sm:w-5" />
               </span>
             )}
             <span className="min-w-0">
-              <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--muted)]">
-                {spa.organizationName}
-              </span>
-              <span className="spa-display block truncate text-[17px] font-semibold leading-none text-[color:var(--ink)] sm:text-xl">
+              {showOrgEyebrow && (
+                <span className="block whitespace-normal break-words text-[10px] font-semibold uppercase leading-tight tracking-[0.14em] text-[color:var(--muted)]">
+                  {spa.organizationName}
+                </span>
+              )}
+              <span className="spa-display block whitespace-normal break-words text-[15px] font-semibold leading-[1.15] text-[color:var(--ink)] sm:text-[18px]">
                 {displaySpaName}
               </span>
             </span>
           </button>
 
           {/* Desktop nav */}
-          <nav aria-label="Spa portal sections" className="hidden items-center gap-0.5 rounded-full border border-[color:var(--line)] bg-white/80 p-1 shadow-sm lg:inline-flex">
+          <nav aria-label="Spa portal sections" className="hidden shrink-0 items-center gap-0.5 rounded-full border border-[color:var(--line)] bg-white/80 p-1 shadow-sm lg:inline-flex">
             {desktopNav.map((item) => (
               <button
                 key={item.key}
