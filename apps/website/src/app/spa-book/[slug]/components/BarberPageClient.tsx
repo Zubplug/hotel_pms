@@ -2,11 +2,14 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   SPA_ASSETS,
+  extractTherapistExperience,
   fmtNaira,
   formatWorkingDaysSummary,
   getQualifiedSpecialists,
+  getTherapistRateInfo,
   isBarberService,
   spaPortalHref,
   type ServiceItem,
@@ -14,6 +17,7 @@ import {
   type TherapistItem,
 } from "./types";
 import { SpaPortalShell } from "./SpaPortalShell";
+import { SpecialistAvatar, SpecialistProfileModal } from "./SpecialistCard";
 import { useSpaCart } from "./useSpaCart";
 import { useSpaPortalSession } from "./useSpaPortalSession";
 import {
@@ -76,8 +80,10 @@ export function BarberPageClient({
   const { cart, addToCart, decCartLine, removeCartLine } = useSpaCart(slug, locationCode);
   const { portalData } = useSpaPortalSession(slug, locationCode);
 
+  const router = useRouter();
   const [category, setCategory] = useState<GroomingKey>("ALL");
   const [selectedBarberId, setSelectedBarberId] = useState<string>("");
+  const [profileBarber, setProfileBarber] = useState<TherapistItem | null>(null);
 
   const barberServices = useMemo(
     () => services.filter((s) => !s.isConsultation && isBarberService(s)),
@@ -324,12 +330,10 @@ export function BarberPageClient({
                 {barbers.map((barber) => {
                   const selected = selectedBarberId === barber.id;
                   const schedule = formatWorkingDaysSummary(barber.workingDays);
-                  const initials = barber.displayName
-                    .split(/\s+/)
-                    .map((p) => p[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase();
+                  const experience = extractTherapistExperience(barber);
+                  const rate = getTherapistRateInfo(barber, barberServices);
+                  const hasRating =
+                    barber.consultantRatingAvg != null && (barber.consultantRatingCount ?? 0) > 0;
                   return (
                     <div
                       key={barber.id}
@@ -338,36 +342,46 @@ export function BarberPageClient({
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        {barber.consultantPhotoUrl ? (
-                          <img
-                            src={barber.consultantPhotoUrl}
-                            alt={barber.displayName}
-                            className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-[#cfa668]/40"
-                          />
-                        ) : (
-                          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[color:var(--champagne-soft)] text-base font-bold text-[color:var(--champagne)] ring-1 ring-[#cfa668]/30">
-                            {initials}
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setProfileBarber(barber)}
+                          className="shrink-0 focus:outline-none"
+                          aria-label={`View ${barber.displayName}'s profile`}
+                        >
+                          <SpecialistAvatar therapist={barber} size="md" shape="rounded" accent="barber" />
+                        </button>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
                             <h3 className="truncate text-sm font-bold text-[color:var(--ink)]">
                               {barber.displayName}
                             </h3>
-                            {barber.consultantRatingAvg != null && (barber.consultantRatingCount ?? 0) > 0 && (
+                            {hasRating && (
                               <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-[#e6c284]">
-                                <IconStar className="h-3 w-3" /> {barber.consultantRatingAvg.toFixed(1)}
+                                <IconStar className="h-3 w-3" /> {barber.consultantRatingAvg!.toFixed(1)}
+                                <span className="font-normal opacity-75">({barber.consultantRatingCount})</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {experience && (
+                              <span className="spa-badge border-[#cfa668]/30 bg-[#cfa668]/15 text-[#e6c284]">
+                                {experience}
+                              </span>
+                            )}
+                            {rate && (
+                              <span className="text-[11px] font-bold tabular-nums text-[color:var(--ink)]">
+                                {rate.label}
                               </span>
                             )}
                           </div>
                           {barber.bio && (
-                            <p className="mt-0.5 line-clamp-2 text-xs text-[color:var(--muted)]">
+                            <p className="mt-1 line-clamp-2 text-xs text-[color:var(--muted)]">
                               {barber.bio}
                             </p>
                           )}
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
                             {barber.acceptingWalkIns && (
-                              <span className="spa-badge border-[#cfa668]/30 bg-[#cfa668]/15 text-[#e6c284]">
+                              <span className="spa-badge border-emerald-400/30 bg-emerald-500/10 text-emerald-300">
                                 Walk-ins welcome
                               </span>
                             )}
@@ -388,13 +402,20 @@ export function BarberPageClient({
                         </div>
                       )}
 
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setProfileBarber(barber)}
+                          className="spa-button spa-button-outline spa-button-sm"
+                        >
+                          Profile
+                        </button>
                         <button
                           type="button"
                           onClick={() => setSelectedBarberId(selected ? "" : barber.id)}
                           className="spa-button spa-button-outline spa-button-sm flex-1"
                         >
-                          {selected ? "Selected" : "View services"}
+                          {selected ? "Selected" : "Services"}
                         </button>
                         {barberServices[0] && (
                           <Link
@@ -418,6 +439,23 @@ export function BarberPageClient({
           </section>
         </div>
       </div>
+
+      <SpecialistProfileModal
+        therapist={profileBarber}
+        services={barberServices}
+        accent="barber"
+        onClose={() => setProfileBarber(null)}
+        onBook={(svc, therapistId) =>
+          router.push(
+            spaPortalHref(slug, "/book", {
+              location: locationCode,
+              serviceId: svc.id,
+              therapistId,
+              from: "barber",
+            }),
+          )
+        }
+      />
     </SpaPortalShell>
   );
 }

@@ -14,6 +14,8 @@ import {
   fmtNaira,
   formatDateChip,
   formatLongDate,
+  formatWorkingDaysSummary,
+  extractTherapistExperience,
   type DeliveryMode,
   type EquipmentItem,
   type LoyaltyProgramPublic,
@@ -23,6 +25,7 @@ import {
   type SpaInfo,
   type TherapistItem,
 } from "./types";
+import { SpecialistAvatar } from "./SpecialistCard";
 import {
   IconArrowLeft,
   IconCalendar,
@@ -31,6 +34,7 @@ import {
   IconClock,
   IconPhone,
   IconShield,
+  IconStar,
   IconVideo,
 } from "./Icons";
 
@@ -480,25 +484,80 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             )}
 
             {/* Therapist & Equipment */}
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div className="space-y-3">
               <div className="min-w-0">
-                <label className="spa-label" htmlFor="book-therapist">Preferred specialist</label>
-                <select
-                  id="book-therapist"
-                  value={p.preferredTherapistId}
-                  onChange={(e) => p.onPreferredTherapistChange(e.target.value)}
-                  className="spa-field spa-field-select min-w-0"
-                >
-                  <option value="">First available specialist</option>
-                  {p.therapists.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.displayName}
-                    </option>
-                  ))}
-                </select>
+                <label className="spa-label">Preferred specialist</label>
+                <div className="no-scrollbar -mx-1 flex gap-2.5 overflow-x-auto px-1 pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible">
+                  <button
+                    type="button"
+                    onClick={() => p.onPreferredTherapistChange("")}
+                    className={`flex min-w-[180px] shrink-0 items-center gap-2.5 rounded-2xl border p-2.5 text-left transition sm:min-w-0 ${
+                      !p.preferredTherapistId
+                        ? "border-[color:var(--brand)] bg-[color:var(--brand-soft)] ring-1 ring-[color:var(--brand)]/25"
+                        : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                    }`}
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[color:var(--champagne-soft)] text-xs font-bold text-[#7c5c22]">
+                      Any
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-bold text-[color:var(--ink)]">
+                        First available
+                      </div>
+                      <div className="truncate text-[10px] text-[color:var(--muted)]">
+                        Fastest open time slot
+                      </div>
+                    </div>
+                  </button>
+                  {p.therapists.map((t) => {
+                    const active = p.preferredTherapistId === t.id;
+                    const experience = extractTherapistExperience(t);
+                    const schedule = formatWorkingDaysSummary(t.workingDays);
+                    const hasRating =
+                      t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => p.onPreferredTherapistChange(t.id)}
+                        aria-pressed={active}
+                        className={`flex min-w-[215px] shrink-0 items-center gap-2.5 rounded-2xl border p-2.5 text-left transition sm:min-w-0 ${
+                          active
+                            ? "border-[color:var(--brand)] bg-[color:var(--brand-soft)] ring-1 ring-[color:var(--brand)]/25"
+                            : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                        }`}
+                      >
+                        <SpecialistAvatar therapist={t} size="sm" accent="spa" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="truncate text-xs font-bold text-[color:var(--ink)]">
+                              {t.displayName}
+                            </span>
+                            {hasRating && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[#8a6320]">
+                                <IconStar className="h-2.5 w-2.5 text-[#c89b46]" />
+                                {t.consultantRatingAvg!.toFixed(1)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-[10px] font-medium text-[color:var(--brand-text)]">
+                            {t.specialties?.[0] ||
+                              (t.isConsultant ? "Consultant" : "Spa Specialist")}
+                            {experience ? ` · ${experience}` : ""}
+                          </div>
+                          {schedule && (
+                            <div className="truncate text-[9px] text-[color:var(--muted)]">
+                              {schedule}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               {p.equipment.length > 0 && (
-                <div className="min-w-0">
+                <div className="min-w-0 sm:max-w-xs">
                   <label className="spa-label" htmlFor="book-equip">Equipment add-on</label>
                   <select
                     id="book-equip"

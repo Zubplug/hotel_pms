@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
+import { FeaturedSpecialistCard, SpecialistProfileModal } from "./SpecialistCard";
 import {
   SPA_ASSETS,
   fmtNaira,
@@ -92,6 +93,7 @@ export function HomeView({
 }: HomeViewProps) {
   const displaySpaName = getDisplaySpaName(spa.name);
   const guestFirstName = portalData?.guest?.firstName?.trim() || null;
+  const [activeSpecialist, setActiveSpecialist] = useState<TherapistItem | null>(null);
 
   const counts = useMemo(() => {
     const spaCount = services.filter(isSpaTreatmentService).length;
@@ -867,43 +869,15 @@ export function HomeView({
               </Link>
             )}
           </div>
-          <div className="spa-scroll-snap no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
-            {therapists.slice(0, 6).map((t) => {
-              const initials = t.displayName
-                .split(/\s+/)
-                .map((p) => p[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase();
-              return (
-                <div
-                  key={t.id}
-                  className="spa-surface flex w-[62vw] max-w-[230px] shrink-0 flex-col items-center p-4 text-center sm:w-auto sm:max-w-none"
-                >
-                  {t.consultantPhotoUrl ? (
-                    <img
-                      src={t.consultantPhotoUrl}
-                      alt={t.displayName}
-                      className="h-14 w-14 rounded-full object-cover ring-2 ring-[color:var(--champagne-line)]"
-                    />
-                  ) : (
-                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[color:var(--brand-soft)] text-base font-bold text-[color:var(--brand-text)] ring-2 ring-[color:var(--champagne-line)]">
-                      {initials}
-                    </span>
-                  )}
-                  <h3 className="mt-2.5 line-clamp-1 text-sm font-bold text-[color:var(--ink)]">{t.displayName}</h3>
-                  <p className="mt-0.5 line-clamp-1 text-[11px] text-[color:var(--muted)]">
-                    {t.specialties?.[0] || (t.isConsultant ? "Wellness Consultant" : "Spa Specialist")}
-                  </p>
-                  {t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0 && (
-                    <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#8a6320]">
-                      <IconStar className="h-3 w-3 text-[#c89b46]" />
-                      {t.consultantRatingAvg.toFixed(1)} ({t.consultantRatingCount})
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+          <div className="spa-scroll-snap no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-3 xl:grid-cols-4">
+            {therapists.slice(0, 8).map((t) => (
+              <FeaturedSpecialistCard
+                key={t.id}
+                therapist={t}
+                services={services}
+                onSelect={(selected) => setActiveSpecialist(selected)}
+              />
+            ))}
           </div>
         </section>
       )}
@@ -934,6 +908,13 @@ export function HomeView({
           </button>
         </div>
       </section>
+
+      <SpecialistProfileModal
+        therapist={activeSpecialist}
+        services={services}
+        onClose={() => setActiveSpecialist(null)}
+        onBook={(service) => onBookService(service)}
+      />
     </div>
   );
 }

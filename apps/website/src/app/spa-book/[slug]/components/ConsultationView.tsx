@@ -3,7 +3,12 @@
 import React, { useMemo, useState } from "react";
 import {
   SPA_ASSETS,
+  extractTherapistExperience,
   fmtNaira,
+  formatConsultChannelLabel,
+  formatWorkingDaysSummary,
+  getTherapistRateInfo,
+  getTherapistSummary,
   statusBadgeClass,
   type PortalData,
   type ServiceItem,
@@ -16,6 +21,7 @@ import {
   IconClock,
   IconPhone,
   IconPin,
+  IconShield,
   IconStar,
   IconVideo,
 } from "./Icons";
@@ -23,6 +29,7 @@ import {
   ConsultationRequestSheet,
   type ConsultationRequestChannel,
 } from "./ConsultationRequestSheet";
+import { SpecialistAvatar, SpecialistProfileModal } from "./SpecialistCard";
 
 type ConsultationViewProps = {
   slug: string;
@@ -66,6 +73,7 @@ export function ConsultationView({
   const [requestOpen, setRequestOpen] = useState(false);
   const [requestChannel, setRequestChannel] = useState<ConsultationRequestChannel>("VIDEO");
   const [requestSpecialistId, setRequestSpecialistId] = useState("");
+  const [profileTherapist, setProfileTherapist] = useState<TherapistItem | null>(null);
 
   const consultationServices = useMemo(
     () => services.filter((s) => Boolean(s.isConsultation)),
@@ -351,66 +359,115 @@ export function ConsultationView({
               Choose your consultant
             </h2>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3.5 sm:grid-cols-2">
             {consultants.map((t) => {
-              const initials = t.displayName
-                .split(/\s+/)
-                .map((p) => p[0])
-                .join("")
-                .slice(0, 2)
-                .toUpperCase();
               const consultSvc = consultationServices[0] || null;
               const rawCh = (t.consultationChannels?.[0] || "").toUpperCase();
               const preferredCh: ConsultationRequestChannel =
                 rawCh === "VOICE" || rawCh === "CHAT" || rawCh === "IN_PERSON" ? rawCh : "VIDEO";
+              const experience = extractTherapistExperience(t);
+              const rate = getTherapistRateInfo(t, services, { consultationsOnly: true });
+              const schedule = formatWorkingDaysSummary(t.workingDays);
+              const summary = getTherapistSummary(t, true);
+              const hasRating = t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0;
+              const firstName = t.displayName.split(" ")[0] || t.displayName;
               return (
-                <div key={t.id} className="spa-surface flex items-start gap-3.5 p-4">
-                  {t.consultantPhotoUrl ? (
-                    <img
-                      src={t.consultantPhotoUrl}
-                      alt={t.displayName}
-                      className="h-14 w-14 shrink-0 rounded-full object-cover ring-2 ring-[color:var(--champagne-line)]"
-                    />
-                  ) : (
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[color:var(--brand-soft)] text-base font-bold text-[color:var(--brand-text)] ring-2 ring-[color:var(--champagne-line)]">
-                      {initials}
-                    </span>
+                <div key={t.id} className="spa-surface flex min-w-0 flex-col gap-3.5 p-4 transition hover:border-[color:var(--champagne)]">
+                  <div className="flex items-start gap-3.5">
+                    <button
+                      type="button"
+                      onClick={() => setProfileTherapist(t)}
+                      className="shrink-0 focus:outline-none"
+                      aria-label={`View ${t.displayName}'s profile`}
+                    >
+                      <SpecialistAvatar therapist={t} size="lg" accent="spa" />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="truncate text-sm font-bold text-[color:var(--ink)]">{t.displayName}</h3>
+                          <p className="mt-0.5 truncate text-[11px] font-semibold text-[color:var(--brand-text)]">
+                            {t.specialties?.[0] || "Wellness Consultant"}
+                          </p>
+                        </div>
+                        {hasRating && (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[color:var(--champagne-soft)] px-2 py-0.5 text-[11px] font-bold text-[#8a6320]">
+                            <IconStar className="h-3 w-3 text-[#c89b46]" />
+                            {t.consultantRatingAvg!.toFixed(1)}
+                            <span className="font-normal opacity-75">({t.consultantRatingCount})</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {t.isConsultant && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--brand-text)]">
+                            <IconShield className="h-2.5 w-2.5" /> Verified
+                          </span>
+                        )}
+                        {experience && (
+                          <span className="rounded-full border border-[color:var(--champagne-line)] bg-[color:var(--champagne-soft)] px-2 py-0.5 text-[10px] font-bold text-[#7c5c22]">
+                            {experience}
+                          </span>
+                        )}
+                        {rate && (
+                          <span className="rounded-full border border-[color:var(--line)] bg-white px-2 py-0.5 text-[10px] font-bold tabular-nums text-[color:var(--ink)]">
+                            {rate.label}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {summary && (
+                    <p className="line-clamp-2 text-xs leading-relaxed text-[color:var(--muted)]">{summary}</p>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="truncate text-sm font-bold text-[color:var(--ink)]">{t.displayName}</h3>
-                      {t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0 && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-[#8a6320]">
-                          <IconStar className="h-3 w-3 text-[#c89b46]" />
-                          {t.consultantRatingAvg.toFixed(1)}
+
+                  {t.specialties && t.specialties.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {t.specialties.slice(0, 4).map((sp) => (
+                        <span key={sp} className="spa-badge spa-badge-ink">
+                          {sp}
                         </span>
-                      )}
+                      ))}
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-[color:var(--muted)]">
-                      {t.consultantBio || t.bio || t.specialties?.join(" · ") || "Wellness & Spa Specialist"}
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      {t.languages && t.languages.length > 0 && (
-                        <span className="spa-badge spa-badge-ink">{t.languages.slice(0, 2).join(", ")}</span>
-                      )}
-                      {consultSvc ? (
-                        <button
-                          type="button"
-                          onClick={() => onBookService(consultSvc, t.id)}
-                          className="spa-button spa-button-soft spa-button-sm ml-auto min-h-[34px] px-3 text-[11px]"
-                        >
-                          Book with {t.displayName.split(" ")[0]}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openRequestForm(preferredCh, t.id)}
-                          className="spa-button spa-button-soft spa-button-sm ml-auto min-h-[34px] px-3 text-[11px]"
-                        >
-                          Consult {t.displayName.split(" ")[0]}
-                        </button>
-                      )}
-                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[color:var(--muted)]">
+                    {t.consultationChannels && t.consultationChannels.length > 0 && (
+                      <span>{t.consultationChannels.map(formatConsultChannelLabel).join(" · ")}</span>
+                    )}
+                    {t.languages && t.languages.length > 0 && (
+                      <span>• {t.languages.slice(0, 3).join(", ")}</span>
+                    )}
+                    {schedule && <span>• {schedule}</span>}
+                  </div>
+
+                  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-[color:var(--line)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setProfileTherapist(t)}
+                      className="spa-button spa-button-outline spa-button-sm min-h-[36px] px-3 text-[11px]"
+                    >
+                      View profile
+                    </button>
+                    {consultSvc ? (
+                      <button
+                        type="button"
+                        onClick={() => onBookService(consultSvc, t.id)}
+                        className="spa-button spa-button-soft spa-button-sm ml-auto min-h-[36px] flex-1 px-3 text-[11px] sm:flex-none"
+                      >
+                        Book with {firstName}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openRequestForm(preferredCh, t.id)}
+                        className="spa-button spa-button-soft spa-button-sm ml-auto min-h-[36px] flex-1 px-3 text-[11px] sm:flex-none"
+                      >
+                        Consult {firstName}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -426,6 +483,20 @@ export function ConsultationView({
           Contact support
         </button>
       </p>
+
+      <SpecialistProfileModal
+        therapist={profileTherapist}
+        services={services}
+        consultationsOnly={consultationServices.length > 0}
+        onClose={() => setProfileTherapist(null)}
+        onBook={consultationServices.length > 0 ? (svc, tId) => onBookService(svc, tId) : undefined}
+        onConsult={(th) => {
+          const rawCh = (th.consultationChannels?.[0] || "").toUpperCase();
+          const preferredCh: ConsultationRequestChannel =
+            rawCh === "VOICE" || rawCh === "CHAT" || rawCh === "IN_PERSON" ? rawCh : "VIDEO";
+          openRequestForm(preferredCh, th.id);
+        }}
+      />
 
       <ConsultationRequestSheet
         open={requestOpen}

@@ -604,6 +604,117 @@ export function formatWorkingDaysSummary(days?: TherapistWorkingDay[]): string |
   return sorted.map((d) => labels[d] ?? "").filter(Boolean).join(" · ");
 }
 
+export function formatWorkingHoursSummary(days?: TherapistWorkingDay[]): string | null {
+  if (!days || days.length === 0) return null;
+  const first = days.find((d) => d.startTime && d.endTime);
+  if (!first?.startTime || !first?.endTime) return null;
+  return `${first.startTime} – ${first.endTime}`;
+}
+
+export function getTherapistInitials(displayName: string): string {
+  return (
+    displayName
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((p) => p[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "SP"
+  );
+}
+
+/**
+ * Extracts a concise real experience badge when an admin mentions years of experience
+ * in the therapist's bio or consultantBio (e.g. "8 years experience" -> "8 yrs exp").
+ * Never fabricates experience when none is provided.
+ */
+export function extractTherapistExperience(
+  t: Pick<TherapistItem, "bio" | "consultantBio">,
+): string | null {
+  const text = `${t.bio || ""} ${t.consultantBio || ""}`.trim();
+  if (!text) return null;
+  const m = text.match(/(\d{1,2})\s*(\+)?\s*(?:years?|yrs?)\b/i);
+  if (!m) return null;
+  return `${m[1]}${m[2] ?? ""} yrs exp`;
+}
+
+export function getTherapistSummary(
+  t: Pick<TherapistItem, "bio" | "consultantBio" | "specialties" | "isConsultant">,
+  preferConsultant = false,
+): string | null {
+  const primary = preferConsultant ? t.consultantBio || t.bio : t.bio || t.consultantBio;
+  const trimmed = primary?.trim();
+  if (trimmed) return trimmed;
+  if (t.specialties && t.specialties.length > 0) return t.specialties.join(" · ");
+  return null;
+}
+
+export function getTherapistQualifiedServices(
+  t: Pick<TherapistItem, "id" | "qualifiedServiceIds">,
+  services: ServiceItem[],
+): ServiceItem[] {
+  const ids = t.qualifiedServiceIds ?? [];
+  if (ids.length > 0) {
+    const set = new Set(ids);
+    return services.filter((s) => set.has(s.id));
+  }
+  return services.filter((s) => {
+    const svcIds = s.qualifiedTherapistIds ?? [];
+    return svcIds.length === 0 || svcIds.includes(t.id);
+  });
+}
+
+export type TherapistRateInfo = {
+  min: number;
+  max: number;
+  label: string;
+  isFree: boolean;
+};
+
+/**
+ * Computes a therapist's real rate range from active services in the catalog.
+ * Returns null when no applicable services exist (never invents placeholder rates).
+ */
+export function getTherapistRateInfo(
+  t: Pick<TherapistItem, "id" | "qualifiedServiceIds">,
+  services: ServiceItem[],
+  opts?: { consultationsOnly?: boolean; fallbackAllServices?: boolean },
+): TherapistRateInfo | null {
+  const pool = opts?.consultationsOnly
+    ? services.filter((s) => Boolean(s.isConsultation))
+    : services;
+  let matched = getTherapistQualifiedServices(t, pool);
+  if (matched.length === 0 && opts?.fallbackAllServices !== false) {
+    matched = pool;
+  }
+  const prices = matched
+    .map((s) => Number(s.price))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+  if (prices.length === 0) return null;
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  if (max === 0) {
+    return { min: 0, max: 0, label: "Complimentary", isFree: true };
+  }
+  if (min === 0) {
+    return { min, max, label: `From Free · up to ${fmtNaira(max)}`, isFree: false };
+  }
+  if (min === max) {
+    return { min, max, label: fmtNaira(min), isFree: false };
+  }
+  return { min, max, label: `From ${fmtNaira(min)}`, isFree: false };
+}
+
+export function formatConsultChannelLabel(channel: string): string {
+  const upper = (channel || "").toUpperCase();
+  if (upper === "VIDEO") return "Video";
+  if (upper === "VOICE") return "Voice";
+  if (upper === "CHAT") return "Chat";
+  if (upper === "IN_PERSON") return "In-Person";
+  return channel;
+}
+
 export function fmtNaira(n: number): string {
   return new Intl.NumberFormat("en-NG", {
     style: "currency",

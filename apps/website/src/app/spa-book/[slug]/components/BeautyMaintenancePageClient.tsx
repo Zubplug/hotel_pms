@@ -2,13 +2,16 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   SPA_ASSETS,
   classifyBeautyMaintenanceService,
+  extractTherapistExperience,
   fmtNaira,
   formatWorkingDaysSummary,
   getQualifiedSpecialists,
   getServiceFallbackImage,
+  getTherapistRateInfo,
   isBeautyMaintenanceService,
   isHubCategoryEnabled,
   spaPortalHref,
@@ -18,6 +21,7 @@ import {
   type TherapistItem,
 } from "./types";
 import { SpaPortalShell } from "./SpaPortalShell";
+import { SpecialistAvatar, SpecialistProfileModal } from "./SpecialistCard";
 import { useSpaCart } from "./useSpaCart";
 import { useSpaPortalSession } from "./useSpaPortalSession";
 import {
@@ -108,8 +112,10 @@ export function BeautyMaintenancePageClient({
   const { cart, addToCart, decCartLine, removeCartLine } = useSpaCart(slug, locationCode);
   const { portalData } = useSpaPortalSession(slug, locationCode);
 
+  const router = useRouter();
   const [activeFilter, setActiveFilter] = useState<PillarFilterKey>("ALL");
   const [selectedTechId, setSelectedTechId] = useState<string>("");
+  const [profileTech, setProfileTech] = useState<TherapistItem | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>("RECOMMENDED");
   const [query, setQuery] = useState("");
 
@@ -313,67 +319,95 @@ export function BeautyMaintenancePageClient({
             <div className="spa-scroll-snap no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
               {specialists.map((t) => {
                 const active = selectedTechId === t.id;
-                const initials = t.displayName
-                  .split(/\s+/)
-                  .map((p) => p[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase();
                 const schedule = formatWorkingDaysSummary(t.workingDays);
+                const experience = extractTherapistExperience(t);
+                const rate = getTherapistRateInfo(t, beautyServices);
+                const hasRating = t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0;
                 return (
-                  <button
+                  <div
                     key={t.id}
-                    type="button"
-                    onClick={() => setSelectedTechId(active ? "" : t.id)}
-                    aria-pressed={active}
-                    className={`flex w-[212px] shrink-0 items-center gap-3 rounded-2xl border p-3 text-left transition ${
+                    className={`flex w-[252px] shrink-0 flex-col gap-2.5 rounded-2xl border p-3.5 text-left transition ${
                       active
                         ? "border-[#4a2933] bg-[#4a2933] text-white shadow-md"
                         : "border-[color:var(--champagne-line)] bg-white text-[color:var(--ink)] hover:border-[#9a5b6a]"
                     }`}
                   >
-                    {t.consultantPhotoUrl ? (
-                      <img
-                        src={t.consultantPhotoUrl}
-                        alt={t.displayName}
-                        className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-[#f4dee4]"
-                      />
-                    ) : (
-                      <span
-                        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                          active
-                            ? "bg-white/20 text-white"
-                            : "bg-[color:var(--champagne-soft)] text-[#7d4252]"
-                        }`}
-                      >
-                        {initials}
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold">{t.displayName}</div>
-                      <div
-                        className={`mt-0.5 truncate text-[10px] ${
-                          active ? "text-white/80" : "text-[color:var(--muted)]"
-                        }`}
-                      >
-                        {t.specialties?.[0] || "Beauty Technician"}
-                      </div>
-                      {t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0 ? (
-                        <div className="mt-1 inline-flex items-center gap-0.5 text-[10px] font-semibold">
-                          <IconStar className="h-2.5 w-2.5 text-[#d79e59]" />
-                          {t.consultantRatingAvg.toFixed(1)}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTechId(active ? "" : t.id)}
+                      aria-pressed={active}
+                      className="flex w-full items-start gap-3 text-left"
+                    >
+                      <SpecialistAvatar therapist={t} size="md" accent="beauty" active={active} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="truncate text-xs font-bold">{t.displayName}</div>
+                          {hasRating && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold">
+                              <IconStar className="h-2.5 w-2.5 text-[#d79e59]" />
+                              {t.consultantRatingAvg!.toFixed(1)}
+                            </span>
+                          )}
                         </div>
-                      ) : schedule ? (
                         <div
-                          className={`mt-0.5 truncate text-[9px] ${
-                            active ? "text-white/70" : "text-[color:var(--muted-light)]"
+                          className={`mt-0.5 truncate text-[10px] font-medium ${
+                            active ? "text-white/85" : "text-[#7d4252]"
                           }`}
                         >
-                          {schedule}
+                          {t.specialties?.[0] || "Beauty Technician"}
                         </div>
-                      ) : null}
+                        <div
+                          className={`mt-1 flex flex-wrap items-center gap-1 text-[9px] ${
+                            active ? "text-white/80" : "text-[color:var(--muted)]"
+                          }`}
+                        >
+                          {experience && (
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 font-semibold ${
+                                active ? "bg-white/15" : "bg-[#f4dfe5] text-[#7d4252]"
+                              }`}
+                            >
+                              {experience}
+                            </span>
+                          )}
+                          {rate && <span className="font-bold tabular-nums">{rate.label}</span>}
+                        </div>
+                        {schedule && (
+                          <div
+                            className={`mt-1 truncate text-[9px] ${
+                              active ? "text-white/70" : "text-[color:var(--muted-light)]"
+                            }`}
+                          >
+                            {schedule}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                    <div
+                      className={`flex items-center justify-between gap-2 border-t pt-2 ${
+                        active ? "border-white/15" : "border-[color:var(--line)]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setProfileTech(t)}
+                        className={`text-[10px] font-bold hover:underline ${
+                          active ? "text-white" : "text-[#7d4252]"
+                        }`}
+                      >
+                        View profile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTechId(active ? "" : t.id)}
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${
+                          active ? "bg-white text-[#4a2933]" : "bg-[#f4dfe5] text-[#4a2933]"
+                        }`}
+                      >
+                        {active ? "Selected" : "Filter services"}
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -623,6 +657,23 @@ export function BeautyMaintenancePageClient({
           )}
         </section>
       </div>
+
+      <SpecialistProfileModal
+        therapist={profileTech}
+        services={beautyServices}
+        accent="beauty"
+        onClose={() => setProfileTech(null)}
+        onBook={(svc, therapistId) =>
+          router.push(
+            spaPortalHref(slug, "/book", {
+              location: locationCode,
+              serviceId: svc.id,
+              therapistId,
+              from: "beauty-maintenance",
+            }),
+          )
+        }
+      />
     </SpaPortalShell>
   );
 }

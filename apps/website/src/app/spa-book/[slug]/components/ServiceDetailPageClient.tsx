@@ -2,9 +2,11 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { computeSpaServiceSelectionPricing } from "@hotel-pms/types";
 import {
   DELIVERY_MODE_META,
+  extractTherapistExperience,
   fmtNaira,
   formatWorkingDaysSummary,
   getQualifiedSpecialists,
@@ -16,6 +18,7 @@ import {
   type TherapistItem,
 } from "./types";
 import { SpaPortalShell, type SpaNavKey, type SpaPortalTheme } from "./SpaPortalShell";
+import { SpecialistAvatar, SpecialistProfileModal } from "./SpecialistCard";
 import { useSpaCart } from "./useSpaCart";
 import { useSpaPortalSession } from "./useSpaPortalSession";
 import {
@@ -85,6 +88,8 @@ export function ServiceDetailPageClient({
   initialTherapistId,
 }: ServiceDetailPageClientProps) {
   const meta = CATEGORY_META[categoryKey];
+  const router = useRouter();
+  const [profileSpecialist, setProfileSpecialist] = useState<TherapistItem | null>(null);
   const { cart, addToCart, decCartLine, removeCartLine } = useSpaCart(slug, locationCode);
   const { portalData } = useSpaPortalSession(slug, locationCode);
 
@@ -342,57 +347,88 @@ export function ServiceDetailPageClient({
                     </button>
                   )}
                 </div>
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {qualifiedSpecialists.map((t) => {
                     const active = selectedTherapistId === t.id;
                     const schedule = formatWorkingDaysSummary(t.workingDays);
-                    const initials = t.displayName
-                      .split(/\s+/)
-                      .map((p) => p[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase();
+                    const experience = extractTherapistExperience(t);
+                    const hasRating =
+                      t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0;
                     return (
-                      <button
+                      <div
                         key={t.id}
-                        type="button"
-                        onClick={() => setSelectedTherapistId(active ? "" : t.id)}
-                        className={`spa-surface flex items-center gap-3 p-3.5 text-left transition ${
+                        className={`spa-surface flex flex-col gap-2.5 p-3.5 text-left transition ${
                           active ? "border-[color:var(--champagne)] ring-2 ring-[color:var(--champagne)]/25" : ""
                         }`}
                       >
-                        {t.consultantPhotoUrl ? (
-                          <img
-                            src={t.consultantPhotoUrl}
-                            alt={t.displayName}
-                            className="h-12 w-12 shrink-0 rounded-full object-cover"
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTherapistId(active ? "" : t.id)}
+                          aria-pressed={active}
+                          className="flex w-full items-start gap-3 text-left"
+                        >
+                          <SpecialistAvatar
+                            therapist={t}
+                            size="md"
+                            shape={categoryKey === "barber" ? "rounded" : "circle"}
+                            accent={categoryKey === "barber" ? "barber" : categoryKey === "salon" ? "salon" : "spa"}
+                            active={active}
                           />
-                        ) : (
-                          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[color:var(--champagne-soft)] text-xs font-bold text-[color:var(--champagne)]">
-                            {initials}
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-xs font-bold text-[color:var(--ink)]">
-                              {t.displayName}
-                            </span>
-                            {t.consultantRatingAvg != null && (t.consultantRatingCount ?? 0) > 0 && (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--champagne)]">
-                                <IconStar className="h-3 w-3" /> {t.consultantRatingAvg.toFixed(1)}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="truncate text-xs font-bold text-[color:var(--ink)]">
+                                {t.displayName}
                               </span>
+                              {hasRating && (
+                                <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-[color:var(--champagne)]">
+                                  <IconStar className="h-3 w-3" /> {t.consultantRatingAvg!.toFixed(1)}
+                                  <span className="font-normal opacity-75">({t.consultantRatingCount})</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] font-medium text-[color:var(--brand-text)]">
+                              {t.specialties?.[0] || "Certified Specialist"}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              {experience && (
+                                <span className="rounded-full bg-[color:var(--champagne-soft)] px-2 py-0.5 text-[9px] font-bold text-[#7c5c22]">
+                                  {experience}
+                                </span>
+                              )}
+                              {schedule && (
+                                <span className="truncate text-[10px] text-[color:var(--muted)]">
+                                  {schedule}
+                                </span>
+                              )}
+                            </div>
+                            {(t.bio || t.consultantBio) && (
+                              <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-[color:var(--muted)]">
+                                {t.bio || t.consultantBio}
+                              </p>
                             )}
                           </div>
-                          <div className="mt-0.5 truncate text-[11px] text-[color:var(--muted)]">
-                            {t.specialties?.[0] || "Certified Specialist"}
-                          </div>
-                          {schedule && (
-                            <div className="mt-0.5 truncate text-[10px] text-[color:var(--muted-light)]">
-                              {schedule}
-                            </div>
-                          )}
+                        </button>
+                        <div className="flex items-center justify-between gap-2 border-t border-[color:var(--line)] pt-2">
+                          <button
+                            type="button"
+                            onClick={() => setProfileSpecialist(t)}
+                            className="text-[10px] font-bold text-[color:var(--brand-text)] hover:underline"
+                          >
+                            View profile
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTherapistId(active ? "" : t.id)}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${
+                              active
+                                ? "bg-[color:var(--brand)] text-white"
+                                : "bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                            }`}
+                          >
+                            {active ? "Selected" : "Choose"}
+                          </button>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -530,6 +566,23 @@ export function ServiceDetailPageClient({
           </Link>
         </div>
       </div>
+
+      <SpecialistProfileModal
+        therapist={profileSpecialist}
+        services={[service, ...relatedServices]}
+        accent={categoryKey === "barber" ? "barber" : categoryKey === "salon" ? "salon" : "spa"}
+        onClose={() => setProfileSpecialist(null)}
+        onBook={(svc, therapistId) =>
+          router.push(
+            spaPortalHref(slug, "/book", {
+              location: locationCode,
+              serviceId: svc.id,
+              therapistId,
+              from: categoryKey,
+            }),
+          )
+        }
+      />
     </SpaPortalShell>
   );
 }
