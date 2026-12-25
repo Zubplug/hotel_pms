@@ -192,6 +192,16 @@ const ARCHETYPES: Array<{
   defaultRoomType: string;
   allowedTypes: SpaServiceType[];
   defaultResourceKind: SpaResourceKind;
+  relevantResourceKinds: SpaResourceKind[];
+  defaultTabs: OptionsTab[];
+  showPractitionersField: boolean;
+  showDeliveryModesByDefault: boolean;
+  showPatchTestRule: boolean;
+  variantHint: string;
+  variantPlaceholder: string;
+  addonHint: string;
+  addonPlaceholder: string;
+  stepPlaceholder: string;
   namePlaceholder: string;
   codePrefix: string;
 }> = [
@@ -208,6 +218,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: 'SINGLE',
     allowedTypes: ['MASSAGE', 'FACIAL', 'BODY_TREATMENT', 'SCRUB', 'AROMATHERAPY', 'HYDROTHERAPY', 'OTHER'],
     defaultResourceKind: 'TREATMENT_ROOM',
+    relevantResourceKinds: ['TREATMENT_ROOM', 'HYDRO', 'SAUNA', 'EQUIPMENT'],
+    defaultTabs: ['VARIANTS', 'STATIONS', 'SAFETY'],
+    showPractitionersField: true,
+    showDeliveryModesByDefault: true,
+    showPatchTestRule: false,
+    variantHint: 'E.g. 60 min / 90 min / Couples',
+    variantPlaceholder: 'e.g. 90-Min Deep Tissue',
+    addonHint: 'E.g. Hot stones, Aromatherapy oil, Foot soak',
+    addonPlaceholder: 'e.g. Hot stones',
+    stepPlaceholder: 'e.g. Steam wrap / Body scrub',
     namePlaceholder: '60-Min Deep Tissue Massage',
     codePrefix: 'SPA',
   },
@@ -224,6 +244,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: '',
     allowedTypes: ['HAIR', 'OTHER'],
     defaultResourceKind: 'HAIR_CHAIR',
+    relevantResourceKinds: ['HAIR_CHAIR', 'EQUIPMENT'],
+    defaultTabs: ['VARIANTS', 'STATIONS', 'STEPS', 'SAFETY'],
+    showPractitionersField: false,
+    showDeliveryModesByDefault: false,
+    showPatchTestRule: true,
+    variantHint: 'E.g. Short / Mid / Waist length, Knotless',
+    variantPlaceholder: 'e.g. Long hair / Waist length',
+    addonHint: 'E.g. Deep conditioning, Scalp treatment, Trim',
+    addonPlaceholder: 'e.g. Scalp treatment',
+    stepPlaceholder: 'e.g. Apply colour / Process / Wash',
     namePlaceholder: 'Silk Press & Blowout',
     codePrefix: 'HAIR',
   },
@@ -240,6 +270,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: '',
     allowedTypes: ['BARBER', 'HAIR', 'OTHER'],
     defaultResourceKind: 'BARBER_CHAIR',
+    relevantResourceKinds: ['BARBER_CHAIR', 'EQUIPMENT'],
+    defaultTabs: ['VARIANTS', 'STATIONS'],
+    showPractitionersField: false,
+    showDeliveryModesByDefault: false,
+    showPatchTestRule: false,
+    variantHint: 'E.g. Adult / Kids, Cut only / Cut + Beard',
+    variantPlaceholder: 'e.g. Cut + Beard trim',
+    addonHint: 'E.g. Hair wash, Black mask, Hot towel shave',
+    addonPlaceholder: 'e.g. Hot towel shave',
+    stepPlaceholder: 'e.g. Apply dye / Process / Rinse',
     namePlaceholder: 'Executive Fade & Beard Sculpt',
     codePrefix: 'BARB',
   },
@@ -256,6 +296,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: '',
     allowedTypes: ['NAIL', 'OTHER'],
     defaultResourceKind: 'NAIL_STATION',
+    relevantResourceKinds: ['NAIL_STATION', 'EQUIPMENT'],
+    defaultTabs: ['VARIANTS', 'STATIONS'],
+    showPractitionersField: false,
+    showDeliveryModesByDefault: false,
+    showPatchTestRule: false,
+    variantHint: 'E.g. Short / Long, Full set / Refill',
+    variantPlaceholder: 'e.g. Full Set Acrylic (Long)',
+    addonHint: 'E.g. Gel soak-off, Nail art, French tip',
+    addonPlaceholder: 'e.g. Gel soak-off',
+    stepPlaceholder: 'e.g. Soak-off / Prep / Sculpt',
     namePlaceholder: 'Deluxe Gel Manicure & Pedicure',
     codePrefix: 'NAIL',
   },
@@ -272,6 +322,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: 'SINGLE',
     allowedTypes: ['LASH_BROW', 'WAXING', 'AESTHETIC', 'FACIAL', 'OTHER'],
     defaultResourceKind: 'LASH_BED',
+    relevantResourceKinds: ['LASH_BED', 'WAX_ROOM', 'TREATMENT_ROOM', 'EQUIPMENT'],
+    defaultTabs: ['VARIANTS', 'STATIONS', 'SAFETY'],
+    showPractitionersField: false,
+    showDeliveryModesByDefault: false,
+    showPatchTestRule: true,
+    variantHint: 'E.g. Classic / Hybrid / Volume, Full set / Infill',
+    variantPlaceholder: 'e.g. Full Set Hybrid Lashes',
+    addonHint: 'E.g. Lash removal, Brow lamination, Jelly mask',
+    addonPlaceholder: 'e.g. Lash removal',
+    stepPlaceholder: 'e.g. Numbing / Treatment / Soothing',
     namePlaceholder: 'Hybrid Lash Extension & Brow Tint',
     codePrefix: 'BTY',
   },
@@ -288,6 +348,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: '',
     allowedTypes: ['MAKEUP', 'OTHER'],
     defaultResourceKind: 'MAKEUP_STATION',
+    relevantResourceKinds: ['MAKEUP_STATION', 'EQUIPMENT'],
+    defaultTabs: ['VARIANTS', 'STATIONS'],
+    showPractitionersField: true,
+    showDeliveryModesByDefault: true,
+    showPatchTestRule: false,
+    variantHint: 'E.g. Soft glam / Full glam / Bridal',
+    variantPlaceholder: 'e.g. Bridal Glam',
+    addonHint: 'E.g. Strip lashes, Gele tying, Touch-up kit',
+    addonPlaceholder: 'e.g. Gele tying',
+    stepPlaceholder: 'e.g. Skin prep / Glam / Setting',
     namePlaceholder: 'Soft Glam Makeup Session',
     codePrefix: 'MKUP',
   },
@@ -304,6 +374,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: 'SINGLE',
     allowedTypes: ['WELLNESS', 'AROMATHERAPY', 'HYDROTHERAPY', 'MASSAGE', 'OTHER'],
     defaultResourceKind: 'TREATMENT_ROOM',
+    relevantResourceKinds: ['TREATMENT_ROOM', 'HYDRO', 'SAUNA', 'EQUIPMENT'],
+    defaultTabs: ['VARIANTS', 'STATIONS', 'SAFETY'],
+    showPractitionersField: true,
+    showDeliveryModesByDefault: true,
+    showPatchTestRule: false,
+    variantHint: 'E.g. 45 min / 60 min / 90 min session',
+    variantPlaceholder: 'e.g. 90-Min Recovery Session',
+    addonHint: 'E.g. Cupping, Breathwork, Herbal tea ritual',
+    addonPlaceholder: 'e.g. Herbal tea ritual',
+    stepPlaceholder: 'e.g. Warm-up / Therapy / Cool-down',
     namePlaceholder: 'Guided Wellness Recovery Session',
     codePrefix: 'WELL',
   },
@@ -320,6 +400,16 @@ const ARCHETYPES: Array<{
     defaultRoomType: '',
     allowedTypes: ['WELLNESS', 'FACIAL', 'AESTHETIC', 'HAIR', 'LASH_BROW', 'MASSAGE', 'OTHER'],
     defaultResourceKind: 'OTHER',
+    relevantResourceKinds: ['OTHER'],
+    defaultTabs: ['VARIANTS', 'SAFETY'],
+    showPractitionersField: false,
+    showDeliveryModesByDefault: false,
+    showPatchTestRule: false,
+    variantHint: 'E.g. 15 min check-in / 45 min deep-dive',
+    variantPlaceholder: 'e.g. 45-Min Skin Review',
+    addonHint: 'E.g. Custom routine PDF, Follow-up chat',
+    addonPlaceholder: 'e.g. Custom routine PDF',
+    stepPlaceholder: 'e.g. Intake review / Call',
     namePlaceholder: '1-on-1 Skincare Consultation',
     codePrefix: 'CONS',
   },
@@ -454,6 +544,10 @@ export default function SpaServicesPage() {
 
   const [optionsModalServiceId, setOptionsModalServiceId] = useState<string>('');
   const [optionsTab, setOptionsTab] = useState<OptionsTab>('VARIANTS');
+  const [showAllConfigureOptions, setShowAllConfigureOptions] = useState(false);
+  const [showAllStationKinds, setShowAllStationKinds] = useState(false);
+  const [showExtraDeliveryOptions, setShowExtraDeliveryOptions] = useState(false);
+  const [showExtraPractitioners, setShowExtraPractitioners] = useState(false);
   const [savingOption, setSavingOption] = useState(false);
 
   const [variantForm, setVariantForm] = useState({ name: '', code: '', price: 0, durationMinutes: 60 });
@@ -516,6 +610,82 @@ export default function SpaServicesPage() {
     () => services.find((svc) => svc.id === optionsModalServiceId) ?? null,
     [services, optionsModalServiceId],
   );
+
+  const optionsArchetype = useMemo(() => {
+    if (!optionsService) return ARCHETYPES[0];
+    return ARCHETYPE_BY_KEY.get(archetypeFromService(optionsService)) ?? ARCHETYPES[0];
+  }, [optionsService]);
+
+  const { visibleOptionsTabs, hasHiddenOptionsTabs, showPatchTestSection } = useMemo(() => {
+    if (!optionsService) {
+      return {
+        visibleOptionsTabs: [] as Array<{ key: OptionsTab; label: string; icon: React.ComponentType<{ className?: string }> }>,
+        hasHiddenOptionsTabs: false,
+        showPatchTestSection: false,
+      };
+    }
+    const allTabs: Array<{ key: OptionsTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+      { key: 'VARIANTS', label: 'Variants & Add-ons', icon: Layers },
+      { key: 'STATIONS', label: 'Stations', icon: Settings2 },
+      { key: 'STEPS', label: 'Steps', icon: ListChecks },
+      { key: 'SAFETY', label: 'Safety & Consent', icon: ShieldCheck },
+    ];
+    const hasSavedStations = (optionsService.resourceRequirements?.length ?? 0) > 0;
+    const hasSavedSteps = (optionsService.steps?.length ?? 0) > 0;
+    const hasSavedPatchTest =
+      optionsService.patchTestRequiredHours !== null &&
+      optionsService.patchTestRequiredHours !== undefined &&
+      Number(optionsService.patchTestRequiredHours) > 0;
+    const hasSavedSafety =
+      (optionsService.formFields?.length ?? 0) > 0 ||
+      (optionsService.consentTemplates?.length ?? 0) > 0 ||
+      hasSavedPatchTest;
+
+    const applicable = allTabs.filter((tab) => {
+      if (tab.key === 'VARIANTS') return true;
+      if (showAllConfigureOptions) {
+        if (optionsService.isConsultation && (tab.key === 'STATIONS' || tab.key === 'STEPS')) {
+          return (tab.key === 'STATIONS' && hasSavedStations) || (tab.key === 'STEPS' && hasSavedSteps);
+        }
+        return true;
+      }
+      if (optionsArchetype.defaultTabs.includes(tab.key)) return true;
+      if (tab.key === 'STATIONS' && hasSavedStations) return true;
+      if (tab.key === 'STEPS' && hasSavedSteps) return true;
+      if (tab.key === 'SAFETY' && hasSavedSafety) return true;
+      return false;
+    });
+
+    const maxPossibleTabs = optionsService.isConsultation
+      ? 2 + (hasSavedStations ? 1 : 0) + (hasSavedSteps ? 1 : 0)
+      : allTabs.length;
+    const patchTestVisible =
+      showAllConfigureOptions || optionsArchetype.showPatchTestRule || hasSavedPatchTest;
+    const hiddenTabExists = applicable.length < maxPossibleTabs;
+    const hiddenPatchTestExists = !optionsService.isConsultation && !patchTestVisible;
+
+    return {
+      visibleOptionsTabs: applicable,
+      hasHiddenOptionsTabs: !showAllConfigureOptions && (hiddenTabExists || hiddenPatchTestExists),
+      showPatchTestSection: patchTestVisible,
+    };
+  }, [optionsService, optionsArchetype, showAllConfigureOptions]);
+
+  const scopedResourceKindOptions: SpaSelectOption[] = useMemo(() => {
+    const allowed = showAllStationKinds
+      ? SPA_RESOURCE_KINDS
+      : optionsArchetype.relevantResourceKinds;
+    const unique = new Set<SpaResourceKind>(allowed);
+    if (optionsService) {
+      for (const req of optionsService.resourceRequirements ?? []) {
+        unique.add(req.resourceKind as SpaResourceKind);
+      }
+    }
+    return SPA_RESOURCE_KINDS.filter((kind) => unique.has(kind)).map((kind) => ({
+      value: kind,
+      label: SPA_RESOURCE_KIND_LABELS[kind],
+    }));
+  }, [optionsArchetype, optionsService, showAllStationKinds]);
 
   useEffect(() => {
     if (optionsService) {
@@ -598,6 +768,14 @@ export default function SpaServicesPage() {
   const showLegacyRoomField =
     !form.isConsultation && ROOM_BASED_DEPARTMENTS.has(form.department);
 
+  const hasNonInSpaDelivery = form.supportedDeliveryModes.some((mode) => mode !== 'IN_SPA');
+  const showPractitionersSection =
+    !form.isConsultation &&
+    (currentArchetype.showPractitionersField || form.requiredTherapists > 1 || showExtraPractitioners);
+  const showDeliveryModesSection =
+    !form.isConsultation &&
+    (currentArchetype.showDeliveryModesByDefault || hasNonInSpaDelivery || showExtraDeliveryOptions);
+
   function openCreateModal(archetype?: ServiceArchetypeKey) {
     const inferred: ServiceArchetypeKey =
       archetype ||
@@ -608,6 +786,8 @@ export default function SpaServicesPage() {
     setForm(defaultFormForArchetype(inferred));
     setShowAdvancedPricing(false);
     setShowAllServiceTypes(false);
+    setShowExtraDeliveryOptions(false);
+    setShowExtraPractitioners(false);
     setSubmitThenConfigure(false);
     setServiceModalOpen(true);
   }
@@ -649,6 +829,8 @@ export default function SpaServicesPage() {
     });
     setShowAdvancedPricing(svc.taxTreatment !== 'STANDARD' || Number(svc.taxRate ?? 7.5) !== 7.5);
     setShowAllServiceTypes(false);
+    setShowExtraDeliveryOptions(deliveryModes.some((mode) => mode !== 'IN_SPA'));
+    setShowExtraPractitioners(Number(svc.requiredTherapists || 1) > 1);
     setSubmitThenConfigure(false);
     setServiceModalOpen(true);
   }
@@ -656,6 +838,8 @@ export default function SpaServicesPage() {
   function openOptionsModal(svc: SpaServiceItem, initialTab?: OptionsTab) {
     setOptionsModalServiceId(svc.id);
     setOptionsTab(initialTab || (svc.isConsultation ? 'SAFETY' : 'VARIANTS'));
+    setShowAllConfigureOptions(false);
+    setShowAllStationKinds(false);
     setEditingVariantId(null);
     setVariantForm({
       name: '',
@@ -668,6 +852,8 @@ export default function SpaServicesPage() {
   function selectArchetype(key: ServiceArchetypeKey) {
     const arch = ARCHETYPE_BY_KEY.get(key) ?? ARCHETYPES[0];
     setShowAllServiceTypes(false);
+    setShowExtraDeliveryOptions(false);
+    setShowExtraPractitioners(false);
     setForm((prev) => ({
       ...prev,
       archetype: arch.key,
@@ -1121,15 +1307,6 @@ export default function SpaServicesPage() {
     { value: 'ACTIVE', label: 'Active Only' },
     { value: 'PAUSED', label: 'Paused Only' },
   ];
-
-  const resourceKindOptions: SpaSelectOption[] = useMemo(
-    () =>
-      SPA_RESOURCE_KINDS.map((kind) => ({
-        value: kind,
-        label: SPA_RESOURCE_KIND_LABELS[kind],
-      })),
-    [],
-  );
 
   const fieldTypeOptions: SpaSelectOption[] = [
     { value: 'TEXT', label: 'Short Text' },
@@ -1855,32 +2032,36 @@ export default function SpaServicesPage() {
                 4. Room, Staff &amp; Delivery
               </span>
 
-              <div className={cn('grid grid-cols-1 gap-3', showLegacyRoomField ? 'sm:grid-cols-2' : 'sm:grid-cols-1')}>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">Practitioners Required</label>
-                  <SpaSelect
-                    value={String(form.requiredTherapists)}
-                    onValueChange={(val) =>
-                      setForm((prev) => ({ ...prev, requiredTherapists: Number(val || 1) }))
-                    }
-                    options={practitionersOptions}
-                    searchable={false}
-                  />
+              {(showPractitionersSection || showLegacyRoomField) && (
+                <div className={cn('grid grid-cols-1 gap-3', showPractitionersSection && showLegacyRoomField ? 'sm:grid-cols-2' : 'sm:grid-cols-1')}>
+                  {showPractitionersSection && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">Practitioners Required</label>
+                      <SpaSelect
+                        value={String(form.requiredTherapists)}
+                        onValueChange={(val) =>
+                          setForm((prev) => ({ ...prev, requiredTherapists: Number(val || 1) }))
+                        }
+                        options={practitionersOptions}
+                        searchable={false}
+                      />
+                    </div>
+                  )}
+                  {showLegacyRoomField && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        Room Type (for legacy rooms)
+                      </label>
+                      <SpaSelect
+                        value={form.requiresRoomType}
+                        onValueChange={(val) => setForm((prev) => ({ ...prev, requiresRoomType: val }))}
+                        options={roomTypeSelectOptions}
+                        searchable={false}
+                      />
+                    </div>
+                  )}
                 </div>
-                {showLegacyRoomField && (
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">
-                      Room Type (for legacy rooms)
-                    </label>
-                    <SpaSelect
-                      value={form.requiresRoomType}
-                      onValueChange={(val) => setForm((prev) => ({ ...prev, requiresRoomType: val }))}
-                      options={roomTypeSelectOptions}
-                      searchable={false}
-                    />
-                  </div>
-                )}
-              </div>
+              )}
 
               {!showLegacyRoomField && (
                 <p className="rounded-xl border border-white/[0.06] bg-[#08111e] px-3 py-2 text-[11px] text-slate-400">
@@ -1888,60 +2069,85 @@ export default function SpaServicesPage() {
                 </p>
               )}
 
-              <div className="space-y-2 pt-1">
-                <label className="block text-xs font-medium text-slate-300">
-                  Delivery Modes &amp; Callout Fees (Optional Override)
-                </label>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {DELIVERY_MODE_KEYS.map((mode) => {
-                    const enabled = form.supportedDeliveryModes.includes(mode);
-                    return (
-                      <div
-                        key={mode}
-                        className={cn(
-                          'flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition',
-                          enabled
-                            ? 'border-[#d894a3]/40 bg-[#d894a3]/[0.08]'
-                            : 'border-white/[0.08] bg-[#08111e]',
-                        )}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggleDeliveryMode(mode)}
-                          className="flex min-w-0 items-center gap-2 text-left text-slate-200"
+              {showDeliveryModesSection && (
+                <div className="space-y-2 pt-1">
+                  <label className="block text-xs font-medium text-slate-300">
+                    Delivery Modes &amp; Callout Fees (Optional Override)
+                  </label>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {DELIVERY_MODE_KEYS.map((mode) => {
+                      const enabled = form.supportedDeliveryModes.includes(mode);
+                      return (
+                        <div
+                          key={mode}
+                          className={cn(
+                            'flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition',
+                            enabled
+                              ? 'border-[#d894a3]/40 bg-[#d894a3]/[0.08]'
+                              : 'border-white/[0.08] bg-[#08111e]',
+                          )}
                         >
-                          <span
-                            className={cn(
-                              'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
-                              enabled
-                                ? 'border-[#d894a3] bg-[#d894a3] text-[#15080d]'
-                                : 'border-white/25 bg-transparent',
-                            )}
+                          <button
+                            type="button"
+                            onClick={() => toggleDeliveryMode(mode)}
+                            className="flex min-w-0 items-center gap-2 text-left text-slate-200"
                           >
-                            {enabled && <Check className="h-3 w-3" />}
-                          </span>
-                          <span className="truncate">{SPA_DELIVERY_MODE_LABELS[mode]}</span>
-                        </button>
-                        {enabled && mode !== 'IN_SPA' && (
-                          <input
-                            type="number"
-                            min={0}
-                            placeholder="Fee ₦"
-                            value={form.deliverySurcharges[mode] ?? ''}
-                            onChange={(e) =>
-                              setForm((prev) => ({
-                                ...prev,
-                                deliverySurcharges: { ...prev.deliverySurcharges, [mode]: e.target.value },
-                              }))
-                            }
-                            className="h-7 w-24 shrink-0 rounded-lg border border-white/[0.1] bg-[#08111e] px-2 text-[11px] text-white outline-none focus:border-[#d894a3]/50"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
+                            <span
+                              className={cn(
+                                'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                                enabled
+                                  ? 'border-[#d894a3] bg-[#d894a3] text-[#15080d]'
+                                  : 'border-white/25 bg-transparent',
+                              )}
+                            >
+                              {enabled && <Check className="h-3 w-3" />}
+                            </span>
+                            <span className="truncate">{SPA_DELIVERY_MODE_LABELS[mode]}</span>
+                          </button>
+                          {enabled && mode !== 'IN_SPA' && (
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="Fee ₦"
+                              value={form.deliverySurcharges[mode] ?? ''}
+                              onChange={(e) =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  deliverySurcharges: { ...prev.deliverySurcharges, [mode]: e.target.value },
+                                }))
+                              }
+                              className="h-7 w-24 shrink-0 rounded-lg border border-white/[0.1] bg-[#08111e] px-2 text-[11px] text-white outline-none focus:border-[#d894a3]/50"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {(!showPractitionersSection || !showDeliveryModesSection) && (
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  {!showPractitionersSection && (
+                    <button
+                      type="button"
+                      onClick={() => setShowExtraPractitioners(true)}
+                      className="rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+                    >
+                      + Multi-specialist
+                    </button>
+                  )}
+                  {!showDeliveryModesSection && (
+                    <button
+                      type="button"
+                      onClick={() => setShowExtraDeliveryOptions(true)}
+                      className="rounded-lg border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+                    >
+                      + Delivery &amp; Callout Fees
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -2011,7 +2217,11 @@ export default function SpaServicesPage() {
       <SpaModal
         open={Boolean(optionsService)}
         onOpenChange={(open) => {
-          if (!open) setOptionsModalServiceId('');
+          if (!open) {
+            setOptionsModalServiceId('');
+            setShowAllConfigureOptions(false);
+            setShowAllStationKinds(false);
+          }
         }}
         eyebrow="Advanced Setup"
         title={optionsService ? optionsService.name : 'Configure Service'}
@@ -2024,39 +2234,45 @@ export default function SpaServicesPage() {
       >
         {optionsService && (
           <div className="space-y-4">
-            {/* Modal Tabs */}
-            <div className="flex gap-1.5 overflow-x-auto rounded-xl border border-white/[0.07] bg-[#0c1624] p-1 sm:flex-wrap">
-              {(
-                [
-                  { key: 'VARIANTS', label: 'Variants & Add-ons', icon: Layers },
-                  ...(!optionsService.isConsultation
-                    ? [
-                        { key: 'STATIONS', label: 'Stations', icon: Settings2 },
-                        { key: 'STEPS', label: 'Steps', icon: ListChecks },
-                      ]
-                    : []),
-                  { key: 'SAFETY', label: 'Safety & Consent', icon: ShieldCheck },
-                ] as Array<{ key: OptionsTab; label: string; icon: React.ComponentType<{ className?: string }> }>
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = optionsTab === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setOptionsTab(tab.key)}
-                    className={cn(
-                      'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap sm:flex-1',
-                      active
-                        ? 'bg-[#d894a3]/20 text-[#f0c0ca]'
-                        : 'text-slate-400 hover:bg-white/[0.04] hover:text-white',
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {tab.label}
-                  </button>
-                );
-              })}
+            {/* Modal Tabs (tailored per service type; saved data always stays visible) */}
+            <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto rounded-xl border border-white/[0.07] bg-[#0c1624] p-1 sm:flex-wrap">
+                {visibleOptionsTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = optionsTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setOptionsTab(tab.key)}
+                      className={cn(
+                        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap sm:flex-1',
+                        active
+                          ? 'bg-[#d894a3]/20 text-[#f0c0ca]'
+                          : 'text-slate-400 hover:bg-white/[0.04] hover:text-white',
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {(hasHiddenOptionsTabs || showAllConfigureOptions) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !showAllConfigureOptions;
+                    setShowAllConfigureOptions(next);
+                    if (!next && !optionsArchetype.defaultTabs.includes(optionsTab)) {
+                      setOptionsTab(optionsArchetype.defaultTabs[0] ?? 'VARIANTS');
+                    }
+                  }}
+                  className="shrink-0 rounded-xl border border-white/[0.1] bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
+                >
+                  {showAllConfigureOptions ? 'Less options' : '+ More options'}
+                </button>
+              )}
             </div>
 
             {optionsTab === 'VARIANTS' && (
@@ -2065,7 +2281,7 @@ export default function SpaServicesPage() {
                 <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
                   <div>
                     <p className="text-xs font-semibold text-white">Variants / Options</p>
-                    <p className="text-[11px] text-slate-400">E.g. Short / Long hair, 60 / 90 min</p>
+                    <p className="text-[11px] text-slate-400">{optionsArchetype.variantHint}</p>
                   </div>
                   {(optionsService.variants ?? []).length > 0 && (
                     <div className="space-y-1.5">
@@ -2111,7 +2327,7 @@ export default function SpaServicesPage() {
                       <input
                         value={variantForm.name}
                         onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })}
-                        placeholder="e.g. Short hair / 90-Min"
+                        placeholder={optionsArchetype.variantPlaceholder}
                         className="h-9 w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
                       />
                     </div>
@@ -2171,7 +2387,7 @@ export default function SpaServicesPage() {
                 <div className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
                   <div>
                     <p className="text-xs font-semibold text-white">Optional Add-ons</p>
-                    <p className="text-[11px] text-slate-400">E.g. Hot stones, Scalp treatment, Gel soak-off</p>
+                    <p className="text-[11px] text-slate-400">{optionsArchetype.addonHint}</p>
                   </div>
                   {(optionsService.addonLinks ?? []).length > 0 && (
                     <div className="space-y-1.5">
@@ -2189,7 +2405,7 @@ export default function SpaServicesPage() {
                     <input
                       value={addonForm.name}
                       onChange={(e) => setAddonForm({ ...addonForm, name: e.target.value })}
-                      placeholder="Add-on name (e.g. Scalp treatment)"
+                      placeholder={`Add-on name (${optionsArchetype.addonPlaceholder})`}
                       className="col-span-2 h-9 rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-[#d894a3]/50"
                     />
                     <input
@@ -2266,14 +2482,25 @@ export default function SpaServicesPage() {
 
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[10px] uppercase text-slate-400">Station Type</label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label className="block text-[10px] uppercase text-slate-400">Station Type</label>
+                      {optionsArchetype.relevantResourceKinds.length < SPA_RESOURCE_KINDS.length && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllStationKinds((prev) => !prev)}
+                          className="text-[10px] font-medium text-[#f0c0ca] hover:underline"
+                        >
+                          {showAllStationKinds ? 'Show relevant only' : 'Show all types'}
+                        </button>
+                      )}
+                    </div>
                     <SpaSelect
                       size="sm"
                       value={requirementForm.resourceKind}
                       onValueChange={(val) =>
                         setRequirementForm({ ...requirementForm, resourceKind: val as SpaResourceKind, resourceId: '' })
                       }
-                      options={resourceKindOptions}
+                      options={scopedResourceKindOptions}
                     />
                   </div>
                   <div>
@@ -2388,7 +2615,7 @@ export default function SpaServicesPage() {
                   <input
                     value={stepForm.name}
                     onChange={(e) => setStepForm({ ...stepForm, name: e.target.value })}
-                    placeholder="e.g. Apply colour"
+                    placeholder={optionsArchetype.stepPlaceholder}
                     className="h-9 rounded-xl border border-white/[0.11] bg-[#08111e] px-2.5 text-xs text-white"
                   />
                   <input
@@ -2546,6 +2773,7 @@ export default function SpaServicesPage() {
                 </div>
 
                 {/* Patch Test Rule */}
+                {showPatchTestSection && (
                 <div className="space-y-2 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4">
                   <p className="text-xs font-semibold text-white">Patch Test Rule</p>
                   <p className="text-[11px] text-slate-400">
@@ -2571,6 +2799,7 @@ export default function SpaServicesPage() {
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             )}
           </div>
