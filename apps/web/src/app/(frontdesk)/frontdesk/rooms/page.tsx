@@ -9,6 +9,7 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import {
   AlertTriangle,
   ArrowLeft,
+  Ban,
   BedDouble,
   DoorOpen,
   Key,
@@ -21,6 +22,7 @@ import {
 import { formatRoomNumber } from '@/lib/format-room';
 import { FrontDeskRoomStatusDialog } from '@/components/frontdesk/FrontDeskRoomStatusDialog';
 import { FrontDeskOccupiedRoomDialog } from '@/components/frontdesk/FrontDeskOccupiedRoomDialog';
+import { FrontDeskRoomBlockDialog } from '@/components/frontdesk/FrontDeskRoomBlockDialog';
 import {
   FrontDeskEmptyState,
   FrontDeskHeroHeader,
@@ -46,6 +48,7 @@ export default function FrontDeskRoomsPage() {
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('ALL');
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
+  const [blockRoom, setBlockRoom] = useState<Room | null>(null);
 
   const { provider } = useLodgeCoreProvider();
 
@@ -306,13 +309,34 @@ export default function FrontDeskRoomsPage() {
                             </span>
                           </div>
 
-                          <div className="mt-auto">
-                            <h3 className="font-mono text-2xl font-bold tracking-tight text-[#F8F6F0] transition-colors group-hover:text-[#F6DFB0] tabular-nums">
-                              {formatRoomNumber(room.number)}
-                            </h3>
-                            <p className="mt-1 truncate text-xs font-medium text-zinc-400">
-                              {room.roomType?.name ?? 'Standard Room'}
-                            </p>
+                          <div className="mt-auto flex items-end justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="font-mono text-2xl font-bold tracking-tight text-[#F8F6F0] transition-colors group-hover:text-[#F6DFB0] tabular-nums">
+                                {formatRoomNumber(room.number)}
+                              </h3>
+                              <p className="mt-1 truncate text-xs font-medium text-zinc-400">
+                                {room.roomType?.name ?? 'Standard Room'}
+                              </p>
+                            </div>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setBlockRoom(room);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setBlockRoom(room);
+                                }
+                              }}
+                              title="Manage OOO / OOS room blocks"
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#171922] text-zinc-400 hover:border-rose-500/40 hover:text-rose-300 transition"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                            </span>
                           </div>
                         </button>
                       ))}
@@ -337,6 +361,15 @@ export default function FrontDeskRoomsPage() {
         isOpen={Boolean(selectedRoom && ['OCCUPIED', 'RESERVED'].includes(selectedRoom.status))}
         onClose={() => setSelectedRoom(null)}
       />
+
+      {propertyId && (
+        <FrontDeskRoomBlockDialog
+          open={Boolean(blockRoom)}
+          onOpenChange={(open) => { if (!open) setBlockRoom(null); }}
+          propertyId={propertyId}
+          room={blockRoom}
+        />
+      )}
     </div>
   );
 }

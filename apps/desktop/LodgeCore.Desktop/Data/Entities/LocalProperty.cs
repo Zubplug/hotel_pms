@@ -44,4 +44,7 @@ public class LocalProperty
     public bool NoShowRefundableUnusedNights { get; set; } = true;
     public bool NoShowAllowReinstatement { get; set; } = true;
     public bool NoShowReinstatementRequiresApproval { get; set; } = true;
+    public string CheckInTime { get; set; } = "14:00";
+    public string CheckOutTime { get; set; } = "12:00";
+    public string? StayTimingPolicyJson { get; set; }
 }

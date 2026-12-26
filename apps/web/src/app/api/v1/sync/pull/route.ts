@@ -1296,6 +1296,9 @@ export async function GET(req: NextRequest) {
       refundApprovalThreshold: Number(financialControls.refundApprovalThreshold ?? 1),
       offlineHighValueDepositPolicy: String(financialControls.offlineHighValueDepositPolicy ?? 'ALLOW_WITH_APPROVAL').toUpperCase(),
       noShowCutoffTime: noShowPolicy?.cutoffTime ?? '02:00',
+      checkInTime: property.checkInTime || '14:00',
+      checkOutTime: property.checkOutTime || '12:00',
+      stayTimingPolicyJson: JSON.stringify(((property.settings as any)?.stayTimingPolicy) ?? null),
       noShowGracePeriodMinutes: noShowPolicy?.gracePeriodMinutes ?? 0,
       noShowChargeType: noShowPolicy?.chargeType ?? 'FIRST_NIGHT',
       noShowChargeValue: Number(noShowPolicy?.chargeValue ?? 0),
@@ -1356,6 +1359,21 @@ export async function GET(req: NextRequest) {
       cityLedgerEntries,
       cityLedgerAllocations,
       onlineBookingNotifications,
+      roomBlocks: await prisma.roomBlock.findMany({
+        where: { propertyId, status: 'ACTIVE' },
+        orderBy: { startDate: 'asc' },
+        take: 200,
+      }).catch(() => []),
+      guestServiceRequests: await prisma.guestServiceRequest.findMany({
+        where: { propertyId, isActive: true, status: { in: ['PENDING', 'ACKNOWLEDGED', 'IN_PROGRESS'] } },
+        orderBy: [{ scheduledFor: 'asc' }, { requestedAt: 'desc' }],
+        take: 200,
+      }).catch(() => []),
+      frontdeskShiftLogs: await prisma.frontdeskShiftLog.findMany({
+        where: { propertyId },
+        orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+        take: 150,
+      }).catch(() => []),
       spaSnapshot: {
         propertyType: property.propertyType,
         locations: spaLocations,

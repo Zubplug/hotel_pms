@@ -139,6 +139,7 @@ public static class MauiProgram
             db.ApplyPoolOperationsSchemaAsync().GetAwaiter().GetResult();
             db.ApplyPosOrderFulfillmentSchemaAsync().GetAwaiter().GetResult();
             db.ApplyCommerceInboundOrderSchemaAsync().GetAwaiter().GetResult(); // Food Commerce online order injection
+            db.ApplyFrontDeskOpsSchemaAsync().GetAwaiter().GetResult(); // Room blocks, wake-up/guest requests, shift logbook
         }
 
         return app;

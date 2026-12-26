@@ -59,6 +59,9 @@ import {
   Landmark,
   Wallet,
   ReceiptText,
+  AlarmClock,
+  ClipboardList,
+  Crown,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useNavigationModules } from '@/lib/auth/useNavigationModules';
@@ -792,6 +795,9 @@ export default function ReceptionistDashboardPage() {
             </div>
             <div className="space-y-1">
               <PulseItem icon={LogIn} label="Guests arriving" value={`${arrivals.length} scheduled today`} onClick={() => setActiveTab('arrivals')} />
+              <PulseItem icon={Crown} label="VIP arrivals" value={`${Number((dashboardData as any)?.briefing?.vipArrivals ?? arrivals.filter((a: any) => a?.isVip).length)} expected today`} tone="amber" onClick={() => setActiveTab('arrivals')} />
+              <PulseItem icon={AlarmClock} label="Wake-ups & requests" value={`${Number((dashboardData as any)?.briefing?.pendingRequests ?? 0)} open`} tone={Number((dashboardData as any)?.briefing?.wakeUpsDue ?? 0) > 0 ? 'amber' : 'emerald'} onClick={() => router.push('/frontdesk/requests')} />
+              <PulseItem icon={ClipboardList} label="Shift logbook" value={`${Number((dashboardData as any)?.briefing?.unacknowledgedLogs ?? 0)} awaiting ack`} tone={Number((dashboardData as any)?.briefing?.pinnedLogs ?? 0) > 0 ? 'rose' : 'emerald'} onClick={() => router.push('/frontdesk/logbook')} />
               <PulseItem icon={LogOut} label="Guests departing" value={`${departures.length} due out`} tone="amber" onClick={() => setActiveTab('departures')} />
               <PulseItem icon={CheckCircle2} label="Rooms ready" value={`${kpis.roomsAvailable} of ${kpis.roomsTotal} sellable`} tone="emerald" onClick={() => router.push('/frontdesk/rooms')} />
               <PulseItem icon={AlertCircle} label="Needs attention" value={`${roomsNeedingAttention + unsettledArrivals + paymentRequired.length} open items`} tone={roomsNeedingAttention + unsettledArrivals + paymentRequired.length > 0 ? 'rose' : 'emerald'} />
@@ -829,6 +835,8 @@ export default function ReceptionistDashboardPage() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             { label: 'Room Status',    icon: Key,         action: () => router.push('/frontdesk/rooms'),        color: 'text-[#E5C17B]' },
+            { label: 'Wake-Ups',       icon: AlarmClock,  action: () => router.push('/frontdesk/requests'),     color: 'text-amber-300' },
+            { label: 'Shift Logbook',  icon: ClipboardList, action: () => router.push('/frontdesk/logbook'),    color: 'text-sky-300' },
             { label: 'City Ledger',    icon: Landmark,    action: () => router.push('/frontdesk/city-ledger'), color: 'text-emerald-400' },
             { label: 'Guest Credit',   icon: Wallet,      action: () => router.push('/frontdesk/guest-credits'), color: 'text-amber-400' },
             ...(!isManualKeyMode ? [{ label: 'Re-Encode Card', icon: KeySquare, action: () => setReencodeCardOpen(true), color: 'text-rose-400' }] : []),

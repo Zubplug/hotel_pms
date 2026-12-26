@@ -110,6 +110,8 @@ function buildQueue(data: NightAuditData): QueueItem[] {
     push({ id: stableId('guest-credit', it), label: 'Guest Credit Approval', description: String(it.reason ?? it.details?.targetFolioId ?? 'Guest credit request'), type: 'blocker', category: 'financial', actionType: 'GUEST_CREDIT_APPLICATION_APPROVAL', payload: it }));
   (data.financial.pendingReinstatementApprovals || []).forEach((it: any) =>
     push({ id: stableId('reinstatement', it), label: 'Reinstatement Approval', description: String(it.details?.guestName ?? it.reason ?? 'Reservation reinstatement'), type: 'blocker', category: 'financial', actionType: 'REINSTATEMENT_APPROVAL', payload: it }));
+  (data.financial.pendingStayTimingConcessions || []).forEach((it: any) =>
+    push({ id: stableId('stay-timing-conc', it), label: `${it.details?.kind === 'LATE_CHECK_OUT' ? 'Late Check-Out' : 'Early Check-In'} ${it.details?.concessionType === 'DISCOUNT' ? 'Discount' : 'Waiver'}`, description: String(it.details?.guestName ?? it.reason ?? 'Fee concession pending approval'), type: 'blocker', category: 'financial', actionType: 'REINSTATEMENT_APPROVAL', payload: it }));
   (data.financial.emergencyFrontdeskOperations || []).forEach((it: any) =>
     push({ id: stableId('emergency-fd', it), label: 'Emergency Front Desk', description: String(it.operationType ?? 'Emergency operation'), type: 'blocker', category: 'financial', actionType: 'EMERGENCY_FRONTDESK_OPERATION', payload: it }));
 

@@ -600,6 +600,51 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.GetEventHallsAsync(
                         parameters?["propertyId"]?.ToString() ?? "");
                     break;
+                case "reservations.getStayTimingPolicy":
+                    responseData = await pmsInterop.GetStayTimingPolicyAsync(parameters?["propertyId"]?.ToString() ?? "");
+                    break;
+                case "reservations.updateStayTiming":
+                    responseData = await pmsInterop.UpdateStayTimingAsync(parameters?.ToString() ?? "{}");
+                    break;
+                case "roomBlocks.list":
+                    responseData = await pmsInterop.ListRoomBlocksAsync(
+                        parameters?["propertyId"]?.ToString() ?? "",
+                        parameters?["roomId"]?.ToString());
+                    break;
+                case "roomBlocks.create":
+                    responseData = await pmsInterop.CreateRoomBlockAsync(parameters?.ToString() ?? "{}");
+                    break;
+                case "roomBlocks.cancel":
+                    responseData = await pmsInterop.CancelRoomBlockAsync(parameters?["id"]?.ToString() ?? "");
+                    break;
+                case "guestRequests.list":
+                    responseData = await pmsInterop.ListGuestRequestsAsync(
+                        parameters?["propertyId"]?.ToString() ?? "",
+                        parameters?["status"]?.ToString(),
+                        parameters?["type"]?.ToString());
+                    break;
+                case "guestRequests.create":
+                    responseData = await pmsInterop.CreateGuestRequestAsync(parameters?.ToString() ?? "{}");
+                    break;
+                case "guestRequests.updateStatus":
+                    responseData = await pmsInterop.UpdateGuestRequestStatusAsync(
+                        parameters?["id"]?.ToString() ?? "",
+                        parameters?["status"]?.ToString() ?? "COMPLETED");
+                    break;
+                case "shiftLogs.list":
+                    responseData = await pmsInterop.ListShiftLogsAsync(
+                        parameters?["propertyId"]?.ToString() ?? "",
+                        parameters?["filter"]?.ToString(),
+                        parameters?["category"]?.ToString());
+                    break;
+                case "shiftLogs.create":
+                    responseData = await pmsInterop.CreateShiftLogAsync(parameters?.ToString() ?? "{}");
+                    break;
+                case "shiftLogs.update":
+                    responseData = await pmsInterop.UpdateShiftLogAsync(
+                        parameters?["id"]?.ToString() ?? "",
+                        parameters?["action"]?.ToString() ?? "ACKNOWLEDGE");
+                    break;
                 case "folios.addPayment":
                     responseData = await pmsInterop.RecordPaymentAsync(
                         parameters?["folioId"]?.ToString() ?? "",

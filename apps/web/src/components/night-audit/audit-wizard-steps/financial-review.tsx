@@ -68,7 +68,29 @@ const formatMoney = (amount: number, currency: string = 'NGN') => {
 };
 
 export function FinancialReview({ data, onResolve, onRefresh }: FinancialReviewProps) {
-  const { pendingNightAuditPostings = [], unverifiedComplimentary, pendingDiscounts, pendingCheckInBypasses, pendingCityLedgerApprovals = [], pendingGuestFolioTransfers = [], pendingGuestCreditApplications = [], pendingReinstatementApprovals = [], paymentCorrections = [], emergencyFrontdeskOperations = [], eventHall, guestAmenity } = data.financial;
+  const { pendingNightAuditPostings = [], unverifiedComplimentary, pendingDiscounts, pendingCheckInBypasses, pendingCityLedgerApprovals = [], pendingGuestFolioTransfers = [], pendingGuestCreditApplications = [], pendingReinstatementApprovals = [], pendingStayTimingConcessions = [], paymentCorrections = [], emergencyFrontdeskOperations = [], eventHall, guestAmenity } = data.financial;
+  const [stayTimingBusyId, setStayTimingBusyId] = useState<string | null>(null);
+  const decideStayTimingConcession = async (id: string, decision: 'APPROVE' | 'REJECT') => {
+    const notes = decision === 'REJECT' ? window.prompt('Reason for rejecting this waiver/discount request:')?.trim() : '';
+    if (decision === 'REJECT' && !notes) return;
+    setStayTimingBusyId(id);
+    try {
+      const res = await fetch(`/api/v1/approval-center/stay-timing/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, reviewNotes: notes || undefined }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b?.error?.message || 'Unable to process approval');
+      }
+      onRefresh?.();
+    } catch (e: any) {
+      window.alert(e?.message || 'Unable to process approval');
+    } finally {
+      setStayTimingBusyId(null);
+    }
+  };
   const [busyItemKey, setBusyItemKey] = useState<string | null>(null);
   const propertyId = data.property.id;
   const businessDateStr = data.businessDate ? String(data.businessDate).slice(0, 10) : '';
@@ -85,7 +107,7 @@ export function FinancialReview({ data, onResolve, onRefresh }: FinancialReviewP
     (eventHall?.postedCount || 0) > 0 ||
     (eventHall?.rejectedCount || 0) > 0;
 
-  const hasIssues = (pendingNightAuditPostings?.length || 0) > 0 || unverifiedCompl.length > 0 || pendingCityLedgerApprovals.length > 0 || pendingGuestFolioTransfers.length > 0 || pendingGuestCreditApplications.length > 0 || pendingReinstatementApprovals.length > 0 || paymentCorrections.length > 0 || emergencyFrontdeskOperations.length > 0 || (pendingDiscounts?.length || 0) > 0 || (pendingCheckInBypasses?.length || 0) > 0 || (eventHall?.warnings || 0) > 0 || (eventHall?.blockers || 0) > 0 || hasEventActivity || (guestAmenity?.blockers?.length || 0) > 0 || (guestAmenity?.zeroCostItems?.length || 0) > 0;
+  const hasIssues = (pendingNightAuditPostings?.length || 0) > 0 || unverifiedCompl.length > 0 || pendingCityLedgerApprovals.length > 0 || pendingGuestFolioTransfers.length > 0 || pendingGuestCreditApplications.length > 0 || pendingReinstatementApprovals.length > 0 || pendingStayTimingConcessions.length > 0 || paymentCorrections.length > 0 || emergencyFrontdeskOperations.length > 0 || (pendingDiscounts?.length || 0) > 0 || (pendingCheckInBypasses?.length || 0) > 0 || (eventHall?.warnings || 0) > 0 || (eventHall?.blockers || 0) > 0 || hasEventActivity || (guestAmenity?.blockers?.length || 0) > 0 || (guestAmenity?.zeroCostItems?.length || 0) > 0;
 
   const triggerQuickEventAction = async (key: string, payload: Record<string, unknown>, successText: string) => {
     setBusyItemKey(key);
@@ -153,6 +175,7 @@ export function FinancialReview({ data, onResolve, onRefresh }: FinancialReviewP
     pendingGuestFolioTransfers.length +
     pendingGuestCreditApplications.length +
     pendingReinstatementApprovals.length +
+    pendingStayTimingConcessions.length +
     paymentCorrections.length +
     emergencyFrontdeskOperations.length +
     (pendingCheckInBypasses?.length || 0) +
@@ -170,7 +193,7 @@ export function FinancialReview({ data, onResolve, onRefresh }: FinancialReviewP
         notices={financialNotices}
         pills={[
           { label: 'Payment Corrections', count: paymentCorrections.length, tone: 'rose' },
-          { label: 'Approvals & Transfers', count: pendingCityLedgerApprovals.length + pendingGuestFolioTransfers.length + pendingGuestCreditApplications.length + pendingReinstatementApprovals.length, tone: 'rose' },
+          { label: 'Approvals & Transfers', count: pendingCityLedgerApprovals.length + pendingGuestFolioTransfers.length + pendingGuestCreditApplications.length + pendingReinstatementApprovals.length + pendingStayTimingConcessions.length, tone: 'rose' },
           { label: 'Events & Halls', count: eventHall?.blockers || 0, tone: (eventHall?.blockers || 0) > 0 ? 'rose' : 'emerald' },
           { label: 'Complimentary & Bypasses', count: unverifiedCompl.length + (pendingCheckInBypasses?.length || 0) + emergencyFrontdeskOperations.length, tone: 'amber' },
           { label: 'Discounts', count: pendingDiscounts?.length || 0, tone: 'amber' },
@@ -250,6 +273,56 @@ export function FinancialReview({ data, onResolve, onRefresh }: FinancialReviewP
             <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">{pendingReinstatementApprovals.length} pending</span>
           </div>
           <div className="space-y-2">{pendingReinstatementApprovals.map((approval) => { const details = approval.details || {}; return <div key={approval.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4 text-sm sm:flex-row sm:items-center"><div><p className="font-semibold text-slate-900">{details.guestName || 'Guest'} · {details.confirmationNumber || 'Reservation'}</p><p className="mt-1 text-xs text-slate-600">New arrival {details.newCheckIn || '—'} · submitted {approval.createdAt ? new Date(approval.createdAt).toLocaleDateString() : '—'}</p><p className="mt-1 text-xs text-slate-500">{approval.reason}</p></div><button type="button" onClick={() => onResolve('REINSTATEMENT_APPROVAL', { ...approval, propertyId })} className="shrink-0 rounded-lg border border-rose-300 bg-white px-4 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">Review &amp; approve</button></div>; })}</div>
+        </div>
+      )}
+
+      {pendingStayTimingConcessions.length > 0 && (
+        <div className="pt-2">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-semibold text-rose-800">Early Check-In / Late Check-Out Fee Waivers &amp; Discounts (Blocker)</h4>
+              <p className="mt-0.5 text-xs text-rose-600">Approve or reject before Night Audit can close. Approving posts any discounted fee as Net + VAT + Service Charge.</p>
+            </div>
+            <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">{pendingStayTimingConcessions.length} pending</span>
+          </div>
+          <div className="space-y-2">
+            {pendingStayTimingConcessions.map((approval: any) => {
+              const d = approval.details || {};
+              const curr = d.currency || currency;
+              const kindLabel = d.kind === 'LATE_CHECK_OUT' ? 'Late Check-Out' : 'Early Check-In';
+              return (
+                <div key={approval.id} className="flex flex-col justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4 text-sm sm:flex-row sm:items-center">
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {d.guestName || 'Guest'} · Room {d.roomNumber || '—'} · {kindLabel} {d.concessionType || 'WAIVER'}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Policy {formatMoney(Number(d.calculatedFee || 0), curr)} → Final {formatMoney(Number(d.finalFee || 0), curr)} (Discount {formatMoney(Number(d.discountAmount || 0), curr)})
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">{approval.reason}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={stayTimingBusyId === approval.id}
+                      onClick={() => void decideStayTimingConcession(approval.id, 'APPROVE')}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={stayTimingBusyId === approval.id}
+                      onClick={() => void decideStayTimingConcession(approval.id, 'REJECT')}
+                      className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

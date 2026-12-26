@@ -287,7 +287,77 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         method: 'PATCH',
         body: JSON.stringify(data)
       });
-    }
+    },
+    getStayTimingPolicy: async (propertyId: string) => {
+      return apiFetch(`/api/v1/properties/${propertyId}/stay-timing-policy`);
+    },
+    updateStayTiming: async (id: string, data: any) => {
+      return apiFetch(`/api/v1/reservations/${id}/stay-timing`, {
+        method: 'POST',
+        body: JSON.stringify(data)
+      });
+    },
+  },
+
+  roomBlocks: {
+    list: async (propertyId: string, roomId?: string) => {
+      if (roomId) return apiFetch(`/api/v1/rooms/${roomId}/blocks`);
+      return { data: [], error: null };
+    },
+    create: async (data: any) => {
+      return apiFetch(`/api/v1/rooms/${data.roomId}/blocks`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+    cancel: async (roomId: string, blockId: string) => {
+      return apiFetch(`/api/v1/rooms/${roomId}/blocks/${blockId}`, {
+        method: 'DELETE',
+      });
+    },
+  },
+
+  guestRequests: {
+    list: async (propertyId: string, params?: { status?: string; type?: string; reservationId?: string }) => {
+      const qs = new URLSearchParams({ propertyId });
+      if (params?.status) qs.set('status', params.status);
+      if (params?.type) qs.set('type', params.type);
+      if (params?.reservationId) qs.set('reservationId', params.reservationId);
+      return apiFetch(`/api/v1/frontdesk/requests?${qs.toString()}`);
+    },
+    create: async (data: any) => {
+      return apiFetch('/api/v1/frontdesk/requests', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+    updateStatus: async (id: string, status: string) => {
+      return apiFetch(`/api/v1/frontdesk/requests/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+    },
+  },
+
+  shiftLogs: {
+    list: async (propertyId: string, params?: { filter?: string; category?: string }) => {
+      const qs = new URLSearchParams({ propertyId });
+      if (params?.filter) qs.set('filter', params.filter);
+      if (params?.category) qs.set('category', params.category);
+      return apiFetch(`/api/v1/frontdesk/shift-logs?${qs.toString()}`);
+    },
+    create: async (data: any) => {
+      return apiFetch('/api/v1/frontdesk/shift-logs', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+    update: async (id: string, action: string) => {
+      return apiFetch(`/api/v1/frontdesk/shift-logs/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action }),
+      });
+    },
   },
   reservationParties: {
     async create(data: any) {

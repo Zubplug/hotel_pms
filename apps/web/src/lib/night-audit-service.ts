@@ -856,7 +856,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
       { status: 'APPROVED', executionStatus: { in: ['NOT_APPLIED', 'APPLYING', 'FAILED'] } },
     ],
   };
-  const [pendingCityLedgerApprovals, pendingGuestFolioTransfers, pendingGuestCreditApplications, pendingReinstatementApprovals] = await Promise.all([
+  const [pendingCityLedgerApprovals, pendingGuestFolioTransfers, pendingGuestCreditApplications, pendingReinstatementApprovals, pendingStayTimingConcessions] = await Promise.all([
     prisma.approvalRequest.findMany({
     where: {
       type: 'SKIPPER_CHECKOUT',
@@ -868,6 +868,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     prisma.approvalRequest.findMany({ where: { ...pendingApprovalWhere, type: 'GUEST_FOLIO_TRANSFER' }, orderBy: { createdAt: 'asc' }, take: 200 }),
     prisma.approvalRequest.findMany({ where: { ...pendingApprovalWhere, type: 'GUEST_CREDIT_APPLICATION' }, orderBy: { createdAt: 'asc' }, take: 200 }),
     prisma.approvalRequest.findMany({ where: { propertyId, type: 'RESERVATION_REINSTATEMENT', status: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: 200 }),
+    prisma.approvalRequest.findMany({ where: { propertyId, type: 'STAY_TIMING_CONCESSION', status: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: 200 }),
   ]);
 
   // ApprovalRequest intentionally stores staff IDs and an immutable JSON
@@ -1278,7 +1279,7 @@ export async function getFinancialAudit(ctx: TenantContext, propertyId: string) 
     take: 200,
   });
 
-  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingCityLedgerApprovals, pendingGuestFolioTransfers, pendingGuestCreditApplications, pendingReinstatementApprovals, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
+  return { openFolios, highBalances, rateVariances, pendingDiscounts: enrichedPendingDiscounts, pendingCityLedgerApprovals, pendingGuestFolioTransfers, pendingGuestCreditApplications, pendingReinstatementApprovals, pendingStayTimingConcessions, pendingNightAuditPostings, unverifiedComplimentary: [...enrichedComplimentary, ...missingComplimentaryRecords], pendingCheckInBypasses, paymentCorrections, emergencyFrontdeskOperations, eventHall, guestAmenity };
 }
 
 export async function getCashReconciliation(ctx: TenantContext, propertyId: string) {

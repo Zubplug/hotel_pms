@@ -147,6 +147,7 @@ model Organization {
   spaLoyaltyPrograms      SpaLoyaltyProgram[]
   spaLoyaltyAccounts      SpaLoyaltyAccount[]
   spaLoyaltyTransactions  SpaLoyaltyTransaction[]
+  frontdeskShiftLogs      FrontdeskShiftLog[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -429,6 +430,7 @@ model Property {
   spaLoyaltyProgram       SpaLoyaltyProgram?
   spaLoyaltyAccounts      SpaLoyaltyAccount[]
   spaLoyaltyTransactions  SpaLoyaltyTransaction[]
+  frontdeskShiftLogs      FrontdeskShiftLog[]
 }
 
 model OrganizationApprovalRequest {
@@ -12708,4 +12710,43 @@ model SpaLoyaltyTransaction {
 
   @@index([accountId, createdAt])
   @@index([propertyId, referenceType, referenceId])
+}
+
+/// Offline-first Front Desk operational shift logbook & handover notes.
+model FrontdeskShiftLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  authorStaffId String  @db.Uuid
+  authorName    String
+  /// GENERAL | ARRIVAL | DEPARTURE | HOUSEKEEPING | MAINTENANCE | BILLING | VIP | INCIDENT
+  category      String  @default("GENERAL")
+  /// NORMAL | HIGH | URGENT
+  priority      String  @default("NORMAL")
+  isPinned      Boolean @default(false)
+
+  message       String
+  roomNumber    String?
+  reservationId String?  @db.Uuid
+  businessDate  DateTime @db.Date
+
+  acknowledgedByStaffId String?   @db.Uuid
+  acknowledgedByName    String?
+  acknowledgedAt        DateTime? @db.Timestamptz
+
+  resolvedByStaffId String?   @db.Uuid
+  resolvedByName    String?
+  resolvedAt        DateTime? @db.Timestamptz
+
+  operationId String?  @unique
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  @@index([propertyId, businessDate])
+  @@index([propertyId, isPinned, resolvedAt])
+  @@index([propertyId, acknowledgedAt])
 }

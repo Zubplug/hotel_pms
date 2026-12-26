@@ -30,6 +30,9 @@ public class LocalDbContext : DbContext
     public DbSet<LocalRoomType> RoomTypes { get; set; } = null!;
     public DbSet<LocalProperty> Properties { get; set; } = null!;
     public DbSet<LocalRefundRequest> RefundRequests { get; set; } = null!;
+    public DbSet<LocalRoomBlock> RoomBlocks { get; set; } = null!;
+    public DbSet<LocalGuestServiceRequest> GuestServiceRequests { get; set; } = null!;
+    public DbSet<LocalFrontdeskShiftLog> FrontdeskShiftLogs { get; set; } = null!;
 
     public DbSet<LocalPosOutlet> PosOutlets { get; set; } = null!;
     public DbSet<LocalProductCategory> ProductCategories { get; set; } = null!;
@@ -1079,5 +1082,113 @@ public class LocalDbContext : DbContext
             entity.HasIndex(e => new { e.PropertyId, e.EntryDate, e.Status });
             entity.HasIndex(e => new { e.Identifier, e.Status });
         });
+
+        modelBuilder.Entity<LocalRoomBlock>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.PropertyId, e.RoomId, e.Status });
+        });
+
+        modelBuilder.Entity<LocalGuestServiceRequest>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.PropertyId, e.Status, e.ScheduledFor });
+            entity.HasIndex(e => e.ReservationId);
+        });
+
+        modelBuilder.Entity<LocalFrontdeskShiftLog>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.PropertyId, e.BusinessDate });
+            entity.HasIndex(e => new { e.PropertyId, e.IsPinned, e.ResolvedAt });
+            entity.HasIndex(e => e.OperationId).IsUnique();
+        });
+    }
+
+    public async Task ApplyFrontDeskOpsSchemaAsync()
+    {
+        await Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS RoomBlocks (
+                Id           TEXT NOT NULL PRIMARY KEY,
+                RoomId       TEXT NOT NULL,
+                PropertyId   TEXT NOT NULL,
+                Type         TEXT NOT NULL DEFAULT 'OUT_OF_ORDER',
+                StartDate    TEXT NOT NULL,
+                EndDate      TEXT NOT NULL,
+                Reason       TEXT NOT NULL DEFAULT '',
+                Notes        TEXT NULL,
+                AuthorizedBy TEXT NOT NULL DEFAULT '',
+                Status       TEXT NOT NULL DEFAULT 'ACTIVE',
+                CreatedAt    TEXT NOT NULL,
+                UpdatedAt    TEXT NOT NULL,
+                IsDirty      INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_RoomBlocks_Property_Room_Status
+                ON RoomBlocks(PropertyId, RoomId, Status);
+
+            CREATE TABLE IF NOT EXISTS GuestServiceRequests (
+                Id            TEXT NOT NULL PRIMARY KEY,
+                PropertyId    TEXT NOT NULL,
+                ReservationId TEXT NOT NULL,
+                GuestId       TEXT NOT NULL,
+                RoomId        TEXT NULL,
+                Type          TEXT NOT NULL DEFAULT 'SPECIAL_REQUEST',
+                Status        TEXT NOT NULL DEFAULT 'PENDING',
+                Description   TEXT NULL,
+                Charge        TEXT NULL,
+                RequestedAt   TEXT NOT NULL,
+                ScheduledFor  TEXT NULL,
+                CompletedAt   TEXT NULL,
+                AssignedTo    TEXT NULL,
+                DetailsJson   TEXT NULL,
+                IsActive      INTEGER NOT NULL DEFAULT 1,
+                CreatedAt     TEXT NOT NULL,
+                UpdatedAt     TEXT NOT NULL,
+                IsDirty       INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_GuestServiceRequests_Property_Status
+                ON GuestServiceRequests(PropertyId, Status, ScheduledFor);
+            CREATE INDEX IF NOT EXISTS IX_GuestServiceRequests_Reservation
+                ON GuestServiceRequests(ReservationId);
+
+            CREATE TABLE IF NOT EXISTS FrontdeskShiftLogs (
+                Id                    TEXT NOT NULL PRIMARY KEY,
+                OrganizationId        TEXT NOT NULL DEFAULT '',
+                PropertyId            TEXT NOT NULL,
+                AuthorStaffId         TEXT NOT NULL DEFAULT '',
+                AuthorName            TEXT NOT NULL DEFAULT '',
+                Category              TEXT NOT NULL DEFAULT 'GENERAL',
+                Priority              TEXT NOT NULL DEFAULT 'NORMAL',
+                IsPinned              INTEGER NOT NULL DEFAULT 0,
+                Message               TEXT NOT NULL DEFAULT '',
+                RoomNumber            TEXT NULL,
+                ReservationId         TEXT NULL,
+                BusinessDate          TEXT NOT NULL,
+                AcknowledgedByStaffId TEXT NULL,
+                AcknowledgedByName    TEXT NULL,
+                AcknowledgedAt        TEXT NULL,
+                ResolvedByStaffId     TEXT NULL,
+                ResolvedByName        TEXT NULL,
+                ResolvedAt            TEXT NULL,
+                OperationId           TEXT NULL,
+                Version               INTEGER NOT NULL DEFAULT 1,
+                CreatedAt             TEXT NOT NULL,
+                UpdatedAt             TEXT NOT NULL,
+                IsDirty               INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_FrontdeskShiftLogs_Property_Date
+                ON FrontdeskShiftLogs(PropertyId, BusinessDate);
+            CREATE INDEX IF NOT EXISTS IX_FrontdeskShiftLogs_Property_Pinned
+                ON FrontdeskShiftLogs(PropertyId, IsPinned, ResolvedAt);
+        ");
+        foreach (var sql in new[]
+        {
+            "ALTER TABLE Properties ADD COLUMN CheckInTime TEXT NOT NULL DEFAULT '14:00'",
+            "ALTER TABLE Properties ADD COLUMN CheckOutTime TEXT NOT NULL DEFAULT '12:00'",
+            "ALTER TABLE Properties ADD COLUMN StayTimingPolicyJson TEXT NULL",
+        })
+        {
+            try { await Database.ExecuteSqlRawAsync(sql); } catch { /* column already exists */ }
+        }
     }
 }

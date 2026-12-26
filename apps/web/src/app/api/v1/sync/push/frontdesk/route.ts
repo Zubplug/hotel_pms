@@ -5484,6 +5484,206 @@ export async function POST(req: NextRequest) {
                 },
               });
             }
+          } else if (
+            aggregateType === "RESERVATION" &&
+            eventType === "UPDATE_STAY_TIMING"
+          ) {
+            const res = await tx.reservation.findUnique({ where: { id: aggregateId } });
+            if (res && res.propertyId === property.id) {
+              const earlyCharge = payload.earlyCheckInCharge !== undefined && payload.earlyCheckInCharge !== null
+                ? Number(Number(payload.earlyCheckInCharge).toFixed(2))
+                : undefined;
+              const lateCharge = payload.lateCheckOutCharge !== undefined && payload.lateCheckOutCharge !== null
+                ? Number(Number(payload.lateCheckOutCharge).toFixed(2))
+                : undefined;
+              await tx.reservation.update({
+                where: { id: aggregateId },
+                data: {
+                  ...(payload.earlyCheckIn !== undefined ? { earlyCheckIn: Boolean(payload.earlyCheckIn) } : {}),
+                  ...(payload.lateCheckOut !== undefined ? { lateCheckOut: Boolean(payload.lateCheckOut) } : {}),
+                  ...(earlyCharge !== undefined ? { earlyCheckInCharge: earlyCharge } : {}),
+                  ...(lateCharge !== undefined ? { lateCheckOutCharge: lateCharge } : {}),
+                  version: { increment: 1 },
+                },
+              });
+              if (payload.concession && typeof payload.concession === "object") {
+                const c = payload.concession;
+                const calcFee = Number(Number(c.calculatedFee || 0).toFixed(2));
+                const finalFee = Math.max(0, Number(Number(c.finalFee || 0).toFixed(2)));
+                const discountAmount = Math.max(0, Number((calcFee - finalFee).toFixed(2)));
+                const existingApproval = await tx.approvalRequest.findFirst({
+                  where: {
+                    propertyId: property.id,
+                    type: "STAY_TIMING_CONCESSION",
+                    status: "PENDING",
+                    details: { path: ["operationId"], equals: idempotencyKey },
+                  },
+                });
+                if (!existingApproval) {
+                  await tx.approvalRequest.create({
+                    data: {
+                      propertyId: property.id,
+                      type: "STAY_TIMING_CONCESSION",
+                      status: "PENDING",
+                      executionStatus: "NOT_APPLIED",
+                      requestedBy: actorId && isUuid(actorId) ? actorId : property.id,
+                      beneficiaryType: "GUEST",
+                      beneficiaryGuestId: res.primaryGuestId,
+                      amount: finalFee,
+                      currency: res.currency || "NGN",
+                      reason: String(c.reason || "Offline fee concession request"),
+                      details: {
+                        reservationId: res.id,
+                        confirmationNumber: res.confirmationNumber,
+                        kind: c.kind === "LATE_CHECK_OUT" ? "LATE_CHECK_OUT" : "EARLY_CHECK_IN",
+                        concessionType: c.concessionType === "DISCOUNT" ? "DISCOUNT" : "WAIVER",
+                        calculatedFee: calcFee,
+                        discountAmount,
+                        finalFee,
+                        timeHHMM: c.timeHHMM || null,
+                        currency: res.currency || "NGN",
+                        operationId: idempotencyKey,
+                        source: "OFFLINE_SYNC",
+                      },
+                    },
+                  });
+                }
+              }
+            }
+          } else if (aggregateType === "ROOM_BLOCK") {
+            if (eventType === "CREATE") {
+              const roomId = payload.roomId || payload.RoomId;
+              if (isUuid(roomId)) {
+                const existing = isUuid(aggregateId)
+                  ? await tx.roomBlock.findUnique({ where: { id: aggregateId } })
+                  : null;
+                if (!existing) {
+                  await tx.roomBlock.create({
+                    data: {
+                      ...(isUuid(aggregateId) ? { id: aggregateId } : {}),
+                      roomId,
+                      propertyId: property.id,
+                      type: payload.type || "OUT_OF_ORDER",
+                      startDate: new Date(payload.startDate),
+                      endDate: new Date(payload.endDate),
+                      reason: String(payload.reason || "Offline room block"),
+                      notes: payload.notes ? String(payload.notes) : null,
+                      authorizedBy: actorId && isUuid(actorId) ? actorId : property.id,
+                      status: "ACTIVE",
+                    },
+                  });
+                }
+              }
+            } else if (eventType === "CANCEL" && isUuid(aggregateId)) {
+              const existing = await tx.roomBlock.findUnique({ where: { id: aggregateId } });
+              if (existing && existing.propertyId === property.id) {
+                await tx.roomBlock.update({
+                  where: { id: aggregateId },
+                  data: { status: "CANCELLED" },
+                });
+              }
+            }
+          } else if (aggregateType === "GUEST_REQUEST") {
+            if (eventType === "CREATE") {
+              const reservationId = payload.reservationId || payload.ReservationId;
+              const guestId = payload.guestId || payload.GuestId;
+              if (isUuid(reservationId) && isUuid(guestId)) {
+                const existing = isUuid(aggregateId)
+                  ? await tx.guestServiceRequest.findUnique({ where: { id: aggregateId } })
+                  : null;
+                if (!existing) {
+                  const chargeVal = payload.charge !== undefined && payload.charge !== null
+                    ? Number(Number(payload.charge).toFixed(2))
+                    : null;
+                  await tx.guestServiceRequest.create({
+                    data: {
+                      ...(isUuid(aggregateId) ? { id: aggregateId } : {}),
+                      propertyId: property.id,
+                      reservationId,
+                      guestId,
+                      roomId: isUuid(payload.roomId) ? payload.roomId : null,
+                      type: String(payload.type || "SPECIAL_REQUEST"),
+                      status: String(payload.status || "PENDING"),
+                      description: String(payload.description || ""),
+                      scheduledFor: payload.scheduledFor ? new Date(payload.scheduledFor) : null,
+                      charge: chargeVal,
+                      details: { operationId: idempotencyKey, source: "OFFLINE_SYNC" },
+                    },
+                  });
+                }
+              }
+            } else if (eventType === "UPDATE_STATUS" && isUuid(aggregateId)) {
+              const existing = await tx.guestServiceRequest.findUnique({ where: { id: aggregateId } });
+              if (existing && existing.propertyId === property.id) {
+                const status = String(payload.status || existing.status);
+                await tx.guestServiceRequest.update({
+                  where: { id: aggregateId },
+                  data: {
+                    status,
+                    completedAt: status === "COMPLETED" ? (payload.completedAt ? new Date(payload.completedAt) : new Date()) : null,
+                  },
+                });
+              }
+            }
+          } else if (aggregateType === "FRONTDESK_SHIFT_LOG") {
+            try {
+              if (eventType === "CREATE") {
+                const existing = await tx.frontdeskShiftLog.findFirst({
+                  where: {
+                    OR: [
+                      ...(isUuid(aggregateId) ? [{ id: aggregateId }] : []),
+                      ...(idempotencyKey ? [{ operationId: idempotencyKey }] : []),
+                    ],
+                  },
+                });
+                if (!existing) {
+                  await tx.frontdeskShiftLog.create({
+                    data: {
+                      ...(isUuid(aggregateId) ? { id: aggregateId } : {}),
+                      organizationId: property.organizationId,
+                      propertyId: property.id,
+                      authorStaffId: isUuid(payload.authorStaffId) ? payload.authorStaffId : (actorId && isUuid(actorId) ? actorId : property.id),
+                      authorName: String(payload.authorName || "Front Desk Staff"),
+                      category: String(payload.category || "GENERAL"),
+                      priority: String(payload.priority || "NORMAL"),
+                      isPinned: Boolean(payload.isPinned),
+                      message: String(payload.message || ""),
+                      roomNumber: payload.roomNumber ? String(payload.roomNumber) : null,
+                      reservationId: isUuid(payload.reservationId) ? payload.reservationId : null,
+                      businessDate: payload.businessDate ? new Date(payload.businessDate) : (authoritativeBusinessDate || new Date()),
+                      operationId: idempotencyKey || null,
+                    },
+                  });
+                }
+              } else if (eventType === "UPDATE" && isUuid(aggregateId)) {
+                const existing = await tx.frontdeskShiftLog.findUnique({ where: { id: aggregateId } });
+                if (existing && existing.propertyId === property.id) {
+                  await tx.frontdeskShiftLog.update({
+                    where: { id: aggregateId },
+                    data: {
+                      ...(payload.isPinned !== undefined ? { isPinned: Boolean(payload.isPinned) } : {}),
+                      ...(payload.acknowledgedAt !== undefined
+                        ? {
+                            acknowledgedAt: payload.acknowledgedAt ? new Date(payload.acknowledgedAt) : null,
+                            acknowledgedByStaffId: isUuid(payload.acknowledgedByStaffId) ? payload.acknowledgedByStaffId : existing.acknowledgedByStaffId,
+                            acknowledgedByName: payload.acknowledgedByName ? String(payload.acknowledgedByName) : existing.acknowledgedByName,
+                          }
+                        : {}),
+                      ...(payload.resolvedAt !== undefined
+                        ? {
+                            resolvedAt: payload.resolvedAt ? new Date(payload.resolvedAt) : null,
+                            resolvedByStaffId: isUuid(payload.resolvedByStaffId) ? payload.resolvedByStaffId : existing.resolvedByStaffId,
+                            resolvedByName: payload.resolvedByName ? String(payload.resolvedByName) : existing.resolvedByName,
+                          }
+                        : {}),
+                      version: { increment: 1 },
+                    },
+                  });
+                }
+              }
+            } catch (logErr: any) {
+              if (logErr?.code !== "P2021") throw logErr;
+            }
           } else if (aggregateType === "HOUSEKEEPING_TASK") {
             if (eventType === "CREATE") {
               const roomId = payload.RoomId || payload.roomId;

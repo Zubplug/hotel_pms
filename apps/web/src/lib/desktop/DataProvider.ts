@@ -96,6 +96,38 @@ export interface LodgeCoreDataProvider {
     extendStay(id: string, newCheckOutDate: string): Promise<any>;
     previewExtendStay(id: string, newCheckOutDate: string): Promise<any>;
     reassignRoom(id: string, data: any): Promise<any>;
+    getStayTimingPolicy?(propertyId: string): Promise<any>;
+    updateStayTiming?(id: string, data: {
+      earlyCheckIn?: boolean;
+      lateCheckOut?: boolean;
+      earlyCheckInCharge?: number | null;
+      lateCheckOutCharge?: number | null;
+      postChargeToFolio?: boolean;
+      notes?: string;
+      concession?: {
+        kind: 'EARLY_CHECK_IN' | 'LATE_CHECK_OUT';
+        concessionType: 'WAIVER' | 'DISCOUNT';
+        calculatedFee: number;
+        finalFee: number;
+        reason: string;
+        timeHHMM?: string;
+      };
+    }): Promise<any>;
+  };
+  roomBlocks?: {
+    list(propertyId: string, roomId?: string): Promise<any>;
+    create(data: { propertyId: string; roomId: string; type: string; startDate: string; endDate: string; reason: string; notes?: string }): Promise<any>;
+    cancel(roomId: string, blockId: string): Promise<any>;
+  };
+  guestRequests?: {
+    list(propertyId: string, params?: { status?: string; type?: string; reservationId?: string }): Promise<any>;
+    create(data: { propertyId: string; reservationId: string; type: string; description: string; scheduledFor?: string | null; charge?: number | null; postChargeToFolio?: boolean }): Promise<any>;
+    updateStatus(id: string, status: string): Promise<any>;
+  };
+  shiftLogs?: {
+    list(propertyId: string, params?: { filter?: string; category?: string }): Promise<any>;
+    create(data: { propertyId: string; category: string; priority: string; isPinned?: boolean; message: string; roomNumber?: string | null; reservationId?: string | null }): Promise<any>;
+    update(id: string, action: 'ACKNOWLEDGE' | 'RESOLVE' | 'REOPEN' | 'TOGGLE_PIN'): Promise<any>;
   };
   reservationParties: {
     create(data: any): Promise<any>;

@@ -1362,6 +1362,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             var root = doc.RootElement;
 
             await ApplyOfflineBookingNotificationsAsync(dbContext, root, propertyId, stoppingToken);
+            await ApplyFrontDeskOpsPullAsync(dbContext, root, propertyId, stoppingToken);
 
             pageCount++;
             hasMore = root.TryGetProperty("hasMore", out var hm) && hm.GetBoolean();
@@ -1502,6 +1503,13 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                             }
                         }
                     }
+
+                    if (propEl.TryGetProperty("checkInTime", out var cit) && cit.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(cit.GetString()))
+                        localProp.CheckInTime = cit.GetString()!;
+                    if (propEl.TryGetProperty("checkOutTime", out var cot) && cot.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(cot.GetString()))
+                        localProp.CheckOutTime = cot.GetString()!;
+                    if (propEl.TryGetProperty("stayTimingPolicyJson", out var stp) && stp.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(stp.GetString()) && stp.GetString() != "null")
+                        localProp.StayTimingPolicyJson = stp.GetString();
 
                     if (root.TryGetProperty("syncedAt", out var syncedAtEl))
                     {
@@ -5579,6 +5587,109 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         ?? dbContext.Guests.FirstOrDefault(x => x.Id == evt.AggregateId);
             if (guest != null && guest.Version == evt.Sequence) guest.IsDirty = false;
         }
+    }
+
+    private async Task ApplyFrontDeskOpsPullAsync(
+        LocalDbContext dbContext,
+        JsonElement root,
+        string propertyId,
+        CancellationToken stoppingToken)
+    {
+        await dbContext.ApplyFrontDeskOpsSchemaAsync();
+
+        if (root.TryGetProperty("roomBlocks", out var blocksEl) && blocksEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in blocksEl.EnumerateArray())
+            {
+                var id = el.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                var existing = await dbContext.RoomBlocks.FirstOrDefaultAsync(b => b.Id == id, stoppingToken);
+                if (existing != null && existing.IsDirty) continue;
+                if (existing == null)
+                {
+                    existing = new LocalRoomBlock { Id = id, PropertyId = propertyId };
+                    dbContext.RoomBlocks.Add(existing);
+                }
+                existing.RoomId = el.TryGetProperty("roomId", out var rId) ? rId.GetString() ?? "" : existing.RoomId;
+                existing.Type = el.TryGetProperty("type", out var t) ? t.GetString() ?? "OUT_OF_ORDER" : existing.Type;
+                if (el.TryGetProperty("startDate", out var sd) && DateTime.TryParse(sd.GetString(), out var sDate)) existing.StartDate = sDate.Date;
+                if (el.TryGetProperty("endDate", out var ed) && DateTime.TryParse(ed.GetString(), out var eDate)) existing.EndDate = eDate.Date;
+                existing.Reason = el.TryGetProperty("reason", out var rs) ? rs.GetString() ?? "" : existing.Reason;
+                existing.Notes = el.TryGetProperty("notes", out var nt) && nt.ValueKind == JsonValueKind.String ? nt.GetString() : null;
+                existing.AuthorizedBy = el.TryGetProperty("authorizedBy", out var ab) ? ab.GetString() ?? "" : existing.AuthorizedBy;
+                existing.Status = el.TryGetProperty("status", out var st) ? st.GetString() ?? "ACTIVE" : existing.Status;
+                existing.UpdatedAt = DateTime.UtcNow;
+                existing.IsDirty = false;
+            }
+        }
+
+        if (root.TryGetProperty("guestServiceRequests", out var reqsEl) && reqsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in reqsEl.EnumerateArray())
+            {
+                var id = el.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                var existing = await dbContext.GuestServiceRequests.FirstOrDefaultAsync(r => r.Id == id, stoppingToken);
+                if (existing != null && existing.IsDirty) continue;
+                if (existing == null)
+                {
+                    existing = new LocalGuestServiceRequest { Id = id, PropertyId = propertyId };
+                    dbContext.GuestServiceRequests.Add(existing);
+                }
+                existing.ReservationId = el.TryGetProperty("reservationId", out var resId) ? resId.GetString() ?? "" : existing.ReservationId;
+                existing.GuestId = el.TryGetProperty("guestId", out var gId) ? gId.GetString() ?? "" : existing.GuestId;
+                existing.RoomId = el.TryGetProperty("roomId", out var rId) && rId.ValueKind == JsonValueKind.String ? rId.GetString() : null;
+                existing.Type = el.TryGetProperty("type", out var t) ? t.GetString() ?? "SPECIAL_REQUEST" : existing.Type;
+                existing.Status = el.TryGetProperty("status", out var st) ? st.GetString() ?? "PENDING" : existing.Status;
+                existing.Description = el.TryGetProperty("description", out var desc) && desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
+                if (el.TryGetProperty("charge", out var ch) && ch.ValueKind == JsonValueKind.Number) existing.Charge = ch.GetDecimal();
+                else if (el.TryGetProperty("charge", out var chs) && chs.ValueKind == JsonValueKind.String && decimal.TryParse(chs.GetString(), out var chd)) existing.Charge = chd;
+                if (el.TryGetProperty("requestedAt", out var ra) && DateTime.TryParse(ra.GetString(), out var rad)) existing.RequestedAt = rad.ToUniversalTime();
+                if (el.TryGetProperty("scheduledFor", out var sf) && sf.ValueKind == JsonValueKind.String && DateTime.TryParse(sf.GetString(), out var sfd)) existing.ScheduledFor = sfd.ToUniversalTime();
+                if (el.TryGetProperty("completedAt", out var ca) && ca.ValueKind == JsonValueKind.String && DateTime.TryParse(ca.GetString(), out var cad)) existing.CompletedAt = cad.ToUniversalTime();
+                existing.IsActive = !el.TryGetProperty("isActive", out var ia) || ia.GetBoolean();
+                existing.UpdatedAt = DateTime.UtcNow;
+                existing.IsDirty = false;
+            }
+        }
+
+        if (root.TryGetProperty("frontdeskShiftLogs", out var logsEl) && logsEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in logsEl.EnumerateArray())
+            {
+                var id = el.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                var existing = await dbContext.FrontdeskShiftLogs.FirstOrDefaultAsync(l => l.Id == id, stoppingToken);
+                if (existing != null && existing.IsDirty) continue;
+                if (existing == null)
+                {
+                    existing = new LocalFrontdeskShiftLog { Id = id, PropertyId = propertyId };
+                    dbContext.FrontdeskShiftLogs.Add(existing);
+                }
+                existing.OrganizationId = el.TryGetProperty("organizationId", out var oId) ? oId.GetString() ?? "" : existing.OrganizationId;
+                existing.AuthorStaffId = el.TryGetProperty("authorStaffId", out var aId) ? aId.GetString() ?? "" : existing.AuthorStaffId;
+                existing.AuthorName = el.TryGetProperty("authorName", out var aName) ? aName.GetString() ?? "Staff" : existing.AuthorName;
+                existing.Category = el.TryGetProperty("category", out var cat) ? cat.GetString() ?? "GENERAL" : existing.Category;
+                existing.Priority = el.TryGetProperty("priority", out var pri) ? pri.GetString() ?? "NORMAL" : existing.Priority;
+                existing.IsPinned = el.TryGetProperty("isPinned", out var pin) && pin.ValueKind == JsonValueKind.True;
+                existing.Message = el.TryGetProperty("message", out var msg) ? msg.GetString() ?? "" : existing.Message;
+                existing.RoomNumber = el.TryGetProperty("roomNumber", out var rn) && rn.ValueKind == JsonValueKind.String ? rn.GetString() : null;
+                existing.ReservationId = el.TryGetProperty("reservationId", out var resId) && resId.ValueKind == JsonValueKind.String ? resId.GetString() : null;
+                if (el.TryGetProperty("businessDate", out var bd) && DateTime.TryParse(bd.GetString(), out var bdd)) existing.BusinessDate = bdd.Date;
+                existing.AcknowledgedByStaffId = el.TryGetProperty("acknowledgedByStaffId", out var abId) && abId.ValueKind == JsonValueKind.String ? abId.GetString() : null;
+                existing.AcknowledgedByName = el.TryGetProperty("acknowledgedByName", out var abn) && abn.ValueKind == JsonValueKind.String ? abn.GetString() : null;
+                if (el.TryGetProperty("acknowledgedAt", out var aa) && aa.ValueKind == JsonValueKind.String && DateTime.TryParse(aa.GetString(), out var aad)) existing.AcknowledgedAt = aad.ToUniversalTime();
+                existing.ResolvedByStaffId = el.TryGetProperty("resolvedByStaffId", out var rbId) && rbId.ValueKind == JsonValueKind.String ? rbId.GetString() : null;
+                existing.ResolvedByName = el.TryGetProperty("resolvedByName", out var rbn) && rbn.ValueKind == JsonValueKind.String ? rbn.GetString() : null;
+                if (el.TryGetProperty("resolvedAt", out var rsv) && rsv.ValueKind == JsonValueKind.String && DateTime.TryParse(rsv.GetString(), out var rsvd)) existing.ResolvedAt = rsvd.ToUniversalTime();
+                existing.OperationId = el.TryGetProperty("operationId", out var op) && op.ValueKind == JsonValueKind.String ? op.GetString() : null;
+                if (el.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.Number) existing.Version = v.GetInt32();
+                existing.UpdatedAt = DateTime.UtcNow;
+                existing.IsDirty = false;
+            }
+        }
+
+        await dbContext.SaveChangesAsync(stoppingToken);
     }
 
     private async Task ApplyOfflineBookingNotificationsAsync(

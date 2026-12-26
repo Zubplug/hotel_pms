@@ -1,0 +1,221 @@
+using System.Text.Json;
+
+namespace LodgeCore.Desktop;
+
+public partial class OfflinePMSInterop
+{
+    private async Task<(string UserId, string DeviceId, string PropertyId, string StaffName)> ResolveFrontDeskOpsActorAsync()
+    {
+        var ctx = await _sessionManager.GetActiveContextAsync();
+        var userId = string.IsNullOrWhiteSpace(ctx.UserId) ? "offline-operator" : ctx.UserId;
+        var deviceId = string.IsNullOrWhiteSpace(ctx.DeviceId) ? "offline-device" : ctx.DeviceId;
+        var propertyId = ctx.PropertyId ?? string.Empty;
+        var staffName = "Front Desk Staff";
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                var found = await _repo.GetStaffDisplayNameAsync(userId);
+                if (!string.IsNullOrWhiteSpace(found)) staffName = found;
+            }
+        }
+        catch { }
+        return (userId, deviceId, propertyId, staffName);
+    }
+
+    public async Task<string> GetStayTimingPolicyAsync(string propertyId)
+    {
+        try
+        {
+            var data = await _repo.GetStayTimingPolicyAsync(propertyId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> UpdateStayTimingAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var reservationId = root.GetProperty("reservationId").GetString() ?? "";
+            bool? earlyCheckIn = root.TryGetProperty("earlyCheckIn", out var ec) && ec.ValueKind is JsonValueKind.True or JsonValueKind.False ? ec.GetBoolean() : null;
+            bool? lateCheckOut = root.TryGetProperty("lateCheckOut", out var lc) && lc.ValueKind is JsonValueKind.True or JsonValueKind.False ? lc.GetBoolean() : null;
+            decimal? earlyCharge = root.TryGetProperty("earlyCheckInCharge", out var ecc) && ecc.ValueKind == JsonValueKind.Number ? ecc.GetDecimal() : null;
+            decimal? lateCharge = root.TryGetProperty("lateCheckOutCharge", out var lcc) && lcc.ValueKind == JsonValueKind.Number ? lcc.GetDecimal() : null;
+            bool postCharge = !root.TryGetProperty("postChargeToFolio", out var pc) || pc.GetBoolean();
+            var notes = root.TryGetProperty("notes", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+            string? concessionJson = root.TryGetProperty("concession", out var con) && con.ValueKind == JsonValueKind.Object ? con.GetRawText() : null;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var res = await _repo.UpdateReservationStayTimingAsync(reservationId, earlyCheckIn, lateCheckOut, earlyCharge, lateCharge, postCharge, actor.UserId, actor.DeviceId, notes, concessionJson);
+            return JsonSerializer.Serialize(new { success = true, data = res }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> ListRoomBlocksAsync(string propertyId, string? roomId = null)
+    {
+        try
+        {
+            var data = await _repo.ListRoomBlocksAsync(propertyId, roomId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> CreateRoomBlockAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.CreateRoomBlockAsync(
+                root.TryGetProperty("propertyId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? actor.PropertyId : actor.PropertyId,
+                root.GetProperty("roomId").GetString() ?? "",
+                root.TryGetProperty("type", out var t) ? t.GetString() ?? "OUT_OF_ORDER" : "OUT_OF_ORDER",
+                root.GetProperty("startDate").GetString() ?? "",
+                root.GetProperty("endDate").GetString() ?? "",
+                root.GetProperty("reason").GetString() ?? "",
+                root.TryGetProperty("notes", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null,
+                actor.UserId,
+                actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> CancelRoomBlockAsync(string blockId)
+    {
+        try
+        {
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.CancelRoomBlockAsync(blockId, actor.UserId, actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> ListGuestRequestsAsync(string propertyId, string? status = null, string? type = null)
+    {
+        try
+        {
+            var data = await _repo.ListGuestRequestsAsync(propertyId, status, type);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> CreateGuestRequestAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            decimal? charge = root.TryGetProperty("charge", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDecimal() : null;
+            bool postCharge = root.TryGetProperty("postChargeToFolio", out var pc) && pc.GetBoolean();
+            var data = await _repo.CreateGuestRequestAsync(
+                root.TryGetProperty("propertyId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? actor.PropertyId : actor.PropertyId,
+                root.GetProperty("reservationId").GetString() ?? "",
+                root.GetProperty("type").GetString() ?? "SPECIAL_REQUEST",
+                root.GetProperty("description").GetString() ?? "",
+                root.TryGetProperty("scheduledFor", out var sf) && sf.ValueKind == JsonValueKind.String ? sf.GetString() : null,
+                charge,
+                postCharge,
+                actor.UserId,
+                actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> UpdateGuestRequestStatusAsync(string requestId, string status)
+    {
+        try
+        {
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.UpdateGuestRequestStatusAsync(requestId, status, actor.UserId, actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> ListShiftLogsAsync(string propertyId, string? filter = null, string? category = null)
+    {
+        try
+        {
+            var data = await _repo.ListShiftLogsAsync(propertyId, filter, category);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> CreateShiftLogAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.CreateShiftLogAsync(
+                root.TryGetProperty("propertyId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? actor.PropertyId : actor.PropertyId,
+                root.TryGetProperty("category", out var cat) ? cat.GetString() ?? "GENERAL" : "GENERAL",
+                root.TryGetProperty("priority", out var pri) ? pri.GetString() ?? "NORMAL" : "NORMAL",
+                root.TryGetProperty("isPinned", out var pin) && pin.ValueKind == JsonValueKind.True,
+                root.GetProperty("message").GetString() ?? "",
+                root.TryGetProperty("roomNumber", out var rn) && rn.ValueKind == JsonValueKind.String ? rn.GetString() : null,
+                root.TryGetProperty("reservationId", out var ri) && ri.ValueKind == JsonValueKind.String ? ri.GetString() : null,
+                actor.UserId,
+                actor.StaffName,
+                actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> UpdateShiftLogAsync(string logId, string action)
+    {
+        try
+        {
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.UpdateShiftLogAsync(logId, action, actor.UserId, actor.StaffName, actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+}

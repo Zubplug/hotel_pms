@@ -368,7 +368,49 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     },
     reassignRoom: async (id: string, data: any) => {
       return invokeDesktop('reservations.reassignRoom', { reservationId: id, ...data });
-    }
+    },
+    getStayTimingPolicy: async (propertyId: string) => {
+      return invokeDesktop('reservations.getStayTimingPolicy', { propertyId });
+    },
+    updateStayTiming: async (id: string, data: any) => {
+      return invokeDesktop('reservations.updateStayTiming', { reservationId: id, ...data });
+    },
+  },
+
+  roomBlocks: {
+    list: async (propertyId: string, roomId?: string) => {
+      return invokeDesktop('roomBlocks.list', { propertyId, roomId });
+    },
+    create: async (data: any) => {
+      return invokeDesktop('roomBlocks.create', data);
+    },
+    cancel: async (_roomId: string, blockId: string) => {
+      return invokeDesktop('roomBlocks.cancel', { id: blockId });
+    },
+  },
+
+  guestRequests: {
+    list: async (propertyId: string, params?: { status?: string; type?: string; reservationId?: string }) => {
+      return invokeDesktop('guestRequests.list', { propertyId, ...(params || {}) });
+    },
+    create: async (data: any) => {
+      return invokeDesktop('guestRequests.create', data);
+    },
+    updateStatus: async (id: string, status: string) => {
+      return invokeDesktop('guestRequests.updateStatus', { id, status });
+    },
+  },
+
+  shiftLogs: {
+    list: async (propertyId: string, params?: { filter?: string; category?: string }) => {
+      return invokeDesktop('shiftLogs.list', { propertyId, ...(params || {}) });
+    },
+    create: async (data: any) => {
+      return invokeDesktop('shiftLogs.create', data);
+    },
+    update: async (id: string, action: string) => {
+      return invokeDesktop('shiftLogs.update', { id, action });
+    },
   },
   
   reservationParties: {

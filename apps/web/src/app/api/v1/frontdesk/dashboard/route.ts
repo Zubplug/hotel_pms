@@ -181,6 +181,15 @@ export async function GET(req: NextRequest) {
         availableCredit,
         status: res.status,
         lateArrivalExpected: res.lateArrivalExpected === true,
+        isVip: res.primaryGuest?.isVip === true,
+        vipLevel: res.primaryGuest?.vipLevel || null,
+        guestNotes: res.primaryGuest?.notes || null,
+        specialRequests: res.specialRequests || null,
+        internalNotes: res.internalNotes || null,
+        earlyCheckIn: res.earlyCheckIn === true,
+        lateCheckOut: res.lateCheckOut === true,
+        earlyCheckInCharge: res.earlyCheckInCharge !== null ? Number(res.earlyCheckInCharge) : null,
+        lateCheckOutCharge: res.lateCheckOutCharge !== null ? Number(res.lateCheckOutCharge) : null,
         arrivalState: { label: arrivalStatus, color: arrivalColor },
         roomStatus
       };
@@ -212,6 +221,41 @@ export async function GET(req: NextRequest) {
       }];
     });
 
+    const [pendingRequestsCount, wakeUpDueCount, activeRoomBlocksCount] = await Promise.all([
+      prisma.guestServiceRequest.count({
+        where: { propertyId, isActive: true, status: { in: ['PENDING', 'ACKNOWLEDGED', 'IN_PROGRESS'] } },
+      }).catch(() => 0),
+      prisma.guestServiceRequest.count({
+        where: {
+          propertyId,
+          isActive: true,
+          type: 'WAKE_UP_CALL',
+          status: { in: ['PENDING', 'ACKNOWLEDGED'] },
+        },
+      }).catch(() => 0),
+      prisma.roomBlock.count({
+        where: { propertyId, status: 'ACTIVE', endDate: { gte: businessDate } },
+      }).catch(() => 0),
+    ]);
+
+    let unacknowledgedLogsCount = 0;
+    let pinnedLogsCount = 0;
+    try {
+      [unacknowledgedLogsCount, pinnedLogsCount] = await Promise.all([
+        prisma.frontdeskShiftLog.count({
+          where: { propertyId, acknowledgedAt: null, resolvedAt: null },
+        }),
+        prisma.frontdeskShiftLog.count({
+          where: { propertyId, isPinned: true, resolvedAt: null },
+        }),
+      ]);
+    } catch {
+      // Safe fallback until migration 20261226233000_add_frontdesk_shift_log is applied
+    }
+
+    const formattedArrivals = formatGuestList(arrivals);
+    const vipArrivalsCount = formattedArrivals.filter((a) => a.isVip).length;
+
     return successResponse({
       property: {
         name: property.name,
@@ -224,12 +268,20 @@ export async function GET(req: NextRequest) {
         roomsAvailable: availableRooms,
         roomsTotal: totalRooms
       },
+      briefing: {
+        vipArrivals: vipArrivalsCount,
+        pendingRequests: pendingRequestsCount,
+        wakeUpsDue: wakeUpDueCount,
+        unacknowledgedLogs: unacknowledgedLogsCount,
+        pinnedLogs: pinnedLogsCount,
+        activeRoomBlocks: activeRoomBlocksCount,
+      },
       hardware: {
         status: encoderStatus,
         message: encoderMessage,
         name: agentName
       },
-      arrivals: formatGuestList(arrivals),
+      arrivals: formattedArrivals,
       lateArrivals: formatGuestList(lateArrivalReservations),
       departures: formatGuestList(departures),
       paymentRequired

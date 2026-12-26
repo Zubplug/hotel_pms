@@ -8,6 +8,7 @@ import { Loader2, CheckCircle2, AlertCircle, Key, ArrowRight, Wallet, LogIn, X, 
 import { format } from 'date-fns';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { FrontDeskStayTimingBanner } from './FrontDeskStayTimingBanner';
 import { formatRoomNumber } from '@/lib/format-room';
 import { FrontDeskAddPaymentDialog } from './FrontDeskAddPaymentDialog';
 import { formatCurrency, cn } from '@/lib/utils';
@@ -358,6 +359,15 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                         <p className="mt-1 text-emerald-400/80">Check in normally. Night Audit will review the complimentary record before room charges are finalized.</p>
                       </div>
                     )}
+                    <div className="mt-3">
+                      <FrontDeskStayTimingBanner
+                        kind="EARLY_CHECK_IN"
+                        propertyId={reservation.propertyId || reservation.property?.id}
+                        reservationId={reservation.id}
+                        nightlyRate={Number(reservation.ratePlanSnapshot?.nightlyRate ?? reservation.reservationRooms?.[0]?.nightlyRate ?? 0) || null}
+                        alreadyApplied={Boolean(reservation.earlyCheckIn)}
+                      />
+                    </div>
                     {isPendingRoomDiscount && !isFullComplimentary && (
                       <div className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs">
                         <p className="font-bold text-amber-300">Discount pending Night Audit approval</p>

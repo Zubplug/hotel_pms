@@ -1,0 +1,406 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import {
+  AlarmClock,
+  ArrowLeft,
+  Bell,
+  Car,
+  CheckCircle2,
+  Crown,
+  Loader2,
+  Plus,
+  Sparkles,
+  Utensils,
+  XCircle,
+} from 'lucide-react';
+import { format } from 'date-fns';
+import { toast } from 'sonner';
+import { useProperty } from '@/components/PropertyProvider';
+import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { goBack } from '@/lib/frontdesk-navigation';
+import {
+  FrontDeskEmptyState,
+  FrontDeskHeroHeader,
+  FrontDeskMetricTile,
+  FrontDeskStatusBadge,
+} from '@/components/frontdesk/frontdesk-ui';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+
+const REQUEST_TYPES = [
+  { value: 'WAKE_UP_CALL', label: 'Wake-Up Call', icon: AlarmClock },
+  { value: 'AIRPORT_TRANSFER', label: 'Airport Transfer', icon: Car },
+  { value: 'EXTRA_BED', label: 'Extra Bed', icon: Sparkles },
+  { value: 'ROOM_SERVICE', label: 'Room Service', icon: Utensils },
+  { value: 'LAUNDRY', label: 'Laundry', icon: Sparkles },
+  { value: 'SPECIAL_REQUEST', label: 'Special Request', icon: Bell },
+  { value: 'OTHER', label: 'Other', icon: Bell },
+] as const;
+
+const STATUS_TABS = ['ALL', 'PENDING', 'ACKNOWLEDGED', 'IN_PROGRESS', 'COMPLETED'] as const;
+
+export default function FrontDeskRequestsPage() {
+  const router = useRouter();
+  const { propertyId } = useProperty();
+  const { provider } = useLodgeCoreProvider();
+  const queryClient = useQueryClient();
+
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [typeFilter, setTypeFilter] = useState<string>('ALL');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [form, setForm] = useState({
+    reservationId: '',
+    type: 'WAKE_UP_CALL',
+    scheduledFor: '',
+    description: '',
+    charge: '',
+    postChargeToFolio: false,
+  });
+
+  const { data: requests = [], isLoading } = useQuery({
+    queryKey: ['frontdesk', 'guest-requests', propertyId, statusFilter, typeFilter],
+    enabled: !!propertyId && !!provider.guestRequests,
+    queryFn: async () => {
+      const res = await provider.guestRequests!.list(propertyId!, {
+        status: statusFilter,
+        type: typeFilter,
+      });
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res?.data?.data) ? res.data.data : [];
+      return list;
+    },
+  });
+
+  const { data: activeReservations = [] } = useQuery({
+    queryKey: ['frontdesk', 'active-res-for-requests', propertyId],
+    enabled: !!propertyId && createOpen,
+    queryFn: async () => {
+      const res = await provider.reservations.list(propertyId!, { status: 'CHECKED_IN', pageSize: '100' });
+      const items = res?.data?.data ?? res?.data?.items ?? res?.data ?? [];
+      return Array.isArray(items) ? items : [];
+    },
+  });
+
+  const stats = useMemo(() => {
+    const list = Array.isArray(requests) ? requests : [];
+    return {
+      total: list.length,
+      pending: list.filter((r: any) => r.status === 'PENDING').length,
+      wakeUps: list.filter((r: any) => r.type === 'WAKE_UP_CALL' && r.status !== 'COMPLETED' && r.status !== 'CANCELLED').length,
+      completed: list.filter((r: any) => r.status === 'COMPLETED').length,
+    };
+  }, [requests]);
+
+  const handleStatusChange = async (id: string, status: string) => {
+    if (!provider.guestRequests) return;
+    setBusyId(id);
+    try {
+      const res = await provider.guestRequests.updateStatus(id, status);
+      if (res?.error) throw new Error(res.error);
+      toast.success(`Request marked ${status.toLowerCase().replace('_', ' ')}`);
+      await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'guest-requests', propertyId] });
+      await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard', propertyId] });
+    } catch (e: any) {
+      toast.error(e?.message || 'Failed to update request');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!propertyId || !provider.guestRequests) return;
+    if (!form.reservationId || !form.description.trim()) {
+      toast.error('Please select a guest and enter a description.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const chargeNum = form.charge.trim() ? Number(form.charge) : null;
+      const res = await provider.guestRequests.create({
+        propertyId,
+        reservationId: form.reservationId,
+        type: form.type,
+        description: form.description.trim(),
+        scheduledFor: form.scheduledFor ? new Date(form.scheduledFor).toISOString() : null,
+        charge: chargeNum !== null && Number.isFinite(chargeNum) ? chargeNum : null,
+        postChargeToFolio: form.postChargeToFolio && !!chargeNum && chargeNum > 0,
+      });
+      if (res?.error) throw new Error(res.error);
+      toast.success('Guest request logged (offline-ready)');
+      setCreateOpen(false);
+      setForm({ reservationId: '', type: 'WAKE_UP_CALL', scheduledFor: '', description: '', charge: '', postChargeToFolio: false });
+      await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'guest-requests', propertyId] });
+      await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard', propertyId] });
+    } catch (e: any) {
+      toast.error(e?.message || 'Failed to create request');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#09090B] text-white px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => goBack(router, '/frontdesk')}
+          className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.07] transition"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Desk
+        </button>
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          className="inline-flex items-center gap-2 rounded-xl bg-[#E5C17B] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#f0cf8c] transition"
+        >
+          <Plus className="h-4 w-4" /> New Wake-Up / Request
+        </button>
+      </div>
+
+      <FrontDeskHeroHeader
+        eyebrow="Guest Services · Offline Ready"
+        title="Wake-Up Calls & Guest Requests"
+        description="Track scheduled wake-up calls, airport transfers, extra beds, and special requests with optional folio charges."
+      />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <FrontDeskMetricTile label="Visible Requests" value={String(stats.total)} icon={<Bell className="h-5 w-5" />} />
+        <FrontDeskMetricTile label="Pending Action" value={String(stats.pending)} icon={<AlarmClock className="h-5 w-5" />} tone={stats.pending > 0 ? 'amber' : 'gold'} />
+        <FrontDeskMetricTile label="Wake-Ups Due" value={String(stats.wakeUps)} icon={<AlarmClock className="h-5 w-5" />} tone={stats.wakeUps > 0 ? 'amber' : 'gold'} />
+        <FrontDeskMetricTile label="Completed" value={String(stats.completed)} icon={<CheckCircle2 className="h-5 w-5" />} tone="emerald" />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {STATUS_TABS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setStatusFilter(s)}
+              className={cn(
+                'rounded-full px-3 py-1.5 text-xs font-semibold transition border',
+                statusFilter === s
+                  ? 'border-[#E5C17B] bg-[#E5C17B]/15 text-[#E5C17B]'
+                  : 'border-white/10 bg-white/[0.02] text-slate-400 hover:text-white',
+              )}
+            >
+              {s.replace('_', ' ')}
+            </button>
+          ))}
+        </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          className="rounded-xl border border-white/10 bg-[#121216] px-3 py-1.5 text-xs text-slate-200"
+        >
+          <option value="ALL">All Types</option>
+          {REQUEST_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center py-16 text-slate-400 text-sm gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading guest requests…
+        </div>
+      ) : requests.length === 0 ? (
+        <FrontDeskEmptyState
+          icon={<AlarmClock className="h-6 w-6" />}
+          title="No guest requests here"
+          description="Create a wake-up call, airport transfer, or special request for any in-house guest."
+        />
+      ) : (
+        <div className="grid gap-3">
+          {requests.map((req: any) => {
+            const typeMeta = REQUEST_TYPES.find((t) => t.value === req.type) ?? REQUEST_TYPES[REQUEST_TYPES.length - 1];
+            const Icon = typeMeta.icon;
+            const isDone = req.status === 'COMPLETED' || req.status === 'CANCELLED';
+            return (
+              <div
+                key={req.id}
+                className="rounded-2xl border border-white/[0.08] bg-[#111115] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className={cn(
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
+                    req.type === 'WAKE_UP_CALL'
+                      ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                      : 'border-[#E5C17B]/25 bg-[#E5C17B]/10 text-[#E5C17B]',
+                  )}>
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-white">{typeMeta.label}</span>
+                      <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] font-semibold text-slate-200">
+                        Room {req.roomNumber || '—'}
+                      </span>
+                      {req.isVip && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#E5C17B]/15 border border-[#E5C17B]/40 px-2 py-0.5 text-[10px] font-bold text-[#E5C17B]">
+                          <Crown className="h-2.5 w-2.5" /> VIP
+                        </span>
+                      )}
+                      <FrontDeskStatusBadge status={req.status} />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-300">{req.description}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                      <span>{req.guestName}</span>
+                      {req.scheduledFor && (
+                        <span className="text-amber-300/90 font-medium">
+                          Due: {format(new Date(req.scheduledFor), 'EEE d MMM · HH:mm')}
+                        </span>
+                      )}
+                      {req.charge != null && Number(req.charge) > 0 && (
+                        <span className="text-emerald-300 font-medium">₦{Number(req.charge).toLocaleString()}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {!isDone && (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {req.status === 'PENDING' && (
+                      <button
+                        type="button"
+                        disabled={busyId === req.id}
+                        onClick={() => handleStatusChange(req.id, 'ACKNOWLEDGED')}
+                        className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/20 disabled:opacity-50"
+                      >
+                        Acknowledge
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyId === req.id}
+                      onClick={() => handleStatusChange(req.id, 'COMPLETED')}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === req.id}
+                      onClick={() => handleStatusChange(req.id, 'CANCELLED')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-slate-400 hover:text-rose-300 hover:border-rose-500/30 disabled:opacity-50"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="bg-[#111115] border border-white/10 text-white max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-white">New Wake-Up Call / Guest Request</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreate} className="space-y-4 mt-2">
+            <div>
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">In-House Guest</label>
+              <select
+                required
+                value={form.reservationId}
+                onChange={(e) => setForm((f) => ({ ...f, reservationId: e.target.value }))}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+              >
+                <option value="">Select guest & room…</option>
+                {activeReservations.map((r: any) => {
+                  const roomNo = r.reservationRooms?.[0]?.room?.number || r.roomNumber || '—';
+                  const gName = r.primaryGuest ? `${r.primaryGuest.firstName} ${r.primaryGuest.lastName}` : (r.guestName || 'Guest');
+                  return (
+                    <option key={r.id} value={r.id}>
+                      Room {roomNo} — {gName}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Type</label>
+                <select
+                  value={form.type}
+                  onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+                >
+                  {REQUEST_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Scheduled For</label>
+                <input
+                  type="datetime-local"
+                  value={form.scheduledFor}
+                  onChange={(e) => setForm((f) => ({ ...f, scheduledFor: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Details</label>
+              <textarea
+                required
+                rows={3}
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                placeholder="e.g., Call at 6:00 AM sharp, or airport pickup for 2 passengers"
+                className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Charge (optional)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.charge}
+                  onChange={(e) => setForm((f) => ({ ...f, charge: e.target.value }))}
+                  placeholder="0.00"
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.postChargeToFolio}
+                  onChange={(e) => setForm((f) => ({ ...f, postChargeToFolio: e.target.checked }))}
+                  className="rounded border-white/20"
+                />
+                Post to guest folio
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-[#E5C17B] px-4 py-2 text-xs font-bold text-[#09090B] disabled:opacity-50"
+              >
+                {submitting ? 'Saving…' : 'Save Request'}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

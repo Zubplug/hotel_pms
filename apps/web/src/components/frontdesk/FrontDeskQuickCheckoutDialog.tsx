@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { ManagerOverrideModal } from '../pos/ManagerOverrideModal';
 import { getFolioBalance } from '@/lib/finance/folio-balance';
+import { FrontDeskStayTimingBanner } from './FrontDeskStayTimingBanner';
 import { formatRoomNumber } from '@/lib/format-room';
 import { FrontDeskConfirmDialog, FrontDeskPromptDialog } from './FrontDeskActionDialog';
 import { useGuestAccessMode } from './useGuestAccessMode';
@@ -372,6 +373,13 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                     {roomNum && <p className="text-slate-400 text-sm font-medium">Room {roomNum}</p>}
                   </div>
                 </div>
+                <FrontDeskStayTimingBanner
+                  kind="LATE_CHECK_OUT"
+                  propertyId={reservation.propertyId || reservation.property?.id}
+                  reservationId={reservation.id}
+                  nightlyRate={Number(reservation.ratePlanSnapshot?.nightlyRate ?? reservation.reservationRooms?.[0]?.nightlyRate ?? 0) || null}
+                  alreadyApplied={Boolean(reservation.lateCheckOut)}
+                />
 
                 {/* Balance status */}
                 {isGuestUnpaid ? (
