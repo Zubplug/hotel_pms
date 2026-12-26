@@ -4443,17 +4443,21 @@ public partial class LocalRepository
                 var newItem = new
                 {
                     id = Guid.NewGuid().ToString(),
-                    amount = -creditAmount,
+                    amount = creditAmount,
                     description = "City Ledger credit at checkout",
-                    type = "PAYMENT",
+                    type = "CHARGE",
                     source = "CITY_LEDGER",
                     idempotencyKey = idempotencyKey,
                     frontdeskSessionId = frontdeskSession?.Id,
                     createdAt = DateTime.UtcNow
                 };
                 UpdateFolioTransactionsJson(res.Folio, "items", newItem);
-                
-                res.Folio.TotalPayments += creditAmount;
+
+                // Match the server handler: transferring guest credit off the
+                // folio is an offsetting CHARGE that brings a negative balance
+                // back to zero (never a PAYMENT, which doubled the credit).
+                res.Folio.TotalCharges += creditAmount;
+                res.Folio.AvailableCredit = Math.Max(0m, res.Folio.AvailableCredit - creditAmount);
                 res.Folio.UpdatedAt = DateTime.UtcNow;
                 res.Folio.IsDirty = true;
                 res.Folio.LocalSequence++;
@@ -4698,8 +4702,11 @@ public partial class LocalRepository
                         && amountValue.TryGetDecimal(out var parsedAmount) ? parsedAmount : 0m;
                     if (amount <= 0m) continue;
 
-                    reservation.Folio.TotalPayments = Math.Max(0m, reservation.Folio.TotalPayments - amount);
-                    RemoveFolioItemFromTransactionsJson(reservation.Folio, transferEvent.IdempotencyKey);
+                    var removed = RemoveFolioItemFromTransactionsJson(reservation.Folio, transferEvent.IdempotencyKey, out var removedType);
+                    if (string.Equals(removedType, "CHARGE", StringComparison.OrdinalIgnoreCase))
+                        reservation.Folio.TotalCharges = Math.Max(0m, reservation.Folio.TotalCharges - amount);
+                    else if (removed)
+                        reservation.Folio.TotalPayments = Math.Max(0m, reservation.Folio.TotalPayments - amount);
                     reservation.Folio.IsDirty = false;
                 }
                 catch (JsonException)
@@ -4784,9 +4791,14 @@ public partial class LocalRepository
             // events whose payload cannot be parsed.
         }
 
-        var removed = RemoveFolioItemFromTransactionsJson(folio, idempotencyKey);
+        var removed = RemoveFolioItemFromTransactionsJson(folio, idempotencyKey, out var removedType);
         if (removed && amount > 0m)
-            folio.TotalPayments = Math.Max(0m, folio.TotalPayments - amount);
+        {
+            if (string.Equals(removedType, "CHARGE", StringComparison.OrdinalIgnoreCase))
+                folio.TotalCharges = Math.Max(0m, folio.TotalCharges - amount);
+            else
+                folio.TotalPayments = Math.Max(0m, folio.TotalPayments - amount);
+        }
 
         folio.IsDirty = false;
         folio.UpdatedAt = DateTime.UtcNow;
@@ -11711,7 +11723,11 @@ public partial class LocalRepository
     }
 
     private bool RemoveFolioItemFromTransactionsJson(LocalFolio folio, string idempotencyKey)
+        => RemoveFolioItemFromTransactionsJson(folio, idempotencyKey, out _);
+
+    private bool RemoveFolioItemFromTransactionsJson(LocalFolio folio, string idempotencyKey, out string? removedType)
     {
+        removedType = null;
         if (string.IsNullOrWhiteSpace(folio.TransactionsJson)) return false;
         try
         {
@@ -11722,6 +11738,7 @@ public partial class LocalRepository
             {
                 if (items[i] is JsonObject item && item["idempotencyKey"]?.GetValue<string>() == idempotencyKey)
                 {
+                    removedType ??= item["type"]?.GetValue<string>();
                     items.RemoveAt(i);
                     removed = true;
                 }

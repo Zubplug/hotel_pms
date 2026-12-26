@@ -4195,6 +4195,12 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             .ToListAsync(stoppingToken);
         var earliestUnresolvedByReservation = new Dictionary<string, LocalOutboxEvent>(StringComparer.OrdinalIgnoreCase);
         var earliestUnresolvedByAggregate = new Dictionary<string, LocalOutboxEvent>(StringComparer.OrdinalIgnoreCase);
+        var unresolvedCheckoutReservations = unresolvedReservationEvents
+            .Where(e => e.AggregateType == "RESERVATION"
+                && e.EventType == "CHECK_OUT"
+                && !string.IsNullOrWhiteSpace(e.AggregateId))
+            .Select(e => e.AggregateId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var unresolvedEvent in unresolvedReservationEvents)
         {
             var aggregateKey = $"{unresolvedEvent.AggregateType}:{unresolvedEvent.AggregateId}";
@@ -4205,6 +4211,13 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             {
                 earliestUnresolvedByAggregate[aggregateKey] = unresolvedEvent;
             }
+
+            // A checkout emits GUEST_CREDIT_TRANSFER before CHECK_OUT in the same
+            // operation. Never let that transfer block its own CHECK_OUT: the
+            // server requires CHECK_OUT to settle the folio first before
+            // reconciling the credit transfer amount.
+            if (unresolvedEvent.AggregateType == "FOLIO" && unresolvedEvent.EventType == "GUEST_CREDIT_TRANSFER")
+                continue;
 
             var reservationId = GetReservationOrderingId(unresolvedEvent);
             if (string.IsNullOrWhiteSpace(reservationId)) continue;
@@ -4256,6 +4269,17 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                  }
 
                  var orderingReservationId = GetReservationOrderingId(evt);
+                 if (evt.AggregateType == "FOLIO"
+                     && evt.EventType == "GUEST_CREDIT_TRANSFER"
+                     && !string.IsNullOrWhiteSpace(orderingReservationId)
+                     && unresolvedCheckoutReservations.Contains(orderingReservationId))
+                 {
+                     _logger.LogInformation(
+                         "[PUSH-FD] Deferring FOLIO/GUEST_CREDIT_TRANSFER {EventId}; matching CHECK_OUT for reservation {ReservationId} is not synchronized yet.",
+                         evt.Id, orderingReservationId);
+                     continue;
+                 }
+
                  if (!string.IsNullOrWhiteSpace(orderingReservationId)
                      && earliestUnresolvedByReservation.TryGetValue(orderingReservationId, out var earliestReservationEvent)
                      && !string.Equals(earliestReservationEvent.Id, evt.Id, StringComparison.Ordinal)
