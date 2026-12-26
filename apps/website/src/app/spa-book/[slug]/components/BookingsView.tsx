@@ -19,9 +19,11 @@ import {
   IconRefresh,
   IconSearch,
   IconShield,
+  IconStar,
   IconVideo,
   IconX,
 } from "./Icons";
+import { RateVisitSheet } from "./RateVisitSheet";
 
 type BookingsViewProps = {
   slug: string;
@@ -31,6 +33,7 @@ type BookingsViewProps = {
   onRefreshPortal: () => Promise<void>;
   onGoSignIn: () => void;
   onGoBook: () => void;
+  onRebookAppointment?: (appointment: PortalAppointment) => void;
   // Unauthenticated lookup
   lookupQuery: string;
   onLookupQueryChange: (v: string) => void;
@@ -48,6 +51,7 @@ export function BookingsView({
   onRefreshPortal,
   onGoSignIn,
   onGoBook,
+  onRebookAppointment,
   lookupQuery,
   onLookupQueryChange,
   onLookupSubmit,
@@ -59,6 +63,7 @@ export function BookingsView({
   const [cancelTarget, setCancelTarget] = useState<PortalAppointment | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [rateTarget, setRateTarget] = useState<PortalAppointment | null>(null);
   const [actionMsg, setActionMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Reschedule sheet state
@@ -347,6 +352,30 @@ export function BookingsView({
                           Cancel
                         </button>
                       )}
+                      {appt.status.toUpperCase() === "COMPLETED" && (
+                        appt.rating ? (
+                          <span className="spa-badge spa-badge-gold">
+                            <IconStar className="h-3 w-3" /> Rated {appt.rating.rating}/5
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setRateTarget(appt)}
+                            className="spa-button spa-button-sm border border-[color:var(--champagne-line)] bg-[color:var(--champagne-soft)] text-[#7c5c22]"
+                          >
+                            <IconStar className="h-3.5 w-3.5" /> Rate visit
+                          </button>
+                        )
+                      )}
+                      {appt.status.toUpperCase() === "COMPLETED" && onRebookAppointment && mainTreatment?.spaServiceId && (
+                        <button
+                          type="button"
+                          onClick={() => onRebookAppointment(appt)}
+                          className="spa-button spa-button-ink spa-button-sm"
+                        >
+                          <IconRefresh className="h-3.5 w-3.5" /> Book again
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
@@ -582,6 +611,20 @@ export function BookingsView({
             </button>
           </div>
         </div>
+      )}
+
+      {rateTarget && (
+        <RateVisitSheet
+          slug={slug}
+          selectedLocCode={selectedLocCode}
+          appointment={rateTarget}
+          onClose={() => setRateTarget(null)}
+          onSubmitted={onRefreshPortal}
+          onRebook={onRebookAppointment ? (a) => {
+            setRateTarget(null);
+            onRebookAppointment(a);
+          } : undefined}
+        />
       )}
     </div>
   );

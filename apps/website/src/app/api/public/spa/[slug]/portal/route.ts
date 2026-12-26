@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import prisma, { resolveLoyaltyTier } from '@hotel-pms/db';
+import prisma, { SPA_LOYALTY_TIERS, resolveLoyaltyTier } from '@hotel-pms/db';
 import { resolveDisplaySpaName } from '@hotel-pms/types';
 import { buildAppointmentIcs, resolvePublicSpaTarget } from '@/lib/spa-booking';
 import { readCustomerSessionFromRequest } from '@/lib/spa-customer-auth';
@@ -197,8 +197,52 @@ export async function GET(
         })
       : [];
 
+  // Load post-visit ratings gracefully so portal remains available before migration rollout.
+  const completedAppointmentIds = appointments
+    .filter((a) => a.status.toUpperCase() === 'COMPLETED')
+    .map((a) => a.id);
+  const ratingsByAppointmentId = new Map<
+    string,
+    { id: string; rating: number; tags: string[]; review: string | null; createdAt: string }
+  >();
+  if (completedAppointmentIds.length > 0) {
+    try {
+      const ratings = await prisma.spaAppointmentRating.findMany({
+        where: {
+          organizationId: organization.id,
+          propertyId: property.id,
+          appointmentId: { in: completedAppointmentIds },
+        },
+        select: {
+          id: true,
+          appointmentId: true,
+          rating: true,
+          tags: true,
+          review: true,
+          createdAt: true,
+        },
+      });
+      for (const r of ratings) {
+        ratingsByAppointmentId.set(r.appointmentId, {
+          id: r.id,
+          rating: r.rating,
+          tags: r.tags,
+          review: r.review,
+          createdAt: r.createdAt.toISOString(),
+        });
+      }
+    } catch {
+      // Table may not exist yet in environments awaiting migration.
+    }
+  }
+
   const nairaPerPoint = Number(loyaltyProgram?.nairaPerPoint ?? 10);
-  const tierInfo = resolveLoyaltyTier(loyaltyAccount?.lifetimePointsEarned ?? 0);
+  const lifetimePts = loyaltyAccount?.lifetimePointsEarned ?? 0;
+  const tierInfo = resolveLoyaltyTier(lifetimePts);
+  const currentTierMeta = SPA_LOYALTY_TIERS.find((t) => t.name === tierInfo.name) ?? SPA_LOYALTY_TIERS[0];
+  const nextTierMeta = tierInfo.nextTier
+    ? SPA_LOYALTY_TIERS.find((t) => t.name === tierInfo.nextTier) ?? null
+    : null;
 
   return NextResponse.json({
     authenticated: true,
@@ -218,13 +262,15 @@ export async function GET(
         : null,
       account: {
         pointsBalance: loyaltyAccount?.pointsBalance ?? 0,
-        lifetimePointsEarned: loyaltyAccount?.lifetimePointsEarned ?? 0,
+        lifetimePointsEarned: lifetimePts,
         lifetimePointsRedeemed: loyaltyAccount?.lifetimePointsRedeemed ?? 0,
         nairaValue: Number(((loyaltyAccount?.pointsBalance ?? 0) * nairaPerPoint).toFixed(2)),
         tierName: tierInfo.name,
         multiplier: tierInfo.multiplier,
         nextTier: tierInfo.nextTier,
         pointsToNextTier: tierInfo.pointsToNextTier,
+        currentTierMinPoints: currentTierMeta.minLifetimePoints,
+        nextTierMinPoints: nextTierMeta ? nextTierMeta.minLifetimePoints : null,
       },
       transactions: loyaltyTransactions.map((t) => ({
         id: t.id,
@@ -245,6 +291,7 @@ export async function GET(
           phone: primaryGuest.phone,
           isVip: primaryGuest.isVip,
           vipLevel: primaryGuest.vipLevel,
+          memberSince: primaryGuest.createdAt.toISOString(),
           notes: primaryGuest.notes,
           preferences: (primaryGuest.preferences as Record<string, unknown> | null) ?? {},
         }
@@ -271,6 +318,7 @@ export async function GET(
         scheduledEnd: a.scheduledEnd.toISOString(),
         canCancel,
         canReschedule: canCancel,
+        rating: ratingsByAppointmentId.get(a.id) ?? null,
         consultationChannel: a.consultationChannel ?? a.consultationRoom?.channel ?? null,
         consultationRoom: a.consultationRoom
           ? {

@@ -277,6 +277,14 @@ export type LoyaltyProgramPublic = {
   allowPartialRedemption: boolean;
 };
 
+export type PortalAppointmentRating = {
+  id: string;
+  rating: number;
+  tags: string[];
+  review?: string | null;
+  createdAt: string;
+};
+
 export type PortalAppointment = {
   id: string;
   appointmentNumber: string;
@@ -288,6 +296,7 @@ export type PortalAppointment = {
   scheduledEnd: string;
   canCancel: boolean;
   canReschedule?: boolean;
+  rating?: PortalAppointmentRating | null;
   consultationChannel?: string | null;
   consultationRoom?: {
     id: string;
@@ -334,6 +343,8 @@ export type PortalData = {
       multiplier: number;
       nextTier: string | null;
       pointsToNextTier: number;
+      currentTierMinPoints?: number;
+      nextTierMinPoints?: number | null;
     };
     transactions: Array<{
       id: string;
@@ -353,6 +364,7 @@ export type PortalData = {
     phone?: string | null;
     isVip?: boolean;
     vipLevel?: string | null;
+    memberSince?: string | null;
     notes?: string | null;
     preferences?: {
       massagePressure?: "LIGHT" | "MEDIUM" | "FIRM" | "DEEP";

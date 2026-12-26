@@ -29,6 +29,7 @@ import {
   type MembershipPlanItem,
   type PackageItem,
   type PaidReceiptPayload,
+  type PortalAppointment,
   type PortalData,
   type PortalTab,
   type RetailProductItem,
@@ -296,6 +297,19 @@ export function SpaBookingClient(props: {
       navigateTab("BOOK");
     },
     [navigateTab],
+  );
+
+  const handleRebookAppointment = useCallback(
+    (appt: PortalAppointment) => {
+      const first = appt.treatments[0];
+      const svc = first?.spaServiceId ? services.find((s) => s.id === first.spaServiceId) : undefined;
+      if (svc) {
+        openBookService(svc, first?.therapistId ?? undefined);
+      } else {
+        navigateTab("EXPLORE");
+      }
+    },
+    [services, openBookService, navigateTab],
   );
 
   const loadCustomerPortal = useCallback(async () => {
@@ -1094,11 +1108,19 @@ export function SpaBookingClient(props: {
             lookupLoading={lookupLoading}
             lookupError={lookupError}
             accountData={accountData}
+            onRebookAppointment={handleRebookAppointment}
           />
         ) : tab === "SUPPORT" ? (
           <SupportView slug={slug} selectedLocCode={selectedLocCode} spa={spa} portalData={portalData} />
         ) : tab === "PROFILE" ? (
           <ProfileView
+            slug={slug}
+            selectedLocCode={selectedLocCode}
+            membershipPlans={membershipPlans}
+            packages={packages}
+            onRefreshPortal={loadCustomerPortal}
+            onAddToCart={addToCart}
+            onRebookAppointment={handleRebookAppointment}
             portalData={portalData}
             loyaltyProgram={loyaltyProgram}
             otpEmail={otpEmail}

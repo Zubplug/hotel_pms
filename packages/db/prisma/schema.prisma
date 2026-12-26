@@ -128,6 +128,7 @@ model Organization {
   spaConsultationMessages SpaConsultationMessage[]
   spaConsultationEvents SpaConsultationEvent[]
   spaConsultationRatings SpaConsultationRating[]
+  spaAppointmentRatings  SpaAppointmentRating[]
   spaConsultationFollowUps SpaConsultationFollowUp[]
   spaConsultationPurgeAudits SpaConsultationPurgeAudit[]
   spaRetailProducts       SpaRetailProduct[]
@@ -408,6 +409,7 @@ model Property {
   spaConsultationMessages SpaConsultationMessage[]
   spaConsultationEvents SpaConsultationEvent[]
   spaConsultationRatings SpaConsultationRating[]
+  spaAppointmentRatings  SpaAppointmentRating[]
   spaConsultationFollowUps SpaConsultationFollowUp[]
   spaConsultationPurgeAudits SpaConsultationPurgeAudit[]
   stockBatches            StockBatch[]
@@ -11377,6 +11379,7 @@ model SpaTherapist {
 
   qualifiedServices        SpaTherapistService[]
   consultationRooms        SpaConsultationRoom[]
+  appointmentRatings       SpaAppointmentRating[]
   appointmentItems         SpaAppointmentItem[]
   itemAssignments          SpaAppointmentItemTherapist[]
   resourceBookings         SpaResourceBooking[]
@@ -11521,6 +11524,7 @@ model SpaAppointment {
   consultationStartedAt  DateTime? @db.Timestamptz
   consultationEndedAt    DateTime? @db.Timestamptz
   consultationRating     SpaConsultationRating?
+  appointmentRating      SpaAppointmentRating?
   consultationFollowUps   SpaConsultationFollowUp[]
 
   /// Historical catalogue snapshot. Null on old rows. Never updated after booking.
@@ -11790,6 +11794,25 @@ model SpaConsultationRating {
   createdAt      DateTime     @default(now()) @db.Timestamptz
 
   @@index([organizationId, propertyId])
+}
+
+model SpaAppointmentRating {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String         @db.Uuid
+  property       Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  appointmentId  String         @unique @db.Uuid
+  appointment    SpaAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  therapistId    String?        @db.Uuid
+  therapist      SpaTherapist?  @relation(fields: [therapistId], references: [id], onDelete: SetNull)
+  rating         Int
+  tags           String[]       @default([])
+  review         String?
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+
+  @@index([organizationId, propertyId])
+  @@index([therapistId, createdAt])
 }
 
 model SpaConsultationFollowUp {
