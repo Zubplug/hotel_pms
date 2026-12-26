@@ -56,9 +56,7 @@ export function RoomChargesDialog({
       .finally(() => {
         if (!cancelled) setLoadedKey(activeKey);
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [activeKey, propertyId, auditId]);
 
   const filteredCharges = useMemo(() => {
@@ -94,9 +92,7 @@ export function RoomChargesDialog({
         String(Number(c.amount || 0).toFixed(2)),
       ]),
     ];
-    const csv = rows
-      .map((r) => r.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(','))
-      .join('\n');
+    const csv = rows.map((r) => r.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -107,71 +103,38 @@ export function RoomChargesDialog({
   };
 
   const summaryStats = [
-    {
-      label: 'Rooms Billed',
-      value: loading ? '—' : String(roomCount),
-      sub: 'Unique occupied rooms',
-      icon: BedDouble,
-      accent: 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#F3DDA8]',
-      iconBg: 'border-[#E5C17B]/25 bg-[#E5C17B]/12 text-[#E5C17B]',
-    },
-    {
-      label: 'Average Charge',
-      value: loading ? '—' : formatCurrency(averageCharge, currency),
-      sub: 'Per posted entry',
-      icon: TrendingUp,
-      accent: 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300',
-      iconBg: 'border-emerald-400/20 bg-emerald-400/10 text-emerald-400',
-    },
-    {
-      label: 'Total Billed',
-      value: loading ? '—' : formatCurrency(totalAmount, currency),
-      sub: `Highest: ${loading ? '—' : formatCurrency(highestCharge, currency)}`,
-      icon: ReceiptText,
-      accent: 'border-violet-400/25 bg-violet-400/10 text-violet-300',
-      iconBg: 'border-violet-400/20 bg-violet-400/10 text-violet-400',
-    },
+    { label: 'Rooms Billed', value: loading ? '—' : String(roomCount), sub: 'Unique occupied rooms', icon: BedDouble, iconBg: 'border-indigo-200 bg-indigo-50 text-indigo-600' },
+    { label: 'Average Charge', value: loading ? '—' : formatCurrency(averageCharge, currency), sub: 'Per posted entry', icon: TrendingUp, iconBg: 'border-emerald-200 bg-emerald-50 text-emerald-600' },
+    { label: 'Total Billed', value: loading ? '—' : formatCurrency(totalAmount, currency), sub: `Highest: ${loading ? '—' : formatCurrency(highestCharge, currency)}`, icon: ReceiptText, iconBg: 'border-violet-200 bg-violet-50 text-violet-600' },
   ];
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {showTrigger && (
-        <DialogTrigger className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-[#E5C17B] transition-all hover:border-[#E5C17B]/35 hover:bg-[#E5C17B]/12">
-          <ListTree className="h-3 w-3" />
+        <DialogTrigger className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50">
+          <ListTree className="h-3.5 w-3.5" />
           View Analysis
         </DialogTrigger>
       )}
 
       <DialogContent
         showCloseButton={false}
-        className="!h-[90vh] !w-[calc(100vw-2rem)] !max-w-5xl overflow-hidden border-white/[0.08] p-0 shadow-2xl"
-        style={{ background: '#07090f', borderRadius: '24px' }}
+        className="!h-[90vh] !w-[calc(100vw-2rem)] !max-w-5xl overflow-hidden rounded-2xl border border-slate-200 !bg-white !p-0 text-slate-900 shadow-2xl"
       >
         <div className="flex h-full flex-col overflow-hidden">
-          <div
-            className="relative shrink-0 overflow-hidden px-6 py-5 sm:px-8"
-            style={{
-              background: 'linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(124,58,237,0.08) 100%)',
-              borderBottom: '1px solid rgba(255,255,255,0.07)',
-            }}
-          >
-            <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#E5C17B]/12 blur-3xl" />
-
-            <DialogHeader className="relative">
+          <div className="shrink-0 border-b border-slate-200 bg-slate-50/70 px-6 py-4 sm:px-7">
+            <DialogHeader>
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                <div className="flex items-center gap-4">
-                  <div
-                    className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#E5C17B]/30 text-[#E5C17B]"
-                    style={{ background: 'rgba(99,102,241,0.12)', boxShadow: '0 0 24px rgba(99,102,241,0.2)' }}
-                  >
-                    <ReceiptText className="h-6 w-6" />
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-600">
+                    <ReceiptText className="h-5 w-5" />
                   </div>
                   <div>
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Audit Analysis</p>
-                    <DialogTitle className="mt-0.5 text-xl font-bold tracking-tight text-white">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-700">Audit Analysis</p>
+                    <DialogTitle className="text-lg font-semibold tracking-tight text-slate-900">
                       Room Charges Billed
                     </DialogTitle>
-                    <p className="mt-0.5 text-sm text-slate-400">
+                    <p className="mt-0.5 text-xs text-slate-500">
                       {new Date(businessDate).toLocaleDateString(undefined, { dateStyle: 'full' })}
                     </p>
                   </div>
@@ -182,7 +145,7 @@ export function RoomChargesDialog({
                     type="button"
                     onClick={exportCsv}
                     disabled={loading || !filteredCharges.length}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09] disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-40"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Export CSV
@@ -191,7 +154,7 @@ export function RoomChargesDialog({
                     type="button"
                     onClick={() => setOpen(false)}
                     aria-label="Close room charges dialog"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] text-slate-400 transition hover:bg-white/[0.08] hover:text-white"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -200,30 +163,30 @@ export function RoomChargesDialog({
             </DialogHeader>
           </div>
 
-          <div className="grid shrink-0 grid-cols-1 gap-3 px-6 py-4 sm:grid-cols-3 sm:px-8" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            {summaryStats.map(({ label, value, sub, icon: Icon, accent, iconBg }) => (
-              <div key={label} className={`flex items-start gap-3 rounded-2xl border p-4 ${accent}`}>
-                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${iconBg}`}>
+          <div className="grid shrink-0 grid-cols-1 gap-3 border-b border-slate-200 px-6 py-4 sm:grid-cols-3 sm:px-7">
+            {summaryStats.map(({ label, value, sub, icon: Icon, iconBg }) => (
+              <div key={label} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${iconBg}`}>
                   <Icon className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">{label}</p>
-                  <p className="mt-0.5 text-base font-bold text-white tabular-nums">{value}</p>
-                  <p className="mt-0.5 truncate text-[10px] text-slate-400">{sub}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
+                  <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900">{value}</p>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">{sub}</p>
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="flex shrink-0 items-center justify-between gap-3 px-6 pt-3 sm:px-8">
+          <div className="flex shrink-0 items-center justify-between gap-3 px-6 pt-3 sm:px-7">
             <div className="relative w-full sm:max-w-xs">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search room, guest, or description…"
-                className="h-9 w-full rounded-xl border border-white/[0.09] bg-[#14161D] pl-9 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 outline-none focus:border-[#E5C17B]/55"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-900"
               />
             </div>
             <span className="text-xs text-slate-500">
@@ -231,41 +194,41 @@ export function RoomChargesDialog({
             </span>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-5 pt-3 sm:px-8">
-            <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-white/[0.07]" style={{ background: 'rgba(255,255,255,0.025)' }}>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-5 pt-3 sm:px-7">
+            <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white">
               <Table>
                 <TableHeader>
-                  <TableRow className="border-white/[0.07] hover:bg-transparent" style={{ background: 'rgba(255,255,255,0.04)' }}>
-                    <TableHead className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Room</TableHead>
-                    <TableHead className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Guest</TableHead>
-                    <TableHead className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Description</TableHead>
-                    <TableHead className="text-right text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Amount</TableHead>
+                  <TableRow className="border-slate-200 bg-slate-50 hover:bg-slate-50">
+                    <TableHead className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Room</TableHead>
+                    <TableHead className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Guest</TableHead>
+                    <TableHead className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Description</TableHead>
+                    <TableHead className="text-right text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Amount</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {loading ? (
-                    <TableRow className="border-white/[0.05] hover:bg-white/[0.02]">
+                    <TableRow>
                       <TableCell colSpan={4} className="h-32 text-center">
-                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#E5C17B]" />
+                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-600" />
                       </TableCell>
                     </TableRow>
                   ) : filteredCharges.length === 0 ? (
-                    <TableRow className="border-white/[0.05] hover:bg-white/[0.02]">
+                    <TableRow>
                       <TableCell colSpan={4} className="h-32 text-center text-sm text-slate-500">
                         {charges.length ? 'No entries match your search.' : 'No room charges found for this audit.'}
                       </TableCell>
                     </TableRow>
                   ) : (
                     filteredCharges.map((charge) => (
-                      <TableRow key={charge.id} className="border-white/[0.05] transition-colors hover:bg-white/[0.03]">
+                      <TableRow key={charge.id} className="border-slate-100 hover:bg-slate-50/80">
                         <TableCell>
-                          <span className="inline-flex items-center rounded-lg border border-[#E5C17B]/25 bg-[#E5C17B]/12 px-2 py-0.5 text-xs font-bold text-[#F3DDA8]">
+                          <span className="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700">
                             {charge.roomNumber}
                           </span>
                         </TableCell>
-                        <TableCell className="text-sm font-medium text-slate-200">{charge.guestName}</TableCell>
-                        <TableCell className="text-sm text-slate-400">{charge.description}</TableCell>
-                        <TableCell className="text-right text-sm font-bold text-white tabular-nums">
+                        <TableCell className="text-sm font-medium text-slate-800">{charge.guestName}</TableCell>
+                        <TableCell className="text-sm text-slate-600">{charge.description}</TableCell>
+                        <TableCell className="text-right font-mono text-sm font-bold tabular-nums text-slate-900">
                           {formatCurrency(Number(charge.amount || 0), currency)}
                         </TableCell>
                       </TableRow>
@@ -274,11 +237,11 @@ export function RoomChargesDialog({
                 </TableBody>
                 {!loading && filteredCharges.length > 0 && (
                   <TableFooter>
-                    <TableRow className="border-white/[0.07]" style={{ background: 'rgba(99,102,241,0.08)' }}>
-                      <TableCell colSpan={3} className="text-right text-[10px] font-bold uppercase tracking-[0.18em] text-[#E5C17B]">
+                    <TableRow className="border-slate-200 bg-indigo-50/60">
+                      <TableCell colSpan={3} className="text-right text-[10.5px] font-semibold uppercase tracking-[0.14em] text-indigo-800">
                         {search ? 'Filtered Total' : 'Total Billed'}
                       </TableCell>
-                      <TableCell className="text-right text-base font-bold text-white tabular-nums">
+                      <TableCell className="text-right font-mono text-base font-bold tabular-nums text-slate-900">
                         {formatCurrency(filteredTotal, currency)}
                       </TableCell>
                     </TableRow>

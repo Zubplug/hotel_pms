@@ -123,8 +123,8 @@ function extractApiError(body: unknown, fallback: string): string {
 function ModalErrorBanner({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+    <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
       <span>{error}</span>
     </div>
   );
@@ -145,14 +145,14 @@ function ModalNoteInput({
 }) {
   return (
     <label className="block space-y-1.5">
-      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-600">
         <span>{label}</span>
         {hint && <span className="font-normal normal-case tracking-normal text-slate-500">{hint}</span>}
       </div>
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="min-h-24 w-full rounded-xl border border-white/[0.1] bg-[#04070f] p-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-400/50 focus:ring-2 focus:ring-indigo-500/15"
+        className="min-h-24 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5"
         placeholder={placeholder}
       />
     </label>
@@ -161,7 +161,7 @@ function ModalNoteInput({
 
 function ModalFooterBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col-reverse gap-2 border-t border-white/[0.08] bg-white/[0.02] px-6 py-4 sm:flex-row sm:items-center sm:justify-end">
+    <div className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50/70 px-6 py-4 sm:flex-row sm:items-center sm:justify-end">
       {children}
     </div>
   );
@@ -179,10 +179,10 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
     action.type === 'FOLIO_PREVIEW'
       ? 'sm:max-w-4xl max-h-[90vh] overflow-y-auto p-0 border-0 bg-transparent shadow-none'
       : action.type === 'ROOM_CHARGES_PREVIEW'
-        ? 'sm:max-w-5xl max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.09] bg-[#0D0E12] text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl'
+        ? 'sm:max-w-5xl max-h-[90vh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl'
         : isVerification
-          ? 'sm:max-w-[600px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.09] bg-[#0D0E12] text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl'
-          : 'sm:max-w-[540px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-white/[0.09] bg-[#0D0E12] text-[#F8F6F0] shadow-[0_40px_120px_rgba(0,0,0,0.85)] rounded-2xl';
+          ? 'sm:max-w-[600px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl'
+          : 'sm:max-w-[540px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl';
 
   return (
     <Dialog open={!!action} onOpenChange={(open) => !open && onClose()}>
@@ -355,10 +355,10 @@ function EmergencyFrontdeskResolution({ item, onSuccess, onClose }: SubModalProp
           />
         </div>
         <AuditModalCallout tone={opType === 'CHECK_OUT' ? 'amber' : 'indigo'}>
-          <p className="font-semibold text-white">Operator Reason</p>
-          <p className="mt-1 text-slate-300">{str(item.reason, 'No reason recorded.')}</p>
+          <p className="font-semibold text-slate-900">Operator Reason</p>
+          <p className="mt-1 text-slate-700">{str(item.reason, 'No reason recorded.')}</p>
           {opType === 'CHECK_OUT' && (
-            <p className="mt-2 border-t border-amber-400/20 pt-2 text-amber-200">
+            <p className="mt-2 border-t border-amber-200 pt-2 text-amber-800">
               Posted folio and accounting entries remain immutable. Confirm checkout or request an
               authorised reopen for correction.
             </p>
@@ -378,26 +378,26 @@ function EmergencyFrontdeskResolution({ item, onSuccess, onClose }: SubModalProp
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
         {status === 'REOPEN_REQUESTED' ? (
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-slate-600">
             Reopen requested — awaiting Accounting Approval Center.
           </span>
         ) : status === 'REJECTED_MANUAL_REVIEW' ? (
           <>
             <Button
               variant="outline"
-              className="border-amber-400/30 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20"
+              className="border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
               onClick={() => void decide('REQUEST_REOPEN')}
               disabled={loading}
             >
               Request authorised reopen
             </Button>
             <Button
-              className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
               onClick={() => void decide('CONFIRM_CHECKOUT')}
               disabled={loading}
             >
@@ -408,14 +408,14 @@ function EmergencyFrontdeskResolution({ item, onSuccess, onClose }: SubModalProp
           <>
             <Button
               variant="outline"
-              className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+              className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
               onClick={() => void decide('REJECT')}
               disabled={loading}
             >
               Reject
             </Button>
             <Button
-              className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
               onClick={() => void decide('APPROVE')}
               disabled={loading}
             >
@@ -512,7 +512,7 @@ function GuestCreditApplicationApprovalResolution({ item, onSuccess, onClose }: 
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Leave unresolved
         </Button>
@@ -520,14 +520,14 @@ function GuestCreditApplicationApprovalResolution({ item, onSuccess, onClose }: 
           variant="outline"
           onClick={() => void decide('reject')}
           disabled={loading || comment.trim().length < 10}
-          className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+          className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
         >
           Reject
         </Button>
         <Button
           onClick={() => void decide('approve')}
           disabled={loading}
-          className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+          className="bg-emerald-600 text-white hover:bg-emerald-700"
         >
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Approve &amp; apply
@@ -557,10 +557,10 @@ function CashierShiftActionNotice({
       />
       <div className="space-y-4 p-6">
         <AuditModalCallout tone="rose">
-          <p className="font-semibold text-white">
+          <p className="font-semibold text-rose-950">
             Night Audit cannot close this {type === 'POS' ? 'session' : 'shift'}.
           </p>
-          <p className="mt-1.5 text-rose-100/80">
+          <p className="mt-1.5 text-rose-800">
             The responsible cashier must complete operational work, close the{' '}
             {type === 'POS' ? 'POS session' : 'Front Desk shift'}, and submit it. Once submitted, it
             appears here for independent review and approval.
@@ -575,7 +575,7 @@ function CashierShiftActionNotice({
         <Button
           variant="ghost"
           onClick={onClose}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Close review
         </Button>
@@ -668,20 +668,20 @@ function ReinstatementApprovalResolution({ item, onSuccess, onClose }: SubModalP
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
         <Button
           variant="outline"
-          className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+          className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
           onClick={() => void decide('reject')}
           disabled={loading}
         >
           Reject
         </Button>
         <Button
-          className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+          className="bg-emerald-600 text-white hover:bg-emerald-700"
           onClick={() => void decide('approve')}
           disabled={loading}
         >
@@ -777,7 +777,7 @@ function CityLedgerApprovalResolution({ item, onSuccess, onClose }: SubModalProp
           />
         </div>
         <AuditModalCallout tone="rose">
-          <span className="font-semibold text-white">Reason:</span>{' '}
+          <span className="font-semibold text-rose-950">Reason:</span>{' '}
           {str(item.reason, 'No reason recorded')}
         </AuditModalCallout>
         <ModalNoteInput
@@ -794,14 +794,14 @@ function CityLedgerApprovalResolution({ item, onSuccess, onClose }: SubModalProp
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Leave unresolved
         </Button>
         <Button
           onClick={() => void approveAndPost()}
           disabled={loading}
-          className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+          className="bg-emerald-600 text-white hover:bg-emerald-700"
         >
           {loading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -901,7 +901,7 @@ function GuestFolioTransferApprovalResolution({ item, onSuccess, onClose }: SubM
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Leave unresolved
         </Button>
@@ -909,14 +909,14 @@ function GuestFolioTransferApprovalResolution({ item, onSuccess, onClose }: SubM
           variant="outline"
           onClick={() => void decide('reject')}
           disabled={loading || comment.trim().length < 10}
-          className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+          className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
         >
           Reject
         </Button>
         <Button
           onClick={() => void decide('approve')}
           disabled={loading}
-          className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+          className="bg-emerald-600 text-white hover:bg-emerald-700"
         >
           {loading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -986,7 +986,7 @@ function PaymentCorrectionResolution({ item, onSuccess, onClose }: SubModalProps
         description="This correction is blocking Night Audit until an independent reviewer records a decision."
         onClose={onClose}
       />
-      <div className="space-y-4 p-6 text-sm text-slate-300">
+      <div className="space-y-4 p-6 text-sm text-slate-700">
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <AuditModalField label="Guest" value={guestName} />
           <AuditModalField label="Room" value={room} />
@@ -1014,10 +1014,10 @@ function PaymentCorrectionResolution({ item, onSuccess, onClose }: SubModalProps
           />
         </div>
         <AuditModalCallout tone="rose">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-rose-300/80">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-700">
             Requester&apos;s Reason
           </p>
-          <p className="mt-1 whitespace-pre-wrap text-slate-100">{str(item.reason, '—')}</p>
+          <p className="mt-1 whitespace-pre-wrap text-rose-950">{str(item.reason, '—')}</p>
         </AuditModalCallout>
         <ModalNoteInput
           label="Decision note"
@@ -1033,7 +1033,7 @@ function PaymentCorrectionResolution({ item, onSuccess, onClose }: SubModalProps
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
@@ -1041,14 +1041,14 @@ function PaymentCorrectionResolution({ item, onSuccess, onClose }: SubModalProps
           onClick={() => void decide('REJECT')}
           disabled={loading || decisionNote.trim().length < 10}
           variant="outline"
-          className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+          className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
         >
           Reject correction
         </Button>
         <Button
           onClick={() => void decide('APPROVE')}
           disabled={loading}
-          className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+          className="bg-emerald-600 text-white hover:bg-emerald-700"
         >
           {loading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1110,19 +1110,19 @@ function PosOrderVoidResolution({ item, onSuccess, onClose }: SubModalProps) {
         description={`Order #${str(item.orderNumber, '—')} · ${str(item.outletName, 'POS order')}`}
         onClose={onClose}
       />
-      <div className="space-y-4 p-6 text-sm text-slate-300">
+      <div className="space-y-4 p-6 text-sm text-slate-700">
         <AuditModalCallout tone="amber">
           Verify the table, guest, waiter, items, payment status, and physical check before voiding.
           Voiding removes the order from the close blocker and is permanently logged.
         </AuditModalCallout>
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-xs leading-5 transition hover:border-amber-400/30">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs leading-5 transition hover:border-amber-300">
           <input
             type="checkbox"
             checked={confirmed}
             onChange={(event) => setConfirmed(event.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-amber-400"
+            className="mt-0.5 h-4 w-4 accent-amber-600"
           />
-          <span className="text-slate-200">
+          <span className="text-slate-700">
             I investigated this order and confirm that voiding it is appropriate.
           </span>
         </label>
@@ -1140,14 +1140,14 @@ function PosOrderVoidResolution({ item, onSuccess, onClose }: SubModalProps) {
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
         <Button
           onClick={() => void voidOrder()}
           disabled={loading || !confirmed || reason.trim().length < 5}
-          className="bg-amber-500 text-slate-950 hover:bg-amber-400"
+          className="bg-amber-600 text-white hover:bg-amber-700"
         >
           {loading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1229,7 +1229,7 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
         description={`${str(item.displayName, 'Shift')} · submitted by ${str(item.operatorName, 'Operator')}`}
         onClose={onClose}
       />
-      <div className="space-y-4 p-6 text-sm text-slate-300">
+      <div className="space-y-4 p-6 text-sm text-slate-700">
         <div className="grid grid-cols-3 gap-2.5">
           <AuditModalField
             label="Expected"
@@ -1255,42 +1255,42 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
           controlled late-posting or recovery-shift workflow.
         </AuditModalCallout>
         {hasVariance && (
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-3.5 py-2.5 text-xs text-amber-200">
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
             <input
               type="checkbox"
               checked={showVariance}
               onChange={(event) => setShowVariance(event.target.checked)}
-              className="h-4 w-4 accent-amber-400"
+              className="h-4 w-4 accent-amber-600"
             />
             <span>I have reviewed the variance and want to record an approved variance decision.</span>
           </label>
         )}
         {showVariance && hasVariance && (
           <div className="space-y-1.5">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600">
               Variance Reason Code
             </label>
             <select
               value={reasonCode}
               onChange={(event) => setReasonCode(event.target.value)}
-              className="h-11 w-full rounded-xl border border-white/10 bg-[#0b1326] px-3 text-sm text-slate-100 outline-none focus:border-violet-400/50"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15"
             >
-              <option value="CASH_COUNTING_ERROR" className="bg-[#0b1326] text-slate-100">
+              <option value="CASH_COUNTING_ERROR" className="bg-white text-slate-900">
                 Cash counting error
               </option>
-              <option value="MISSING_RECEIPT" className="bg-[#0b1326] text-slate-100">
+              <option value="MISSING_RECEIPT" className="bg-white text-slate-900">
                 Missing receipt
               </option>
-              <option value="WRONG_CHANGE" className="bg-[#0b1326] text-slate-100">
+              <option value="WRONG_CHANGE" className="bg-white text-slate-900">
                 Wrong change
               </option>
-              <option value="CASH_DROP_ERROR" className="bg-[#0b1326] text-slate-100">
+              <option value="CASH_DROP_ERROR" className="bg-white text-slate-900">
                 Cash drop error
               </option>
-              <option value="SYSTEM_ERROR" className="bg-[#0b1326] text-slate-100">
+              <option value="SYSTEM_ERROR" className="bg-white text-slate-900">
                 System error
               </option>
-              <option value="OTHER" className="bg-[#0b1326] text-slate-100">
+              <option value="OTHER" className="bg-white text-slate-900">
                 Other
               </option>
             </select>
@@ -1310,7 +1310,7 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
@@ -1318,7 +1318,7 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
           onClick={() => void postDecision('REJECTED')}
           disabled={loading || notes.trim().length < 5}
           variant="outline"
-          className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+          className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
         >
           Return to cashier
         </Button>
@@ -1326,7 +1326,7 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
           <Button
             onClick={() => void postDecision('APPROVED_WITH_VARIANCE')}
             disabled={loading || !showVariance || notes.trim().length < 5}
-            className="bg-amber-400 text-slate-950 hover:bg-amber-300"
+            className="bg-amber-600 text-white hover:bg-amber-700"
           >
             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Approve with variance
@@ -1335,7 +1335,7 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
           <Button
             onClick={() => void postDecision('APPROVED')}
             disabled={loading}
-            className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+            className="bg-emerald-600 text-white hover:bg-emerald-700"
           >
             {loading ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1384,7 +1384,7 @@ function CashHandoverResolution({ item, onSuccess, onClose }: SubModalProps) {
         description="Confirm physical receipt of this approved handover. Custody transfer and GL posting record atomically."
         onClose={onClose}
       />
-      <div className="space-y-4 p-6 text-sm text-slate-300">
+      <div className="space-y-4 p-6 text-sm text-slate-700">
         <div className="grid gap-3 sm:grid-cols-2">
           <AuditModalField
             label="Drawer / Location"
@@ -1397,11 +1397,11 @@ function CashHandoverResolution({ item, onSuccess, onClose }: SubModalProps) {
           />
         </div>
         {item.amount !== undefined && (
-          <div className="rounded-xl border border-amber-400/25 bg-amber-500/[0.08] px-4 py-3">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300/80">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-700">
               Physical Cash Count
             </p>
-            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-white">
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900">
               {formatMoney(item.amount)}
             </p>
           </div>
@@ -1417,14 +1417,14 @@ function CashHandoverResolution({ item, onSuccess, onClose }: SubModalProps) {
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
         <Button
           onClick={() => void receive()}
           disabled={loading}
-          className="bg-amber-500 text-slate-950 hover:bg-amber-400"
+          className="bg-amber-600 text-white hover:bg-amber-700"
         >
           {loading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -1465,7 +1465,7 @@ function CashDropNotice({ item, onClose }: { item: DataRecord; onClose: () => vo
         <Button
           variant="ghost"
           onClick={onClose}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Close notice
         </Button>
@@ -1492,8 +1492,8 @@ function ArrivalResolution({ item, onClose }: { item: DataRecord; onClose: () =>
           <span
             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
               isPaid
-                ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
-                : 'border-amber-400/25 bg-amber-400/10 text-amber-300'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-amber-200 bg-amber-50 text-amber-800'
             }`}
           >
             {isPaid ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
@@ -1504,8 +1504,8 @@ function ArrivalResolution({ item, onClose }: { item: DataRecord; onClose: () =>
       />
       <div className="space-y-4 p-6">
         <AuditModalCallout tone="rose">
-          <p className="font-semibold text-white">Do not resolve this arrival from Night Audit.</p>
-          <p className="mt-1.5 text-rose-100/80">
+          <p className="font-semibold text-rose-950">Do not resolve this arrival from Night Audit.</p>
+          <p className="mt-1.5 text-rose-800">
             Coordinate with Front Desk to check in the guest, record a late arrival, cancel the
             reservation, or complete the no-show process. Night Audit refreshes once Front Desk
             syncs the decision.
@@ -1516,7 +1516,7 @@ function ArrivalResolution({ item, onClose }: { item: DataRecord; onClose: () =>
         <Button
           variant="ghost"
           onClick={onClose}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Close review
         </Button>
@@ -1548,8 +1548,8 @@ function DepartureResolution({ item, onClose }: { item: DataRecord; onClose: () 
           tone={balance > 0 ? 'rose' : 'emerald'}
         />
         <AuditModalCallout tone="rose">
-          <p className="font-semibold text-white">Do not resolve this departure from Night Audit.</p>
-          <p className="mt-1.5 text-rose-100/80">
+          <p className="font-semibold text-rose-950">Do not resolve this departure from Night Audit.</p>
+          <p className="mt-1.5 text-rose-800">
             Coordinate with Front Desk to complete checkout, collect payment, extend the stay, or
             submit the appropriate City Ledger or refund workflow. Night Audit refreshes once Front
             Desk syncs the decision.
@@ -1560,7 +1560,7 @@ function DepartureResolution({ item, onClose }: { item: DataRecord; onClose: () 
         <Button
           variant="ghost"
           onClick={onClose}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Close review
         </Button>
@@ -1623,12 +1623,12 @@ function RoomDiscrepancyResolution({ item, onSuccess, onClose }: SubModalProps) 
           variant="ghost"
           onClick={onClose}
           disabled={loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
         <Button
-          className="bg-[#E5C17B] font-bold text-[#09090B] hover:bg-[#F3DDA8]"
+          className="bg-slate-900 font-semibold text-white hover:bg-slate-800"
           onClick={() => void handleFix()}
           disabled={loading}
         >
@@ -1715,10 +1715,10 @@ function FinancialSyncResolution({ item, onSuccess, onClose }: SubModalProps) {
         )}
 
         <AuditModalCallout tone="amber">
-          <p className="font-semibold text-white">
+          <p className="font-semibold text-amber-950">
             {str(item.conflictReason) || str(errorDetails.message) || 'Version mismatch detected.'}
           </p>
-          <p className="mt-1 text-[11px] text-amber-200/80">
+          <p className="mt-1 text-[11px] text-amber-800">
             Occurred:{' '}
             {hotelEvent.occurredAt
               ? format(new Date(str(hotelEvent.occurredAt)), 'dd MMM yyyy HH:mm')
@@ -1737,10 +1737,10 @@ function FinancialSyncResolution({ item, onSuccess, onClose }: SubModalProps) {
         />
         <ModalErrorBanner error={error} />
       </div>
-      <div className="grid grid-cols-1 gap-2.5 border-t border-white/[0.08] bg-white/[0.02] px-6 py-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5 border-t border-slate-200 bg-slate-50/70 px-6 py-4 sm:grid-cols-2">
         <Button
           variant="outline"
-          className="h-auto flex-col items-start gap-0.5 whitespace-normal border-white/[0.1] bg-white/[0.03] px-4 py-3 text-left text-white hover:bg-white/[0.07]"
+          className="h-auto flex-col items-start gap-0.5 whitespace-normal border-slate-200 bg-white px-4 py-3 text-left text-slate-900 hover:bg-slate-50"
           onClick={() => void handleResolve('REJECT_EDGE_EVENT')}
           disabled={!!loading || decisionNote.trim().length < 10}
         >
@@ -1748,7 +1748,7 @@ function FinancialSyncResolution({ item, onSuccess, onClose }: SubModalProps) {
             Reject Edge Event
             {loading === 'REJECT_EDGE_EVENT' && <Loader2 className="h-4 w-4 animate-spin" />}
           </span>
-          <span className="text-[11px] font-normal text-slate-400">
+          <span className="text-[11px] font-normal text-slate-500">
             Discard POS change — cloud PMS state wins.
           </span>
         </Button>
@@ -1762,7 +1762,7 @@ function FinancialSyncResolution({ item, onSuccess, onClose }: SubModalProps) {
             Force Edge Sync
             {loading === 'FORCE_EDGE_EVENT' && <Loader2 className="h-4 w-4 animate-spin" />}
           </span>
-          <span className="text-[11px] font-normal text-rose-100/80">
+          <span className="text-[11px] font-normal text-rose-100">
             Apply the offline POS charge/payment forcibly.
           </span>
         </Button>
@@ -1773,9 +1773,9 @@ function FinancialSyncResolution({ item, onSuccess, onClose }: SubModalProps) {
 
 function FolioPreview({ item, onClose }: { item: DataRecord; onClose: () => void }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#07090f] shadow-[0_40px_120px_rgba(0,0,0,0.8)]">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
       <div className="max-h-[90vh] overflow-y-auto p-6">
-        <FolioDetailView folioId={str(item.id)} onBack={onClose} readOnly={true} darkMode />
+        <FolioDetailView folioId={str(item.id)} onBack={onClose} readOnly={true} />
       </div>
     </div>
   );
@@ -1858,36 +1858,36 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
         </div>
 
         {totalNetAccommodation > 0 && (
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.06] p-3.5 text-xs sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-4">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#E5C17B]/80">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 Net Accom (GL 4050)
               </p>
-              <p className="mt-1 font-mono font-semibold text-[#F8F6F0] tabular-nums">
+              <p className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
                 {formatMoney(totalNetAccommodation, currency, 0)}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#E5C17B]/80">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 VAT 7.5% (GL 2200)
               </p>
-              <p className="mt-1 font-mono font-semibold text-[#F8F6F0] tabular-nums">
+              <p className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
                 {formatMoney(totalVat, currency, 0)}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#E5C17B]/80">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                 Service Chg 10% (2210)
               </p>
-              <p className="mt-1 font-mono font-semibold text-[#F8F6F0] tabular-nums">
+              <p className="mt-1 font-mono font-semibold text-slate-900 tabular-nums">
                 {formatMoney(totalServiceCharge, currency, 0)}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/80">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
                 Food Alloc (GL 4250)
               </p>
-              <p className="mt-1 font-mono font-semibold text-amber-200 tabular-nums">
+              <p className="mt-1 font-mono font-semibold text-amber-800 tabular-nums">
                 {formatMoney(totalFoodAllocation, currency, 0)}
               </p>
             </div>
@@ -1895,32 +1895,32 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
         )}
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Filter by room number, guest name, or confirmation..."
-            className="w-full rounded-xl border border-white/[0.1] bg-[#14161D] py-2 pl-10 pr-4 text-xs text-[#F8F6F0] outline-none placeholder:text-zinc-500 focus:border-[#E5C17B]/55"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5"
           />
         </div>
 
-        <div className="max-h-[44vh] overflow-auto rounded-xl border border-white/[0.08]">
+        <div className="max-h-[44vh] overflow-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full min-w-[940px] text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-[#0e1526] text-[10px] uppercase tracking-wider text-slate-400">
+            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-3 py-3">Room / Guest</th>
                 <th className="px-3 py-3">Confirmation</th>
                 <th className="px-3 py-3 text-right">Gross</th>
                 <th className="px-3 py-3 text-right">Discount</th>
                 <th className="px-3 py-3 text-right">Net Folio</th>
-                <th className="px-3 py-3 text-right text-[#E5C17B]">Net Accom</th>
-                <th className="px-3 py-3 text-right text-[#E5C17B]">VAT</th>
-                <th className="px-3 py-3 text-right text-[#E5C17B]">Service</th>
-                <th className="px-3 py-3 text-right text-amber-300">Food Alloc</th>
+                <th className="px-3 py-3 text-right text-indigo-700">Net Accom</th>
+                <th className="px-3 py-3 text-right text-indigo-700">VAT</th>
+                <th className="px-3 py-3 text-right text-indigo-700">Service</th>
+                <th className="px-3 py-3 text-right text-amber-700">Food Alloc</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-slate-100">
               {filteredItems.map((charge) => {
                 const breakdown = charge.rateBreakdown ? rec(charge.rateBreakdown) : null;
                 const foodAlloc = breakdown ? num(breakdown.complimentaryFoodAllocation, 0) : 0;
@@ -1935,31 +1935,31 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
                 return (
                   <tr
                     key={str(charge.operationId) || str(charge.id) || str(charge.roomNumber)}
-                    className="hover:bg-white/[0.025]"
+                    className="hover:bg-slate-50/70"
                   >
-                    <td className="px-3 py-3 text-slate-200">
-                      <span className="font-semibold text-white">
+                    <td className="px-3 py-3 text-slate-700">
+                      <span className="font-semibold text-slate-900">
                         Room {str(charge.roomNumber, '—')}
                       </span>
-                      <span className="ml-2 text-slate-400">{str(charge.guestName, 'Guest')}</span>
+                      <span className="ml-2 text-slate-500">{str(charge.guestName, 'Guest')}</span>
                       {Boolean(breakdown?.corporateOverrideApplied) && (
-                        <span className="ml-1.5 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-sky-300">
+                        <span className="ml-1.5 rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">
                           Corporate
                         </span>
                       )}
                       {policyBadge && (
-                        <span className="ml-1.5 rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-medium text-slate-300">
+                        <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-600">
                           {policyBadge}
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3 font-mono text-slate-400">
+                    <td className="px-3 py-3 font-mono text-slate-500">
                       {str(charge.confirmationNumber, 'Unavailable')}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-slate-300">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                       {formatMoney(charge.grossAmount ?? charge.amount, currency, 0)}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-amber-300">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-amber-700">
                       {num(charge.discountAmount, 0) > 0
                         ? `-${formatMoney(charge.discountAmount, currency, 0)}`
                         : '—'}
@@ -1969,23 +1969,23 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right font-semibold tabular-nums text-emerald-300">
+                    <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums text-emerald-700">
                       {formatMoney(
                         charge.netAmount ?? charge.amount ?? charge.grossAmount,
                         currency,
                         0,
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-slate-300">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                       {breakdown ? formatMoney(breakdown.netAccommodation, currency, 0) : '—'}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-slate-300">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                       {breakdown ? formatMoney(breakdown.vat, currency, 0) : '—'}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-slate-300">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                       {breakdown ? formatMoney(breakdown.serviceCharge, currency, 0) : '—'}
                     </td>
-                    <td className="px-3 py-3 text-right font-medium tabular-nums text-amber-300">
+                    <td className="px-3 py-3 text-right font-mono font-medium tabular-nums text-amber-700">
                       {breakdown ? (
                         foodAlloc > 0 ? (
                           formatMoney(foodAlloc, currency, 0)
@@ -2002,18 +2002,18 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
                 );
               })}
             </tbody>
-            <tfoot className="border-t border-white/10 bg-white/[0.03] font-semibold">
+            <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
               <tr>
-                <td className="px-3 py-3 text-slate-200" colSpan={2}>
+                <td className="px-3 py-3 text-slate-900" colSpan={2}>
                   Totals ({allItems.length} rooms)
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">
                   {formatMoney(gross, currency, 0)}
                 </td>
-                <td className="px-3 py-3 text-right tabular-nums text-amber-300">
+                <td className="px-3 py-3 text-right font-mono tabular-nums text-amber-700">
                   -{formatMoney(discount, currency, 0)}
                 </td>
-                <td className="px-3 py-3 text-right tabular-nums text-emerald-300">
+                <td className="px-3 py-3 text-right font-mono tabular-nums text-emerald-700">
                   {formatMoney(net, currency, 0)}
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">
@@ -2025,7 +2025,7 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
                 <td className="px-3 py-3 text-right tabular-nums">
                   {formatMoney(totalServiceCharge, currency, 0)}
                 </td>
-                <td className="px-3 py-3 text-right tabular-nums text-amber-300">
+                <td className="px-3 py-3 text-right font-mono tabular-nums text-amber-700">
                   {formatMoney(totalFoodAllocation, currency, 0)}
                 </td>
               </tr>
@@ -2045,7 +2045,7 @@ function RoomChargesPreview({ item, onClose }: { item: DataRecord; onClose: () =
         <Button
           variant="ghost"
           onClick={onClose}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Back to audit
         </Button>
@@ -2133,22 +2133,22 @@ function DiscountApprovalResolution({ item, onSuccess, onClose }: SubModalProps)
         </div>
 
         <AuditModalCallout tone="indigo">
-          <p className="font-semibold text-white">
+          <p className="font-semibold text-indigo-950">
             Room {str(room.number, 'Waiting for room sync')}
             {roomType.name ? ` (${str(roomType.name)})` : ''}
           </p>
           {Boolean(corp.name) && (
-            <p className="mt-1 text-slate-300">
+            <p className="mt-1 text-indigo-800">
               Corporate: {str(corp.name)} ({str(corp.code)})
             </p>
           )}
           {Boolean(resRoom.checkIn && resRoom.checkOut) && (
-            <p className="mt-1 text-slate-300">
+            <p className="mt-1 text-indigo-800">
               Stay: {format(new Date(str(resRoom.checkIn)), 'MMM d, yyyy')} –{' '}
               {format(new Date(str(resRoom.checkOut)), 'MMM d, yyyy')}
             </p>
           )}
-          <p className="mt-2 border-t border-[#E5C17B]/20 pt-2 text-zinc-200">
+          <p className="mt-2 border-t border-indigo-200 pt-2 text-indigo-900">
             Reason: {str(item.reason) || str(d.reason, 'No reason provided')}
           </p>
         </AuditModalCallout>
@@ -2156,7 +2156,7 @@ function DiscountApprovalResolution({ item, onSuccess, onClose }: SubModalProps)
         {str(item.roomStatus) !== 'READY' && (
           <AuditModalCallout tone="amber">
             Room charge posting readiness is currently{' '}
-            <span className="font-semibold text-white">{str(item.roomStatus, 'PENDING')}</span>.
+            <span className="font-semibold text-amber-950">{str(item.roomStatus, 'PENDING')}</span>.
             Approval unlocks once room sync is READY.
           </AuditModalCallout>
         )}
@@ -2168,13 +2168,13 @@ function DiscountApprovalResolution({ item, onSuccess, onClose }: SubModalProps)
           variant="ghost"
           onClick={onClose}
           disabled={!!loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
         <Button
           variant="outline"
-          className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+          className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
           onClick={() => void handleAction('reject')}
           disabled={!!loading}
         >
@@ -2182,7 +2182,7 @@ function DiscountApprovalResolution({ item, onSuccess, onClose }: SubModalProps)
           Reject Discount
         </Button>
         <Button
-          className="bg-[#E5C17B] font-bold text-[#09090B] hover:bg-[#F3DDA8]"
+          className="bg-slate-900 font-semibold text-white hover:bg-slate-800"
           onClick={() => void handleAction('approve')}
           disabled={!!loading || str(item.roomStatus) !== 'READY'}
         >
@@ -2266,12 +2266,12 @@ export function CheckinBypassResolution({
           <AuditModalField label="Bypass Reason" value={str(row.reason, '—')} />
         </div>
         <div className="space-y-1.5">
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600">
             Review Notes
           </label>
           <input
             type="text"
-            className="w-full rounded-xl border border-white/[0.1] bg-[#14161D] px-3.5 py-2.5 text-sm text-[#F8F6F0] outline-none placeholder:text-zinc-600 focus:border-[#E5C17B]/55"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             placeholder="Add audit verification notes..."
@@ -2284,13 +2284,13 @@ export function CheckinBypassResolution({
           variant="ghost"
           onClick={onClose}
           disabled={!!loading}
-          className="text-slate-300 hover:bg-white/[0.06] hover:text-white"
+          className="text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           Cancel
         </Button>
         <Button
           variant="outline"
-          className="border-rose-400/30 bg-rose-400/10 text-rose-200 hover:bg-rose-400/20"
+          className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
           onClick={() => void handleAction('REJECT')}
           disabled={!!loading}
         >
@@ -2298,7 +2298,7 @@ export function CheckinBypassResolution({
           Reject
         </Button>
         <Button
-          className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+          className="bg-emerald-600 text-white hover:bg-emerald-700"
           onClick={() => void handleAction('VERIFY')}
           disabled={!!loading}
         >

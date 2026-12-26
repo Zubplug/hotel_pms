@@ -7,33 +7,24 @@ import { NightAuditData } from '@/types/night-audit';
 import {
   Activity, ArrowLeft, AlertCircle, AlertTriangle, Info, CheckCircle2,
   MonitorDot, Banknote, Users, ShieldAlert, CalendarClock,
-  Search, Filter, Download, Clock, ChevronRight,
-  Loader2, MoonStar,
+  Search, ChevronRight, Loader2, MoonStar, Sun, Sunset, Moon,
 } from 'lucide-react';
 import { format } from 'date-fns';
-
-/* ── Design tokens ──────────────────────────────────────────────────────────── */
-const BG = 'linear-gradient(160deg, #030712 0%, #05090f 55%, #070a18 100%)';
-const GLASS = {
-  background: 'rgba(7,15,30,0.88)',
-  backdropFilter: 'blur(20px)',
-  border: '1px solid rgba(255,255,255,0.08)',
-  boxShadow: '0 0 0 1px rgba(255,255,255,0.03) inset, 0 20px 48px -12px rgba(0,0,0,0.75)',
-};
+import { cn } from '@/lib/utils';
 
 const SEV_META = {
-  CRITICAL: { icon: AlertCircle,   color: '#fb7185', bg: 'rgba(244,63,94,0.08)',   label: 'Critical' },
-  WARNING:  { icon: AlertTriangle, color: '#fbbf24', bg: 'rgba(251,191,36,0.08)',  label: 'Warning' },
-  INFO:     { icon: Info,          color: '#64748b', bg: 'rgba(100,116,139,0.08)', label: 'Info' },
-  SUCCESS:  { icon: CheckCircle2,  color: '#34d399', bg: 'rgba(52,211,153,0.08)',  label: 'Success' },
+  CRITICAL: { icon: AlertCircle,   badge: 'border-rose-200 bg-rose-50 text-rose-700',       border: 'border-l-rose-500',    iconBg: 'border-rose-200 bg-rose-50 text-rose-600',       label: 'Critical' },
+  WARNING:  { icon: AlertTriangle, badge: 'border-amber-200 bg-amber-50 text-amber-800',    border: 'border-l-amber-500',   iconBg: 'border-amber-200 bg-amber-50 text-amber-600',    label: 'Warning' },
+  INFO:     { icon: Info,          badge: 'border-slate-200 bg-slate-100 text-slate-700',   border: 'border-l-slate-400',   iconBg: 'border-slate-200 bg-slate-50 text-slate-500',    label: 'Info' },
+  SUCCESS:  { icon: CheckCircle2,  badge: 'border-emerald-200 bg-emerald-50 text-emerald-700', border: 'border-l-emerald-500', iconBg: 'border-emerald-200 bg-emerald-50 text-emerald-600', label: 'Success' },
 };
 
 const CAT_META: Record<string, { label: string; color: string; icon: React.ElementType }> = {
-  FINANCIAL:   { label: 'Financial',   color: '#fbbf24', icon: Banknote },
-  SECURITY:    { label: 'Security',    color: '#fb7185', icon: ShieldAlert },
-  FRONT_DESK:  { label: 'Front Desk',  color: '#818cf8', icon: Users },
-  NIGHT_AUDIT: { label: 'Night Audit', color: '#a78bfa', icon: CalendarClock },
-  SYSTEM:      { label: 'System',      color: '#38bdf8', icon: MonitorDot },
+  FINANCIAL:   { label: 'Financial',   color: '#b45309', icon: Banknote },
+  SECURITY:    { label: 'Security',    color: '#e11d48', icon: ShieldAlert },
+  FRONT_DESK:  { label: 'Front Desk',  color: '#4f46e5', icon: Users },
+  NIGHT_AUDIT: { label: 'Night Audit', color: '#7c3aed', icon: CalendarClock },
+  SYSTEM:      { label: 'System',      color: '#0284c7', icon: MonitorDot },
 };
 
 function relTime(d: string) {
@@ -54,40 +45,20 @@ function getShift(dateStr: string) {
 type SevKey = 'CRITICAL' | 'WARNING' | 'INFO' | 'SUCCESS';
 type SevFilter = 'ALL' | SevKey;
 
-/* ── Stat tile ──────────────────────────────────────────────────────────────── */
-function StatTile({
-  label, count, icon: Icon, color,
-}: {
-  label: string; count: number; icon: React.ElementType; color: string;
-}) {
+function StatTile({ label, count, icon: Icon, iconClass }: { label: string; count: number; icon: React.ElementType; iconClass: string }) {
   return (
-    <div
-      className="relative overflow-hidden rounded-2xl border p-4 flex flex-col gap-3"
-      style={{
-        ...GLASS,
-        borderColor: `${color}25`,
-        boxShadow: `0 0 0 1px rgba(255,255,255,0.03) inset, 0 16px 40px -12px rgba(0,0,0,0.65), 0 0 50px -20px ${color}28`,
-      }}
-    >
-      <div
-        className="pointer-events-none absolute inset-0 rounded-2xl"
-        style={{ background: `radial-gradient(ellipse 70% 60% at 85% 20%, ${color}15, transparent)` }}
-      />
-      <div className="relative flex items-center justify-between">
-        <span className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</span>
-        <span className="flex h-7 w-7 items-center justify-center rounded-xl" style={{ background: `${color}18` }}>
-          <Icon className="h-3.5 w-3.5" style={{ color }} />
+    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/85 bg-white p-4 shadow-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</span>
+        <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg border', iconClass)}>
+          <Icon className="h-3.5 w-3.5" />
         </span>
       </div>
-      <p className="relative font-mono text-[28px] font-bold leading-none text-white tabular-nums">
-        {count}
-      </p>
-      <div className="relative h-[2px] rounded-full" style={{ background: `${color}50` }} />
+      <p className="font-mono text-2xl font-bold leading-none tabular-nums text-slate-900">{count}</p>
     </div>
   );
 }
 
-/* ── Event card ──────────────────────────────────────────────────────────────── */
 function EventCard({ event }: { event: any }) {
   const sev = (SEV_META as any)[event.severity] || SEV_META.INFO;
   const cat = CAT_META[event.category] || { label: event.category || 'System', color: '#64748b', icon: MonitorDot };
@@ -95,59 +66,39 @@ function EventCard({ event }: { event: any }) {
   const CatIcon = cat.icon;
 
   return (
-    <div
-      className="relative flex items-start gap-3 overflow-hidden rounded-2xl border p-3.5 transition-all hover:border-opacity-60"
-      style={{
-        borderColor: `${sev.color}20`,
-        background: `${sev.color}05`,
-        borderLeft: `3px solid ${sev.color}50`,
-      }}
-    >
-      {/* Severity icon */}
-      <span
-        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
-        style={{ background: `${sev.color}15`, border: `1px solid ${sev.color}25` }}
-      >
-        <SevIcon className="h-4 w-4" style={{ color: sev.color }} />
+    <div className={cn('flex items-start gap-3 rounded-2xl border border-slate-200/85 border-l-4 bg-white p-3.5 shadow-xs transition-colors hover:bg-slate-50/50', sev.border)}>
+      <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border', sev.iconBg)}>
+        <SevIcon className="h-4 w-4" />
       </span>
 
-      {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold leading-snug text-white">{event.title}</p>
-            {event.description && (
-              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">{event.description}</p>
-            )}
+            <p className="text-sm font-semibold leading-snug text-slate-900">{event.title}</p>
+            {event.description && <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{event.description}</p>}
           </div>
           <div className="shrink-0 text-right">
-            <p className="font-mono text-[11px] font-semibold tabular-nums text-slate-300">
+            <p className="font-mono text-[11px] font-semibold tabular-nums text-slate-700">
               {new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </p>
-            <p className="text-[9.5px] text-slate-600">{relTime(event.occurredAt)}</p>
+            <p className="text-[10px] text-slate-400">{relTime(event.occurredAt)}</p>
           </div>
         </div>
 
-        {/* Meta chips */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span
-            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide"
-            style={{ borderColor: `${sev.color}30`, background: `${sev.color}10`, color: sev.color }}
-          >
+          <span className={cn('inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', sev.badge)}>
             {sev.label}
           </span>
           <span
-            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide"
+            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
             style={{ borderColor: `${cat.color}30`, background: `${cat.color}10`, color: cat.color }}
           >
             <CatIcon className="h-2.5 w-2.5" />
             {cat.label}
           </span>
-          {event.actorName && (
-            <span className="text-[10px] text-slate-600">· {event.actorName}</span>
-          )}
+          {event.actorName && <span className="text-[11px] text-slate-500">· {event.actorName}</span>}
           {event.amount != null && event.currency && (
-            <span className="ml-auto font-mono text-[12px] font-bold tabular-nums text-white">
+            <span className="ml-auto font-mono text-xs font-bold tabular-nums text-slate-900">
               {new Intl.NumberFormat('en', { style: 'currency', currency: event.currency }).format(event.amount)}
             </span>
           )}
@@ -157,7 +108,6 @@ function EventCard({ event }: { event: any }) {
   );
 }
 
-/* ── Main Activity Client ────────────────────────────────────────────────────── */
 function ActivityClient() {
   const { propertyId, isLoading: propertyLoading } = useProperty();
   const [data, setData] = useState<NightAuditData | null>(null);
@@ -187,9 +137,7 @@ function ActivityClient() {
         signal: controller.signal,
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(json?.error?.message || json?.error || `Unable to load activity (${res.status})`);
-      }
+      if (!res.ok) throw new Error(json?.error?.message || json?.error || `Unable to load activity (${res.status})`);
       if (!json?.data) throw new Error('The activity response was empty.');
       setData(json.data);
     } catch (error: any) {
@@ -210,7 +158,6 @@ function ActivityClient() {
   const events: any[] = data?.activityFeed || [];
   const businessDate = data?.businessDate ? new Date(data.businessDate) : new Date();
 
-  // Counts by severity
   const sevCounts = useMemo(() => ({
     CRITICAL: events.filter((e) => e.severity === 'CRITICAL').length,
     WARNING:  events.filter((e) => e.severity === 'WARNING').length,
@@ -218,7 +165,6 @@ function ActivityClient() {
     SUCCESS:  events.filter((e) => e.severity === 'SUCCESS').length,
   }), [events]);
 
-  // Staff activity
   const staffActivity = useMemo(() => {
     const map: Record<string, number> = {};
     events.forEach((e) => {
@@ -230,7 +176,6 @@ function ActivityClient() {
 
   const maxStaffCount = staffActivity[0]?.[1] || 1;
 
-  // Filtered events
   const filtered = useMemo(() => events.filter((e) => {
     const matchSev = sevFilter === 'ALL' || e.severity === sevFilter;
     const matchCat = catFilter === 'ALL' || e.category === catFilter;
@@ -239,7 +184,6 @@ function ActivityClient() {
     return matchSev && matchCat && matchSearch;
   }).reverse(), [events, sevFilter, catFilter, search]);
 
-  // Group by shift
   const groups = useMemo(() => {
     const g: Record<string, any[]> = { morning: [], afternoon: [], night: [] };
     filtered.forEach((e) => g[getShift(e.occurredAt)]?.push(e));
@@ -247,22 +191,22 @@ function ActivityClient() {
   }, [filtered]);
 
   const shiftMeta = {
-    morning:   { label: 'Morning Shift',   time: '00:00–12:00', color: '#fbbf24', icon: '🌅' },
-    afternoon: { label: 'Afternoon Shift', time: '12:00–18:00', color: '#38bdf8', icon: '☀️' },
-    night:     { label: 'Night Shift',     time: '18:00–24:00', color: '#818cf8', icon: '🌙' },
+    morning:   { label: 'Morning Shift',   time: '00:00–12:00', Icon: Sun,    iconClass: 'border-amber-200 bg-amber-50 text-amber-600' },
+    afternoon: { label: 'Afternoon Shift', time: '12:00–18:00', Icon: Sunset, iconClass: 'border-sky-200 bg-sky-50 text-sky-600' },
+    night:     { label: 'Night Shift',     time: '18:00–24:00', Icon: Moon,   iconClass: 'border-indigo-200 bg-indigo-50 text-indigo-600' },
   };
 
   const uniqueCats = Array.from(new Set(events.map((e) => e.category).filter(Boolean)));
 
   if (propertyLoading || loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center" style={{ background: BG }}>
-        <div className="flex flex-col items-center gap-4">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl" style={{ background: 'rgba(129,140,248,0.10)', border: '1px solid rgba(129,140,248,0.25)' }}>
-            <MoonStar className="h-6 w-6 text-[#E5C17B]" />
+      <div className="flex min-h-[60vh] items-center justify-center bg-[#f6f7f9]">
+        <div className="flex flex-col items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <MoonStar className="h-5 w-5 text-indigo-600" />
           </span>
-          <div className="flex items-center gap-2 text-sm text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-[#E5C17B]" />
+          <div className="flex items-center gap-2 text-sm text-slate-600">
+            <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
             Loading activity…
           </div>
         </div>
@@ -272,15 +216,15 @@ function ActivityClient() {
 
   if (loadError) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-4" style={{ background: BG }}>
-        <div className="w-full max-w-md rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] p-6 text-center shadow-2xl">
-          <AlertCircle className="mx-auto h-8 w-8 text-rose-300" />
-          <h2 className="mt-4 text-lg font-semibold text-white">Unable to load audit activity</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-400">{loadError}</p>
+      <div className="flex min-h-[60vh] items-center justify-center bg-[#f6f7f9] px-4">
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-xs">
+          <AlertCircle className="mx-auto h-8 w-8 text-rose-600" />
+          <h2 className="mt-3 text-base font-semibold text-slate-900">Unable to load audit activity</h2>
+          <p className="mt-1.5 text-sm text-slate-500">{loadError}</p>
           <button
             type="button"
             onClick={() => void load()}
-            className="mt-5 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-5 py-2.5 text-sm font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20"
+            className="mt-5 rounded-xl bg-slate-900 px-5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
           >
             Try again
           </button>
@@ -290,38 +234,32 @@ function ActivityClient() {
   }
 
   return (
-    <div className="relative min-h-full pb-16 pt-4 px-3 sm:px-4 md:px-6" style={{ background: BG }}>
+    <div className="min-h-full bg-[#f6f7f9] px-4 pb-16 pt-6 sm:px-6 md:px-8">
       <div className="mx-auto max-w-[1400px] space-y-5">
-
-        {/* ── Page Header ───────────────────────────────────────────────────── */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <Link
               href="/night-audit"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-slate-400 transition-all hover:border-white/20 hover:text-white"
-              style={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.03)' }}
+              className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 mb-1">
-                <Link href="/night-audit" className="hover:text-slate-300 transition-colors">Night Audit</Link>
-                <ChevronRight className="h-3 w-3" />
-                <span className="text-slate-300">Event Timeline</span>
+              <div className="mb-1 flex items-center gap-1.5 text-xs text-slate-500">
+                <Link href="/night-audit" className="hover:text-slate-900">Night Audit</Link>
+                <ChevronRight className="h-3 w-3 text-slate-300" />
+                <span className="font-medium text-slate-700">Event Timeline</span>
               </div>
               <div className="flex items-center gap-3">
-                <span
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border"
-                  style={{ borderColor: 'rgba(129,140,248,0.25)', background: 'rgba(129,140,248,0.10)', boxShadow: '0 0 20px -6px rgba(129,140,248,0.4)' }}
-                >
-                  <Activity className="h-4.5 w-4.5 h-[18px] w-[18px] text-[#E5C17B]" />
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-600">
+                  <Activity className="h-5 w-5" />
                 </span>
                 <div>
-                  <h1 className="text-[20px] font-bold tracking-tight text-white">
+                  <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
                     Audit Activity Intelligence
                   </h1>
-                  <p className="text-[12px] text-slate-500 mt-0.5">
-                    <span className="font-medium text-slate-300">{format(businessDate, 'EEEE, dd MMM yyyy')}</span>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    <span className="font-semibold text-slate-800">{format(businessDate, 'EEEE, dd MMM yyyy')}</span>
                     {data?.property.name && <> · {data.property.name}</>}
                     {' '}· {events.length} total events
                   </p>
@@ -329,59 +267,39 @@ function ActivityClient() {
               </div>
             </div>
           </div>
-          {/* Export button (UI only) */}
-          <button
-            className="inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-[12px] font-semibold text-slate-400 transition-all hover:border-white/20 hover:text-white"
-            style={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.03)' }}
-            title="Export activity report (coming soon)"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export
-          </button>
         </div>
 
-        {/* ── Summary Stats ─────────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatTile label="Total Events"      count={events.length}         icon={Activity}       color="#818cf8" />
-          <StatTile label="Critical Events"   count={sevCounts.CRITICAL}    icon={AlertCircle}    color="#fb7185" />
-          <StatTile label="Warnings"          count={sevCounts.WARNING}     icon={AlertTriangle}  color="#fbbf24" />
-          <StatTile label="Info Events"       count={sevCounts.INFO}        icon={Info}           color="#64748b" />
+          <StatTile label="Total Events"    count={events.length}      icon={Activity}      iconClass="border-indigo-200 bg-indigo-50 text-indigo-600" />
+          <StatTile label="Critical Events" count={sevCounts.CRITICAL} icon={AlertCircle}   iconClass="border-rose-200 bg-rose-50 text-rose-600" />
+          <StatTile label="Warnings"        count={sevCounts.WARNING}  icon={AlertTriangle} iconClass="border-amber-200 bg-amber-50 text-amber-600" />
+          <StatTile label="Info Events"     count={sevCounts.INFO}     icon={Info}          iconClass="border-slate-200 bg-slate-50 text-slate-600" />
         </div>
 
-        {/* ── Staff Activity ────────────────────────────────────────────────── */}
         {staffActivity.length > 0 && (
-          <div className="rounded-2xl border p-5" style={{ ...GLASS }}>
-            <div className="flex items-center gap-2.5 mb-4">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: 'rgba(167,139,250,0.15)', border: '1px solid rgba(167,139,250,0.25)' }}>
-                <Users className="h-3.5 w-3.5 text-violet-400" />
+          <div className="rounded-2xl border border-slate-200/85 bg-white p-5 shadow-xs">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-600">
+                <Users className="h-4 w-4" />
               </span>
               <div>
-                <p className="text-[13px] font-semibold text-white">Activity by Staff</p>
-                <p className="text-[11px] text-slate-500">Events logged per team member this shift</p>
+                <p className="text-sm font-semibold text-slate-900">Activity by Staff</p>
+                <p className="text-xs text-slate-500">Events logged per team member this business date</p>
               </div>
             </div>
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {staffActivity.map(([name, count]) => (
                 <div key={name} className="flex items-center gap-3">
-                  <div
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-bold text-white"
-                    style={{ background: 'rgba(129,140,248,0.15)' }}
-                  >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 font-mono text-[11px] font-bold text-indigo-700">
                     {name[0]?.toUpperCase() ?? '?'}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[12px] font-medium text-slate-200 truncate">{name}</span>
-                      <span className="font-mono text-[11px] font-bold text-slate-300 ml-2">{count}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="truncate text-xs font-medium text-slate-800">{name}</span>
+                      <span className="ml-2 font-mono text-xs font-bold tabular-nums text-slate-900">{count}</span>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                      <div
-                        className="h-full rounded-full transition-all duration-700"
-                        style={{
-                          width: `${(count / maxStaffCount) * 100}%`,
-                          background: 'linear-gradient(90deg, #818cf8, #a78bfa)',
-                        }}
-                      />
+                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full rounded-full bg-indigo-600 transition-all duration-500" style={{ width: `${(count / maxStaffCount) * 100}%` }} />
                     </div>
                   </div>
                 </div>
@@ -390,40 +308,30 @@ function ActivityClient() {
           </div>
         )}
 
-        {/* ── Filters ───────────────────────────────────────────────────────── */}
-        <div className="flex flex-wrap gap-3">
-          {/* Search */}
-          <div
-            className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border px-3 py-2"
-            style={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.03)' }}
-          >
-            <Search className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 shadow-xs focus-within:border-slate-900 focus-within:ring-2 focus-within:ring-slate-900/10">
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
             <input
               type="text"
               placeholder="Search events…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 bg-transparent text-[12.5px] text-white placeholder-slate-600 outline-none"
+              className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
             />
           </div>
 
-          {/* Severity filter */}
-          <div
-            className="flex items-center gap-1 rounded-xl border p-1"
-            style={{ borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(0,0,0,0.3)' }}
-          >
+          <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
             {(['ALL', 'CRITICAL', 'WARNING', 'INFO'] as const).map((sev) => {
               const active = sevFilter === sev;
-              const meta = sev !== 'ALL' ? (SEV_META as any)[sev] : null;
               return (
                 <button
                   key={sev}
+                  type="button"
                   onClick={() => setSevFilter(sev)}
-                  className="rounded-lg px-3 py-1 text-[11px] font-semibold transition-all"
-                  style={{
-                    background: active ? 'rgba(255,255,255,0.09)' : 'transparent',
-                    color: active ? (meta?.color || 'white') : '#64748b',
-                  }}
+                  className={cn(
+                    'rounded-lg px-3 py-1 text-xs font-semibold transition-all',
+                    active ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
+                  )}
                 >
                   {sev === 'ALL' ? 'All' : (SEV_META as any)[sev]?.label}
                 </button>
@@ -431,23 +339,23 @@ function ActivityClient() {
             })}
           </div>
 
-          {/* Category chips */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(['ALL', ...uniqueCats]).map((cat) => {
               const m = cat !== 'ALL' ? CAT_META[cat] : null;
               const active = catFilter === cat;
               return (
                 <button
                   key={cat}
+                  type="button"
                   onClick={() => setCatFilter(cat)}
-                  className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[10.5px] font-semibold transition-all"
-                  style={{
-                    borderColor: active ? (m?.color ? `${m.color}40` : 'rgba(255,255,255,0.2)') : 'rgba(255,255,255,0.06)',
-                    background: active ? (m?.color ? `${m.color}12` : 'rgba(255,255,255,0.08)') : 'transparent',
-                    color: active ? (m?.color || 'white') : '#64748b',
-                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors',
+                    active
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                  )}
                 >
-                  {m && <m.icon className="h-3 w-3" />}
+                  {m && <m.icon className="h-3.5 w-3.5" />}
                   {cat === 'ALL' ? 'All categories' : m?.label ?? cat}
                 </button>
               );
@@ -455,25 +363,21 @@ function ActivityClient() {
           </div>
         </div>
 
-        {/* Result count */}
-        <p className="text-[11.5px] text-slate-500">
-          Showing <span className="font-semibold text-slate-300">{filtered.length}</span> of {events.length} events
+        <p className="text-xs text-slate-500">
+          Showing <span className="font-semibold text-slate-900">{filtered.length}</span> of {events.length} events
         </p>
 
-        {/* ── Timeline (grouped by shift) ───────────────────────────────────── */}
         {filtered.length === 0 ? (
-          <div
-            className="flex flex-col items-center justify-center gap-4 rounded-2xl border py-16 text-center"
-            style={{ ...GLASS }}
-          >
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ background: 'rgba(100,116,139,0.1)', border: '1px solid rgba(100,116,139,0.2)' }}>
-              <Activity className="h-6 w-6 text-slate-500" />
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white py-16 text-center shadow-xs">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50">
+              <Activity className="h-5 w-5 text-slate-400" />
             </span>
             <div>
-              <p className="text-[13px] font-semibold text-slate-300">No events match your filters</p>
+              <p className="text-sm font-semibold text-slate-800">No events match your filters</p>
               <button
+                type="button"
                 onClick={() => { setSearch(''); setSevFilter('ALL'); setCatFilter('ALL'); }}
-                className="mt-2 text-[11px] font-medium text-[#E5C17B] hover:text-[#F6DFB0]"
+                className="mt-2 text-xs font-semibold text-indigo-700 hover:text-indigo-800"
               >
                 Clear all filters
               </button>
@@ -485,23 +389,21 @@ function ActivityClient() {
               const shiftEvents = groups[shift];
               if (!shiftEvents || shiftEvents.length === 0) return null;
               const meta = shiftMeta[shift];
+              const ShiftIcon = meta.Icon;
               return (
                 <div key={shift}>
-                  {/* Shift divider */}
-                  <div className="flex items-center gap-3 mb-3">
-                    <span className="text-base">{meta.icon}</span>
+                  <div className="mb-3 flex items-center gap-3">
+                    <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg border', meta.iconClass)}>
+                      <ShiftIcon className="h-4 w-4" />
+                    </span>
                     <div>
-                      <p className="text-[12px] font-bold text-white">{meta.label}</p>
-                      <p className="text-[10px] text-slate-500">{meta.time} · {shiftEvents.length} events</p>
+                      <p className="text-xs font-semibold text-slate-900">{meta.label}</p>
+                      <p className="text-[11px] text-slate-500">{meta.time} · {shiftEvents.length} events</p>
                     </div>
-                    <div className="flex-1 h-px ml-2" style={{ background: `linear-gradient(90deg, ${meta.color}30, transparent)` }} />
+                    <div className="ml-2 h-px flex-1 bg-slate-200" />
                   </div>
-
-                  {/* Events */}
                   <div className="space-y-2">
-                    {shiftEvents.map((event: any) => (
-                      <EventCard key={event.id} event={event} />
-                    ))}
+                    {shiftEvents.map((event: any) => <EventCard key={event.id} event={event} />)}
                   </div>
                 </div>
               );
@@ -513,7 +415,6 @@ function ActivityClient() {
   );
 }
 
-/* ── Page export (server wrapper) ───────────────────────────────────────────── */
 export default function ActivityPage() {
   return <ActivityClient />;
 }

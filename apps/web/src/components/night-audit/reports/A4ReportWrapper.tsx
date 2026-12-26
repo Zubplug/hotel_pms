@@ -275,31 +275,30 @@ export function A4ReportWrapper({
 
 
       {/* ── Screen layer (hidden when printing) ────────────────────────────── */}
-      <div className="na-screen-layer relative min-h-screen overflow-x-auto py-10" >
-        {/* Dark background */}
-        <div
-          className="fixed inset-0 pointer-events-none -z-10"
-          style={{ background: 'linear-gradient(160deg, #060b18 0%, #080e1f 60%, #0a0c22 100%)' }}
-        />
-
+      <div className="na-screen-layer relative min-h-screen overflow-x-auto bg-[#f6f7f9] py-8 px-4">
         {/* Action bar */}
-        <div className="mx-auto mb-8 flex w-[210mm] items-center justify-between">
+        <div className="mx-auto mb-6 flex w-[210mm] max-w-full items-center justify-between gap-3">
           <button
+            type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-sm font-semibold text-slate-300 transition-all hover:bg-white/[0.08] hover:text-white"
+            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900"
           >
             <ArrowLeft className="h-4 w-4" /> Back to Reports
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {onDownloadPdf && (
+              <button
+                type="button"
+                onClick={onDownloadPdf}
+                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900"
+              >
+                <Download className="h-4 w-4" /> Download PDF
+              </button>
+            )}
             <button
-              onClick={onDownloadPdf}
-              className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-sm font-semibold text-slate-300 transition-all hover:bg-white/[0.08] hover:text-white"
-            >
-              <Download className="h-4 w-4" /> Download PDF
-            </button>
-            <button
+              type="button"
               onClick={handlePrint}
-              className="flex items-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-6 py-2.5 text-sm font-bold text-[#F6DFB0] shadow-[0_0_20px_rgba(229,193,123,0.16)] transition-all hover:bg-[#E5C17B]/20"
+              className="flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-slate-800"
             >
               <Printer className="h-4 w-4" /> Print Report
             </button>
@@ -307,7 +306,7 @@ export function A4ReportWrapper({
         </div>
 
         {/* A4 paper preview */}
-        <div className="mx-auto w-[210mm] overflow-visible rounded-xl bg-white shadow-[0_30px_100px_-15px_rgba(0,0,0,0.8)] ring-1 ring-white/20">
+        <div className="mx-auto w-[210mm] overflow-visible rounded-xl border border-slate-200 bg-white shadow-lg">
           <div className="relative p-10 font-sans text-[11px] leading-relaxed text-slate-900">
             {/* Dot-grid watermark (screen only) */}
             <div

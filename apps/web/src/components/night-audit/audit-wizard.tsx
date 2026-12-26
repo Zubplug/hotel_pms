@@ -36,56 +36,46 @@ const STEPS = [
     title: 'Operations',
     desc: 'Arrivals, departures and room status',
     Icon: Building2,
-    iconColor: 'text-sky-300',
-    iconBorder: 'border-sky-400/30',
-    iconBg: 'rgba(14,165,233,0.16)',
-    activeBg: 'linear-gradient(135deg, rgba(14,165,233,0.16), rgba(37,99,235,0.08))',
-    activeBorder: 'rgba(56,189,248,0.32)',
-    barColor: '#38bdf8',
+    iconClass: 'border-sky-200 bg-sky-50 text-sky-700',
+    badgeClass: 'border-sky-200 bg-sky-50 text-sky-700',
+    activeClass: 'border-slate-300 bg-white text-slate-900 shadow-sm',
+    barColor: '#0284c7',
   },
   {
     title: 'System Control',
     desc: 'POS sessions and financial sync',
     Icon: SlidersHorizontal,
-    iconColor: 'text-violet-300',
-    iconBorder: 'border-violet-400/30',
-    iconBg: 'rgba(139,92,246,0.16)',
-    activeBg: 'linear-gradient(135deg, rgba(139,92,246,0.16), rgba(109,40,217,0.08))',
-    activeBorder: 'rgba(167,139,250,0.32)',
-    barColor: '#a78bfa',
+    iconClass: 'border-violet-200 bg-violet-50 text-violet-700',
+    badgeClass: 'border-violet-200 bg-violet-50 text-violet-700',
+    activeClass: 'border-slate-300 bg-white text-slate-900 shadow-sm',
+    barColor: '#7c3aed',
   },
   {
     title: 'Financial Review',
     desc: 'Folios, balances and rate checks',
     Icon: FileCheck2,
-    iconColor: 'text-emerald-300',
-    iconBorder: 'border-emerald-400/30',
-    iconBg: 'rgba(16,185,129,0.16)',
-    activeBg: 'linear-gradient(135deg, rgba(16,185,129,0.16), rgba(13,148,136,0.08))',
-    activeBorder: 'rgba(52,211,153,0.32)',
-    barColor: '#34d399',
+    iconClass: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    activeClass: 'border-slate-300 bg-white text-slate-900 shadow-sm',
+    barColor: '#059669',
   },
   {
     title: 'Cash Control',
     desc: 'Handovers and bank deposits',
     Icon: Banknote,
-    iconColor: 'text-amber-300',
-    iconBorder: 'border-amber-400/30',
-    iconBg: 'rgba(245,158,11,0.16)',
-    activeBg: 'linear-gradient(135deg, rgba(245,158,11,0.16), rgba(217,119,6,0.08))',
-    activeBorder: 'rgba(251,191,36,0.32)',
-    barColor: '#fbbf24',
+    iconClass: 'border-amber-200 bg-amber-50 text-amber-700',
+    badgeClass: 'border-amber-200 bg-amber-50 text-amber-800',
+    activeClass: 'border-slate-300 bg-white text-slate-900 shadow-sm',
+    barColor: '#d97706',
   },
   {
     title: 'Final Sign-off',
     desc: 'Confirm readiness and roll the date',
     Icon: ShieldCheck,
-    iconColor: 'text-[#E5C17B]',
-    iconBorder: 'border-[#E5C17B]/35',
-    iconBg: 'rgba(99,102,241,0.16)',
-    activeBg: 'linear-gradient(135deg, rgba(99,102,241,0.18), rgba(124,58,237,0.1))',
-    activeBorder: 'rgba(129,140,248,0.34)',
-    barColor: '#818cf8',
+    iconClass: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+    badgeClass: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+    activeClass: 'border-slate-300 bg-white text-slate-900 shadow-sm',
+    barColor: '#4f46e5',
   },
 ];
 
@@ -366,64 +356,58 @@ export function AuditWizard({
       case 4:
         return (
           <div className="flex flex-col items-center py-6 text-center">
-            <div
-              className="mb-6 flex h-20 w-20 items-center justify-center rounded-[24px] border border-[#E5C17B]/35"
-              style={{
-                background: 'linear-gradient(135deg,rgba(99,102,241,0.22),rgba(124,58,237,0.14))',
-                boxShadow: '0 0 48px rgba(99,102,241,0.28)',
-              }}
-            >
-              <ShieldCheck className="h-10 w-10 text-[#E5C17B]" />
+            <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-indigo-200 bg-indigo-50 text-indigo-700 shadow-xs">
+              <ShieldCheck className="h-8 w-8" />
             </div>
 
-            <h3 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            <h3 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               {confirmExecution ? 'Confirm Room Charges Before Posting' : 'Ready to Close Business Day'}
             </h3>
-            <p className="mt-2.5 max-w-lg text-sm leading-relaxed text-slate-400">
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-slate-500">
               {confirmExecution
                 ? 'Review the complete posting proposal below. No room charge has been posted yet.'
-                : <>You are closing <span className="font-semibold text-[#E5C17B]">{format(businessDate, 'dd MMM yyyy')}</span> for <span className="font-semibold text-[#F8F6F0]">{data.property.name}</span>. This posts nightly room charges and advances the business calendar.</>}
+                : <>You are closing <span className="font-mono font-semibold text-slate-900">{format(businessDate, 'dd MMM yyyy')}</span> for <span className="font-semibold text-slate-900">{data.property.name}</span>. This posts nightly room charges and advances the business calendar.</>}
             </p>
 
             {blockers > 0 ? (
-              <div className="mt-7 w-full max-w-xl rounded-2xl border border-rose-400/25 bg-rose-400/[0.07] p-5 text-left">
+              <div className="mt-7 w-full max-w-xl rounded-2xl border border-rose-200 bg-rose-50/60 p-5 text-left">
                 <div className="flex items-start gap-3.5">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="font-bold text-rose-200">Cannot Execute Audit</h4>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-semibold text-rose-900">Cannot Execute Audit</h4>
                       {nextBlockerStep >= 0 && (
                         <button
                           type="button"
                           onClick={() => setStep(nextBlockerStep)}
-                          className="rounded-lg border border-rose-300/30 bg-rose-400/15 px-3 py-1 text-xs font-bold text-rose-200 transition hover:bg-rose-400/25"
+                          className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
                         >
                           Jump to {STEPS[nextBlockerStep].title} →
                         </button>
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-rose-300/80">
+                    <p className="mt-1 text-xs text-rose-700">
                       Resolve <strong>{blockers}</strong> blocking control{blockers === 1 ? '' : 's'} before posting the close package.
                     </p>
                     {blockerLabels.length > 0 && (
-                      <ul className="mt-3 grid gap-1.5 sm:grid-cols-2 text-xs text-rose-200/85">
+                      <ul className="mt-3 grid gap-1.5 text-xs text-rose-800 sm:grid-cols-2">
                         {blockerLabels.map((label) => (
-                          <li key={label} className="rounded-lg border border-rose-400/15 bg-black/20 px-2.5 py-1.5">
+                          <li key={label} className="rounded-lg border border-rose-200 bg-white px-2.5 py-1.5">
                             • {label}
                           </li>
                         ))}
                       </ul>
                     )}
                     {forceCloseShifts.length > 0 && (
-                      <div className="mt-5 border-t border-rose-400/15 pt-4">
-                        <p className="text-[11px] leading-relaxed text-amber-200/80">
+                      <div className="mt-5 border-t border-rose-200 pt-4">
+                        <p className="text-[11px] leading-relaxed text-amber-800">
                           Use the exception control only after asking Front Desk and each waiter/cashier to close and reconcile their own shift. A force close can interrupt pending offline work or cloud synchronization and leaves the shift unreconciled.
                         </p>
                         <button
                           type="button"
                           onClick={() => { setForceCloseError(''); setForceCloseOpen(true); }}
                           disabled={executing || auditIsRunning}
-                          className="mt-3 inline-flex items-center gap-2 rounded-xl border border-amber-300/35 bg-amber-400/10 px-3.5 py-2 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="mt-3 inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <AlertTriangle className="h-4 w-4" /> Force close open shifts
                         </button>
@@ -435,21 +419,21 @@ export function AuditWizard({
             ) : confirmExecution ? (
               <div className="mt-7 w-full max-w-5xl text-left">
                 <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-xl border border-white/[.08] bg-white/[.03] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-slate-500">Gross room charges</p>
-                    <p className="mt-1 text-xl font-bold tabular-nums text-white">{formatMoney(proposedGross)}</p>
+                  <div className="rounded-xl border border-slate-200 bg-white p-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Gross room charges</p>
+                    <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900">{formatMoney(proposedGross)}</p>
                   </div>
-                  <div className="rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-amber-300/70">Discounts / concessions</p>
-                    <p className="mt-1 text-xl font-bold tabular-nums text-amber-200">-{formatMoney(proposedDiscount)}</p>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Discounts / concessions</p>
+                    <p className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-800">-{formatMoney(proposedDiscount)}</p>
                   </div>
-                  <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.06] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-emerald-300/70">Net to post ({proposedCharges.length} rooms)</p>
-                    <p className="mt-1 text-xl font-bold tabular-nums text-emerald-200">{formatMoney(proposedNet)}</p>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Net to post ({proposedCharges.length} rooms)</p>
+                    <p className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-800">{formatMoney(proposedNet)}</p>
                   </div>
-                  <div className="rounded-xl border border-rose-400/20 bg-rose-400/[.06] p-4">
-                    <p className="text-[10px] uppercase tracking-wider text-rose-300/70">Estimated amenity COGS</p>
-                    <p className="mt-1 text-xl font-bold tabular-nums text-rose-200">{formatMoney(proposedAmenityCost)}</p>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-700">Estimated amenity COGS</p>
+                    <p className="mt-1 font-mono text-xl font-bold tabular-nums text-rose-800">{formatMoney(proposedAmenityCost)}</p>
                   </div>
                 </div>
 
@@ -467,8 +451,8 @@ export function AuditWizard({
                         onClick={() => setChargeFilter(tab.key)}
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                           chargeFilter === tab.key
-                            ? 'border-[#E5C17B]/45 bg-[#E5C17B]/15 text-[#F6DFB0]'
-                            : 'border-white/[0.08] bg-white/[0.03] text-slate-400 hover:text-white'
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                         }`}
                       >
                         {tab.label}
@@ -476,107 +460,107 @@ export function AuditWizard({
                     ))}
                   </div>
                   <div className="relative w-full sm:w-64">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
                       type="search"
                       value={chargeSearch}
                       onChange={(e) => setChargeSearch(e.target.value)}
                       placeholder="Filter room, guest, conf…"
-                      className="h-9 w-full rounded-xl border border-white/[0.09] bg-[#14161D] pl-9 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 outline-none focus:border-[#E5C17B]/55"
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-900/5"
                     />
                   </div>
                 </div>
 
-                <div className="max-h-[42vh] overflow-auto rounded-xl border border-white/[.08]">
+                <div className="max-h-[42vh] overflow-auto rounded-xl border border-slate-200 bg-white">
                   <table className="w-full min-w-[960px] text-left text-xs">
-                    <thead className="sticky top-0 bg-[#10182b] text-[10px] uppercase tracking-wider text-slate-400">
+                    <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                       <tr>
                         <th className="px-3 py-3">Room / Guest</th>
                         <th className="px-3 py-3">Confirmation</th>
                         <th className="px-3 py-3 text-right">Gross</th>
                         <th className="px-3 py-3 text-right">Discount</th>
                         <th className="px-3 py-3 text-right">Net Folio</th>
-                        <th className="px-3 py-3 text-right text-[#E5C17B]">Net Accom (4050)</th>
-                        <th className="px-3 py-3 text-right text-[#E5C17B]">VAT (2200)</th>
-                        <th className="px-3 py-3 text-right text-[#E5C17B]">SC (2210)</th>
-                        <th className="px-3 py-3 text-right text-amber-300">Food Alloc (4250)</th>
-                        <th className="px-3 py-3 text-right text-rose-300">Amenity COGS</th>
-                        <th className="px-3 py-3 text-right text-emerald-300">Contribution</th>
+                        <th className="px-3 py-3 text-right text-indigo-700">Net Accom (4050)</th>
+                        <th className="px-3 py-3 text-right text-indigo-700">VAT (2200)</th>
+                        <th className="px-3 py-3 text-right text-indigo-700">SC (2210)</th>
+                        <th className="px-3 py-3 text-right text-amber-700">Food Alloc (4250)</th>
+                        <th className="px-3 py-3 text-right text-rose-700">Amenity COGS</th>
+                        <th className="px-3 py-3 text-right text-emerald-700">Contribution</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/[.06]">
+                    <tbody className="divide-y divide-slate-100">
                       {filteredCharges.map((item) => {
                         const rb = item.rateBreakdown;
                         const policyBadge = rb?.corporateOverrideApplied
                           ? (rb.complimentaryFoodAllocation > 0 ? 'Food Included (Corporate Rate)' : 'Food Excluded (Corporate Rate)')
                           : (rb?.foodAllocationSuppressed ? 'Food Suppressed (Discounted)' : null);
                         return (
-                          <tr key={item.operationId || item.id} className="hover:bg-white/[.02]">
-                            <td className="px-3 py-3 text-slate-200">
-                              <span className="font-semibold text-white">Room {item.roomNumber}</span>
-                              <span className="ml-2 text-slate-400">{item.guestName}</span>
+                          <tr key={item.operationId || item.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-3 text-slate-700">
+                              <span className="font-semibold text-slate-900">Room {item.roomNumber}</span>
+                              <span className="ml-2 text-slate-500">{item.guestName}</span>
                               {rb?.corporateOverrideApplied && (
-                                <span className="ml-1.5 rounded bg-sky-500/20 px-1 py-0.5 text-[9px] font-medium text-sky-300">Corporate</span>
+                                <span className="ml-1.5 rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">Corporate</span>
                               )}
-                              {policyBadge && <span className="ml-1.5 rounded bg-white/[.06] px-1 py-0.5 text-[9px] font-medium text-slate-300">{policyBadge}</span>}
+                              {policyBadge && <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-600">{policyBadge}</span>}
                             </td>
-                            <td className="px-3 py-3 text-slate-500">{item.confirmationNumber || '—'}</td>
-                            <td className="px-3 py-3 text-right text-slate-300 tabular-nums">
+                            <td className="px-3 py-3 font-mono text-slate-500">{item.confirmationNumber || '—'}</td>
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                               {formatMoney(Number(item.grossAmount || item.amount || 0))}
                             </td>
-                            <td className="px-3 py-3 text-right text-amber-300 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-amber-700">
                               {Number(item.discountAmount || 0) > 0 ? (
                                 <span>-{formatMoney(Number(item.discountAmount))}</span>
                               ) : (
                                 '—'
                               )}
-                              {item.discountReason ? <span className="block text-[9px] text-slate-500">{item.discountReason}</span> : null}
+                              {item.discountReason ? <span className="block font-sans text-[9px] text-slate-500">{item.discountReason}</span> : null}
                             </td>
-                            <td className="px-3 py-3 text-right font-semibold text-emerald-300 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums text-emerald-700">
                               {formatMoney(Number(item.netAmount ?? item.amount ?? 0))}
                             </td>
-                            <td className="px-3 py-3 text-right text-slate-300 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                               {rb ? formatMoney(rb.netAccommodation) : '—'}
                             </td>
-                            <td className="px-3 py-3 text-right text-slate-300 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                               {rb ? formatMoney(rb.vat) : '—'}
                             </td>
-                            <td className="px-3 py-3 text-right text-slate-300 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700">
                               {rb ? formatMoney(rb.serviceCharge) : '—'}
                             </td>
-                            <td className="px-3 py-3 text-right font-medium text-amber-300 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono font-medium tabular-nums text-amber-700">
                               {rb ? (
                                 rb.complimentaryFoodAllocation > 0 ? (
                                   formatMoney(rb.complimentaryFoodAllocation)
                                 ) : (
-                                  <span className="text-[10px] text-slate-500">{rb.suppressionReason ? 'Suppressed' : 'Excluded'}</span>
+                                  <span className="font-sans text-[10px] text-slate-400">{rb.suppressionReason ? 'Suppressed' : 'Excluded'}</span>
                                 )
                               ) : (
                                 '—'
                               )}
                             </td>
-                            <td className="px-3 py-3 text-right font-medium text-rose-200 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono font-medium tabular-nums text-rose-700">
                               {formatMoney(Number(item.guestCount || 1) * amenityPerGuestCost)}
                             </td>
-                            <td className="px-3 py-3 text-right font-semibold text-emerald-200 tabular-nums">
+                            <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums text-emerald-700">
                               {rb ? formatMoney(Number(rb.netAccommodation || 0) - Number(item.guestCount || 1) * amenityPerGuestCost) : '—'}
                             </td>
                           </tr>
                         );
                       })}
                     </tbody>
-                    <tfoot className="border-t border-white/10 bg-white/[.03] font-semibold">
+                    <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-900">
                       <tr>
-                        <td className="px-3 py-3 text-slate-200" colSpan={2}>Totals</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{formatMoney(proposedGross)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-amber-300">-{formatMoney(proposedDiscount)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-emerald-300">{formatMoney(proposedNet)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.netAccommodation || 0), 0))}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.vat || 0), 0))}</td>
-                        <td className="px-3 py-3 text-right tabular-nums">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.serviceCharge || 0), 0))}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-amber-300">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.complimentaryFoodAllocation || 0), 0))}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-rose-200">{formatMoney(proposedAmenityCost)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-emerald-200">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.netAccommodation || 0) - Number(i.guestCount || 1) * amenityPerGuestCost, 0))}</td>
+                        <td className="px-3 py-3" colSpan={2}>Totals</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums">{formatMoney(proposedGross)}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-amber-700">-{formatMoney(proposedDiscount)}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-emerald-700">{formatMoney(proposedNet)}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.netAccommodation || 0), 0))}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.vat || 0), 0))}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.serviceCharge || 0), 0))}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-amber-700">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.complimentaryFoodAllocation || 0), 0))}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-rose-700">{formatMoney(proposedAmenityCost)}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-emerald-700">{formatMoney(proposedCharges.reduce((s: number, i) => s + Number(i.rateBreakdown?.netAccommodation || 0) - Number(i.guestCount || 1) * amenityPerGuestCost, 0))}</td>
                       </tr>
                     </tfoot>
                   </table>
@@ -589,16 +573,18 @@ export function AuditWizard({
 
                 <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                   <button
+                    type="button"
                     onClick={() => setConfirmExecution(false)}
                     disabled={executing}
-                    className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-slate-300 hover:bg-white/[.05]"
+                    className="rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     Back to summary
                   </button>
                   <button
+                    type="button"
                     onClick={onExecute}
                     disabled={executing || (auditIsRunning && !recoveryAvailable)}
-                    className="rounded-xl bg-emerald-500 px-6 py-3 text-sm font-bold text-slate-950 shadow-[0_8px_28px_rgba(16,185,129,0.28)] hover:bg-emerald-400 disabled:opacity-60"
+                    className="rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
                   >
                     {executing ? 'Posting and closing…' : recoveryAvailable ? 'Recover and Retry Audit' : 'Confirm and Execute Night Audit'}
                   </button>
@@ -619,10 +605,10 @@ export function AuditWizard({
                         key={s.title}
                         type="button"
                         onClick={() => setStep(idx)}
-                        className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-left transition hover:border-white/20 hover:bg-white/[0.05]"
+                        className="rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-slate-300 hover:bg-slate-50"
                       >
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{s.title}</p>
-                        <p className={`mt-1.5 text-xs font-bold ${clear ? 'text-emerald-300' : 'text-amber-300'}`}>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{s.title}</p>
+                        <p className={`mt-1.5 text-xs font-semibold ${clear ? 'text-emerald-700' : 'text-amber-700'}`}>
                           {clear ? '✓ Clear' : `${count.warnings} notice${count.warnings === 1 ? '' : 's'}`}
                         </p>
                       </button>
@@ -631,33 +617,29 @@ export function AuditWizard({
                 </div>
 
                 {/* Proposed Posting Snapshot */}
-                <div className="grid grid-cols-3 gap-3 rounded-2xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.06] p-4 text-left">
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left sm:grid-cols-3">
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#E5C17B]/80">Rooms to post</p>
-                    <p className="mt-1 font-mono text-lg font-bold text-[#F8F6F0]">{proposedCharges.length}</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Rooms to post</p>
+                    <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900">{proposedCharges.length}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#E5C17B]/80">Net folio posting</p>
-                    <p className="mt-1 font-mono text-lg font-bold text-emerald-300">{formatMoney(proposedNet)}</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Net folio posting</p>
+                    <p className="mt-1 font-mono text-lg font-bold tabular-nums text-emerald-700">{formatMoney(proposedNet)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[#E5C17B]/80">Discounts applied</p>
-                    <p className="mt-1 font-mono text-lg font-bold text-amber-300">-{formatMoney(proposedDiscount)}</p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Discounts applied</p>
+                    <p className="mt-1 font-mono text-lg font-bold tabular-nums text-amber-700">-{formatMoney(proposedDiscount)}</p>
                   </div>
                 </div>
 
                 <div className="mx-auto max-w-sm">
                   <button
+                    type="button"
                     onClick={() => setConfirmExecution(true)}
                     disabled={executing || (auditIsRunning && !recoveryAvailable)}
-                    className="relative flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-2xl px-8 py-4 text-base font-bold text-white transition-all hover:opacity-90 disabled:opacity-60"
-                    style={{
-                      background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #6366f1 100%)',
-                      boxShadow: '0 0 32px rgba(99,102,241,0.35)',
-                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-8 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
                   >
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-white/10 via-transparent to-transparent" />
-                    <Zap className="h-5 w-5" />
+                    <Zap className="h-4 w-4" />
                     Review Charges &amp; Continue
                   </button>
                   <p className="mt-3 text-center text-[11px] text-slate-500">
@@ -682,40 +664,25 @@ export function AuditWizard({
       <Dialog open={open} onOpenChange={(nextOpen) => { if (!executing) onOpenChange(nextOpen); }}>
         <DialogContent
           showCloseButton={false}
-          className="!fixed !top-2 !right-2 !bottom-2 !left-2 !flex !h-auto !max-h-none !min-h-0 !w-auto !max-w-none !translate-x-0 !translate-y-0 data-open:animate-none data-closed:animate-none flex-col !gap-0 overflow-hidden rounded-3xl border-white/[0.08] p-0 shadow-[0_40px_120px_rgba(0,0,0,0.8)]"
-          style={{
-            background: '#060b18',
-            transform: 'none',
-          }}
+          className="!fixed !top-2 !right-2 !bottom-2 !left-2 !flex !h-auto !max-h-none !min-h-0 !w-auto !max-w-none !translate-x-0 !translate-y-0 data-open:animate-none data-closed:animate-none flex-col !gap-0 overflow-hidden rounded-2xl border-slate-200 bg-[#f6f7f9] p-0 text-slate-900 shadow-2xl"
+          style={{ transform: 'none' }}
         >
           {/* ── Header ── */}
-          <div
-            className="relative shrink-0 overflow-hidden px-4 py-4 sm:px-7 sm:py-5"
-            style={{ background: '#07090f', borderBottom: '1px solid rgba(255,255,255,0.06)' }}
-          >
-            <div className="pointer-events-none absolute -left-10 -top-10 h-48 w-48 rounded-full bg-[#E5C17B]/10 blur-3xl" />
-            <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-violet-600/10 blur-2xl" />
-
-            <DialogHeader className="relative">
+          <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-4 sm:px-7 sm:py-5">
+            <DialogHeader className="text-left">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#E5C17B]/30"
-                    style={{
-                      background: 'linear-gradient(135deg,rgba(99,102,241,0.22),rgba(124,58,237,0.16))',
-                      boxShadow: '0 0 28px rgba(99,102,241,0.28)',
-                    }}
-                  >
-                    <MoonStar className="h-5 w-5 text-[#E5C17B]" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-900 text-white">
+                    <MoonStar className="h-5 w-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
                       <span>Night Audit</span>
-                      <span className="text-slate-700">/</span>
+                      <span className="text-slate-300">/</span>
                       <span>Control Flow</span>
                     </div>
-                    <DialogTitle className="mt-0.5 text-xl font-bold text-white">Close Business Day</DialogTitle>
-                    <DialogDescription className="mt-0.5 hidden text-xs text-slate-400 sm:block">
+                    <DialogTitle className="mt-0.5 text-lg font-bold text-slate-900 sm:text-xl">Close Business Day</DialogTitle>
+                    <DialogDescription className="mt-0.5 hidden text-xs text-slate-500 sm:block">
                       Verify operational, system, financial, and cash controls before posting charges.
                     </DialogDescription>
                   </div>
@@ -726,22 +693,22 @@ export function AuditWizard({
                     <button
                       type="button"
                       onClick={() => setStep(nextBlockerStep)}
-                      className="hidden items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-400/20 sm:inline-flex"
+                      className="hidden items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 sm:inline-flex"
                     >
-                      <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                      <AlertTriangle className="h-3.5 w-3.5" />
                       Next blocker ({STEPS[nextBlockerStep].title})
                     </button>
                   )}
-                  <div className="hidden rounded-xl border border-white/[0.07] bg-white/[0.03] px-4 py-2 text-right sm:block">
-                    <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">Business Date</p>
-                    <p className="mt-0.5 font-mono text-xs font-bold text-[#E5C17B]">{format(businessDate, 'dd MMM yyyy')}</p>
+                  <div className="hidden rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-right sm:block">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-500">Business Date</p>
+                    <p className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900">{format(businessDate, 'dd MMM yyyy')}</p>
                   </div>
                   <button
                     type="button"
                     disabled={executing}
                     onClick={() => onOpenChange(false)}
                     aria-label="Close audit wizard"
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-slate-400 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-40"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -750,14 +717,14 @@ export function AuditWizard({
             </DialogHeader>
 
             {/* Progress bar */}
-            <div className="relative mt-4 flex items-center gap-3">
-              <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                 <div
                   className="h-full rounded-full transition-all duration-500 ease-out"
-                  style={{ width: `${progress}%`, background: `linear-gradient(90deg, ${currentStep.barColor}, #a78bfa)` }}
+                  style={{ width: `${progress}%`, backgroundColor: currentStep.barColor }}
                 />
               </div>
-              <span className="w-12 text-right font-mono text-[11px] font-bold tabular-nums text-slate-400">
+              <span className="w-12 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-500">
                 {step + 1} / {STEPS.length}
               </span>
             </div>
@@ -765,40 +732,40 @@ export function AuditWizard({
 
           {executing && (
             <div
-              className="absolute inset-0 z-30 flex items-center justify-center bg-[#09090B]/95 px-5 backdrop-blur-md sm:px-10"
+              className="absolute inset-0 z-30 flex items-center justify-center bg-slate-900/40 px-5 backdrop-blur-sm sm:px-10"
               role="dialog"
               aria-modal="true"
               aria-labelledby="night-audit-execution-title"
               aria-describedby="night-audit-execution-description"
             >
-              <div className="w-full max-w-2xl rounded-3xl border border-[#E5C17B]/25 bg-[#111216] p-6 shadow-[0_24px_90px_rgba(0,0,0,0.75)] ring-1 ring-white/[0.04] sm:p-9">
+              <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]">
-                      <Loader2 className="h-6 w-6 animate-spin" />
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700">
+                      <Loader2 className="h-5 w-5 animate-spin" />
                     </div>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-700">
                           Night Audit in progress
                         </p>
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C17B]/25 bg-[#E5C17B]/10 px-2.5 py-0.5 text-[10px] font-medium text-[#E5C17B]">
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#E5C17B]" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-600" />
                           {activePhaseLabel}
                         </span>
                       </div>
-                      <h3 id="night-audit-execution-title" className="mt-1.5 text-2xl font-bold tracking-tight text-white">Night Audit is being completed</h3>
-                      <p id="night-audit-execution-description" className="mt-1.5 text-sm leading-relaxed text-slate-400">
+                      <h3 id="night-audit-execution-title" className="mt-1.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Night Audit is being completed</h3>
+                      <p id="night-audit-execution-description" className="mt-1 text-sm leading-relaxed text-slate-500">
                         The close transaction is running atomically and status is being monitored live. Keep this window open until finished.
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 font-mono text-xs font-bold text-[#E5C17B]">
+                  <span className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-mono text-xs font-bold tabular-nums text-slate-900">
                     {String(Math.floor(executionElapsed / 60)).padStart(2, '0')}:{String(executionElapsed % 60).padStart(2, '0')}
                   </span>
                 </div>
 
-                <div className="mt-7 space-y-3">
+                <div className="mt-6 space-y-2.5">
                   {EXECUTION_STAGES.map((stage, index) => {
                     const Icon = stage.icon;
                     const complete = index < displayedExecutionStage;
@@ -806,32 +773,32 @@ export function AuditWizard({
                     return (
                       <div
                         key={stage.title}
-                        className={`flex items-center gap-3 rounded-2xl border px-4 py-3 transition-colors ${
+                        className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors ${
                           active
-                            ? 'border-[#E5C17B]/35 bg-[#E5C17B]/[0.08]'
+                            ? 'border-indigo-200 bg-indigo-50/70'
                             : complete
-                            ? 'border-emerald-400/15 bg-emerald-400/[0.04]'
-                            : 'border-white/[0.06] bg-white/[0.02]'
+                            ? 'border-emerald-200 bg-emerald-50/50'
+                            : 'border-slate-200 bg-slate-50/50'
                         }`}
                         aria-current={active ? 'step' : undefined}
                         aria-live={active ? 'polite' : undefined}
                       >
                         <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
                             complete
-                              ? 'bg-emerald-400/15 text-emerald-300'
+                              ? 'border-emerald-200 bg-white text-emerald-600'
                               : active
-                              ? 'bg-[#E5C17B]/15 text-[#E5C17B]'
-                              : 'bg-white/[0.04] text-slate-600'
+                              ? 'border-indigo-200 bg-white text-indigo-600'
+                              : 'border-slate-200 bg-white text-slate-400'
                           }`}
                         >
                           {complete ? <Check className="h-4 w-4" /> : active ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className={`text-sm font-semibold ${active ? 'text-white' : complete ? 'text-emerald-200' : 'text-slate-500'}`}>{stage.title}</p>
-                          {active && <p className="mt-0.5 text-xs text-slate-400">{stage.detail}</p>}
+                          <p className={`text-sm font-semibold ${active ? 'text-slate-900' : complete ? 'text-emerald-800' : 'text-slate-500'}`}>{stage.title}</p>
+                          {active && <p className="mt-0.5 text-xs text-slate-600">{stage.detail}</p>}
                         </div>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500">
+                        <span className={`text-[10px] font-semibold uppercase tracking-[0.14em] ${complete ? 'text-emerald-700' : active ? 'text-indigo-700' : 'text-slate-400'}`}>
                           {complete ? 'Done' : active ? 'Working' : 'Queued'}
                         </span>
                       </div>
@@ -840,7 +807,7 @@ export function AuditWizard({
                 </div>
 
                 <div
-                  className="mt-6 h-1.5 overflow-hidden rounded-full bg-white/[0.07]"
+                  className="mt-6 h-1.5 overflow-hidden rounded-full bg-slate-100"
                   role="progressbar"
                   aria-label="Night Audit execution progress"
                   aria-valuemin={0}
@@ -848,7 +815,7 @@ export function AuditWizard({
                   aria-valuenow={Math.round(((displayedExecutionStage + 1) / EXECUTION_STAGES.length) * 100)}
                 >
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#E5C17B] via-amber-300 to-emerald-400 transition-all duration-700"
+                    className="h-full rounded-full bg-emerald-600 transition-all duration-700"
                     style={{ width: `${((displayedExecutionStage + 1) / EXECUTION_STAGES.length) * 100}%` }}
                   />
                 </div>
@@ -860,13 +827,10 @@ export function AuditWizard({
           )}
 
           {/* ── Main layout ── */}
-          <div className="grid min-h-0 flex-1 overflow-hidden md:grid-cols-[290px_1fr]">
+          <div className="grid min-h-0 flex-1 overflow-hidden md:grid-cols-[280px_1fr]">
             {/* ── Sidebar ── */}
-            <div
-              className="flex min-h-0 flex-col overflow-hidden border-r border-white/[0.06]"
-              style={{ background: '#07090f' }}
-            >
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex min-h-0 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/80">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 pb-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <div className="space-y-1.5">
                   {STEPS.map((item, idx) => {
                     const { Icon } = item;
@@ -879,59 +843,51 @@ export function AuditWizard({
                     return (
                       <button
                         key={item.title}
+                        type="button"
                         onClick={() => setStep(idx)}
-                        className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl px-3.5 py-3 text-left text-sm transition-all duration-200 ${
+                        className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left text-sm transition-all ${
                           isActive
-                            ? 'text-white shadow-lg'
-                            : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+                            ? item.activeClass
+                            : 'border-transparent text-slate-600 hover:bg-white/70 hover:text-slate-900'
                         }`}
-                        style={
-                          isActive
-                            ? {
-                                background: item.activeBg,
-                                border: `1px solid ${item.activeBorder}`,
-                              }
-                            : { border: '1px solid transparent' }
-                        }
                       >
                         {isActive && (
                           <span
-                            className="absolute inset-y-[10px] left-0 w-[3px] rounded-full"
-                            style={{ background: item.barColor, boxShadow: `0 0 8px ${item.barColor}` }}
+                            className="absolute inset-y-2.5 left-0 w-[3px] rounded-full"
+                            style={{ backgroundColor: item.barColor }}
                           />
                         )}
 
                         <span
-                          className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-all duration-200 ${
+                          className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                             isStepClear
-                              ? 'border-emerald-400/25 bg-emerald-400/15 text-emerald-300'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                               : isActive
-                              ? `${item.iconBorder} ${item.iconColor}`
-                              : 'border-white/[0.06] bg-white/[0.03] text-slate-500 group-hover:text-slate-300'
+                              ? item.iconClass
+                              : 'border-slate-200 bg-white text-slate-500 group-hover:text-slate-700'
                           }`}
-                          style={isActive && !isStepClear ? { background: item.iconBg } : undefined}
                         >
                           {isStepClear ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
                         </span>
 
                         <span className="relative z-10 min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
-                            <b className="block truncate text-[13px]">{idx + 1}. {item.title}</b>
+                            <b className="block truncate text-[13px] font-semibold">{idx + 1}. {item.title}</b>
                             {idx < 4 && (
                               <span
                                 className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-bold ${
                                   hasBlockers
-                                    ? 'bg-rose-400/15 text-rose-300'
+                                    ? 'bg-rose-100 text-rose-700'
                                     : hasWarnings
-                                    ? 'bg-amber-400/15 text-amber-300'
-                                    : 'bg-emerald-400/15 text-emerald-300'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-emerald-100 text-emerald-700'
                                 }`}
                               >
                                 {hasBlockers ? counts.blockers : hasWarnings ? counts.warnings : 'OK'}
                               </span>
                             )}
                           </span>
-                          <small className="mt-0.5 block truncate text-[10px] leading-relaxed opacity-70">{item.desc}</small>
+                          <small className="mt-0.5 block truncate text-[10px] leading-relaxed text-slate-500">{item.desc}</small>
                         </span>
                       </button>
                     );
@@ -940,16 +896,16 @@ export function AuditWizard({
 
                 {/* Readiness Summary Card */}
                 <div
-                  className="mt-5 rounded-2xl border p-4"
-                  style={{
-                    borderColor: blockers > 0 ? 'rgba(244,63,94,0.2)' : 'rgba(52,211,153,0.2)',
-                    background: blockers > 0 ? 'rgba(244,63,94,0.06)' : 'rgba(52,211,153,0.06)',
-                  }}
+                  className={`mt-5 rounded-xl border p-3.5 ${
+                    blockers > 0
+                      ? 'border-rose-200 bg-rose-50/70'
+                      : 'border-emerald-200 bg-emerald-50/70'
+                  }`}
                 >
-                  <p className={`text-[9px] font-bold uppercase tracking-[0.2em] ${blockers > 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
-                    {blockers > 0 ? `${blockers} Blocking Controls` : 'All Blockers Cleared'}
+                  <p className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${blockers > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                    {blockers > 0 ? `${blockers} Blocking Control${blockers === 1 ? '' : 's'}` : 'All Blockers Cleared'}
                   </p>
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
                     {blockers > 0
                       ? 'Resolve highlighted controls in each step before executing the business-date close.'
                       : 'Every close control is verified. Proceed to Final Sign-off to review and post charges.'}
@@ -959,38 +915,32 @@ export function AuditWizard({
             </div>
 
             {/* ── Content area ── */}
-            <div className="flex min-w-0 flex-col overflow-hidden" style={{ background: '#060b18' }}>
-              <div
-                className="shrink-0 border-b border-white/[0.05] px-4 py-4 sm:px-8 sm:py-5"
-                style={{ background: 'rgba(255,255,255,0.015)' }}
-              >
+            <div className="flex min-w-0 flex-col overflow-hidden bg-[#f6f7f9]">
+              <div className="shrink-0 border-b border-slate-200 bg-white/80 px-4 py-4 sm:px-8 sm:py-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] ${currentStep.iconColor} ${currentStep.iconBorder}`}
-                        style={{ background: currentStep.iconBg }}
-                      >
+                    <div className="flex items-center gap-2.5">
+                      <span className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${currentStep.badgeClass}`}>
                         Step {String(step + 1).padStart(2, '0')}
                       </span>
-                      <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Control Review</span>
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Control Review</span>
                     </div>
-                    <h3 className="mt-2.5 text-2xl font-bold tracking-tight text-white">{currentStep.title}</h3>
-                    <p className="mt-0.5 text-sm text-slate-400">{currentStep.desc}</p>
+                    <h3 className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{currentStep.title}</h3>
+                    <p className="mt-0.5 text-sm text-slate-500">{currentStep.desc}</p>
                   </div>
 
                   {step < 4 && (
                     <div className="flex items-center gap-2">
                       {stepCounts[step].blockers > 0 ? (
-                        <span className="rounded-full border border-rose-400/25 bg-rose-400/10 px-3 py-1 text-xs font-bold text-rose-300">
+                        <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">
                           {stepCounts[step].blockers} blocker{stepCounts[step].blockers === 1 ? '' : 's'}
                         </span>
                       ) : stepCounts[step].warnings > 0 ? (
-                        <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1 text-xs font-bold text-amber-300">
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
                           {stepCounts[step].warnings} notice{stepCounts[step].warnings === 1 ? '' : 's'}
                         </span>
                       ) : (
-                        <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                           ✓ Step clear
                         </span>
                       )}
@@ -999,23 +949,18 @@ export function AuditWizard({
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-10 sm:p-7 sm:pb-12 md:p-8">
-                <div
-                  className="min-h-full rounded-2xl border border-white/[0.06] p-4 sm:p-6 md:p-8"
-                  style={{ background: 'rgba(255,255,255,0.02)' }}
-                >
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-10 sm:p-6 sm:pb-12 md:p-8">
+                <div className="min-h-full rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6 md:p-8">
                   {renderStepContent()}
                 </div>
               </div>
 
-              <div
-                className="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.05] px-4 py-4 sm:px-8"
-                style={{ background: 'rgba(255,255,255,0.015)' }}
-              >
+              <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-8">
                 <button
+                  type="button"
                   onClick={() => setStep((s) => Math.max(0, s - 1))}
                   disabled={step === 0}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 text-sm font-semibold text-slate-300 transition-all hover:bg-white/[0.07] hover:text-white disabled:pointer-events-none disabled:opacity-30"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" /> Previous
                 </button>
@@ -1023,17 +968,18 @@ export function AuditWizard({
                 <div className="flex items-center gap-2">
                   {!isLastStep && step < STEPS.length - 1 && (
                     <button
+                      type="button"
                       onClick={() => setStep(STEPS.length - 1)}
-                      className="hidden h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 text-xs font-semibold text-slate-400 transition hover:bg-white/[0.07] hover:text-slate-200 sm:inline-flex"
+                      className="hidden h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:inline-flex"
                     >
                       Skip to Final Sign-off
                     </button>
                   )}
                   {!isLastStep && (
                     <button
+                      type="button"
                       onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5C17B]/40 px-5 text-sm font-bold text-[#09090B] bg-[#E5C17B] transition-all hover:bg-[#F3DDA8]"
-                      style={{ background: 'linear-gradient(135deg,#6366f1,#7c3aed)' }}
+                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800"
                     >
                       Continue <ChevronRight className="h-4 w-4" />
                     </button>
@@ -1046,47 +992,47 @@ export function AuditWizard({
       </Dialog>
 
       <Dialog open={forceCloseOpen} onOpenChange={(next) => !forceClosing && setForceCloseOpen(next)}>
-        <DialogContent className="max-w-2xl border-amber-400/25 bg-[#11151f] text-white">
+        <DialogContent className="max-w-2xl border-slate-200 bg-white text-slate-900 shadow-xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-200">
-              <AlertTriangle className="h-5 w-5" /> Force close shifts — exception only
+            <DialogTitle className="flex items-center gap-2 text-amber-800">
+              <AlertTriangle className="h-5 w-5 text-amber-600" /> Force close shifts — exception only
             </DialogTitle>
-            <DialogDescription className="text-slate-400">
+            <DialogDescription className="text-slate-500">
               This closes and submits the listed POS and Front Desk sessions without a physical cash declaration. The existing shift review and approval process remains required.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
-            <div className="rounded-xl border border-rose-400/25 bg-rose-400/[0.08] p-4 text-sm leading-relaxed text-rose-100">
-              <strong className="text-rose-200">Before continuing:</strong> coordinate with the Front Desk operator and every waiter/cashier. They should close and reconcile their own shifts first. Forcing closure may interrupt unsynchronized offline activity, cause later sync conflicts, and leave cash unverified.
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-relaxed text-rose-900">
+              <strong className="text-rose-950">Before continuing:</strong> coordinate with the Front Desk operator and every waiter/cashier. They should close and reconcile their own shifts first. Forcing closure may interrupt unsynchronized offline activity, cause later sync conflicts, and leave cash unverified.
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Shifts that will be locked</p>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Shifts that will be locked</p>
               <div className="max-h-44 space-y-2 overflow-auto">
                 {forceCloseShifts.map((shift) => (
-                  <div key={`${shift.type}-${shift.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] px-3 py-2 text-xs">
-                    <div><span className="font-semibold text-white">{shift.name}</span><span className="ml-2 text-slate-500">{shift.type} · {shift.owner}</span><span className="block text-[10px] text-slate-500">Expected {formatMoney(shift.expectedCash)}</span></div>
-                    <label className="shrink-0 text-right text-[10px] text-slate-500">Declared cash
-                      <input type="number" min="0" step="0.01" value={declaredCashByShift[shift.id] || ''} onChange={(event) => setDeclaredCashByShift((current) => ({ ...current, [shift.id]: event.target.value }))} placeholder={shift.expectedCash > 0 ? 'Required' : '0'} className="mt-1 block w-28 rounded-lg border border-white/[0.1] bg-black/20 px-2 py-1.5 text-right text-xs text-white outline-none focus:border-amber-300/50" />
+                  <div key={`${shift.type}-${shift.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                    <div><span className="font-semibold text-slate-900">{shift.name}</span><span className="ml-2 text-slate-500">{shift.type} · {shift.owner}</span><span className="block font-mono text-[10px] tabular-nums text-slate-500">Expected {formatMoney(shift.expectedCash)}</span></div>
+                    <label className="shrink-0 text-right text-[10px] font-medium text-slate-500">Declared cash
+                      <input type="number" min="0" step="0.01" value={declaredCashByShift[shift.id] || ''} onChange={(event) => setDeclaredCashByShift((current) => ({ ...current, [shift.id]: event.target.value }))} placeholder={shift.expectedCash > 0 ? 'Required' : '0'} className="mt-1 block w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15" />
                     </label>
                   </div>
                 ))}
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-xs text-slate-300">
-              <input type="checkbox" checked={forceCloseAcknowledged} onChange={(event) => setForceCloseAcknowledged(event.target.checked)} className="mt-0.5 accent-amber-400" />
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-700">
+              <input type="checkbox" checked={forceCloseAcknowledged} onChange={(event) => setForceCloseAcknowledged(event.target.checked)} className="mt-0.5 accent-amber-600" />
               <span>I have coordinated with the responsible Front Desk and POS teams, or this is a documented emergency requiring Night Audit intervention.</span>
             </label>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-300" htmlFor="force-close-reason">Reason for exception</label>
-              <textarea id="force-close-reason" value={forceCloseReason} onChange={(event) => setForceCloseReason(event.target.value)} rows={3} placeholder="Document who was contacted and why Night Audit must intervene…" className="w-full resize-none rounded-xl border border-white/[0.1] bg-black/20 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-amber-300/50" />
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="force-close-reason">Reason for exception</label>
+              <textarea id="force-close-reason" value={forceCloseReason} onChange={(event) => setForceCloseReason(event.target.value)} rows={3} placeholder="Document who was contacted and why Night Audit must intervene…" className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15" />
             </div>
-            {forceCloseError && <p className="rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">{forceCloseError}</p>}
+            {forceCloseError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{forceCloseError}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setForceCloseOpen(false)} disabled={forceClosing} className="rounded-xl border border-white/[0.1] px-4 py-2.5 text-sm font-semibold text-slate-300 hover:bg-white/[0.05]">Cancel</button>
-              <button type="button" onClick={handleForceClose} disabled={forceClosing || !forceCloseAcknowledged || forceCloseReason.trim().length < 10 || !forceCloseCashReady} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="button" onClick={() => setForceCloseOpen(false)} disabled={forceClosing} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+              <button type="button" onClick={handleForceClose} disabled={forceClosing || !forceCloseAcknowledged || forceCloseReason.trim().length < 10 || !forceCloseCashReady} className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50">
                 {forceClosing && <Loader2 className="h-4 w-4 animate-spin" />} {forceClosing ? 'Closing shifts…' : 'Force close & submit for review'}
               </button>
             </div>

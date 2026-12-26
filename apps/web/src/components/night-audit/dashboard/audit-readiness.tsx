@@ -2,10 +2,9 @@
 import React from 'react';
 import { NightAuditData } from '@/types/night-audit';
 import { Building2, SlidersHorizontal, FileCheck2, Banknote, CheckCircle2, XCircle, AlertTriangle, ShieldCheck } from 'lucide-react';
-import { Panel, PanelHeader, EmptyState, CircularProgress, cx, TONE_HEX } from './ui';
+import { Panel, PanelHeader, CircularProgress, TONE_HEX } from './ui';
 
 export function AuditReadiness({ data }: { data: NightAuditData }) {
-  const isAuditInProgress = data.auditState === 'IN_PROGRESS' || data.auditState === 'POSTING';
   const isCompleted = data.auditState === 'COMPLETED';
   const isCompletedWithExceptions = data.auditState === 'COMPLETED_WITH_EXCEPTIONS';
 
@@ -33,10 +32,7 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
     (data.cash.bankDeposits?.length || 0);
 
   const sections = [
-    {
-      key: 'system', title: 'System & Sync', icon: SlidersHorizontal, count: systemCount,
-      blocker: systemCount > 0,
-    },
+    { key: 'system', title: 'System & Sync', icon: SlidersHorizontal, count: systemCount, blocker: systemCount > 0 },
     {
       key: 'financial', title: 'Financial', icon: FileCheck2, count: financialCount,
       blocker: (data.financial.pendingCheckInBypasses?.length || 0) > 0 ||
@@ -44,14 +40,10 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
                (data.financial.unverifiedComplimentary?.length || 0) > 0 ||
                (data.accounting?.transactionExceptions || 0) > 0,
     },
-    {
-      key: 'cash', title: 'Cash', icon: Banknote, count: cashCount,
-      blocker: (data.cash.unverifiedTransactions?.length || 0) > 0,
-    },
+    { key: 'cash', title: 'Cash', icon: Banknote, count: cashCount, blocker: (data.cash.unverifiedTransactions?.length || 0) > 0 },
     {
       key: 'operational', title: 'Operations', icon: Building2, count: operationalCount,
-      blocker: (data.operational.arrivals?.length || 0) > 0 ||
-               (data.operational.departures?.length || 0) > 0,
+      blocker: (data.operational.arrivals?.length || 0) > 0 || (data.operational.departures?.length || 0) > 0,
     },
   ];
 
@@ -62,8 +54,7 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
     isCompleted ? TONE_HEX.emerald :
     isCompletedWithExceptions ? TONE_HEX.amber :
     data.summary.blockers > 0 ? TONE_HEX.rose :
-    clearCount === sections.length ? TONE_HEX.emerald :
-    TONE_HEX.amber;
+    clearCount === sections.length ? TONE_HEX.emerald : TONE_HEX.amber;
 
   const overallTone =
     isCompletedWithExceptions ? 'amber' :
@@ -71,10 +62,10 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
     clearCount === sections.length ? 'emerald' : 'amber';
 
   const statusLabel =
-    isCompleted ? '✓ Closed' :
+    isCompleted ? 'Closed' :
     isCompletedWithExceptions ? 'Closed w/ exceptions' :
     data.summary.blockers > 0 ? `${data.summary.blockers} blockers` :
-    clearCount === sections.length ? '✓ Ready' : 'Review needed';
+    clearCount === sections.length ? 'Ready' : 'Review needed';
 
   return (
     <Panel className="h-full">
@@ -83,25 +74,10 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
         title="Audit Readiness"
         subtitle={`${clearCount} of ${sections.length} areas clear`}
         tone={overallTone as any}
-        actions={
-          <span
-            className="text-[11px] font-semibold"
-            style={{ color: ringColor }}
-          >
-            {statusLabel}
-          </span>
-        }
+        actions={<span className="text-xs font-semibold" style={{ color: ringColor }}>{statusLabel}</span>}
       />
 
-      {/* Circular progress */}
-      <div className="flex items-center justify-center py-5 relative">
-        {/* Ambient glow behind ring */}
-        <div
-          className="absolute w-32 h-32 rounded-full pointer-events-none"
-          style={{
-            background: `radial-gradient(ellipse at center, ${ringColor}18 0%, transparent 70%)`,
-          }}
-        />
+      <div className="flex items-center justify-center py-5">
         <CircularProgress
           value={clearCount}
           max={sections.length}
@@ -113,8 +89,7 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
         />
       </div>
 
-      {/* Section list */}
-      <ul className="divide-y flex-1" style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
+      <ul className="flex-1 divide-y divide-slate-100 border-t border-slate-100">
         {sections.map((s) => {
           const Icon = s.icon;
           const clear = s.count === 0;
@@ -125,43 +100,23 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
             <li key={s.key} className="flex items-center gap-3 px-4 py-2.5">
               <span
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
-                style={{
-                  borderColor: `${color}25`,
-                  background: `${color}0d`,
-                  color,
-                }}
+                style={{ borderColor: `${color}30`, background: `${color}12`, color }}
               >
                 <Icon className="h-3.5 w-3.5" />
               </span>
-
               <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] font-semibold text-white">{s.title}</p>
-                {/* Mini progress bar */}
-                <div className="mt-0.5 h-1 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                <p className="text-xs font-semibold text-slate-900">{s.title}</p>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full transition-all duration-700"
-                    style={{
-                      width: clear ? '100%' : '15%',
-                      background: color,
-                      boxShadow: clear ? `0 0 6px ${color}60` : undefined,
-                    }}
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{ width: clear ? '100%' : '20%', background: color }}
                   />
                 </div>
               </div>
-
               <div className="flex shrink-0 items-center gap-1.5">
-                <StatusIcon
-                  className="h-3.5 w-3.5"
-                  style={{
-                    color,
-                    filter: clear ? `drop-shadow(0 0 4px ${color}70)` : undefined,
-                  }}
-                />
-                <span
-                  className="font-mono text-[11px] font-semibold tabular-nums"
-                  style={{ color }}
-                >
-                  {clear ? 'Clear' : `${s.count}`}
+                <StatusIcon className="h-3.5 w-3.5" style={{ color }} />
+                <span className="font-mono text-xs font-semibold tabular-nums" style={{ color }}>
+                  {clear ? 'Clear' : s.count}
                 </span>
               </div>
             </li>
@@ -169,31 +124,15 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
         })}
       </ul>
 
-      {/* Footer banner */}
       {clearCount === sections.length && !isCompletedWithExceptions && (
-        <div
-          className="flex items-center gap-2 border-t px-4 py-2.5 text-[11.5px] font-semibold text-emerald-300"
-          style={{
-            borderColor: 'rgba(52,211,153,0.15)',
-            background: 'rgba(52,211,153,0.06)',
-          }}
-        >
-          <ShieldCheck
-            className="h-3.5 w-3.5 shrink-0"
-            style={{ filter: `drop-shadow(0 0 4px ${TONE_HEX.emerald}80)` }}
-          />
+        <div className="flex items-center gap-2 border-t border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
           All pre-close checks passed. Ready to run audit.
         </div>
       )}
       {data.summary.blockers > 0 && (
-        <div
-          className="flex items-center gap-2 border-t px-4 py-2.5 text-[11.5px] font-semibold text-rose-300"
-          style={{
-            borderColor: 'rgba(244,63,94,0.15)',
-            background: 'rgba(244,63,94,0.06)',
-          }}
-        >
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+        <div className="flex items-center gap-2 border-t border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-800">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
           {data.summary.blockers} blocker{data.summary.blockers > 1 ? 's' : ''} must be resolved before audit close.
         </div>
       )}

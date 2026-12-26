@@ -9,11 +9,12 @@ export const revalidate = 0;
 
 export default async function CityLedgerDetailPage(props: { params: Promise<{ id: string }>; allowNightAudit?: boolean }) {
   const params = await props.params;
+  const light = Boolean(props.allowNightAudit);
   const workspaceBasePath = props.allowNightAudit ? '/night-audit/city-ledger' : '/accountant/city-ledger';
   const session = await auth();
   if (!session?.user) redirect('/login');
   if (session.user.role === 'NIGHT_AUDITOR' && !props.allowNightAudit) redirect(`/night-audit/city-ledger/${params.id}`);
-  
+
   const ctx = await requireOrganizationContext(session.user.id);
   const asAtDate = new Date();
 
@@ -67,19 +68,20 @@ export default async function CityLedgerDetailPage(props: { params: Promise<{ id
     const unappliedAdvance = allUnappliedPayments.reduce((sum, entry) => sum + Math.max(0, Number(entry.amount) - entry.allocations.reduce((allocated, allocation) => allocated + Number(allocation.amount), 0)), 0);
     trueBalance = Math.max(0, trueBalance) - unappliedAdvance;
   }
-  
+
   account.balance = trueBalance as any;
 
   return (
-    <div className="min-h-screen bg-slate-950 p-6 text-slate-50 md:p-8">
+    <div className={light ? 'min-h-screen bg-[#f6f7f9] p-6 text-slate-900 md:p-8' : 'min-h-screen bg-slate-950 p-6 text-slate-50 md:p-8'}>
       <div className="mx-auto max-w-7xl">
-        <CityLedgerDetailClient 
-          account={account as any} 
-          openInvoices={account.invoices as any} 
+        <CityLedgerDetailClient
+          account={account as any}
+          openInvoices={account.invoices as any}
           recentEntries={auditedEntries as any}
           totalOutstanding={totalOutstanding}
           asAt={asAt}
           workspaceBasePath={workspaceBasePath}
+          light={light}
         />
       </div>
     </div>

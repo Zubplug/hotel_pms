@@ -20,15 +20,15 @@ const FILTERS: { key: Metric; label: string; color: string }[] = [
 const ChartTooltip = ({ active, payload, label, cur }: any) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-white/10 bg-[#06090f]/98 px-3 py-2.5 shadow-2xl text-[11px]">
-      <p className="mb-2 font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</p>
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[11px] shadow-lg">
+      <p className="mb-1.5 font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</p>
       {payload.filter((e: any) => e.value > 0).map((e: any, i: number) => (
         <div key={i} className="flex items-center justify-between gap-6">
-          <span className="flex items-center gap-1.5 text-slate-300">
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: e.color || e.stroke }} />
+          <span className="flex items-center gap-1.5 text-slate-600">
+            <span className="h-2 w-2 rounded-full" style={{ background: e.color || e.stroke }} />
             {e.name}
           </span>
-          <span className="font-mono font-bold tabular-nums text-white">{money(Number(e.value), cur)}</span>
+          <span className="font-mono font-bold tabular-nums text-slate-900">{money(Number(e.value), cur)}</span>
         </div>
       ))}
     </div>
@@ -42,8 +42,8 @@ export function RevenueTrendChart({ trend, baseCurrency }: { trend: TrendData[] 
     return (
       <Panel>
         <PanelHeader icon={TrendingUp} title="7-Day Performance" subtitle="Revenue, ADR & RevPAR trend" tone="indigo" />
-        <div className="flex flex-1 min-h-[200px] items-center justify-center p-6">
-          <p className="text-[12px] text-slate-500">No historical data available yet</p>
+        <div className="flex min-h-[200px] flex-1 items-center justify-center p-6">
+          <p className="text-xs text-slate-500">No historical data available yet</p>
         </div>
       </Panel>
     );
@@ -59,9 +59,7 @@ export function RevenueTrendChart({ trend, baseCurrency }: { trend: TrendData[] 
   const last = data[data.length - 1];
   const prev = data.length > 1 ? data[data.length - 2] : null;
   const revDelta = prev && prev.revenue > 0 ? ((last.revenue - prev.revenue) / prev.revenue) * 100 : null;
-
-  const avgOf = (key: 'revenue' | 'adr' | 'revpar') =>
-    data.reduce((s, d) => s + d[key], 0) / data.length;
+  const avgOf = (key: 'revenue' | 'adr' | 'revpar') => data.reduce((s, d) => s + d[key], 0) / data.length;
 
   return (
     <Panel>
@@ -73,8 +71,8 @@ export function RevenueTrendChart({ trend, baseCurrency }: { trend: TrendData[] 
         actions={
           <>
             {revDelta !== null && (
-              <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${revDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {revDelta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+              <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${revDelta >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                {revDelta >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
                 {Math.abs(revDelta).toFixed(1)}%
               </span>
             )}
@@ -87,34 +85,37 @@ export function RevenueTrendChart({ trend, baseCurrency }: { trend: TrendData[] 
         }
       />
 
-      <div className="px-3 pt-4 pb-2" style={{ height: 200 }}>
+      <div className="px-3 pb-2 pt-4" style={{ height: 200 }}>
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
             <defs>
-              <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={TONE_HEX.indigo} stopOpacity={0.25} />
+              <linearGradient id="revGradLight" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={TONE_HEX.indigo} stopOpacity={0.18} />
                 <stop offset="100%" stopColor={TONE_HEX.indigo} stopOpacity={0.01} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.04)" />
-            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }} dy={6} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b' }}
-              tickFormatter={(v: number) => v >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)}
-              width={40}
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} dy={6} />
+            <YAxis
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11, fill: '#64748b' }}
+              tickFormatter={(v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))}
+              width={44}
             />
-            <Tooltip content={<ChartTooltip cur={baseCurrency} />} cursor={{ stroke: 'rgba(255,255,255,0.06)', strokeWidth: 1 }} />
+            <Tooltip content={<ChartTooltip cur={baseCurrency} />} cursor={{ stroke: '#cbd5e1', strokeWidth: 1 }} />
 
             {(metric === 'all' || metric === 'revenue') && (
-              <Area type="monotone" dataKey="revenue" fill="url(#revGrad)" stroke={TONE_HEX.indigo} strokeWidth={2}
+              <Area type="monotone" dataKey="revenue" fill="url(#revGradLight)" stroke={TONE_HEX.indigo} strokeWidth={2}
                 dot={false} activeDot={{ r: 4, fill: TONE_HEX.indigo, strokeWidth: 2, stroke: '#fff' }} name="Revenue" />
             )}
             {(metric === 'all' || metric === 'adr') && (
-              <Line type="monotone" dataKey="adr" stroke={TONE_HEX.emerald} strokeWidth={1.5}
+              <Line type="monotone" dataKey="adr" stroke={TONE_HEX.emerald} strokeWidth={1.75}
                 dot={{ r: 2.5, fill: TONE_HEX.emerald, strokeWidth: 0 }} name="ADR"
                 strokeDasharray={metric === 'all' ? '5 3' : undefined} />
             )}
             {(metric === 'all' || metric === 'revpar') && (
-              <Line type="monotone" dataKey="revpar" stroke={TONE_HEX.sky} strokeWidth={1.5}
+              <Line type="monotone" dataKey="revpar" stroke={TONE_HEX.sky} strokeWidth={1.75}
                 dot={{ r: 2.5, fill: TONE_HEX.sky, strokeWidth: 0 }} name="RevPAR"
                 strokeDasharray={metric === 'all' ? '2 4' : undefined} />
             )}
@@ -122,16 +123,15 @@ export function RevenueTrendChart({ trend, baseCurrency }: { trend: TrendData[] 
         </ResponsiveContainer>
       </div>
 
-      {/* Summary footer */}
-      <div className="grid grid-cols-3 gap-px border-t border-white/[0.05] bg-white/[0.025]">
+      <div className="grid grid-cols-3 divide-x divide-slate-200 border-t border-slate-200 bg-slate-50/50">
         {[
           { label: 'Avg Revenue', value: money(avgOf('revenue'), baseCurrency, true), color: TONE_HEX.indigo },
           { label: 'Avg ADR', value: money(avgOf('adr'), baseCurrency, true), color: TONE_HEX.emerald },
           { label: 'Avg RevPAR', value: money(avgOf('revpar'), baseCurrency, true), color: TONE_HEX.sky },
         ].map((s) => (
-          <div key={s.label} className="bg-[#0b111e] px-3 py-2 text-center">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">{s.label}</p>
-            <p className="mt-0.5 font-mono text-[12px] font-bold tabular-nums" style={{ color: s.color }}>{s.value}</p>
+          <div key={s.label} className="px-3 py-2.5 text-center">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{s.label}</p>
+            <p className="mt-0.5 font-mono text-xs font-bold tabular-nums" style={{ color: s.color }}>{s.value}</p>
           </div>
         ))}
       </div>

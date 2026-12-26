@@ -4,27 +4,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  AlertOctagon,
-  ArrowUpDown,
-  BarChart3,
-  BedDouble,
-  BookOpen,
-  Calendar,
-  CreditCard,
-  FileSpreadsheet,
-  FileText,
-  RefreshCw,
-  Scale,
-  Search,
-  ShoppingBag,
-  Users,
+  AlertOctagon, ArrowUpDown, BarChart3, BedDouble, BookOpen, Calendar,
+  CreditCard, FileSpreadsheet, FileText, RefreshCw, Scale, Search,
+  ShoppingBag, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProperty } from '@/components/PropertyProvider';
-
-const PAGE_BG = {
-  background: 'linear-gradient(160deg, #060b18 0%, #080e1f 60%, #0a0c22 100%)',
-};
+import { cn } from '@/lib/utils';
 
 type ReportCategory = 'ALL' | 'FINANCIAL' | 'OPERATIONS' | 'EXCEPTIONS';
 
@@ -34,146 +20,21 @@ type ReportDef = {
   desc: string;
   category: Exclude<ReportCategory, 'ALL'>;
   Icon: React.ElementType;
-  accent: string;
-  glow: string;
-  iconBg: string;
-  borderHex: string;
-  iconHex: string;
+  iconClass: string;
 };
 
 const REPORTS: ReportDef[] = [
-  {
-    title: "Manager's Flash Report",
-    slug: 'managers-flash',
-    desc: 'Revenue, occupancy, ADR and RevPAR overview for the business date.',
-    category: 'FINANCIAL',
-    Icon: BarChart3,
-    accent: 'border-indigo-400/25',
-    glow: 'rgba(99,102,241,0.14)',
-    iconBg: 'rgba(99,102,241,0.15)',
-    borderHex: 'rgba(129,140,248,0.32)',
-    iconHex: '#a5b4fc',
-  },
-  {
-    title: 'Detailed Revenue Report',
-    slug: 'detailed-revenue',
-    desc: 'Breakdown of revenue by department, charge code and room type.',
-    category: 'FINANCIAL',
-    Icon: FileSpreadsheet,
-    accent: 'border-emerald-400/25',
-    glow: 'rgba(16,185,129,0.12)',
-    iconBg: 'rgba(16,185,129,0.15)',
-    borderHex: 'rgba(52,211,153,0.32)',
-    iconHex: '#6ee7b7',
-  },
-  {
-    title: 'Trial Balance',
-    slug: 'trial-balance',
-    desc: 'Accounting trial balance: debits, credits and ledger integrity check.',
-    category: 'FINANCIAL',
-    Icon: Scale,
-    accent: 'border-violet-400/25',
-    glow: 'rgba(139,92,246,0.12)',
-    iconBg: 'rgba(139,92,246,0.15)',
-    borderHex: 'rgba(167,139,250,0.32)',
-    iconHex: '#c4b5fd',
-  },
-  {
-    title: 'Cashier Shift Summary',
-    slug: 'cashier-summary',
-    desc: 'Consolidated view of all shift drops, settlements and cash variances.',
-    category: 'EXCEPTIONS',
-    Icon: CreditCard,
-    accent: 'border-amber-400/25',
-    glow: 'rgba(245,158,11,0.12)',
-    iconBg: 'rgba(245,158,11,0.15)',
-    borderHex: 'rgba(251,191,36,0.32)',
-    iconHex: '#fcd34d',
-  },
-  {
-    title: 'In-House Guest List',
-    slug: 'in-house-guests',
-    desc: 'Full roster of all guests currently checked in with folio balances.',
-    category: 'OPERATIONS',
-    Icon: Users,
-    accent: 'border-rose-400/25',
-    glow: 'rgba(244,63,94,0.12)',
-    iconBg: 'rgba(244,63,94,0.15)',
-    borderHex: 'rgba(251,113,133,0.32)',
-    iconHex: '#fda4af',
-  },
-  {
-    title: 'Departures & Arrivals',
-    slug: 'departures-arrivals',
-    desc: 'Expected check-outs and check-ins for the upcoming business day.',
-    category: 'OPERATIONS',
-    Icon: ArrowUpDown,
-    accent: 'border-purple-400/25',
-    glow: 'rgba(168,85,247,0.12)',
-    iconBg: 'rgba(168,85,247,0.15)',
-    borderHex: 'rgba(192,132,252,0.32)',
-    iconHex: '#d8b4fe',
-  },
-  {
-    title: 'Payment Reconciliation',
-    slug: 'payment-reconciliation',
-    desc: 'All payments and refunds grouped by method for the business date.',
-    category: 'FINANCIAL',
-    Icon: CreditCard,
-    accent: 'border-teal-400/25',
-    glow: 'rgba(20,184,166,0.12)',
-    iconBg: 'rgba(20,184,166,0.15)',
-    borderHex: 'rgba(45,212,191,0.32)',
-    iconHex: '#5eead4',
-  },
-  {
-    title: 'Transaction Journal',
-    slug: 'transaction-journal',
-    desc: 'Chronological ledger of all charge postings and financial entries.',
-    category: 'FINANCIAL',
-    Icon: BookOpen,
-    accent: 'border-sky-400/25',
-    glow: 'rgba(14,165,233,0.12)',
-    iconBg: 'rgba(14,165,233,0.15)',
-    borderHex: 'rgba(56,189,248,0.32)',
-    iconHex: '#7dd3fc',
-  },
-  {
-    title: 'Exceptions Report',
-    slug: 'exceptions-report',
-    desc: 'Voids, manual refunds, complimentaries and rate discounts.',
-    category: 'EXCEPTIONS',
-    Icon: AlertOctagon,
-    accent: 'border-red-400/25',
-    glow: 'rgba(239,68,68,0.12)',
-    iconBg: 'rgba(239,68,68,0.15)',
-    borderHex: 'rgba(248,113,113,0.32)',
-    iconHex: '#fca5a5',
-  },
-  {
-    title: 'POS Reconciliation',
-    slug: 'pos-reconciliation',
-    desc: 'Point-of-sale totals, variances and room-charge transfer summary.',
-    category: 'EXCEPTIONS',
-    Icon: ShoppingBag,
-    accent: 'border-orange-400/25',
-    glow: 'rgba(249,115,22,0.12)',
-    iconBg: 'rgba(249,115,22,0.15)',
-    borderHex: 'rgba(251,146,60,0.32)',
-    iconHex: '#fdba74',
-  },
-  {
-    title: 'Guest Folio Postings',
-    slug: 'room-charge-detail',
-    desc: 'All ancillary charges posted to guest folios from POS and services.',
-    category: 'OPERATIONS',
-    Icon: BedDouble,
-    accent: 'border-cyan-400/25',
-    glow: 'rgba(6,182,212,0.12)',
-    iconBg: 'rgba(6,182,212,0.15)',
-    borderHex: 'rgba(34,211,238,0.32)',
-    iconHex: '#67e8f9',
-  },
+  { title: "Manager's Flash Report", slug: 'managers-flash', desc: 'Revenue, occupancy, ADR and RevPAR overview for the business date.', category: 'FINANCIAL', Icon: BarChart3, iconClass: 'border-indigo-200 bg-indigo-50 text-indigo-600' },
+  { title: 'Detailed Revenue Report', slug: 'detailed-revenue', desc: 'Breakdown of revenue by department, charge code and room type.', category: 'FINANCIAL', Icon: FileSpreadsheet, iconClass: 'border-emerald-200 bg-emerald-50 text-emerald-600' },
+  { title: 'Trial Balance', slug: 'trial-balance', desc: 'Accounting trial balance: debits, credits and ledger integrity check.', category: 'FINANCIAL', Icon: Scale, iconClass: 'border-violet-200 bg-violet-50 text-violet-600' },
+  { title: 'Cashier Shift Summary', slug: 'cashier-summary', desc: 'Consolidated view of all shift drops, settlements and cash variances.', category: 'EXCEPTIONS', Icon: CreditCard, iconClass: 'border-amber-200 bg-amber-50 text-amber-700' },
+  { title: 'In-House Guest List', slug: 'in-house-guests', desc: 'Full roster of all guests currently checked in with folio balances.', category: 'OPERATIONS', Icon: Users, iconClass: 'border-rose-200 bg-rose-50 text-rose-600' },
+  { title: 'Departures & Arrivals', slug: 'departures-arrivals', desc: 'Expected check-outs and check-ins for the upcoming business day.', category: 'OPERATIONS', Icon: ArrowUpDown, iconClass: 'border-purple-200 bg-purple-50 text-purple-600' },
+  { title: 'Payment Reconciliation', slug: 'payment-reconciliation', desc: 'All payments and refunds grouped by method for the business date.', category: 'FINANCIAL', Icon: CreditCard, iconClass: 'border-teal-200 bg-teal-50 text-teal-700' },
+  { title: 'Transaction Journal', slug: 'transaction-journal', desc: 'Chronological ledger of all charge postings and financial entries.', category: 'FINANCIAL', Icon: BookOpen, iconClass: 'border-sky-200 bg-sky-50 text-sky-600' },
+  { title: 'Exceptions Report', slug: 'exceptions-report', desc: 'Voids, manual refunds, complimentaries and rate discounts.', category: 'EXCEPTIONS', Icon: AlertOctagon, iconClass: 'border-red-200 bg-red-50 text-red-600' },
+  { title: 'POS Reconciliation', slug: 'pos-reconciliation', desc: 'Point-of-sale totals, variances and room-charge transfer summary.', category: 'EXCEPTIONS', Icon: ShoppingBag, iconClass: 'border-orange-200 bg-orange-50 text-orange-600' },
+  { title: 'Guest Folio Postings', slug: 'room-charge-detail', desc: 'All ancillary charges posted to guest folios from POS and services.', category: 'OPERATIONS', Icon: BedDouble, iconClass: 'border-cyan-200 bg-cyan-50 text-cyan-700' },
 ];
 
 const CATEGORIES: { id: ReportCategory; label: string }[] = [
@@ -192,7 +53,6 @@ export default function ReportsGeneratorPage({ managerMode = false }: { managerM
   const [dateError, setDateError] = useState<string | null>(null);
   const [category, setCategory] = useState<ReportCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [hoveredSlug, setHoveredSlug] = useState<string | null>(null);
 
   useEffect(() => {
     if (!propertyId) return;
@@ -237,69 +97,51 @@ export default function ReportsGeneratorPage({ managerMode = false }: { managerM
       return;
     }
     setDateError(null);
-    const base = managerMode
-      ? '/management/night-audit/reports/print'
-      : '/night-audit/reports/print';
+    const base = managerMode ? '/management/night-audit/reports/print' : '/night-audit/reports/print';
     router.push(`${base}/${slug}?propertyId=${propertyId}&businessDate=${businessDate}`);
   };
 
-  const reconciliationHref = managerMode
-    ? '/management/night-audit/reconciliation'
-    : '/night-audit/reconciliation';
+  const reconciliationHref = managerMode ? '/management/night-audit/reconciliation' : '/night-audit/reconciliation';
 
   return (
-    <div className="min-h-full px-4 pb-16 pt-6 sm:px-6 sm:pt-8 md:px-8" style={PAGE_BG}>
-      <div className="mx-auto max-w-[1540px] space-y-6">
-        {/* ── Header ── */}
-        <header className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+    <div className="min-h-full bg-[#f6f7f9] px-4 pb-16 pt-6 sm:px-6 md:px-8">
+      <div className="mx-auto max-w-[1480px] space-y-5">
+        <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-400/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#E5C17B]" />
-              Night Audit / Insights
-            </div>
-            <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-              <span
-                className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#E5C17B]/30"
-                style={{
-                  background: 'linear-gradient(135deg,rgba(99,102,241,0.2),rgba(124,58,237,0.15))',
-                  boxShadow: '0 0 24px rgba(99,102,241,0.2)',
-                }}
-              >
-                <FileText className="h-5 w-5 text-[#E5C17B]" />
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+              Night Audit · Insights
+            </p>
+            <h1 className="mt-1 flex items-center gap-3 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-600">
+                <FileText className="h-5 w-5" />
               </span>
               Audit Reports
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
-              Generate, view and print the standardized night-audit report pack for any business date.
+            <p className="mt-1.5 max-w-2xl text-sm text-slate-500">
+              Generate, review and print the standardized night-audit report pack for any business date.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {activeBusinessDate && businessDate !== activeBusinessDate && (
               <button
                 type="button"
-                onClick={() => {
-                  setBusinessDate(activeBusinessDate);
-                  setDateError(null);
-                }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+                onClick={() => { setBusinessDate(activeBusinessDate); setDateError(null); }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
               >
-                <Calendar className="h-3.5 w-3.5 text-[#E5C17B]" />
+                <Calendar className="h-3.5 w-3.5 text-indigo-600" />
                 Active Date ({activeBusinessDate})
               </button>
             )}
             <input
               type="date"
               value={businessDate}
-              onChange={(e) => {
-                setBusinessDate(e.target.value);
-                setDateError(null);
-              }}
-              className="h-10 rounded-xl border border-white/[0.09] bg-[#14161D] px-3 text-sm font-medium text-[#F8F6F0] outline-none focus:border-[#E5C17B]/55"
+              onChange={(e) => { setBusinessDate(e.target.value); setDateError(null); }}
+              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 shadow-xs outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
             />
             {!pathname.includes('/cash-management') && (
               <Link
                 href={reconciliationHref}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-4 text-sm font-semibold text-[#F6DFB0] transition-all hover:bg-[#E5C17B]/20 hover:text-[#F8F6F0]"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
               >
                 <Scale className="h-4 w-4" />
                 Reconciliation
@@ -309,13 +151,12 @@ export default function ReportsGeneratorPage({ managerMode = false }: { managerM
         </header>
 
         {dateError && (
-          <div className="rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-200">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
             {dateError}
           </div>
         )}
 
-        {/* ── Filter & Info Strip ── */}
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 lg:flex-row lg:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/85 bg-white p-3.5 shadow-xs lg:flex-row lg:items-center">
           <div className="flex flex-wrap items-center gap-1.5">
             {CATEGORIES.map((cat) => {
               const active = category === cat.id;
@@ -324,11 +165,10 @@ export default function ReportsGeneratorPage({ managerMode = false }: { managerM
                   key={cat.id}
                   type="button"
                   onClick={() => setCategory(cat.id)}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                    active
-                      ? 'border border-[#E5C17B]/35 bg-[#E5C17B]/15 text-[#F6DFB0]'
-                      : 'border border-transparent text-slate-400 hover:bg-white/[0.05] hover:text-white'
-                  }`}
+                  className={cn(
+                    'rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                    active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                  )}
                 >
                   {cat.label}
                 </button>
@@ -336,85 +176,62 @@ export default function ReportsGeneratorPage({ managerMode = false }: { managerM
             })}
           </div>
           <div className="relative w-full lg:w-72">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search report packs..."
-              className="w-full rounded-xl border border-white/[0.09] bg-[#14161D] py-2 pl-10 pr-4 text-xs text-[#F8F6F0] outline-none placeholder:text-zinc-500 focus:border-[#E5C17B]/55"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
             />
           </div>
         </div>
 
-        {/* ── Info banner ── */}
-        <div
-          className="flex items-start gap-3 rounded-2xl border border-indigo-400/15 px-5 py-3.5 text-xs sm:text-sm"
-          style={{ background: 'rgba(99,102,241,0.06)' }}
-        >
-          <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400/80" />
+        <div className="flex items-start gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
+          <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
           <div>
-            <p className="font-semibold text-indigo-200">Night audit printable report pack</p>
-            <p className="mt-0.5 text-slate-400">
+            <p className="font-semibold text-indigo-950">Night audit printable report pack</p>
+            <p className="mt-0.5 text-indigo-900/80">
               Select any card below to inspect and print the verified snapshot for{' '}
-              <span className="font-mono text-indigo-300">{businessDate || 'selected date'}</span>.
+              <span className="font-mono font-semibold">{businessDate || 'selected date'}</span>.
             </p>
           </div>
         </div>
 
-        {/* ── Report cards grid ── */}
         {filteredReports.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-6 py-12 text-center text-sm text-slate-400">
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500 shadow-xs">
             No audit reports match &ldquo;{searchQuery}&rdquo;.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredReports.map((report) => {
               const { Icon } = report;
-              const isHovered = hoveredSlug === report.slug;
               return (
                 <button
                   key={report.slug}
                   type="button"
-                  className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-[20px] border text-left transition-all duration-200 ${report.accent} ${
-                    isHovered ? '-translate-y-0.5 shadow-2xl ring-1 ring-white/[0.12]' : ''
-                  }`}
-                  style={{
-                    background: isHovered ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.025)',
-                    boxShadow: isHovered ? `0 8px 40px ${report.glow}` : 'none',
-                  }}
-                  onMouseEnter={() => setHoveredSlug(report.slug)}
-                  onMouseLeave={() => setHoveredSlug(null)}
                   onClick={() => openReport(report.slug)}
+                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/85 bg-white text-left shadow-xs transition-all hover:border-slate-300 hover:shadow-md"
                 >
                   <div className="flex items-start justify-between px-5 pt-5">
-                    <span
-                      className="flex h-11 w-11 items-center justify-center rounded-2xl border transition-all duration-200"
-                      style={{
-                        background: report.iconBg,
-                        borderColor: report.borderHex,
-                        boxShadow: isHovered ? `0 0 20px ${report.glow}` : 'none',
-                      }}
-                    >
-                      <Icon className="h-5 w-5" style={{ color: report.iconHex }} />
+                    <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl border', report.iconClass)}>
+                      <Icon className="h-5 w-5" />
                     </span>
-                    <span className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-slate-500">
                       {report.category}
                     </span>
                   </div>
 
-                  <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
-                    <h3 className="text-sm font-bold text-white">{report.title}</h3>
-                    <p className="mt-1.5 flex-1 text-xs leading-relaxed text-slate-400">
-                      {report.desc}
-                    </p>
+                  <div className="flex flex-1 flex-col px-5 pb-4 pt-4">
+                    <h3 className="text-sm font-semibold text-slate-900">{report.title}</h3>
+                    <p className="mt-1.5 flex-1 text-xs leading-relaxed text-slate-500">{report.desc}</p>
                   </div>
 
-                  <div className="flex w-full items-center justify-between border-t border-white/[0.05] px-5 py-3">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                  <div className="flex w-full items-center justify-between border-t border-slate-100 bg-slate-50/50 px-5 py-3">
+                    <span className="font-mono text-[10.5px] font-medium tabular-nums text-slate-500">
                       {businessDate || '—'}
                     </span>
-                    <span className="flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 transition-all group-hover:border-[#E5C17B]/35 group-hover:bg-[#E5C17B]/12 group-hover:text-[#F6DFB0]">
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors group-hover:border-slate-900 group-hover:bg-slate-900 group-hover:text-white">
                       <FileText className="h-3 w-3" /> View
                     </span>
                   </div>

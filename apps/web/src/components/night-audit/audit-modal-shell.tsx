@@ -3,61 +3,62 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 
 export type AuditModalTone = 'gold' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'cyan' | 'violet';
 
 const TONE_MAP: Record<
   AuditModalTone,
-  { hex: string; border: string; bg: string; glow: string; kicker: string }
+  { iconBox: string; iconColor: string; kicker: string; callout: string; fieldValue: string }
 > = {
   gold: {
-    hex: '#E5C17B',
-    border: 'rgba(229,193,123,0.3)',
-    bg: 'rgba(229,193,123,0.12)',
-    glow: 'rgba(229,193,123,0.16)',
-    kicker: 'text-[#E5C17B]',
+    iconBox: 'border-amber-200 bg-amber-50',
+    iconColor: '#b45309',
+    kicker: 'text-amber-700',
+    callout: 'border-amber-200 bg-amber-50 text-amber-900',
+    fieldValue: 'text-amber-800',
   },
   indigo: {
-    hex: '#E5C17B',
-    border: 'rgba(229,193,123,0.28)',
-    bg: 'rgba(229,193,123,0.1)',
-    glow: 'rgba(229,193,123,0.14)',
-    kicker: 'text-[#E5C17B]',
+    iconBox: 'border-indigo-200 bg-indigo-50',
+    iconColor: '#4f46e5',
+    kicker: 'text-indigo-700',
+    callout: 'border-indigo-200 bg-indigo-50 text-indigo-900',
+    fieldValue: 'text-indigo-700',
   },
   emerald: {
-    hex: '#34d399',
-    border: 'rgba(52,211,153,0.28)',
-    bg: 'rgba(52,211,153,0.12)',
-    glow: 'rgba(16,185,129,0.18)',
-    kicker: 'text-emerald-300/80',
+    iconBox: 'border-emerald-200 bg-emerald-50',
+    iconColor: '#059669',
+    kicker: 'text-emerald-700',
+    callout: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+    fieldValue: 'text-emerald-700',
   },
   amber: {
-    hex: '#fbbf24',
-    border: 'rgba(251,191,36,0.28)',
-    bg: 'rgba(251,191,36,0.12)',
-    glow: 'rgba(245,158,11,0.18)',
-    kicker: 'text-amber-300/80',
+    iconBox: 'border-amber-200 bg-amber-50',
+    iconColor: '#d97706',
+    kicker: 'text-amber-700',
+    callout: 'border-amber-200 bg-amber-50 text-amber-900',
+    fieldValue: 'text-amber-800',
   },
   rose: {
-    hex: '#fb7185',
-    border: 'rgba(251,113,133,0.28)',
-    bg: 'rgba(251,113,133,0.12)',
-    glow: 'rgba(244,63,94,0.18)',
-    kicker: 'text-rose-300/80',
+    iconBox: 'border-rose-200 bg-rose-50',
+    iconColor: '#e11d48',
+    kicker: 'text-rose-700',
+    callout: 'border-rose-200 bg-rose-50 text-rose-900',
+    fieldValue: 'text-rose-700',
   },
   cyan: {
-    hex: '#22d3ee',
-    border: 'rgba(34,211,238,0.28)',
-    bg: 'rgba(34,211,238,0.12)',
-    glow: 'rgba(6,182,212,0.18)',
-    kicker: 'text-cyan-300/80',
+    iconBox: 'border-cyan-200 bg-cyan-50',
+    iconColor: '#0891b2',
+    kicker: 'text-cyan-700',
+    callout: 'border-cyan-200 bg-cyan-50 text-cyan-900',
+    fieldValue: 'text-cyan-700',
   },
   violet: {
-    hex: '#a78bfa',
-    border: 'rgba(167,139,250,0.28)',
-    bg: 'rgba(167,139,250,0.12)',
-    glow: 'rgba(139,92,246,0.18)',
-    kicker: 'text-violet-300/80',
+    iconBox: 'border-violet-200 bg-violet-50',
+    iconColor: '#7c3aed',
+    kicker: 'text-violet-700',
+    callout: 'border-violet-200 bg-violet-50 text-violet-900',
+    fieldValue: 'text-violet-700',
   },
 };
 
@@ -66,7 +67,7 @@ export function AuditModalHeader({
   kicker,
   title,
   description,
-  tone = 'gold',
+  tone = 'indigo',
   badge,
   onClose,
 }: {
@@ -80,39 +81,27 @@ export function AuditModalHeader({
 }) {
   const t = TONE_MAP[tone];
   return (
-    <div
-      className="relative shrink-0 overflow-hidden border-b border-white/[0.08] px-6 py-5"
-      style={{
-        background: `linear-gradient(135deg, ${t.glow} 0%, rgba(17,18,22,0.98) 72%)`,
-      }}
-    >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#E5C17B]/45 to-transparent" />
-      <div
-        className="pointer-events-none absolute -right-14 -top-14 h-40 w-40 rounded-full blur-3xl"
-        style={{ background: t.glow }}
-      />
-      <DialogHeader className="relative text-left">
+    <div className="shrink-0 border-b border-slate-200/80 bg-slate-50/70 px-6 py-4">
+      <DialogHeader className="text-left">
         <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-3.5">
+          <div className="flex min-w-0 items-start gap-3">
             <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border"
-              style={{
-                borderColor: t.border,
-                background: t.bg,
-                boxShadow: `0 0 24px -6px ${t.glow}`,
-              }}
+              className={cn(
+                'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
+                t.iconBox,
+              )}
             >
-              <Icon className="h-5 w-5" style={{ color: t.hex }} />
+              <Icon className="h-5 w-5" style={{ color: t.iconColor }} />
             </span>
             <div className="min-w-0">
-              <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${t.kicker}`}>
+              <p className={cn('text-[10px] font-semibold uppercase tracking-[0.14em]', t.kicker)}>
                 {kicker}
               </p>
-              <DialogTitle className="mt-1 text-lg font-bold tracking-tight text-white">
+              <DialogTitle className="mt-0.5 text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
                 {title}
               </DialogTitle>
               {description && (
-                <DialogDescription className="mt-1 text-xs leading-relaxed text-slate-400">
+                <DialogDescription className="mt-0.5 text-xs leading-relaxed text-slate-500">
                   {description}
                 </DialogDescription>
               )}
@@ -125,7 +114,7 @@ export function AuditModalHeader({
                 type="button"
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-slate-400 transition hover:bg-white/[0.09] hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -146,10 +135,7 @@ export function AuditModalCallout({
 }) {
   const t = TONE_MAP[tone];
   return (
-    <div
-      className="rounded-xl border px-4 py-3 text-xs leading-relaxed text-slate-200"
-      style={{ borderColor: t.border, background: t.bg }}
-    >
+    <div className={cn('rounded-xl border px-4 py-3 text-xs leading-relaxed', t.callout)}>
       {children}
     </div>
   );
@@ -167,15 +153,16 @@ export function AuditModalField({
   tone?: AuditModalTone;
 }) {
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-[#14161D] px-3.5 py-2.5">
-      <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500">
+    <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
         {label}
       </p>
       <p
-        className={`mt-1 text-sm font-semibold ${mono ? 'font-mono text-xs' : ''} ${
-          !tone ? 'text-white' : ''
-        }`}
-        style={tone ? { color: TONE_MAP[tone].hex } : undefined}
+        className={cn(
+          'mt-1 text-sm font-semibold tabular-nums',
+          mono && 'font-mono text-xs',
+          tone ? TONE_MAP[tone].fieldValue : 'text-slate-900',
+        )}
       >
         {value}
       </p>

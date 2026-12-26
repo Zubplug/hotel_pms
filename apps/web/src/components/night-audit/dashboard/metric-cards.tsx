@@ -2,17 +2,14 @@
 import React from 'react';
 import { NightAuditData } from '@/types/night-audit';
 import {
-  TrendingUp, Banknote, Users, ArrowDownRight,
-  BedDouble, CalendarDays, CreditCard, Tag, Percent,
-  ArrowUpRight, ExternalLink,
+  TrendingUp, Banknote, ArrowDownRight,
+  BedDouble, CalendarDays, CreditCard, Tag, Percent, ExternalLink,
 } from 'lucide-react';
-import {
-  PieChart, Pie, Tooltip, ResponsiveContainer, Cell,
-} from 'recharts';
+import { PieChart, Pie, Tooltip, Cell } from 'recharts';
 import Link from 'next/link';
-import { Panel, PanelHeader, cx, money, Delta, TONE_HEX } from './ui';
+import { Panel, PanelHeader, money, Delta, TONE_HEX } from './ui';
 
-const DEPT_COLORS = ['#818cf8', '#fbbf24', '#fb923c', '#38bdf8', '#ec4899', '#14b8a6', '#a78bfa', '#34d399', '#f43f5e'];
+const DEPT_COLORS = ['#4f46e5', '#d97706', '#ea580c', '#0284c7', '#db2777', '#0d9488', '#7c3aed', '#059669', '#e11d48'];
 const dKey = (n: string) => `d_${n.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
 
 function revenueBreakdown(audit: any) {
@@ -39,38 +36,26 @@ function revenueBreakdown(audit: any) {
 const DonutTip = ({ active, payload }: any) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-lg border border-white/10 bg-[#06090f]/98 px-2.5 py-2 text-[11px]">
-      <p className="font-bold text-white">{payload[0].name}</p>
-      <p className="text-slate-400">{payload[0].payload.pct?.toFixed(1)}%</p>
+    <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] shadow-md">
+      <p className="font-semibold text-slate-900">{payload[0].name}</p>
+      <p className="text-slate-500">{payload[0].payload.pct?.toFixed(1)}%</p>
     </div>
   );
 };
 
 interface MetricTileProps { label: string; value: string; sub?: string; trend?: number; icon: React.ElementType; color?: string }
-function MetricTile({ label, value, sub, trend, icon: Icon, color = '#818cf8' }: MetricTileProps) {
+function MetricTile({ label, value, sub, trend, icon: Icon, color = '#4f46e5' }: MetricTileProps) {
   return (
-    <div
-      className="relative overflow-hidden rounded-xl border p-3 transition-all hover:scale-[1.01]"
-      style={{
-        background: 'rgba(7,15,30,0.85)',
-        borderColor: 'rgba(255,255,255,0.08)',
-        boxShadow: `0 0 0 1px rgba(255,255,255,0.03) inset, 0 8px 24px -8px rgba(0,0,0,0.6), 0 0 32px -16px ${color}20`,
-      }}
-    >
-      {/* Ambient glow */}
-      <div className="pointer-events-none absolute inset-0 rounded-xl opacity-20"
-        style={{ background: `radial-gradient(ellipse 60% 60% at 80% 20%, ${color}20, transparent)` }} />
-      <div className="relative">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</span>
-          <span className="flex h-5 w-5 items-center justify-center rounded-md" style={{ background: `${color}18` }}>
-            <Icon className="h-3 w-3" style={{ color }} />
-          </span>
-        </div>
-        <p className="font-mono text-[14px] font-bold tabular-nums leading-none text-white">{value}</p>
-        {sub && <p className="mt-0.5 text-[10px] text-slate-500">{sub}</p>}
-        {trend !== undefined && <div className="mt-1"><Delta value={trend} /></div>}
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</span>
+        <span className="flex h-6 w-6 items-center justify-center rounded-md border" style={{ background: `${color}12`, borderColor: `${color}28` }}>
+          <Icon className="h-3 w-3" style={{ color }} />
+        </span>
       </div>
+      <p className="font-mono text-sm font-bold leading-none tabular-nums text-slate-900">{value}</p>
+      {sub && <p className="mt-1 text-[10.5px] text-slate-500">{sub}</p>}
+      {trend !== undefined && <div className="mt-1"><Delta value={trend} /></div>}
     </div>
   );
 }
@@ -97,11 +82,10 @@ export function MetricCards({ data, accountingDepartments = [] }: { data: NightA
   const prevRevenue = prev ? Number(prev.totalRevenue) : 0;
 
   const curRevenue = revenueBreakdown({ financialSnapshot: snap || last?.financialSnapshot, closePackage: data.currentAudit?.closePackage || last?.closePackage });
+  const donutTotal = curRevenue.departments.reduce((s, x) => s + x.value, 0);
   const donutData = curRevenue.departments.map((d) => ({
     ...d,
-    pct: curRevenue.departments.reduce((s, x) => s + x.value, 0) > 0
-      ? (d.value / curRevenue.departments.reduce((s, x) => s + x.value, 0)) * 100
-      : 0,
+    pct: donutTotal > 0 ? (d.value / donutTotal) * 100 : 0,
   }));
 
   const isEventDepartment = (name: string) => /^(event|events\s*[·-])/i.test(name);
@@ -111,11 +95,8 @@ export function MetricCards({ data, accountingDepartments = [] }: { data: NightA
     ? accountingEventDepartments.reduce((sum, d) => sum + Number(d.today || 0), 0)
     : eventDepartments.reduce((sum, d) => sum + d.value, 0);
 
-  const totalDonutValue = donutData.reduce((s, x) => s + x.value, 0);
-
   return (
     <div className="space-y-3">
-      {/* Revenue Snapshot Panel */}
       <Panel>
         <PanelHeader
           icon={TrendingUp}
@@ -124,10 +105,10 @@ export function MetricCards({ data, accountingDepartments = [] }: { data: NightA
           tone="indigo"
           actions={
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[13px] font-bold text-white">{money(revenue, cur)}</span>
+              <span className="font-mono text-[13px] font-bold tabular-nums text-slate-900">{money(revenue, cur)}</span>
               <Link
                 href="/night-audit/reports"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[10.5px] font-semibold text-slate-400 transition-colors hover:bg-white/[0.07] hover:text-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
               >
                 Full report
                 <ExternalLink className="h-3 w-3" />
@@ -137,38 +118,25 @@ export function MetricCards({ data, accountingDepartments = [] }: { data: NightA
         />
 
         <div className="p-4">
-          {/* Donut + legend */}
           {donutData.length > 0 ? (
-            <div className="flex items-center gap-4 mb-4">
+            <div className="mb-4 flex items-center gap-4">
               <div className="relative shrink-0">
                 <PieChart width={100} height={100}>
-                  <Pie
-                    data={donutData}
-                    cx={46}
-                    cy={46}
-                    innerRadius={30}
-                    outerRadius={46}
-                    paddingAngle={2}
-                    dataKey="value"
-                    strokeWidth={0}
-                  >
-                    {donutData.map((_, i) => (
-                      <Cell key={i} fill={donutData[i].color} />
-                    ))}
+                  <Pie data={donutData} cx={46} cy={46} innerRadius={30} outerRadius={46} paddingAngle={2} dataKey="value" strokeWidth={0}>
+                    {donutData.map((_, i) => <Cell key={i} fill={donutData[i].color} />)}
                   </Pie>
                   <Tooltip content={<DonutTip />} />
                 </PieChart>
-                {/* Center value */}
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="font-mono text-[10px] font-bold text-white leading-none">{money(totalDonutValue, cur, true)}</span>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="font-mono text-[10px] font-bold leading-none text-slate-900">{money(donutTotal, cur, true)}</span>
                 </div>
               </div>
-              <div className="flex-1 space-y-1.5 min-w-0">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 {donutData.slice(0, 5).map((d) => (
                   <div key={d.name} className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-sm" style={{ background: d.color }} />
-                    <span className="truncate text-[10.5px] text-slate-400">{d.name}</span>
-                    <span className="ml-auto pl-1 font-mono text-[10.5px] font-semibold tabular-nums" style={{ color: d.color }}>
+                    <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: d.color }} />
+                    <span className="truncate text-[11px] text-slate-600">{d.name}</span>
+                    <span className="ml-auto pl-1 font-mono text-[11px] font-semibold tabular-nums" style={{ color: d.color }}>
                       {d.pct.toFixed(0)}%
                     </span>
                   </div>
@@ -176,12 +144,11 @@ export function MetricCards({ data, accountingDepartments = [] }: { data: NightA
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-center h-16 text-[12px] text-slate-500 mb-4">
+            <div className="mb-4 flex h-16 items-center justify-center text-xs text-slate-400">
               Revenue data pending
             </div>
           )}
 
-          {/* Key metrics grid: 2×2 */}
           <div className="grid grid-cols-2 gap-2">
             <MetricTile label="Room Revenue" value={money(curRevenue.roomRevenue, cur, true)} sub={money(curRevenue.roomRevenue, cur)} icon={BedDouble} color={TONE_HEX.indigo} />
             <MetricTile label="F&B / POS" value={money(curRevenue.fnbRevenue, cur, true)} sub="Food & beverage" icon={Banknote} color={TONE_HEX.amber} />
@@ -191,7 +158,6 @@ export function MetricCards({ data, accountingDepartments = [] }: { data: NightA
         </div>
       </Panel>
 
-      {/* Additional KPI strip: 2×3 for secondary metrics */}
       <div className="grid grid-cols-2 gap-2">
         <MetricTile label="Payments" value={money(payments, cur, true)} sub="Captured today" icon={CreditCard} color={TONE_HEX.indigo} />
         <MetricTile label="Taxes" value={money(snap?.taxes ?? (last?.financialSnapshot ? Number(last.financialSnapshot.taxes) : 0), cur, true)} sub="Posted taxes" icon={Percent} color="#64748b" />

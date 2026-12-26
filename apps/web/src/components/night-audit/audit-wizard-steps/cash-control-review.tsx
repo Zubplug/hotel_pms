@@ -9,28 +9,20 @@ interface CashControlReviewProps {
   onResolve: (action: NonNullable<ResolutionAction>['type'], item: unknown) => void;
 }
 
-const formatMoney = (amount: number, currency: string = 'NGN') => {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: currency,
-    maximumFractionDigits: 0
-  }).format(amount);
-};
+const formatMoney = (amount: number, currency: string = 'NGN') =>
+  new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount);
 
 export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
   const { cashHandovers, unverifiedTransactions, pendingCashDrops = [] } = data.cash;
   const propertyId = data.property.id;
   const currency = data.property.baseCurrency || 'NGN';
-
-  // Only consider transactions that actually need verification
   const pendingTransactions = unverifiedTransactions?.filter((t) => t.verificationStatus === 'UNVERIFIED') || [];
-  
   const hasIssues = (cashHandovers?.length || 0) > 0 || pendingTransactions.length > 0 || (pendingCashDrops?.length || 0) > 0;
 
   if (!hasIssues) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.07] p-5 text-sm text-emerald-300 shadow-[0_0_24px_rgba(16,185,129,0.05)]">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-400/20 text-emerald-300">
+      <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-white text-emerald-600">
           <CheckCircle2 className="h-4 w-4" />
         </span>
         <span className="font-medium">All cash controls and payments are verified.</span>
@@ -53,28 +45,28 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
         ]}
       />
 
-      {/* ── Pending Cash Handovers ──────────────────────────────────────── */}
       {cashHandovers?.length > 0 && (
         <div>
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <h4 className="text-sm font-bold text-amber-300">Pending Cash Handovers (Notice)</h4>
-              <p className="mt-0.5 text-xs text-amber-400/70">Cash handovers should be accepted by the General Cashier; they do not prevent the auditor from closing the day.</p>
+              <h4 className="text-sm font-semibold text-amber-900">Pending Cash Handovers (Notice)</h4>
+              <p className="mt-0.5 text-xs text-slate-500">Cash handovers should be accepted by the General Cashier; they do not prevent the auditor from closing the day.</p>
             </div>
-              <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-xs font-bold text-amber-300">
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-0.5 text-xs font-semibold text-amber-800">
               {cashHandovers.length} pending
             </span>
           </div>
           <div className="space-y-2">
             {cashHandovers.map((handover) => (
-              <div key={handover.id} className="flex flex-col justify-between gap-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.03] p-4 text-sm sm:flex-row sm:items-center">
+              <div key={handover.id} className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 text-sm sm:flex-row sm:items-center">
                 <div>
-                  <p className="font-bold text-amber-200">{handover.drawerName || handover.location || 'Cash drawer'}</p>
-                  <p className="mt-0.5 text-xs text-amber-300/80">Handed over by {handover.handedOverBy ? `${handover.handedOverBy.firstName} ${handover.handedOverBy.lastName}` : 'Assigned cashier'}</p>
+                  <p className="font-semibold text-slate-900">{handover.drawerName || handover.location || 'Cash drawer'}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">Handed over by {handover.handedOverBy ? `${handover.handedOverBy.firstName} ${handover.handedOverBy.lastName}` : 'Assigned cashier'}</p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => onResolve('CASH_HANDOVER', handover)}
-                  className="rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-amber-300 transition-colors hover:bg-amber-400/20"
+                  className="rounded-xl border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-800 shadow-xs transition hover:bg-amber-50"
                 >
                   Receive handover
                 </button>
@@ -84,54 +76,52 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
         </div>
       )}
 
-      {/* ── Transaction Verifications ───────────────────────────────────── */}
       {pendingTransactions.length > 0 && (
         <div>
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h4 className="text-sm font-bold text-emerald-300">Transaction Verification (Blocker)</h4>
-              <p className="mt-0.5 text-xs text-emerald-400/70">Review and verify POS and Front Desk payments before close.</p>
-            </div>
+          <div className="mb-3">
+            <h4 className="text-sm font-semibold text-emerald-900">Transaction Verification (Blocker)</h4>
+            <p className="mt-0.5 text-xs text-slate-500">Review and verify POS and Front Desk payments before close.</p>
           </div>
-          <div className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.03] p-4 flex flex-col justify-between gap-4 shadow-sm transition-colors hover:border-emerald-400/25 sm:flex-row sm:items-center">
+          <div className="flex flex-col justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 sm:flex-row sm:items-center">
             <div>
-              <p className="text-2xl font-bold tabular-nums text-white">
-                {pendingTransactions.length} <span className="text-base font-normal text-slate-400">pending receipts</span>
+              <p className="font-mono text-2xl font-bold tabular-nums text-slate-900">
+                {pendingTransactions.length} <span className="font-sans text-sm font-normal text-slate-600">pending receipts</span>
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Totaling <span className="font-bold text-slate-300">{formatMoney(pendingTransactions.reduce((acc: number, val) => acc + Number(val.amount || 0), 0), currency)}</span>
+              <p className="mt-1 text-xs text-slate-600">
+                Totaling <span className="font-mono font-semibold text-slate-900">{formatMoney(pendingTransactions.reduce((acc: number, val) => acc + Number(val.amount || 0), 0), currency)}</span>
               </p>
             </div>
             <button
+              type="button"
               onClick={() => onResolve('TRANSACTION_VERIFICATION', { propertyId, unverifiedTransactions: pendingTransactions })}
-              className="group flex w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-5 py-2.5 text-xs font-bold text-emerald-300 transition-all hover:bg-emerald-400/20 sm:w-auto"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 sm:w-auto"
             >
               Verify Transactions
-              <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
       )}
 
-      {/* ── Pending Cash Drops ─────────────────────────────────────────── */}
       {pendingCashDrops?.length > 0 && (
-        <div className="pt-2">
+        <div className="pt-1">
           <div className="mb-3">
-            <h4 className="text-sm font-bold text-amber-300">Pending Cash Drops</h4>
-            <p className="mt-0.5 text-xs text-amber-400/70">Unverified physical cash drops from POS/Front Desk shifts.</p>
+            <h4 className="text-sm font-semibold text-amber-900">Pending Cash Drops</h4>
+            <p className="mt-0.5 text-xs text-slate-500">Unverified physical cash drops from POS/Front Desk shifts.</p>
           </div>
           <div className="space-y-2">
             {pendingCashDrops.map((drop) => (
-              <div key={drop.id} className="flex flex-col justify-between gap-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.03] p-4 text-sm transition-all hover:border-amber-400/25 sm:flex-row sm:items-center">
+              <div key={drop.id} className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 text-sm sm:flex-row sm:items-center">
                 <div>
-                  <p className="font-bold text-white">
-                    {formatMoney(drop.amount, currency)} <span className="text-slate-400">· {drop.location}</span>
+                  <p className="font-mono font-semibold text-slate-900">
+                    {formatMoney(drop.amount, currency)} <span className="font-sans text-slate-500">· {drop.location}</span>
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Dropped by <span className="font-medium text-slate-400">{drop.cashierName}</span></p>
+                  <p className="mt-0.5 text-xs text-slate-600">Dropped by <span className="font-medium text-slate-800">{drop.cashierName}</span></p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => onResolve('CASH_DROP', drop)}
-                  className="w-full shrink-0 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2 text-xs font-bold text-amber-300 transition-all hover:bg-amber-400/20 sm:w-auto text-center"
+                  className="w-full shrink-0 rounded-xl border border-amber-300 bg-white px-4 py-2 text-xs font-semibold text-amber-800 shadow-xs transition hover:bg-amber-50 sm:w-auto"
                 >
                   Confirm Drop
                 </button>
@@ -140,7 +130,6 @@ export function CashControlReview({ data, onResolve }: CashControlReviewProps) {
           </div>
         </div>
       )}
-
     </div>
   );
 }

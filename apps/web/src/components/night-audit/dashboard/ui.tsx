@@ -2,49 +2,62 @@
 import React from 'react';
 
 /* ─────────────────────────────────────────────────────────────────────────────
- * Night Audit — Executive Command Center Design System
- * Premium glassmorphism, neon accents, animated micro-interactions
+ * Night Audit — Enterprise Control Center Design System
+ * Clean light-neutral surfaces, crisp borders, restrained semantic accents
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export type Tone = 'neutral' | 'gold' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet' | 'cyan' | 'neonViolet';
 
 export const TONE_HEX: Record<Tone, string> = {
-  neutral:    '#a1a1aa',
-  gold:       '#E5C17B',
-  indigo:     '#E5C17B',
-  emerald:    '#34d399',
-  amber:      '#fbbf24',
-  rose:       '#fb7185',
-  sky:        '#38bdf8',
-  violet:     '#a78bfa',
-  cyan:       '#06B6D4',
-  neonViolet: '#E5C17B',
+  neutral:    '#64748b',
+  gold:       '#b45309',
+  indigo:     '#4f46e5',
+  emerald:    '#059669',
+  amber:      '#d97706',
+  rose:       '#e11d48',
+  sky:        '#0284c7',
+  violet:     '#7c3aed',
+  cyan:       '#0891b2',
+  neonViolet: '#4f46e5',
 };
 
 export const TONE_TEXT: Record<Tone, string> = {
-  neutral:    'text-zinc-300',
-  gold:       'text-[#F3DDA8]',
-  indigo:     'text-[#E5C17B]',
-  emerald:    'text-emerald-300',
-  amber:      'text-amber-300',
-  rose:       'text-rose-300',
-  sky:        'text-sky-300',
-  violet:     'text-violet-300',
-  cyan:       'text-sky-300',
-  neonViolet: 'text-[#F3DDA8]',
+  neutral:    'text-slate-700',
+  gold:       'text-amber-800',
+  indigo:     'text-indigo-700',
+  emerald:    'text-emerald-700',
+  amber:      'text-amber-700',
+  rose:       'text-rose-700',
+  sky:        'text-sky-700',
+  violet:     'text-violet-700',
+  cyan:       'text-cyan-700',
+  neonViolet: 'text-indigo-700',
 };
 
 const BADGE: Record<Tone, string> = {
-  neutral:    'border-white/[0.08]  bg-white/[0.04]           text-zinc-300',
-  gold:       'border-[#E5C17B]/30   bg-[#E5C17B]/[0.12]      text-[#F3DDA8]',
-  indigo:     'border-[#E5C17B]/28   bg-[#E5C17B]/[0.10]      text-[#F3DDA8]',
-  emerald:    'border-emerald-400/25 bg-emerald-400/[0.09]     text-emerald-200',
-  amber:      'border-amber-400/25   bg-amber-400/[0.09]       text-amber-200',
-  rose:       'border-rose-400/25    bg-rose-400/[0.09]        text-rose-200',
-  sky:        'border-sky-400/25     bg-sky-400/[0.09]         text-sky-200',
-  violet:     'border-violet-400/25  bg-violet-400/[0.09]      text-violet-200',
-  cyan:       'border-sky-400/25     bg-sky-400/[0.09]         text-sky-200',
-  neonViolet: 'border-[#E5C17B]/30   bg-[#E5C17B]/[0.12]      text-[#F3DDA8]',
+  neutral:    'border-slate-200 bg-slate-100 text-slate-700',
+  gold:       'border-amber-200 bg-amber-50 text-amber-800',
+  indigo:     'border-indigo-200 bg-indigo-50 text-indigo-700',
+  emerald:    'border-emerald-200 bg-emerald-50 text-emerald-700',
+  amber:      'border-amber-200 bg-amber-50 text-amber-800',
+  rose:       'border-rose-200 bg-rose-50 text-rose-700',
+  sky:        'border-sky-200 bg-sky-50 text-sky-700',
+  violet:     'border-violet-200 bg-violet-50 text-violet-700',
+  cyan:       'border-cyan-200 bg-cyan-50 text-cyan-700',
+  neonViolet: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+};
+
+const SOFT_BG: Record<Tone, string> = {
+  neutral:    'bg-slate-100 border-slate-200',
+  gold:       'bg-amber-50 border-amber-200',
+  indigo:     'bg-indigo-50 border-indigo-200',
+  emerald:    'bg-emerald-50 border-emerald-200',
+  amber:      'bg-amber-50 border-amber-200',
+  rose:       'bg-rose-50 border-rose-200',
+  sky:        'bg-sky-50 border-sky-200',
+  violet:     'bg-violet-50 border-violet-200',
+  cyan:       'bg-cyan-50 border-cyan-200',
+  neonViolet: 'bg-indigo-50 border-indigo-200',
 };
 
 /* ── Utilities ──────────────────────────────────────────────────────────────── */
@@ -55,8 +68,8 @@ export function cx(...c: (string | false | null | undefined)[]) {
 /* ── Base surface tokens ─────────────────────────────────────────────────────── */
 export const SURFACE = [
   'rounded-2xl',
-  'border border-white/[0.08]',
-  'shadow-[0_0_0_1px_rgba(255,255,255,0.03)_inset,0_20px_48px_-12px_rgba(0,0,0,0.75)]',
+  'border border-slate-200/85 bg-white',
+  'shadow-xs',
 ].join(' ');
 
 /* ── Panel ───────────────────────────────────────────────────────────────────── */
@@ -66,11 +79,7 @@ export function Panel({
   return (
     <As
       className={cx(SURFACE, 'flex flex-col overflow-hidden', className)}
-      style={{
-        background: 'rgba(17,18,22,0.94)',
-        backdropFilter: 'blur(20px)',
-        ...style,
-      }}
+      style={style}
       {...rest}
     >
       {children}
@@ -78,37 +87,29 @@ export function Panel({
   );
 }
 
-/* ── GlassPanel (alternative panel with optional neon glow border) ──────────── */
+/* ── GlassPanel (semantic border accent panel) ───────────────────────────────── */
 export function GlassPanel({
   children, className, glow = 'none', as: As = 'section', style, ...rest
 }: React.HTMLAttributes<HTMLElement> & {
   glow?: 'violet' | 'cyan' | 'amber' | 'rose' | 'emerald' | 'none';
   as?: any;
 }) {
-  const glowColor: Record<string, string> = {
-    violet: '#7C3AED',
-    cyan: '#06B6D4',
-    amber: '#F59E0B',
-    rose: '#F43F5E',
-    emerald: '#10B981',
-    none: 'transparent',
+  const borderClass: Record<string, string> = {
+    violet: 'border-violet-200',
+    cyan: 'border-cyan-200',
+    amber: 'border-amber-200',
+    rose: 'border-rose-200',
+    emerald: 'border-emerald-200',
+    none: 'border-slate-200/85',
   };
-  const col = glowColor[glow];
   return (
     <As
       className={cx(
-        'relative overflow-hidden rounded-2xl border flex flex-col',
+        'relative flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs',
+        borderClass[glow],
         className,
       )}
-      style={{
-        background: 'rgba(17,18,22,0.94)',
-        backdropFilter: 'blur(20px)',
-        borderColor: glow !== 'none' ? `${col}30` : 'rgba(255,255,255,0.08)',
-        boxShadow: glow !== 'none'
-          ? `0 0 0 1px rgba(255,255,255,0.03) inset, 0 20px 48px -12px rgba(0,0,0,0.75), 0 0 60px -20px ${col}35`
-          : '0 0 0 1px rgba(255,255,255,0.03) inset, 0 20px 48px -12px rgba(0,0,0,0.75)',
-        ...style,
-      }}
+      style={style}
       {...rest}
     >
       {children}
@@ -125,31 +126,23 @@ export function PanelHeader({
 }) {
   const accentColor = TONE_HEX[tone];
   return (
-    <header
-      className="flex items-center justify-between gap-3 border-b px-4 py-3"
-      style={{
-        borderColor: 'rgba(255,255,255,0.05)',
-        borderLeft: `3px solid ${accentColor}50`,
-        background: 'rgba(255,255,255,0.01)',
-      }}
-    >
+    <header className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/50 px-4 py-3">
       <div className="flex min-w-0 items-center gap-2.5">
         {Icon && (
           <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
-            style={{
-              borderColor: `${accentColor}25`,
-              background: `${accentColor}12`,
-            }}
+            className={cx(
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
+              SOFT_BG[tone],
+            )}
           >
-            <Icon className="h-3.5 w-3.5" style={{ color: accentColor }} />
+            <Icon className="h-4 w-4" style={{ color: accentColor }} />
           </span>
         )}
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-[13px] font-semibold text-white">
-            {title}
+          <h2 className="flex items-center gap-2 text-[13px] font-semibold text-slate-900">
+            <span className="truncate">{title}</span>
             {count !== undefined && (
-              <span className="rounded-md bg-white/[0.07] px-1.5 py-px font-mono text-[10px] font-semibold tabular-nums text-slate-400">
+              <span className="rounded-md border border-slate-200 bg-white px-1.5 py-px font-mono text-[10px] font-semibold tabular-nums text-slate-600">
                 {count}
               </span>
             )}
@@ -175,7 +168,7 @@ export function Badge({
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold',
+        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold',
         BADGE[tone],
         className,
       )}
@@ -193,7 +186,7 @@ export function Badge({
 
 /* ── PulsingBadge ────────────────────────────────────────────────────────────── */
 export function PulsingBadge({
-  tone, label, animate = true,
+  tone, label, animate = false,
 }: {
   tone: Tone; label: string; animate?: boolean;
 }) {
@@ -208,7 +201,7 @@ export function PulsingBadge({
       <span className="relative flex h-2 w-2">
         {animate && (
           <span
-            className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
+            className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-50"
             style={{ background: color }}
           />
         )}
@@ -232,11 +225,7 @@ export function Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      className="flex items-center gap-0.5 rounded-xl border p-0.5"
-      style={{
-        borderColor: 'rgba(255,255,255,0.07)',
-        background: 'rgba(0,0,0,0.3)',
-      }}
+      className="flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-100/80 p-0.5"
     >
       {items.map((it) => {
         const active = it.key === value;
@@ -245,20 +234,21 @@ export function Tabs<T extends string>({
           <button
             key={it.key}
             role="tab"
+            type="button"
             aria-selected={active}
             onClick={() => onChange(it.key)}
             className={cx(
               'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all',
               active
-                ? 'bg-white/[0.09] text-white shadow-sm'
-                : 'text-slate-500 hover:text-slate-300',
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-500 hover:text-slate-800',
             )}
           >
             {it.label}
             {it.count !== undefined && it.count > 0 && (
               <span
                 className="font-mono text-[10px] tabular-nums"
-                style={{ color: active && accentColor ? accentColor : (accentColor || TONE_HEX.neutral) }}
+                style={{ color: accentColor || TONE_HEX.neutral }}
               >
                 {it.count}
               </span>
@@ -280,19 +270,17 @@ export function EmptyState({
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
       <span
-        className="flex h-12 w-12 items-center justify-center rounded-2xl border"
-        style={{
-          borderColor: `${color}25`,
-          background: `${color}0d`,
-          boxShadow: `0 0 24px -8px ${color}50`,
-        }}
+        className={cx(
+          'flex h-11 w-11 items-center justify-center rounded-2xl border',
+          SOFT_BG[tone],
+        )}
       >
         <Icon className="h-5 w-5" style={{ color }} />
       </span>
       <div>
-        <p className="text-[13px] font-semibold text-slate-200">{title}</p>
+        <p className="text-[13px] font-semibold text-slate-900">{title}</p>
         {hint && (
-          <p className="mt-1 max-w-xs text-[11px] leading-relaxed text-slate-500">
+          <p className="mt-1 max-w-xs text-[11.5px] leading-relaxed text-slate-500">
             {hint}
           </p>
         )}
@@ -316,14 +304,12 @@ export function CircularProgress({
   const cy2 = size / 2;
   return (
     <svg width={size} height={size} className="-rotate-90" aria-label={label}>
-      {/* Track */}
       <circle
         cx={cx2} cy={cy2} r={r}
         fill="none"
-        stroke="rgba(255,255,255,0.05)"
+        stroke="#e2e8f0"
         strokeWidth={strokeWidth}
       />
-      {/* Arc */}
       <circle
         cx={cx2} cy={cy2} r={r}
         fill="none"
@@ -332,17 +318,15 @@ export function CircularProgress({
         strokeDasharray={`${dash} ${circ}`}
         strokeLinecap="round"
         style={{
-          filter: `drop-shadow(0 0 10px ${color}70)`,
-          transition: 'stroke-dasharray 0.9s cubic-bezier(0.4,0,0.2,1)',
+          transition: 'stroke-dasharray 0.7s cubic-bezier(0.4,0,0.2,1)',
         }}
       />
-      {/* Text (counter-rotated) */}
       {label && (
         <g transform={`rotate(90 ${cx2} ${cy2})`}>
           <text
             x={cx2} y={cy2 - (sublabel ? 6 : 0)}
             textAnchor="middle" dominantBaseline="middle"
-            fill="white"
+            fill="#0f172a"
             fontSize={Math.round(size * 0.18)}
             fontWeight="700"
             fontFamily="ui-monospace, monospace"
@@ -356,7 +340,7 @@ export function CircularProgress({
               fill="#64748b"
               fontSize={Math.round(size * 0.09)}
               fontWeight="600"
-              letterSpacing="0.1em"
+              letterSpacing="0.08em"
               fontFamily="system-ui, sans-serif"
             >
               {sublabel}
@@ -368,7 +352,7 @@ export function CircularProgress({
   );
 }
 
-/* ── GlowButton ──────────────────────────────────────────────────────────────── */
+/* ── GlowButton (solid enterprise action button) ─────────────────────────────── */
 export function GlowButton({
   onClick, disabled, children, variant = 'primary', size = 'md', className,
 }: {
@@ -377,47 +361,30 @@ export function GlowButton({
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }) {
-  const styles: Record<string, { bg: string; glow: string; text: string }> = {
-    primary: {
-      bg: 'linear-gradient(135deg, #E5C17B 0%, #D4AF37 100%)',
-      glow: '#E5C17B',
-      text: 'text-[#09090B] font-bold',
-    },
-    danger: {
-      bg: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
-      glow: '#f43f5e',
-      text: 'text-white',
-    },
-    success: {
-      bg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-      glow: '#10b981',
-      text: 'text-slate-950',
-    },
-    warning: {
-      bg: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-      glow: '#f59e0b',
-      text: 'text-slate-950',
-    },
+  const styles: Record<string, string> = {
+    primary: 'bg-slate-900 text-white hover:bg-slate-800 focus-visible:ring-slate-900/20',
+    danger: 'bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-rose-500/30',
+    success: 'bg-emerald-600 text-white hover:bg-emerald-700 focus-visible:ring-emerald-500/30',
+    warning: 'bg-amber-600 text-white hover:bg-amber-700 focus-visible:ring-amber-500/30',
   };
-  const heights: Record<string, string> = { sm: 'h-7 px-3 text-[11px]', md: 'h-9 px-4 text-[13px]', lg: 'h-11 px-5 text-[14px]' };
-  const s = styles[variant];
+  const heights: Record<string, string> = {
+    sm: 'h-8 px-3 text-xs',
+    md: 'h-9 px-4 text-[13px]',
+    lg: 'h-10 px-5 text-sm',
+  };
   return (
     <button
+      type="button"
       onClick={onClick}
       disabled={disabled}
       className={cx(
-        'inline-flex items-center gap-2 rounded-xl font-semibold transition-all',
-        'active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-semibold shadow-xs transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        'hover:brightness-110',
         heights[size],
-        s.text,
+        styles[variant],
         className,
       )}
-      style={{
-        background: s.bg,
-        boxShadow: disabled ? 'none' : `0 4px 20px -4px ${s.glow}60, 0 0 0 1px ${s.glow}30 inset`,
-      }}
     >
       {children}
     </button>
@@ -428,78 +395,52 @@ export function GlowButton({
 export function SectionDivider({ label }: { label?: string }) {
   return (
     <div className="flex items-center gap-3 px-4 py-2">
-      <div className="h-px flex-1 bg-white/[0.05]" />
+      <div className="h-px flex-1 bg-slate-200" />
       {label && (
-        <span className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-slate-600">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
           {label}
         </span>
       )}
-      <div className="h-px flex-1 bg-white/[0.05]" />
+      <div className="h-px flex-1 bg-slate-200" />
     </div>
   );
 }
 
 /* ── CommandCard ─────────────────────────────────────────────────────────────── */
 export function CommandCard({
-  label, value, sub, trend, sparkData, icon: Icon, accentColor, glowColor,
+  label, value, sub, trend, sparkData, icon: Icon, accentColor,
   children,
 }: {
   label: string; value: string; sub?: string; trend?: number | null;
   sparkData?: number[]; icon: React.ElementType; accentColor: string;
   glowColor?: string; children?: React.ReactNode;
 }) {
-  const glow = glowColor || accentColor;
   return (
-    <div
-      className="relative overflow-hidden rounded-2xl border p-4 flex flex-col gap-2 transition-all hover:scale-[1.015]"
-      style={{
-        background: 'rgba(17,18,22,0.94)',
-        backdropFilter: 'blur(20px)',
-        borderColor: `${glow}25`,
-        boxShadow: `0 0 0 1px rgba(255,255,255,0.03) inset, 0 20px 48px -12px rgba(0,0,0,0.65), 0 0 60px -20px ${glow}30`,
-      }}
-    >
-      {/* Ambient radial glow */}
-      <div
-        className="pointer-events-none absolute inset-0 rounded-2xl"
-        style={{ background: `radial-gradient(ellipse 70% 60% at 85% 15%, ${glow}18, transparent)` }}
-      />
-      {/* Top: label + icon */}
-      <div className="relative flex items-start justify-between">
-        <span className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-slate-500">
+    <div className="relative flex flex-col gap-2 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 shadow-xs transition-shadow hover:shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-500">
           {label}
         </span>
         <span
-          className="flex h-8 w-8 items-center justify-center rounded-xl"
-          style={{ background: `${accentColor}18` }}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+          style={{ background: `${accentColor}12`, borderColor: `${accentColor}28` }}
         >
           <Icon className="h-4 w-4" style={{ color: accentColor }} />
         </span>
       </div>
-      {/* Value */}
-      <div className="relative">
-        <p
-          className="font-mono text-[26px] font-bold leading-none tabular-nums"
-          style={{ color: 'white' }}
-        >
+      <div>
+        <p className="font-mono text-2xl font-bold leading-none tabular-nums text-slate-900">
           {value}
         </p>
-        {sub && (
-          <p className="mt-1 text-[10.5px] text-slate-500">{sub}</p>
-        )}
-        {trend !== undefined && trend !== null && <div className="mt-1"><Delta value={trend} /></div>}
+        {sub && <p className="mt-1.5 text-[11px] text-slate-500">{sub}</p>}
+        {trend !== undefined && trend !== null && <div className="mt-1.5"><Delta value={trend} /></div>}
       </div>
       {sparkData && sparkData.length > 2 && (
-        <div className="relative mt-auto">
+        <div className="mt-auto pt-1">
           <Sparkline data={sparkData} color={accentColor} width={120} height={28} />
         </div>
       )}
       {children}
-      {/* Bottom accent line */}
-      <div
-        className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px]"
-        style={{ background: `linear-gradient(90deg, ${accentColor}60, transparent 70%)` }}
-      />
     </div>
   );
 }
@@ -524,17 +465,13 @@ export function Sparkline({
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.2" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
       <path d={`${d} L ${width},${height} L 0,${height} Z`} fill={`url(#${id})`} />
       <path d={d} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle
-        cx={last[0]} cy={last[1]} r="2.5"
-        fill={color}
-        style={{ filter: `drop-shadow(0 0 4px ${color})` }}
-      />
+      <circle cx={last[0]} cy={last[1]} r="2.5" fill={color} />
     </svg>
   );
 }
@@ -546,21 +483,21 @@ export function Delta({
   value?: number | null; suffix?: string;
 }) {
   if (value === undefined || value === null || !isFinite(value)) {
-    return <span className="text-[10.5px] text-slate-600">—</span>;
+    return <span className="text-[10.5px] text-slate-400">—</span>;
   }
   const up = value > 0;
   const flat = Math.abs(value) < 0.05;
   return (
-    <span className="inline-flex items-center gap-1 text-[10.5px]">
+    <span className="inline-flex items-center gap-1 text-[11px]">
       <span
         className={cx(
           'font-semibold tabular-nums',
-          flat ? 'text-slate-400' : up ? 'text-emerald-400' : 'text-rose-400',
+          flat ? 'text-slate-500' : up ? 'text-emerald-700' : 'text-rose-700',
         )}
       >
         {flat ? '0.0%' : `${up ? '▲' : '▼'} ${Math.abs(value).toFixed(1)}%`}
       </span>
-      <span className="text-slate-600">{suffix}</span>
+      <span className="text-slate-400">{suffix}</span>
     </span>
   );
 }

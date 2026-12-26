@@ -7,8 +7,9 @@ import { cn } from '@/lib/utils';
 import {
   MoonStar, Clock, FileText, LogOut, Activity,
   ShieldCheck, BedDouble, Scale, Wallet,
-  X, ChevronRight, Utensils, PanelLeftClose, PanelLeftOpen,
-  CalendarDays, AlertTriangle, CheckCircle2,
+  X, ChevronRight, ChevronDown, Utensils, PanelLeftClose, PanelLeftOpen,
+  CalendarDays, AlertTriangle, CheckCircle2, Menu, Wifi, WifiOff,
+  ReceiptText, Building2, CreditCard,
 } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -19,39 +20,45 @@ import { useLogout } from '@/hooks/useLogout';
 import { PropertySelector } from '@/components/properties/PropertySelector';
 import { AppSwitcher } from '@/components/layout/AppSwitcher';
 import { useProperty } from '@/components/PropertyProvider';
+import { LodgeCoreMark } from '@/components/auth/LodgeCoreMark';
 
 /* ─────────────────────────────────────────────────────────────────
- * Nav configuration
+ * Nav configuration — strictly mapped to existing routes
  * ───────────────────────────────────────────────────────────────── */
-const NIGHT_AUDIT_NAV = [
-  { name: 'Audit Overview',         href: '/night-audit',                icon: MoonStar,   group: 'Workspace', description: 'Main night audit dashboard' },
+type NightAuditNavItem = {
+  name: string;
+  href: string;
+  icon: React.ElementType;
+  group: 'Workspace' | 'Controls' | 'Insights';
+  description: string;
+  module?: string;
+};
+
+const NIGHT_AUDIT_NAV: NightAuditNavItem[] = [
+  { name: 'Audit Overview',         href: '/night-audit',                icon: MoonStar,    group: 'Workspace', description: 'Main night audit control center' },
   { name: 'Attention Queue',        href: '/night-audit/attention',      icon: ShieldCheck, group: 'Workspace', description: 'Resolve blockers and warnings' },
-  { name: 'Audit History',          href: '/night-audit/history',        icon: Clock,       group: 'Workspace', description: 'View past audit records' },
-  { name: 'Activity Intelligence',  href: '/night-audit/activity',       icon: Activity,    group: 'Workspace', description: 'Review operational activity' },
+  { name: 'Audit History',          href: '/night-audit/history',        icon: Clock,       group: 'Workspace', description: 'Closed business dates and packages' },
+  { name: 'Activity Intelligence',  href: '/night-audit/activity',       icon: Activity,    group: 'Workspace', description: 'Operational and audit event stream' },
   { name: 'Revenue Reconciliation', href: '/night-audit/reconciliation', icon: Scale,       group: 'Controls',  description: 'Balance revenue across departments' },
   { name: 'Room & Guest Control',   href: '/night-audit/rooms',          icon: BedDouble,   group: 'Controls',  description: 'Room status and guest activity' },
   { name: 'F&B Activity',           href: '/night-audit/fnb',            icon: Utensils,    group: 'Controls',  description: 'Food and beverage reconciliation', module: 'MODULE_OPERATIONS' },
-  { name: 'AR Ledger',              href: '/night-audit/ar-ledger',      icon: Wallet,      group: 'Controls',  description: 'Accounts receivable ledger' },
-  // Night Audit needs operational city-ledger visibility on every PMS tier.
-  // Corporate account administration remains gated separately.
-  { name: 'City Ledger',            href: '/night-audit/city-ledger',    icon: Wallet,      group: 'Controls',  description: 'Operational city-ledger balances and settlements' },
-  { name: 'Guest Credits',          href: '/night-audit/guest-credits',  icon: Wallet,      group: 'Controls',  description: 'Guest credit balances and limits' },
-  { name: 'Audit Reports',          href: '/night-audit/reports',        icon: FileText,    group: 'Insights',  description: 'Generate and view audit reports' },
+  { name: 'AR Ledger',              href: '/night-audit/ar-ledger',      icon: Wallet,      group: 'Controls',  description: 'Accounts receivable balances' },
+  { name: 'AP Ledger',              href: '/night-audit/ap-ledger',      icon: ReceiptText, group: 'Controls',  description: 'Payables, refunds, and credit liabilities' },
+  { name: 'City Ledger',            href: '/night-audit/city-ledger',    icon: Building2,   group: 'Controls',  description: 'Operational city-ledger settlements' },
+  { name: 'Guest Credits',          href: '/night-audit/guest-credits',  icon: CreditCard,  group: 'Controls',  description: 'Guest credit balances and limits' },
+  { name: 'Audit Reports',          href: '/night-audit/reports',        icon: FileText,    group: 'Insights',  description: 'Generate and print audit reports' },
 ];
 
 const GROUPS = ['Workspace', 'Controls', 'Insights'] as const;
 
-const GROUP_CFG: Record<string, { accentHex: string; label: string }> = {
-  Workspace: { accentHex: '#E5C17B', label: 'Command Centre' },
-  Controls:  { accentHex: '#38BDF8', label: 'Control Surfaces' },
-  Insights:  { accentHex: '#F3DDA8', label: 'Evidence & Insight' },
+const GROUP_LABELS: Record<(typeof GROUPS)[number], string> = {
+  Workspace: 'Command Center',
+  Controls: 'Control Surfaces',
+  Insights: 'Reports & Evidence',
 };
 
 const SIDEBAR_EXPANDED_KEY = 'na_sidebar_expanded';
 
-/* ─────────────────────────────────────────────────────────────────
- * Elapsed time formatter
- * ───────────────────────────────────────────────────────────────── */
 function fmtElapsed(seconds: number) {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
@@ -61,9 +68,11 @@ function fmtElapsed(seconds: number) {
   return `${s}s`;
 }
 
-/* ─────────────────────────────────────────────────────────────────
- * Layout
- * ───────────────────────────────────────────────────────────────── */
+function formatRoleLabel(role?: string | null): string {
+  const clean = String(role || 'Night Auditor').trim().replace(/_/g, ' ');
+  return clean.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export function NightAuditLayout({
   children,
   enabledModules = [],
@@ -71,21 +80,21 @@ export function NightAuditLayout({
   children: React.ReactNode;
   enabledModules?: readonly string[];
 }) {
-  const [sidebarOpen,          setSidebarOpen]          = useState(false);
-  const [collapsed,            setCollapsed]            = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [hasMultipleProperties, setHasMultipleProperties] = useState<boolean | null>(null);
-  const [clock,                setClock]                = useState('');
-  const [shiftSeconds,         setShiftSeconds]         = useState(0);
-  const [shiftStart]           = useState(() => Date.now());
-  const [propertyLabel,        setPropertyLabel]        = useState('');
-  const [navBadges,            setNavBadges]            = useState<Record<string, number>>({});
-  const [auditMeta,            setAuditMeta]            = useState<{ businessDate?: string; auditState?: string; blockers: number } | null>(null);
-  const pathname  = usePathname();
+  const [clock, setClock] = useState('');
+  const [shiftSeconds, setShiftSeconds] = useState(0);
+  const [shiftStart] = useState(() => Date.now());
+  const [propertyLabel, setPropertyLabel] = useState('');
+  const [isOnline, setIsOnline] = useState(true);
+  const [navBadges, setNavBadges] = useState<Record<string, number>>({});
+  const [auditMeta, setAuditMeta] = useState<{ businessDate?: string; auditState?: string; blockers: number } | null>(null);
+  const pathname = usePathname();
   const { data: session } = useSession();
-  const logout    = useLogout();
+  const logout = useLogout();
   const { propertyId } = useProperty();
 
-  /* Restore collapsed state */
   useEffect(() => {
     const id = window.setTimeout(() => {
       try {
@@ -95,18 +104,30 @@ export function NightAuditLayout({
         /* ignore */
       }
     }, 0);
-    return () => window.clearTimeout(id);
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
   const toggleCollapsed = useCallback(() => {
-    setCollapsed(c => {
+    setCollapsed((c) => {
       const next = !c;
-      try { localStorage.setItem(SIDEBAR_EXPANDED_KEY, next ? 'collapsed' : 'expanded'); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(SIDEBAR_EXPANDED_KEY, next ? 'collapsed' : 'expanded');
+      } catch {
+        /* ignore */
+      }
       return next;
     });
   }, []);
 
-  /* Clock + shift timer */
   useEffect(() => {
     const tick = () => {
       setClock(new Date().toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }));
@@ -117,21 +138,23 @@ export function NightAuditLayout({
     return () => clearInterval(id);
   }, [shiftStart]);
 
-  /* Property label */
   useEffect(() => {
     if (!propertyId) return;
     fetch(`/api/v1/properties/${encodeURIComponent(propertyId)}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.data?.name) setPropertyLabel(d.data.name); })
-      .catch(() => { /* ignore */ });
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.data?.name) setPropertyLabel(d.data.name);
+      })
+      .catch(() => {
+        /* ignore */
+      });
   }, [propertyId]);
 
-  /* Nav badge counts */
   useEffect(() => {
     if (!propertyId) return;
     fetch(`/api/v1/night-audit/status?propertyId=${encodeURIComponent(propertyId)}`, { cache: 'no-store' })
-      .then(r => r.ok ? r.json() : null)
-      .then(payload => {
+      .then((r) => (r.ok ? r.json() : null))
+      .then((payload) => {
         if (!payload?.data) return;
         const d = payload.data;
         const attn = [
@@ -151,208 +174,211 @@ export function NightAuditLayout({
           blockers: d.summary?.blockers ?? 0,
         });
       })
-      .catch(() => { /* ignore */ });
+      .catch(() => {
+        /* ignore */
+      });
   }, [propertyId]);
 
+  const userDisplay = session?.user?.name || session?.user?.email || 'Night Auditor';
   const userInitials = (() => {
     const name = session?.user?.name || '';
-    const parts = name.trim().split(' ');
-    return parts.length >= 2 ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase() : (name.slice(0, 2).toUpperCase() || 'NA');
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    return parts.length >= 2
+      ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+      : name.slice(0, 2).toUpperCase() || 'NA';
   })();
 
-  const userDisplay = session?.user?.name || session?.user?.email || 'Night Auditor';
+  const activeNav = NIGHT_AUDIT_NAV.find(
+    (n) => pathname === n.href || (n.href !== '/night-audit' && pathname.startsWith(`${n.href}/`)),
+  );
+  const currentPageName = activeNav?.name ?? (pathname.split('/').pop() || 'Overview').replace(/-/g, ' ');
+  const sidebarWidth = collapsed ? 72 : 260;
 
-  const currentPageName = NIGHT_AUDIT_NAV.find(n => n.href === pathname)?.name ?? pathname.split('/').pop() ?? '';
+  const formattedBusinessDate = auditMeta?.businessDate
+    ? new Date(auditMeta.businessDate).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : null;
 
-  const sidebarWidth = collapsed ? 72 : 264;
-
-  /* ── Sidebar inner ── */
-  const renderSidebarContent = ({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) => (
-    <div
-      className="flex h-full flex-col"
-      style={{ background: 'linear-gradient(180deg, #0D0E12 0%, #09090B 100%)', borderRight: '1px solid rgba(255,255,255,0.07)' }}
-    >
-      {/* Logo area */}
-      <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
-        {!collapsed || mobile ? (
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#E5C17B] via-[#D4AF37] to-[#9A742B] text-[#09090B] shadow-[0_0_18px_-4px_rgba(229,193,123,0.45)]"
-            >
-              <MoonStar className="h-4 w-4 text-[#09090B]" />
-            </div>
-            <div>
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Hotel PMS</p>
-              <p className="text-[12px] font-bold tracking-tight text-[#F8F6F0]">Night Audit</p>
-            </div>
+  const renderSidebarContent = ({ onNavigate, mobile = false }: { onNavigate?: () => void; mobile?: boolean }) => {
+    const isCompact = collapsed && !mobile;
+    return (
+      <div className="flex h-full flex-col border-r border-slate-200/85 bg-white">
+        {/* Brand Header */}
+        <div
+          className={cn(
+            'flex h-16 shrink-0 items-center border-b border-slate-200/80',
+            isCompact ? 'justify-center px-2' : 'gap-3 px-5',
+          )}
+        >
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
+            <LodgeCoreMark className="h-5 w-5" />
           </div>
-        ) : (
-          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#E5C17B] via-[#D4AF37] to-[#9A742B] text-[#09090B] shadow-[0_0_18px_-4px_rgba(229,193,123,0.45)]">
-            <MoonStar className="h-4 w-4 text-[#09090B]" />
+          {!isCompact && (
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-semibold tracking-tight text-slate-900">LodgeCore</p>
+              <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-700">
+                <MoonStar className="h-3 w-3" aria-hidden="true" />
+                Night Audit
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Business Date & Session Strip */}
+        {!isCompact && (
+          <div className="border-b border-slate-100 bg-slate-50/70 px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                  Property Clock
+                </p>
+                <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-slate-900">
+                  {clock || '--:--:--'}
+                </p>
+              </div>
+              <div className="text-right">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Live
+                </span>
+                <p className="mt-1 text-[10px] font-medium tabular-nums text-slate-500">
+                  Session {fmtElapsed(shiftSeconds)}
+                </p>
+              </div>
+            </div>
           </div>
         )}
-      </div>
 
-      {/* Clock strip */}
-      {(!collapsed || mobile) && (
-        <div className="border-b border-white/[0.04] px-4 py-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-mono text-lg font-bold tabular-nums text-white">{clock}</p>
-              <p className="text-[9.5px] font-semibold text-slate-600">Shift {fmtElapsed(shiftSeconds)}</p>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-              </span>
-              <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-emerald-500/80">Live</span>
-            </div>
-          </div>
-        </div>
-      )}
+        {/* Navigation */}
+        <nav aria-label="Night Audit navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+          {GROUPS.map((group) => {
+            const items = NIGHT_AUDIT_NAV.filter(
+              (n) => n.group === group && (!n.module || enabledModules.includes(n.module)),
+            );
+            if (!items.length) return null;
+            return (
+              <div key={group} className="space-y-1">
+                {!isCompact ? (
+                  <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                    {GROUP_LABELS[group]}
+                  </p>
+                ) : (
+                  <div className="mx-auto my-1.5 h-px w-8 bg-slate-200" />
+                )}
 
-      {/* Nav groups */}
-      <nav className="flex-1 overflow-y-auto py-4 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-white/[0.08]">
-        {GROUPS.map(group => {
-          const items = NIGHT_AUDIT_NAV.filter(n => n.group === group && (!('module' in n) || !n.module || enabledModules.includes(n.module)));
-          if (!items.length) return null;
-          const cfg = GROUP_CFG[group];
-          return (
-            <div key={group} className={collapsed && !mobile ? 'mb-4' : 'mb-5'}>
-              {/* Group label */}
-              {(!collapsed || mobile) && (
-                <div className="mb-1.5 flex items-center gap-2 px-4">
-                  <span className="text-[8.5px] font-bold uppercase tracking-[0.22em]" style={{ color: `${cfg.accentHex}80` }}>{cfg.label}</span>
-                  <div className="h-px flex-1 rounded" style={{ background: `linear-gradient(90deg, ${cfg.accentHex}20, transparent)` }} />
-                </div>
-              )}
-              {collapsed && !mobile && (
-                <div className="mx-auto mb-1.5 h-px w-8 rounded" style={{ background: 'rgba(255,255,255,0.08)' }} />
-              )}
-
-              {items.map(item => {
-                const isActive = pathname === item.href || (item.href !== '/night-audit' && pathname.startsWith(item.href));
-                const badge    = navBadges[item.href] || 0;
-                const Icon     = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={onNavigate}
-                    title={collapsed && !mobile ? item.name : undefined}
-                    className={cn(
-                      'group relative flex items-center gap-3 transition-all',
-                      collapsed && !mobile ? 'mx-2 justify-center rounded-xl px-0 py-2.5' : 'mx-2 rounded-xl px-3 py-2.5',
-                    )}
-                    style={
-                      isActive
-                        ? {
-                            background:  'linear-gradient(135deg, rgba(229,193,123,0.14), rgba(212,175,55,0.06))',
-                            border:      '1px solid rgba(229,193,123,0.32)',
-                            boxShadow:   '0 0 24px -8px rgba(229,193,123,0.28)',
-                            color:       '#F6DFB0',
-                          }
-                        : {
-                            border:  '1px solid transparent',
-                            color:   '#71717A',
-                          }
-                    }
-                  >
-                    {/* Active left accent */}
-                    {isActive && (
-                      <div className="pointer-events-none absolute inset-y-0 left-0 w-[3px] rounded-l-xl bg-[#E5C17B]" style={{ boxShadow: '0 0 8px rgba(229,193,123,0.65)' }} />
-                    )}
-
-                    {/* Icon */}
-                    <span
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-all"
-                      style={
+                {items.map((item) => {
+                  const isActive =
+                    pathname === item.href ||
+                    (item.href !== '/night-audit' && pathname.startsWith(`${item.href}/`));
+                  const badge = navBadges[item.href] || 0;
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      title={isCompact ? item.name : undefined}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        'group relative flex items-center rounded-xl text-[13px] font-medium transition-colors',
+                        isCompact ? 'h-10 w-full justify-center' : 'gap-2.5 px-2.5 py-2',
                         isActive
-                          ? { background: 'rgba(229,193,123,0.18)', color: '#E5C17B' }
-                          : { color: '#71717A' }
-                      }
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                      )}
                     >
-                      <Icon className="h-3.5 w-3.5" />
-                    </span>
-
-                    {/* Label */}
-                    {(!collapsed || mobile) && (
-                      <span className={cn('flex-1 truncate text-xs font-semibold', isActive ? 'text-[#F6DFB0]' : 'text-zinc-400 group-hover:text-zinc-200')}>
-                        {item.name}
-                      </span>
-                    )}
-
-                    {/* Badge */}
-                    {badge > 0 && (!collapsed || mobile) && (
-                      <span className="shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold" style={{ background: 'rgba(244,63,94,0.2)', color: '#fda4af', border: '1px solid rgba(244,63,94,0.25)' }}>
-                        {badge}
-                      </span>
-                    )}
-                    {badge > 0 && collapsed && !mobile && (
-                      <span className="absolute right-1.5 top-1.5 flex h-1.5 w-1.5 rounded-full bg-rose-400" style={{ boxShadow: '0 0 6px rgba(244,63,94,0.6)' }} />
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          );
-        })}
-      </nav>
-
-      {/* Bottom: user + logout */}
-      <div className="shrink-0 border-t border-white/[0.05] p-3">
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className={cn(
-              'flex w-full items-center gap-2.5 rounded-xl border border-white/[0.05] p-2.5 text-left transition-all hover:bg-white/[0.04]',
-              collapsed && 'justify-center',
-            )}
-          >
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-[#09090B]"
-              style={{ background: 'linear-gradient(135deg, #E5C17B, #9A742B)' }}
-            >
-              {userInitials}
-            </div>
-            {(!collapsed || mobile) && (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-zinc-200">{userDisplay}</p>
-                <p className="text-[9px] capitalize text-zinc-500">{(session?.user as any)?.role?.replace(/_/g, ' ').toLowerCase() || 'Night Auditor'}</p>
+                      <Icon
+                        className={cn(
+                          'h-4 w-4 shrink-0',
+                          isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-700',
+                        )}
+                        strokeWidth={isActive ? 2 : 1.75}
+                        aria-hidden="true"
+                      />
+                      {!isCompact && <span className="flex-1 truncate">{item.name}</span>}
+                      {badge > 0 && !isCompact && (
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
+                            isActive
+                              ? 'bg-rose-500 text-white'
+                              : 'border border-rose-200 bg-rose-50 text-rose-700',
+                          )}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                      {badge > 0 && isCompact && (
+                        <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+                      )}
+                    </Link>
+                  );
+                })}
               </div>
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={8}
-            className="w-48 border-white/[0.1] shadow-2xl"
-            style={{ background: 'rgba(17,18,22,0.98)', backdropFilter: 'blur(20px)' }}>
-            <div className="px-3 py-2">
-              <p className="text-xs font-semibold text-white">{userDisplay}</p>
-              <p className="text-[10px] text-slate-500">{session?.user?.email || ''}</p>
-            </div>
-            <DropdownMenuSeparator className="border-white/[0.07]" />
-            <DropdownMenuItem onClick={() => logout()} className="cursor-pointer gap-2 text-xs text-rose-400 hover:text-rose-300 focus:text-rose-300">
-              <LogOut className="h-3.5 w-3.5" /> Sign out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            );
+          })}
+        </nav>
+
+        {/* User Profile Footer */}
+        <div className="shrink-0 border-t border-slate-200/80 p-3">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className={cn(
+                'flex w-full items-center rounded-xl p-1.5 text-left outline-none transition-colors hover:bg-slate-100',
+                isCompact ? 'justify-center' : 'gap-2.5',
+              )}
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-semibold text-white">
+                {userInitials}
+              </div>
+              {!isCompact && (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-slate-900">{userDisplay}</p>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {formatRoleLabel((session?.user as any)?.role)}
+                    </p>
+                  </div>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                </>
+              )}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" sideOffset={8} className="w-56 border-slate-200 bg-white text-slate-900">
+              <div className="border-b border-slate-100 px-3 py-2">
+                <p className="truncate text-xs font-semibold text-slate-900">{userDisplay}</p>
+                <p className="truncate text-[11px] text-slate-500">
+                  {session?.user?.email || formatRoleLabel((session?.user as any)?.role)}
+                </p>
+              </div>
+              <DropdownMenuSeparator className="bg-slate-100" />
+              <DropdownMenuItem
+                onClick={() => logout()}
+                className="cursor-pointer gap-2 text-xs text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Sign out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
-    <div
-      className="flex h-screen overflow-hidden font-sans print:block print:h-auto print:overflow-visible print:bg-white"
-      style={{ background: '#09090B' }}
-    >
-      {/* Mobile overlay */}
+    <div className="flex h-screen overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 print:block print:h-auto print:overflow-visible print:bg-white">
+      {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden print:hidden">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
-          <div className="absolute inset-y-0 left-0 z-50 flex w-[264px] flex-col shadow-2xl">
+          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" onClick={() => setSidebarOpen(false)} />
+          <div className="absolute inset-y-0 left-0 z-50 flex w-[264px] flex-col bg-white shadow-xl">
             <button
+              type="button"
               onClick={() => setSidebarOpen(false)}
-              className="absolute right-3 top-3.5 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
-              style={{ background: '#111216' }}
+              aria-label="Close navigation menu"
+              className="absolute right-3 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="h-4 w-4" />
             </button>
@@ -361,101 +387,113 @@ export function NightAuditLayout({
         </div>
       )}
 
-      {/* Desktop sidebar */}
+      {/* Desktop Sidebar */}
       <aside
-        className="fixed inset-y-0 left-0 z-40 hidden lg:flex lg:flex-col print:hidden transition-all duration-300 ease-in-out"
+        className="fixed inset-y-0 left-0 z-40 hidden transition-all duration-200 ease-in-out lg:flex lg:flex-col print:hidden"
         style={{ width: sidebarWidth }}
       >
         {renderSidebarContent({})}
       </aside>
 
-      {/* Main content area */}
+      {/* Main Content Area */}
       <div
-        className="flex min-w-0 flex-1 flex-col max-lg:!pl-0 print:pl-0 print:block print:w-full print:h-auto transition-all duration-300 ease-in-out"
+        className="flex min-w-0 flex-1 flex-col transition-all duration-200 ease-in-out max-lg:!pl-0 print:block print:h-auto print:w-full print:pl-0"
         style={{ paddingLeft: sidebarWidth }}
       >
-        {/* Top bar */}
-        <header
-          className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-white/[0.07] px-4 sm:px-6 print:hidden"
-          style={{ background: 'rgba(9,9,11,0.95)', backdropFilter: 'blur(20px)' }}
-        >
-          {/* Left */}
-          <div className="flex items-center gap-3">
-            {/* Mobile menu */}
+        {/* Top Sticky Header */}
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-md sm:px-6 print:hidden">
+          {/* Left: Menu + Collapse + Breadcrumb */}
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.07] text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-slate-200 lg:hidden"
+              type="button"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden"
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
             >
-              <span className="sr-only">Open menu</span>
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+              <Menu className="h-4 w-4" />
             </button>
 
-            {/* Desktop collapse toggle */}
             <button
-              className="hidden h-8 w-8 items-center justify-center rounded-lg border border-white/[0.07] text-slate-500 transition-colors hover:bg-white/[0.05] hover:text-slate-300 lg:flex"
+              type="button"
+              className="hidden h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:flex"
               onClick={toggleCollapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
 
-            {/* Breadcrumb */}
-            <nav className="hidden items-center gap-1.5 sm:flex">
-              <span className="text-[11px] font-semibold text-slate-600">Night Audit</span>
+            <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 sm:flex">
+              <span className="shrink-0 text-xs font-medium text-slate-400">Night Audit</span>
               {pathname !== '/night-audit' && (
                 <>
-                  <ChevronRight className="h-3 w-3 text-slate-700" />
-                  <span className="text-[11px] font-semibold capitalize text-slate-300">{currentPageName}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+                  <span className="truncate text-xs font-semibold capitalize text-slate-900">{currentPageName}</span>
                 </>
               )}
             </nav>
           </div>
 
-          {/* Center: property + live business date & readiness pill */}
+          {/* Center: Property + Prominent Business Date + Real Status Pill */}
           <div className="hidden min-w-0 flex-1 items-center justify-center gap-2.5 md:flex">
             {propertyLabel && (
-              <span className="max-w-[260px] truncate text-xs font-semibold text-slate-300">{propertyLabel}</span>
+              <span className="max-w-[260px] truncate text-xs font-semibold text-slate-700" title={propertyLabel}>
+                {propertyLabel}
+              </span>
             )}
-            {auditMeta?.businessDate && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#14161D] px-2.5 py-1 text-[11px] font-medium text-zinc-200">
-                <CalendarDays className="h-3 w-3 text-[#E5C17B]" />
-                {new Date(auditMeta.businessDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+            {formattedBusinessDate && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-slate-800">
+                <CalendarDays className="h-3.5 w-3.5 text-indigo-600" />
+                <span className="text-slate-500 font-medium">Business Date:</span>
+                <span>{formattedBusinessDate}</span>
               </span>
             )}
             {auditMeta && (
               <Link
                 href={auditMeta.blockers > 0 ? '/night-audit/attention' : '/night-audit'}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-bold transition hover:brightness-110',
+                  'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition hover:opacity-90',
                   auditMeta.auditState === 'COMPLETED'
-                    ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                     : auditMeta.blockers > 0
-                    ? 'border-rose-400/25 bg-rose-400/10 text-rose-300'
-                    : 'border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#F3DDA8]',
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-800',
                 )}
               >
                 {auditMeta.auditState === 'COMPLETED' ? (
-                  <><CheckCircle2 className="h-3 w-3" /> Closed</>
+                  <><CheckCircle2 className="h-3.5 w-3.5" /> Business Date Closed</>
                 ) : auditMeta.blockers > 0 ? (
-                  <><AlertTriangle className="h-3 w-3" /> {auditMeta.blockers} blocker{auditMeta.blockers === 1 ? '' : 's'}</>
+                  <><AlertTriangle className="h-3.5 w-3.5" /> {auditMeta.blockers} blocker{auditMeta.blockers === 1 ? '' : 's'}</>
                 ) : (
-                  <><CheckCircle2 className="h-3 w-3" /> Controls clear</>
+                  <><CheckCircle2 className="h-3.5 w-3.5" /> Controls clear</>
                 )}
               </Link>
             )}
           </div>
 
-          {/* Right */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Right: Connectivity + Property Selector + App Switcher + Avatar */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <span
+              className={cn(
+                'hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium xl:inline-flex',
+                isOnline
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-800',
+              )}
+              title={isOnline ? 'Connected to LodgeCore cloud' : 'Offline — live audit controls unavailable'}
+            >
+              {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+              {isOnline ? 'Online' : 'Offline'}
+            </span>
+
             {hasMultipleProperties !== false && (
               <PropertySelector
-                className="max-w-[140px] sm:max-w-[220px]"
+                className="max-w-[140px] sm:max-w-[210px]"
                 onMultiplePropertiesChange={setHasMultipleProperties}
               />
             )}
             <AppSwitcher enabledModules={enabledModules} />
             <div
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[11px] font-bold text-[#09090B] ring-1 ring-[#E5C17B]/30"
-              style={{ background: 'linear-gradient(135deg, #E5C17B, #9A742B)' }}
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-semibold text-white"
               title={userDisplay}
             >
               {userInitials}
@@ -463,12 +501,40 @@ export function NightAuditLayout({
           </div>
         </header>
 
-        {/* Page content */}
-        <main
-          className="flex-1 overflow-y-auto print:overflow-visible print:h-auto print:flex-none"
-          style={{ background: '#09090B' }}
-        >
-          <div className="mx-auto max-w-screen-2xl print:max-w-none print:mx-0 print:w-full">
+        {/* Compact Mobile Business Date Strip */}
+        {(formattedBusinessDate || auditMeta) && (
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2 md:hidden print:hidden">
+            {formattedBusinessDate ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                <CalendarDays className="h-3.5 w-3.5 text-indigo-600" />
+                {formattedBusinessDate}
+              </span>
+            ) : <span />}
+            {auditMeta && (
+              <Link
+                href={auditMeta.blockers > 0 ? '/night-audit/attention' : '/night-audit'}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                  auditMeta.auditState === 'COMPLETED'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : auditMeta.blockers > 0
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-800',
+                )}
+              >
+                {auditMeta.auditState === 'COMPLETED'
+                  ? 'Closed'
+                  : auditMeta.blockers > 0
+                  ? `${auditMeta.blockers} blocker${auditMeta.blockers === 1 ? '' : 's'}`
+                  : 'Controls clear'}
+              </Link>
+            )}
+          </div>
+        )}
+
+        {/* Main Workspace Canvas */}
+        <main className="flex-1 overflow-y-auto bg-[#f6f7f9] print:flex-none print:h-auto print:overflow-visible print:bg-white">
+          <div className="mx-auto max-w-screen-2xl print:mx-0 print:w-full print:max-w-none">
             {children}
           </div>
         </main>

@@ -42,11 +42,9 @@ export function KpiStrip({ data }: { data: NightAuditData }) {
   const sparkVals = (key: 'totalRevenue' | 'adr' | 'revpar') =>
     trend.map((t) => Number(t[key]) || 0).slice(-7);
 
-  const occColor =
-    occ >= 80 ? '#10B981' : occ >= 60 ? '#818cf8' : occ >= 40 ? '#fbbf24' : '#fb7185';
+  const occColor = occ >= 80 ? '#059669' : occ >= 60 ? '#4f46e5' : occ >= 40 ? '#d97706' : '#e11d48';
   const cashVariance = data.analytics.cashVariance;
-  const varianceColor =
-    cashVariance === 0 ? '#34d399' : cashVariance > 0 ? '#fbbf24' : '#fb7185';
+  const varianceColor = cashVariance === 0 ? '#059669' : cashVariance > 0 ? '#d97706' : '#e11d48';
 
   const tiles: Tile[] = [
     {
@@ -57,21 +55,21 @@ export function KpiStrip({ data }: { data: NightAuditData }) {
     {
       id: 'adr', label: 'ADR', value: money(adr, cur, true),
       delta: delta(adr, prevAdr), spark: sparkVals('adr'),
-      icon: TrendingUp, accentColor: '#818cf8',
+      icon: TrendingUp, accentColor: '#4f46e5',
     },
     {
       id: 'revpar', label: 'RevPAR', value: money(revpar, cur, true),
       delta: delta(revpar, prevRevpar), spark: sparkVals('revpar'),
-      icon: DollarSign, accentColor: '#06B6D4',
+      icon: DollarSign, accentColor: '#0284c7',
     },
     {
       id: 'rev', label: 'Net Revenue', value: money(revenue, cur, true),
       delta: delta(revenue, prevRevenue), spark: sparkVals('totalRevenue'),
-      icon: TrendingUp, accentColor: '#34d399',
+      icon: TrendingUp, accentColor: '#059669',
     },
     {
       id: 'pay', label: 'Payments', value: money(data.analytics.payments, cur, true),
-      sub: 'Captured today', icon: CreditCard, accentColor: '#a78bfa',
+      sub: 'Captured today', icon: CreditCard, accentColor: '#7c3aed',
     },
     {
       id: 'var', label: 'Cash Variance',
@@ -81,7 +79,7 @@ export function KpiStrip({ data }: { data: NightAuditData }) {
     },
     {
       id: 'guests', label: 'In-house', value: String(data.analytics.inHouseGuests),
-      sub: 'Registered guests', icon: Users, accentColor: '#38bdf8',
+      sub: 'Registered guests', icon: Users, accentColor: '#0891b2',
     },
   ];
 
@@ -93,71 +91,36 @@ export function KpiStrip({ data }: { data: NightAuditData }) {
         return (
           <div
             key={t.id}
-            className="relative flex flex-col overflow-hidden rounded-2xl border transition-all duration-200 hover:scale-[1.02]"
-            style={{
-              background: 'rgba(7,15,30,0.88)',
-              backdropFilter: 'blur(20px)',
-              borderColor: `${color}25`,
-              boxShadow: `0 0 0 1px rgba(255,255,255,0.03) inset, 0 16px 40px -12px rgba(0,0,0,0.65), 0 0 50px -20px ${color}28`,
-              minHeight: 108,
-            }}
+            className="flex min-h-[108px] flex-col rounded-2xl border border-slate-200/85 bg-white p-3.5 shadow-xs transition-shadow hover:shadow-sm"
           >
-            {/* Ambient radial glow */}
-            <div
-              className="pointer-events-none absolute inset-0 rounded-2xl"
-              style={{
-                background: `radial-gradient(ellipse 70% 60% at 85% 20%, ${color}18, transparent)`,
-              }}
-            />
-
-            <div className="relative flex flex-col flex-1 p-3.5 gap-2">
-              {/* Top row: label + icon */}
-              <div className="flex items-start justify-between">
-                <span className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-slate-500">
+            <div className="flex flex-1 flex-col gap-2">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
                   {t.label}
                 </span>
                 <span
-                  className="flex h-7 w-7 items-center justify-center rounded-xl"
-                  style={{ background: `${color}18` }}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
+                  style={{ background: `${color}12`, borderColor: `${color}28` }}
                 >
                   <Icon className="h-3.5 w-3.5" style={{ color }} />
                 </span>
               </div>
-
-              {/* Value */}
               <div className="flex-1">
                 <p
-                  className={cx(
-                    'font-mono font-bold leading-none tabular-nums',
-                    t.id === 'guests' ? 'text-[26px]' : 'text-[22px]',
-                  )}
-                  style={{ color: t.isAlert ? color : 'white' }}
+                  className={cx('font-mono font-bold leading-none tabular-nums', t.id === 'guests' ? 'text-2xl' : 'text-xl')}
+                  style={{ color: t.isAlert ? color : '#0f172a' }}
                 >
                   {t.value}
                 </p>
-                {t.sub && (
-                  <p className="mt-1 text-[10px] text-slate-500">{t.sub}</p>
-                )}
-                {t.delta !== undefined && (
-                  <div className="mt-1">
-                    <Delta value={t.delta} />
-                  </div>
-                )}
+                {t.sub && <p className="mt-1 text-[10.5px] text-slate-500">{t.sub}</p>}
+                {t.delta !== undefined && <div className="mt-1"><Delta value={t.delta} /></div>}
               </div>
-
-              {/* Sparkline */}
               {t.spark && t.spark.length > 2 && (
                 <div className="mt-auto">
-                  <Sparkline data={t.spark} color={color} width={110} height={26} />
+                  <Sparkline data={t.spark} color={color} width={110} height={24} />
                 </div>
               )}
             </div>
-
-            {/* Bottom accent line */}
-            <div
-              className="absolute bottom-0 inset-x-0 h-[2px] rounded-b-2xl"
-              style={{ background: `linear-gradient(90deg, ${color}70, ${color}20 60%, transparent)` }}
-            />
           </div>
         );
       })}
