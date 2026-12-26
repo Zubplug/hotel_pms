@@ -139,64 +139,6 @@ export function AuditWizard({
   const [executionElapsed, setExecutionElapsed] = useState(0);
   const [chargeSearch, setChargeSearch] = useState('');
   const [chargeFilter, setChargeFilter] = useState<'all' | 'discounted' | 'corporate'>('all');
-  const [forceCloseOpen, setForceCloseOpen] = useState(false);
-  const [forceCloseAcknowledged, setForceCloseAcknowledged] = useState(false);
-  const [forceCloseReason, setForceCloseReason] = useState('');
-  const [forceClosing, setForceClosing] = useState(false);
-  const [forceCloseError, setForceCloseError] = useState('');
-  const [declaredCashByShift, setDeclaredCashByShift] = useState<Record<string, string>>({});
-
-  const forceCloseShifts = [...(data.system.openPosSessions || []).map((session: unknown) => {
-    const item = session as Record<string, unknown>;
-    const outlet = item.outlet as Record<string, unknown> | undefined;
-    return {
-    id: String(item.id),
-    type: 'POS',
-    name: String(outlet?.name || 'POS register'),
-    owner: String(item.openedByName || 'Assigned POS operator'),
-    expectedCash: Number(item.expectedCash || 0),
-  }; }), ...(data.system.openFrontdeskSessions || []).map((session: unknown) => {
-    const item = session as Record<string, unknown>;
-    return {
-    id: String(item.id),
-    type: 'FRONT DESK',
-    name: String(item.shiftReference || 'Front Desk shift'),
-    owner: String(item.staffName || 'Assigned Front Desk operator'),
-    expectedCash: Number(item.expectedCash || 0),
-  }; })];
-  const forceCloseCashReady = forceCloseShifts.every((shift) =>
-    shift.expectedCash <= 0 || (declaredCashByShift[shift.id] !== undefined && declaredCashByShift[shift.id] !== ''),
-  );
-
-  const handleForceClose = async () => {
-    if (!forceCloseAcknowledged || forceCloseReason.trim().length < 10 || forceClosing) return;
-    setForceClosing(true);
-    setForceCloseError('');
-    try {
-      const response = await fetch('/api/v1/night-audit/force-close-shifts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          propertyId: data.property.id,
-          shiftIds: forceCloseShifts.map((shift) => shift.id),
-          reason: forceCloseReason.trim(),
-          acknowledged: forceCloseAcknowledged,
-          declaredCashByShift: Object.fromEntries(forceCloseShifts.map((shift) => [shift.id, declaredCashByShift[shift.id]]).filter(([, value]) => value !== undefined && value !== '')),
-        }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload?.error?.message || payload?.message || 'The shifts could not be force-closed.');
-      setForceCloseOpen(false);
-      setForceCloseAcknowledged(false);
-      setForceCloseReason('');
-      setDeclaredCashByShift({});
-      await onRefresh();
-    } catch (error) {
-      setForceCloseError(error instanceof Error ? error.message : 'The shifts could not be force-closed.');
-    } finally {
-      setForceClosing(false);
-    }
-  };
 
   useEffect(() => {
     if (!executing) {
@@ -398,19 +340,11 @@ export function AuditWizard({
                         ))}
                       </ul>
                     )}
-                    {forceCloseShifts.length > 0 && (
+                    {((data.system.openPosSessions?.length || 0) > 0 || (data.system.openFrontdeskSessions?.length || 0) > 0) && (
                       <div className="mt-5 border-t border-rose-200 pt-4">
-                        <p className="text-[11px] leading-relaxed text-amber-800">
-                          Use the exception control only after asking Front Desk and each waiter/cashier to close and reconcile their own shift. A force close can interrupt pending offline work or cloud synchronization and leaves the shift unreconciled.
+                        <p className="text-[11px] leading-relaxed text-rose-800">
+                          Open shifts cannot be force-closed from Night Audit. Ask the staff member who opened the shift to close and declare it, or handle it through <strong>Cash Management</strong>.
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => { setForceCloseError(''); setForceCloseOpen(true); }}
-                          disabled={executing || auditIsRunning}
-                          className="mt-3 inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <AlertTriangle className="h-4 w-4" /> Force close open shifts
-                        </button>
                       </div>
                     )}
                   </div>
@@ -986,55 +920,6 @@ export function AuditWizard({
                   )}
                 </div>
               </div>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={forceCloseOpen} onOpenChange={(next) => !forceClosing && setForceCloseOpen(next)}>
-        <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto border-slate-200 bg-white text-slate-900 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-800">
-              <AlertTriangle className="h-5 w-5 text-amber-600" /> Force close shifts — exception only
-            </DialogTitle>
-            <DialogDescription className="text-slate-500">
-              This closes and submits the listed POS and Front Desk sessions without a physical cash declaration. The existing shift review and approval process remains required.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-relaxed text-rose-900">
-              <strong className="text-rose-950">Before continuing:</strong> coordinate with the Front Desk operator and every waiter/cashier. They should close and reconcile their own shifts first. Forcing closure may interrupt unsynchronized offline activity, cause later sync conflicts, and leave cash unverified.
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Shifts that will be locked</p>
-              <div className="max-h-44 space-y-2 overflow-auto">
-                {forceCloseShifts.map((shift) => (
-                  <div key={`${shift.type}-${shift.id}`} className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                    <div className="min-w-0"><span className="font-semibold text-slate-900">{shift.name}</span><span className="ml-2 text-slate-500">{shift.type} · {shift.owner}</span><span className="block font-mono text-[10px] tabular-nums text-slate-500">Expected {formatMoney(shift.expectedCash)}</span></div>
-                    <label className="shrink-0 text-left text-[10px] font-medium text-slate-500 sm:text-right">Declared cash
-                      <input type="number" min="0" step="0.01" value={declaredCashByShift[shift.id] || ''} onChange={(event) => setDeclaredCashByShift((current) => ({ ...current, [shift.id]: event.target.value }))} placeholder={shift.expectedCash > 0 ? 'Required' : '0'} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 sm:w-28" />
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-700">
-              <input type="checkbox" checked={forceCloseAcknowledged} onChange={(event) => setForceCloseAcknowledged(event.target.checked)} className="mt-0.5 accent-amber-600" />
-              <span>I have coordinated with the responsible Front Desk and POS teams, or this is a documented emergency requiring Night Audit intervention.</span>
-            </label>
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="force-close-reason">Reason for exception</label>
-              <textarea id="force-close-reason" value={forceCloseReason} onChange={(event) => setForceCloseReason(event.target.value)} rows={3} placeholder="Document who was contacted and why Night Audit must intervene…" className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15" />
-            </div>
-            {forceCloseError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{forceCloseError}</p>}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" onClick={() => setForceCloseOpen(false)} disabled={forceClosing} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
-              <button type="button" onClick={handleForceClose} disabled={forceClosing || !forceCloseAcknowledged || forceCloseReason.trim().length < 10 || !forceCloseCashReady} className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50">
-                {forceClosing && <Loader2 className="h-4 w-4 animate-spin" />} {forceClosing ? 'Closing shifts…' : 'Force close & submit for review'}
-              </button>
             </div>
           </div>
         </DialogContent>

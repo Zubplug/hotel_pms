@@ -29,6 +29,7 @@ import {
 } from '@/components/frontdesk/frontdesk-ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { DEFAULT_GUEST_SERVICE_CATALOG, type GuestServiceCatalogItem } from '@/lib/guest-service-catalog';
 
 const REQUEST_TYPES = [
   { value: 'WAKE_UP_CALL', label: 'Wake-Up Call', icon: AlarmClock },
@@ -55,6 +56,7 @@ export default function FrontDeskRequestsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
+    catalogItemId: '',
     reservationId: '',
     type: 'WAKE_UP_CALL',
     scheduledFor: '',
@@ -62,6 +64,26 @@ export default function FrontDeskRequestsPage() {
     charge: '',
     postChargeToFolio: false,
   });
+
+  const { data: catalogItems = DEFAULT_GUEST_SERVICE_CATALOG } = useQuery<GuestServiceCatalogItem[]>({
+    queryKey: ['frontdesk', 'guest-service-catalog', propertyId],
+    enabled: !!propertyId && !!provider.guestRequests?.getCatalog,
+    queryFn: async () => {
+      const res = await provider.guestRequests!.getCatalog!(propertyId!);
+      const raw = res?.data?.items ?? res?.items ?? null;
+      return Array.isArray(raw) && raw.length > 0 ? raw : DEFAULT_GUEST_SERVICE_CATALOG;
+    },
+  });
+
+  const activeCatalog = useMemo(
+    () => catalogItems.filter((item) => item.active),
+    [catalogItems],
+  );
+  const selectedCatalogItem = useMemo(
+    () => activeCatalog.find((item) => item.id === form.catalogItemId) ?? null,
+    [activeCatalog, form.catalogItemId],
+  );
+  const priceLocked = Boolean(selectedCatalogItem && !selectedCatalogItem.allowPriceOverride);
 
   const { data: requests = [], isLoading } = useQuery({
     queryKey: ['frontdesk', 'guest-requests', propertyId, statusFilter, typeFilter],
@@ -145,7 +167,7 @@ export default function FrontDeskRequestsPage() {
       if (res?.error) throw new Error(res.error);
       toast.success('Guest request logged (offline-ready)');
       setCreateOpen(false);
-      setForm({ reservationId: '', type: 'WAKE_UP_CALL', scheduledFor: '', description: '', charge: '', postChargeToFolio: false });
+      setForm({ catalogItemId: '', reservationId: '', type: 'WAKE_UP_CALL', scheduledFor: '', description: '', charge: '', postChargeToFolio: false });
       await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'guest-requests', propertyId] });
       await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard', propertyId] });
     } catch (e: any) {
@@ -336,13 +358,45 @@ export default function FrontDeskRequestsPage() {
                 })}
               </select>
             </div>
+            <div>
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Service (from Admin catalog)</label>
+              <select
+                value={form.catalogItemId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  const found = activeCatalog.find((c) => c.id === id);
+                  if (found) {
+                    setForm((f) => ({
+                      ...f,
+                      catalogItemId: id,
+                      type: found.type,
+                      charge: found.price > 0 ? String(found.price) : '',
+                      postChargeToFolio: found.price > 0,
+                      description: f.description.trim() ? f.description : found.name,
+                    }));
+                  } else {
+                    setForm((f) => ({ ...f, catalogItemId: '' }));
+                  }
+                }}
+                className="mt-1 w-full rounded-xl border border-[#E5C17B]/30 bg-[#09090B] px-3 py-2 text-xs text-white"
+              >
+                <option value="">Custom request (manual)</option>
+                {activeCatalog.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} — {item.price > 0 ? `₦${item.price.toLocaleString()}` : 'Free'}
+                    {item.unit === 'PER_NIGHT' ? ' / night' : item.unit === 'PER_GUEST' ? ' / guest' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Type</label>
                 <select
                   value={form.type}
+                  disabled={Boolean(selectedCatalogItem)}
                   onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white disabled:opacity-60"
                 >
                   {REQUEST_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>{t.label}</option>
@@ -372,15 +426,18 @@ export default function FrontDeskRequestsPage() {
             </div>
             <div className="grid grid-cols-2 gap-3 items-end">
               <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Charge (optional)</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Charge {priceLocked ? '(locked by Admin)' : '(optional)'}
+                </label>
                 <input
                   type="number"
                   min="0"
                   step="0.01"
+                  disabled={priceLocked}
                   value={form.charge}
                   onChange={(e) => setForm((f) => ({ ...f, charge: e.target.value }))}
                   placeholder="0.00"
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white disabled:opacity-60"
                 />
               </div>
               <label className="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">

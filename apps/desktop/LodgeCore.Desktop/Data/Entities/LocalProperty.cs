@@ -47,4 +47,5 @@ public class LocalProperty
     public string CheckInTime { get; set; } = "14:00";
     public string CheckOutTime { get; set; } = "12:00";
     public string? StayTimingPolicyJson { get; set; }
+    public string? GuestServiceCatalogJson { get; set; }
 }

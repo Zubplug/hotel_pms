@@ -1299,6 +1299,7 @@ export async function GET(req: NextRequest) {
       checkInTime: property.checkInTime || '14:00',
       checkOutTime: property.checkOutTime || '12:00',
       stayTimingPolicyJson: JSON.stringify(((property.settings as any)?.stayTimingPolicy) ?? null),
+      guestServiceCatalogJson: JSON.stringify(((property.settings as any)?.guestServiceCatalog) ?? null),
       noShowGracePeriodMinutes: noShowPolicy?.gracePeriodMinutes ?? 0,
       noShowChargeType: noShowPolicy?.chargeType ?? 'FIRST_NIGHT',
       noShowChargeValue: Number(noShowPolicy?.chargeValue ?? 0),

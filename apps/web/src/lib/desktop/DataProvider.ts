@@ -120,6 +120,7 @@ export interface LodgeCoreDataProvider {
     cancel(roomId: string, blockId: string): Promise<any>;
   };
   guestRequests?: {
+    getCatalog?(propertyId: string): Promise<any>;
     list(propertyId: string, params?: { status?: string; type?: string; reservationId?: string }): Promise<any>;
     create(data: { propertyId: string; reservationId: string; type: string; description: string; scheduledFor?: string | null; charge?: number | null; postChargeToFolio?: boolean }): Promise<any>;
     updateStatus(id: string, status: string): Promise<any>;

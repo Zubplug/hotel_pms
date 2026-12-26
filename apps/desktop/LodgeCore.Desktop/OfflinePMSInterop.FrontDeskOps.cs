@@ -23,6 +23,19 @@ public partial class OfflinePMSInterop
         return (userId, deviceId, propertyId, staffName);
     }
 
+    public async Task<string> GetGuestServiceCatalogAsync(string propertyId)
+    {
+        try
+        {
+            var data = await _repo.GetGuestServiceCatalogAsync(propertyId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
     public async Task<string> GetStayTimingPolicyAsync(string propertyId)
     {
         try

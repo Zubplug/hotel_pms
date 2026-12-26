@@ -35,6 +35,22 @@ public partial class LocalRepository
         };
     }
 
+    public async Task<object> GetGuestServiceCatalogAsync(string propertyId)
+    {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
+        var prop = await _dbContext.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId);
+        object? items = null;
+        if (!string.IsNullOrWhiteSpace(prop?.GuestServiceCatalogJson))
+        {
+            try { items = JsonSerializer.Deserialize<object>(prop.GuestServiceCatalogJson); } catch { }
+        }
+        return new
+        {
+            baseCurrency = string.IsNullOrWhiteSpace(prop?.Currency) ? "NGN" : prop.Currency,
+            items
+        };
+    }
+
     public async Task<object> UpdateReservationStayTimingAsync(
         string reservationId,
         bool? earlyCheckIn,

@@ -318,6 +318,9 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
   },
 
   guestRequests: {
+    getCatalog: async (propertyId: string) => {
+      return apiFetch(`/api/v1/properties/${propertyId}/guest-service-catalog`);
+    },
     list: async (propertyId: string, params?: { status?: string; type?: string; reservationId?: string }) => {
       const qs = new URLSearchParams({ propertyId });
       if (params?.status) qs.set('status', params.status);

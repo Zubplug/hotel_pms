@@ -390,6 +390,9 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
   },
 
   guestRequests: {
+    getCatalog: async (propertyId: string) => {
+      return invokeDesktop('guestRequests.getCatalog', { propertyId });
+    },
     list: async (propertyId: string, params?: { status?: string; type?: string; reservationId?: string }) => {
       return invokeDesktop('guestRequests.list', { propertyId, ...(params || {}) });
     },

@@ -617,6 +617,9 @@ public partial class MainPage : ContentPage
                 case "roomBlocks.cancel":
                     responseData = await pmsInterop.CancelRoomBlockAsync(parameters?["id"]?.ToString() ?? "");
                     break;
+                case "guestRequests.getCatalog":
+                    responseData = await pmsInterop.GetGuestServiceCatalogAsync(parameters?["propertyId"]?.ToString() ?? "");
+                    break;
                 case "guestRequests.list":
                     responseData = await pmsInterop.ListGuestRequestsAsync(
                         parameters?["propertyId"]?.ToString() ?? "",

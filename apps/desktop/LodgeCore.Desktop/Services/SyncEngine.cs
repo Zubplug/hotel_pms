@@ -1510,6 +1510,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         localProp.CheckOutTime = cot.GetString()!;
                     if (propEl.TryGetProperty("stayTimingPolicyJson", out var stp) && stp.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(stp.GetString()) && stp.GetString() != "null")
                         localProp.StayTimingPolicyJson = stp.GetString();
+                    if (propEl.TryGetProperty("guestServiceCatalogJson", out var gsc) && gsc.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(gsc.GetString()) && gsc.GetString() != "null")
+                        localProp.GuestServiceCatalogJson = gsc.GetString();
 
                     if (root.TryGetProperty("syncedAt", out var syncedAtEl))
                     {
