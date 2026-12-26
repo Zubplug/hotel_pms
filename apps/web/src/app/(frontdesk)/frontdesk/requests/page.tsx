@@ -96,13 +96,24 @@ export default function FrontDeskRequestsPage() {
     };
   }, [requests]);
 
-  const handleStatusChange = async (id: string, status: string) => {
+  const handleStatusChange = async (id: string, status: string, req?: any) => {
     if (!provider.guestRequests) return;
+    if (status === 'CANCELLED' && Number(req?.charge || 0) > 0) {
+      const ok = window.confirm(
+        `Cancel this request and automatically reverse the posted folio charge (₦${Number(req.charge).toLocaleString()}, including Net + VAT + Service Charge)?`,
+      );
+      if (!ok) return;
+    }
     setBusyId(id);
     try {
       const res = await provider.guestRequests.updateStatus(id, status);
       if (res?.error) throw new Error(res.error);
-      toast.success(`Request marked ${status.toLowerCase().replace('_', ' ')}`);
+      const rev = Number(res?.data?.reversedAmount ?? 0);
+      toast.success(
+        status === 'CANCELLED' && rev > 0
+          ? `Request cancelled & ₦${rev.toLocaleString()} reversed from guest folio`
+          : `Request marked ${status.toLowerCase().replace('_', ' ')}`,
+      );
       await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'guest-requests', propertyId] });
       await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard', propertyId] });
     } catch (e: any) {
@@ -286,7 +297,7 @@ export default function FrontDeskRequestsPage() {
                     <button
                       type="button"
                       disabled={busyId === req.id}
-                      onClick={() => handleStatusChange(req.id, 'CANCELLED')}
+                      onClick={() => handleStatusChange(req.id, 'CANCELLED', req)}
                       className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-slate-400 hover:text-rose-300 hover:border-rose-500/30 disabled:opacity-50"
                     >
                       <XCircle className="h-3.5 w-3.5" />
@@ -382,6 +393,9 @@ export default function FrontDeskRequestsPage() {
                 Post to guest folio
               </label>
             </div>
+            <p className="text-[11px] text-slate-400 -mt-2">
+              Posted charges are tax-inclusive and automatically split into <strong className="text-slate-200">Net + VAT + Service Charge</strong>. Cancelling a request automatically voids its posted charge lines.
+            </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

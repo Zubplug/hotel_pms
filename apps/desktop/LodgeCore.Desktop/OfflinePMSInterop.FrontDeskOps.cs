@@ -7,7 +7,7 @@ public partial class OfflinePMSInterop
     private async Task<(string UserId, string DeviceId, string PropertyId, string StaffName)> ResolveFrontDeskOpsActorAsync()
     {
         var ctx = await _sessionManager.GetActiveContextAsync();
-        var userId = string.IsNullOrWhiteSpace(ctx.UserId) ? "offline-operator" : ctx.UserId;
+        var userId = string.IsNullOrWhiteSpace(ctx.StaffId) ? "offline-operator" : ctx.StaffId;
         var deviceId = string.IsNullOrWhiteSpace(ctx.DeviceId) ? "offline-device" : ctx.DeviceId;
         var propertyId = ctx.PropertyId ?? string.Empty;
         var staffName = "Front Desk Staff";

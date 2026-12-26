@@ -5607,7 +5607,12 @@ export async function POST(req: NextRequest) {
                       description: String(payload.description || ""),
                       scheduledFor: payload.scheduledFor ? new Date(payload.scheduledFor) : null,
                       charge: chargeVal,
-                      details: { operationId: idempotencyKey, source: "OFFLINE_SYNC" },
+                      details: {
+                        operationId: idempotencyKey,
+                        chargeOperationId: payload.chargeOperationId || `guest-req:charge:${aggregateId}`,
+                        postedChargeTotal: payload.postedChargeTotal ?? null,
+                        source: "OFFLINE_SYNC",
+                      },
                     },
                   });
                 }
@@ -5616,11 +5621,62 @@ export async function POST(req: NextRequest) {
               const existing = await tx.guestServiceRequest.findUnique({ where: { id: aggregateId } });
               if (existing && existing.propertyId === property.id) {
                 const status = String(payload.status || existing.status);
+                const existingDetails =
+                  existing.details && typeof existing.details === "object" && !Array.isArray(existing.details)
+                    ? (existing.details as Record<string, any>)
+                    : {};
+                let nextDetails = existingDetails;
+
+                if (status === "CANCELLED" && payload.reverseCharge !== false && !existingDetails.chargeReversedAt) {
+                  const opBases = new Set<string>([`guest-req:${aggregateId}`, `guest-req:charge:${aggregateId}`]);
+                  if (typeof existingDetails.chargeOperationId === "string" && existingDetails.chargeOperationId) {
+                    opBases.add(existingDetails.chargeOperationId);
+                  }
+                  const candidateOpIds = Array.from(opBases).flatMap((base) => [base, `${base}:VAT`, `${base}:SC`]);
+                  const itemsToVoid = await tx.folioItem.findMany({
+                    where: { operationId: { in: candidateOpIds }, voidedAt: null },
+                    select: { id: true, folioId: true, amount: true },
+                  });
+                  if (itemsToVoid.length > 0) {
+                    const now = new Date();
+                    const totalsByFolio = new Map<string, number>();
+                    let reversedSum = 0;
+                    for (const item of itemsToVoid) {
+                      const amt = Number(item.amount || 0);
+                      reversedSum += amt;
+                      totalsByFolio.set(item.folioId, (totalsByFolio.get(item.folioId) ?? 0) + amt);
+                    }
+                    await tx.folioItem.updateMany({
+                      where: { id: { in: itemsToVoid.map((i: any) => i.id) } },
+                      data: {
+                        voidedAt: now,
+                        voidedBy: actorId && isUuid(actorId) ? actorId : null,
+                        voidReason: "Guest request cancelled (offline sync)",
+                      },
+                    });
+                    for (const [folioId, sum] of totalsByFolio.entries()) {
+                      await tx.folio.update({
+                        where: { id: folioId },
+                        data: {
+                          totalCharges: { decrement: Number(sum.toFixed(2)) },
+                          balance: { decrement: Number(sum.toFixed(2)) },
+                        },
+                      });
+                    }
+                    nextDetails = {
+                      ...existingDetails,
+                      chargeReversedAt: now.toISOString(),
+                      reversedAmount: Number(reversedSum.toFixed(2)),
+                    };
+                  }
+                }
+
                 await tx.guestServiceRequest.update({
                   where: { id: aggregateId },
                   data: {
                     status,
                     completedAt: status === "COMPLETED" ? (payload.completedAt ? new Date(payload.completedAt) : new Date()) : null,
+                    details: nextDetails,
                   },
                 });
               }

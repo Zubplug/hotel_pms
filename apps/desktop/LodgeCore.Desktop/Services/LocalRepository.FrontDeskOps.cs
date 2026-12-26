@@ -148,7 +148,7 @@ public partial class LocalRepository
                 var totalPosted = netAmount + vatAmount + scAmount;
 
                 reservation.Folio.TotalCharges += totalPosted;
-                reservation.Folio.Balance += totalPosted;
+                if (reservation.Folio.CloudBalance.HasValue) reservation.Folio.CloudBalance += totalPosted;
                 reservation.Folio.UpdatedAt = DateTime.UtcNow;
                 reservation.Folio.IsDirty = true;
 
@@ -435,6 +435,69 @@ public partial class LocalRepository
         };
         _dbContext.GuestServiceRequests.Add(reqEntity);
 
+        var baseOpId = $"guest-req:charge:{reqEntity.Id}";
+        decimal postedChargeTotal = 0m;
+        if (postChargeToFolio && charge.HasValue && charge.Value > 0m && reservation.Folio != null)
+        {
+            var localProp = await _dbContext.Properties.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == propertyId);
+            var breakdown = DecomposeRoomRate(charge.Value, localProp?.RateBreakdownJson, hasDiscount: false, corporateFoodAllocationOverride: false);
+            var netAmount = breakdown.NetAccommodation;
+            var vatAmount = breakdown.VatAmount;
+            var scAmount = breakdown.ServiceChargeAmount;
+            postedChargeTotal = netAmount + vatAmount + scAmount;
+
+            reservation.Folio.TotalCharges += postedChargeTotal;
+            if (reservation.Folio.CloudBalance.HasValue) reservation.Folio.CloudBalance += postedChargeTotal;
+            reservation.Folio.UpdatedAt = DateTime.UtcNow;
+            reservation.Folio.IsDirty = true;
+
+            var currency = reservation.Currency ?? reservation.Folio.Currency ?? "NGN";
+            var baseDesc = $"{reqEntity.Type.Replace("_", " ")} — {reqEntity.Description}";
+
+            void QueueLine(string opId, decimal amt, string desc, string type, string revCat, string revClass)
+            {
+                if (amt <= 0m) return;
+                _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    IdempotencyKey = opId,
+                    PropertyId = propertyId,
+                    DeviceId = deviceId,
+                    OperatorId = userId,
+                    AggregateType = "FOLIO",
+                    AggregateId = reservation.Folio.Id,
+                    EventType = "POST_CHARGE",
+                    AggregateVersion = Math.Max(1, reservation.Folio.Version),
+                    Status = "PENDING",
+                    CreatedAt = DateTime.UtcNow,
+                    PayloadJson = JsonSerializer.Serialize(new
+                    {
+                        amount = amt,
+                        description = desc,
+                        type,
+                        source = "MANUAL",
+                        revenueCategory = revCat,
+                        revenueClass = revClass,
+                        currency,
+                        reservationId = reservation.Id,
+                        guestId = reservation.GuestId
+                    })
+                });
+            }
+
+            QueueLine(baseOpId, netAmount, $"{baseDesc}{(vatAmount > 0m || scAmount > 0m ? " (Net)" : "")}", "CHARGE", "OTHER", reqEntity.Type);
+            if (vatAmount > 0m) QueueLine($"{baseOpId}:VAT", vatAmount, $"{baseDesc} VAT", "TAX", "TAX", "VAT");
+            if (scAmount > 0m) QueueLine($"{baseOpId}:SC", scAmount, $"{baseDesc} Service Charge", "CHARGE", "OTHER", "SERVICE_CHARGE");
+
+            reqEntity.DetailsJson = JsonSerializer.Serialize(new
+            {
+                chargeOperationId = baseOpId,
+                postedChargeTotal,
+                folioId = reservation.Folio.Id
+            });
+        }
+
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
             Id = Guid.NewGuid().ToString(),
@@ -457,47 +520,14 @@ public partial class LocalRepository
                 status = reqEntity.Status,
                 description = reqEntity.Description,
                 scheduledFor = reqEntity.ScheduledFor?.ToString("O"),
-                charge = reqEntity.Charge
+                charge = reqEntity.Charge,
+                chargeOperationId = postedChargeTotal > 0m ? baseOpId : null,
+                postedChargeTotal = postedChargeTotal > 0m ? (decimal?)postedChargeTotal : null
             })
         });
 
-        if (postChargeToFolio && charge.HasValue && charge.Value > 0m && reservation.Folio != null)
-        {
-            reservation.Folio.TotalCharges += charge.Value;
-            reservation.Folio.Balance += charge.Value;
-            reservation.Folio.UpdatedAt = DateTime.UtcNow;
-            reservation.Folio.IsDirty = true;
-
-            _dbContext.OutboxEvents.Add(new LocalOutboxEvent
-            {
-                Id = Guid.NewGuid().ToString(),
-                IdempotencyKey = $"guest-req:charge:{reqEntity.Id}",
-                PropertyId = propertyId,
-                DeviceId = deviceId,
-                OperatorId = userId,
-                AggregateType = "FOLIO",
-                AggregateId = reservation.Folio.Id,
-                EventType = "POST_CHARGE",
-                AggregateVersion = Math.Max(1, reservation.Folio.Version),
-                Status = "PENDING",
-                CreatedAt = DateTime.UtcNow,
-                PayloadJson = JsonSerializer.Serialize(new
-                {
-                    amount = charge.Value,
-                    description = $"{reqEntity.Type.Replace("_", " ")} — {reqEntity.Description}",
-                    type = "CHARGE",
-                    source = "MANUAL",
-                    revenueCategory = "OTHER",
-                    revenueClass = reqEntity.Type,
-                    currency = reservation.Currency ?? reservation.Folio.Currency ?? "NGN",
-                    reservationId = reservation.Id,
-                    guestId = reservation.GuestId
-                })
-            });
-        }
-
         await _dbContext.SaveChangesAsync();
-        return new { id = reqEntity.Id, status = reqEntity.Status };
+        return new { id = reqEntity.Id, status = reqEntity.Status, postedChargeTotal };
     }
 
     public async Task<object> UpdateGuestRequestStatusAsync(string requestId, string status, string userId, string deviceId)
@@ -510,6 +540,44 @@ public partial class LocalRepository
         item.CompletedAt = item.Status == "COMPLETED" ? DateTime.UtcNow : null;
         item.UpdatedAt = DateTime.UtcNow;
         item.IsDirty = true;
+
+        decimal reversedAmount = 0m;
+        if (item.Status == "CANCELLED" && !string.IsNullOrWhiteSpace(item.DetailsJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(item.DetailsJson);
+                var root = doc.RootElement;
+                var alreadyReversed = root.TryGetProperty("chargeReversedAt", out var cr) && cr.ValueKind == JsonValueKind.String;
+                if (!alreadyReversed && root.TryGetProperty("postedChargeTotal", out var pct) && pct.ValueKind == JsonValueKind.Number)
+                {
+                    var total = pct.GetDecimal();
+                    var folioId = root.TryGetProperty("folioId", out var fid) ? fid.GetString() : null;
+                    if (total > 0m && !string.IsNullOrWhiteSpace(folioId))
+                    {
+                        var folio = await _dbContext.Folios.FirstOrDefaultAsync(f => f.Id == folioId);
+                        if (folio != null)
+                        {
+                            folio.TotalCharges = Math.Max(0m, folio.TotalCharges - total);
+                            if (folio.CloudBalance.HasValue) folio.CloudBalance -= total;
+                            folio.UpdatedAt = DateTime.UtcNow;
+                            folio.IsDirty = true;
+                            reversedAmount = total;
+                        }
+                        var chargeOpId = root.TryGetProperty("chargeOperationId", out var cop) ? cop.GetString() : $"guest-req:charge:{item.Id}";
+                        item.DetailsJson = JsonSerializer.Serialize(new
+                        {
+                            chargeOperationId = chargeOpId,
+                            postedChargeTotal = total,
+                            folioId,
+                            chargeReversedAt = DateTime.UtcNow.ToString("O"),
+                            reversedAmount = total
+                        });
+                    }
+                }
+            }
+            catch { }
+        }
 
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
@@ -527,11 +595,12 @@ public partial class LocalRepository
             PayloadJson = JsonSerializer.Serialize(new
             {
                 status = item.Status,
-                completedAt = item.CompletedAt?.ToString("O")
+                completedAt = item.CompletedAt?.ToString("O"),
+                reverseCharge = item.Status == "CANCELLED"
             })
         });
         await _dbContext.SaveChangesAsync();
-        return new { id = item.Id, status = item.Status, completedAt = item.CompletedAt?.ToString("O") };
+        return new { id = item.Id, status = item.Status, completedAt = item.CompletedAt?.ToString("O"), reversedAmount };
     }
 
     public async Task<List<object>> ListShiftLogsAsync(string propertyId, string? filter = null, string? category = null)
@@ -592,7 +661,7 @@ public partial class LocalRepository
         var log = new LocalFrontdeskShiftLog
         {
             Id = Guid.NewGuid().ToString(),
-            OrganizationId = property?.OrganizationId ?? "",
+            OrganizationId = "",
             PropertyId = propertyId,
             AuthorStaffId = authorStaffId,
             AuthorName = string.IsNullOrWhiteSpace(authorName) ? "Front Desk Staff" : authorName,
@@ -602,7 +671,7 @@ public partial class LocalRepository
             Message = message.Trim(),
             RoomNumber = string.IsNullOrWhiteSpace(roomNumber) ? null : roomNumber.Trim(),
             ReservationId = string.IsNullOrWhiteSpace(reservationId) ? null : reservationId.Trim(),
-            BusinessDate = property?.BusinessDate?.Date ?? DateTime.UtcNow.Date,
+            BusinessDate = property != null && property.BusinessDate != default ? property.BusinessDate.Date : DateTime.UtcNow.Date,
             OperationId = opId,
             Version = 1,
             CreatedAt = DateTime.UtcNow,

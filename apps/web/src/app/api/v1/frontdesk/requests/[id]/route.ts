@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import prisma from '@hotel-pms/db';
+import prisma, { Prisma } from '@hotel-pms/db';
 import { auth } from '@/lib/auth';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { assertPropertyAccess, ForbiddenError } from '@/lib/property-access';
@@ -13,6 +13,7 @@ const patchSchema = z.object({
   scheduledFor: z.string().optional().nullable(),
   assignedTo: z.string().uuid().optional().nullable(),
   notes: z.string().max(500).optional(),
+  reverseCharge: z.boolean().optional().default(true),
 });
 
 export async function PATCH(req: NextRequest, { params }: Params) {
@@ -49,29 +50,90 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         ? (existing.details as Record<string, unknown>)
         : {};
 
-    const updated = await prisma.guestServiceRequest.update({
-      where: { id },
-      data: {
-        ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.status === 'COMPLETED' ? { completedAt: new Date() } : {}),
-        ...(data.status && data.status !== 'COMPLETED' ? { completedAt: null } : {}),
-        ...(data.description !== undefined ? { description: data.description.trim() } : {}),
-        ...(scheduledDate !== undefined ? { scheduledFor: scheduledDate } : {}),
-        ...(data.assignedTo !== undefined ? { assignedTo: data.assignedTo } : {}),
-        ...(data.notes !== undefined
-          ? {
-              details: {
-                ...existingDetails,
-                lastNote: data.notes,
-                updatedByStaffId: staffId,
-                updatedAt: new Date().toISOString(),
+    const result = await prisma.$transaction(async (tx) => {
+      let reversedTotal = new Prisma.Decimal(0);
+      let voidedCount = 0;
+
+      if (data.status === 'CANCELLED' && data.reverseCharge !== false && !existingDetails.chargeReversedAt) {
+        const opBases = new Set<string>();
+        if (typeof existingDetails.chargeOperationId === 'string' && existingDetails.chargeOperationId) {
+          opBases.add(existingDetails.chargeOperationId);
+        }
+        opBases.add(`guest-req:${existing.id}`);
+        opBases.add(`guest-req:charge:${existing.id}`);
+
+        const candidateOpIds = Array.from(opBases).flatMap((base) => [base, `${base}:VAT`, `${base}:SC`]);
+        const itemsToVoid = await tx.folioItem.findMany({
+          where: {
+            operationId: { in: candidateOpIds },
+            voidedAt: null,
+          },
+          select: { id: true, folioId: true, amount: true },
+        });
+
+        if (itemsToVoid.length > 0) {
+          const now = new Date();
+          const totalsByFolio = new Map<string, Prisma.Decimal>();
+          for (const item of itemsToVoid) {
+            const amt = new Prisma.Decimal(item.amount.toString());
+            reversedTotal = reversedTotal.add(amt);
+            totalsByFolio.set(item.folioId, (totalsByFolio.get(item.folioId) ?? new Prisma.Decimal(0)).add(amt));
+          }
+
+          await tx.folioItem.updateMany({
+            where: { id: { in: itemsToVoid.map((i) => i.id) } },
+            data: {
+              voidedAt: now,
+              voidedBy: staffId,
+              voidReason: data.notes ? `Guest request cancelled: ${data.notes}` : 'Guest request cancelled',
+            },
+          });
+
+          for (const [folioId, sum] of totalsByFolio.entries()) {
+            await tx.folio.update({
+              where: { id: folioId },
+              data: {
+                totalCharges: { decrement: sum },
+                balance: { decrement: sum },
               },
+            });
+          }
+
+          voidedCount = itemsToVoid.length;
+        }
+      }
+
+      const nextDetails: Record<string, unknown> = {
+        ...existingDetails,
+        ...(data.notes !== undefined
+          ? { lastNote: data.notes, updatedByStaffId: staffId, updatedAt: new Date().toISOString() }
+          : {}),
+        ...(voidedCount > 0
+          ? {
+              chargeReversedAt: new Date().toISOString(),
+              reversedAmount: reversedTotal.toFixed(2),
+              reversedLinesCount: voidedCount,
             }
           : {}),
-      },
+      };
+
+      const updated = await tx.guestServiceRequest.update({
+        where: { id },
+        data: {
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.status === 'COMPLETED' ? { completedAt: new Date() } : {}),
+          ...(data.status && data.status !== 'COMPLETED' ? { completedAt: null } : {}),
+          ...(data.description !== undefined ? { description: data.description.trim() } : {}),
+          ...(scheduledDate !== undefined ? { scheduledFor: scheduledDate } : {}),
+          ...(data.assignedTo !== undefined ? { assignedTo: data.assignedTo } : {}),
+          ...(data.notes !== undefined || voidedCount > 0 ? { details: nextDetails as Prisma.InputJsonValue } : {}),
+        },
+      });
+
+      return { ...updated, reversedAmount: voidedCount > 0 ? Number(reversedTotal.toFixed(2)) : 0, voidedCount };
     });
 
-    return successResponse(updated);
+    return successResponse(result);
   } catch (err) {
     if (err instanceof ForbiddenError) return errorResponse('FORBIDDEN', err.message, 403);
     console.error('[FrontDesk Requests PATCH]', err);

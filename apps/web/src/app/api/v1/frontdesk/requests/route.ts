@@ -5,6 +5,7 @@ import { auth } from '@/lib/auth';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { requireOrganizationContext } from '@/lib/organization-access';
 import { getPropertyBusinessDate, parseUtcDateOnly } from '@/lib/date-utils';
+import { computeRateBreakdown, resolveBreakdownConfig } from '@/lib/room-rate-breakdown';
 
 const REQUEST_TYPES = [
   'WAKE_UP_CALL',
@@ -121,7 +122,7 @@ export async function POST(req: NextRequest) {
     const reservation = await prisma.reservation.findUnique({
       where: { id: data.reservationId },
       include: {
-        property: { select: { timezone: true, businessDate: true, baseCurrency: true } },
+        property: { select: { timezone: true, businessDate: true, baseCurrency: true, settings: true } },
         primaryGuest: { select: { id: true, firstName: true, lastName: true } },
         reservationRooms: { include: { room: { select: { id: true, number: true } } }, take: 1 },
         folios: { where: { status: 'OPEN' }, orderBy: { createdAt: 'asc' }, take: 1 },
@@ -149,6 +150,12 @@ export async function POST(req: NextRequest) {
     const businessDate =
       (reservation.property.businessDate && parseUtcDateOnly(reservation.property.businessDate)) ||
       getPropertyBusinessDate(tz);
+    const settingsObj =
+      reservation.property.settings && typeof reservation.property.settings === 'object' && !Array.isArray(reservation.property.settings)
+        ? (reservation.property.settings as Record<string, any>)
+        : null;
+    const taxConfig = resolveBreakdownConfig(settingsObj);
+    const serviceTaxConfig = { ...taxConfig, complimentaryFoodAmount: 0 };
 
     const created = await prisma.$transaction(async (tx) => {
       const request = await tx.guestServiceRequest.create({
@@ -170,6 +177,15 @@ export async function POST(req: NextRequest) {
       const openFolio = reservation.folios[0];
       if (data.postChargeToFolio && chargeDec && chargeDec.gt(0) && openFolio) {
         const opId = data.operationId ? `guest-req:${data.operationId}` : `guest-req:${request.id}`;
+        const currency = openFolio.currency || reservation.currency || reservation.property.baseCurrency || 'NGN';
+        const baseLabel = `${data.type.replace(/_/g, ' ')} — ${data.description.trim().slice(0, 80)}`;
+        const grossNum = Number(chargeDec.toFixed(2));
+        const breakdown = computeRateBreakdown(grossNum, serviceTaxConfig, false, undefined, false);
+        const netDec = new Prisma.Decimal(breakdown.netAccommodation.toFixed(2));
+        const vatDec = new Prisma.Decimal(breakdown.vatAmount.toFixed(2));
+        const scDec = new Prisma.Decimal(breakdown.serviceChargeAmount.toFixed(2));
+
+        // 1. Net Service Revenue (OTHER / <request.type>)
         await tx.folioItem.create({
           data: {
             folioId: openFolio.id,
@@ -178,24 +194,88 @@ export async function POST(req: NextRequest) {
             source: 'MANUAL',
             revenueCategory: 'OTHER',
             revenueClass: data.type,
-            description: `${data.type.replace(/_/g, ' ')} — ${data.description.trim().slice(0, 100)}`,
+            description: `${baseLabel}${breakdown.vatAmount > 0 || breakdown.serviceChargeAmount > 0 ? ' (Net)' : ''}`,
             quantity: 1,
-            unitAmount: chargeDec,
-            amount: chargeDec,
-            currency: openFolio.currency || reservation.currency || reservation.property.baseCurrency || 'NGN',
-            baseAmount: chargeDec,
+            unitAmount: netDec,
+            amount: netDec,
+            currency,
+            baseAmount: netDec,
             postedBy: staffId,
             operationId: opId,
             reservationId: reservation.id,
             guestId: reservation.primaryGuestId,
           },
         });
+
+        // 2. VAT (TAX / VAT)
+        if (vatDec.gt(0)) {
+          await tx.folioItem.create({
+            data: {
+              folioId: openFolio.id,
+              businessDate,
+              type: 'TAX',
+              source: 'MANUAL',
+              revenueCategory: 'TAX',
+              revenueClass: 'VAT',
+              description: `${baseLabel} VAT (${(taxConfig.vatRate * 100).toFixed(1)}%)`,
+              quantity: 1,
+              unitAmount: vatDec,
+              amount: vatDec,
+              currency,
+              baseAmount: vatDec,
+              postedBy: staffId,
+              operationId: `${opId}:VAT`,
+              reservationId: reservation.id,
+              guestId: reservation.primaryGuestId,
+            },
+          });
+        }
+
+        // 3. Service Charge (OTHER / SERVICE_CHARGE)
+        if (scDec.gt(0)) {
+          await tx.folioItem.create({
+            data: {
+              folioId: openFolio.id,
+              businessDate,
+              type: 'CHARGE',
+              source: 'MANUAL',
+              revenueCategory: 'OTHER',
+              revenueClass: 'SERVICE_CHARGE',
+              description: `${baseLabel} Service Charge (${(taxConfig.serviceChargeRate * 100).toFixed(0)}%)`,
+              quantity: 1,
+              unitAmount: scDec,
+              amount: scDec,
+              currency,
+              baseAmount: scDec,
+              postedBy: staffId,
+              operationId: `${opId}:SC`,
+              reservationId: reservation.id,
+              guestId: reservation.primaryGuestId,
+            },
+          });
+        }
+
+        const totalPosted = netDec.add(vatDec).add(scDec);
         await tx.folio.update({
           where: { id: openFolio.id },
           data: {
-            totalCharges: { increment: chargeDec },
-            balance: { increment: chargeDec },
+            totalCharges: { increment: totalPosted },
+            balance: { increment: totalPosted },
           },
+        });
+
+        const updatedDetails = {
+          ...(request.details && typeof request.details === 'object' && !Array.isArray(request.details) ? (request.details as Record<string, any>) : {}),
+          chargeOperationId: opId,
+          postedChargeTotal: totalPosted.toFixed(2),
+          postedNetAmount: netDec.toFixed(2),
+          postedVatAmount: vatDec.toFixed(2),
+          postedServiceChargeAmount: scDec.toFixed(2),
+          folioId: openFolio.id,
+        };
+        return await tx.guestServiceRequest.update({
+          where: { id: request.id },
+          data: { details: updatedDetails },
         });
       }
 
