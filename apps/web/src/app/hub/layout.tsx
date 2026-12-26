@@ -2,19 +2,13 @@ import React from 'react';
 
 export const metadata = {
   title: 'LodgeCore Hub',
-  description: 'Unified Hotel Operating System Workstation',
+  description: 'Central workspace selector for authorized LodgeCore users',
 };
 
 export default function HubLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans">
-      {/* 
-        This is a full-screen layout designed for touch-first workstations, 
-        distinct from the standard sidebar layouts.
-      */}
-      <main className="flex-1 flex flex-col relative">
-        {children}
-      </main>
+    <div className="flex min-h-screen flex-col bg-[#f6f7f9] font-sans text-slate-900 antialiased">
+      {children}
     </div>
   );
 }

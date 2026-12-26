@@ -576,7 +576,7 @@ export default function SpaCalendarPage() {
       setDateStr(bookingDate);
     }
 
-    if (activeMode === 'BOOK_AND_PAY' && createdId) {
+    if (activeMode === 'BOOK_AND_PAY' && createdId && showPosHandoff) {
       toast.success('Appointment booked — opening Spa POS to collect payment');
       router.push(`/spa-pos/register?appointmentId=${encodeURIComponent(createdId)}`);
       return;
@@ -585,7 +585,7 @@ export default function SpaCalendarPage() {
     toast.success(
       isDesktop
         ? 'Appointment booked locally (unpaid · queued for sync)'
-        : 'Appointment booked (unpaid — collect payment via Spa POS)',
+        : 'Appointment booked as Unpaid — cashier will collect payment in Spa POS',
     );
     await loadSnapshot(true);
   }
@@ -2028,10 +2028,19 @@ export default function SpaCalendarPage() {
                   Payment &amp; Settlement Plan
                 </div>
                 <p className="leading-relaxed text-slate-300">
-                  Booking reserves the slot as <strong className="text-white">BOOKED (Unpaid)</strong> with zero duplicate invoices. Choose{' '}
-                  <strong className="text-white">Book Only</strong> to collect payment after the session, or{' '}
-                  <strong className="text-white">Book &amp; Pay in POS</strong> to take Cash, Card, Bank Transfer, Split Payment, Membership/Package Credits, Loyalty Points
-                  {snapshot?.operatingMode === 'HOTEL_INTEGRATED' ? ', or Hotel Room Folio' : ''} right now.
+                  Booking reserves the slot as <strong className="text-white">BOOKED (Unpaid)</strong> with zero duplicate invoices.{' '}
+                  {showPosHandoff ? (
+                    <>
+                      Choose <strong className="text-white">Book Only</strong> to collect payment after the session, or{' '}
+                      <strong className="text-white">Book &amp; Pay in POS</strong> to take Cash, Card, Bank Transfer, Split Payment, Membership/Package Credits, Loyalty Points
+                      {snapshot?.operatingMode === 'HOTEL_INTEGRATED' ? ', or Hotel Room Folio' : ''} right now.
+                    </>
+                  ) : (
+                    <>
+                      Payment is collected separately at the Spa POS cashier terminal (with an open cashier shift) using Cash, Card, Bank Transfer, Split Payment, Membership/Package Credits, or Loyalty Points
+                      {snapshot?.operatingMode === 'HOTEL_INTEGRATED' ? ', or Hotel Room Folio' : ''}.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -2047,19 +2056,29 @@ export default function SpaCalendarPage() {
                   type="submit"
                   disabled={submitting || activeServices.length === 0}
                   onClick={() => setSubmitMode('BOOK_ONLY')}
-                  className="rounded-xl border border-teal-400/35 bg-teal-500/15 px-4 py-2 font-semibold text-teal-200 hover:bg-teal-500/25 disabled:opacity-50"
+                  className={
+                    showPosHandoff
+                      ? 'rounded-xl border border-teal-400/35 bg-teal-500/15 px-4 py-2 font-semibold text-teal-200 hover:bg-teal-500/25 disabled:opacity-50'
+                      : 'inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50'
+                  }
                 >
-                  {submitting && submitMode === 'BOOK_ONLY' ? 'Booking…' : 'Book Only (Pay Later)'}
+                  {submitting && submitMode === 'BOOK_ONLY'
+                    ? 'Booking…'
+                    : showPosHandoff
+                      ? 'Book Only (Pay Later)'
+                      : 'Confirm Booking (Unpaid)'}
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting || activeServices.length === 0}
-                  onClick={() => setSubmitMode('BOOK_AND_PAY')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
-                >
-                  <CreditCard className="h-3.5 w-3.5" />
-                  {submitting && submitMode === 'BOOK_AND_PAY' ? 'Opening POS…' : 'Book & Pay in POS'}
-                </button>
+                {showPosHandoff && (
+                  <button
+                    type="submit"
+                    disabled={submitting || activeServices.length === 0}
+                    onClick={() => setSubmitMode('BOOK_AND_PAY')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 font-semibold text-[#15080d] hover:brightness-105 disabled:opacity-50"
+                  >
+                    <CreditCard className="h-3.5 w-3.5" />
+                    {submitting && submitMode === 'BOOK_AND_PAY' ? 'Opening POS…' : 'Book & Pay in POS'}
+                  </button>
+                )}
               </div>
             </form>
           </div>

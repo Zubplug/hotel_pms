@@ -183,6 +183,10 @@ export function SpaPosTerminalShell({
     | undefined;
 
   const access = useMemo(() => resolveSpaWorkspaceAccess(user), [user]);
+  const switcherWorkspaces = useMemo(
+    () => (isDesktopMode ? access.workspaces.filter((ws) => ws.id !== 'admin') : access.workspaces),
+    [isDesktopMode, access.workspaces],
+  );
   const isCombined = access.isCombinedDeskAndPos;
   const navItems = isCombined ? COMBINED_NAV_ITEMS : CASHIER_NAV_ITEMS;
   const isRegisterRoute =
@@ -202,7 +206,11 @@ export function SpaPosTerminalShell({
         !Array.isArray(user?.capabilities) &&
         ['SPA_CASHIER', 'SPA_FRONT_DESK', 'SPA_MANAGER', 'SPA_SUPERVISOR', 'CASHIER', 'POS_CASHIER'].includes(roleUpper);
       if (!access.canAccessPos && !desktopPosRoleAllowed) {
-        router.replace(access.defaultWorkspaceHref || '/hub');
+        if (isDesktopMode) {
+          router.replace(access.canAccessDesk ? '/spa-desk' : '/desktop/workspaces/spa-pos');
+        } else {
+          router.replace(access.defaultWorkspaceHref || '/hub');
+        }
         return;
       }
       if (!isCombined && RECEPTION_ONLY_SUBROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
@@ -336,7 +344,7 @@ export function SpaPosTerminalShell({
 
           <SpaWorkspaceSwitcher
             current="pos"
-            workspaces={access.workspaces}
+            workspaces={switcherWorkspaces}
             compact
           />
 

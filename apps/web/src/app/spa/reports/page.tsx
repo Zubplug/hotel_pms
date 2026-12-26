@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Activity,
   Award,
@@ -662,6 +663,14 @@ export default function SpaReportsPage() {
               title="Cashier Shift Reconciliation & Variances"
               subtitle="Opening float vs expected and counted cash"
               icon={Wallet}
+              action={
+                <Link
+                  href="/spa/shifts"
+                  className="inline-flex items-center rounded-lg border border-[#d4a853]/30 bg-[#d4a853]/10 px-3 py-1.5 text-[11px] font-semibold text-[#e5c177] transition hover:bg-[#d4a853]/20"
+                >
+                  Review &amp; Approve →
+                </Link>
+              }
             >
               <div className="overflow-x-auto -mx-4 sm:mx-0">
                 <table className="w-full min-w-[680px] text-left text-xs">

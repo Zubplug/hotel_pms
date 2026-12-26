@@ -104,6 +104,10 @@ export function SpaReceptionDeskShell({
     | undefined;
 
   const access = useMemo(() => resolveSpaWorkspaceAccess(user), [user]);
+  const switcherWorkspaces = useMemo(
+    () => (isDesktopMode ? access.workspaces.filter((ws) => ws.id !== 'admin') : access.workspaces),
+    [isDesktopMode, access.workspaces],
+  );
 
   useEffect(() => {
     if (isDesktopMode && sessionStatus === 'unauthenticated') {
@@ -113,9 +117,13 @@ export function SpaReceptionDeskShell({
 
   useEffect(() => {
     if (sessionStatus === 'authenticated' && !access.canAccessDesk) {
-      router.replace(access.defaultWorkspaceHref || '/hub');
+      if (isDesktopMode) {
+        router.replace(access.canAccessPos ? '/spa-pos' : '/desktop/workspaces/spa-pos');
+      } else {
+        router.replace(access.defaultWorkspaceHref || '/hub');
+      }
     }
-  }, [sessionStatus, access, router]);
+  }, [sessionStatus, access, isDesktopMode, router]);
 
   const loadPulse = useCallback(async () => {
     const res = await provider.spa.getSnapshot({}).catch(() => ({ data: null, error: null }));
@@ -295,7 +303,7 @@ export function SpaReceptionDeskShell({
 
             <SpaWorkspaceSwitcher
               current="desk"
-              workspaces={access.workspaces}
+              workspaces={switcherWorkspaces}
               compact
             />
 

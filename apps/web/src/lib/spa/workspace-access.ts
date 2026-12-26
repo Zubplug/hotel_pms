@@ -244,6 +244,6 @@ export function resolveSpaDesktopPostLoginRoute({
   }
   return {
     workspaceId: terminalWorkspace,
-    href: access.defaultWorkspaceHref || (terminalWorkspace === 'spa-reception' ? '/spa-desk' : '/spa-pos'),
+    href: terminalWorkspace === 'spa-reception' ? '/spa-desk' : '/spa-pos',
   };
 }

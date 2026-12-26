@@ -172,4 +172,30 @@ test('Desktop post-PIN routing handles built-in and custom combined roles', () =
     }),
     { workspaceId: 'spa-reception', href: '/spa-desk' },
   );
+  // Offline terminals stay strictly on operational routes (/spa-pos or /spa-desk),
+  // never falling back to online management/staff pages (/spa, /spa/my-schedule, /spa/inventory).
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_MANAGER',
+      capabilities: ['ACCESS_SPA', 'spa.dashboard.view', 'spa.settings.manage'],
+      terminalWorkspace: 'spa-pos',
+    }),
+    { workspaceId: 'spa-reception', href: '/spa-desk' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_THERAPIST',
+      capabilities: ['spa.sessions.execute'],
+      terminalWorkspace: 'spa-reception',
+    }),
+    { workspaceId: 'spa-reception', href: '/spa-desk' },
+  );
+  assert.deepEqual(
+    resolveSpaDesktopPostLoginRoute({
+      role: 'SPA_STOCK_KEEPER',
+      capabilities: ['spa.inventory.manage'],
+      terminalWorkspace: 'spa-pos',
+    }),
+    { workspaceId: 'spa-pos', href: '/spa-pos' },
+  );
 });

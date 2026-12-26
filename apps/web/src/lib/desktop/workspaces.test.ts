@@ -57,21 +57,50 @@ test('Desktop Workspaces: Role authorization isolates staff access per workspace
   assert.equal(isRoleAuthorizedForWorkspace('HOTEL_MANAGER', pmsPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('SPA_THERAPIST', pmsPos), false);
 
+  const spaReception = getWorkspaceById('spa-reception');
+
   assert.equal(isRoleAuthorizedForWorkspace('SPA_CASHIER', spaPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('Spa Cashier', spaPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_CASHIER', spaReception), false);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_RECEPTIONIST', spaReception), true);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_RECEPTIONIST', spaPos), false);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_FRONT_DESK', spaPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_FRONT_DESK', spaReception), true);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_SUPERVISOR', spaPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_SUPERVISOR', spaReception), true);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_MANAGER', spaPos), true);
+  assert.equal(isRoleAuthorizedForWorkspace('SPA_MANAGER', spaReception), true);
   assert.equal(isRoleAuthorizedForWorkspace('WAITER', spaPos), false);
+
+  for (const excludedSpaRole of [
+    'SPA_THERAPIST',
+    'SPA_STOCK_KEEPER',
+    'HOTEL_MANAGER',
+    'MANAGER',
+    'GENERAL_MANAGER',
+    'SUPER_ADMIN',
+    'OWNER',
+    'ADMIN',
+    'DIRECTOR',
+    'CEO',
+  ]) {
+    assert.equal(isRoleAuthorizedForWorkspace(excludedSpaRole, spaPos), false);
+    assert.equal(isRoleAuthorizedForWorkspace(excludedSpaRole, spaReception), false);
+  }
 
   assert.equal(isRoleAuthorizedForWorkspace('POOL_ATTENDANT', poolPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('LIFEGUARD', poolPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('POS_CASHIER', poolPos), true);
   assert.equal(isRoleAuthorizedForWorkspace('SPA_THERAPIST', poolPos), false);
 
-  // Managers & owners can switch across workspaces
+  // Hotel/PMS managers & owners can still switch across non-Spa workspaces;
+  // null roles are denied everywhere.
   for (const ws of DESKTOP_WORKSPACES) {
+    assert.equal(isRoleAuthorizedForWorkspace(null, ws), false);
+    if (ws.id === 'spa-pos' || ws.id === 'spa-reception') continue;
     assert.equal(isRoleAuthorizedForWorkspace('GENERAL_MANAGER', ws), true);
     assert.equal(isRoleAuthorizedForWorkspace('SUPER_ADMIN', ws), true);
     assert.equal(isRoleAuthorizedForWorkspace('OWNER', ws), true);
-    assert.equal(isRoleAuthorizedForWorkspace(null, ws), false);
   }
 });
 

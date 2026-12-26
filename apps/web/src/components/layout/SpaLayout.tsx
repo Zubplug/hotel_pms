@@ -11,6 +11,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
   CreditCard,
   DoorOpen,
   Flower2,
@@ -202,6 +203,14 @@ const SPA_NAV: NavSection[] = [
         caps: ['spa.commissions.view', 'spa.commissions.approve'],
         roles: [...MANAGER_ROLES, 'SPA_THERAPIST'],
         requiresModule: 'MODULE_SPA_COMMISSIONS',
+        phaseReady: true,
+      },
+      {
+        name: 'Shift Reviews',
+        href: '/spa/shifts',
+        icon: ClipboardCheck,
+        caps: ['spa.reports.view', 'spa.settings.manage', 'spa.pos.refund', 'ACCESS_ACCOUNTING'],
+        roles: [...MANAGER_ROLES, 'SPA_SUPERVISOR', 'ACCOUNTANT', 'FINANCE_MANAGER'],
         phaseReady: true,
       },
       {
@@ -536,7 +545,7 @@ export function SpaLayout({
             </div>
             <div className={cn('min-w-0', sidebarCollapsed && 'lg:hidden')}>
               <p className="truncate text-sm font-semibold tracking-tight text-white">LodgeCore Spa</p>
-              <p className="truncate text-[10px] font-medium text-slate-400">
+              <p className="whitespace-normal break-words text-[10px] font-medium leading-tight text-slate-400">
                 {locationLabel || 'Admin Console'}
               </p>
             </div>
@@ -693,17 +702,17 @@ export function SpaLayout({
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Top Enterprise Header */}
-        <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0a1322]/90 px-3 sm:px-5 lg:px-6 backdrop-blur-xl">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <header className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0a1322]/90 px-3 py-2.5 sm:px-5 lg:px-6 backdrop-blur-xl">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-xl border border-white/[0.1] p-2 text-slate-300 hover:bg-white/[0.06] lg:hidden"
+              className="shrink-0 rounded-xl border border-white/[0.1] p-2 text-slate-300 hover:bg-white/[0.06] lg:hidden"
               aria-label="Open Spa navigation"
             >
               <Menu className="h-4.5 w-4.5" />
             </button>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
                 <span className="hidden sm:inline">Spa Management</span>
                 <span className="hidden sm:inline text-slate-600">/</span>
@@ -711,13 +720,13 @@ export function SpaLayout({
                   {formatPageLabel(pathname)}
                 </span>
               </div>
-              <p className="truncate text-xs font-semibold text-white sm:text-sm">
+              <p className="whitespace-normal break-words text-xs font-semibold leading-snug text-white sm:text-sm">
                 {locationLabel || 'LodgeCore Spa Admin'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Global Search Trigger */}
             <button
               type="button"
