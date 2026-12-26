@@ -23,6 +23,39 @@ async function apiFetchResult<T = any>(url: string, options: RequestInit = {}): 
   }
 }
 
+const SPA_BOOTSTRAP_TTL_MS = 5 * 60 * 1000;
+const spaBootstrapCache = new Map<string, { at: number; result: { data: any; error: string | null } }>();
+const spaBootstrapInFlight = new Map<string, Promise<{ data: any; error: string | null }>>();
+
+async function getSpaBootstrap(propertyId?: string | null) {
+  const key = propertyId || '__default__';
+  if (typeof window !== 'undefined') {
+    const cached = spaBootstrapCache.get(key);
+    if (cached && !cached.result.error && Date.now() - cached.at < SPA_BOOTSTRAP_TTL_MS) {
+      return cached.result;
+    }
+    const existing = spaBootstrapInFlight.get(key);
+    if (existing) return existing;
+  }
+  const url = '/api/v1/spa/bootstrap' + (propertyId ? `?propertyId=${encodeURIComponent(propertyId)}` : '');
+  const req = apiFetchResult(url).then((result) => {
+    if (typeof window !== 'undefined' && !result.error && result.data?.defaultLocationId) {
+      spaBootstrapCache.set(key, { at: Date.now(), result });
+    }
+    return result;
+  }).finally(() => {
+    spaBootstrapInFlight.delete(key);
+  });
+  if (typeof window !== 'undefined') {
+    spaBootstrapInFlight.set(key, req);
+  }
+  return req;
+}
+
+function invalidateSpaBootstrap() {
+  spaBootstrapCache.clear();
+}
+
 async function apiFetch<T = any>(url: string, options: RequestInit = {}): Promise<any> {
   const res = await apiFetchResult<T>(url, options);
   if (res.error) throw new Error(res.error);
@@ -712,7 +745,7 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
   },
   spa: {
     getSnapshot: async (params) => {
-      const bootRes = await apiFetchResult('/api/v1/spa/bootstrap' + (params?.propertyId ? `?propertyId=${encodeURIComponent(params.propertyId)}` : ''));
+      const bootRes = await getSpaBootstrap(params?.propertyId);
       if (bootRes.error) return { data: null, error: bootRes.error };
       const boot = bootRes.data;
       const locId = params?.spaLocationId || boot.defaultLocationId;
@@ -850,7 +883,7 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
     transferStock: async (data: any) =>
       apiFetchResult('/api/v1/spa/inventory/transfer', { method: 'POST', body: JSON.stringify(data) }),
     getCatalogAndResources: async () => {
-      const boot = await apiFetchResult('/api/v1/spa/bootstrap');
+      const boot = await getSpaBootstrap();
       if (boot.error || !boot.data?.defaultLocationId) {
         return { data: null, error: boot.error || 'Unable to load Spa location' };
       }
@@ -875,12 +908,16 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       };
     },
     getSettingsOverview: async () => {
-      await apiFetchResult('/api/v1/spa/bootstrap');
-      const [locRes, domRes, payRes] = await Promise.all([
+      const [, initialLocRes, domRes, payRes] = await Promise.all([
+        getSpaBootstrap(),
         apiFetchResult('/api/v1/spa/locations'),
         apiFetchResult('/api/v1/spa/domain'),
         apiFetchResult('/api/v1/spa/payment-account'),
       ]);
+      const locRes =
+        !initialLocRes.error && (initialLocRes.data?.locations?.length ?? 0) === 0
+          ? await apiFetchResult('/api/v1/spa/locations')
+          : initialLocRes;
       if (locRes.error) return { data: null, error: locRes.error };
       return {
         data: {
@@ -903,11 +940,17 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         error: null,
       };
     },
-    mutateSetup: async (endpoint, method, body) =>
-      apiFetchResult(`/api/v1/spa/${endpoint.replace(/^\/+/, '')}`, {
+    mutateSetup: async (endpoint, method, body) => {
+      const cleanEndpoint = endpoint.replace(/^\/+/, '');
+      const result = await apiFetchResult(`/api/v1/spa/${cleanEndpoint}`, {
         method,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      }),
+      });
+      if (!result.error && cleanEndpoint.startsWith('locations')) {
+        invalidateSpaBootstrap();
+      }
+      return result;
+    },
     getTeam: async (params) => {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);

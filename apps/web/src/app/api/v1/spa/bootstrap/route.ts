@@ -17,8 +17,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    await ensureSpaRolesAndPermissions(ctx.organizationId);
-    const defaultLocation = await ensureDefaultSpaLocation(ctx.organizationId, ctx.propertyId);
+    const [, defaultLocation] = await Promise.all([
+      ensureSpaRolesAndPermissions(ctx.organizationId),
+      ensureDefaultSpaLocation(ctx.organizationId, ctx.propertyId),
+    ]);
 
     const [operatingMode, locations, servicesCount, therapistsCount, roomsCount, equipmentCount] = await Promise.all([
       getSpaOperatingMode(ctx.propertyId),

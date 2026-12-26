@@ -45,71 +45,140 @@ export const SPA_ROLE_TEMPLATES: Record<string, { description: string; permissio
   },
 };
 
+const ENSURED_TTL_MS = 10 * 60 * 1000;
+const ensuredOrgTimestamps = new Map<string, number>();
+const inFlightByOrg = new Map<string, Promise<void>>();
+
+const ALL_REQUIRED_PERMISSIONS = [
+  {
+    name: 'ACCESS_POS',
+    resource: 'SYSTEM',
+    action: 'ACCESS',
+    riskLevel: 'LOW',
+    description: 'Access POS module',
+  },
+  ...SPA_PERMISSIONS,
+] as const;
+
+async function syncSpaRolesAndPermissions(organizationId: string): Promise<void> {
+  const permNames = ALL_REQUIRED_PERMISSIONS.map((p) => p.name);
+  const roleNames = Object.keys(SPA_ROLE_TEMPLATES);
+
+  // 1. Fetch existing permissions and org roles in one parallel round-trip
+  const [existingPerms, existingRoles] = await Promise.all([
+    prisma.permission.findMany({
+      where: { name: { in: permNames } },
+      select: { id: true, name: true },
+    }),
+    prisma.role.findMany({
+      where: { organizationId, name: { in: roleNames } },
+      select: { id: true, name: true },
+    }),
+  ]);
+
+  const permIdByName = new Map(existingPerms.map((p) => [p.name, p.id]));
+  const missingPerms = ALL_REQUIRED_PERMISSIONS.filter((p) => !permIdByName.has(p.name));
+
+  if (missingPerms.length > 0) {
+    await prisma.permission.createMany({
+      data: missingPerms.map((p) => ({
+        name: p.name,
+        resource: p.resource,
+        action: p.action,
+        riskLevel: p.riskLevel,
+        description: p.description,
+      })),
+      skipDuplicates: true,
+    });
+    const refreshedPerms = await prisma.permission.findMany({
+      where: { name: { in: permNames } },
+      select: { id: true, name: true },
+    });
+    for (const p of refreshedPerms) permIdByName.set(p.name, p.id);
+  }
+
+  const roleIdByName = new Map(existingRoles.map((r) => [r.name, r.id]));
+  const missingRoles = roleNames.filter((name) => !roleIdByName.has(name));
+
+  if (missingRoles.length > 0) {
+    await prisma.role.createMany({
+      data: missingRoles.map((roleName) => ({
+        organizationId,
+        name: roleName,
+        description: SPA_ROLE_TEMPLATES[roleName].description,
+        isSystem: true,
+      })),
+      skipDuplicates: true,
+    });
+    const refreshedRoles = await prisma.role.findMany({
+      where: { organizationId, name: { in: roleNames } },
+      select: { id: true, name: true },
+    });
+    for (const r of refreshedRoles) roleIdByName.set(r.name, r.id);
+  }
+
+  // 2. Batch-insert only missing RolePermission links (avoids 31 sequential upserts)
+  const roleIds = Array.from(roleIdByName.values());
+  const existingLinks = await prisma.rolePermission.findMany({
+    where: { roleId: { in: roleIds } },
+    select: { roleId: true, permissionId: true },
+  });
+  const linkKeySet = new Set(existingLinks.map((l) => `${l.roleId}:${l.permissionId}`));
+
+  const missingLinks: Array<{ roleId: string; permissionId: string }> = [];
+  for (const [roleName, template] of Object.entries(SPA_ROLE_TEMPLATES)) {
+    const roleId = roleIdByName.get(roleName);
+    if (!roleId) continue;
+    for (const permName of template.permissions) {
+      const permissionId = permIdByName.get(permName);
+      if (!permissionId) continue;
+      if (!linkKeySet.has(`${roleId}:${permissionId}`)) {
+        missingLinks.push({ roleId, permissionId });
+      }
+    }
+  }
+
+  if (missingLinks.length > 0) {
+    await prisma.rolePermission.createMany({
+      data: missingLinks,
+      skipDuplicates: true,
+    });
+  }
+}
+
 /**
  * Ensures Spa & Wellness Permission rows and default organization Roles exist
  * idempotently without disturbing existing Hotel PMS roles.
+ *
+ * Uses batched reads/writes plus a 10-minute per-instance TTL cache and
+ * in-flight deduplication so Spa admin pages don't execute ~59 sequential
+ * upsert round-trips on every load.
  */
-export async function ensureSpaRolesAndPermissions(organizationId: string) {
-  const permissionRecords = new Map<string, string>();
-  const accessPos = await prisma.permission.upsert({
-    where: { name: 'ACCESS_POS' },
-    update: {},
-    create: {
-      name: 'ACCESS_POS',
-      resource: 'SYSTEM',
-      action: 'ACCESS',
-      riskLevel: 'LOW',
-      description: 'Access POS module',
-    },
-    select: { id: true, name: true },
-  });
-  permissionRecords.set(accessPos.name, accessPos.id);
-
-  for (const perm of SPA_PERMISSIONS) {
-    const record = await prisma.permission.upsert({
-      where: { name: perm.name },
-      update: { description: perm.description, riskLevel: perm.riskLevel },
-      create: {
-        name: perm.name,
-        resource: perm.resource,
-        action: perm.action,
-        riskLevel: perm.riskLevel,
-        description: perm.description,
-      },
-      select: { id: true, name: true },
-    });
-    permissionRecords.set(record.name, record.id);
-  }
-
-  for (const [roleName, template] of Object.entries(SPA_ROLE_TEMPLATES)) {
-    const existingRole = await prisma.role.findFirst({
-      where: { organizationId, name: roleName },
-      select: { id: true },
-    });
-    const role = existingRole
-      ? await prisma.role.update({
-          where: { id: existingRole.id },
-          data: { description: template.description },
-          select: { id: true },
-        })
-      : await prisma.role.create({
-          data: {
-            organizationId,
-            name: roleName,
-            description: template.description,
-            isSystem: true,
-          },
-          select: { id: true },
-        });
-
-    for (const permName of template.permissions) {
-      const permissionId = permissionRecords.get(permName);
-      if (!permissionId) continue;
-      await prisma.rolePermission.upsert({
-        where: { roleId_permissionId: { roleId: role.id, permissionId } },
-        update: {},
-        create: { roleId: role.id, permissionId },
-      });
+export async function ensureSpaRolesAndPermissions(
+  organizationId: string,
+  options?: { force?: boolean },
+) {
+  const now = Date.now();
+  if (!options?.force) {
+    const cachedAt = ensuredOrgTimestamps.get(organizationId);
+    if (cachedAt && now - cachedAt < ENSURED_TTL_MS) {
+      return;
     }
   }
+
+  const existingPromise = inFlightByOrg.get(organizationId);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const promise = syncSpaRolesAndPermissions(organizationId)
+    .then(() => {
+      ensuredOrgTimestamps.set(organizationId, Date.now());
+    })
+    .finally(() => {
+      inFlightByOrg.delete(organizationId);
+    });
+
+  inFlightByOrg.set(organizationId, promise);
+  return promise;
 }
