@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { StockItemType, UnitOfMeasure } from '@hotel-pms/db';
 import { z } from 'zod';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
-import { getSpaInventoryOverview, upsertSpaInventoryItem } from '@/lib/spa/inventory-service';
+import {
+  archiveSpaInventoryItem,
+  getSpaInventoryOverview,
+  upsertSpaInventoryItem,
+} from '@/lib/spa/inventory-service';
 
 const upsertItemSchema = z.object({
   propertyId: z.string().uuid().optional(),
@@ -93,5 +97,35 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result, { status: parsed.data.stockItemId ? 200 : 201 });
   } catch (err) {
     return handleSpaApiError(err);
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const stockItemId = request.nextUrl.searchParams.get('stockItemId') || '';
+    const spaLocationId = request.nextUrl.searchParams.get('spaLocationId');
+    const propertyId = request.nextUrl.searchParams.get('propertyId');
+    if (!z.string().uuid().safeParse(stockItemId).success) {
+      return NextResponse.json({ error: 'Valid stockItemId is required' }, { status: 400 });
+    }
+    const authResult = await authorizeSpaApi({
+      propertyId,
+      permission: { resource: 'spa.inventory', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (!authResult.ctx.propertyId) {
+      return NextResponse.json({ error: 'Missing propertyId' }, { status: 400 });
+    }
+
+    const result = await archiveSpaInventoryItem({
+      organizationId: authResult.ctx.organizationId,
+      propertyId: authResult.ctx.propertyId,
+      spaLocationId,
+      stockItemId,
+      actorId: authResult.userId,
+    });
+    return NextResponse.json(result);
+  } catch (err) {
+    return handleSpaApiError(err, 'Failed to archive inventory item');
   }
 }

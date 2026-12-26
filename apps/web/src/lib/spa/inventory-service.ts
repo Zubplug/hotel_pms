@@ -1,5 +1,6 @@
 import prisma, { AdjustmentReason, StockItemType, StockTransactionSource, UnitOfMeasure } from '@hotel-pms/db';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
+import { generateEan13Barcode, generateSpaSku } from '@/lib/spa/code-gen';
 import { allocateFefoBatches, resolveSpaUnitConversion } from '@/lib/spa/inventory-utils';
 export type { FefoAllocation, FefoBatchCandidate } from '@/lib/spa/inventory-utils';
 export { allocateFefoBatches, resolveSpaUnitConversion };
@@ -67,6 +68,132 @@ async function ensureReorderAlert(tx: any, propertyId: string, stockItem: { id: 
   }
 }
 
+/**
+ * Backfills missing SKU and/or EAN-13 barcode values for active Spa StockItems
+ * in a property warehouse without ever overwriting existing valid codes.
+ */
+export async function backfillMissingSpaCodes(params: {
+  organizationId: string;
+  propertyId: string;
+  spaLocationId?: string | null;
+  actorId?: string | null;
+}) {
+  const loc = await resolveLocationAndWarehouse(params.organizationId, params.propertyId, params.spaLocationId);
+  const warehouseId = loc.warehouseId!;
+
+  return prisma.$transaction(async (tx) => {
+    const allPropertyCodes = await tx.stockItem.findMany({
+      where: { propertyId: params.propertyId },
+      select: { id: true, sku: true, barcode: true },
+    });
+    const usedSkus = new Set<string>();
+    const usedBarcodes = new Set<string>();
+    for (const row of allPropertyCodes) {
+      if (row.sku?.trim()) usedSkus.add(row.sku.trim().toUpperCase());
+      if (row.barcode?.trim()) usedBarcodes.add(row.barcode.trim());
+    }
+
+    const candidates = await tx.stockItem.findMany({
+      where: {
+        propertyId: params.propertyId,
+        warehouseId,
+        isActive: true,
+        OR: [{ sku: null }, { sku: '' }, { barcode: null }, { barcode: '' }],
+      },
+      include: {
+        spaRetailProducts: {
+          where: { isActive: true },
+          select: { id: true, posProductId: true, barcode: true },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    let updatedCount = 0;
+    for (const item of candidates) {
+      const retail = item.spaRetailProducts[0];
+      const existingSku = item.sku?.trim() || '';
+      const existingBarcode = item.barcode?.trim() || retail?.barcode?.trim() || '';
+
+      const nextSku = existingSku || generateSpaSku(item.name, item.stockType, usedSkus);
+      const nextBarcode = existingBarcode || generateEan13Barcode(usedBarcodes, item.id);
+
+      const changedStock = nextSku !== (item.sku ?? '') || nextBarcode !== (item.barcode ?? '');
+      if (changedStock) {
+        await tx.stockItem.update({
+          where: { id: item.id },
+          data: {
+            sku: nextSku,
+            barcode: nextBarcode,
+            ...(params.actorId ? { updatedBy: params.actorId } : {}),
+          },
+        });
+        updatedCount += 1;
+      }
+
+      usedSkus.add(nextSku.toUpperCase());
+      usedBarcodes.add(nextBarcode);
+
+      for (const rp of item.spaRetailProducts) {
+        if (rp.barcode !== nextBarcode) {
+          await tx.spaRetailProduct.update({
+            where: { id: rp.id },
+            data: { barcode: nextBarcode },
+          });
+          await tx.posProduct.update({
+            where: { id: rp.posProductId },
+            data: { itemCode: nextBarcode },
+          });
+        }
+      }
+    }
+
+    return { updatedCount, scannedCount: candidates.length };
+  });
+}
+
+export async function archiveSpaInventoryItem(params: {
+  organizationId: string;
+  propertyId: string;
+  spaLocationId?: string | null;
+  stockItemId: string;
+  actorId?: string | null;
+}) {
+  const loc = await resolveLocationAndWarehouse(params.organizationId, params.propertyId, params.spaLocationId);
+  const warehouseId = loc.warehouseId!;
+
+  return prisma.$transaction(async (tx) => {
+    const stockItem = await tx.stockItem.findFirst({
+      where: { id: params.stockItemId, propertyId: params.propertyId, warehouseId },
+      include: { spaRetailProducts: { select: { id: true, posProductId: true } } },
+    });
+    if (!stockItem) throw new Error('Inventory item not found in Spa store');
+
+    await tx.stockItem.update({
+      where: { id: stockItem.id },
+      data: { isActive: false, updatedBy: params.actorId ?? null },
+    });
+
+    if (stockItem.spaRetailProducts.length > 0) {
+      await tx.spaRetailProduct.updateMany({
+        where: { stockItemId: stockItem.id },
+        data: { isActive: false, isSellableOnline: false },
+      });
+      await tx.posProduct.updateMany({
+        where: { id: { in: stockItem.spaRetailProducts.map((rp) => rp.posProductId) } },
+        data: { isActive: false },
+      });
+    }
+
+    await tx.inventoryAlert.updateMany({
+      where: { propertyId: params.propertyId, stockItemId: stockItem.id, status: 'OPEN' },
+      data: { status: 'RESOLVED', resolvedAt: new Date() },
+    });
+
+    return { archived: true, stockItemId: stockItem.id };
+  });
+}
+
 export async function getSpaInventoryOverview(params: {
   organizationId: string;
   propertyId: string;
@@ -74,6 +201,25 @@ export async function getSpaInventoryOverview(params: {
 }) {
   const loc = await resolveLocationAndWarehouse(params.organizationId, params.propertyId, params.spaLocationId);
   const warehouseId = loc.warehouseId!;
+
+  // Automatically populate missing SKU / EAN-13 barcode for legacy items on load.
+  const missingCodeCount = await prisma.stockItem.count({
+    where: {
+      propertyId: params.propertyId,
+      warehouseId,
+      isActive: true,
+      OR: [{ sku: null }, { sku: '' }, { barcode: null }, { barcode: '' }],
+    },
+  });
+  let autoBackfilledCount = 0;
+  if (missingCodeCount > 0) {
+    const backfill = await backfillMissingSpaCodes({
+      organizationId: params.organizationId,
+      propertyId: params.propertyId,
+      spaLocationId: loc.id,
+    });
+    autoBackfilledCount = backfill.updatedCount;
+  }
 
   const [stockItems, retailProducts, batches, services, transactions, alerts, warehouses] = await Promise.all([
     prisma.stockItem.findMany({
@@ -158,6 +304,7 @@ export async function getSpaInventoryOverview(params: {
     transactions,
     alerts,
     warehouses,
+    autoBackfilledCount,
   };
 }
 
@@ -193,14 +340,47 @@ export async function upsertSpaInventoryItem(input: {
       ? await tx.stockItem.findFirst({ where: { id: input.stockItemId, propertyId: input.propertyId, warehouseId } })
       : null;
 
+    if (input.stockItemId && !stockItem) {
+      throw new Error('Inventory item not found in Spa store');
+    }
+
+    const existingPropertyCodes = await tx.stockItem.findMany({
+      where: { propertyId: input.propertyId },
+      select: { id: true, sku: true, barcode: true },
+    });
+    const usedSkus = new Set<string>();
+    const usedBarcodes = new Set<string>();
+    for (const row of existingPropertyCodes) {
+      if (stockItem && row.id === stockItem.id) continue;
+      if (row.sku?.trim()) usedSkus.add(row.sku.trim().toUpperCase());
+      if (row.barcode?.trim()) usedBarcodes.add(row.barcode.trim());
+    }
+
+    const requestedSku = input.sku?.trim() || '';
+    const requestedBarcode = input.barcode?.trim() || '';
+
+    if (requestedBarcode && usedBarcodes.has(requestedBarcode)) {
+      throw new Error(`Barcode "${requestedBarcode}" is already assigned to another item.`);
+    }
+
+    const finalSku =
+      requestedSku ||
+      stockItem?.sku?.trim() ||
+      generateSpaSku(input.name, input.stockType, usedSkus, input.variantLabel);
+
+    const finalBarcode =
+      requestedBarcode ||
+      stockItem?.barcode?.trim() ||
+      generateEan13Barcode(usedBarcodes, `${input.propertyId}:${input.name}`);
+
     if (!stockItem) {
       stockItem = await tx.stockItem.create({
         data: {
           propertyId: input.propertyId,
           warehouseId,
           name: input.name.trim(),
-          sku: input.sku?.trim() || null,
-          barcode: input.barcode?.trim() || null,
+          sku: finalSku,
+          barcode: finalBarcode,
           baseUnit: input.baseUnit,
           stockType: input.stockType,
           costPrice: input.costPrice,
@@ -215,12 +395,12 @@ export async function upsertSpaInventoryItem(input: {
         where: { id: stockItem.id },
         data: {
           name: input.name.trim(),
-          sku: input.sku?.trim() || stockItem.sku,
-          barcode: input.barcode?.trim() || stockItem.barcode,
+          sku: finalSku,
+          barcode: finalBarcode,
           baseUnit: input.baseUnit,
           stockType: input.stockType,
           costPrice: input.costPrice,
-          reorderLevel: input.reorderLevel ?? stockItem.reorderLevel,
+          reorderLevel: input.reorderLevel !== undefined ? input.reorderLevel : stockItem.reorderLevel,
           trackBatches: input.trackBatches ?? stockItem.trackBatches,
           updatedBy: input.actorId ?? null,
         },
@@ -266,8 +446,14 @@ export async function upsertSpaInventoryItem(input: {
 
     // Link retail POS product if sellable on Spa POS or published to the online storefront
     let retailProduct = null;
+    const existingRetail = await tx.spaRetailProduct.findFirst({
+      where: { stockItemId: stockItem.id, spaLocationId: loc.id },
+    });
     const wantsRetailListing =
-      Boolean(input.sellInPos) || Boolean(input.isSellableOnline) || input.stockType === 'SELLABLE';
+      input.sellInPos !== undefined
+        ? Boolean(input.sellInPos) || Boolean(input.isSellableOnline)
+        : Boolean(input.isSellableOnline) || input.stockType === 'SELLABLE';
+
     if (wantsRetailListing && input.retailPrice != null) {
       let posOutletId = loc.posOutletId ?? null;
       if (!posOutletId) {
@@ -292,9 +478,6 @@ export async function upsertSpaInventoryItem(input: {
         posOutletId = unlinkedOutlet.id;
         await tx.spaLocation.update({ where: { id: loc.id }, data: { posOutletId } });
       }
-      const existingRetail = await tx.spaRetailProduct.findFirst({
-        where: { stockItemId: stockItem.id, spaLocationId: loc.id },
-      });
       if (existingRetail) {
         const cleanImageUrl = input.imageUrl !== undefined ? (input.imageUrl?.trim() || null) : undefined;
         await tx.posProduct.update({
@@ -302,7 +485,8 @@ export async function upsertSpaInventoryItem(input: {
           data: {
             name: input.name.trim(),
             price: input.retailPrice,
-            itemCode: input.barcode?.trim() || undefined,
+            itemCode: finalBarcode,
+            isActive: true,
             ...(cleanImageUrl !== undefined ? { image: cleanImageUrl } : {}),
           },
         });
@@ -310,9 +494,10 @@ export async function upsertSpaInventoryItem(input: {
           where: { id: existingRetail.id },
           data: {
             retailPrice: input.retailPrice,
-            barcode: input.barcode?.trim() || null,
+            barcode: finalBarcode,
             brand: input.brand?.trim() || null,
             variantLabel: input.variantLabel?.trim() || null,
+            isActive: true,
             ...(cleanImageUrl !== undefined ? { imageUrl: cleanImageUrl } : {}),
             ...(input.isSellableOnline !== undefined ? { isSellableOnline: input.isSellableOnline } : {}),
           },
@@ -332,14 +517,13 @@ export async function upsertSpaInventoryItem(input: {
             },
           });
         }
-        const itemCode = input.barcode?.trim() || `SPAR-${stockItem.id.slice(0, 8).toUpperCase()}`;
         const cleanImageUrl = input.imageUrl?.trim() || null;
         const posProduct = await tx.posProduct.create({
           data: {
             propertyId: input.propertyId,
             categoryId: retailCategory.id,
             name: input.name.trim(),
-            itemCode,
+            itemCode: finalBarcode,
             price: input.retailPrice,
             image: cleanImageUrl,
             inventoryMode: 'STOCK',
@@ -379,7 +563,7 @@ export async function upsertSpaInventoryItem(input: {
             stockItemId: stockItem.id,
             brand: input.brand?.trim() || null,
             variantLabel: input.variantLabel?.trim() || null,
-            barcode: input.barcode?.trim() || null,
+            barcode: finalBarcode,
             imageUrl: cleanImageUrl,
             retailPrice: input.retailPrice,
             isSellableOnline: input.isSellableOnline ?? false,
@@ -387,6 +571,16 @@ export async function upsertSpaInventoryItem(input: {
           },
         });
       }
+    } else if (existingRetail && input.sellInPos === false) {
+      // Unlisted from POS/online — deactivate linked retail listing cleanly while keeping stock ledger intact
+      await tx.spaRetailProduct.update({
+        where: { id: existingRetail.id },
+        data: { isActive: false, isSellableOnline: false, barcode: finalBarcode },
+      });
+      await tx.posProduct.update({
+        where: { id: existingRetail.posProductId },
+        data: { isActive: false, itemCode: finalBarcode },
+      });
     }
 
     await ensureReorderAlert(tx, input.propertyId, stockItem);
