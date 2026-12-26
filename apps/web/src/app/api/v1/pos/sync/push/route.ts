@@ -385,6 +385,9 @@ export async function POST(req: NextRequest) {
       try {
         const payload = typeof event.payloadJson === 'string' ? JSON.parse(event.payloadJson || '{}') : event.payloadJson;
         if (event.eventType === 'SUPPORT_SYNC_ERROR') {
+          const failedEventType = String(payload.failedEventType || 'UNKNOWN');
+          const failedAggregateType = String(payload.failedAggregateType || event.aggregateType);
+          const failedAggregateId = String(payload.failedAggregateId || event.aggregateId);
           await createOfflineSyncTicket(prisma, {
             organizationId: terminal.organisationId,
             propertyId,
@@ -392,13 +395,44 @@ export async function POST(req: NextRequest) {
             operatorId: event.operatorId,
             channel: 'POS',
             idempotencyKey: event.idempotencyKey,
-            eventType: String(payload.failedEventType || 'UNKNOWN'),
-            aggregateType: String(payload.failedAggregateType || event.aggregateType),
-            aggregateId: String(payload.failedAggregateId || event.aggregateId),
+            eventType: failedEventType,
+            aggregateType: failedAggregateType,
+            aggregateId: failedAggregateId,
             error: String(payload.error || 'Unknown offline synchronization error'),
             attemptCount: Number(payload.attemptCount || 0),
             occurredAt: payload.occurredAt || event.occurredAt,
           });
+          const occurredAtDate = new Date(String(payload.occurredAt || event.occurredAt || ''));
+          const confirmedEvent = await prisma.hotelEvent.findFirst({
+            where: {
+              propertyId,
+              aggregateType: failedAggregateType,
+              aggregateId: failedAggregateId,
+              eventType: failedEventType,
+              syncConflict: null,
+              ...(Number.isNaN(occurredAtDate.getTime())
+                ? {}
+                : {
+                    occurredAt: {
+                      gte: new Date(occurredAtDate.getTime() - 2 * 60 * 1000),
+                      lte: new Date(occurredAtDate.getTime() + 2 * 60 * 1000),
+                    },
+                  }),
+            },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+          });
+          if (confirmedEvent) {
+            await resolveOfflineSyncTicket(prisma, {
+              organizationId: terminal.organisationId,
+              propertyId,
+              channel: 'POS',
+              eventId: confirmedEvent.id,
+              eventType: failedEventType,
+              aggregateType: failedAggregateType,
+              aggregateId: failedAggregateId,
+            });
+          }
           accepted.push(event.id);
           results.push({ id: event.id, status: 'SYNCED', idempotencyKey: event.idempotencyKey, error: 'Support ticket created' });
           continue;

@@ -29,6 +29,7 @@ import {
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { SpaImageInput } from '@/components/spa/SpaImageInput';
+import { SpaStarterCatalogModal } from '@/components/spa/SpaStarterCatalogModal';
 import {
   SpaEmptyState,
   SpaKpiCard,
@@ -518,7 +519,7 @@ function SpaModal({
 }
 
 export default function SpaServicesPage() {
-  const { provider } = useLodgeCoreProvider();
+  const { provider, isDesktopMode } = useLodgeCoreProvider();
   const [locationId, setLocationId] = useState<string>('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<SpaServiceItem[]>([]);
@@ -534,6 +535,7 @@ export default function SpaServicesPage() {
 
   // Modals
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [starterModalOpen, setStarterModalOpen] = useState(false);
   const [editingService, setEditingService] = useState<SpaServiceItem | null>(null);
   const [showAdvancedPricing, setShowAdvancedPricing] = useState(false);
   const [showAllServiceTypes, setShowAllServiceTypes] = useState(false);
@@ -1325,6 +1327,17 @@ export default function SpaServicesPage() {
         description="Configure Spa treatments, Salon, Barber, Nails, Beauty & Maintenance, Makeup, Wellness, and Virtual Consultations. Every service auto-syncs with Spa POS."
         actions={
           <>
+            {!isDesktopMode && (
+              <button
+                type="button"
+                onClick={() => setStarterModalOpen(true)}
+                disabled={!locationId}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-500/30 bg-teal-500/10 px-3.5 py-2 text-xs font-semibold text-teal-200 transition hover:bg-teal-500/20 disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Starter Catalog
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setCategoryModalOpen(true)}
@@ -2805,6 +2818,16 @@ export default function SpaServicesPage() {
           </div>
         )}
       </SpaModal>
+
+      <SpaStarterCatalogModal
+        open={starterModalOpen}
+        onOpenChange={setStarterModalOpen}
+        spaLocationId={locationId}
+        existingServiceCodes={services.map((s) => s.code)}
+        isDesktopMode={isDesktopMode}
+        mutateSetup={provider.spa.mutateSetup}
+        onImported={loadData}
+      />
     </div>
   );
 }
