@@ -129,9 +129,9 @@ export function RevenueTrendChart({ trend, baseCurrency }: { trend: TrendData[] 
           { label: 'Avg ADR', value: money(avgOf('adr'), baseCurrency, true), color: TONE_HEX.emerald },
           { label: 'Avg RevPAR', value: money(avgOf('revpar'), baseCurrency, true), color: TONE_HEX.sky },
         ].map((s) => (
-          <div key={s.label} className="px-3 py-2.5 text-center">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{s.label}</p>
-            <p className="mt-0.5 font-mono text-xs font-bold tabular-nums" style={{ color: s.color }}>{s.value}</p>
+          <div key={s.label} className="min-w-0 px-2 py-2.5 text-center sm:px-3">
+            <p className="truncate text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500 sm:text-[10px] sm:tracking-[0.12em]">{s.label}</p>
+            <p className="mt-0.5 truncate font-mono text-[11px] font-bold tabular-nums sm:text-xs" style={{ color: s.color }}>{s.value}</p>
           </div>
         ))}
       </div>

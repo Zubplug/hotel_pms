@@ -1,13 +1,17 @@
 'use client';
 
 import Link, { type LinkProps } from 'next/link';
-import { Hotel, Loader2 } from 'lucide-react';
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { LodgeCoreMark } from '@/components/auth/LodgeCoreMark';
+import { cn } from '@/lib/utils';
 
 type NavigationLoadingLinkProps = LinkProps & {
   children: ReactNode;
   className?: string;
   loadingLabel?: string;
+  variant?: 'light' | 'dark';
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 };
 
@@ -19,10 +23,16 @@ export function NavigationLoadingLink({
   children,
   className = '',
   loadingLabel = 'Opening…',
+  variant = 'light',
   onClick,
   ...props
 }: NavigationLoadingLinkProps) {
   const [isNavigating, setIsNavigating] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
@@ -38,38 +48,86 @@ export function NavigationLoadingLink({
     setIsNavigating(true);
   };
 
+  const isLight = variant === 'light';
+
+  const overlay =
+    isNavigating && mounted
+      ? createPortal(
+          <div
+            className={cn(
+              'fixed inset-0 z-[100] flex items-center justify-center px-5 backdrop-blur-sm',
+              isLight ? 'bg-slate-900/25' : 'bg-slate-950/75',
+            )}
+            role="status"
+            aria-live="polite"
+          >
+            <div
+              className={cn(
+                'w-full max-w-xs rounded-2xl border p-6 text-center shadow-2xl',
+                isLight
+                  ? 'border-slate-200 bg-white text-slate-900'
+                  : 'border-white/10 bg-[#0f172a] text-slate-100',
+              )}
+            >
+              <div
+                className={cn(
+                  'mx-auto flex h-11 w-11 items-center justify-center rounded-xl shadow-xs',
+                  isLight ? 'bg-slate-900 text-white' : 'bg-white/10 text-white',
+                )}
+              >
+                <LodgeCoreMark className="h-5 w-5" />
+              </div>
+              <p
+                className={cn(
+                  'mt-4 text-[10px] font-semibold uppercase tracking-[0.16em]',
+                  isLight ? 'text-slate-400' : 'text-slate-400',
+                )}
+              >
+                LodgeCore Workspace
+              </p>
+              <p
+                className={cn(
+                  'mt-1.5 text-sm font-semibold',
+                  isLight ? 'text-slate-900' : 'text-white',
+                )}
+              >
+                {loadingLabel}
+              </p>
+              <div
+                className={cn(
+                  'mt-4 h-1 overflow-hidden rounded-full',
+                  isLight ? 'bg-slate-100' : 'bg-white/10',
+                )}
+              >
+                <div
+                  className={cn(
+                    'h-full w-2/5 animate-[loading-bar_1.2s_ease-in-out_infinite] rounded-full',
+                    isLight ? 'bg-slate-900' : 'bg-indigo-400',
+                  )}
+                />
+              </div>
+              <p className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                Switching workspace…
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
   return (
-    <Link
-      {...props}
-      aria-busy={isNavigating}
-      aria-disabled={isNavigating || undefined}
-      className={`${className} relative${isNavigating ? ' pointer-events-none' : ''}`}
-      onClick={handleClick}
-    >
-      {children}
-      {isNavigating && (
-        <span
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#050b16]/80 px-5 text-white backdrop-blur-md"
-          role="status"
-          aria-live="polite"
-        >
-          <span className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#0d1b31]/95 p-7 text-center shadow-[0_24px_80px_rgba(0,0,0,.45)]">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200 shadow-[0_0_32px_rgba(34,211,238,.16)]">
-              <Hotel className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <span className="mt-5 block text-[10px] font-bold uppercase tracking-[.22em] text-cyan-300">LodgeCore workspace</span>
-            <span className="mt-2 block text-base font-semibold text-white">{loadingLabel}</span>
-            <span className="mt-2 block text-xs leading-5 text-slate-400">Preparing your secure operating workspace…</span>
-            <span className="mt-6 block h-1 overflow-hidden rounded-full bg-white/10">
-              <span className="block h-full w-2/5 animate-[loading-bar_1.2s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-cyan-300 to-indigo-400" />
-            </span>
-            <span className="mt-3 inline-flex items-center gap-2 text-[11px] text-slate-500">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" aria-hidden="true" />
-              Please wait
-            </span>
-          </span>
-        </span>
-      )}
-    </Link>
+    <>
+      <Link
+        {...props}
+        aria-busy={isNavigating}
+        aria-disabled={isNavigating || undefined}
+        className={cn(className, 'relative', isNavigating && 'pointer-events-none')}
+        onClick={handleClick}
+      >
+        {children}
+      </Link>
+      {overlay}
+    </>
   );
 }

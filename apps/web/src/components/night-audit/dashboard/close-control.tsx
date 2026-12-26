@@ -56,11 +56,11 @@ export function CloseControl({ data }: { data: NightAuditData }) {
             {[
               { label: 'Debit', value: money(journal_debit, cur, true), color: TONE_HEX.indigo },
               { label: 'Credit', value: money(journal_credit, cur, true), color: TONE_HEX.emerald },
-              { label: 'Difference', value: money(Math.abs(journal_diff), cur, true), color: isBalanced ? TONE_HEX.emerald : TONE_HEX.rose },
+              { label: 'Diff', value: money(Math.abs(journal_diff), cur, true), color: isBalanced ? TONE_HEX.emerald : TONE_HEX.rose },
             ].map((col) => (
-              <div key={col.label} className="px-3 py-3 text-center">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{col.label}</p>
-                <p className="mt-1 font-mono text-[15px] font-bold tabular-nums" style={{ color: col.color }}>{col.value}</p>
+              <div key={col.label} className="min-w-0 px-2 py-2.5 text-center sm:px-3 sm:py-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500 sm:tracking-[0.12em]">{col.label}</p>
+                <p className="mt-1 truncate font-mono text-xs font-bold tabular-nums sm:text-[15px]" style={{ color: col.color }}>{col.value}</p>
               </div>
             ))}
           </div>
@@ -74,7 +74,7 @@ export function CloseControl({ data }: { data: NightAuditData }) {
             return (
               <li
                 key={r.label}
-                className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50"
+                className="flex flex-wrap items-center gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-slate-50 sm:flex-nowrap sm:gap-3 sm:px-4"
                 style={{ borderLeft: `3px solid ${color}` }}
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50">
@@ -84,7 +84,7 @@ export function CloseControl({ data }: { data: NightAuditData }) {
                   <p className="text-[11px] font-medium text-slate-500">{r.label}</p>
                   <p className="truncate text-xs font-semibold text-slate-900">{r.value}</p>
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px]">
+                <div className="flex shrink-0 items-center gap-1 text-[11px] sm:gap-1.5">
                   <StatusIcon className="h-3.5 w-3.5" style={{ color }} />
                   <span className="text-slate-500">{r.sub}</span>
                 </div>

@@ -12,7 +12,6 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
-  FileCheck2,
   HandCoins,
   Landmark,
   LayoutDashboard,
@@ -21,7 +20,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
-  ShieldCheck,
   Wallet,
   Wifi,
   WifiOff,
@@ -148,18 +146,6 @@ const CASH_NAV_GROUPS: CashNavGroup[] = [
         name: 'Approval Control',
         href: '/cashier/approval-center',
         icon: ClipboardCheck,
-        roles: FINANCE_ROLES,
-      },
-      {
-        name: 'Price Approvals',
-        href: '/cashier/price-approvals',
-        icon: ShieldCheck,
-        roles: FINANCE_ROLES,
-      },
-      {
-        name: 'Corporate Accounts',
-        href: '/cashier/corporate',
-        icon: FileCheck2,
         roles: FINANCE_ROLES,
       },
     ],
@@ -418,7 +404,7 @@ export function CashManagementLayout({
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 antialiased">
+    <div className="flex h-dvh w-full overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 antialiased">
       {/* Mobile drawer backdrop */}
       {sidebarOpen && (
         <div
@@ -523,15 +509,18 @@ export function CashManagementLayout({
             </span>
 
             {hasMultipleProperties && (
-              <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />
+              <PropertySelector
+                className="max-w-[125px] sm:max-w-[210px]"
+                onMultiplePropertiesChange={setHasMultipleProperties}
+              />
             )}
 
-            <AppSwitcher enabledModules={enabledModules} />
+            <AppSwitcher enabledModules={enabledModules} variant="light" />
           </div>
         </header>
 
         {/* Scrollable page body */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-[#f6f7f9] pb-20 lg:pb-0">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-[#f6f7f9] pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
           {!hasMultipleProperties && (
             <div className="hidden">
               <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />

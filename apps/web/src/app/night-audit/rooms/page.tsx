@@ -544,7 +544,7 @@ export default function NightAuditRoomsControlPage() {
       </Dialog>
 
       <Dialog open={!!viewingFolioId} onOpenChange={(open) => !open && setViewingFolioId(null)}>
-        <DialogContent className="h-[90vh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-[1400px]">
+        <DialogContent className="h-[90dvh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-[1400px]">
           <DialogHeader className="sr-only">
             <DialogTitle>Guest Folio</DialogTitle>
             <DialogDescription>Read-only guest folio inspection</DialogDescription>
@@ -556,7 +556,7 @@ export default function NightAuditRoomsControlPage() {
       </Dialog>
 
       <Dialog open={!!viewingReservationId} onOpenChange={(open) => !open && setViewingReservationId(null)}>
-        <DialogContent className="h-[90vh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-[1400px]">
+        <DialogContent className="h-[90dvh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-[1400px]">
           <DialogHeader className="sr-only">
             <DialogTitle>Guest Folio &amp; Reservation</DialogTitle>
             <DialogDescription>Read-only audit view</DialogDescription>

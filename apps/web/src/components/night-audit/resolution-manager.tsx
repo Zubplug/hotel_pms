@@ -177,12 +177,12 @@ export function ResolutionManager({ action, onClose, onSuccess }: Props) {
 
   const dialogClass =
     action.type === 'FOLIO_PREVIEW'
-      ? 'sm:max-w-4xl max-h-[90vh] overflow-y-auto p-0 border-0 bg-transparent shadow-none'
+      ? 'sm:max-w-4xl max-h-[90dvh] overflow-y-auto p-0 border-0 bg-transparent shadow-none'
       : action.type === 'ROOM_CHARGES_PREVIEW'
-        ? 'sm:max-w-5xl max-h-[90vh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl'
+        ? 'sm:max-w-5xl max-h-[90dvh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl'
         : isVerification
-          ? 'sm:max-w-[600px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl'
-          : 'sm:max-w-[540px] max-h-[90vh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl';
+          ? 'sm:max-w-[600px] max-h-[90dvh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl'
+          : 'sm:max-w-[540px] max-h-[90dvh] flex flex-col overflow-hidden p-0 border-slate-200 bg-white text-slate-900 shadow-2xl rounded-2xl';
 
   return (
     <Dialog open={!!action} onOpenChange={(open) => !open && onClose()}>
@@ -1230,7 +1230,7 @@ function ShiftReviewResolution({ item, onSuccess, onClose }: SubModalProps) {
         onClose={onClose}
       />
       <div className="space-y-4 p-6 text-sm text-slate-700">
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <AuditModalField
             label="Expected"
             value={formatMoney(item.expectedCash)}
@@ -1774,7 +1774,7 @@ function FinancialSyncResolution({ item, onSuccess, onClose }: SubModalProps) {
 function FolioPreview({ item, onClose }: { item: DataRecord; onClose: () => void }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-      <div className="max-h-[90vh] overflow-y-auto p-6">
+      <div className="max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
         <FolioDetailView folioId={str(item.id)} onBack={onClose} readOnly={true} />
       </div>
     </div>

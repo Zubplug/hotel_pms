@@ -309,7 +309,7 @@ export default function AuditHistoryPage() {
               <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
             </button>
             {showFilter && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+              <div className="absolute left-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:left-auto sm:right-0">
                 <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Date Range</p>
                 <div className="space-y-2.5">
                   <div>
@@ -450,10 +450,10 @@ export default function AuditHistoryPage() {
       </div>
 
       <Dialog open={!!selectedAudit} onOpenChange={(o) => !o && setSelectedAudit(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-2xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-2xl">
           {selectedAudit && (
             <div className="flex flex-col">
-              <div className="border-b border-slate-200 bg-slate-50/70 p-6">
+              <div className="border-b border-slate-200 bg-slate-50/70 p-4 sm:p-6">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-600">
@@ -485,7 +485,7 @@ export default function AuditHistoryPage() {
                 </div>
               </div>
 
-              <div className="space-y-5 p-6">
+              <div className="space-y-5 p-4 sm:p-6">
                 {detailRevenueRows.length > 0 && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
                     <div className="mb-3 flex items-center gap-2">
@@ -494,10 +494,10 @@ export default function AuditHistoryPage() {
                     </div>
                     <div className="space-y-2.5">
                       {detailRevenueRows.map((row) => (
-                        <div key={row.label} className="flex items-center gap-3">
-                          <div className="w-32 shrink-0 text-xs font-medium text-slate-600">{row.label}</div>
-                          <div className="flex-1"><Sparkbar value={row.val} max={Math.max(...detailRevenueRows.map((r) => r.val), 1)} color={row.accentHex} /></div>
-                          <div className="w-28 text-right font-mono text-xs font-semibold tabular-nums text-slate-900">{fmtCurrency(row.val, currency)}</div>
+                        <div key={row.label} className="flex items-center gap-2 sm:gap-3">
+                          <div className="w-24 shrink-0 truncate text-xs font-medium text-slate-600 sm:w-32">{row.label}</div>
+                          <div className="min-w-0 flex-1"><Sparkbar value={row.val} max={Math.max(...detailRevenueRows.map((r) => r.val), 1)} color={row.accentHex} /></div>
+                          <div className="w-24 shrink-0 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900 sm:w-28 sm:text-xs">{fmtCurrency(row.val, currency)}</div>
                         </div>
                       ))}
                     </div>
@@ -505,7 +505,7 @@ export default function AuditHistoryPage() {
                 )}
 
                 {(selectedAudit.occupancy != null || selectedAudit.adr != null || selectedAudit.revpar != null) && (
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
                     {[
                       { label: 'Occupancy', value: selectedAudit.occupancy != null ? `${Number(selectedAudit.occupancy).toFixed(1)}%` : '—' },
                       { label: 'ADR', value: selectedAudit.adr != null ? fmtCurrency(Number(selectedAudit.adr), currency) : '—' },

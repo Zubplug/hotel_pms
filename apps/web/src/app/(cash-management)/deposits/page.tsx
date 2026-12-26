@@ -213,7 +213,7 @@ export default async function DepositsPage() {
                 );
               })}
             </div>
-            <div className="mt-5 grid grid-cols-3 gap-3">
+            <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
               <div className="rounded-xl border border-amber-200/80 bg-amber-50 p-3">
                 <p className="text-[11px] font-semibold text-amber-800">Awaiting Submission</p>
                 <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">

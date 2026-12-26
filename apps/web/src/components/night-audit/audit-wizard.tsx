@@ -664,7 +664,7 @@ export function AuditWizard({
       <Dialog open={open} onOpenChange={(nextOpen) => { if (!executing) onOpenChange(nextOpen); }}>
         <DialogContent
           showCloseButton={false}
-          className="!fixed !top-2 !right-2 !bottom-2 !left-2 !flex !h-auto !max-h-none !min-h-0 !w-auto !max-w-none !translate-x-0 !translate-y-0 data-open:animate-none data-closed:animate-none flex-col !gap-0 overflow-hidden rounded-2xl border-slate-200 bg-[#f6f7f9] p-0 text-slate-900 shadow-2xl"
+          className="!fixed !top-0 !right-0 !bottom-0 !left-0 !flex !h-dvh !max-h-none !min-h-0 !w-auto !max-w-none !translate-x-0 !translate-y-0 data-open:animate-none data-closed:animate-none flex-col !gap-0 overflow-hidden rounded-none border-0 bg-[#f6f7f9] p-0 text-slate-900 shadow-2xl sm:!top-2 sm:!right-2 sm:!bottom-2 sm:!left-2 sm:!h-auto sm:rounded-2xl sm:border sm:border-slate-200"
           style={{ transform: 'none' }}
         >
           {/* ── Header ── */}
@@ -827,11 +827,11 @@ export function AuditWizard({
           )}
 
           {/* ── Main layout ── */}
-          <div className="grid min-h-0 flex-1 overflow-hidden md:grid-cols-[280px_1fr]">
-            {/* ── Sidebar ── */}
-            <div className="flex min-h-0 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/80">
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 pb-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <div className="space-y-1.5">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:grid md:grid-cols-[280px_1fr]">
+            {/* ── Sidebar (horizontal step strip on mobile, vertical rail on desktop) ── */}
+            <div className="shrink-0 border-b border-slate-200 bg-slate-50/90 md:flex md:min-h-0 md:flex-col md:overflow-hidden md:border-r md:border-b-0">
+              <div className="overflow-x-auto overscroll-contain p-2.5 [scrollbar-width:none] md:min-h-0 md:flex-1 md:overflow-y-auto md:p-3.5 md:pb-12 [&::-webkit-scrollbar]:hidden">
+                <div className="flex gap-1.5 md:flex-col md:space-y-1.5 md:gap-0">
                   {STEPS.map((item, idx) => {
                     const { Icon } = item;
                     const isActive = step === idx;
@@ -845,21 +845,21 @@ export function AuditWizard({
                         key={item.title}
                         type="button"
                         onClick={() => setStep(idx)}
-                        className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left text-sm transition-all ${
+                        className={`group relative flex shrink-0 items-center gap-2 overflow-hidden rounded-xl border px-2.5 py-2 text-left text-xs transition-all md:w-full md:gap-3 md:px-3 md:py-2.5 md:text-sm ${
                           isActive
                             ? item.activeClass
-                            : 'border-transparent text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                            : 'border-slate-200/70 bg-white/60 text-slate-600 hover:bg-white hover:text-slate-900 md:border-transparent md:bg-transparent md:hover:bg-white/70'
                         }`}
                       >
                         {isActive && (
                           <span
-                            className="absolute inset-y-2.5 left-0 w-[3px] rounded-full"
+                            className="absolute inset-x-2.5 bottom-0 h-[2.5px] rounded-full md:inset-x-auto md:inset-y-2.5 md:left-0 md:h-auto md:w-[3px]"
                             style={{ backgroundColor: item.barColor }}
                           />
                         )}
 
                         <span
-                          className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                          className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors md:h-8 md:w-8 md:rounded-lg ${
                             isStepClear
                               ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                               : isActive
@@ -867,12 +867,12 @@ export function AuditWizard({
                               : 'border-slate-200 bg-white text-slate-500 group-hover:text-slate-700'
                           }`}
                         >
-                          {isStepClear ? <Check className="h-3.5 w-3.5" /> : <Icon className="h-3.5 w-3.5" />}
+                          {isStepClear ? <Check className="h-3 w-3 md:h-3.5 md:w-3.5" /> : <Icon className="h-3 w-3 md:h-3.5 md:w-3.5" />}
                         </span>
 
-                        <span className="relative z-10 min-w-0 flex-1">
-                          <span className="flex items-center justify-between gap-2">
-                            <b className="block truncate text-[13px] font-semibold">{idx + 1}. {item.title}</b>
+                        <span className="relative z-10 min-w-0 md:flex-1">
+                          <span className="flex items-center justify-between gap-1.5 md:gap-2">
+                            <b className="block whitespace-nowrap text-xs font-semibold md:truncate md:text-[13px]">{idx + 1}. {item.title}</b>
                             {idx < 4 && (
                               <span
                                 className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-bold ${
@@ -887,16 +887,16 @@ export function AuditWizard({
                               </span>
                             )}
                           </span>
-                          <small className="mt-0.5 block truncate text-[10px] leading-relaxed text-slate-500">{item.desc}</small>
+                          <small className="mt-0.5 hidden truncate text-[10px] leading-relaxed text-slate-500 md:block">{item.desc}</small>
                         </span>
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Readiness Summary Card */}
+                {/* Readiness Summary Card (desktop sidebar) */}
                 <div
-                  className={`mt-5 rounded-xl border p-3.5 ${
+                  className={`mt-5 hidden rounded-xl border p-3.5 md:block ${
                     blockers > 0
                       ? 'border-rose-200 bg-rose-50/70'
                       : 'border-emerald-200 bg-emerald-50/70'
@@ -915,7 +915,7 @@ export function AuditWizard({
             </div>
 
             {/* ── Content area ── */}
-            <div className="flex min-w-0 flex-col overflow-hidden bg-[#f6f7f9]">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#f6f7f9]">
               <div className="shrink-0 border-b border-slate-200 bg-white/80 px-4 py-4 sm:px-8 sm:py-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -992,7 +992,7 @@ export function AuditWizard({
       </Dialog>
 
       <Dialog open={forceCloseOpen} onOpenChange={(next) => !forceClosing && setForceCloseOpen(next)}>
-        <DialogContent className="max-w-2xl border-slate-200 bg-white text-slate-900 shadow-xl">
+        <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto border-slate-200 bg-white text-slate-900 shadow-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-amber-800">
               <AlertTriangle className="h-5 w-5 text-amber-600" /> Force close shifts — exception only
@@ -1011,10 +1011,10 @@ export function AuditWizard({
               <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Shifts that will be locked</p>
               <div className="max-h-44 space-y-2 overflow-auto">
                 {forceCloseShifts.map((shift) => (
-                  <div key={`${shift.type}-${shift.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                    <div><span className="font-semibold text-slate-900">{shift.name}</span><span className="ml-2 text-slate-500">{shift.type} · {shift.owner}</span><span className="block font-mono text-[10px] tabular-nums text-slate-500">Expected {formatMoney(shift.expectedCash)}</span></div>
-                    <label className="shrink-0 text-right text-[10px] font-medium text-slate-500">Declared cash
-                      <input type="number" min="0" step="0.01" value={declaredCashByShift[shift.id] || ''} onChange={(event) => setDeclaredCashByShift((current) => ({ ...current, [shift.id]: event.target.value }))} placeholder={shift.expectedCash > 0 ? 'Required' : '0'} className="mt-1 block w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15" />
+                  <div key={`${shift.type}-${shift.id}`} className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <div className="min-w-0"><span className="font-semibold text-slate-900">{shift.name}</span><span className="ml-2 text-slate-500">{shift.type} · {shift.owner}</span><span className="block font-mono text-[10px] tabular-nums text-slate-500">Expected {formatMoney(shift.expectedCash)}</span></div>
+                    <label className="shrink-0 text-left text-[10px] font-medium text-slate-500 sm:text-right">Declared cash
+                      <input type="number" min="0" step="0.01" value={declaredCashByShift[shift.id] || ''} onChange={(event) => setDeclaredCashByShift((current) => ({ ...current, [shift.id]: event.target.value }))} placeholder={shift.expectedCash > 0 ? 'Required' : '0'} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-mono text-xs tabular-nums text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 sm:w-28" />
                     </label>
                   </div>
                 ))}
@@ -1030,9 +1030,9 @@ export function AuditWizard({
               <textarea id="force-close-reason" value={forceCloseReason} onChange={(event) => setForceCloseReason(event.target.value)} rows={3} placeholder="Document who was contacted and why Night Audit must intervene…" className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15" />
             </div>
             {forceCloseError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{forceCloseError}</p>}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={() => setForceCloseOpen(false)} disabled={forceClosing} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
-              <button type="button" onClick={handleForceClose} disabled={forceClosing || !forceCloseAcknowledged || forceCloseReason.trim().length < 10 || !forceCloseCashReady} className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="button" onClick={handleForceClose} disabled={forceClosing || !forceCloseAcknowledged || forceCloseReason.trim().length < 10 || !forceCloseCashReady} className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50">
                 {forceClosing && <Loader2 className="h-4 w-4 animate-spin" />} {forceClosing ? 'Closing shifts…' : 'Force close & submit for review'}
               </button>
             </div>

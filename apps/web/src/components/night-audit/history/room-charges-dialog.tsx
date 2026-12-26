@@ -119,7 +119,7 @@ export function RoomChargesDialog({
 
       <DialogContent
         showCloseButton={false}
-        className="!h-[90vh] !w-[calc(100vw-2rem)] !max-w-5xl overflow-hidden rounded-2xl border border-slate-200 !bg-white !p-0 text-slate-900 shadow-2xl"
+        className="!h-[90dvh] !w-[calc(100vw-1rem)] !max-w-5xl overflow-hidden rounded-2xl border border-slate-200 !bg-white !p-0 text-slate-900 shadow-2xl sm:!w-[calc(100vw-2rem)]"
       >
         <div className="flex h-full flex-col overflow-hidden">
           <div className="shrink-0 border-b border-slate-200 bg-slate-50/70 px-6 py-4 sm:px-7">

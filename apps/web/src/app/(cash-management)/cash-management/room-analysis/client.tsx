@@ -558,7 +558,7 @@ export function RoomAnalysisClient() {
       <Dialog open={showRooms} onOpenChange={(open) => !open && setShowRooms(false)}>
         <DialogContent
           showCloseButton={false}
-          className={cn(CASH_DIALOG_CLASS, 'flex max-h-[88vh] flex-col sm:max-w-5xl')}
+          className={cn(CASH_DIALOG_CLASS, 'flex max-h-[88dvh] flex-col sm:max-w-5xl')}
         >
           <CashModalHeader
             icon={<Eye className="h-5 w-5" />}

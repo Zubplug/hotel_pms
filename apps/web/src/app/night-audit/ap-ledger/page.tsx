@@ -375,7 +375,7 @@ export default function AccountsPayableLedgerPage() {
       </div>
 
       <Dialog open={!!viewingFolioId} onOpenChange={(open) => !open && setViewingFolioId(null)}>
-        <DialogContent className="h-[90vh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-[1400px]">
+        <DialogContent className="h-[90dvh] w-[95vw] max-w-[1400px] overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:max-w-[1400px]">
           {viewingFolioId && <FolioDetailView folioId={viewingFolioId} onBack={() => setViewingFolioId(null)} readOnly={true} />}
         </DialogContent>
       </Dialog>

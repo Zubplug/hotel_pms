@@ -368,12 +368,12 @@ export function NightAuditLayout({
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 print:block print:h-auto print:overflow-visible print:bg-white">
+    <div className="flex h-dvh overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden print:hidden">
           <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" onClick={() => setSidebarOpen(false)} />
-          <div className="absolute inset-y-0 left-0 z-50 flex w-[264px] flex-col bg-white shadow-xl">
+          <div className="absolute inset-y-0 left-0 z-50 flex w-[264px] max-w-[85vw] flex-col bg-white shadow-xl">
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
@@ -401,12 +401,12 @@ export function NightAuditLayout({
         style={{ paddingLeft: sidebarWidth }}
       >
         {/* Top Sticky Header */}
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-md sm:px-6 print:hidden">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur-md sm:h-16 sm:gap-3 sm:px-6 print:hidden">
           {/* Left: Menu + Collapse + Breadcrumb */}
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 lg:hidden"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open menu"
             >
@@ -421,6 +421,10 @@ export function NightAuditLayout({
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
+
+            <span className="truncate text-xs font-semibold capitalize text-slate-900 sm:hidden">
+              {pathname === '/night-audit' ? 'Night Audit' : currentPageName}
+            </span>
 
             <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center gap-1.5 sm:flex">
               <span className="shrink-0 text-xs font-medium text-slate-400">Night Audit</span>
@@ -487,13 +491,13 @@ export function NightAuditLayout({
 
             {hasMultipleProperties !== false && (
               <PropertySelector
-                className="max-w-[140px] sm:max-w-[210px]"
+                className="max-w-[120px] sm:max-w-[210px]"
                 onMultiplePropertiesChange={setHasMultipleProperties}
               />
             )}
-            <AppSwitcher enabledModules={enabledModules} />
+            <AppSwitcher enabledModules={enabledModules} variant="light" />
             <div
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-semibold text-white"
+              className="hidden h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-semibold text-white sm:flex"
               title={userDisplay}
             >
               {userInitials}
@@ -503,7 +507,7 @@ export function NightAuditLayout({
 
         {/* Compact Mobile Business Date Strip */}
         {(formattedBusinessDate || auditMeta) && (
-          <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2 md:hidden print:hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-2 sm:px-4 md:hidden print:hidden">
             {formattedBusinessDate ? (
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums text-slate-700">
                 <CalendarDays className="h-3.5 w-3.5 text-indigo-600" />
@@ -514,7 +518,7 @@ export function NightAuditLayout({
               <Link
                 href={auditMeta.blockers > 0 ? '/night-audit/attention' : '/night-audit'}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                  'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold',
                   auditMeta.auditState === 'COMPLETED'
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                     : auditMeta.blockers > 0
@@ -533,7 +537,7 @@ export function NightAuditLayout({
         )}
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 overflow-y-auto bg-[#f6f7f9] print:flex-none print:h-auto print:overflow-visible print:bg-white">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-[#f6f7f9] pb-[env(safe-area-inset-bottom)] print:flex-none print:h-auto print:overflow-visible print:bg-white">
           <div className="mx-auto max-w-screen-2xl print:mx-0 print:w-full print:max-w-none">
             {children}
           </div>

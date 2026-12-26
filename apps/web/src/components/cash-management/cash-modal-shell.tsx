@@ -41,7 +41,7 @@ const CALLOUT_TONES: Record<'info' | 'warning' | 'danger' | 'success', string> =
 };
 
 export const CASH_DIALOG_CLASS =
-  'border border-slate-200 bg-white p-0 text-slate-900 shadow-[0_24px_64px_rgba(15,23,42,0.16)] overflow-hidden sm:rounded-2xl';
+  'rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-[0_24px_64px_rgba(15,23,42,0.16)] max-h-[90dvh] overflow-y-auto';
 
 export const CASH_FIELD_INPUT_CLASS =
   'h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10';
@@ -72,7 +72,7 @@ export function CashModalHeader({
 }) {
   const t = HEADER_TONES[tone];
   return (
-    <div className="border-b border-slate-200/80 bg-slate-50/70 px-6 py-4">
+    <div className="border-b border-slate-200/80 bg-slate-50/70 px-4 py-3.5 sm:px-6 sm:py-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <div
