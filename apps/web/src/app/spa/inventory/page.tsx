@@ -45,6 +45,7 @@ import {
   type SpaProductFormState,
 } from '@/components/spa/inventory/SpaProductModal';
 import { BarcodeLabelModal } from '@/components/spa/inventory/BarcodeLabelModal';
+import type { LabelPrintItem } from '@/lib/spa/barcode-print';
 
 type StockItemRow = {
   id: string;
@@ -192,6 +193,7 @@ export default function SpaInventoryPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const [locationId, setLocationId] = useState('');
+  const [locationName, setLocationName] = useState('');
   const [locationWarehouseId, setLocationWarehouseId] = useState('');
   const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string; code?: string | null; type?: string; isDefault?: boolean }>>([]);
   const [stockItems, setStockItems] = useState<StockItemRow[]>([]);
@@ -207,8 +209,9 @@ export default function SpaInventoryPage() {
   const [saving, setSaving] = useState(false);
   const [itemForm, setItemForm] = useState<SpaProductFormState>(EMPTY_PRODUCT_FORM);
 
-  // Barcode Label modal
-  const [labelItem, setLabelItem] = useState<StockItemRow | null>(null);
+  // Isolated Barcode Label print modal (single or batch)
+  const [labelQueue, setLabelQueue] = useState<LabelPrintItem[]>([]);
+  const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
 
   // Archive / Delete confirmation modal
   const [archiveTarget, setArchiveTarget] = useState<StockItemRow | null>(null);
@@ -263,6 +266,7 @@ export default function SpaInventoryPage() {
       } else if (res.data) {
         const d = res.data;
         if (d.location?.id && !locationId) setLocationId(d.location.id);
+        if (d.location?.name) setLocationName(String(d.location.name));
         if (d.location?.warehouseId) setLocationWarehouseId(d.location.warehouseId);
         setWarehouses(d.warehouses ?? []);
         setStockItems(d.stockItems ?? []);
@@ -542,15 +546,79 @@ export default function SpaInventoryPage() {
     }
   }
 
+  const toLabelPrintItem = useCallback(
+    (
+      item: StockItemRow,
+      overrides?: { copies?: number; batchNumber?: string | null; expiryDate?: string | null },
+    ): LabelPrintItem => {
+      const rp = item.spaRetailProducts?.[0];
+      return {
+        id: item.id,
+        name: item.name,
+        sku: item.sku ?? null,
+        barcode: String(item.barcode || '').trim(),
+        retailPrice: rp ? Number(rp.retailPrice) : null,
+        brand: rp?.brand ?? null,
+        variantLabel: rp?.variantLabel ?? null,
+        batchNumber: overrides?.batchNumber ?? null,
+        expiryDate: overrides?.expiryDate ?? null,
+        onHand: Number(item.quantityOnHand ?? 0),
+        copies: overrides?.copies ?? 1,
+      };
+    },
+    [],
+  );
+
+  const visibleBarcodedIds = useMemo(
+    () => filteredItems.filter((i) => Boolean(i.barcode?.trim())).map((i) => i.id),
+    [filteredItems],
+  );
+
+  const allVisibleSelected =
+    visibleBarcodedIds.length > 0 &&
+    visibleBarcodedIds.every((id) => selectedLabelIds.includes(id));
+
+  const toggleSelectLabel = (id: string) => {
+    setSelectedLabelIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedLabelIds((prev) => {
+      if (allVisibleSelected) {
+        const drop = new Set(visibleBarcodedIds);
+        return prev.filter((id) => !drop.has(id));
+      }
+      return Array.from(new Set([...prev, ...visibleBarcodedIds]));
+    });
+  };
+
+  const openBatchPrintModal = () => {
+    const queue = stockItems
+      .filter((item) => selectedLabelIds.includes(item.id) && Boolean(item.barcode?.trim()))
+      .map((item) => toLabelPrintItem(item, { copies: 1 }));
+    if (queue.length === 0) {
+      toast.error('Select at least one product with a barcode.');
+      return;
+    }
+    setLabelQueue(queue);
+  };
+
   async function handleReceiveBatch(e: React.FormEvent) {
     e.preventDefault();
     if (!batchModalItem) return;
+    const receivedItem = batchModalItem;
+    const receivedQty = Math.max(1, Math.ceil(Number(batchForm.quantity) || 1));
+    const receivedBatchNo = batchForm.batchNumber.trim();
+    const receivedExpiry = batchForm.expiryDate || null;
+
     setSaving(true);
     const res = await provider.spa.receiveStockBatch({
       spaLocationId: locationId || undefined,
-      stockItemId: batchModalItem.id,
-      batchNumber: batchForm.batchNumber.trim(),
-      expiryDate: batchForm.expiryDate || null,
+      stockItemId: receivedItem.id,
+      batchNumber: receivedBatchNo,
+      expiryDate: receivedExpiry,
       quantity: Number(batchForm.quantity),
       unitCost: Number(batchForm.unitCost),
       supplierName: batchForm.supplierName.trim() || null,
@@ -561,9 +629,28 @@ export default function SpaInventoryPage() {
       toast.error(res.error);
       return;
     }
-    toast.success(`Received batch ${batchForm.batchNumber}`);
     setBatchModalItem(null);
     await loadInventory(true);
+
+    if (receivedItem.barcode?.trim()) {
+      toast.success(`Received batch ${receivedBatchNo}`, {
+        duration: 8000,
+        action: {
+          label: `Print ${receivedQty} Label${receivedQty === 1 ? '' : 's'}`,
+          onClick: () => {
+            setLabelQueue([
+              toLabelPrintItem(receivedItem, {
+                copies: receivedQty,
+                batchNumber: receivedBatchNo,
+                expiryDate: receivedExpiry,
+              }),
+            ]);
+          },
+        },
+      });
+    } else {
+      toast.success(`Received batch ${receivedBatchNo}`);
+    }
   }
 
   async function handleAdjustStock(e: React.FormEvent) {
@@ -810,6 +897,31 @@ export default function SpaInventoryPage() {
             </div>
           </div>
 
+          {selectedLabelIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-400/35 bg-teal-500/10 px-4 py-2.5 text-xs text-teal-100">
+              <span className="font-semibold">
+                {selectedLabelIds.length} product{selectedLabelIds.length === 1 ? '' : 's'} selected for label printing
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLabelIds([])}
+                  className="h-8 rounded-lg border border-white/[0.15] px-3 text-[11px] font-medium text-slate-200 hover:bg-white/[0.08]"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={openBatchPrintModal}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-400 px-3 text-[11px] font-bold text-slate-950 hover:bg-teal-300"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print Labels ({selectedLabelIds.length})
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className={`${spaCardClass} overflow-hidden`}>
             {filteredItems.length === 0 ? (
               <SpaEmptyState
@@ -823,9 +935,19 @@ export default function SpaInventoryPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[820px] text-left text-xs">
+                <table className="w-full min-w-[860px] text-left text-xs">
                   <thead className={spaTableHeadClass}>
                     <tr>
+                      <th className="w-10 px-3 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all visible products for barcode printing"
+                          checked={allVisibleSelected}
+                          disabled={visibleBarcodedIds.length === 0}
+                          onChange={toggleSelectAllVisible}
+                          className="h-3.5 w-3.5 rounded accent-teal-500 disabled:opacity-40"
+                        />
+                      </th>
                       <th className="px-4 py-3">Product &amp; Identifiers</th>
                       <th className="px-4 py-3">Type &amp; Channels</th>
                       <th className="px-4 py-3">Stock Level</th>
@@ -849,9 +971,24 @@ export default function SpaInventoryPage() {
                           : qty > 0
                             ? 100
                             : 0;
+                      const hasBarcode = Boolean(item.barcode?.trim());
+                      const isSelected = selectedLabelIds.includes(item.id);
 
                       return (
-                        <tr key={item.id} className="transition hover:bg-white/[0.025]">
+                        <tr
+                          key={item.id}
+                          className={`transition ${isSelected ? 'bg-teal-500/[0.06]' : 'hover:bg-white/[0.025]'}`}
+                        >
+                          <td className="px-3 py-3 text-center">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${item.name} for barcode printing`}
+                              checked={isSelected}
+                              disabled={!hasBarcode}
+                              onChange={() => toggleSelectLabel(item.id)}
+                              className="h-3.5 w-3.5 rounded accent-teal-500 disabled:opacity-30"
+                            />
+                          </td>
                           <td className="px-4 py-3">
                             <div className="flex items-start gap-3">
                               {retail?.imageUrl ? (
@@ -889,7 +1026,7 @@ export default function SpaInventoryPage() {
                                   {item.barcode ? (
                                     <button
                                       type="button"
-                                      onClick={() => setLabelItem(item)}
+                                      onClick={() => setLabelQueue([toLabelPrintItem(item)])}
                                       title="View & print barcode label"
                                       className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#08111e] px-1.5 py-0.5 font-mono text-slate-300 hover:border-teal-400/40 hover:text-teal-200"
                                     >
@@ -992,7 +1129,7 @@ export default function SpaInventoryPage() {
                               {item.barcode && (
                                 <button
                                   type="button"
-                                  onClick={() => setLabelItem(item)}
+                                  onClick={() => setLabelQueue([toLabelPrintItem(item)])}
                                   title="Print barcode label"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] text-slate-300 hover:bg-white/[0.09] hover:text-white"
                                 >
@@ -1367,20 +1504,12 @@ export default function SpaInventoryPage() {
         onSubmit={handleSaveItem}
       />
 
-      {/* Printable EAN-13 Barcode Label Modal */}
+      {/* Isolated Vector EAN-13 Barcode Label Print Modal (Single & Batch) */}
       <BarcodeLabelModal
-        open={Boolean(labelItem)}
-        onClose={() => setLabelItem(null)}
-        name={labelItem?.name || ''}
-        sku={labelItem?.sku}
-        barcode={labelItem?.barcode}
-        retailPrice={
-          labelItem?.spaRetailProducts?.[0]
-            ? Number(labelItem.spaRetailProducts[0].retailPrice)
-            : null
-        }
-        brand={labelItem?.spaRetailProducts?.[0]?.brand}
-        variantLabel={labelItem?.spaRetailProducts?.[0]?.variantLabel}
+        open={labelQueue.length > 0}
+        onClose={() => setLabelQueue([])}
+        items={labelQueue}
+        storeName={locationName}
       />
 
       {/* Archive / Delete Confirmation Modal */}
