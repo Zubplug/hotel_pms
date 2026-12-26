@@ -6,5 +6,5 @@ export const metadata: Metadata = {
 };
 
 export default function RoomAnalysisPage() {
-  return <div className="cashier-dark-surface min-h-full bg-[#07111f]"><RoomAnalysisClient /></div>;
+  return <div className="min-h-full bg-[#f6f7f9] text-slate-900"><RoomAnalysisClient /></div>;
 }

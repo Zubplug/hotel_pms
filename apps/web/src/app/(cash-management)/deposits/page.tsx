@@ -109,7 +109,7 @@ export default async function DepositsPage() {
   }));
 
   return (
-    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
+    <div className="min-h-full bg-[#f6f7f9] text-slate-900">
       <CashHeroHeader
         eyebrow="Banking Control"
         title="Bank Deposits"
@@ -141,27 +141,27 @@ export default async function DepositsPage() {
         }
       />
 
-      <div className="mx-auto max-w-[1520px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <CashMetricTile
             label="Open Bank Pipeline"
             value={formatTreasuryMoney(pipelineAmount)}
             helper={`${pendingDeposits.length} batch${pendingDeposits.length === 1 ? '' : 'es'} awaiting submission`}
-            icon={<Banknote className="h-5 w-5" />}
+            icon={<Banknote className="h-4 w-4" />}
             tone="amber"
           />
           <CashMetricTile
             label="Reconciled Value"
             value={formatTreasuryMoney(reconciledAmount)}
             helper={`${reconciled.length} verified deposit${reconciled.length === 1 ? '' : 's'}`}
-            icon={<CheckCircle2 className="h-5 w-5" />}
+            icon={<CheckCircle2 className="h-4 w-4" />}
             tone="emerald"
           />
           <CashMetricTile
             label="Deposited"
             value={deposited.length}
             helper="Awaiting bank statement credit"
-            icon={<Clock3 className="h-5 w-5" />}
+            icon={<Clock3 className="h-4 w-4" />}
             tone="cyan"
           />
           <CashMetricTile
@@ -172,7 +172,7 @@ export default async function DepositsPage() {
                 ? `${formatTreasuryMoney(Math.abs(exceptionAmount))} net difference`
                 : 'Zero variance exceptions'
             }
-            icon={<AlertTriangle className="h-5 w-5" />}
+            icon={<AlertTriangle className="h-4 w-4" />}
             tone={exceptions.length ? 'rose' : 'slate'}
           />
         </div>
@@ -184,7 +184,7 @@ export default async function DepositsPage() {
             subtitle="Expected cash entering banking batches over the trailing 7 days."
             icon={<Activity className="h-4 w-4" />}
             tone="emerald"
-            action={<TrendingUp className="h-4 w-4 text-emerald-300" />}
+            action={<TrendingUp className="h-4 w-4 text-emerald-600" />}
             bodyClassName="p-5 sm:p-6"
           >
             <div className="flex h-36 items-end gap-2.5 sm:gap-4">
@@ -198,11 +198,11 @@ export default async function DepositsPage() {
                     className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
                   >
                     <div className="relative flex h-full w-full items-end justify-center">
-                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#0D0E12] px-2.5 py-1 text-[10px] font-semibold text-[#F8F6F0] shadow-xl tabular-nums group-hover:block">
+                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-slate-200 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-white shadow-lg tabular-nums group-hover:block">
                         {formatTreasuryMoney(day.amount, 'NGN', 0)} · {day.count}
                       </span>
                       <div
-                        className="w-full max-w-12 rounded-t-lg bg-gradient-to-t from-emerald-500/80 to-cyan-300/75 transition-all group-hover:from-emerald-400 group-hover:to-cyan-200"
+                        className="w-full max-w-12 rounded-t-md bg-emerald-600/85 transition-all group-hover:bg-emerald-600"
                         style={{ height: `${height}%` }}
                       />
                     </div>
@@ -214,19 +214,19 @@ export default async function DepositsPage() {
               })}
             </div>
             <div className="mt-5 grid grid-cols-3 gap-3">
-              <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-3">
-                <p className="text-[11px] font-semibold text-amber-300">Awaiting Submission</p>
-                <p className="mt-1 text-xl font-black text-white tabular-nums">
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50 p-3">
+                <p className="text-[11px] font-semibold text-amber-800">Awaiting Submission</p>
+                <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
                   {pendingDeposits.length}
                 </p>
               </div>
-              <div className="rounded-xl border border-cyan-400/20 bg-cyan-500/[0.08] p-3">
-                <p className="text-[11px] font-semibold text-cyan-300">Deposited</p>
-                <p className="mt-1 text-xl font-black text-white tabular-nums">{deposited.length}</p>
+              <div className="rounded-xl border border-sky-200/80 bg-sky-50 p-3">
+                <p className="text-[11px] font-semibold text-sky-800">Deposited</p>
+                <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">{deposited.length}</p>
               </div>
-              <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] p-3">
-                <p className="text-[11px] font-semibold text-emerald-300">Reconciled</p>
-                <p className="mt-1 text-xl font-black text-white tabular-nums">
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50 p-3">
+                <p className="text-[11px] font-semibold text-emerald-800">Reconciled</p>
+                <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">
                   {reconciled.length}
                 </p>
               </div>
@@ -243,47 +243,47 @@ export default async function DepositsPage() {
           >
             {allowedProperties.length === 1 && generalCashierSafe && cashInTransit ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] p-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]">
+                <div className="rounded-xl border border-indigo-200/80 bg-indigo-50 p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-indigo-800">
                     General Cashier Safe
                   </p>
-                  <p className="mt-1.5 text-lg font-black text-white tabular-nums">
+                  <p className="mt-1.5 text-lg font-semibold text-slate-900 tabular-nums">
                     {formatTreasuryMoney(generalCashierSafe.balance)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
+                  <p className="mt-0.5 text-[11px] text-slate-600">
                     Received handovers
                   </p>
                 </div>
-                <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300">
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50 p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-amber-800">
                     Cash in Transit
                   </p>
-                  <p className="mt-1.5 text-lg font-black text-white tabular-nums">
+                  <p className="mt-1.5 text-lg font-semibold text-slate-900 tabular-nums">
                     {formatTreasuryMoney(cashInTransit.balance)}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
+                  <p className="mt-0.5 text-[11px] text-slate-600">
                     Staged for banking
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-xs text-slate-400">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
                 Multi-property scope active. Deposits are automatically prepared after handover confirmation.
               </div>
             )}
 
-            <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3.5">
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
               <div>
-                <p className="text-xs font-semibold text-white">Exception Queue</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">
+                <p className="text-xs font-semibold text-slate-900">Exception Queue</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
                   Variances remain pinned until explained
                 </p>
               </div>
               <span
                 className={
                   exceptions.length
-                    ? 'text-xs font-bold text-rose-300'
-                    : 'text-xs font-bold text-emerald-300'
+                    ? 'text-xs font-semibold text-rose-700'
+                    : 'text-xs font-semibold text-emerald-700'
                 }
               >
                 {exceptions.length

@@ -14,14 +14,13 @@ function CashierFolioContent() {
   const isGeneralCashier = session?.user?.role === 'GENERAL_CASHIER';
   
   return (
-    <div className="min-h-full bg-[#09090B] p-4 sm:p-6">
+    <div className="min-h-full bg-[#f6f7f9] p-4 sm:p-6">
       <main className="mx-auto max-w-6xl">
         <FolioDetailView
           folioId={folioId}
           eventInvoiceId={searchParams.get('eventInvoiceId') || undefined}
           onBack={() => router.back()}
           readOnly={isGeneralCashier}
-          darkMode
         />
       </main>
     </div>

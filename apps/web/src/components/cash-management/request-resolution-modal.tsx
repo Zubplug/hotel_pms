@@ -140,26 +140,26 @@ export function RequestResolutionModal({
         <div className="space-y-4 px-6 py-5">
           <CashModalCallout
             tone="danger"
-            icon={<AlertTriangle className="h-4 w-4 text-rose-300" />}
+            icon={<AlertTriangle className="h-4 w-4 text-rose-600" />}
             title="Night Audit Question"
           >
             {exception.questionReason || 'Flagged for General Cashier review'}
           </CashModalCallout>
 
-          <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 text-xs">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                 Flagged Amount
               </span>
-              <span className="mt-1 block text-base font-black text-white tabular-nums">
+              <span className="mt-1 block text-base font-semibold text-slate-900 tabular-nums">
                 {formatCurrency(amount, currency)}
               </span>
             </div>
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                 Payment Method
               </span>
-              <span className="mt-1 block text-sm font-semibold text-slate-200">
+              <span className="mt-1 block text-sm font-semibold text-slate-800">
                 {tx?.method ? tx.method.replace(/_/g, ' ') : 'Not recorded'}
               </span>
             </div>
@@ -175,7 +175,7 @@ export function RequestResolutionModal({
                   <SelectItem
                     key={r.value}
                     value={r.value}
-                    className="focus:bg-white/[0.08] focus:text-white"
+                    className="focus:bg-slate-100 focus:text-slate-900"
                   >
                     {r.label}
                   </SelectItem>
@@ -199,12 +199,12 @@ export function RequestResolutionModal({
           </CashModalField>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+        <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -212,7 +212,7 @@ export function RequestResolutionModal({
             type="button"
             onClick={handleSubmit}
             disabled={isSubmitting || !reason}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
           >
             {isSubmitting ? (
               <Loader2 className="h-4 w-4 animate-spin" />

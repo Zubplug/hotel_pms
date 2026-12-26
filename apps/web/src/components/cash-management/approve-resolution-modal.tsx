@@ -89,38 +89,38 @@ export function ApproveResolutionModal({
 
         <div className="max-h-[65vh] space-y-5 overflow-y-auto px-6 py-5">
           <div>
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
               Transaction Context
             </p>
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 text-xs sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-4">
               <div>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   Amount
                 </span>
-                <span className="mt-1 block text-sm font-black text-white tabular-nums">
+                <span className="mt-1 block text-sm font-semibold text-slate-900 tabular-nums">
                   {formatCurrency(amount, currency)}
                 </span>
               </div>
               <div>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   Source
                 </span>
-                <span className="mt-1 block font-semibold text-slate-200">{source}</span>
+                <span className="mt-1 block font-semibold text-slate-800">{source}</span>
               </div>
               <div>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   Method
                 </span>
-                <span className="mt-1 block font-semibold text-slate-200">
+                <span className="mt-1 block font-semibold text-slate-800">
                   {tx?.method ? tx.method.replace(/_/g, ' ') : '—'}
                 </span>
               </div>
               <div>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   Reference
                 </span>
                 <span
-                  className="mt-1 block truncate font-mono font-semibold text-[#F3DDA8]"
+                  className="mt-1 block truncate font-mono font-semibold text-slate-900"
                   title={tx?.reference || ''}
                 >
                   {tx?.reference || tx?.providerRef || '—'}
@@ -131,7 +131,7 @@ export function ApproveResolutionModal({
 
           <CashModalCallout
             tone="danger"
-            icon={<AlertTriangle className="h-4 w-4 text-rose-300" />}
+            icon={<AlertTriangle className="h-4 w-4 text-rose-600" />}
             title="Night Audit Flag"
           >
             {exception.questionReason || 'Questioned during Night Audit reconciliation.'}
@@ -139,7 +139,7 @@ export function ApproveResolutionModal({
 
           <CashModalCallout
             tone="info"
-            icon={<FileCheck2 className="h-4 w-4 text-[#E5C17B]" />}
+            icon={<FileCheck2 className="h-4 w-4 text-indigo-600" />}
             title={`Proposed Treatment: ${exception.proposedResolution?.replace(/_/g, ' ') || 'Unassigned'}`}
           >
             {exception.resolutionNotes || 'No additional cashier notes provided.'}
@@ -159,12 +159,12 @@ export function ApproveResolutionModal({
           </CashModalField>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -173,7 +173,7 @@ export function ApproveResolutionModal({
               type="button"
               onClick={() => handleAction('reject')}
               disabled={isSubmitting}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/15 px-4 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 hover:text-white disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-4 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
             >
               <XCircle className="h-4 w-4" />
               Return / Reject
@@ -182,7 +182,7 @@ export function ApproveResolutionModal({
               type="button"
               onClick={() => handleAction('approve')}
               disabled={isSubmitting}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition hover:bg-emerald-500 disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-50"
             >
               {isSubmitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

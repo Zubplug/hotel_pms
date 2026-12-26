@@ -204,9 +204,9 @@ export function RoomAnalysisClient() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[70vh] items-center justify-center bg-[#09090B]">
-        <div className="flex items-center gap-3 text-sm font-semibold text-[#E5C17B]">
-          <Loader2 className="h-5 w-5 animate-spin" /> Loading room treasury intelligence…
+      <div className="flex min-h-[70vh] items-center justify-center bg-[#f6f7f9]">
+        <div className="flex items-center gap-3 text-sm font-medium text-slate-600">
+          <Loader2 className="h-5 w-5 animate-spin text-slate-500" /> Loading room treasury intelligence…
         </div>
       </div>
     );
@@ -214,13 +214,13 @@ export function RoomAnalysisClient() {
 
   if (error || !analytics) {
     return (
-      <div className="min-h-[70vh] bg-[#09090B] p-8">
-        <div className="mx-auto max-w-2xl rounded-2xl border border-rose-400/25 bg-rose-500/10 p-5 text-sm text-rose-200">
+      <div className="min-h-[70vh] bg-[#f6f7f9] p-8">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
           {error || 'Room analysis is unavailable.'}
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="ml-3 font-bold underline"
+            className="ml-3 font-semibold underline"
           >
             Try again
           </button>
@@ -233,57 +233,57 @@ export function RoomAnalysisClient() {
   const availableRooms = Math.max(0, Number(kpis.availableRooms || 0) - Number(kpis.occupiedRooms || 0));
 
   return (
-    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
+    <div className="min-h-full bg-[#f6f7f9] text-slate-900">
       <CashHeroHeader
         eyebrow="Cash Operations · Read Only"
         title="Room Revenue & Occupancy Analysis"
         description="Read-only occupancy, ADR, RevPAR, and room readiness telemetry supporting cash forecasting and reconciliation."
         pulseTone="indigo"
         statusBadge={
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5C17B]/30 bg-[#E5C17B]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#F3DDA8]">
-            <LockKeyhole className="h-3 w-3" /> Read-Only Ledger
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+            <LockKeyhole className="h-3 w-3 text-slate-500" /> Read-Only Ledger
           </span>
         }
         actions={
           <button
             type="button"
             onClick={() => setShowRooms(true)}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_10px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8]"
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
-            <Eye className="h-4 w-4" />
+            <Eye className="h-3.5 w-3.5" />
             Inspect Room Directory ({rooms.length})
           </button>
         }
       />
 
-      <div className="mx-auto max-w-[1520px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <CashMetricTile
             label="Occupancy"
             value={`${Number(kpis.occupancy || 0).toFixed(1)}%`}
             helper={`${kpis.occupiedRooms} of ${kpis.availableRooms} sellable rooms`}
-            icon={<Gauge className="h-5 w-5" />}
+            icon={<Gauge className="h-4 w-4" />}
             tone="indigo"
           />
           <CashMetricTile
             label="Room Revenue"
             value={money(kpis.roomRevenue)}
             helper="Current business-date total"
-            icon={<TrendingUp className="h-5 w-5" />}
+            icon={<TrendingUp className="h-4 w-4" />}
             tone="emerald"
           />
           <CashMetricTile
             label="ADR"
             value={money(kpis.adr)}
             helper={`RevPAR ${money(kpis.revpar)}`}
-            icon={<CalendarCheck className="h-5 w-5" />}
+            icon={<CalendarCheck className="h-4 w-4" />}
             tone="violet"
           />
           <CashMetricTile
             label="Sellable Availability"
             value={availableRooms}
             helper={`${outOfOrder} room${outOfOrder === 1 ? '' : 's'} out of inventory`}
-            icon={<BedDouble className="h-5 w-5" />}
+            icon={<BedDouble className="h-4 w-4" />}
             tone="amber"
           />
         </div>
@@ -292,7 +292,7 @@ export function RoomAnalysisClient() {
           <CashPanel
             eyebrow="14-Day Telemetry"
             title="Revenue & Occupancy Trend"
-            subtitle="Authoritative business-date room revenue paired with occupancy %. "
+            subtitle="Authoritative business-date room revenue paired with occupancy %."
             icon={<TrendingUp className="h-4 w-4" />}
             tone="indigo"
             bodyClassName="p-5 sm:p-6"
@@ -304,12 +304,12 @@ export function RoomAnalysisClient() {
                   margin={{ top: 8, right: 8, left: -14, bottom: 0 }}
                 >
                   <defs>
-                    <linearGradient id="roomRevenueDarkFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02} />
+                    <linearGradient id="roomRevenueLightFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#4f46e5" stopOpacity={0.2} />
+                      <stop offset="100%" stopColor="#4f46e5" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <CartesianGrid stroke="#e2e8f0" vertical={false} />
                   <XAxis
                     dataKey="date"
                     tick={{ fill: '#64748b', fontSize: 11 }}
@@ -346,29 +346,30 @@ export function RoomAnalysisClient() {
                         : [money(value), 'Room Revenue']
                     }
                     contentStyle={{
-                      backgroundColor: '#0D0E12',
-                      borderRadius: 12,
-                      borderColor: 'rgba(255,255,255,0.12)',
-                      color: '#f8fafc',
+                      backgroundColor: '#ffffff',
+                      borderRadius: 10,
+                      borderColor: '#e2e8f0',
+                      color: '#0f172a',
+                      boxShadow: '0 10px 24px rgba(15, 23, 42, 0.08)',
                     }}
-                    labelStyle={{ color: '#94a3b8' }}
+                    labelStyle={{ color: '#475569', fontWeight: 600 }}
                   />
                   <Area
                     yAxisId="revenue"
                     type="monotone"
                     dataKey="revenue"
                     name="Room Revenue"
-                    stroke="#818cf8"
-                    strokeWidth={2.5}
-                    fill="url(#roomRevenueDarkFill)"
+                    stroke="#4f46e5"
+                    strokeWidth={2}
+                    fill="url(#roomRevenueLightFill)"
                   />
                   <Area
                     yAxisId="occupancy"
                     type="monotone"
                     dataKey="occupancyPct"
                     name="Occupancy"
-                    stroke="#34d399"
-                    strokeWidth={2.5}
+                    stroke="#059669"
+                    strokeWidth={2}
                     fill="none"
                   />
                 </AreaChart>
@@ -384,35 +385,35 @@ export function RoomAnalysisClient() {
             tone="emerald"
             bodyClassName="p-5 sm:p-6 space-y-3"
           >
-            <div className="flex items-center justify-between rounded-xl border border-sky-400/20 bg-sky-500/[0.08] p-4">
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-sky-200">
-                <ArrowDownToLine className="h-4 w-4 text-sky-300" /> Arrivals Expected
+            <div className="flex items-center justify-between rounded-xl border border-sky-200/80 bg-sky-50 p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-sky-900">
+                <ArrowDownToLine className="h-4 w-4 text-sky-600" /> Arrivals Expected
               </span>
-              <strong className="text-xl font-black text-white tabular-nums">
+              <strong className="text-xl font-semibold text-slate-900 tabular-nums">
                 {kpis.arrivals}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-violet-400/20 bg-violet-500/[0.08] p-4">
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-violet-200">
-                <ArrowUpFromLine className="h-4 w-4 text-violet-300" /> Departures Due
+            <div className="flex items-center justify-between rounded-xl border border-violet-200/80 bg-violet-50 p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-violet-900">
+                <ArrowUpFromLine className="h-4 w-4 text-violet-600" /> Departures Due
               </span>
-              <strong className="text-xl font-black text-white tabular-nums">
+              <strong className="text-xl font-semibold text-slate-900 tabular-nums">
                 {kpis.departures}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] p-4">
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-emerald-200">
-                <CheckCircle2 className="h-4 w-4 text-emerald-300" /> Clean & Available
+            <div className="flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50 p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-emerald-900">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Clean & Available
               </span>
-              <strong className="text-xl font-black text-white tabular-nums">
+              <strong className="text-xl font-semibold text-slate-900 tabular-nums">
                 {cleanReady}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-4">
-              <span className="flex items-center gap-2.5 text-xs font-semibold text-amber-200">
-                <Clock3 className="h-4 w-4 text-amber-300" /> Turnover Queue
+            <div className="flex items-center justify-between rounded-xl border border-amber-200/80 bg-amber-50 p-4">
+              <span className="flex items-center gap-2.5 text-xs font-semibold text-amber-900">
+                <Clock3 className="h-4 w-4 text-amber-600" /> Turnover Queue
               </span>
-              <strong className="text-xl font-black text-white tabular-nums">{turnover}</strong>
+              <strong className="text-xl font-semibold text-slate-900 tabular-nums">{turnover}</strong>
             </div>
           </CashPanel>
         </div>
@@ -438,21 +439,21 @@ export function RoomAnalysisClient() {
                 return (
                   <div key={status}>
                     <div className="mb-1.5 flex justify-between text-xs">
-                      <span className={cn('font-semibold', danger ? 'text-rose-300' : 'text-slate-200')}>
+                      <span className={cn('font-medium', danger ? 'text-rose-700' : 'text-slate-700')}>
                         {label(status)}
                       </span>
-                      <span className="font-semibold text-slate-400 tabular-nums">
+                      <span className="font-semibold text-slate-600 tabular-nums">
                         {count} · {percentage}%
                       </span>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-white/[0.07]">
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                       <div
                         className={cn(
                           'h-full rounded-full',
                           danger
                             ? 'bg-rose-500'
                             : status === 'OCCUPIED'
-                            ? 'bg-[#E5C17B]'
+                            ? 'bg-indigo-600'
                             : 'bg-emerald-500'
                         )}
                         style={{ width: `${percentage}%` }}
@@ -480,15 +481,15 @@ export function RoomAnalysisClient() {
               roomTypeGroups.map(([name, count]) => (
                 <div
                   key={name}
-                  className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-4 py-3"
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="rounded-lg border border-[#E5C17B]/25 bg-[#E5C17B]/12 p-2 text-[#E5C17B]">
+                    <span className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600">
                       <BedDouble className="h-4 w-4" />
                     </span>
-                    <span className="text-xs font-semibold text-slate-200">{name}</span>
+                    <span className="text-xs font-medium text-slate-800">{name}</span>
                   </div>
-                  <span className="text-xs font-bold text-white tabular-nums">
+                  <span className="text-xs font-semibold text-slate-900 tabular-nums">
                     {count} room{count === 1 ? '' : 's'}
                   </span>
                 </div>
@@ -508,40 +509,40 @@ export function RoomAnalysisClient() {
           bodyClassName="p-5 sm:p-6"
         >
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.07] p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#E5C17B]">
+            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-800">
                 Occupancy Signal
               </p>
-              <p className="mt-1.5 text-sm font-bold text-white">
+              <p className="mt-1.5 text-sm font-semibold text-slate-900">
                 {Number(kpis.occupancy || 0) >= 70
                   ? 'Strong room utilization'
                   : 'Capacity remains available'}
               </p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-600">
                 Pair occupancy with ADR and RevPAR when auditing cash collection forecasts.
               </p>
             </div>
-            <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-800">
                 Revenue Signal
               </p>
-              <p className="mt-1.5 text-sm font-bold text-white tabular-nums">
+              <p className="mt-1.5 text-sm font-semibold text-slate-900 tabular-nums">
                 {money(kpis.roomRevenue)} room revenue
               </p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-600">
                 ADR reflects average occupied-room yield for this active business date.
               </p>
             </div>
-            <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-amber-800">
                 Inventory Signal
               </p>
-              <p className="mt-1.5 text-sm font-bold text-white">
+              <p className="mt-1.5 text-sm font-semibold text-slate-900">
                 {outOfOrder
                   ? `${outOfOrder} room${outOfOrder === 1 ? '' : 's'} unavailable`
                   : 'All rooms sellable'}
               </p>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-600">
                 Inventory constraints are managed through maintenance and rooms teams.
               </p>
             </div>
@@ -568,14 +569,14 @@ export function RoomAnalysisClient() {
             onClose={() => setShowRooms(false)}
           />
 
-          <div className="flex flex-col gap-3 border-b border-white/[0.08] bg-[#0a101d] px-6 py-4 sm:flex-row">
+          <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4 sm:flex-row">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 value={roomSearch}
                 onChange={(event) => setRoomSearch(event.target.value)}
                 placeholder="Search room number, room type, or building…"
-                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#14161D] pl-10 pr-3 text-sm text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/55 focus:outline-none"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
               />
             </div>
             <div className="sm:w-52">
@@ -587,14 +588,14 @@ export function RoomAnalysisClient() {
                   <SelectValue placeholder="All statuses" />
                 </SelectTrigger>
                 <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
-                  <SelectItem value="ALL" className="focus:bg-white/[0.08] focus:text-white">
+                  <SelectItem value="ALL" className="focus:bg-slate-100 focus:text-slate-900">
                     All statuses
                   </SelectItem>
                   {statusGroups.map(({ status }) => (
                     <SelectItem
                       key={status}
                       value={status}
-                      className="focus:bg-white/[0.08] focus:text-white"
+                      className="focus:bg-slate-100 focus:text-slate-900"
                     >
                       {label(status)}
                     </SelectItem>
@@ -604,7 +605,7 @@ export function RoomAnalysisClient() {
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <div className="min-h-0 flex-1 overflow-y-auto bg-[#f6f7f9] p-6">
             {visibleRooms.length === 0 ? (
               <CashEmptyState
                 icon={<BedDouble className="h-6 w-6" />}
@@ -638,19 +639,19 @@ export function RoomAnalysisClient() {
                   return (
                     <div
                       key={room.id}
-                      className="rounded-xl border border-white/[0.08] bg-[#111216] p-4"
+                      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="text-base font-bold text-white">Room {room.number}</p>
-                          <p className="mt-0.5 text-xs text-slate-400">
+                          <p className="text-base font-semibold text-slate-900">Room {room.number}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">
                             {room.roomType?.name || 'Unassigned type'}
                             {room.floor?.number !== null && room.floor?.number !== undefined
                               ? ` · Floor ${room.floor.number}`
                               : ''}
                           </p>
                           {activeRes && (
-                            <p className="mt-1 text-xs font-semibold text-[#F3DDA8]">
+                            <p className="mt-1 text-xs font-medium text-indigo-700">
                               Guest: {guestName || 'Guest name unavailable'}
                             </p>
                           )}
@@ -663,12 +664,12 @@ export function RoomAnalysisClient() {
                         />
                       </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/[0.07] pt-3 text-xs">
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-xs">
                         <div>
                           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                             Housekeeping
                           </p>
-                          <p className="mt-0.5 font-medium text-slate-200">
+                          <p className="mt-0.5 font-medium text-slate-800">
                             {room.housekeepingStatus ? label(room.housekeepingStatus) : '—'}
                           </p>
                         </div>
@@ -676,15 +677,15 @@ export function RoomAnalysisClient() {
                           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                             Maintenance
                           </p>
-                          <p className="mt-0.5 font-medium text-slate-200">
+                          <p className="mt-0.5 font-medium text-slate-800">
                             {room.maintenanceStatus ? label(room.maintenanceStatus) : 'Clear'}
                           </p>
                         </div>
                       </div>
 
                       {activeRes && debitBalance > 0 && (
-                        <div className="mt-3 border-t border-white/[0.07] pt-2.5">
-                          <span className="inline-flex items-center rounded-full border border-rose-400/25 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-rose-200 tabular-nums">
+                        <div className="mt-3 border-t border-slate-100 pt-2.5">
+                          <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 tabular-nums">
                             Open Folio Debit: {money(debitBalance)}
                           </span>
                         </div>
@@ -696,11 +697,11 @@ export function RoomAnalysisClient() {
             )}
           </div>
 
-          <div className="flex justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
             <button
               type="button"
               onClick={() => setShowRooms(false)}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
             >
               Close Directory
             </button>

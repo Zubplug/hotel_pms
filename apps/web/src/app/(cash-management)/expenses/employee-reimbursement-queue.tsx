@@ -133,7 +133,7 @@ export function EmployeeReimbursementQueue() {
         icon={<ReceiptText className="h-4 w-4" />}
         tone="cyan"
         action={
-          <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-bold text-cyan-200 tabular-nums">
+          <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 tabular-nums">
             {claims.length} Queued
           </span>
         }
@@ -149,18 +149,18 @@ export function EmployeeReimbursementQueue() {
           claims.map((claim) => (
             <div
               key={claim.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 transition hover:bg-white/[0.05] sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 transition hover:bg-white sm:flex-row sm:items-center"
             >
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-cyan-200">
+                  <span className="font-mono text-xs font-semibold text-slate-900">
                     {claim.claimNumber}
                   </span>
-                  <span className="text-sm font-semibold text-white">{claim.staffName}</span>
+                  <span className="text-sm font-semibold text-slate-900">{claim.staffName}</span>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-slate-500">
                   {claim.description} ·{' '}
-                  <span className="text-slate-300">
+                  <span className="text-slate-700">
                     {claim.requestedPaymentMethod === 'BANK_TRANSFER'
                       ? 'Bank transfer requested'
                       : 'Cash payout requested'}
@@ -168,7 +168,7 @@ export function EmployeeReimbursementQueue() {
                 </p>
               </div>
               <div className="flex items-center justify-between gap-3 sm:justify-end">
-                <strong className="text-base font-black text-cyan-200 tabular-nums">
+                <strong className="text-base font-semibold text-slate-900 tabular-nums">
                   {formatTreasuryMoney(claim.amount || 0, claim.currency)}
                 </strong>
                 <button
@@ -182,7 +182,7 @@ export function EmployeeReimbursementQueue() {
                     setReference('');
                     setPaymentClaim(claim);
                   }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-cyan-600 px-3.5 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(8,145,178,0.28)] transition hover:bg-cyan-500"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
                 >
                   <Banknote className="h-3.5 w-3.5" />
                   Disburse Claim
@@ -217,14 +217,14 @@ export function EmployeeReimbursementQueue() {
                       className={cn(
                         'flex items-start gap-2 rounded-xl border p-3 text-left transition',
                         method === 'CASH'
-                          ? 'border-emerald-400/40 bg-emerald-500/12 text-white'
-                          : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
+                          ? 'border-emerald-500 bg-emerald-50 text-slate-900'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                       )}
                     >
-                      <Banknote className="mt-0.5 h-4 w-4 text-emerald-300" />
+                      <Banknote className="mt-0.5 h-4 w-4 text-emerald-600" />
                       <div>
-                        <p className="text-xs font-bold">Cash</p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">General Cashier safe</p>
+                        <p className="text-xs font-semibold">Cash</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">General Cashier safe</p>
                       </div>
                     </button>
                     <button
@@ -233,14 +233,14 @@ export function EmployeeReimbursementQueue() {
                       className={cn(
                         'flex items-start gap-2 rounded-xl border p-3 text-left transition',
                         method === 'BANK_TRANSFER'
-                          ? 'border-[#E5C17B]/45 bg-[#E5C17B]/12 text-[#F8F6F0]'
-                          : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
+                          ? 'border-indigo-500 bg-indigo-50 text-slate-900'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                       )}
                     >
-                      <Landmark className="mt-0.5 h-4 w-4 text-[#E5C17B]" />
+                      <Landmark className="mt-0.5 h-4 w-4 text-indigo-600" />
                       <div>
-                        <p className="text-xs font-bold">Bank Transfer</p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">Manual bank payout</p>
+                        <p className="text-xs font-semibold">Bank Transfer</p>
+                        <p className="mt-0.5 text-[10px] text-slate-500">Manual bank payout</p>
                       </div>
                     </button>
                   </div>
@@ -258,7 +258,7 @@ export function EmployeeReimbursementQueue() {
                             <SelectItem
                               key={bank.id}
                               value={bank.id}
-                              className="focus:bg-white/[0.08] focus:text-white"
+                              className="focus:bg-slate-100 focus:text-slate-900"
                             >
                               {bank.name} · {formatTreasuryMoney(bank.balance)}
                             </SelectItem>
@@ -279,17 +279,17 @@ export function EmployeeReimbursementQueue() {
                 )}
 
                 {error && (
-                  <CashModalCallout tone="danger" icon={<AlertTriangle className="h-4 w-4 text-rose-300" />}>
+                  <CashModalCallout tone="danger" icon={<AlertTriangle className="h-4 w-4 text-rose-600" />}>
                     {error}
                   </CashModalCallout>
                 )}
               </div>
-              <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => setPaymentClaim(null)}
                   disabled={Boolean(busy)}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   Cancel
                 </button>
@@ -300,7 +300,7 @@ export function EmployeeReimbursementQueue() {
                     (method === 'BANK_TRANSFER' && (!bankId || !reference.trim()))
                   }
                   onClick={() => void pay()}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-50"
                 >
                   {busy === paymentClaim.id ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

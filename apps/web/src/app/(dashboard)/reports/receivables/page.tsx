@@ -164,7 +164,7 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
   };
 
   return (
-    <div className="min-h-full bg-[#060b16] text-slate-100">
+    <div className="min-h-full bg-[#f6f7f9] text-slate-900">
       <CashHeroHeader
         eyebrow="Cash Collection Workspace"
         title="Receivables Control"
@@ -183,56 +183,56 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
           />
         }
         actions={
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void refetch()}
               disabled={isFetching}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.1] disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
             >
-              <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
+              <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} />
               Refresh
             </button>
             <button
               type="button"
               onClick={exportCsv}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-violet-400/30 bg-violet-600/20 px-4 text-xs font-semibold text-violet-100 transition hover:bg-violet-600/35"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-3.5 w-3.5" />
               Export CSV
             </button>
           </div>
         }
       />
 
-      <div className="mx-auto max-w-[1520px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <CashMetricTile
             label="Displayed Exposure"
             value={money(totalOutstanding)}
             helper={`${rows.length} open folio${rows.length === 1 ? '' : 's'}`}
-            icon={<WalletCards className="h-5 w-5" />}
+            icon={<WalletCards className="h-4 w-4" />}
             tone="violet"
           />
           <CashMetricTile
             label="Overdue Folios"
             value={overdue.length}
             helper={`${money(overdueExposure)} overdue exposure`}
-            icon={<AlertCircle className="h-5 w-5" />}
+            icon={<AlertCircle className="h-4 w-4" />}
             tone="rose"
           />
           <CashMetricTile
             label="In-House Folios"
             value={inHouse.length}
             helper="Settle prior to departure"
-            icon={<Users className="h-5 w-5" />}
+            icon={<Users className="h-4 w-4" />}
             tone="emerald"
           />
           <CashMetricTile
             label="Checked-Out Debt"
             value={checkedOut.length}
             helper="Post-checkout recovery required"
-            icon={<Banknote className="h-5 w-5" />}
+            icon={<Banknote className="h-4 w-4" />}
             tone="amber"
           />
         </div>
@@ -250,17 +250,17 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
               {buckets.map((bucket) => (
                 <div
                   key={bucket.label}
-                  className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4"
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-4"
                 >
                   <div className="mb-2 flex items-end justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-400">{bucket.label}</span>
-                    <span className="text-sm font-black text-white tabular-nums">
+                    <span className="text-xs font-medium text-slate-600">{bucket.label}</span>
+                    <span className="text-sm font-semibold text-slate-900 tabular-nums">
                       {money(bucket.value)}
                     </span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/[0.08]">
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-200/80">
                     <div
-                      className="h-full rounded-full bg-violet-400"
+                      className="h-full rounded-full bg-violet-600"
                       style={{ width: `${(bucket.value / maxBucket) * 100}%` }}
                     />
                   </div>
@@ -277,21 +277,21 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
             tone="emerald"
             bodyClassName="p-5 sm:p-6 space-y-2.5"
           >
-            <div className="flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] px-4 py-3 text-xs">
-              <span className="text-emerald-200">Collect before departure</span>
-              <strong className="text-sm font-black text-white tabular-nums">
+            <div className="flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50 px-4 py-3 text-xs">
+              <span className="font-medium text-emerald-800">Collect before departure</span>
+              <strong className="text-sm font-semibold text-slate-900 tabular-nums">
                 {inHouse.length}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-rose-400/20 bg-rose-500/[0.08] px-4 py-3 text-xs">
-              <span className="text-rose-200">Escalate overdue accounts</span>
-              <strong className="text-sm font-black text-white tabular-nums">
+            <div className="flex items-center justify-between rounded-xl border border-rose-200/80 bg-rose-50 px-4 py-3 text-xs">
+              <span className="font-medium text-rose-800">Escalate overdue accounts</span>
+              <strong className="text-sm font-semibold text-slate-900 tabular-nums">
                 {overdue.length}
               </strong>
             </div>
-            <div className="flex items-center justify-between rounded-xl border border-amber-400/20 bg-amber-500/[0.08] px-4 py-3 text-xs">
-              <span className="text-amber-200">Post-checkout follow-up</span>
-              <strong className="text-sm font-black text-white tabular-nums">
+            <div className="flex items-center justify-between rounded-xl border border-amber-200/80 bg-amber-50 px-4 py-3 text-xs">
+              <span className="font-medium text-amber-800">Post-checkout follow-up</span>
+              <strong className="text-sm font-semibold text-slate-900 tabular-nums">
                 {checkedOut.length}
               </strong>
             </div>
@@ -307,13 +307,13 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
           action={
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Guest, folio, room…"
-                  className="h-10 w-44 rounded-xl border border-white/[0.1] bg-[#070d1b] pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-violet-400/50 focus:outline-none"
+                  className="h-10 w-44 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
                 />
               </div>
               <div className="w-40">
@@ -322,19 +322,19 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
                     <SelectValue placeholder="Portfolio" />
                   </SelectTrigger>
                   <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
-                    <SelectItem value="ALL" className="focus:bg-white/[0.08] focus:text-white">
+                    <SelectItem value="ALL" className="focus:bg-slate-100 focus:text-slate-900">
                       All open folios
                     </SelectItem>
-                    <SelectItem value="IN_HOUSE" className="focus:bg-white/[0.08] focus:text-white">
+                    <SelectItem value="IN_HOUSE" className="focus:bg-slate-100 focus:text-slate-900">
                       In-house guests
                     </SelectItem>
                     <SelectItem
                       value="CHECKED_OUT"
-                      className="focus:bg-white/[0.08] focus:text-white"
+                      className="focus:bg-slate-100 focus:text-slate-900"
                     >
                       Checked-out guests
                     </SelectItem>
-                    <SelectItem value="OVERDUE" className="focus:bg-white/[0.08] focus:text-white">
+                    <SelectItem value="OVERDUE" className="focus:bg-slate-100 focus:text-slate-900">
                       Overdue only
                     </SelectItem>
                   </SelectContent>
@@ -346,13 +346,13 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
                     <SelectValue placeholder="Min balance" />
                   </SelectTrigger>
                   <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
-                    <SelectItem value="1" className="focus:bg-white/[0.08] focus:text-white">
+                    <SelectItem value="1" className="focus:bg-slate-100 focus:text-slate-900">
                       Above ₦0
                     </SelectItem>
-                    <SelectItem value="10000" className="focus:bg-white/[0.08] focus:text-white">
+                    <SelectItem value="10000" className="focus:bg-slate-100 focus:text-slate-900">
                       Above ₦10,000
                     </SelectItem>
-                    <SelectItem value="50000" className="focus:bg-white/[0.08] focus:text-white">
+                    <SelectItem value="50000" className="focus:bg-slate-100 focus:text-slate-900">
                       Above ₦50,000
                     </SelectItem>
                   </SelectContent>
@@ -363,19 +363,19 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
         >
           {isLoading ? (
             <div className="flex justify-center py-20">
-              <Loader2 className="h-7 w-7 animate-spin text-violet-400" />
+              <Loader2 className="h-7 w-7 animate-spin text-slate-500" />
             </div>
           ) : error ? (
-            <div className="m-6 rounded-xl border border-rose-400/25 bg-rose-500/10 p-5 text-xs text-rose-200">
+            <div className="m-6 rounded-xl border border-rose-200 bg-rose-50 p-5 text-xs text-rose-800">
               <div className="flex items-center gap-2 font-semibold">
-                <AlertCircle className="h-4 w-4 text-rose-300" />
+                <AlertCircle className="h-4 w-4 text-rose-600" />
                 Unable to load receivables
               </div>
               <p className="mt-1">{(error as Error).message}</p>
             </div>
           ) : rows.length === 0 ? (
             <CashEmptyState
-              icon={<CheckCircle2 className="h-6 w-6 text-emerald-400" />}
+              icon={<CheckCircle2 className="h-6 w-6 text-emerald-500" />}
               title="No balances match this view"
               description="Try widening the portfolio status filter or lowering the minimum balance threshold."
             />
@@ -383,46 +383,46 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-white/[0.07] bg-white/[0.02]">
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <tr className="border-b border-slate-100 bg-slate-50/70">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Guest / Folio
                     </th>
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Stay
                     </th>
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Aging
                     </th>
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Last Payment
                     </th>
-                    <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Outstanding
                     </th>
-                    <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       {readOnly ? 'View' : 'Action'}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-slate-100">
                   {rows.map((r) => (
-                    <tr key={r.folioId} className="transition-colors hover:bg-white/[0.03]">
-                      <td className="px-6 py-4">
-                        <p className="font-semibold text-white">
+                    <tr key={r.folioId} className="transition-colors hover:bg-slate-50/70">
+                      <td className="px-5 py-3.5">
+                        <p className="font-semibold text-slate-900">
                           {r.guest?.name || 'Unknown guest'}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-violet-200/80">
+                        <p className="mt-0.5 font-mono text-[11px] text-slate-500">
                           {r.folioNumber}
                         </p>
                         {r.guest?.phone && (
-                          <p className="mt-0.5 text-[11px] text-slate-400">{r.guest.phone}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">{r.guest.phone}</p>
                         )}
                       </td>
-                      <td className="px-6 py-4">
-                        <p className="text-xs font-semibold text-slate-200">
+                      <td className="px-5 py-3.5">
+                        <p className="text-xs font-semibold text-slate-800">
                           Room {r.reservation?.room || '—'}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
+                        <p className="mt-0.5 text-[11px] text-slate-500">
                           {r.reservation
                             ? `${format(new Date(r.reservation.checkIn), 'MMM d')} – ${format(
                                 new Date(r.reservation.checkOut),
@@ -431,7 +431,7 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
                             : 'No reservation'}
                         </p>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-5 py-3.5">
                         <CashStatusBadge
                           status={
                             r.aging.status === 'OVERDUE'
@@ -448,19 +448,19 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
                               : 'Current'
                           }
                         />
-                        <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                        <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
                           {r.aging.daysOutstanding || 0} days outstanding
                         </p>
                       </td>
-                      <td className="px-6 py-4 text-xs text-slate-400">
+                      <td className="px-5 py-3.5 text-xs text-slate-500">
                         {r.aging.lastPaymentDate
                           ? format(new Date(r.aging.lastPaymentDate), 'MMM d, yyyy')
                           : 'No payment recorded'}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4 text-right font-black text-rose-300 tabular-nums">
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right font-semibold text-rose-600 tabular-nums">
                         {money(r.financials.balance, r.financials.currency || 'NGN')}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4 text-right">
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
                         {readOnly ? (
                           <span className="text-xs font-medium text-slate-500">Analysis only</span>
                         ) : (
@@ -476,7 +476,7 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
                                     reservationId: r.reservation?.id,
                                   })
                                 }
-                                className="inline-flex h-8 items-center rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white transition hover:bg-violet-500"
+                                className="inline-flex h-8 items-center rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition hover:bg-slate-800"
                               >
                                 Record Payment
                               </button>
@@ -485,7 +485,7 @@ export default function ReceivablesReportPage({ readOnly = false }: { readOnly?:
                               <button
                                 type="button"
                                 onClick={() => router.push(`/cashier/folios/${r.folioId}`)}
-                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.1] hover:text-white"
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
                               >
                                 Folio <ArrowRight className="h-3.5 w-3.5" />
                               </button>

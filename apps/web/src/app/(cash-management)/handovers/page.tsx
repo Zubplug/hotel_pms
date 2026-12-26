@@ -106,7 +106,7 @@ export default async function HandoversPage() {
   }));
 
   return (
-    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
+    <div className="min-h-full bg-[#f6f7f9] text-slate-900">
       <CashHeroHeader
         eyebrow="Cash Custody Operations"
         title="Payment Handovers"
@@ -137,34 +137,34 @@ export default async function HandoversPage() {
         }
       />
 
-      <div className="mx-auto max-w-[1520px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <CashMetricTile
             label="Awaiting Receipt"
             value={pendingHandovers.length}
             helper={`${formatTreasuryMoney(pendingAmount)} in custody queue`}
-            icon={<Clock3 className="h-5 w-5" />}
+            icon={<Clock3 className="h-4 w-4" />}
             tone="amber"
           />
           <CashMetricTile
             label="Completed Handovers"
             value={completedHandovers.length}
             helper={`${formatTreasuryMoney(completedAmount)} verified & received`}
-            icon={<CheckCircle2 className="h-5 w-5" />}
+            icon={<CheckCircle2 className="h-4 w-4" />}
             tone="emerald"
           />
           <CashMetricTile
             label="Sessions Transferred"
             value={totalSessions}
             helper="POS & Front Desk shifts batched"
-            icon={<WalletCards className="h-5 w-5" />}
+            icon={<WalletCards className="h-4 w-4" />}
             tone="indigo"
           />
           <CashMetricTile
             label="Ready to Transfer"
             value={approvedPos.length + approvedFrontdesk.length}
             helper="Approved shifts unbatched"
-            icon={<ShieldCheck className="h-5 w-5" />}
+            icon={<ShieldCheck className="h-4 w-4" />}
             tone="violet"
           />
         </div>
@@ -176,7 +176,7 @@ export default async function HandoversPage() {
             subtitle="Daily cash value entering the General Cashier custody chain."
             icon={<Activity className="h-4 w-4" />}
             tone="indigo"
-            action={<TrendingUp className="h-4 w-4 text-emerald-300" />}
+            action={<TrendingUp className="h-4 w-4 text-emerald-600" />}
             bodyClassName="p-5 sm:p-6"
           >
             <div className="flex h-40 items-end gap-2.5 sm:gap-4">
@@ -188,11 +188,11 @@ export default async function HandoversPage() {
                     className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
                   >
                     <div className="relative flex h-full w-full items-end justify-center">
-                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#0D0E12] px-2.5 py-1 text-[10px] font-semibold text-[#F8F6F0] shadow-xl tabular-nums group-hover:block">
+                      <span className="pointer-events-none absolute bottom-full z-10 mb-2 hidden whitespace-nowrap rounded-lg border border-slate-200 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-white shadow-lg tabular-nums group-hover:block">
                         {formatTreasuryMoney(day.amount, 'NGN', 0)} · {day.count}
                       </span>
                       <div
-                        className="w-full max-w-12 rounded-t-lg bg-gradient-to-t from-indigo-500/80 to-cyan-300/75 transition-all group-hover:from-indigo-400 group-hover:to-cyan-200"
+                        className="w-full max-w-12 rounded-t-md bg-indigo-600/85 transition-all group-hover:bg-indigo-600"
                         style={{ height: `${height}%` }}
                       />
                     </div>
@@ -203,9 +203,9 @@ export default async function HandoversPage() {
                 );
               })}
             </div>
-            <div className="mt-5 flex items-center justify-between border-t border-white/[0.07] pt-4 text-xs">
-              <span className="text-slate-400">Average custody transfer</span>
-              <span className="font-bold text-white tabular-nums">
+            <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
+              <span className="text-slate-500">Average custody transfer</span>
+              <span className="font-semibold text-slate-900 tabular-nums">
                 {formatTreasuryMoney(averageHandover)}
               </span>
             </div>
@@ -219,29 +219,29 @@ export default async function HandoversPage() {
             tone="amber"
             bodyClassName="p-5 sm:p-6 space-y-3"
           >
-            <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-4">
-              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-amber-300">
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-amber-800">
                 Pending Physical Receipt
               </p>
-              <p className="mt-1.5 text-2xl font-black text-white tabular-nums">
+              <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
                 {pendingHandovers.length}{' '}
-                <span className="text-sm font-semibold text-slate-300">
+                <span className="text-sm font-medium text-slate-600">
                   handover{pendingHandovers.length === 1 ? '' : 's'}
                 </span>
               </p>
-              <p className="mt-1 text-xs text-amber-200/80 tabular-nums">
+              <p className="mt-1 text-xs text-amber-800 tabular-nums">
                 {formatTreasuryMoney(pendingAmount)} awaiting General Cashier sign-off
               </p>
             </div>
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
-              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                 Control Status
               </p>
               <p
                 className={
                   pendingHandovers.length === 0
-                    ? 'mt-1 text-sm font-semibold text-emerald-300'
-                    : 'mt-1 text-sm font-semibold text-amber-300'
+                    ? 'mt-1 text-sm font-semibold text-emerald-700'
+                    : 'mt-1 text-sm font-semibold text-amber-700'
                 }
               >
                 {pendingHandovers.length === 0

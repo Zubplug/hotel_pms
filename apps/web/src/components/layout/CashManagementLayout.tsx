@@ -1,20 +1,37 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  BarChart3,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  Clock,
+  FileCheck2,
+  HandCoins,
+  Landmark,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Receipt,
+  ShieldCheck,
+  Wallet,
+  Wifi,
+  WifiOff,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { cn } from '@/lib/utils';
-import {
-  Hotel,
-  LogOut,
-  ChevronDown,
-  HandCoins,
-  Menu,
-  X,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { LodgeCoreMark } from '@/components/auth/LodgeCoreMark';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,42 +43,184 @@ import { AppSwitcher } from '@/components/layout/AppSwitcher';
 
 type CashNavItem = {
   name: string;
+  shortName?: string;
   href: string;
-  roles?: string[];
+  icon: LucideIcon;
+  roles?: readonly string[];
   module?: string;
+  exact?: boolean;
 };
 
-type CashNavSection = {
-  name: string;
-  icon: React.ComponentType<{ className?: string }>;
-  children: CashNavItem[];
+type CashNavGroup = {
+  section: string;
+  items: CashNavItem[];
 };
 
-const CASH_MANAGEMENT_NAV: CashNavSection[] = [
+const FINANCE_ROLES = [
+  'ADMIN',
+  'GENERAL_MANAGER',
+  'HOTEL_MANAGER',
+  'GENERAL_CASHIER',
+  'NIGHT_AUDITOR',
+  'ACCOUNTANT',
+  'FINANCE_MANAGER',
+  'MANAGER',
+  'DIRECTOR',
+  'CEO',
+  'SUPER_ADMIN',
+] as const;
+
+const CASH_NAV_GROUPS: CashNavGroup[] = [
   {
-    name: 'Cash Management',
-    icon: HandCoins,
-    children: [
-      { name: 'Overview', href: '/cash-management' },
-      { name: 'Shifts', href: '/cash-management/shifts' },
-      { name: 'Cash Handovers', href: '/handovers' },
-      { name: 'Bank Deposits', href: '/deposits', roles: ['ADMIN', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'GENERAL_CASHIER', 'NIGHT_AUDITOR', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Cash Expenses', href: '/expenses', roles: ['ADMIN', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'GENERAL_CASHIER', 'NIGHT_AUDITOR', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Receivables', href: '/cash-management/receivables', roles: ['ADMIN', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'GENERAL_CASHIER', 'NIGHT_AUDITOR', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Room Analysis', href: '/cash-management/room-analysis' },
-      { name: 'Transaction Exceptions', href: '/cash-management/transaction-exceptions', roles: ['ADMIN', 'GENERAL_MANAGER', 'HOTEL_MANAGER', 'GENERAL_CASHIER', 'NIGHT_AUDITOR', 'ACCOUNTANT', 'FINANCE_MANAGER', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN'] },
-      { name: 'Approval Control Center', href: '/cashier/approval-center', roles: ['GENERAL_MANAGER', 'HOTEL_MANAGER', 'GENERAL_CASHIER', 'ACCOUNTANT', 'FINANCE_MANAGER', 'NIGHT_AUDITOR', 'MANAGER', 'DIRECTOR', 'CEO', 'SUPER_ADMIN', 'ADMIN'] },
+    section: 'Overview',
+    items: [
+      {
+        name: 'Dashboard',
+        shortName: 'Overview',
+        href: '/cash-management',
+        icon: LayoutDashboard,
+        exact: true,
+      },
+    ],
+  },
+  {
+    section: 'Cash Custody',
+    items: [
+      {
+        name: 'Shifts & Reviews',
+        shortName: 'Shifts',
+        href: '/cash-management/shifts',
+        icon: Clock,
+      },
+      {
+        name: 'Front Desk Settlement',
+        href: '/cash-management/frontdesk-settlement',
+        icon: Building2,
+      },
+      {
+        name: 'Cash Handovers',
+        shortName: 'Handovers',
+        href: '/handovers',
+        icon: ArrowLeftRight,
+      },
+      {
+        name: 'Bank Deposits',
+        shortName: 'Deposits',
+        href: '/deposits',
+        icon: Landmark,
+        roles: FINANCE_ROLES,
+      },
+    ],
+  },
+  {
+    section: 'Cash Operations',
+    items: [
+      {
+        name: 'Cash Expenses',
+        shortName: 'Expenses',
+        href: '/expenses',
+        icon: Receipt,
+        roles: FINANCE_ROLES,
+      },
+      {
+        name: 'Receivables',
+        href: '/cash-management/receivables',
+        icon: Wallet,
+        roles: FINANCE_ROLES,
+      },
+      {
+        name: 'Room Analysis',
+        href: '/cash-management/room-analysis',
+        icon: BarChart3,
+      },
+    ],
+  },
+  {
+    section: 'Controls & Approvals',
+    items: [
+      {
+        name: 'Transaction Exceptions',
+        href: '/cash-management/transaction-exceptions',
+        icon: AlertTriangle,
+        roles: FINANCE_ROLES,
+      },
+      {
+        name: 'Approval Control',
+        href: '/cashier/approval-center',
+        icon: ClipboardCheck,
+        roles: FINANCE_ROLES,
+      },
+      {
+        name: 'Price Approvals',
+        href: '/cashier/price-approvals',
+        icon: ShieldCheck,
+        roles: FINANCE_ROLES,
+      },
+      {
+        name: 'Corporate Accounts',
+        href: '/cashier/corporate',
+        icon: FileCheck2,
+        roles: FINANCE_ROLES,
+      },
     ],
   },
 ];
 
-export function CashManagementLayout({ children, enabledModules = [] }: { children: React.ReactNode; enabledModules?: readonly string[] }) {
+const MOBILE_BOTTOM_NAV: Array<{ label: string; href: string; icon: LucideIcon; exact?: boolean }> = [
+  { label: 'Overview', href: '/cash-management', icon: LayoutDashboard, exact: true },
+  { label: 'Shifts', href: '/cash-management/shifts', icon: Clock },
+  { label: 'Handovers', href: '/handovers', icon: ArrowLeftRight },
+  { label: 'Deposits', href: '/deposits', icon: Landmark },
+  { label: 'Expenses', href: '/expenses', icon: Receipt },
+];
+
+const SIDEBAR_COLLAPSE_KEY = 'lodgecore.cash.sidebarCollapsed';
+
+function isRouteActive(pathname: string | null, href: string, exact?: boolean): boolean {
+  if (!pathname) return false;
+  if (exact) return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function formatRoleLabel(role?: string | null): string {
+  const clean = String(role || 'Staff').trim().replace(/_/g, ' ');
+  return clean
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function CashManagementLayout({
+  children,
+  enabledModules = [],
+}: {
+  children: React.ReactNode;
+  enabledModules?: readonly string[];
+}) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [hasMultipleProperties, setHasMultipleProperties] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
   const pathname = usePathname();
   const { data: session, status } = useLodgeCoreSession();
   const router = useRouter();
   const logout = useLogout();
+
+  useEffect(() => {
+    try {
+      setCollapsed(window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === 'true');
+    } catch {
+      // ignore storage errors
+    }
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -69,26 +228,69 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
     }
   }, [status, router]);
 
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   const sessionUser = session?.user as any;
-  const userFullName = sessionUser?.firstName && sessionUser?.lastName
-    ? `${sessionUser.firstName} ${sessionUser.lastName}`.trim()
-    : sessionUser?.name && sessionUser.name !== sessionUser.email
-      ? sessionUser.name
-      : 'Staff';
-  const userInitials = userFullName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part: string) => part[0])
-    .join('')
-    .toUpperCase() || 'ST';
+  const userRoleUpper = String(sessionUser?.role || '').toUpperCase();
+  const isSuperAdmin = Boolean(sessionUser?.isSuperAdmin || sessionUser?.isLodgeCoreAdmin);
+
+  const visibleGroups = useMemo(() => {
+    return CASH_NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        const roleOk =
+          isSuperAdmin ||
+          !item.roles ||
+          item.roles.includes(userRoleUpper);
+        const moduleOk = !item.module || enabledModules.includes(item.module);
+        return roleOk && moduleOk;
+      }),
+    })).filter((group) => group.items.length > 0);
+  }, [isSuperAdmin, userRoleUpper, enabledModules]);
+
+  const activeBreadcrumb = useMemo(() => {
+    for (const group of visibleGroups) {
+      for (const item of group.items) {
+        if (isRouteActive(pathname, item.href, item.exact)) {
+          return { section: group.section, name: item.name };
+        }
+      }
+    }
+    return { section: 'Cash Management', name: 'Workspace' };
+  }, [visibleGroups, pathname]);
+
+  const userFullName =
+    sessionUser?.firstName && sessionUser?.lastName
+      ? `${sessionUser.firstName} ${sessionUser.lastName}`.trim()
+      : sessionUser?.name && sessionUser.name !== sessionUser.email
+        ? sessionUser.name
+        : 'Staff';
+
+  const userInitials =
+    userFullName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part: string) => part[0])
+      .join('')
+      .toUpperCase() || 'LC';
 
   if (status === 'loading') {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-[#09090B]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-10 w-10 rounded-full border-[3px] border-[#E5C17B] border-t-transparent animate-spin" />
-          <p className="text-sm text-zinc-400 tracking-wide">Loading workspace…</p>
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f7f9] text-slate-900">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
+          <p className="text-sm font-medium text-slate-500">Loading Cash Management…</p>
         </div>
       </div>
     );
@@ -96,84 +298,114 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
 
   if (status === 'unauthenticated' || !session?.user) return null;
 
-  const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => (
-    <div className="flex h-full flex-col border-r border-white/[0.07] bg-gradient-to-b from-[#0D0E12] via-[#0B0C0F] to-[#09090B]">
-      {/* Logo */}
-      <div className="flex h-[76px] shrink-0 items-center gap-3 border-b border-white/[0.07] px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E5C17B] via-[#D4AF37] to-[#9A742B] text-[#09090B] shadow-[0_0_20px_-4px_rgba(229,193,123,0.45)] ring-1 ring-white/15">
-          <Hotel className="h-4 w-4 text-[#09090B]" />
+  const SidebarContent = ({
+    isCompact = false,
+    onNavigate,
+  }: {
+    isCompact?: boolean;
+    onNavigate?: () => void;
+  }) => (
+    <div className="flex h-full flex-col border-r border-slate-200/85 bg-white">
+      {/* Brand header */}
+      <div
+        className={cn(
+          'flex h-16 shrink-0 items-center border-b border-slate-200/80',
+          isCompact ? 'justify-center px-2' : 'gap-3 px-5',
+        )}
+      >
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
+          <LodgeCoreMark className="h-5 w-5" />
         </div>
-        <div className="flex flex-col leading-tight">
-          <span className="text-[13px] font-bold tracking-tight text-[#F8F6F0]">LodgeCore PMS</span>
-          <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-[#E5C17B]">Cash operations</span>
-        </div>
+        {!isCompact && (
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm font-semibold tracking-tight text-slate-900">
+              LodgeCore
+            </p>
+            <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-700">
+              <HandCoins className="h-3 w-3" aria-hidden="true" />
+              Cash Management
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Nav */}
-      <div className="flex flex-1 flex-col gap-7 overflow-y-auto px-3 py-5">
-        {CASH_MANAGEMENT_NAV.map((section) => {
-          const visibleItems = section.children.filter((item) => {
-            const role = String((session.user as any).role || '').toUpperCase();
-            return (!item.roles || item.roles.includes(role)) &&
-              (!item.module || enabledModules.includes(item.module));
-          });
-          if (visibleItems.length === 0) return null;
-          return (
-          <div key={section.name} className="flex flex-col gap-1">
-            <div className="mb-2 flex items-center gap-2 px-3">
-              <span className="flex h-5 w-5 items-center justify-center rounded-md border border-[#E5C17B]/25 bg-[#E5C17B]/10"><section.icon className="h-3 w-3 text-[#E5C17B]" /></span>
-              <h3 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                {section.name}
-              </h3>
-            </div>
-            {visibleItems.map((item) => {
-              const isActive =
-                pathname === item.href || pathname?.startsWith(`${item.href}/`);
-              if ((item as any).roles && !(item as any).roles.includes(String((session.user as any).role || '').toUpperCase())) return null;
-              if ((item as any).module && !enabledModules.includes((item as any).module)) return null;
+      {/* Navigation */}
+      <nav
+        aria-label="Cash Management navigation"
+        className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
+      >
+        {visibleGroups.map((group) => (
+          <div key={group.section} className="space-y-1">
+            {!isCompact && (
+              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                {group.section}
+              </p>
+            )}
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const active = isRouteActive(pathname, item.href, item.exact);
               return (
                 <Link
-                  key={item.name}
+                  key={item.href}
                   href={item.href}
                   onClick={onNavigate}
+                  title={isCompact ? item.name : undefined}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'group relative flex items-center rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
-                    isActive
-                      ? 'border border-[#E5C17B]/35 bg-[#E5C17B]/12 text-[#F6DFB0] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_20px_-8px_rgba(229,193,123,0.45)]'
-                      : 'border border-transparent text-zinc-400 hover:bg-white/[0.05] hover:text-[#F8F6F0]'
+                    'group flex items-center rounded-xl text-[13px] font-medium transition-colors',
+                    isCompact ? 'h-10 w-full justify-center' : 'gap-2.5 px-2.5 py-2',
+                    active
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                   )}
                 >
-                  <span className={cn('mr-3 h-1.5 w-1.5 rounded-full transition-colors', isActive ? 'bg-[#E5C17B]' : 'bg-zinc-700 group-hover:bg-[#E5C17B]/70')} />
-                  {item.name}
-                  {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#E5C17B] shadow-[0_0_8px_rgba(229,193,123,0.9)]" />}
+                  <Icon
+                    className={cn(
+                      'h-4 w-4 shrink-0',
+                      active ? 'text-white' : 'text-slate-400 group-hover:text-slate-700',
+                    )}
+                    strokeWidth={active ? 2 : 1.75}
+                    aria-hidden="true"
+                  />
+                  {!isCompact && <span className="truncate">{item.name}</span>}
                 </Link>
               );
             })}
           </div>
-          );
-        })}
-      </div>
+        ))}
+      </nav>
 
-      {/* User footer */}
-      <div className="shrink-0 border-t border-white/[0.07] p-3">
+      {/* User profile footer */}
+      <div className="shrink-0 border-t border-slate-200/80 p-3">
         <DropdownMenu>
-          <DropdownMenuTrigger className="group flex w-full items-center gap-3 rounded-xl px-2 py-2.5 outline-none transition-colors hover:bg-white/[0.07]">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#E5C17B]/30 via-[#D4AF37]/20 to-[#9A742B]/30 border border-[#E5C17B]/35 text-xs font-semibold text-[#F8F6F0]">
-                {userInitials}
-              </div>
-              <div className="flex flex-1 flex-col items-start overflow-hidden">
-                <span className="truncate text-sm font-medium text-[#F8F6F0] w-full text-left">
-                  {userFullName}
-                </span>
-                <span className="truncate text-xs text-zinc-500 w-full text-left">
-                  {(session.user as any)?.role?.replace(/_/g, ' ') || 'Staff'}
-                </span>
-              </div>
-              <ChevronDown className="h-3.5 w-3.5 text-zinc-500 shrink-0 group-hover:text-zinc-300 transition-colors" />
+          <DropdownMenuTrigger
+            className={cn(
+              'flex w-full items-center rounded-xl p-1.5 text-left outline-none transition-colors hover:bg-slate-100',
+              isCompact ? 'justify-center' : 'gap-2.5',
+            )}
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-semibold text-white">
+              {userInitials}
+            </div>
+            {!isCompact && (
+              <>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-slate-900">{userFullName}</p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {formatRoleLabel(sessionUser?.role)}
+                  </p>
+                </div>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              </>
+            )}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56" sideOffset={8}>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-56">
+            <div className="border-b border-slate-100 px-3 py-2">
+              <p className="truncate text-xs font-semibold text-slate-900">{userFullName}</p>
+              <p className="truncate text-[11px] text-slate-500">{sessionUser?.email || formatRoleLabel(sessionUser?.role)}</p>
+            </div>
             <DropdownMenuItem
-              className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer"
+              className="cursor-pointer text-rose-600 focus:bg-rose-50 focus:text-rose-700"
               onClick={() => logout()}
             >
               <LogOut className="mr-2 h-4 w-4" />
@@ -186,80 +418,162 @@ export function CashManagementLayout({ children, enabledModules = [] }: { childr
   );
 
   return (
-    <div className="flex h-screen bg-[#09090B] cashier-dark-surface font-sans overflow-hidden">
-      {/* Mobile overlay */}
+    <div className="flex h-screen w-full overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 antialiased">
+      {/* Mobile drawer backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/65 backdrop-blur-sm z-40 lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/35 backdrop-blur-[1px] lg:hidden"
           onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
         />
       )}
 
-      {/* Sidebar */}
-      <div
+      {/* Mobile slide-over drawer */}
+      <aside
         className={cn(
-          'fixed inset-y-0 left-0 w-64 z-50 flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-auto',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          'fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] transition-transform duration-200 ease-out lg:hidden',
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
-        {/* Mobile close */}
         <button
-          className="absolute top-4 right-4 text-zinc-400 hover:text-white lg:hidden z-10"
+          type="button"
           onClick={() => setSidebarOpen(false)}
+          aria-label="Close navigation menu"
+          className="absolute right-3 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" />
         </button>
-        <Sidebar onNavigate={() => setSidebarOpen(false)} />
-      </div>
+        <SidebarContent onNavigate={() => setSidebarOpen(false)} />
+      </aside>
 
-      {/* Main */}
-      <main className="relative flex-1 flex flex-col h-screen overflow-hidden min-w-0 bg-[#09090B]">
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#09090B]/95 px-3 shadow-[0_6px_24px_rgba(0,0,0,0.45)] backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 border-white/[0.1] bg-[#14161D] text-[#F8F6F0] hover:bg-white/[0.08] lg:hidden"
+      {/* Desktop collapsible sidebar */}
+      <aside
+        className={cn(
+          'hidden shrink-0 transition-[width] duration-200 ease-out lg:flex lg:flex-col',
+          collapsed ? 'w-[72px]' : 'w-64',
+        )}
+      >
+        <SidebarContent isCompact={collapsed} />
+      </aside>
+
+      {/* Main content area */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Sticky top header */}
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur-sm sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open cash management navigation"
+              aria-label="Open Cash Management navigation"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
             >
               <Menu className="h-4 w-4" />
-            </Button>
-            <div className="hidden lg:flex items-center gap-2.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.14)]" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-300">
-                General Cashier Treasury
-              </span>
-              <span className="rounded-full border border-[#E5C17B]/25 bg-[#E5C17B]/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#E5C17B]">
-                Custody & Control
+            </button>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 lg:flex"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+
+            {/* Breadcrumbs */}
+            <div className="flex min-w-0 items-center gap-1.5 text-xs sm:text-[13px]">
+              <Link
+                href="/cash-management"
+                className="hidden truncate font-medium text-slate-500 hover:text-slate-900 sm:inline"
+              >
+                Cash Management
+              </Link>
+              <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-300 sm:block" />
+              <span className="truncate font-semibold text-slate-900">
+                {activeBreadcrumb.name}
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E5C17B]">Cash operations</span>
-            {hasMultipleProperties && <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />}
-            <AppSwitcher enabledModules={enabledModules} />
-          </div>
-          <div className="hidden lg:flex items-center gap-3">
+
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <span
+              role="status"
+              aria-live="polite"
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                isOnline
+                  ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-800',
+              )}
+            >
+              {isOnline ? (
+                <>
+                  <Wifi className="h-3 w-3" aria-hidden="true" />
+                  <span className="hidden sm:inline">Online</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3 w-3" aria-hidden="true" />
+                  <span>Offline</span>
+                </>
+              )}
+            </span>
+
             {hasMultipleProperties && (
               <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />
             )}
+
             <AppSwitcher enabledModules={enabledModules} />
           </div>
         </header>
 
-        {/* Page content */}
-        <div className="flex-1 overflow-y-auto bg-transparent">
-          {/* Mount the selector even when the header is hidden so property access is resolved. */}
+        {/* Scrollable page body */}
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-[#f6f7f9] pb-20 lg:pb-0">
           {!hasMultipleProperties && (
             <div className="hidden">
               <PropertySelector onMultiplePropertiesChange={setHasMultipleProperties} />
             </div>
           )}
           {children}
-        </div>
-      </main>
+        </main>
+
+        {/* Purpose-built mobile bottom navigation */}
+        <nav
+          aria-label="Mobile Cash Management quick navigation"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
+        >
+          <div className="grid grid-cols-5">
+            {MOBILE_BOTTOM_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = isRouteActive(pathname, item.href, item.exact);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition-colors',
+                    active ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex h-7 w-10 items-center justify-center rounded-full transition-colors',
+                      active ? 'bg-slate-900 text-white' : '',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" strokeWidth={active ? 2 : 1.75} />
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
     </div>
   );
 }

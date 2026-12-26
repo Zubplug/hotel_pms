@@ -380,31 +380,63 @@ export default function ShiftReportPage({
   };
 
   return (
-    <div className="cashier-dark-surface min-h-screen bg-[#07111f]">
-      {/* ─── Hero Header ─── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-[#0b1120] via-[#101d34] to-[#0b1120] px-3 py-5 print:hidden sm:px-8 sm:py-8">
-        <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl" />
-        <div className="relative z-10 max-w-[1400px] mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+    <div className="min-h-screen bg-[#f6f7f9] text-slate-900">
+      {/* ─── Page Header ─── */}
+      <div className="border-b border-slate-200/80 bg-white px-4 py-6 print:hidden sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1440px] flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,0.12)]" />
-              General cashier operations
+            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Cash Custody · Shift Operations
             </p>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
               {isDetailView ? 'Shift detail & reconciliation' : 'Shift control room'}
             </h1>
-            <p className="text-slate-400 text-sm mt-1">
+            <p className="mt-1 text-sm text-slate-600">
               {isDetailView ? 'Review one shift, document the outcome, and complete its control trail.' : 'Monitor every live till, reconcile submitted shifts, and protect the audit trail.'}
             </p>
           </div>
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 sm:space-y-6 sm:px-8 sm:py-7">
+      <div className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:space-y-6 sm:px-6 lg:px-8">
         {!isDetailView && !pageLoading && !pageError && (
-          <section className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0d172b] text-white shadow-[0_18px_50px_rgba(8,17,31,.18)] print:hidden">
-            <div className="flex flex-col gap-3 border-b border-white/[.08] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.16em] text-indigo-300"><ShieldCheck className="h-4 w-4" />General cashier decision board</div><h2 className="mt-1 text-lg font-semibold">Shift close readiness</h2><p className="mt-1 text-xs text-slate-400">A live control view of open custody, review exposure, and declared cash integrity.</p></div><span className={`inline-flex w-fit items-center rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${closeReadiness === 'READY' ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-300' : 'border-amber-400/20 bg-amber-400/10 text-amber-300'}`}>{closeReadiness === 'READY' ? 'Ready for close' : 'Action required'}</span></div>
-            <div className="grid gap-px bg-white/[.08] sm:grid-cols-4"><div className="bg-[#0d172b] p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Live tills</p><p className="mt-3 text-2xl font-black">{liveShifts.length}</p><p className="mt-1 text-xs text-slate-400">still open or closing</p></div><div className="bg-[#0d172b] p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Review queue</p><p className="mt-3 text-2xl font-black">{reviewableShifts.length}</p><p className="mt-1 text-xs text-slate-400">submitted or returned</p></div><div className="bg-[#0d172b] p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Cash exposure</p><p className="mt-3 text-2xl font-black">{fmt(expectedCashExposure)}</p><p className="mt-1 text-xs text-slate-400">unreconciled expected cash</p></div><div className="bg-[#0d172b] p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Integrity</p><p className={`mt-3 text-2xl font-black ${varianceExposure < 0 ? 'text-rose-300' : varianceExposure > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>{fmt(varianceExposure)}</p><p className="mt-1 text-xs text-slate-400">{balancedShifts} balanced declaration{balancedShifts === 1 ? '' : 's'}</p></div></div>
+          <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] print:hidden">
+            <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div>
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
+                  General cashier decision board
+                </div>
+                <h2 className="mt-0.5 text-base font-semibold text-slate-900">Shift close readiness</h2>
+                <p className="mt-0.5 text-xs text-slate-500">A live control view of open custody, review exposure, and declared cash integrity.</p>
+              </div>
+              <span className={`inline-flex w-fit items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${closeReadiness === 'READY' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                {closeReadiness === 'READY' ? 'Ready for close' : 'Action required'}
+              </span>
+            </div>
+            <div className="grid divide-y divide-slate-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              <div className="p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Live tills</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{liveShifts.length}</p>
+                <p className="mt-0.5 text-xs text-slate-500">still open or closing</p>
+              </div>
+              <div className="p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Review queue</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{reviewableShifts.length}</p>
+                <p className="mt-0.5 text-xs text-slate-500">submitted or returned</p>
+              </div>
+              <div className="p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Cash exposure</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{fmt(expectedCashExposure)}</p>
+                <p className="mt-0.5 text-xs text-slate-500">unreconciled expected cash</p>
+              </div>
+              <div className="p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Integrity</p>
+                <p className={`mt-2 text-2xl font-semibold tabular-nums ${varianceExposure < 0 ? 'text-rose-600' : varianceExposure > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>{fmt(varianceExposure)}</p>
+                <p className="mt-0.5 text-xs text-slate-500">{balancedShifts} balanced declaration{balancedShifts === 1 ? '' : 's'}</p>
+              </div>
+            </div>
           </section>
         )}
         {!isDetailView && !pageLoading && !pageError && (
@@ -421,7 +453,7 @@ export default function ShiftReportPage({
                     <SelectValue placeholder="All cashiers" />
                   </SelectTrigger>
                   <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
-                    <SelectItem value="ALL" className="focus:bg-white/[0.08] focus:text-white">
+                    <SelectItem value="ALL" className="focus:bg-slate-100 focus:text-slate-900">
                       All cashiers
                     </SelectItem>
                     {operatorOptions.map((item) => {
@@ -431,7 +463,7 @@ export default function ShiftReportPage({
                         <SelectItem
                           key={operator.id}
                           value={operator.id}
-                          className="focus:bg-white/[0.08] focus:text-white"
+                          className="focus:bg-slate-100 focus:text-slate-900"
                         >
                           {operator.firstName || ''} {operator.lastName || ''}
                         </SelectItem>
@@ -633,27 +665,27 @@ export default function ShiftReportPage({
                       onClose={() => !closingShift && setCloseDialogOpen(false)}
                     />
                     <div className="space-y-4 px-6 py-5">
-                      <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3.5 text-xs">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-xs">
                         <div className="flex items-center justify-between gap-4">
-                          <span className="font-semibold uppercase tracking-wider text-slate-400">
+                          <span className="font-semibold uppercase tracking-wider text-slate-500">
                             Expected Cash
                           </span>
-                          <span className="text-sm font-black text-white tabular-nums">
+                          <span className="text-sm font-semibold text-slate-900 tabular-nums">
                             {fmt(Number(selectedShift.expectedCash ?? 0))}
                           </span>
                         </div>
-                        <div className="mt-2.5 flex items-center justify-between gap-4 border-t border-white/[0.07] pt-2.5">
-                          <span className="font-semibold uppercase tracking-wider text-slate-400">
+                        <div className="mt-2.5 flex items-center justify-between gap-4 border-t border-slate-200 pt-2.5">
+                          <span className="font-semibold uppercase tracking-wider text-slate-500">
                             Shift Reference
                           </span>
-                          <span className="max-w-[12rem] truncate font-mono font-semibold text-indigo-200">
+                          <span className="max-w-[12rem] truncate font-mono font-semibold text-indigo-700">
                             {selectedShift.shiftReference || selectedShift.id?.slice(0, 12).toUpperCase()}
                           </span>
                         </div>
                       </div>
                       <label className="block space-y-1.5">
-                        <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
-                          Actual Cash Counted (NGN) <span className="text-rose-400">*</span>
+                        <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-700">
+                          Actual Cash Counted (NGN) <span className="text-rose-600">*</span>
                         </span>
                         <Input
                           autoFocus
@@ -663,10 +695,10 @@ export default function ShiftReportPage({
                           value={declaredCash}
                           onChange={(event) => setDeclaredCash(event.target.value)}
                           disabled={closingShift}
-                          className={cn(CASH_FIELD_INPUT_CLASS, 'h-12 text-lg font-bold tabular-nums')}
+                          className={cn(CASH_FIELD_INPUT_CLASS, 'h-12 text-lg font-semibold tabular-nums')}
                           placeholder="0.00"
                         />
-                        <span className="block text-[11px] leading-5 text-slate-400">
+                        <span className="block text-[11px] leading-5 text-slate-500">
                           Enter physical cash counted in the till. Enter 0 if cash balance is zero.
                         </span>
                       </label>
@@ -674,12 +706,12 @@ export default function ShiftReportPage({
                         <CashModalCallout tone="danger">{closeState}</CashModalCallout>
                       )}
                     </div>
-                    <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+                    <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
                       <button
                         type="button"
                         onClick={() => setCloseDialogOpen(false)}
                         disabled={closingShift}
-                        className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+                        className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
                       >
                         Cancel
                       </button>
@@ -687,7 +719,7 @@ export default function ShiftReportPage({
                         type="button"
                         onClick={() => void closeSelectedShift()}
                         disabled={closingShift || declaredCash.trim() === ''}
-                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(79,70,229,0.3)] transition hover:bg-indigo-500 disabled:opacity-50"
+                        className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
                       >
                         {closingShift ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1151,14 +1183,14 @@ export default function ShiftReportPage({
                 }}
               />
               <div className="px-6 py-5">
-                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-300" />}>
+                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-600" />}>
                   {approvalState}
                 </CashModalCallout>
               </div>
-              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
-                  className="inline-flex h-10 items-center justify-center rounded-xl bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
                   onClick={() => {
                     setReviewDialog(null);
                     router.refresh();
@@ -1179,14 +1211,14 @@ export default function ShiftReportPage({
                 onClose={() => setReviewDialog(null)}
               />
               <div className="px-6 py-5">
-                <CashModalCallout tone="danger" icon={<XCircle className="h-4 w-4 text-rose-300" />}>
+                <CashModalCallout tone="danger" icon={<XCircle className="h-4 w-4 text-rose-600" />}>
                   {approvalState}
                 </CashModalCallout>
               </div>
-              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                   onClick={() => setReviewDialog(null)}
                 >
                   Close

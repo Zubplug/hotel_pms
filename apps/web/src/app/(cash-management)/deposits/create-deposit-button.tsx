@@ -68,9 +68,9 @@ export function CreateDepositButton({
       <Button
         size="sm"
         onClick={openModal}
-        className="h-10 gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_10px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8]"
+        className="h-9 gap-2 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
       >
-        <Plus className="h-4 w-4" />
+        <Plus className="h-3.5 w-3.5" />
         Create Bank Deposit
         {totalSessions > 0 && (
           <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[10px] font-bold text-white tabular-nums">
@@ -94,7 +94,7 @@ export function CreateDepositButton({
               <div className="space-y-4 px-6 py-5">
                 <CashModalCallout
                   tone="info"
-                  icon={<Landmark className="h-4 w-4 text-[#E5C17B]" />}
+                  icon={<Landmark className="h-4 w-4 text-indigo-600" />}
                   title={`${totalSessions} received handover${totalSessions === 1 ? '' : 's'} selected`}
                 >
                   Creates a controlled bank batch awaiting slip reference and reconciliation sign-off.
@@ -120,12 +120,12 @@ export function CreateDepositButton({
                   />
                 </CashModalField>
               </div>
-              <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
                   disabled={state === 'loading'}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -133,7 +133,7 @@ export function CreateDepositButton({
                   type="button"
                   onClick={create}
                   disabled={state === 'loading'}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
                   {state === 'loading' && <Loader2 className="h-4 w-4 animate-spin" />}
                   {state === 'loading' ? 'Creating Batch…' : 'Create Deposit Batch'}
@@ -156,18 +156,18 @@ export function CreateDepositButton({
                 }}
               />
               <div className="px-6 py-5">
-                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-300" />}>
+                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-600" />}>
                   The selected handovers are now grouped into a pending bank deposit ready for submission.
                 </CashModalCallout>
               </div>
-              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => {
                     setOpen(false);
                     router.refresh();
                   }}
-                  className="inline-flex h-10 items-center justify-center rounded-xl bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
                 >
                   Continue
                 </button>
@@ -186,22 +186,22 @@ export function CreateDepositButton({
                 onClose={() => setOpen(false)}
               />
               <div className="px-6 py-5">
-                <CashModalCallout tone="danger" icon={<AlertTriangle className="h-4 w-4 text-rose-300" />}>
+                <CashModalCallout tone="danger" icon={<AlertTriangle className="h-4 w-4 text-rose-600" />}>
                   {error}
                 </CashModalCallout>
               </div>
-              <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   Close
                 </button>
                 <button
                   type="button"
                   onClick={() => setState('idle')}
-                  className="inline-flex h-10 items-center justify-center rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] hover:bg-[#F3DDA8]"
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
                 >
                   Try Again
                 </button>

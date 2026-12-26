@@ -130,7 +130,7 @@ export default function TransactionExceptionsPage() {
   };
 
   return (
-    <div className="min-h-full bg-[#09090B] text-[#F8F6F0]">
+    <div className="min-h-full bg-[#f6f7f9] text-slate-900">
       <CashHeroHeader
         eyebrow="Audit Exception Control"
         title="Transaction Exceptions"
@@ -153,42 +153,42 @@ export default function TransactionExceptionsPage() {
             type="button"
             onClick={() => void refetch()}
             disabled={isFetching}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 text-xs font-semibold text-white transition hover:bg-white/[0.1] disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
+            <RefreshCw className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')} />
             Refresh Queue
           </button>
         }
       />
 
-      <div className="mx-auto max-w-[1520px] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <CashMetricTile
             label="Unresolved Exposure"
             value={formatCurrency(exposure, 'NGN')}
             helper={`${open.length + pending.length} open control item${open.length + pending.length === 1 ? '' : 's'}`}
-            icon={<ShieldAlert className="h-5 w-5" />}
+            icon={<ShieldAlert className="h-4 w-4" />}
             tone="rose"
           />
           <CashMetricTile
             label="Needs Investigation"
             value={open.length}
             helper="Awaiting cashier resolution"
-            icon={<FileWarning className="h-5 w-5" />}
+            icon={<FileWarning className="h-4 w-4" />}
             tone="amber"
           />
           <CashMetricTile
             label="Pending Sign-off"
             value={pending.length}
             helper="Submitted for manager approval"
-            icon={<Clock3 className="h-5 w-5" />}
+            icon={<Clock3 className="h-4 w-4" />}
             tone="indigo"
           />
           <CashMetricTile
             label="Resolved Closed"
             value={resolved.length}
             helper="Verified & closed audit findings"
-            icon={<CheckCircle2 className="h-5 w-5" />}
+            icon={<CheckCircle2 className="h-4 w-4" />}
             tone="emerald"
           />
         </div>
@@ -203,31 +203,31 @@ export default function TransactionExceptionsPage() {
             bodyClassName="p-5 sm:p-6 space-y-5"
           >
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] p-4">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50 p-4">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-800">
                   <span>Fresh (&lt; 24h)</span>
                   <Timer className="h-3.5 w-3.5" />
                 </div>
-                <p className="mt-2 text-2xl font-black text-white tabular-nums">{ageing.fresh}</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">Flagged today</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{ageing.fresh}</p>
+                <p className="mt-0.5 text-[11px] text-slate-600">Flagged today</p>
               </div>
-              <div className="rounded-xl border border-amber-400/20 bg-amber-500/[0.08] p-4">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300">
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50 p-4">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.1em] text-amber-800">
                   <span>Watch (1–3d)</span>
                   <Clock3 className="h-3.5 w-3.5" />
                 </div>
-                <p className="mt-2 text-2xl font-black text-white tabular-nums">{ageing.watch}</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">Follow-up needed</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{ageing.watch}</p>
+                <p className="mt-0.5 text-[11px] text-slate-600">Follow-up needed</p>
               </div>
-              <div className="rounded-xl border border-rose-400/25 bg-rose-500/[0.1] p-4">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-rose-300">
+              <div className="rounded-xl border border-rose-200/80 bg-rose-50 p-4">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.1em] text-rose-800">
                   <span>Overdue (&gt; 3d)</span>
                   <DatabaseZap className="h-3.5 w-3.5" />
                 </div>
-                <p className="mt-2 text-2xl font-black text-white tabular-nums">
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">
                   {ageing.overdue}
                 </p>
-                <p className="mt-0.5 text-[11px] text-rose-200/80">Escalation risk</p>
+                <p className="mt-0.5 text-[11px] text-rose-700">Escalation risk</p>
               </div>
             </div>
           </CashPanel>
@@ -241,20 +241,20 @@ export default function TransactionExceptionsPage() {
             bodyClassName="p-5 sm:p-6"
           >
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                   Front Desk
                 </p>
-                <p className="mt-2 text-2xl font-black text-white tabular-nums">
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">
                   {frontDeskCount}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500">Guest folio payments</p>
               </div>
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                   POS Outlets
                 </p>
-                <p className="mt-2 text-2xl font-black text-white tabular-nums">{posCount}</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums">{posCount}</p>
                 <p className="mt-0.5 text-[11px] text-slate-500">Bar & restaurant orders</p>
               </div>
             </div>
@@ -269,7 +269,7 @@ export default function TransactionExceptionsPage() {
           tone="amber"
           action={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#070d1b] p-1">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-1">
                 {(
                   [
                     { id: 'OPEN', label: 'Needs Resolution', count: open.length },
@@ -282,10 +282,10 @@ export default function TransactionExceptionsPage() {
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
+                      'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition',
                       activeTab === tab.id
-                        ? 'bg-[#E5C17B] text-[#09090B] font-bold shadow-sm'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
                     )}
                   >
                     {tab.label}
@@ -293,8 +293,8 @@ export default function TransactionExceptionsPage() {
                       className={cn(
                         'rounded-full px-1.5 text-[10px] tabular-nums',
                         activeTab === tab.id
-                          ? 'bg-white/20 text-white'
-                          : 'bg-white/[0.07] text-slate-400'
+                          ? 'bg-slate-100 text-slate-800'
+                          : 'bg-white/70 text-slate-500'
                       )}
                     >
                       {tab.count}
@@ -303,13 +303,13 @@ export default function TransactionExceptionsPage() {
                 ))}
               </div>
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search reference, reason…"
-                  className="h-9 w-48 rounded-xl border border-white/[0.1] bg-[#09090B] pl-8 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/55 focus:outline-none"
+                  className="h-9 w-48 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
                 />
               </div>
             </div>
@@ -317,16 +317,16 @@ export default function TransactionExceptionsPage() {
         >
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="h-6 w-6 animate-spin text-[#E5C17B]" />
+              <Loader2 className="h-6 w-6 animate-spin text-slate-500" />
             </div>
           ) : error ? (
-            <div className="flex flex-col items-center gap-2 py-20 text-xs text-rose-300">
+            <div className="flex flex-col items-center gap-2 py-20 text-xs text-rose-700">
               <AlertCircle className="h-8 w-8 opacity-70" />
               Failed to load exceptions.
             </div>
           ) : displayList.length === 0 ? (
             <CashEmptyState
-              icon={<CheckCircle2 className="h-6 w-6 text-emerald-400" />}
+              icon={<CheckCircle2 className="h-6 w-6 text-emerald-500" />}
               title="This queue is clear"
               description="No transaction exceptions match the current workflow stage or search criteria."
             />
@@ -334,28 +334,28 @@ export default function TransactionExceptionsPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-white/[0.07] bg-white/[0.02]">
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <tr className="border-b border-slate-100 bg-slate-50/70">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Questioned
                     </th>
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Transaction
                     </th>
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Source / Operator
                     </th>
-                    <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Reason
                     </th>
-                    <th className="px-6 py-3.5 text-center text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Status
                     </th>
-                    <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Action
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-slate-100">
                   {displayList.map((exc) => {
                     const tx = exc.payment || exc.posPayment;
                     const isPayment = Boolean(exc.payment);
@@ -368,33 +368,33 @@ export default function TransactionExceptionsPage() {
                       : 'System review';
 
                     return (
-                      <tr key={exc.id} className="transition-colors hover:bg-white/[0.03]">
-                        <td className="whitespace-nowrap px-6 py-4">
-                          <p className="text-xs font-semibold text-white">
+                      <tr key={exc.id} className="transition-colors hover:bg-slate-50/70">
+                        <td className="whitespace-nowrap px-5 py-3.5">
+                          <p className="text-xs font-semibold text-slate-900">
                             {format(new Date(exc.questionedAt), 'MMM d, yyyy')}
                           </p>
                           <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
                             {format(new Date(exc.questionedAt), 'HH:mm')}
                           </p>
                         </td>
-                        <td className="whitespace-nowrap px-6 py-4">
-                          <p className="font-bold text-white tabular-nums">
+                        <td className="whitespace-nowrap px-5 py-3.5">
+                          <p className="font-semibold text-slate-900 tabular-nums">
                             {formatCurrency(Number(tx?.amount || 0), tx?.currency || 'NGN')}
                           </p>
-                          <p className="mt-0.5 font-mono text-[11px] text-[#F3DDA8]/85">
+                          <p className="mt-0.5 font-mono text-[11px] text-slate-500">
                             {tx?.reference ||
                               tx?.providerRef ||
                               tx?.gatewayTransactionId ||
                               'No reference'}
                           </p>
                         </td>
-                        <td className="px-6 py-4">
-                          <p className="text-xs font-semibold text-slate-200">{source}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-400">{operatorName}</p>
+                        <td className="px-5 py-3.5">
+                          <p className="text-xs font-semibold text-slate-800">{source}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">{operatorName}</p>
                         </td>
-                        <td className="max-w-[280px] px-6 py-4">
+                        <td className="max-w-[280px] px-5 py-3.5">
                           <p
-                            className="truncate text-xs text-slate-200"
+                            className="truncate text-xs text-slate-800"
                             title={exc.questionReason || ''}
                           >
                             {exc.questionReason || 'Review requested by audit'}
@@ -403,7 +403,7 @@ export default function TransactionExceptionsPage() {
                             {tx?.method ? tx.method.replace(/_/g, ' ') : 'Unknown method'}
                           </p>
                         </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-center">
+                        <td className="whitespace-nowrap px-5 py-3.5 text-center">
                           <CashStatusBadge
                             status={
                               exc.status === 'PENDING_APPROVAL' ? 'PENDING' : exc.status
@@ -411,12 +411,12 @@ export default function TransactionExceptionsPage() {
                             label={statusLabel[exc.status] || exc.status}
                           />
                         </td>
-                        <td className="whitespace-nowrap px-6 py-4 text-right">
+                        <td className="whitespace-nowrap px-5 py-3.5 text-right">
                           {(exc.status === 'OPEN' || exc.status === 'REJECTED') && (
                             <button
                               type="button"
                               onClick={() => openModal(exc, 'request')}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-500/15 px-3 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 hover:text-white"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
                             >
                               Resolve
                               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -426,20 +426,20 @@ export default function TransactionExceptionsPage() {
                             <button
                               type="button"
                               onClick={() => openModal(exc, 'approve')}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5C17B]/35 bg-[#E5C17B]/12 px-3 text-xs font-semibold text-[#F6DFB0] transition hover:bg-[#E5C17B]/20 hover:text-[#F8F6F0]"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
                             >
                               Review
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </button>
                           )}
                           {exc.status === 'PENDING_APPROVAL' && !canApprove && (
-                            <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                               <Clock3 className="h-3.5 w-3.5" />
                               Waiting approval
                             </span>
                           )}
                           {exc.status === 'APPROVED' && (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300">
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               Resolved
                             </span>

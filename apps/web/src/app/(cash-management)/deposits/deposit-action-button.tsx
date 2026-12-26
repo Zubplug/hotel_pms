@@ -158,8 +158,8 @@ export function DepositActionButton({
         onClick={() => (isSubmit ? openSubmit() : openVerify())}
         className={
           isSubmit
-            ? 'h-8 gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 shadow-none transition hover:bg-cyan-500/25 hover:text-white'
-            : 'h-8 gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-200 shadow-none transition hover:bg-emerald-500/25 hover:text-white'
+            ? 'h-8 gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-semibold text-sky-800 shadow-none transition hover:bg-sky-100'
+            : 'h-8 gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 shadow-none transition hover:bg-emerald-100'
         }
       >
         {loading ? (
@@ -189,9 +189,9 @@ export function DepositActionButton({
                 onClose={() => !loading && setDialog(null)}
               />
               <div className="space-y-4 px-6 py-5">
-                <CashModalCallout tone="info" icon={<Upload className="h-4 w-4 text-[#E5C17B]" />}>
+                <CashModalCallout tone="info" icon={<Upload className="h-4 w-4 text-indigo-600" />}>
                   Confirm physical bank lodgement details before moving this batch into{' '}
-                  <strong className="text-white">Deposited</strong> status.
+                  <strong className="text-slate-900">Deposited</strong> status.
                 </CashModalCallout>
 
                 <CashModalField label="Receiving Bank Account" required>
@@ -207,7 +207,7 @@ export function DepositActionButton({
                         <SelectItem
                           key={account.id}
                           value={account.id}
-                          className="focus:bg-white/[0.08] focus:text-white"
+                          className="focus:bg-slate-100 focus:text-slate-900"
                         >
                           {account.name}
                           {account.bankName ? ` · ${account.bankName}` : ''}
@@ -236,12 +236,12 @@ export function DepositActionButton({
                   />
                 </CashModalField>
               </div>
-              <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => setDialog(null)}
                   disabled={loading}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -249,7 +249,7 @@ export function DepositActionButton({
                   type="button"
                   onClick={submit}
                   disabled={loading || !bankAccountId}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                   {loading ? 'Submitting…' : 'Confirm Submission'}
@@ -274,27 +274,27 @@ export function DepositActionButton({
               />
               <div className="space-y-4 px-6 py-5">
                 {expectedAmount !== undefined && (
-                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 text-xs">
+                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                         Expected Amount
                       </p>
-                      <p className="mt-1 text-base font-black text-white tabular-nums">
+                      <p className="mt-1 text-base font-semibold text-slate-900 tabular-nums">
                         {formatTreasuryMoney(expectedAmount)}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                         Live Variance
                       </p>
                       <p
                         className={cn(
-                          'mt-1 text-base font-black tabular-nums',
+                          'mt-1 text-base font-semibold tabular-nums',
                           liveVariance === null || Math.abs(liveVariance) < 0.01
-                            ? 'text-emerald-300'
+                            ? 'text-emerald-700'
                             : liveVariance < 0
-                            ? 'text-rose-300'
-                            : 'text-amber-300'
+                            ? 'text-rose-600'
+                            : 'text-amber-700'
                         )}
                       >
                         {liveVariance === null ? '—' : formatTreasuryMoney(liveVariance)}
@@ -305,7 +305,7 @@ export function DepositActionButton({
 
                 <CashModalCallout
                   tone="warning"
-                  icon={<ShieldAlert className="h-4 w-4 text-amber-300" />}
+                  icon={<ShieldAlert className="h-4 w-4 text-amber-600" />}
                 >
                   Any variance between expected cash and bank statement credit flags this batch as an exception for audit investigation.
                 </CashModalCallout>
@@ -316,7 +316,7 @@ export function DepositActionButton({
                     value={confirmedAmount}
                     onValueChange={setConfirmedAmount}
                     placeholder="0.00"
-                    className={cn(CASH_FIELD_INPUT_CLASS, 'text-base font-bold tabular-nums')}
+                    className={cn(CASH_FIELD_INPUT_CLASS, 'text-base font-semibold tabular-nums')}
                   />
                 </CashModalField>
 
@@ -330,12 +330,12 @@ export function DepositActionButton({
                   />
                 </CashModalField>
               </div>
-              <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => setDialog(null)}
                   disabled={loading}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -347,7 +347,7 @@ export function DepositActionButton({
                     confirmedAmount === '' ||
                     Number.isNaN(Number(confirmedAmount))
                   }
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition hover:bg-emerald-500 disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-50"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                   {loading ? 'Reconciling…' : 'Confirm Reconciliation'}
@@ -374,20 +374,20 @@ export function DepositActionButton({
                 }}
               />
               <div className="px-6 py-5">
-                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-300" />}>
+                <CashModalCallout tone="success" icon={<CheckCircle2 className="h-4 w-4 text-emerald-600" />}>
                   {isSubmit
                     ? 'The deposit is now marked as deposited with the bank and queued for statement reconciliation.'
                     : 'The bank deposit has been reconciled and posted to the treasury ledger.'}
                 </CashModalCallout>
               </div>
-              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => {
                     setDialog(null);
                     router.refresh();
                   }}
-                  className="inline-flex h-10 items-center justify-center rounded-xl bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-emerald-600 px-5 text-xs font-semibold text-white transition hover:bg-emerald-500"
                 >
                   Continue
                 </button>
@@ -406,15 +406,15 @@ export function DepositActionButton({
                 onClose={() => setDialog(null)}
               />
               <div className="px-6 py-5">
-                <CashModalCallout tone="danger" icon={<AlertTriangle className="h-4 w-4 text-rose-300" />}>
+                <CashModalCallout tone="danger" icon={<AlertTriangle className="h-4 w-4 text-rose-600" />}>
                   {message}
                 </CashModalCallout>
               </div>
-              <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+              <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
                 <button
                   type="button"
                   onClick={() => setDialog(null)}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   Close
                 </button>

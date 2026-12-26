@@ -250,14 +250,14 @@ export function ExpenseWorkspace({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#E5C17B]/25 bg-gradient-to-r from-[#E5C17B]/[0.1] via-[#13141B] to-[#111216] p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E5C17B]/30 bg-[#E5C17B]/12 text-[#E5C17B]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-indigo-200/80 bg-indigo-50 text-indigo-700">
             <WalletCards className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-white">Controlled Safe & Bank Disbursements</p>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="text-sm font-semibold text-slate-900">Controlled Safe & Bank Disbursements</p>
+            <p className="mt-0.5 text-xs text-slate-500">
               Maker-checker expenditure control: every payout is reviewed, approved, and posted before funds move.
             </p>
           </div>
@@ -265,9 +265,9 @@ export function ExpenseWorkspace({
         {canCreate && (
           <Button
             onClick={() => setShowForm(true)}
-            className="h-10 gap-2 rounded-xl border border-[#E5C17B] bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_10px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8]"
+            className="h-9 gap-2 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
             New Expense
           </Button>
         )}
@@ -278,28 +278,28 @@ export function ExpenseWorkspace({
           label="Pending Approval"
           value={pendingExpenses.length}
           helper={`${formatTreasuryMoney(pendingAmount)} awaiting decision`}
-          icon={<Clock3 className="h-5 w-5" />}
+          icon={<Clock3 className="h-4 w-4" />}
           tone="amber"
         />
         <CashMetricTile
           label="Approved to Release"
           value={approvedExpenses.length}
           helper={`${formatTreasuryMoney(approvedAmount)} ready for payout`}
-          icon={<ShieldCheck className="h-5 w-5" />}
+          icon={<ShieldCheck className="h-4 w-4" />}
           tone="cyan"
         />
         <CashMetricTile
           label="Disbursed / Paid"
           value={paidExpenses.length}
           helper={`${formatTreasuryMoney(paidAmount)} posted`}
-          icon={<CircleDollarSign className="h-5 w-5" />}
+          icon={<CircleDollarSign className="h-4 w-4" />}
           tone="emerald"
         />
         <CashMetricTile
           label="Total Register"
           value={expenses.length}
           helper={`${rejectedExpenses.length} returned or rejected`}
-          icon={<ListChecks className="h-5 w-5" />}
+          icon={<ListChecks className="h-4 w-4" />}
           tone="indigo"
         />
       </div>
@@ -311,7 +311,7 @@ export function ExpenseWorkspace({
           subtitle="Distribution across configured hotel expense categories."
           icon={<BarChart3 className="h-4 w-4" />}
           tone="indigo"
-          action={<CircleDollarSign className="h-4 w-4 text-emerald-300" />}
+          action={<CircleDollarSign className="h-4 w-4 text-emerald-600" />}
           bodyClassName="p-5 sm:p-6"
         >
           {topCategories.length === 0 ? (
@@ -323,21 +323,21 @@ export function ExpenseWorkspace({
               {topCategories.map(([category, amount], index) => (
                 <div key={category}>
                   <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
-                    <span className="truncate font-semibold text-slate-200">{category}</span>
-                    <span className="font-bold text-white tabular-nums">
+                    <span className="truncate font-medium text-slate-700">{category}</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">
                       {formatTreasuryMoney(amount)}
                     </span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/[0.07]">
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div
                       className={cn(
                         'h-full rounded-full transition-all',
                         index === 0
-                          ? 'bg-[#E5C17B]'
+                          ? 'bg-slate-900'
                           : index === 1
-                          ? 'bg-cyan-400'
+                          ? 'bg-indigo-600'
                           : index === 2
-                          ? 'bg-amber-400'
+                          ? 'bg-emerald-500'
                           : 'bg-slate-400'
                       )}
                       style={{ width: `${Math.min((amount / categoryMax) * 100, 100)}%` }}
@@ -357,19 +357,19 @@ export function ExpenseWorkspace({
           tone="emerald"
           bodyClassName="p-5 sm:p-6 space-y-3"
         >
-          <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3">
-            <span className="text-xs text-slate-300">Average expense ticket</span>
-            <span className="text-sm font-bold text-white tabular-nums">
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <span className="text-xs font-medium text-slate-600">Average expense ticket</span>
+            <span className="text-sm font-semibold text-slate-900 tabular-nums">
               {formatTreasuryMoney(averageExpense)}
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] px-4 py-3">
-            <span className="text-xs text-emerald-200">Approved or paid ratio</span>
-            <span className="text-sm font-bold text-emerald-300 tabular-nums">{approvalRate}%</span>
+          <div className="flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50 px-4 py-3">
+            <span className="text-xs font-medium text-emerald-800">Approved or paid ratio</span>
+            <span className="text-sm font-semibold text-emerald-800 tabular-nums">{approvalRate}%</span>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-amber-400/20 bg-amber-500/[0.08] px-4 py-3">
-            <span className="text-xs text-amber-200">Cash awaiting approval</span>
-            <span className="text-sm font-bold text-amber-300 tabular-nums">
+          <div className="flex items-center justify-between rounded-xl border border-amber-200/80 bg-amber-50 px-4 py-3">
+            <span className="text-xs font-medium text-amber-800">Cash awaiting approval</span>
+            <span className="text-sm font-semibold text-amber-800 tabular-nums">
               {formatTreasuryMoney(pendingAmount)}
             </span>
           </div>
@@ -381,14 +381,14 @@ export function ExpenseWorkspace({
           className={cn(
             'flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium',
             feedback === 'success'
-              ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
-              : 'border-rose-400/25 bg-rose-500/10 text-rose-200'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
           )}
         >
           {feedback === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
           ) : (
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
           )}
           <span>{message}</span>
         </div>
@@ -402,7 +402,7 @@ export function ExpenseWorkspace({
         tone="indigo"
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex flex-wrap rounded-xl border border-white/[0.08] bg-[#070d1b] p-1">
+            <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-slate-100/80 p-1">
               {(
                 [
                   { id: 'ALL', label: 'All', count: expenses.length },
@@ -417,10 +417,10 @@ export function ExpenseWorkspace({
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition',
+                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition',
                     statusFilter === tab.id
-                      ? 'bg-[#E5C17B] text-[#09090B] font-bold shadow-sm'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
                   )}
                 >
                   {tab.label}
@@ -428,8 +428,8 @@ export function ExpenseWorkspace({
                     className={cn(
                       'rounded-full px-1.5 text-[10px] tabular-nums',
                       statusFilter === tab.id
-                        ? 'bg-white/20 text-white'
-                        : 'bg-white/[0.07] text-slate-400'
+                        ? 'bg-slate-100 text-slate-800'
+                        : 'bg-white/70 text-slate-500'
                     )}
                   >
                     {tab.count}
@@ -438,13 +438,13 @@ export function ExpenseWorkspace({
               ))}
             </div>
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search payee, ref…"
-                className="h-9 w-48 rounded-xl border border-white/[0.1] bg-[#09090B] pl-8 pr-3 text-xs text-[#F8F6F0] placeholder:text-zinc-500 focus:border-[#E5C17B]/55 focus:outline-none"
+                className="h-9 w-48 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
               />
             </div>
           </div>
@@ -460,32 +460,32 @@ export function ExpenseWorkspace({
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-white/[0.07] bg-white/[0.02]">
-                  <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                <tr className="border-b border-slate-100 bg-slate-50/70">
+                  <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                     Reference
                   </th>
-                  <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                     Payee & Purpose
                   </th>
-                  <th className="px-6 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                     Category
                   </th>
-                  <th className="px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                     Amount
                   </th>
-                  <th className="px-6 py-3.5 text-center text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                     Status
                   </th>
-                  <th className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-3.5 text-right text-[11px] font-bold uppercase tracking-[0.12em] text-zinc-400">
+                  <th className="sticky right-0 border-l border-slate-100 bg-slate-50 px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                     Actions
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-slate-100">
                 {visibleExpenses.map((expense) => (
-                  <tr key={expense.id} className="group transition-colors hover:bg-white/[0.03]">
-                    <td className="px-6 py-4">
-                      <p className="font-mono text-xs font-semibold text-[#F3DDA8]">
+                  <tr key={expense.id} className="group transition-colors hover:bg-slate-50/70">
+                    <td className="px-5 py-3.5">
+                      <p className="font-mono text-xs font-semibold text-slate-900">
                         {expense.expenseReference}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
@@ -496,22 +496,22 @@ export function ExpenseWorkspace({
                         })}
                       </p>
                     </td>
-                    <td className="px-6 py-4">
-                      <p className="font-semibold text-white">{expense.payee}</p>
-                      <p className="mt-0.5 max-w-xs truncate text-xs text-slate-400">
+                    <td className="px-5 py-3.5">
+                      <p className="font-semibold text-slate-900">{expense.payee}</p>
+                      <p className="mt-0.5 max-w-xs truncate text-xs text-slate-500">
                         {expense.description}
                       </p>
                     </td>
-                    <td className="px-6 py-4 text-xs text-slate-300">
-                      <p className="font-medium text-slate-200">{expense.category}</p>
+                    <td className="px-5 py-3.5 text-xs text-slate-600">
+                      <p className="font-medium text-slate-800">{expense.category}</p>
                       {expense.costCenter && (
                         <p className="mt-0.5 text-[11px] text-slate-500">{expense.costCenter}</p>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-right font-bold text-white tabular-nums">
+                    <td className="px-5 py-3.5 text-right font-semibold text-slate-900 tabular-nums">
                       {formatTreasuryMoney(expense.amount, expense.currency)}
                     </td>
-                    <td className="px-6 py-4 text-center">
+                    <td className="px-5 py-3.5 text-center">
                       <CashStatusBadge
                         status={
                           expense.status === 'PENDING_APPROVAL' ? 'PENDING' : expense.status
@@ -523,12 +523,12 @@ export function ExpenseWorkspace({
                         }
                       />
                     </td>
-                    <td className="sticky right-0 border-l border-white/[0.07] bg-[#111216] px-6 py-4 text-right shadow-[-6px_0_14px_rgba(0,0,0,0.45)] group-hover:bg-[#171922]">
+                    <td className="sticky right-0 border-l border-slate-100 bg-white px-5 py-3.5 text-right shadow-[-4px_0_12px_rgba(15,23,42,0.04)] group-hover:bg-slate-50">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => setReviewing(expense)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.1] hover:text-white"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Invoice
@@ -539,7 +539,7 @@ export function ExpenseWorkspace({
                               type="button"
                               disabled={busy}
                               onClick={() => action(expense.id, 'approve')}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 hover:text-white disabled:opacity-50"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               Approve
@@ -551,7 +551,7 @@ export function ExpenseWorkspace({
                                 setRejecting(expense);
                                 setRejectionReason('');
                               }}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/15 px-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 hover:text-white disabled:opacity-50"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
                             >
                               <XCircle className="h-3.5 w-3.5" />
                               Reject
@@ -568,7 +568,7 @@ export function ExpenseWorkspace({
                               setBankAccountId(bankAccounts[0]?.id || '');
                               setPaymentReference('');
                             }}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 hover:text-white disabled:opacity-50"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-semibold text-sky-800 transition hover:bg-sky-100 disabled:opacity-50"
                           >
                             <Banknote className="h-3.5 w-3.5" />
                             Release Funds
@@ -599,7 +599,7 @@ export function ExpenseWorkspace({
             {categories.length === 0 ? (
               <CashModalCallout
                 tone="warning"
-                icon={<AlertTriangle className="h-4 w-4 text-amber-300" />}
+                icon={<AlertTriangle className="h-4 w-4 text-amber-600" />}
                 title="No Active Categories Configured"
               >
                 Ask an accountant or super admin to configure active expense categories before creating cash expenses.
@@ -613,7 +613,7 @@ export function ExpenseWorkspace({
                     placeholder="0.00"
                     value={form.amount}
                     onValueChange={(amount) => setForm({ ...form, amount })}
-                    className={cn(CASH_FIELD_INPUT_CLASS, 'font-bold tabular-nums')}
+                    className={cn(CASH_FIELD_INPUT_CLASS, 'font-semibold tabular-nums')}
                   />
                 </CashModalField>
 
@@ -630,7 +630,7 @@ export function ExpenseWorkspace({
                         <SelectItem
                           key={item.id}
                           value={item.id}
-                          className="focus:bg-white/[0.08] focus:text-white"
+                          className="focus:bg-slate-100 focus:text-slate-900"
                         >
                           {item.name} · {item.code}
                         </SelectItem>
@@ -664,7 +664,7 @@ export function ExpenseWorkspace({
                     <SelectContent className={CASH_SELECT_CONTENT_CLASS}>
                       <SelectItem
                         value={NO_COST_CENTER}
-                        className="focus:bg-white/[0.08] focus:text-white"
+                        className="focus:bg-slate-100 focus:text-slate-900"
                       >
                         No cost center
                       </SelectItem>
@@ -672,7 +672,7 @@ export function ExpenseWorkspace({
                         <SelectItem
                           key={item.id}
                           value={item.id}
-                          className="focus:bg-white/[0.08] focus:text-white"
+                          className="focus:bg-slate-100 focus:text-slate-900"
                         >
                           {item.name} · {item.code}
                         </SelectItem>
@@ -702,12 +702,12 @@ export function ExpenseWorkspace({
               </div>
             )}
           </div>
-          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
             <button
               type="button"
               onClick={() => setShowForm(false)}
               disabled={busy}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -722,7 +722,7 @@ export function ExpenseWorkspace({
                 !form.payee
               }
               onClick={create}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-4 text-xs font-bold text-[#09090B] shadow-[0_8px_22px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {busy ? 'Submitting…' : 'Submit for Approval'}
@@ -744,9 +744,9 @@ export function ExpenseWorkspace({
           />
           <div className="space-y-4 px-6 py-5">
             {rejecting && (
-              <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 py-3 text-xs">
-                <span className="font-medium text-slate-300">{rejecting.payee}</span>
-                <span className="font-bold text-white tabular-nums">
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                <span className="font-medium text-slate-700">{rejecting.payee}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">
                   {formatTreasuryMoney(rejecting.amount, rejecting.currency)}
                 </span>
               </div>
@@ -761,12 +761,12 @@ export function ExpenseWorkspace({
               />
             </CashModalField>
           </div>
-          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
             <button
               type="button"
               onClick={() => setRejecting(null)}
               disabled={busy}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               Cancel
             </button>
@@ -774,7 +774,7 @@ export function ExpenseWorkspace({
               type="button"
               disabled={busy || !rejectionReason.trim()}
               onClick={() => rejecting && action(rejecting.id, 'reject', rejectionReason)}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Confirm Rejection
@@ -796,14 +796,14 @@ export function ExpenseWorkspace({
           />
           <div className="space-y-4 px-6 py-5">
             {releasing && (
-              <div className="flex items-center justify-between rounded-xl border border-emerald-400/20 bg-emerald-500/[0.08] px-4 py-3.5">
+              <div className="flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50 px-4 py-3.5">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-300">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-800">
                     Payee · {releasing.category}
                   </p>
-                  <p className="mt-0.5 text-sm font-semibold text-white">{releasing.payee}</p>
+                  <p className="mt-0.5 text-sm font-semibold text-slate-900">{releasing.payee}</p>
                 </div>
-                <p className="text-lg font-black text-emerald-300 tabular-nums">
+                <p className="text-lg font-semibold text-emerald-800 tabular-nums">
                   {formatTreasuryMoney(releasing.amount, releasing.currency)}
                 </p>
               </div>
@@ -817,14 +817,14 @@ export function ExpenseWorkspace({
                   className={cn(
                     'flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition',
                     paymentMethod === 'CASH'
-                      ? 'border-emerald-400/40 bg-emerald-500/12 text-white'
-                      : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
+                      ? 'border-emerald-500 bg-emerald-50 text-slate-900'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                   )}
                 >
-                  <Banknote className="mt-0.5 h-4 w-4 text-emerald-300" />
+                  <Banknote className="mt-0.5 h-4 w-4 text-emerald-600" />
                   <div>
-                    <p className="text-xs font-bold">Physical Cash</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">General Cashier Safe</p>
+                    <p className="text-xs font-semibold">Physical Cash</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">General Cashier Safe</p>
                   </div>
                 </button>
                 <button
@@ -833,14 +833,14 @@ export function ExpenseWorkspace({
                   className={cn(
                     'flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition',
                     paymentMethod === 'BANK_TRANSFER'
-                      ? 'border-[#E5C17B]/45 bg-[#E5C17B]/12 text-[#F8F6F0]'
-                      : 'border-white/[0.08] bg-white/[0.02] text-slate-400 hover:border-white/[0.15]'
+                      ? 'border-indigo-500 bg-indigo-50 text-slate-900'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
                   )}
                 >
-                  <Landmark className="mt-0.5 h-4 w-4 text-[#E5C17B]" />
+                  <Landmark className="mt-0.5 h-4 w-4 text-indigo-600" />
                   <div>
-                    <p className="text-xs font-bold">Bank Transfer</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">Configured bank account</p>
+                    <p className="text-xs font-semibold">Bank Transfer</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">Configured bank account</p>
                   </div>
                 </button>
               </div>
@@ -861,7 +861,7 @@ export function ExpenseWorkspace({
                         <SelectItem
                           key={account.id}
                           value={account.id}
-                          className="focus:bg-white/[0.08] focus:text-white"
+                          className="focus:bg-slate-100 focus:text-slate-900"
                         >
                           {account.name} · balance {formatTreasuryMoney(account.balance)}
                         </SelectItem>
@@ -880,12 +880,12 @@ export function ExpenseWorkspace({
               </>
             )}
           </div>
-          <div className="flex items-center justify-end gap-2.5 border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-4">
             <button
               type="button"
               disabled={busy}
               onClick={() => setReleasing(null)}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 hover:bg-white/[0.09]"
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               Cancel
             </button>
@@ -905,7 +905,7 @@ export function ExpenseWorkspace({
                   paymentReference: paymentReference || undefined,
                 })
               }
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition hover:bg-emerald-500 disabled:opacity-50"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Release & Post
@@ -944,40 +944,40 @@ function InvoiceReviewDialog({
               onClose={onClose}
             />
             <div className="space-y-5 px-6 py-5">
-              <div className="grid gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 sm:grid-cols-3">
+              <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                     Payee
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-white">{expense.payee}</p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">{expense.payee}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                     Category
                   </p>
-                  <p className="mt-1 text-sm text-slate-200">{expense.category}</p>
+                  <p className="mt-1 text-sm text-slate-700">{expense.category}</p>
                 </div>
                 <div className="sm:text-right">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                     Total Amount
                   </p>
-                  <p className="mt-1 text-lg font-black text-cyan-300 tabular-nums">
+                  <p className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">
                     {formatTreasuryMoney(expense.amount, expense.currency)}
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                   Business Purpose
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                <p className="mt-1 text-xs leading-relaxed text-slate-700">
                   {expense.description}
                 </p>
               </div>
 
-              <div className="overflow-hidden rounded-xl border border-white/[0.08]">
-                <div className="grid grid-cols-[1fr_70px_110px_120px] gap-2 border-b border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <div className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="grid grid-cols-[1fr_70px_110px_120px] gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                   <span>Item / Service</span>
                   <span>Qty</span>
                   <span className="text-right">Unit Price</span>
@@ -987,19 +987,19 @@ function InvoiceReviewDialog({
                   expense.lineItems?.map((line, index) => (
                     <div
                       key={`${line.description}-${index}`}
-                      className="grid grid-cols-[1fr_70px_110px_120px] gap-2 border-b border-white/[0.05] px-4 py-3 text-xs"
+                      className="grid grid-cols-[1fr_70px_110px_120px] gap-2 border-b border-slate-100 px-4 py-3 text-xs"
                     >
-                      <span className="font-medium text-slate-200">
+                      <span className="font-medium text-slate-800">
                         {line.description}
                         {line.unit ? (
                           <small className="ml-2 text-slate-500">({line.unit})</small>
                         ) : null}
                       </span>
-                      <span className="text-slate-400 tabular-nums">{line.quantity}</span>
-                      <span className="text-right text-slate-400 tabular-nums">
+                      <span className="text-slate-600 tabular-nums">{line.quantity}</span>
+                      <span className="text-right text-slate-600 tabular-nums">
                         {formatTreasuryMoney(line.unitPrice, expense.currency)}
                       </span>
-                      <span className="text-right font-semibold text-white tabular-nums">
+                      <span className="text-right font-semibold text-slate-900 tabular-nums">
                         {formatTreasuryMoney(line.total, expense.currency)}
                       </span>
                     </div>
@@ -1009,19 +1009,19 @@ function InvoiceReviewDialog({
                     No itemized breakdown lines were recorded on this expense requisition.
                   </div>
                 )}
-                <div className="flex items-center justify-between bg-white/[0.03] px-4 py-3 text-xs font-bold text-white">
+                <div className="flex items-center justify-between bg-slate-50 px-4 py-3 text-xs font-semibold text-slate-900">
                   <span>Invoice Total</span>
-                  <span className="text-sm text-cyan-300 tabular-nums">
+                  <span className="text-sm text-slate-900 tabular-nums">
                     {formatTreasuryMoney(expense.amount, expense.currency)}
                   </span>
                 </div>
               </div>
             </div>
-            <div className="flex items-center justify-end border-t border-white/[0.08] bg-[#0a101d] px-6 py-4">
+            <div className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-6 py-4">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
               >
                 Close Invoice
               </button>
