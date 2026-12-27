@@ -1,4 +1,4 @@
-export type SpaWorkspaceId = 'admin' | 'desk' | 'pos';
+export type SpaWorkspaceId = 'admin' | 'desk' | 'pos' | 'therapist';
 
 export type SpaWorkspaceOption = {
   id: SpaWorkspaceId;
@@ -14,6 +14,7 @@ export type SpaWorkspaceAccess = {
   canAccessAdmin: boolean;
   canAccessDesk: boolean;
   canAccessPos: boolean;
+  canAccessTherapist: boolean;
   canManageAppointments: boolean;
   canRefund: boolean;
   canOperateShift: boolean;
@@ -66,6 +67,13 @@ export const SPA_WORKSPACE_OPTIONS: Record<SpaWorkspaceId, SpaWorkspaceOption> =
     description: 'Fast register checkout, split payments, receipts & cash drawer',
     href: '/spa-pos',
   },
+  therapist: {
+    id: 'therapist',
+    label: 'Therapist Workspace',
+    shortLabel: 'Therapist',
+    description: 'Personal schedule, assigned treatments, session timer & client care',
+    href: '/spa/therapist',
+  },
   admin: {
     id: 'admin',
     label: 'Spa Admin',
@@ -113,21 +121,24 @@ export function resolveSpaWorkspaceAccess(user?: {
     caps.has('spa.reports.view') ||
     caps.has('ACCESS_ACCOUNTING');
 
+  const canAccessTherapist =
+    role === 'SPA_THERAPIST' ||
+    caps.has('spa.therapist.dashboard.view') ||
+    caps.has('spa.sessions.execute');
+
+  // Strict separation: therapist-only accounts must NOT gain Spa Admin access.
   const canAccessAdmin =
     isManagerOrAdmin ||
     isSupervisor ||
     role === 'ACCOUNTANT' ||
     role === 'SPA_STOCK_KEEPER' ||
-    role === 'SPA_THERAPIST' ||
     caps.has('spa.dashboard.view') ||
     caps.has('spa.services.manage') ||
     caps.has('spa.inventory.manage') ||
     caps.has('spa.therapists.manage') ||
     caps.has('spa.rooms.manage') ||
     caps.has('spa.settings.manage') ||
-    caps.has('spa.reports.view') ||
-    caps.has('spa.sessions.execute') ||
-    caps.has('spa.commissions.view');
+    caps.has('spa.reports.view');
 
   const isCombinedDeskAndPos = canAccessDesk && canAccessPos;
   const workspaces: SpaWorkspaceOption[] = [];
@@ -144,6 +155,9 @@ export function resolveSpaWorkspaceAccess(user?: {
     if (canAccessDesk) workspaces.push(SPA_WORKSPACE_OPTIONS.desk);
     if (canAccessPos) workspaces.push(SPA_WORKSPACE_OPTIONS.pos);
   }
+  if (canAccessTherapist && !isManagerOrAdmin) {
+    workspaces.push(SPA_WORKSPACE_OPTIONS.therapist);
+  }
   if (canAccessAdmin) workspaces.push(SPA_WORKSPACE_OPTIONS.admin);
 
   let defaultWorkspaceHref = '/spa';
@@ -155,8 +169,8 @@ export function resolveSpaWorkspaceAccess(user?: {
     defaultWorkspaceHref = '/spa-pos';
   } else if (canAccessDesk) {
     defaultWorkspaceHref = '/spa-desk';
-  } else if (role === 'SPA_THERAPIST') {
-    defaultWorkspaceHref = '/spa/my-schedule';
+  } else if (canAccessTherapist) {
+    defaultWorkspaceHref = '/spa/therapist';
   } else if (role === 'SPA_STOCK_KEEPER') {
     defaultWorkspaceHref = '/spa/inventory';
   }
@@ -167,6 +181,7 @@ export function resolveSpaWorkspaceAccess(user?: {
     canAccessAdmin,
     canAccessDesk,
     canAccessPos,
+    canAccessTherapist,
     canManageAppointments,
     canRefund,
     canOperateShift,

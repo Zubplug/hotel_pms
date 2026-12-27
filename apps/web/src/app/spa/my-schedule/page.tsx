@@ -41,6 +41,14 @@ type ConsultRow = {
 export default function SpaMySchedulePage() {
   const { provider, isDesktopMode: isDesktop } = useLodgeCoreProvider();
   const { data: session } = useLodgeCoreSession();
+  const userRole = String((session?.user as { role?: string } | undefined)?.role || '').toUpperCase();
+  const userCaps = ((session?.user as { capabilities?: string[] } | undefined)?.capabilities ?? []);
+  const canSwitchTherapist =
+    Boolean((session?.user as { isSuperAdmin?: boolean; isLodgeCoreAdmin?: boolean } | undefined)?.isSuperAdmin) ||
+    Boolean((session?.user as { isSuperAdmin?: boolean; isLodgeCoreAdmin?: boolean } | undefined)?.isLodgeCoreAdmin) ||
+    ['CEO', 'SUPER_ADMIN', 'GENERAL_MANAGER', 'MANAGER', 'ADMIN', 'DIRECTOR', 'SPA_MANAGER', 'SPA_SUPERVISOR'].includes(userRole) ||
+    userCaps.includes('spa.therapists.manage') ||
+    userCaps.includes('spa.appointments.manage');
   const [snapshot, setSnapshot] = useState<SpaSnapshotPayload | null>(null);
   const [consultations, setConsultations] = useState<ConsultRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,12 +75,16 @@ export default function SpaMySchedulePage() {
               (userId && (t.userId === userId || t.user?.id === userId)) ||
               (staffId && t.staffId === staffId),
           );
-          setSelectedTherapistId(matched?.id ?? payload.therapists[0].id);
+          if (matched) {
+            setSelectedTherapistId(matched.id);
+          } else if (canSwitchTherapist) {
+            setSelectedTherapistId(payload.therapists[0].id);
+          }
         }
       }
       if (!silent) setLoading(false);
     },
-    [provider, todayStr, selectedTherapistId, session],
+    [provider, todayStr, selectedTherapistId, session, canSwitchTherapist],
   );
 
   const loadConsultations = useCallback(async () => {
@@ -151,7 +163,7 @@ export default function SpaMySchedulePage() {
         }
         actions={
           <>
-            {snapshot && snapshot.therapists.length > 0 && (
+            {canSwitchTherapist && snapshot && snapshot.therapists.length > 0 && (
               <select
                 value={selectedTherapistId}
                 onChange={(e) => setSelectedTherapistId(e.target.value)}

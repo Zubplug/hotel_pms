@@ -107,7 +107,7 @@ describe('hub-workspaces online web resolution and routing', () => {
       capabilities: ['spa.sessions.execute'],
       enabledModules: ['MODULE_SPA_CORE'],
     });
-    expect(therapist.map((w) => w.href)).toEqual(['/spa/my-schedule']);
+    expect(therapist.map((w) => w.href)).toEqual(['/spa/therapist']);
 
     const receptionist = resolveHubWorkspaces({
       role: 'SPA_RECEPTIONIST',

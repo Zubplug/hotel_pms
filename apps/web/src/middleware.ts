@@ -227,9 +227,48 @@ function hasModuleAccess(req: any, pathname: string): { allowed: boolean; redire
     if (role === 'SPA_CASHIER' || capabilities.includes('spa.pos.operate')) {
       return { allowed: false, redirectTo: '/spa-pos' };
     }
-    return { allowed: false, redirectTo: role === 'SPA_THERAPIST' ? '/spa/my-schedule' : '/hub' };
+    return { allowed: false, redirectTo: role === 'SPA_THERAPIST' ? '/spa/therapist' : '/hub' };
+  }
+  if (pathname === '/spa/therapist' || pathname.startsWith('/spa/therapist/')) {
+    const canTherapist =
+      role === 'SPA_THERAPIST' ||
+      MANAGEMENT_ROLES.includes(role) ||
+      capabilities.includes('spa.therapist.dashboard.view') ||
+      capabilities.includes('spa.sessions.execute') ||
+      capabilities.includes('spa.therapists.manage');
+    return canTherapist ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
   }
   if (pathname === '/spa' || pathname.startsWith('/spa/') || pathname === '/api/v1/spa' || pathname.startsWith('/api/v1/spa/')) {
+    const isTherapistOnly =
+      role === 'SPA_THERAPIST' &&
+      !capabilities.some((c: string) =>
+        [
+          'spa.dashboard.view',
+          'spa.appointments.manage',
+          'spa.pos.operate',
+          'spa.pos.refund',
+          'spa.services.manage',
+          'spa.therapists.manage',
+          'spa.rooms.manage',
+          'spa.inventory.manage',
+          'spa.settings.manage',
+          'spa.reports.view',
+        ].includes(c),
+      );
+    if (isTherapistOnly) {
+      const isAllowedTherapistRoute =
+        pathname === '/spa/therapist' ||
+        pathname.startsWith('/spa/therapist/') ||
+        /^\/spa\/consultations\/[^/]+\/room(\/|$)/.test(pathname) ||
+        pathname.startsWith('/api/v1/spa/therapist/') ||
+        pathname === '/api/v1/spa/therapist' ||
+        pathname.startsWith('/api/v1/spa/sessions/') ||
+        pathname.startsWith('/api/v1/spa/consultations') ||
+        pathname === '/api/v1/spa/commissions';
+      return isAllowedTherapistRoute
+        ? { allowed: true }
+        : { allowed: false, redirectTo: '/spa/therapist' };
+    }
     return can('ACCESS_SPA', SPA_ROLES) || capabilities.some((value: string) => value.startsWith('spa.'))
       ? { allowed: true } : { allowed: false, redirectTo: '/hub' };
   }
@@ -433,7 +472,9 @@ export default auth((req) => {
   // enforces this boundary client-side, but this header makes the decision
   // observable in production and prevents future navigation-shell code from
   // accidentally treating desktop-owned routes as PWA routes.
-  const response = NextResponse.next();
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set('x-lodgecore-pathname', nextUrl.pathname);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('X-LodgeCore-Domain-Brand', domainBrandHeader);
   if (isPwaExcludedPath(nextUrl.pathname)) {
     response.headers.set('X-LodgeCore-PWA-Route', 'excluded');

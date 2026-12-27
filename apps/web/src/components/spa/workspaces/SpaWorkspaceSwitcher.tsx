@@ -9,6 +9,7 @@ import {
   ChevronDown,
   CreditCard,
   LayoutDashboard,
+  Sparkles,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SpaWorkspaceId, SpaWorkspaceOption } from '@/lib/spa/workspace-access';
@@ -16,12 +17,14 @@ import type { SpaWorkspaceId, SpaWorkspaceOption } from '@/lib/spa/workspace-acc
 const WORKSPACE_ICON: Record<SpaWorkspaceId, React.ComponentType<{ className?: string }>> = {
   desk: CalendarHeart,
   pos: CreditCard,
+  therapist: Sparkles,
   admin: LayoutDashboard,
 };
 
 const WORKSPACE_ACCENT: Record<SpaWorkspaceId, string> = {
   desk: 'border-[#d894a3]/35 bg-[#d894a3]/[0.12] text-[#f2c8d1]',
   pos: 'border-emerald-400/35 bg-emerald-500/[0.12] text-emerald-200',
+  therapist: 'border-teal-400/35 bg-teal-500/[0.12] text-teal-200',
   admin: 'border-[#d4a853]/35 bg-[#d4a853]/[0.12] text-[#f0d28d]',
 };
 

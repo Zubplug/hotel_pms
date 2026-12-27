@@ -79,7 +79,7 @@ describe('Three-domain routing & host isolation helpers', () => {
         capabilities: ['ACCESS_SPA'],
         isSpaDomain: true,
       }),
-    ).toBe('/spa/my-schedule');
+    ).toBe('/spa/therapist');
     expect(
       resolveRoleLandingPath({
         role: 'SPA_STOCK_KEEPER',

@@ -523,6 +523,10 @@ export function SpaLayout({
     return tabs.slice(0, 4);
   }, [activeHrefSet, pathname]);
 
+  if (pathname === '/spa/therapist' || pathname.startsWith('/spa/therapist/')) {
+    return <>{children}</>;
+  }
+
   return (
     <div className="flex h-dvh bg-[#070e18] text-slate-100 overflow-hidden font-sans">
       {/* Mobile Sidebar Backdrop */}

@@ -294,9 +294,9 @@ export function resolveHubWorkspaces(params: {
       });
       if (!spaAccess.isManagerOrAdmin) {
         if (role === 'SPA_THERAPIST') {
-          href = '/spa/my-schedule';
-          label = 'My Schedule';
-          description = 'View assigned appointments, client notes and treatment schedule.';
+          href = '/spa/therapist';
+          label = 'Therapist Workspace';
+          description = 'Personal schedule, assigned treatments, session timer and client care.';
         } else if (role === 'SPA_STOCK_KEEPER') {
           href = '/spa/inventory';
           label = 'Spa Inventory';

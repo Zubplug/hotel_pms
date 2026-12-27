@@ -28,6 +28,10 @@ export default async function SpaWorkspaceLayout({ children }: { children: React
   }
 
   const requestHeaders = await headers();
+  const requestPathname = requestHeaders.get('x-lodgecore-pathname') || '';
+  if (requestPathname === '/spa/therapist' || requestPathname.startsWith('/spa/therapist/')) {
+    return <>{children}</>;
+  }
   const isSpaDomain = isSpaHostname(getRequestHostname(requestHeaders));
 
   const session = await auth();

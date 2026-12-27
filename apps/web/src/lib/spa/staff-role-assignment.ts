@@ -57,7 +57,7 @@ export const SPA_STAFF_ROLE_OPTIONS: readonly SpaStaffRoleOption[] = [
     label: 'Spa Therapist / Practitioner',
     department: 'Spa Therapy',
     description: 'Personal treatment queue, live session start/pause/completion timer & commission tracker.',
-    landingPath: '/spa/my-schedule',
+    landingPath: '/spa/therapist',
     supportsPosPin: false,
   },
   {

@@ -16,6 +16,6 @@ test('SPA_STAFF_ROLE_OPTIONS covers all six core Spa operational roles with matc
   assert.equal(resolveSpaRoleMeta('SPA_CASHIER')?.landingPath, '/spa-pos');
   assert.equal(resolveSpaRoleMeta('SPA_FRONT_DESK')?.landingPath, '/spa-pos');
   assert.equal(resolveSpaRoleMeta('SPA_STOCK_KEEPER')?.landingPath, '/spa/inventory');
-  assert.equal(resolveSpaRoleMeta('SPA_THERAPIST')?.landingPath, '/spa/my-schedule');
+  assert.equal(resolveSpaRoleMeta('SPA_THERAPIST')?.landingPath, '/spa/therapist');
   assert.equal(resolveSpaRoleMeta('SPA_MANAGER')?.landingPath, '/spa');
 });

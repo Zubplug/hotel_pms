@@ -1007,7 +1007,7 @@ export async function transitionSpaTreatmentSession(params: {
             service: { select: { id: true, allowPause: true, price: true, taxRate: true, taxTreatment: true } },
             therapists: { select: { therapistId: true, commissionShare: true } },
             steps: { orderBy: { sequence: 'asc' } },
-            appointment: { select: { id: true, status: true, propertyId: true } },
+            appointment: { select: { id: true, status: true, propertyId: true, appointmentNumber: true, customerName: true } },
           },
         },
         spaLocation: { select: { warehouseId: true } },
@@ -1029,6 +1029,23 @@ export async function transitionSpaTreatmentSession(params: {
     if (params.action === 'START') {
       if (session.status !== 'READY') {
         throw new Error(`Cannot start session in ${session.status} state`);
+      }
+      if (session.therapistId) {
+        const activeConflict = await tx.spaTreatmentSession.findFirst({
+          where: {
+            organizationId: session.organizationId,
+            propertyId: session.propertyId,
+            therapistId: session.therapistId,
+            status: 'IN_PROGRESS',
+            id: { not: session.id },
+          },
+          select: { id: true },
+        });
+        if (activeConflict) {
+          throw new Error(
+            'A treatment session is already in progress for this practitioner. Pause or complete it before starting another.',
+          );
+        }
       }
       nextStatus = 'IN_PROGRESS';
       startedAt = session.startedAt ?? now;
@@ -1147,6 +1164,35 @@ export async function transitionSpaTreatmentSession(params: {
           where: { id: session.appointmentItem.appointmentId },
           data: { status: 'COMPLETED', completedAt: now },
         });
+        const checkoutStaff = await tx.userRole.findMany({
+          where: {
+            role: {
+              organizationId: session.organizationId,
+              name: { in: ['SPA_RECEPTIONIST', 'SPA_FRONT_DESK', 'SPA_CASHIER', 'SPA_MANAGER'] },
+            },
+            OR: [{ propertyId: session.appointmentItem.appointment.propertyId }, { propertyId: null }],
+          },
+          select: { userId: true },
+          distinct: ['userId'],
+        });
+        if (checkoutStaff.length > 0) {
+          await tx.notification.createMany({
+            data: checkoutStaff.map((u) => ({
+              organizationId: session.organizationId,
+              propertyId: session.appointmentItem.appointment.propertyId,
+              recipientType: 'staff',
+              recipientId: u.userId,
+              channel: 'in_app',
+              subject: `Treatment Complete — ${session.appointmentItem.appointment.appointmentNumber}`,
+              body: `${session.appointmentItem.appointment.customerName}'s treatment is complete and ready for checkout.`,
+              status: 'sent',
+              sentAt: now,
+              priority: 'P2',
+              category: 'OPERATIONS',
+              action: '/spa-desk',
+            })),
+          });
+        }
       }
 
       const deducted = await deductSpaSessionConsumablesInTx(tx, {

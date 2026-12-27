@@ -176,7 +176,7 @@ export function resolveRoleLandingPath(params: {
     if (role === 'SPA_RECEPTIONIST') return hasPosCap ? '/spa-pos' : '/spa-desk';
     if (role === 'SPA_FRONT_DESK') return '/spa-pos';
     if (role === 'SPA_CASHIER') return '/spa-pos';
-    if (role === 'SPA_THERAPIST') return '/spa/my-schedule';
+    if (role === 'SPA_THERAPIST') return '/spa/therapist';
     if (role === 'SPA_STOCK_KEEPER') return '/spa/inventory';
     return '/spa';
   }
@@ -200,7 +200,7 @@ export function resolveRoleLandingPath(params: {
   if (role === 'SPA_FRONT_DESK') return '/spa-pos';
   if (role === 'SPA_RECEPTIONIST') return hasPosCap ? '/spa-pos' : '/spa-desk';
   if (role === 'SPA_CASHIER') return '/spa-pos';
-  if (role === 'SPA_THERAPIST') return '/spa/my-schedule';
+  if (role === 'SPA_THERAPIST') return '/spa/therapist';
   if (role === 'SPA_STOCK_KEEPER') return '/spa/inventory';
 
   if (['RECEPTIONIST', 'FRONT_DESK'].includes(role)) {

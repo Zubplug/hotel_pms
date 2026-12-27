@@ -16,6 +16,22 @@ export const SPA_PERMISSIONS = [
   { name: 'spa.commissions.approve', resource: 'spa.commissions', action: 'approve', riskLevel: 'HIGH', description: 'Approve and adjust therapist commission payouts' },
   { name: 'spa.reports.view', resource: 'spa.reports', action: 'view', riskLevel: 'LOW', description: 'View Spa financial, utilization, and retail analytics' },
   { name: 'spa.settings.manage', resource: 'spa.settings', action: 'manage', riskLevel: 'HIGH', description: 'Manage Spa locations, outlets, and operational settings' },
+  // Granular Therapist / Practitioner Workspace permissions
+  { name: 'spa.therapist.dashboard.view', resource: 'spa.therapist.dashboard', action: 'view', riskLevel: 'LOW', description: 'Access personal Therapist / Practitioner dashboard' },
+  { name: 'spa.therapist.appointments.view', resource: 'spa.therapist.appointments', action: 'view', riskLevel: 'LOW', description: 'View assigned therapist appointments' },
+  { name: 'spa.therapist.appointments.update', resource: 'spa.therapist.appointments', action: 'update', riskLevel: 'LOW', description: 'Confirm assignment, mark ready, report issues, and request reassignment on assigned appointments' },
+  { name: 'spa.therapist.sessions.view', resource: 'spa.therapist.sessions', action: 'view', riskLevel: 'LOW', description: 'View assigned treatment sessions' },
+  { name: 'spa.therapist.sessions.start', resource: 'spa.therapist.sessions', action: 'start', riskLevel: 'LOW', description: 'Start assigned treatment sessions' },
+  { name: 'spa.therapist.sessions.update', resource: 'spa.therapist.sessions', action: 'update', riskLevel: 'LOW', description: 'Pause, resume, and update progress on assigned treatment sessions' },
+  { name: 'spa.therapist.sessions.complete', resource: 'spa.therapist.sessions', action: 'complete', riskLevel: 'LOW', description: 'Complete assigned treatment sessions' },
+  { name: 'spa.therapist.clients.view', resource: 'spa.therapist.clients', action: 'view', riskLevel: 'LOW', description: 'View client profiles assigned through appointments or treatment history' },
+  { name: 'spa.therapist.history.view', resource: 'spa.therapist.history', action: 'view', riskLevel: 'LOW', description: 'View personal finalized treatment history' },
+  { name: 'spa.therapist.notes.create', resource: 'spa.therapist.notes', action: 'create', riskLevel: 'LOW', description: 'Create treatment assessments, notes, and aftercare recommendations' },
+  { name: 'spa.therapist.products.record_usage', resource: 'spa.therapist.products', action: 'record_usage', riskLevel: 'LOW', description: 'Record treatment consumables and product usage' },
+  { name: 'spa.therapist.availability.view', resource: 'spa.therapist.availability', action: 'view', riskLevel: 'LOW', description: 'View personal working hours, breaks, and leave schedule' },
+  { name: 'spa.therapist.availability.request', resource: 'spa.therapist.availability', action: 'request', riskLevel: 'LOW', description: 'Submit personal availability and time-off requests for approval' },
+  { name: 'spa.therapist.performance.view', resource: 'spa.therapist.performance', action: 'view', riskLevel: 'LOW', description: 'View personal performance metrics and authorized commission summary' },
+  { name: 'spa.therapist.consultations.access', resource: 'spa.therapist.consultations', action: 'access', riskLevel: 'MEDIUM', description: 'Access assigned virtual consultations (requires SpaTherapist.isConsultant opt-in)' },
 ] as const;
 
 export const SPA_ROLE_TEMPLATES: Record<string, { description: string; permissions: string[] }> = {
@@ -36,8 +52,27 @@ export const SPA_ROLE_TEMPLATES: Record<string, { description: string; permissio
     permissions: ['ACCESS_SPA', 'ACCESS_POS', 'spa.appointments.view', 'spa.appointments.manage', 'spa.pos.operate'],
   },
   SPA_THERAPIST: {
-    description: 'Therapist personal queue, treatment execution timer, and commission view',
-    permissions: ['ACCESS_SPA', 'spa.sessions.execute', 'spa.commissions.view'],
+    description: 'Dedicated Therapist / Practitioner workspace, treatment execution, client history, availability, and personal performance',
+    // spa.therapist.consultations.access is intentionally omitted so consultation access requires explicit opt-in
+    permissions: [
+      'ACCESS_SPA',
+      'spa.sessions.execute',
+      'spa.commissions.view',
+      'spa.therapist.dashboard.view',
+      'spa.therapist.appointments.view',
+      'spa.therapist.appointments.update',
+      'spa.therapist.sessions.view',
+      'spa.therapist.sessions.start',
+      'spa.therapist.sessions.update',
+      'spa.therapist.sessions.complete',
+      'spa.therapist.clients.view',
+      'spa.therapist.history.view',
+      'spa.therapist.notes.create',
+      'spa.therapist.products.record_usage',
+      'spa.therapist.availability.view',
+      'spa.therapist.availability.request',
+      'spa.therapist.performance.view',
+    ],
   },
   SPA_STOCK_KEEPER: {
     description: 'Spa retail inventory, consumables, batch expiry, and stocktake manager',
