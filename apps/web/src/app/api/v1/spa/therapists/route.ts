@@ -16,6 +16,16 @@ import {
 
 const compensationEnum = z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']);
 
+const consultantPhotoUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => (val.startsWith('data:image/') ? val.length <= 2_000_000 : val.length <= 4000),
+    { message: 'Photo URL is too long (max 4,000 characters, or a compressed image data URL).' },
+  )
+  .nullable()
+  .optional();
+
 const createTherapistSchema = z.object({
   spaLocationId: z.string().uuid(),
   staffId: z.string().uuid().nullable().optional(),
@@ -33,7 +43,7 @@ const createTherapistSchema = z.object({
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
   languages: z.array(z.string().trim().min(1).max(40)).optional(),
   consultantBio: z.string().trim().max(1000).nullable().optional(),
-  consultantPhotoUrl: z.string().trim().max(2000).nullable().optional(),
+  consultantPhotoUrl: consultantPhotoUrlSchema,
 });
 
 const updateTherapistSchema = z.object({
@@ -53,7 +63,7 @@ const updateTherapistSchema = z.object({
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
   languages: z.array(z.string().trim().min(1).max(40)).optional(),
   consultantBio: z.string().trim().max(1000).nullable().optional(),
-  consultantPhotoUrl: z.string().trim().max(2000).nullable().optional(),
+  consultantPhotoUrl: consultantPhotoUrlSchema,
 });
 
 export async function GET(request: NextRequest) {

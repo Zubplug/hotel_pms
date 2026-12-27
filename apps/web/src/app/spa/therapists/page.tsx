@@ -383,6 +383,8 @@ export default function SpaTherapistsPage() {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const nextPhotoUrl = consultantDraft.consultantPhotoUrl.trim() || null;
+    const prevPhotoUrl = consultantTherapist.consultantPhotoUrl?.trim() || null;
     const res = await provider.spa.mutateSetup('therapists', 'PATCH', {
       id: consultantTherapist.id,
       displayName: consultantDraft.displayName.trim(),
@@ -394,7 +396,7 @@ export default function SpaTherapistsPage() {
       consultationChannels: consultantDraft.isConsultant ? consultantDraft.consultationChannels : [],
       languages,
       consultantBio: consultantDraft.consultantBio.trim() || null,
-      consultantPhotoUrl: consultantDraft.consultantPhotoUrl.trim() || null,
+      ...(nextPhotoUrl !== prevPhotoUrl ? { consultantPhotoUrl: nextPhotoUrl } : {}),
       qualifiedServiceIds: consultantDraft.qualifiedServiceIds,
       acceptingWalkIns: consultantDraft.acceptingWalkIns,
     });
