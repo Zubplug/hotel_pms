@@ -28,6 +28,17 @@ import {
   FrontDeskStatusBadge,
 } from '@/components/frontdesk/frontdesk-ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+} from '@/components/frontdesk/frontdesk-modal-shell';
 import { cn } from '@/lib/utils';
 import { DEFAULT_GUEST_SERVICE_CATALOG, type GuestServiceCatalogItem } from '@/lib/guest-service-catalog';
 
@@ -292,16 +303,17 @@ export default function FrontDeskRequestsPage() {
             </button>
           ))}
         </div>
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="rounded-xl border border-white/10 bg-[#121216] px-3 py-1.5 text-xs text-slate-200"
-        >
-          <option value="ALL">All Types</option>
-          {REQUEST_TYPES.map((t) => (
-            <option key={t.value} value={t.value}>{t.label}</option>
-          ))}
-        </select>
+        <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v ?? 'ALL')}>
+          <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'h-9 w-44 text-xs')}>
+            <SelectValue placeholder="All Types" />
+          </SelectTrigger>
+          <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+            <SelectItem value="ALL">All Types</SelectItem>
+            {REQUEST_TYPES.map((t) => (
+              <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {isLoading ? (
@@ -423,30 +435,33 @@ export default function FrontDeskRequestsPage() {
           <form onSubmit={handleCreate} className="space-y-4 mt-2">
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">In-House Guest</label>
-              <select
-                required
-                value={form.reservationId}
-                onChange={(e) => setForm((f) => ({ ...f, reservationId: e.target.value }))}
-                className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
+              <Select
+                value={form.reservationId || '__NONE__'}
+                onValueChange={(v) => setForm((f) => ({ ...f, reservationId: !v || v === '__NONE__' ? '' : v }))}
               >
-                <option value="">Select guest & room…</option>
-                {activeReservations.map((r: any) => {
-                  const roomNo = r.reservationRooms?.[0]?.room?.number || r.roomNumber || '—';
-                  const gName = r.primaryGuest ? `${r.primaryGuest.firstName} ${r.primaryGuest.lastName}` : (r.guestName || 'Guest');
-                  return (
-                    <option key={r.id} value={r.id}>
-                      Room {roomNo} — {gName}
-                    </option>
-                  );
-                })}
-              </select>
+                <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs')}>
+                  <SelectValue placeholder="Select guest & room…" />
+                </SelectTrigger>
+                <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                  <SelectItem value="__NONE__">Select guest &amp; room…</SelectItem>
+                  {activeReservations.map((r: any) => {
+                    const roomNo = r.reservationRooms?.[0]?.room?.number || r.roomNumber || '—';
+                    const gName = r.primaryGuest ? `${r.primaryGuest.firstName} ${r.primaryGuest.lastName}` : (r.guestName || 'Guest');
+                    return (
+                      <SelectItem key={r.id} value={r.id}>
+                        Room {roomNo} — {gName}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Service (from Admin catalog)</label>
-              <select
-                value={form.catalogItemId}
-                onChange={(e) => {
-                  const id = e.target.value;
+              <Select
+                value={form.catalogItemId || '__CUSTOM__'}
+                onValueChange={(v) => {
+                  const id = !v || v === '__CUSTOM__' ? '' : v;
                   const found = activeCatalog.find((c) => c.id === id);
                   if (found) {
                     setForm((f) => ({
@@ -470,30 +485,38 @@ export default function FrontDeskRequestsPage() {
                     }));
                   }
                 }}
-                className="mt-1 w-full rounded-xl border border-[#E5C17B]/30 bg-[#09090B] px-3 py-2 text-xs text-white"
               >
-                <option value="">Custom request (manual)</option>
-                {activeCatalog.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} — {item.price > 0 ? `₦${item.price.toLocaleString()}` : 'Free'}
-                    {item.unit === 'PER_NIGHT' ? ' / night' : item.unit === 'PER_GUEST' ? ' / guest' : ''}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 border-[#E5C17B]/35 text-xs')}>
+                  <SelectValue placeholder="Custom request (manual)" />
+                </SelectTrigger>
+                <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                  <SelectItem value="__CUSTOM__">Custom request (manual)</SelectItem>
+                  {activeCatalog.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.name} — {item.price > 0 ? `₦${item.price.toLocaleString()}` : 'Free'}
+                      {item.unit === 'PER_NIGHT' ? ' / night' : item.unit === 'PER_GUEST' ? ' / guest' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Type</label>
-                <select
+                <Select
                   value={form.type}
                   disabled={Boolean(selectedCatalogItem)}
-                  onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white disabled:opacity-60"
+                  onValueChange={(v) => { if (v) setForm((f) => ({ ...f, type: v })); }}
                 >
-                  {REQUEST_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
-                  ))}
-                </select>
+                  <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs disabled:opacity-60')}>
+                    <SelectValue placeholder="Type" />
+                  </SelectTrigger>
+                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                    {REQUEST_TYPES.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Scheduled For</label>

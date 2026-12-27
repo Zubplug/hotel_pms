@@ -5694,6 +5694,51 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             }
         }
 
+        if (root.TryGetProperty("lostAndFoundItems", out var lfEl) && lfEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in lfEl.EnumerateArray())
+            {
+                var id = el.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                var existing = await dbContext.LostAndFoundItems.FirstOrDefaultAsync(l => l.Id == id, stoppingToken);
+                if (existing != null && existing.IsDirty) continue;
+                if (existing == null)
+                {
+                    existing = new LocalLostAndFoundItem { Id = id, PropertyId = propertyId };
+                    dbContext.LostAndFoundItems.Add(existing);
+                }
+                existing.OrganizationId = el.TryGetProperty("organizationId", out var oId) && oId.ValueKind == JsonValueKind.String ? oId.GetString() ?? "" : existing.OrganizationId;
+                existing.ReferenceCode = el.TryGetProperty("referenceCode", out var rc) && rc.ValueKind == JsonValueKind.String ? rc.GetString() ?? "" : existing.ReferenceCode;
+                existing.ItemName = el.TryGetProperty("itemName", out var nm) && nm.ValueKind == JsonValueKind.String ? nm.GetString() ?? "" : existing.ItemName;
+                existing.Category = el.TryGetProperty("category", out var cat) && cat.ValueKind == JsonValueKind.String ? cat.GetString() ?? "OTHER" : existing.Category;
+                existing.Description = el.TryGetProperty("description", out var desc) && desc.ValueKind == JsonValueKind.String ? desc.GetString() : null;
+                existing.PhotoUrl = el.TryGetProperty("photoUrl", out var pu) && pu.ValueKind == JsonValueKind.String ? pu.GetString() : null;
+                existing.FoundLocation = el.TryGetProperty("foundLocation", out var fl) && fl.ValueKind == JsonValueKind.String ? fl.GetString() ?? "" : existing.FoundLocation;
+                existing.RoomNumber = el.TryGetProperty("roomNumber", out var rn) && rn.ValueKind == JsonValueKind.String ? rn.GetString() : null;
+                existing.FoundByStaffId = el.TryGetProperty("foundByStaffId", out var fbId) && fbId.ValueKind == JsonValueKind.String ? fbId.GetString() ?? "" : existing.FoundByStaffId;
+                existing.FoundByName = el.TryGetProperty("foundByName", out var fbn) && fbn.ValueKind == JsonValueKind.String ? fbn.GetString() ?? "Staff" : existing.FoundByName;
+                if (el.TryGetProperty("foundAt", out var fa) && fa.ValueKind == JsonValueKind.String && DateTime.TryParse(fa.GetString(), out var fad)) existing.FoundAt = fad.ToUniversalTime();
+                existing.StorageLocation = el.TryGetProperty("storageLocation", out var sl) && sl.ValueKind == JsonValueKind.String ? sl.GetString() : null;
+                existing.Status = el.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() ?? "FOUND" : existing.Status;
+                existing.GuestName = el.TryGetProperty("guestName", out var gn) && gn.ValueKind == JsonValueKind.String ? gn.GetString() : null;
+                existing.GuestPhone = el.TryGetProperty("guestPhone", out var gp) && gp.ValueKind == JsonValueKind.String ? gp.GetString() : null;
+                existing.ReservationId = el.TryGetProperty("reservationId", out var resId) && resId.ValueKind == JsonValueKind.String ? resId.GetString() : null;
+                existing.ReturnedToName = el.TryGetProperty("returnedToName", out var rtn) && rtn.ValueKind == JsonValueKind.String ? rtn.GetString() : null;
+                existing.ReturnedToPhone = el.TryGetProperty("returnedToPhone", out var rtp) && rtp.ValueKind == JsonValueKind.String ? rtp.GetString() : null;
+                existing.ReturnedIdType = el.TryGetProperty("returnedIdType", out var rti) && rti.ValueKind == JsonValueKind.String ? rti.GetString() : null;
+                existing.ReturnedNotes = el.TryGetProperty("returnedNotes", out var rtnt) && rtnt.ValueKind == JsonValueKind.String ? rtnt.GetString() : null;
+                existing.ReturnedByStaffId = el.TryGetProperty("returnedByStaffId", out var rbId) && rbId.ValueKind == JsonValueKind.String ? rbId.GetString() : null;
+                existing.ReturnedByName = el.TryGetProperty("returnedByName", out var rbn) && rbn.ValueKind == JsonValueKind.String ? rbn.GetString() : null;
+                if (el.TryGetProperty("returnedAt", out var ra) && ra.ValueKind == JsonValueKind.String && DateTime.TryParse(ra.GetString(), out var rad)) existing.ReturnedAt = rad.ToUniversalTime();
+                existing.DisposedReason = el.TryGetProperty("disposedReason", out var dr) && dr.ValueKind == JsonValueKind.String ? dr.GetString() : null;
+                if (el.TryGetProperty("disposedAt", out var da) && da.ValueKind == JsonValueKind.String && DateTime.TryParse(da.GetString(), out var dad)) existing.DisposedAt = dad.ToUniversalTime();
+                existing.OperationId = el.TryGetProperty("operationId", out var op) && op.ValueKind == JsonValueKind.String ? op.GetString() : null;
+                if (el.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.Number) existing.Version = v.GetInt32();
+                existing.UpdatedAt = DateTime.UtcNow;
+                existing.IsDirty = false;
+            }
+        }
+
         await dbContext.SaveChangesAsync(stoppingToken);
     }
 

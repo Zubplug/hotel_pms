@@ -421,6 +421,17 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       return invokeDesktop('shiftLogs.update', { id, action });
     },
   },
+  lostAndFound: {
+    list: async (propertyId: string, params?: { status?: string; category?: string }) => {
+      return invokeDesktop('lostAndFound.list', { propertyId, ...(params || {}) });
+    },
+    create: async (data: any) => {
+      return invokeDesktop('lostAndFound.create', data);
+    },
+    update: async (id: string, data: any) => {
+      return invokeDesktop('lostAndFound.update', { id, ...data });
+    },
+  },
   
   reservationParties: {
     async create(data: any) {

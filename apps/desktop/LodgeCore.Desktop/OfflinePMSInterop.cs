@@ -973,9 +973,10 @@ public partial class OfflinePMSInterop
                     ratePlanSnapshot = !string.IsNullOrEmpty(r.RatePlanSnapshotJson)
                         ? JsonSerializer.Deserialize<System.Text.Json.JsonElement>(r.RatePlanSnapshotJson, _jsonOptions)
                         : default(object),
+                    priorities = SafeDeserializeJson(r.PrioritiesJson) ?? Array.Empty<object>(),
                     primaryGuest = r.Guest != null 
-                        ? new { id = r.Guest.Id, firstName = r.Guest.FirstName, lastName = r.Guest.LastName, phone = r.Guest.Phone ?? "", email = r.Guest.Email ?? "" }
-                        : new { id = "unknown", firstName = "Unknown", lastName = "Guest", phone = "", email = "" },
+                        ? new { id = r.Guest.Id, firstName = r.Guest.FirstName, lastName = r.Guest.LastName, phone = r.Guest.Phone ?? "", email = r.Guest.Email ?? "", isVip = r.Guest.IsVip, preferences = SafeDeserializeJson(r.Guest.PreferencesJson) }
+                        : new { id = "unknown", firstName = "Unknown", lastName = "Guest", phone = "", email = "", isVip = false, preferences = (object?)null },
                     reservationRooms = new[] { new { roomId = roomId, room = new { id = roomId, number = roomNumber, status = assignedRoom?.Room?.Status ?? "AVAILABLE" }, roomType = new { name = roomTypeName }, checkIn = r.CheckInDate, checkOut = r.CheckOutDate } },
                     folio = new { id = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.Id, balance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, netBalance = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.CheckoutBalance ?? 0, currency = (r.CorporateAccount?.CorporateFolio ?? r.Folio)?.Currency ?? r.Currency ?? "NGN" },
                     isDirty = r.IsDirty
@@ -1518,12 +1519,15 @@ public partial class OfflinePMSInterop
                 ratePlanSnapshot = !string.IsNullOrEmpty(r.RatePlanSnapshotJson)
                     ? JsonSerializer.Deserialize<System.Text.Json.JsonElement>(r.RatePlanSnapshotJson, _jsonOptions)
                     : default(object),
+                priorities = SafeDeserializeJson(r.PrioritiesJson) ?? Array.Empty<object>(),
                 primaryGuest = r.Guest != null ? new {
                     id = r.Guest.Id,
                     firstName = r.Guest.FirstName,
                     lastName = r.Guest.LastName,
                     email = r.Guest.Email,
-                    phone = r.Guest.Phone
+                    phone = r.Guest.Phone,
+                    isVip = r.Guest.IsVip,
+                    preferences = SafeDeserializeJson(r.Guest.PreferencesJson)
                 } : null,
                 reservationRooms = r.Rooms.Any() 
                     ? r.Rooms.Select(room => new {

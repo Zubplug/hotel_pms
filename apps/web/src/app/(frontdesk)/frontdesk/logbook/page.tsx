@@ -25,6 +25,17 @@ import {
   FrontDeskMetricTile,
 } from '@/components/frontdesk/frontdesk-ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+} from '@/components/frontdesk/frontdesk-modal-shell';
 import { cn } from '@/lib/utils';
 
 const CATEGORIES = ['GENERAL', 'ARRIVAL', 'DEPARTURE', 'VIP', 'HOUSEKEEPING', 'MAINTENANCE', 'BILLING', 'INCIDENT'] as const;
@@ -174,16 +185,17 @@ export default function FrontDeskLogbookPage() {
             </button>
           ))}
         </div>
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="rounded-xl border border-white/10 bg-[#121216] px-3 py-1.5 text-xs text-slate-200"
-        >
-          <option value="ALL">All Categories</option>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
+        <Select value={category} onValueChange={(v) => setCategory(v ?? 'ALL')}>
+          <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'h-9 w-44 text-xs')}>
+            <SelectValue placeholder="All Categories" />
+          </SelectTrigger>
+          <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+            <SelectItem value="ALL">All Categories</SelectItem>
+            {CATEGORIES.map((c) => (
+              <SelectItem key={c} value={c}>{c}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {isLoading ? (
@@ -314,27 +326,29 @@ export default function FrontDeskLogbookPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Category</label>
-                <select
-                  value={form.category}
-                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v ?? 'GENERAL' }))}>
+                  <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs')}>
+                    <SelectValue placeholder="Category" />
+                  </SelectTrigger>
+                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                    {CATEGORIES.map((c) => (
+                      <SelectItem key={c} value={c}>{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Priority</label>
-                <select
-                  value={form.priority}
-                  onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-                >
-                  <option value="NORMAL">Normal</option>
-                  <option value="HIGH">High</option>
-                  <option value="URGENT">Urgent (auto-pins)</option>
-                </select>
+                <Select value={form.priority} onValueChange={(v) => setForm((f) => ({ ...f, priority: v ?? 'NORMAL' }))}>
+                  <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs')}>
+                    <SelectValue placeholder="Priority" />
+                  </SelectTrigger>
+                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                    <SelectItem value="NORMAL">Normal</SelectItem>
+                    <SelectItem value="HIGH">High</SelectItem>
+                    <SelectItem value="URGENT">Urgent (auto-pins)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 items-end">

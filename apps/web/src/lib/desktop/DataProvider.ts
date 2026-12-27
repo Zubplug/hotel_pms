@@ -148,6 +148,33 @@ export interface LodgeCoreDataProvider {
     create(data: { propertyId: string; category: string; priority: string; isPinned?: boolean; message: string; roomNumber?: string | null; reservationId?: string | null }): Promise<any>;
     update(id: string, action: 'ACKNOWLEDGE' | 'RESOLVE' | 'REOPEN' | 'TOGGLE_PIN'): Promise<any>;
   };
+  lostAndFound?: {
+    list(propertyId: string, params?: { status?: string; category?: string }): Promise<any>;
+    create(data: {
+      propertyId: string;
+      itemName: string;
+      category: string;
+      description?: string | null;
+      photoUrl?: string | null;
+      foundLocation: string;
+      roomNumber?: string | null;
+      storageLocation?: string | null;
+      guestName?: string | null;
+      guestPhone?: string | null;
+      reservationId?: string | null;
+    }): Promise<any>;
+    update(id: string, data: {
+      action: 'STORE' | 'CLAIM' | 'RETURN' | 'DISPOSE' | 'UPDATE';
+      storageLocation?: string | null;
+      guestName?: string | null;
+      guestPhone?: string | null;
+      returnedToName?: string | null;
+      returnedToPhone?: string | null;
+      returnedIdType?: string | null;
+      returnedNotes?: string | null;
+      disposedReason?: string | null;
+    }): Promise<any>;
+  };
   reservationParties: {
     create(data: any): Promise<any>;
     get(id: string): Promise<any>;

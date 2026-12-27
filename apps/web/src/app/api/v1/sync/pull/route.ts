@@ -1376,6 +1376,11 @@ export async function GET(req: NextRequest) {
         orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
         take: 150,
       }).catch(() => []),
+      lostAndFoundItems: await prisma.lostAndFoundItem.findMany({
+        where: { propertyId },
+        orderBy: [{ foundAt: 'desc' }],
+        take: 250,
+      }).catch(() => []),
       spaSnapshot: {
         propertyType: property.propertyType,
         locations: spaLocations,

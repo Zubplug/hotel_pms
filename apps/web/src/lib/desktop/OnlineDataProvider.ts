@@ -316,7 +316,7 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
   roomBlocks: {
     list: async (propertyId: string, roomId?: string) => {
       if (roomId) return apiFetch(`/api/v1/rooms/${roomId}/blocks`);
-      return { data: [], error: null };
+      return apiFetch(`/api/v1/rooms/blocks?propertyId=${encodeURIComponent(propertyId)}`);
     },
     create: async (data: any) => {
       return apiFetch(`/api/v1/rooms/${data.roomId}/blocks`, {
@@ -373,6 +373,26 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       return apiFetch(`/api/v1/frontdesk/shift-logs/${id}`, {
         method: 'PATCH',
         body: JSON.stringify({ action }),
+      });
+    },
+  },
+  lostAndFound: {
+    list: async (propertyId: string, params?: { status?: string; category?: string }) => {
+      const qs = new URLSearchParams({ propertyId });
+      if (params?.status) qs.set('status', params.status);
+      if (params?.category) qs.set('category', params.category);
+      return apiFetch(`/api/v1/frontdesk/lost-and-found?${qs.toString()}`);
+    },
+    create: async (data: any) => {
+      return apiFetch('/api/v1/frontdesk/lost-and-found', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    },
+    update: async (id: string, data: any) => {
+      return apiFetch(`/api/v1/frontdesk/lost-and-found/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
       });
     },
   },

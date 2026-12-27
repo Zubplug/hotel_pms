@@ -6,6 +6,17 @@ import { Ban, Calendar, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  FRONTDESK_SELECT_CONTENT_CLASS,
+  FRONTDESK_SELECT_TRIGGER_CLASS,
+} from '@/components/frontdesk/frontdesk-modal-shell';
 import { formatRoomNumber } from '@/lib/format-room';
 
 interface FrontDeskRoomBlockDialogProps {
@@ -138,15 +149,16 @@ export function FrontDeskRoomBlockDialog({
 
           <form onSubmit={handleCreate} className="space-y-3 border-t border-white/[0.08] pt-3">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Create New Block</p>
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-            >
-              <option value="OUT_OF_ORDER">Out of Order (OOO)</option>
-              <option value="OUT_OF_SERVICE">Out of Service (OOS)</option>
-              <option value="MAINTENANCE">Maintenance</option>
-            </select>
+            <Select value={type} onValueChange={(v) => { if (v) setType(v); }}>
+              <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
+                <SelectValue placeholder="Block type" />
+              </SelectTrigger>
+              <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
+                <SelectItem value="OUT_OF_ORDER">Out of Order (OOO)</SelectItem>
+                <SelectItem value="OUT_OF_SERVICE">Out of Service (OOS)</SelectItem>
+                <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
+              </SelectContent>
+            </Select>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] text-slate-400">Start Date</label>

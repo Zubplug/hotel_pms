@@ -952,4 +952,229 @@ public partial class LocalRepository
         await _dbContext.SaveChangesAsync();
         return new { id = reservation.Id, priorities = prioritiesObj ?? Array.Empty<object>() };
     }
+
+    public async Task<List<object>> ListLostAndFoundAsync(string propertyId, string? status = null, string? category = null)
+    {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
+        var query = _dbContext.LostAndFoundItems.Where(i => i.PropertyId == propertyId);
+        if (!string.IsNullOrWhiteSpace(status) && status != "ALL")
+            query = query.Where(i => i.Status == status);
+        if (!string.IsNullOrWhiteSpace(category) && category != "ALL")
+            query = query.Where(i => i.Category == category);
+
+        var items = await query.OrderByDescending(i => i.FoundAt).Take(250).ToListAsync();
+        return items.Select(i => (object)new
+        {
+            id = i.Id,
+            propertyId = i.PropertyId,
+            referenceCode = i.ReferenceCode,
+            itemName = i.ItemName,
+            category = i.Category,
+            description = i.Description,
+            photoUrl = i.PhotoUrl,
+            foundLocation = i.FoundLocation,
+            roomNumber = i.RoomNumber,
+            foundByStaffId = i.FoundByStaffId,
+            foundByName = i.FoundByName,
+            foundAt = i.FoundAt.ToString("O"),
+            storageLocation = i.StorageLocation,
+            status = i.Status,
+            guestName = i.GuestName,
+            guestPhone = i.GuestPhone,
+            reservationId = i.ReservationId,
+            returnedToName = i.ReturnedToName,
+            returnedToPhone = i.ReturnedToPhone,
+            returnedIdType = i.ReturnedIdType,
+            returnedNotes = i.ReturnedNotes,
+            returnedByStaffId = i.ReturnedByStaffId,
+            returnedByName = i.ReturnedByName,
+            returnedAt = i.ReturnedAt?.ToString("O"),
+            disposedReason = i.DisposedReason,
+            disposedAt = i.DisposedAt?.ToString("O"),
+            createdAt = i.CreatedAt.ToString("O"),
+            updatedAt = i.UpdatedAt.ToString("O")
+        }).ToList();
+    }
+
+    public async Task<object> CreateLostAndFoundAsync(
+        string propertyId,
+        string itemName,
+        string category,
+        string? description,
+        string? photoUrl,
+        string foundLocation,
+        string? roomNumber,
+        string? storageLocation,
+        string? guestName,
+        string? guestPhone,
+        string? reservationId,
+        string staffId,
+        string staffName,
+        string deviceId)
+    {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
+        var now = DateTime.UtcNow;
+        var opId = $"lost-found:create:{Guid.NewGuid()}";
+        var refCode = $"LF-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+        var item = new LocalLostAndFoundItem
+        {
+            Id = Guid.NewGuid().ToString(),
+            OrganizationId = "",
+            PropertyId = propertyId,
+            ReferenceCode = refCode,
+            ItemName = itemName.Trim(),
+            Category = string.IsNullOrWhiteSpace(category) ? "OTHER" : category.Trim().ToUpperInvariant(),
+            Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+            PhotoUrl = string.IsNullOrWhiteSpace(photoUrl) ? null : photoUrl,
+            FoundLocation = foundLocation.Trim(),
+            RoomNumber = string.IsNullOrWhiteSpace(roomNumber) ? null : roomNumber.Trim(),
+            FoundByStaffId = staffId,
+            FoundByName = string.IsNullOrWhiteSpace(staffName) ? "Front Desk Staff" : staffName,
+            FoundAt = now,
+            StorageLocation = string.IsNullOrWhiteSpace(storageLocation) ? null : storageLocation.Trim(),
+            Status = string.IsNullOrWhiteSpace(storageLocation) ? "FOUND" : "STORED",
+            GuestName = string.IsNullOrWhiteSpace(guestName) ? null : guestName.Trim(),
+            GuestPhone = string.IsNullOrWhiteSpace(guestPhone) ? null : guestPhone.Trim(),
+            ReservationId = string.IsNullOrWhiteSpace(reservationId) ? null : reservationId.Trim(),
+            OperationId = opId,
+            Version = 1,
+            CreatedAt = now,
+            UpdatedAt = now,
+            IsDirty = true
+        };
+        _dbContext.LostAndFoundItems.Add(item);
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = opId,
+            PropertyId = propertyId,
+            DeviceId = deviceId,
+            OperatorId = staffId,
+            AggregateType = "LOST_AND_FOUND",
+            AggregateId = item.Id,
+            EventType = "CREATE",
+            AggregateVersion = 1,
+            Status = "PENDING",
+            CreatedAt = now,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                referenceCode = item.ReferenceCode,
+                itemName = item.ItemName,
+                category = item.Category,
+                description = item.Description,
+                photoUrl = item.PhotoUrl,
+                foundLocation = item.FoundLocation,
+                roomNumber = item.RoomNumber,
+                foundByStaffId = item.FoundByStaffId,
+                foundByName = item.FoundByName,
+                foundAt = item.FoundAt.ToString("O"),
+                storageLocation = item.StorageLocation,
+                status = item.Status,
+                guestName = item.GuestName,
+                guestPhone = item.GuestPhone,
+                reservationId = item.ReservationId
+            })
+        });
+        await _dbContext.SaveChangesAsync();
+        return new { id = item.Id, referenceCode = item.ReferenceCode, status = item.Status };
+    }
+
+    public async Task<object> UpdateLostAndFoundAsync(
+        string itemId,
+        string action,
+        string? storageLocation,
+        string? guestName,
+        string? guestPhone,
+        string? returnedToName,
+        string? returnedToPhone,
+        string? returnedIdType,
+        string? returnedNotes,
+        string? disposedReason,
+        string staffId,
+        string staffName,
+        string deviceId)
+    {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
+        var item = await _dbContext.LostAndFoundItems.FirstOrDefaultAsync(i => i.Id == itemId);
+        if (item == null) throw new InvalidOperationException("Lost & found item not found locally.");
+
+        var now = DateTime.UtcNow;
+        var act = (action ?? "UPDATE").Trim().ToUpperInvariant();
+        if (act == "STORE")
+        {
+            item.Status = "STORED";
+            if (storageLocation != null) item.StorageLocation = string.IsNullOrWhiteSpace(storageLocation) ? null : storageLocation.Trim();
+        }
+        else if (act == "CLAIM")
+        {
+            item.Status = "CLAIMED";
+            if (guestName != null) item.GuestName = string.IsNullOrWhiteSpace(guestName) ? null : guestName.Trim();
+            if (guestPhone != null) item.GuestPhone = string.IsNullOrWhiteSpace(guestPhone) ? null : guestPhone.Trim();
+        }
+        else if (act == "RETURN")
+        {
+            if (string.IsNullOrWhiteSpace(returnedToName))
+                throw new InvalidOperationException("Recipient name is required to mark an item returned.");
+            item.Status = "RETURNED";
+            item.ReturnedToName = returnedToName.Trim();
+            item.ReturnedToPhone = string.IsNullOrWhiteSpace(returnedToPhone) ? null : returnedToPhone.Trim();
+            item.ReturnedIdType = string.IsNullOrWhiteSpace(returnedIdType) ? null : returnedIdType.Trim();
+            item.ReturnedNotes = string.IsNullOrWhiteSpace(returnedNotes) ? null : returnedNotes.Trim();
+            item.ReturnedByStaffId = staffId;
+            item.ReturnedByName = string.IsNullOrWhiteSpace(staffName) ? "Front Desk Staff" : staffName;
+            item.ReturnedAt = now;
+        }
+        else if (act == "DISPOSE")
+        {
+            if (string.IsNullOrWhiteSpace(disposedReason))
+                throw new InvalidOperationException("Disposal reason is required.");
+            item.Status = "DISPOSED";
+            item.DisposedReason = disposedReason.Trim();
+            item.DisposedAt = now;
+        }
+        else
+        {
+            if (storageLocation != null) item.StorageLocation = string.IsNullOrWhiteSpace(storageLocation) ? null : storageLocation.Trim();
+            if (guestName != null) item.GuestName = string.IsNullOrWhiteSpace(guestName) ? null : guestName.Trim();
+            if (guestPhone != null) item.GuestPhone = string.IsNullOrWhiteSpace(guestPhone) ? null : guestPhone.Trim();
+        }
+
+        item.Version += 1;
+        item.UpdatedAt = now;
+        item.IsDirty = true;
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = $"lost-found:update:{item.Id}:{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+            PropertyId = item.PropertyId,
+            DeviceId = deviceId,
+            OperatorId = staffId,
+            AggregateType = "LOST_AND_FOUND",
+            AggregateId = item.Id,
+            EventType = "UPDATE",
+            AggregateVersion = item.Version,
+            Status = "PENDING",
+            CreatedAt = now,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                status = item.Status,
+                storageLocation = item.StorageLocation,
+                guestName = item.GuestName,
+                guestPhone = item.GuestPhone,
+                returnedToName = item.ReturnedToName,
+                returnedToPhone = item.ReturnedToPhone,
+                returnedIdType = item.ReturnedIdType,
+                returnedNotes = item.ReturnedNotes,
+                returnedByStaffId = item.ReturnedByStaffId,
+                returnedByName = item.ReturnedByName,
+                returnedAt = item.ReturnedAt?.ToString("O"),
+                disposedReason = item.DisposedReason,
+                disposedAt = item.DisposedAt?.ToString("O")
+            })
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new { id = item.Id, status = item.Status, returnedAt = item.ReturnedAt?.ToString("O") };
+    }
 }

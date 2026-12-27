@@ -33,6 +33,7 @@ public class LocalDbContext : DbContext
     public DbSet<LocalRoomBlock> RoomBlocks { get; set; } = null!;
     public DbSet<LocalGuestServiceRequest> GuestServiceRequests { get; set; } = null!;
     public DbSet<LocalFrontdeskShiftLog> FrontdeskShiftLogs { get; set; } = null!;
+    public DbSet<LocalLostAndFoundItem> LostAndFoundItems { get; set; } = null!;
 
     public DbSet<LocalPosOutlet> PosOutlets { get; set; } = null!;
     public DbSet<LocalProductCategory> ProductCategories { get; set; } = null!;
@@ -1180,6 +1181,43 @@ public class LocalDbContext : DbContext
                 ON FrontdeskShiftLogs(PropertyId, BusinessDate);
             CREATE INDEX IF NOT EXISTS IX_FrontdeskShiftLogs_Property_Pinned
                 ON FrontdeskShiftLogs(PropertyId, IsPinned, ResolvedAt);
+
+            CREATE TABLE IF NOT EXISTS LostAndFoundItems (
+                Id                TEXT NOT NULL PRIMARY KEY,
+                OrganizationId    TEXT NOT NULL DEFAULT '',
+                PropertyId        TEXT NOT NULL,
+                ReferenceCode     TEXT NOT NULL DEFAULT '',
+                ItemName          TEXT NOT NULL DEFAULT '',
+                Category          TEXT NOT NULL DEFAULT 'OTHER',
+                Description       TEXT NULL,
+                PhotoUrl          TEXT NULL,
+                FoundLocation     TEXT NOT NULL DEFAULT '',
+                RoomNumber        TEXT NULL,
+                FoundByStaffId    TEXT NOT NULL DEFAULT '',
+                FoundByName       TEXT NOT NULL DEFAULT '',
+                FoundAt           TEXT NOT NULL,
+                StorageLocation   TEXT NULL,
+                Status            TEXT NOT NULL DEFAULT 'FOUND',
+                GuestName         TEXT NULL,
+                GuestPhone        TEXT NULL,
+                ReservationId     TEXT NULL,
+                ReturnedToName    TEXT NULL,
+                ReturnedToPhone   TEXT NULL,
+                ReturnedIdType    TEXT NULL,
+                ReturnedNotes     TEXT NULL,
+                ReturnedByStaffId TEXT NULL,
+                ReturnedByName    TEXT NULL,
+                ReturnedAt        TEXT NULL,
+                DisposedReason    TEXT NULL,
+                DisposedAt        TEXT NULL,
+                OperationId       TEXT NULL,
+                Version           INTEGER NOT NULL DEFAULT 1,
+                CreatedAt         TEXT NOT NULL,
+                UpdatedAt         TEXT NOT NULL,
+                IsDirty           INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS IX_LostAndFoundItems_Property_Status
+                ON LostAndFoundItems(PropertyId, Status, FoundAt);
         ");
         foreach (var sql in new[]
         {

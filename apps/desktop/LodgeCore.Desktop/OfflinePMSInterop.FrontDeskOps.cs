@@ -4,6 +4,12 @@ namespace LodgeCore.Desktop;
 
 public partial class OfflinePMSInterop
 {
+    private static object? SafeDeserializeJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<object>(json); } catch { return null; }
+    }
+
     private async Task<(string UserId, string DeviceId, string PropertyId, string StaffName)> ResolveFrontDeskOpsActorAsync()
     {
         var ctx = await _sessionManager.GetActiveContextAsync();
@@ -263,6 +269,78 @@ public partial class OfflinePMSInterop
             var reservationId = root.GetProperty("reservationId").GetString() ?? "";
             var prioritiesJson = root.TryGetProperty("priorities", out var pr) && pr.ValueKind == JsonValueKind.Array ? pr.GetRawText() : "[]";
             var data = await _repo.UpdateReservationPrioritiesAsync(reservationId, prioritiesJson, actor.UserId, actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> ListLostAndFoundAsync(string propertyId, string? status = null, string? category = null)
+    {
+        try
+        {
+            var data = await _repo.ListLostAndFoundAsync(propertyId, status, category);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> CreateLostAndFoundAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.CreateLostAndFoundAsync(
+                root.TryGetProperty("propertyId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? actor.PropertyId : actor.PropertyId,
+                root.GetProperty("itemName").GetString() ?? "",
+                root.TryGetProperty("category", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? "OTHER" : "OTHER",
+                root.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null,
+                root.TryGetProperty("photoUrl", out var pu) && pu.ValueKind == JsonValueKind.String ? pu.GetString() : null,
+                root.GetProperty("foundLocation").GetString() ?? "",
+                root.TryGetProperty("roomNumber", out var rn) && rn.ValueKind == JsonValueKind.String ? rn.GetString() : null,
+                root.TryGetProperty("storageLocation", out var sl) && sl.ValueKind == JsonValueKind.String ? sl.GetString() : null,
+                root.TryGetProperty("guestName", out var gn) && gn.ValueKind == JsonValueKind.String ? gn.GetString() : null,
+                root.TryGetProperty("guestPhone", out var gp) && gp.ValueKind == JsonValueKind.String ? gp.GetString() : null,
+                root.TryGetProperty("reservationId", out var ri) && ri.ValueKind == JsonValueKind.String ? ri.GetString() : null,
+                actor.UserId,
+                actor.StaffName,
+                actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> UpdateLostAndFoundAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.UpdateLostAndFoundAsync(
+                root.GetProperty("id").GetString() ?? "",
+                root.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() ?? "UPDATE" : "UPDATE",
+                root.TryGetProperty("storageLocation", out var sl) && sl.ValueKind == JsonValueKind.String ? sl.GetString() : null,
+                root.TryGetProperty("guestName", out var gn) && gn.ValueKind == JsonValueKind.String ? gn.GetString() : null,
+                root.TryGetProperty("guestPhone", out var gp) && gp.ValueKind == JsonValueKind.String ? gp.GetString() : null,
+                root.TryGetProperty("returnedToName", out var rtn) && rtn.ValueKind == JsonValueKind.String ? rtn.GetString() : null,
+                root.TryGetProperty("returnedToPhone", out var rtp) && rtp.ValueKind == JsonValueKind.String ? rtp.GetString() : null,
+                root.TryGetProperty("returnedIdType", out var rti) && rti.ValueKind == JsonValueKind.String ? rti.GetString() : null,
+                root.TryGetProperty("returnedNotes", out var rtnt) && rtnt.ValueKind == JsonValueKind.String ? rtnt.GetString() : null,
+                root.TryGetProperty("disposedReason", out var dr) && dr.ValueKind == JsonValueKind.String ? dr.GetString() : null,
+                actor.UserId,
+                actor.StaffName,
+                actor.DeviceId);
             return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
         }
         catch (Exception ex)

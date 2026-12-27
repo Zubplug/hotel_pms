@@ -148,6 +148,7 @@ model Organization {
   spaLoyaltyAccounts      SpaLoyaltyAccount[]
   spaLoyaltyTransactions  SpaLoyaltyTransaction[]
   frontdeskShiftLogs      FrontdeskShiftLog[]
+  lostAndFoundItems       LostAndFoundItem[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -431,6 +432,7 @@ model Property {
   spaLoyaltyAccounts      SpaLoyaltyAccount[]
   spaLoyaltyTransactions  SpaLoyaltyTransaction[]
   frontdeskShiftLogs      FrontdeskShiftLog[]
+  lostAndFoundItems       LostAndFoundItem[]
 }
 
 model OrganizationApprovalRequest {
@@ -12749,4 +12751,53 @@ model FrontdeskShiftLog {
   @@index([propertyId, businessDate])
   @@index([propertyId, isPinned, resolvedAt])
   @@index([propertyId, acknowledgedAt])
+}
+
+model LostAndFoundItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String       @db.Uuid
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  referenceCode String
+  itemName      String
+  /// ELECTRONICS | JEWELRY | CLOTHING | DOCUMENTS | LUGGAGE | KEYS | COSMETICS | OTHER
+  category      String  @default("OTHER")
+  description   String?
+  /// Optional base64 data URL (compressed for offline use) or HTTPS URL
+  photoUrl      String?
+
+  foundLocation  String
+  roomNumber     String?
+  foundByStaffId String   @db.Uuid
+  foundByName    String
+  foundAt        DateTime @default(now()) @db.Timestamptz
+
+  storageLocation String?
+  /// FOUND | STORED | CLAIMED | RETURNED | DISPOSED
+  status          String  @default("FOUND")
+
+  guestName     String?
+  guestPhone    String?
+  reservationId String? @db.Uuid
+
+  returnedToName    String?
+  returnedToPhone   String?
+  returnedIdType    String?
+  returnedNotes     String?
+  returnedByStaffId String?   @db.Uuid
+  returnedByName    String?
+  returnedAt        DateTime? @db.Timestamptz
+
+  disposedReason String?
+  disposedAt     DateTime? @db.Timestamptz
+
+  operationId String?  @unique
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  @@index([propertyId, status, foundAt])
+  @@index([propertyId, referenceCode])
 }

@@ -640,6 +640,18 @@ public partial class MainPage : ContentPage
                 case "reservations.updatePriorities":
                     responseData = await pmsInterop.UpdateReservationPrioritiesAsync(parameters?.ToString() ?? "{}");
                     break;
+                case "lostAndFound.list":
+                    responseData = await pmsInterop.ListLostAndFoundAsync(
+                        parameters?["propertyId"]?.ToString() ?? "",
+                        parameters?["status"]?.ToString(),
+                        parameters?["category"]?.ToString());
+                    break;
+                case "lostAndFound.create":
+                    responseData = await pmsInterop.CreateLostAndFoundAsync(parameters?.ToString() ?? "{}");
+                    break;
+                case "lostAndFound.update":
+                    responseData = await pmsInterop.UpdateLostAndFoundAsync(parameters?.ToString() ?? "{}");
+                    break;
                 case "shiftLogs.list":
                     responseData = await pmsInterop.ListShiftLogsAsync(
                         parameters?["propertyId"]?.ToString() ?? "",

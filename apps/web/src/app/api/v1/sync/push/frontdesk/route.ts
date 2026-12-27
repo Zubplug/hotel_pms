@@ -5874,6 +5874,69 @@ export async function POST(req: NextRequest) {
             } catch (logErr: any) {
               if (logErr?.code !== "P2021") throw logErr;
             }
+          } else if (aggregateType === "LOST_AND_FOUND") {
+            try {
+              if (eventType === "CREATE") {
+                const existing = await tx.lostAndFoundItem.findFirst({
+                  where: {
+                    OR: [
+                      ...(isUuid(aggregateId) ? [{ id: aggregateId }] : []),
+                      ...(idempotencyKey ? [{ operationId: idempotencyKey }] : []),
+                    ],
+                  },
+                });
+                if (!existing) {
+                  await tx.lostAndFoundItem.create({
+                    data: {
+                      ...(isUuid(aggregateId) ? { id: aggregateId } : {}),
+                      organizationId: property.organizationId,
+                      propertyId: property.id,
+                      referenceCode: String(payload.referenceCode || `LF-${Date.now().toString(36).toUpperCase()}`),
+                      itemName: String(payload.itemName || "Unnamed item"),
+                      category: String(payload.category || "OTHER"),
+                      description: payload.description ? String(payload.description) : null,
+                      photoUrl: payload.photoUrl ? String(payload.photoUrl) : null,
+                      foundLocation: String(payload.foundLocation || "Unknown"),
+                      roomNumber: payload.roomNumber ? String(payload.roomNumber) : null,
+                      foundByStaffId: isUuid(payload.foundByStaffId) ? payload.foundByStaffId : (actorId && isUuid(actorId) ? actorId : property.id),
+                      foundByName: String(payload.foundByName || "Front Desk Staff"),
+                      foundAt: payload.foundAt ? new Date(payload.foundAt) : new Date(),
+                      storageLocation: payload.storageLocation ? String(payload.storageLocation) : null,
+                      status: String(payload.status || (payload.storageLocation ? "STORED" : "FOUND")),
+                      guestName: payload.guestName ? String(payload.guestName) : null,
+                      guestPhone: payload.guestPhone ? String(payload.guestPhone) : null,
+                      reservationId: isUuid(payload.reservationId) ? payload.reservationId : null,
+                      operationId: idempotencyKey || null,
+                    },
+                  });
+                }
+              } else if (eventType === "UPDATE" && isUuid(aggregateId)) {
+                const existing = await tx.lostAndFoundItem.findUnique({ where: { id: aggregateId } });
+                if (existing && existing.propertyId === property.id) {
+                  await tx.lostAndFoundItem.update({
+                    where: { id: aggregateId },
+                    data: {
+                      ...(payload.status ? { status: String(payload.status) } : {}),
+                      ...(payload.storageLocation !== undefined ? { storageLocation: payload.storageLocation ? String(payload.storageLocation) : null } : {}),
+                      ...(payload.guestName !== undefined ? { guestName: payload.guestName ? String(payload.guestName) : null } : {}),
+                      ...(payload.guestPhone !== undefined ? { guestPhone: payload.guestPhone ? String(payload.guestPhone) : null } : {}),
+                      ...(payload.returnedToName !== undefined ? { returnedToName: payload.returnedToName ? String(payload.returnedToName) : null } : {}),
+                      ...(payload.returnedToPhone !== undefined ? { returnedToPhone: payload.returnedToPhone ? String(payload.returnedToPhone) : null } : {}),
+                      ...(payload.returnedIdType !== undefined ? { returnedIdType: payload.returnedIdType ? String(payload.returnedIdType) : null } : {}),
+                      ...(payload.returnedNotes !== undefined ? { returnedNotes: payload.returnedNotes ? String(payload.returnedNotes) : null } : {}),
+                      ...(payload.returnedByStaffId && isUuid(payload.returnedByStaffId) ? { returnedByStaffId: payload.returnedByStaffId } : {}),
+                      ...(payload.returnedByName !== undefined ? { returnedByName: payload.returnedByName ? String(payload.returnedByName) : null } : {}),
+                      ...(payload.returnedAt !== undefined ? { returnedAt: payload.returnedAt ? new Date(payload.returnedAt) : null } : {}),
+                      ...(payload.disposedReason !== undefined ? { disposedReason: payload.disposedReason ? String(payload.disposedReason) : null } : {}),
+                      ...(payload.disposedAt !== undefined ? { disposedAt: payload.disposedAt ? new Date(payload.disposedAt) : null } : {}),
+                      version: { increment: 1 },
+                    },
+                  });
+                }
+              }
+            } catch (lfErr: any) {
+              if (lfErr?.code !== "P2021") throw lfErr;
+            }
           } else if (aggregateType === "HOUSEKEEPING_TASK") {
             if (eventType === "CREATE") {
               const roomId = payload.RoomId || payload.roomId;

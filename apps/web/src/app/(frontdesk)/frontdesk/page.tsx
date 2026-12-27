@@ -36,6 +36,8 @@ import { PRIORITY_META, type GuestAlertInfo, type ReservationPriorityTypeValue }
 import {
   UserPlus,
   CalendarPlus,
+  CalendarRange,
+  PackageSearch,
   Search,
   LogIn,
   LogOut,
@@ -885,8 +887,10 @@ export default function ReceptionistDashboardPage() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {[
             { label: 'Room Status',    icon: Key,         action: () => router.push('/frontdesk/rooms'),        color: 'text-[#E5C17B]' },
+            { label: 'Tape Chart',     icon: CalendarRange, action: () => router.push('/frontdesk/timeline'),   color: 'text-emerald-300' },
             { label: 'Wake-Ups',       icon: AlarmClock,  action: () => router.push('/frontdesk/requests'),     color: 'text-amber-300' },
-            { label: 'Shift Logbook',  icon: ClipboardList, action: () => router.push('/frontdesk/logbook'),    color: 'text-sky-300' },
+            { label: 'Shift Logbook',  icon: ClipboardList, action: () => router.push('/frontdesk/logbook'),        color: 'text-sky-300' },
+            { label: 'Lost & Found',   icon: PackageSearch, action: () => router.push('/frontdesk/lost-and-found'), color: 'text-amber-300' },
             { label: 'City Ledger',    icon: Landmark,    action: () => router.push('/frontdesk/city-ledger'), color: 'text-emerald-400' },
             { label: 'Guest Credit',   icon: Wallet,      action: () => router.push('/frontdesk/guest-credits'), color: 'text-amber-400' },
             ...(!isManualKeyMode ? [{ label: 'Re-Encode Card', icon: KeySquare, action: () => setReencodeCardOpen(true), color: 'text-rose-400' }] : []),
