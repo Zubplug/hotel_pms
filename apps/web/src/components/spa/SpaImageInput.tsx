@@ -94,40 +94,44 @@ export function SpaImageInput(props: {
     }
   }
 
+  const hasValue = Boolean(props.value);
+  const previewBroken = hasValue && Boolean(imgFailed[displaySrc]);
+
   return (
-    <div className="space-y-1.5">
-      <label className="block text-xs text-slate-400">{props.label || 'Photo / Display Image (POS & Storefront)'}</label>
-      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-        {props.value && !imgFailed[displaySrc] ? (
-          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#08101c]">
+    <div className="space-y-2">
+      <label className="block text-xs font-medium text-slate-300">
+        {props.label || 'Photo / Display Image (POS & Storefront)'}
+      </label>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.08] bg-[#08101c]/90 p-3">
+        {hasValue && !previewBroken ? (
+          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#0c1624]">
             <img
               src={displaySrc}
-              alt="Catalog preview"
+              alt="Uploaded preview"
               onError={() => setImgFailed((prev) => ({ ...prev, [displaySrc]: true }))}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-cover object-top"
             />
-            <button
-              type="button"
-              onClick={() => props.onChange('')}
-              aria-label="Remove image"
-              className="absolute right-0.5 top-0.5 rounded-full bg-black/75 p-0.5 text-white hover:bg-rose-600"
-            >
-              <X className="h-3 w-3" />
-            </button>
           </div>
         ) : (
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#08101c] text-slate-500">
-            <ImagePlus className="h-4 w-4" />
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#0c1624] text-slate-500">
+            <ImagePlus className="h-5 w-5" />
           </div>
         )}
 
-        <input
-          type="text"
-          value={props.value}
-          onChange={(e) => props.onChange(e.target.value)}
-          placeholder="Paste image URL or upload…"
-          className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#08101c] px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-teal-400/60"
-        />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-xs font-medium text-slate-200">
+            {previewBroken
+              ? 'Current photo could not be loaded'
+              : hasValue
+                ? 'Photo ready'
+                : 'No photo uploaded'}
+          </p>
+          <p className="text-[11px] text-slate-400">
+            {previewBroken
+              ? 'Upload a new PNG, JPG, WebP, or SVG image.'
+              : 'PNG, JPG, WebP, or SVG · Max 5 MB'}
+          </p>
+        </div>
 
         <input
           ref={inputRef}
@@ -136,15 +140,35 @@ export function SpaImageInput(props: {
           onChange={handleFileChange}
           className="hidden"
         />
-        <button
-          type="button"
-          disabled={uploading}
-          onClick={() => inputRef.current?.click()}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white hover:bg-white/[0.12] disabled:opacity-50"
-        >
-          {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
-          {uploading ? 'Uploading…' : 'Upload'}
-        </button>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white transition hover:bg-white/[0.12] disabled:opacity-50"
+          >
+            {uploading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ImagePlus className="h-3.5 w-3.5" />
+            )}
+            {uploading ? 'Uploading…' : hasValue ? 'Change Photo' : 'Upload Photo'}
+          </button>
+
+          {hasValue && (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => props.onChange('')}
+              aria-label="Remove image"
+              className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              Remove
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
