@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { addDays, format, isSameDay } from 'date-fns';
 import {
   ArrowLeft,
@@ -38,6 +39,21 @@ const TIME_ONLY_PRESETS = [
   { label: '20:00', hour: '20', minute: '00' },
 ];
 
+function useIsMobile(breakpoint = 639): boolean {
+  const [isMobile, setIsMobile] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(`(max-width: ${breakpoint}px)`);
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, [breakpoint]);
+
+  return isMobile;
+}
+
 function parseYmd(value?: string | null): Date | undefined {
   if (!value) return undefined;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
@@ -72,12 +88,12 @@ function minuteOptionsFor(current: string): string[] {
 }
 
 const FRONTDESK_CALENDAR_CLASS =
-  'dark bg-transparent text-[#F8F6F0] p-3 [--cell-size:--spacing(8)]';
+  'dark bg-transparent text-[#F8F6F0] p-3 [--cell-size:--spacing(9)] sm:[--cell-size:--spacing(8)]';
 
 const FRONTDESK_POPOVER_CLASS =
   'dark w-auto overflow-hidden rounded-2xl border border-white/[0.12] bg-[#111216] p-0 text-[#F8F6F0] shadow-[0_28px_72px_rgba(0,0,0,0.88)] backdrop-blur-xl';
 
-const STEP_ANIM_CSS = `
+const PICKER_ANIM_CSS = `
 @keyframes fdStepInRight {
   from { opacity: 0; transform: translateX(10px); }
   to { opacity: 1; transform: translateX(0); }
@@ -86,7 +102,65 @@ const STEP_ANIM_CSS = `
   from { opacity: 0; transform: translateX(-10px); }
   to { opacity: 1; transform: translateX(0); }
 }
+@keyframes fdSheetUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fdFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 `;
+
+/** Bottom-sheet container used on mobile (<640px) so pickers never clip off-screen. */
+function MobilePickerSheet({
+  open,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  React.useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose]);
+
+  if (!open || typeof window === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/70 backdrop-blur-xs"
+      style={{ animation: 'fdFadeIn 0.14s ease-out both' }}
+      onClick={onClose}
+    >
+      <style>{PICKER_ANIM_CSS}</style>
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        style={{ animation: 'fdSheetUp 0.2s cubic-bezier(0.16,1,0.3,1) both' }}
+        className="dark w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-t-3xl border-t border-x border-white/[0.12] bg-[#111216] text-[#F8F6F0] shadow-[0_-20px_60px_rgba(0,0,0,0.85)] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="flex justify-center pt-2.5 pb-1">
+          <span className="h-1 w-10 rounded-full bg-white/20" />
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
 /** Dual-column tactile Hour / Minute selector used by both Time and DateTime pickers. */
 function TimeDialColumns({
@@ -131,12 +205,10 @@ function TimeDialColumns({
           <span className="text-xl font-bold text-[#E5C17B]/60">:</span>
           <span className="text-2xl font-bold tracking-tight text-[#F3DDA8] tabular-nums">{minute}</span>
         </div>
-        <div className="text-right">
-          <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#09090B]/80 px-2 py-0.5 text-[10px] font-semibold text-slate-300 tabular-nums">
-            <Clock className="h-2.5 w-2.5 text-[#E5C17B]" />
-            {format12Hour(hour, minute)}
-          </span>
-        </div>
+        <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#09090B]/80 px-2.5 py-1 text-[11px] font-semibold text-slate-300 tabular-nums">
+          <Clock className="h-3 w-3 text-[#E5C17B]" />
+          {format12Hour(hour, minute)}
+        </span>
       </div>
 
       {/* Quick hospitality presets */}
@@ -145,9 +217,9 @@ function TimeDialColumns({
           <button
             type="button"
             onClick={handleSetNow}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#E5C17B]/35 bg-[#E5C17B]/10 px-2 py-1 text-[10px] font-bold text-[#F3DDA8] transition hover:bg-[#E5C17B]/20"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E5C17B]/35 bg-[#E5C17B]/10 px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-[10px] font-bold text-[#F3DDA8] transition hover:bg-[#E5C17B]/20"
           >
-            <Sparkles className="h-2.5 w-2.5" />
+            <Sparkles className="h-3 w-3 sm:h-2.5 sm:w-2.5" />
             Now
           </button>
         )}
@@ -162,7 +234,7 @@ function TimeDialColumns({
                 onSelectMinute(p.minute);
               }}
               className={cn(
-                'rounded-lg border px-2 py-1 text-[10px] font-semibold tabular-nums transition',
+                'rounded-lg border px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-[10px] font-semibold tabular-nums transition',
                 active
                   ? 'border-[#E5C17B]/60 bg-[#E5C17B]/20 text-[#F3DDA8]'
                   : 'border-white/[0.08] bg-[#09090B] text-slate-400 hover:border-white/20 hover:text-white',
@@ -175,12 +247,12 @@ function TimeDialColumns({
       </div>
 
       {/* Dual scrollable Hour / Minute columns */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2.5">
         <div className="space-y-1">
           <p className="px-1 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">Hour (24h)</p>
           <div
             ref={hourListRef}
-            className="h-44 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#09090B] p-1 space-y-0.5"
+            className="h-52 sm:h-44 overflow-y-auto overscroll-contain rounded-xl border border-white/[0.08] bg-[#09090B] p-1 space-y-0.5"
           >
             {HOURS.map((h) => {
               const active = h === hour;
@@ -191,14 +263,14 @@ function TimeDialColumns({
                   data-active={active}
                   onClick={() => onSelectHour(h)}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-mono tabular-nums transition',
+                    'flex w-full items-center justify-between rounded-lg px-3 py-2.5 sm:px-2.5 sm:py-1.5 text-sm sm:text-xs font-mono tabular-nums transition',
                     active
                       ? 'bg-[#E5C17B] font-bold text-[#09090B] shadow-sm'
                       : 'text-slate-300 hover:bg-white/[0.06] hover:text-white',
                   )}
                 >
                   <span>{h}</span>
-                  <span className={cn('text-[9px]', active ? 'text-[#09090B]/70' : 'text-slate-500')}>
+                  <span className={cn('text-[10px] sm:text-[9px]', active ? 'text-[#09090B]/70' : 'text-slate-500')}>
                     {Number(h) === 0 ? '12a' : Number(h) < 12 ? `${Number(h)}a` : Number(h) === 12 ? '12p' : `${Number(h) - 12}p`}
                   </span>
                 </button>
@@ -210,7 +282,7 @@ function TimeDialColumns({
           <p className="px-1 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">Minute</p>
           <div
             ref={minListRef}
-            className="h-44 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#09090B] p-1 space-y-0.5"
+            className="h-52 sm:h-44 overflow-y-auto overscroll-contain rounded-xl border border-white/[0.08] bg-[#09090B] p-1 space-y-0.5"
           >
             {minutes.map((m) => {
               const active = m === minute;
@@ -221,14 +293,14 @@ function TimeDialColumns({
                   data-active={active}
                   onClick={() => onSelectMinute(m)}
                   className={cn(
-                    'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-mono tabular-nums transition',
+                    'flex w-full items-center justify-between rounded-lg px-3 py-2.5 sm:px-2.5 sm:py-1.5 text-sm sm:text-xs font-mono tabular-nums transition',
                     active
                       ? 'bg-[#E5C17B] font-bold text-[#09090B] shadow-sm'
                       : 'text-slate-300 hover:bg-white/[0.06] hover:text-white',
                   )}
                 >
                   <span>:{m}</span>
-                  {active && <Check className="h-3 w-3" />}
+                  {active && <Check className="h-3.5 w-3.5 sm:h-3 sm:w-3" />}
                 </button>
               );
             })}
@@ -256,6 +328,7 @@ export function FrontDeskDatePicker({
   disabled,
   className,
 }: FrontDeskDatePickerProps) {
+  const isMobile = useIsMobile();
   const [open, setOpen] = React.useState(false);
   const selected = React.useMemo(() => parseYmd(value), [value]);
   const min = React.useMemo(() => parseYmd(minDate), [minDate]);
@@ -275,53 +348,66 @@ export function FrontDeskDatePicker({
     [today, min],
   );
 
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
+  const triggerButton = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={isMobile ? () => { if (!disabled) setOpen(true); } : undefined}
+      className={cn(
+        'flex h-10 sm:h-9 w-full items-center gap-2 rounded-xl border border-white/10 bg-[#09090B] px-3 text-left text-xs text-white transition-all hover:border-white/20 hover:bg-[#14161D] focus:border-[#E5C17B]/60 focus:outline-none focus:ring-2 focus:ring-[#E5C17B]/20 disabled:cursor-not-allowed disabled:opacity-50',
+        open && 'border-[#E5C17B]/60 bg-[#111216] ring-2 ring-[#E5C17B]/20',
+        !selected && 'text-slate-500',
+        className,
+      )}
+    >
+      <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-[#E5C17B]" />
+      <span className="truncate font-semibold tabular-nums">
+        {selected ? format(selected, 'dd MMM yyyy') : placeholder}
+      </span>
+    </button>
+  );
+
+  const panelBody = (
+    <>
+      {isMobile && (
+        <div className="flex items-center justify-between px-4 pt-1 pb-2 border-b border-white/[0.08]">
+          <span className="text-xs font-bold uppercase tracking-[0.14em] text-slate-300">Select Date</span>
           <button
             type="button"
-            disabled={disabled}
-            className={cn(
-              'flex h-9 w-full items-center gap-2 rounded-xl border border-white/10 bg-[#09090B] px-3 text-left text-xs text-white transition-all hover:border-white/20 hover:bg-[#14161D] focus:border-[#E5C17B]/60 focus:outline-none focus:ring-2 focus:ring-[#E5C17B]/20 disabled:cursor-not-allowed disabled:opacity-50',
-              open && 'border-[#E5C17B]/60 bg-[#111216] ring-2 ring-[#E5C17B]/20',
-              !selected && 'text-slate-500',
-              className,
-            )}
-          />
-        }
-      >
-        <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-[#E5C17B]" />
-        <span className="truncate font-semibold tabular-nums">
-          {selected ? format(selected, 'dd MMM yyyy') : placeholder}
-        </span>
-      </PopoverTrigger>
-      <PopoverContent align="start" className={FRONTDESK_POPOVER_CLASS}>
-        {quickDates.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 border-b border-white/[0.08] bg-[#0D0E12] px-3 py-2.5">
-            {quickDates.map((q) => {
-              const active = selected ? isSameDay(selected, q.date) : false;
-              return (
-                <button
-                  key={q.label}
-                  type="button"
-                  onClick={() => {
-                    onChange(format(q.date, 'yyyy-MM-dd'));
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    'rounded-lg border px-2 py-1 text-[10px] font-semibold transition',
-                    active
-                      ? 'border-[#E5C17B]/60 bg-[#E5C17B]/20 text-[#F3DDA8]'
-                      : 'border-white/[0.08] bg-[#14161D] text-slate-300 hover:border-[#E5C17B]/40 hover:text-white',
-                  )}
-                >
-                  {q.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
+            onClick={() => setOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            aria-label="Close date picker"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      {quickDates.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 border-b border-white/[0.08] bg-[#0D0E12] px-3.5 py-2.5">
+          {quickDates.map((q) => {
+            const active = selected ? isSameDay(selected, q.date) : false;
+            return (
+              <button
+                key={q.label}
+                type="button"
+                onClick={() => {
+                  onChange(format(q.date, 'yyyy-MM-dd'));
+                  setOpen(false);
+                }}
+                className={cn(
+                  'rounded-lg border px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-[10px] font-semibold transition',
+                  active
+                    ? 'border-[#E5C17B]/60 bg-[#E5C17B]/20 text-[#F3DDA8]'
+                    : 'border-white/[0.08] bg-[#14161D] text-slate-300 hover:border-[#E5C17B]/40 hover:text-white',
+                )}
+              >
+                {q.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="flex justify-center">
         <Calendar
           mode="single"
           selected={selected}
@@ -335,6 +421,26 @@ export function FrontDeskDatePicker({
           disabled={min ? (date) => date < min : undefined}
           className={FRONTDESK_CALENDAR_CLASS}
         />
+      </div>
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <>
+        {triggerButton}
+        <MobilePickerSheet open={open} onClose={() => setOpen(false)}>
+          {panelBody}
+        </MobilePickerSheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={triggerButton} />
+      <PopoverContent align="start" className={FRONTDESK_POPOVER_CLASS}>
+        {panelBody}
       </PopoverContent>
     </Popover>
   );
@@ -353,6 +459,7 @@ export function FrontDeskTimePicker({
   disabled,
   className,
 }: FrontDeskTimePickerProps) {
+  const isMobile = useIsMobile();
   const [open, setOpen] = React.useState(false);
   const parsed = React.useMemo(() => parseHHMM(value), [value]);
   const [draftHour, setDraftHour] = React.useState(parsed.hour);
@@ -370,61 +477,88 @@ export function FrontDeskTimePicker({
     setOpen(false);
   };
 
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
+  const triggerButton = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={isMobile ? () => { if (!disabled) setOpen(true); } : undefined}
+      className={cn(
+        'inline-flex h-10 sm:h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#09090B] px-3 text-xs font-mono font-semibold text-[#F8F6F0] transition-all hover:border-white/25 hover:bg-[#14161D] focus:border-[#E5C17B]/60 focus:outline-none focus:ring-2 focus:ring-[#E5C17B]/20 disabled:cursor-not-allowed disabled:opacity-50',
+        open && 'border-[#E5C17B]/60 bg-[#111216] ring-2 ring-[#E5C17B]/20',
+        className,
+      )}
+    >
+      <Clock className="h-3.5 w-3.5 shrink-0 text-[#E5C17B]" />
+      <span className="tabular-nums">{`${parsed.hour}:${parsed.minute}`}</span>
+      <span className="text-[10px] font-sans font-medium text-slate-400">
+        {format12Hour(parsed.hour, parsed.minute)}
+      </span>
+    </button>
+  );
+
+  const panelBody = (
+    <div className="p-4 sm:p-3.5 space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+          Select Time
+        </span>
+        {isMobile ? (
           <button
             type="button"
-            disabled={disabled}
-            className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#09090B] px-3 text-xs font-mono font-semibold text-[#F8F6F0] transition-all hover:border-white/25 hover:bg-[#14161D] focus:border-[#E5C17B]/60 focus:outline-none focus:ring-2 focus:ring-[#E5C17B]/20 disabled:cursor-not-allowed disabled:opacity-50',
-              open && 'border-[#E5C17B]/60 bg-[#111216] ring-2 ring-[#E5C17B]/20',
-              className,
-            )}
-          />
-        }
-      >
-        <Clock className="h-3.5 w-3.5 shrink-0 text-[#E5C17B]" />
-        <span className="tabular-nums">{`${parsed.hour}:${parsed.minute}`}</span>
-        <span className="text-[10px] font-sans font-medium text-slate-400">
-          {format12Hour(parsed.hour, parsed.minute)}
-        </span>
-      </PopoverTrigger>
+            onClick={() => setOpen(false)}
+            className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+            aria-label="Close time picker"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : (
+          <span className="text-[10px] text-slate-500">24-hour clock</span>
+        )}
+      </div>
+      <TimeDialColumns
+        hour={draftHour}
+        minute={draftMinute}
+        onSelectHour={setDraftHour}
+        onSelectMinute={setDraftMinute}
+        presets={TIME_ONLY_PRESETS}
+        showNowPreset
+      />
+      <div className="flex items-center justify-end gap-2 border-t border-white/[0.08] pt-3">
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-xl border border-white/10 px-4 py-2 sm:px-3 sm:py-1.5 text-xs sm:text-[11px] font-medium text-slate-300 hover:bg-white/[0.05]"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={applyTime}
+          className="inline-flex items-center gap-1 rounded-xl bg-[#E5C17B] px-4 py-2 sm:px-3.5 sm:py-1.5 text-xs sm:text-[11px] font-bold text-[#09090B] hover:bg-[#f0cf8c]"
+        >
+          <Check className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+          Apply Time
+        </button>
+      </div>
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <>
+        {triggerButton}
+        <MobilePickerSheet open={open} onClose={() => setOpen(false)}>
+          {panelBody}
+        </MobilePickerSheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={triggerButton} />
       <PopoverContent align="end" className={cn(FRONTDESK_POPOVER_CLASS, 'w-[280px]')}>
-        <div className="p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
-              Select Time
-            </span>
-            <span className="text-[10px] text-slate-500">24-hour clock</span>
-          </div>
-          <TimeDialColumns
-            hour={draftHour}
-            minute={draftMinute}
-            onSelectHour={setDraftHour}
-            onSelectMinute={setDraftMinute}
-            presets={TIME_ONLY_PRESETS}
-            showNowPreset
-          />
-          <div className="flex items-center justify-end gap-2 border-t border-white/[0.08] pt-3">
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-xl border border-white/10 px-3 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-white/[0.05]"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={applyTime}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#E5C17B] px-3.5 py-1.5 text-[11px] font-bold text-[#09090B] hover:bg-[#f0cf8c]"
-            >
-              <Check className="h-3 w-3" />
-              Apply Time
-            </button>
-          </div>
-        </div>
+        {panelBody}
       </PopoverContent>
     </Popover>
   );
@@ -441,8 +575,8 @@ interface FrontDeskDateTimePickerProps {
 
 /**
  * Progressive two-step Date → Time picker:
- * Step 1: Pick a date (calendar or quick chips).
- * Step 2: Time picker automatically slides into view for effortless time selection.
+ * Desktop: anchored dark/champagne popover.
+ * Mobile (<640px): full-width bottom sheet with generous touch targets.
  */
 export function FrontDeskDateTimePicker({
   value,
@@ -452,6 +586,7 @@ export function FrontDeskDateTimePicker({
   clearable = true,
   className,
 }: FrontDeskDateTimePickerProps) {
+  const isMobile = useIsMobile();
   const [open, setOpen] = React.useState(false);
   const [step, setStep] = React.useState<'date' | 'time'>('date');
 
@@ -478,7 +613,6 @@ export function FrontDeskDateTimePicker({
       setDraftDate(parsedDate);
       setDraftHour(parsedTime.hour);
       setDraftMinute(parsedTime.minute);
-      // Always start at Step 1 (Date) so the user flows Date -> Time naturally
       setStep('date');
     }
   }, [open, parsedDate, parsedTime.hour, parsedTime.minute]);
@@ -508,183 +642,209 @@ export function FrontDeskDateTimePicker({
     [today],
   );
 
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <div className="relative">
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              disabled={disabled}
-              className={cn(
-                'flex h-9 w-full items-center gap-2 rounded-xl border border-white/10 bg-[#09090B] px-3 text-left text-xs text-white transition-all hover:border-white/20 hover:bg-[#14161D] focus:border-[#E5C17B]/60 focus:outline-none focus:ring-2 focus:ring-[#E5C17B]/20 disabled:cursor-not-allowed disabled:opacity-50',
-                open && 'border-[#E5C17B]/60 bg-[#111216] ring-2 ring-[#E5C17B]/20',
-                clearable && parsedDate && 'pr-8',
-                !parsedDate && 'text-slate-500',
-                className,
-              )}
-            />
-          }
+  const triggerButton = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={isMobile ? () => { if (!disabled) setOpen(true); } : undefined}
+      className={cn(
+        'flex h-10 sm:h-9 w-full items-center gap-2 rounded-xl border border-white/10 bg-[#09090B] px-3 text-left text-xs text-white transition-all hover:border-white/20 hover:bg-[#14161D] focus:border-[#E5C17B]/60 focus:outline-none focus:ring-2 focus:ring-[#E5C17B]/20 disabled:cursor-not-allowed disabled:opacity-50',
+        open && 'border-[#E5C17B]/60 bg-[#111216] ring-2 ring-[#E5C17B]/20',
+        clearable && parsedDate && 'pr-8',
+        !parsedDate && 'text-slate-500',
+        className,
+      )}
+    >
+      <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-[#E5C17B]" />
+      <span className="truncate font-semibold tabular-nums">{displayLabel}</span>
+    </button>
+  );
+
+  const panelBody = (
+    <>
+      <style>{PICKER_ANIM_CSS}</style>
+
+      {/* Progressive two-step header bar */}
+      <div className="flex items-center gap-1.5 border-b border-white/[0.08] bg-[#0D0E12] px-3 py-2.5">
+        <button
+          type="button"
+          onClick={() => setStep('date')}
+          className={cn(
+            'flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 sm:py-1.5 text-xs sm:text-[11px] font-semibold transition',
+            step === 'date'
+              ? 'border-[#E5C17B]/50 bg-[#E5C17B]/15 text-[#F3DDA8]'
+              : 'border-white/[0.06] bg-white/[0.02] text-slate-300 hover:border-white/15 hover:text-white',
+          )}
         >
-          <CalendarIcon className="h-3.5 w-3.5 shrink-0 text-[#E5C17B]" />
-          <span className="truncate font-semibold tabular-nums">{displayLabel}</span>
-        </PopoverTrigger>
-        {clearable && parsedDate && !disabled && (
+          {draftDate && step === 'time' ? (
+            <Check className="h-3 w-3 text-emerald-400" />
+          ) : (
+            <CalendarIcon className="h-3 w-3" />
+          )}
+          <span className="truncate tabular-nums">
+            {draftDate ? format(draftDate, 'dd MMM') : '1. Date'}
+          </span>
+        </button>
+
+        <ArrowRight className="h-3 w-3 shrink-0 text-slate-600" />
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!draftDate) setDraftDate(today);
+            setStep('time');
+          }}
+          className={cn(
+            'flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 sm:py-1.5 text-xs sm:text-[11px] font-semibold transition',
+            step === 'time'
+              ? 'border-[#E5C17B]/50 bg-[#E5C17B]/15 text-[#F3DDA8]'
+              : 'border-white/[0.06] bg-white/[0.02] text-slate-400 hover:border-white/15 hover:text-white',
+          )}
+        >
+          <Clock className="h-3 w-3" />
+          <span className="truncate tabular-nums">
+            {step === 'time' || parsedDate ? `${draftHour}:${draftMinute}` : '2. Time'}
+          </span>
+        </button>
+
+        {isMobile && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onChange('');
-            }}
-            aria-label="Clear date and time"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-slate-500 hover:bg-white/10 hover:text-white"
+            onClick={() => setOpen(false)}
+            className="ml-0.5 rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            aria-label="Close date and time picker"
           >
-            <X className="h-3 w-3" />
+            <X className="h-4 w-4" />
           </button>
         )}
       </div>
 
-      <PopoverContent align="start" className={cn(FRONTDESK_POPOVER_CLASS, 'w-[304px]')}>
-        <style>{STEP_ANIM_CSS}</style>
-
-        {/* Progressive two-step header bar */}
-        <div className="flex items-center gap-1.5 border-b border-white/[0.08] bg-[#0D0E12] px-3 py-2.5">
-          <button
-            type="button"
-            onClick={() => setStep('date')}
-            className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition',
-              step === 'date'
-                ? 'border-[#E5C17B]/50 bg-[#E5C17B]/15 text-[#F3DDA8]'
-                : 'border-white/[0.06] bg-white/[0.02] text-slate-300 hover:border-white/15 hover:text-white',
-            )}
-          >
-            {draftDate && step === 'time' ? (
-              <Check className="h-3 w-3 text-emerald-400" />
-            ) : (
-              <CalendarIcon className="h-3 w-3" />
-            )}
-            <span className="truncate tabular-nums">
-              {draftDate ? format(draftDate, 'dd MMM') : '1. Date'}
-            </span>
-          </button>
-
-          <ArrowRight className="h-3 w-3 shrink-0 text-slate-600" />
-
-          <button
-            type="button"
-            onClick={() => {
-              if (!draftDate) setDraftDate(today);
-              setStep('time');
-            }}
-            className={cn(
-              'flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition',
-              step === 'time'
-                ? 'border-[#E5C17B]/50 bg-[#E5C17B]/15 text-[#F3DDA8]'
-                : 'border-white/[0.06] bg-white/[0.02] text-slate-400 hover:border-white/15 hover:text-white',
-            )}
-          >
-            <Clock className="h-3 w-3" />
-            <span className="truncate tabular-nums">
-              {step === 'time' || parsedDate ? `${draftHour}:${draftMinute}` : '2. Time'}
-            </span>
-          </button>
-        </div>
-
-        {/* Step 1: Date Selection */}
-        {step === 'date' ? (
-          <div style={{ animation: 'fdStepInLeft 0.16s ease-out both' }}>
-            <div className="flex flex-wrap gap-1.5 border-b border-white/[0.06] px-3 pt-2.5 pb-2">
-              {quickDates.map((q) => {
-                const active = draftDate ? isSameDay(draftDate, q.date) : false;
-                return (
-                  <button
-                    key={q.label}
-                    type="button"
-                    onClick={() => handleDatePicked(q.date)}
-                    className={cn(
-                      'rounded-lg border px-2 py-1 text-[10px] font-semibold transition',
-                      active
-                        ? 'border-[#E5C17B]/60 bg-[#E5C17B]/20 text-[#F3DDA8]'
-                        : 'border-white/[0.08] bg-[#09090B] text-slate-300 hover:border-[#E5C17B]/40 hover:text-white',
-                    )}
-                  >
-                    {q.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex justify-center">
-              <Calendar
-                mode="single"
-                selected={draftDate}
-                defaultMonth={draftDate ?? today}
-                onSelect={(date) => {
-                  if (date) handleDatePicked(date);
-                }}
-                className={FRONTDESK_CALENDAR_CLASS}
-              />
-            </div>
-            <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#0D0E12] px-3 py-2">
-              <span className="text-[10px] text-slate-500">Pick a date to choose time</span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!draftDate) setDraftDate(today);
-                  setStep('time');
-                }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C17B] hover:text-[#f0cf8c]"
-              >
-                Next: Time
-                <ArrowRight className="h-3 w-3" />
-              </button>
-            </div>
+      {/* Step 1: Date Selection */}
+      {step === 'date' ? (
+        <div style={{ animation: 'fdStepInLeft 0.16s ease-out both' }}>
+          <div className="flex flex-wrap gap-1.5 border-b border-white/[0.06] px-3.5 pt-3 sm:pt-2.5 pb-2.5 sm:pb-2">
+            {quickDates.map((q) => {
+              const active = draftDate ? isSameDay(draftDate, q.date) : false;
+              return (
+                <button
+                  key={q.label}
+                  type="button"
+                  onClick={() => handleDatePicked(q.date)}
+                  className={cn(
+                    'rounded-lg border px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-[10px] font-semibold transition',
+                    active
+                      ? 'border-[#E5C17B]/60 bg-[#E5C17B]/20 text-[#F3DDA8]'
+                      : 'border-white/[0.08] bg-[#09090B] text-slate-300 hover:border-[#E5C17B]/40 hover:text-white',
+                  )}
+                >
+                  {q.label}
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          /* Step 2: Time Selection (slides in after date is picked) */
-          <div
-            style={{ animation: 'fdStepInRight 0.18s ease-out both' }}
-            className="p-3.5 space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setStep('date')}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] font-semibold text-slate-300 hover:border-white/20 hover:text-white"
-              >
-                <ArrowLeft className="h-3 w-3" />
-                Change date
-              </button>
-              <span className="text-[11px] font-semibold text-slate-200 tabular-nums">
-                {format(draftDate ?? today, 'EEE, dd MMM yyyy')}
-              </span>
-            </div>
-
-            <TimeDialColumns
-              hour={draftHour}
-              minute={draftMinute}
-              onSelectHour={setDraftHour}
-              onSelectMinute={setDraftMinute}
-              presets={DATE_TIME_PRESETS}
-              showNowPreset
+          <div className="flex justify-center">
+            <Calendar
+              mode="single"
+              selected={draftDate}
+              defaultMonth={draftDate ?? today}
+              onSelect={(date) => {
+                if (date) handleDatePicked(date);
+              }}
+              className={FRONTDESK_CALENDAR_CLASS}
             />
-
-            <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
-              <span className="truncate text-[10px] text-slate-400 tabular-nums">
-                {format(draftDate ?? today, 'dd MMM')} · {format12Hour(draftHour, draftMinute)}
-              </span>
-              <button
-                type="button"
-                onClick={handleConfirm}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#E5C17B] px-3.5 py-1.5 text-[11px] font-bold text-[#09090B] shadow-sm transition hover:bg-[#f0cf8c]"
-              >
-                <Check className="h-3.5 w-3.5" />
-                Confirm
-              </button>
-            </div>
           </div>
-        )}
-      </PopoverContent>
-    </Popover>
+          <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#0D0E12] px-3.5 py-2.5 sm:py-2">
+            <span className="text-[11px] sm:text-[10px] text-slate-500">Pick a date to choose time</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (!draftDate) setDraftDate(today);
+                setStep('time');
+              }}
+              className="inline-flex items-center gap-1 text-xs sm:text-[11px] font-semibold text-[#E5C17B] hover:text-[#f0cf8c]"
+            >
+              Next: Time
+              <ArrowRight className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Step 2: Time Selection (slides in after date is picked) */
+        <div
+          style={{ animation: 'fdStepInRight 0.18s ease-out both' }}
+          className="p-4 sm:p-3.5 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setStep('date')}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 sm:px-2 sm:py-1 text-[11px] sm:text-[10px] font-semibold text-slate-300 hover:border-white/20 hover:text-white"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              Change date
+            </button>
+            <span className="text-xs sm:text-[11px] font-semibold text-slate-200 tabular-nums">
+              {format(draftDate ?? today, 'EEE, dd MMM yyyy')}
+            </span>
+          </div>
+
+          <TimeDialColumns
+            hour={draftHour}
+            minute={draftMinute}
+            onSelectHour={setDraftHour}
+            onSelectMinute={setDraftMinute}
+            presets={DATE_TIME_PRESETS}
+            showNowPreset
+          />
+
+          <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
+            <span className="truncate text-[11px] sm:text-[10px] text-slate-400 tabular-nums">
+              {format(draftDate ?? today, 'dd MMM')} · {format12Hour(draftHour, draftMinute)}
+            </span>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#E5C17B] px-4 py-2 sm:px-3.5 sm:py-1.5 text-xs sm:text-[11px] font-bold text-[#09090B] shadow-sm transition hover:bg-[#f0cf8c]"
+            >
+              <Check className="h-3.5 w-3.5" />
+              Confirm
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className="relative">
+      {isMobile ? (
+        <>
+          {triggerButton}
+          <MobilePickerSheet open={open} onClose={() => setOpen(false)}>
+            {panelBody}
+          </MobilePickerSheet>
+        </>
+      ) : (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger render={triggerButton} />
+          <PopoverContent align="start" className={cn(FRONTDESK_POPOVER_CLASS, 'w-[304px]')}>
+            {panelBody}
+          </PopoverContent>
+        </Popover>
+      )}
+      {clearable && parsedDate && !disabled && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onChange('');
+          }}
+          aria-label="Clear date and time"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+        </button>
+      )}
+    </div>
   );
 }

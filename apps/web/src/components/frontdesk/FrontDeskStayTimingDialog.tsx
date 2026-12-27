@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock, ShieldAlert, Sparkles, Sunrise, Sunset } from 'lucide-react';
+import { CheckCircle2, Clock, Lock, ShieldAlert, Sunrise, Sunset } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -155,17 +155,16 @@ export function FrontDeskStayTimingDialog({
     e.preventDefault();
     if (!reservation?.id || !provider.reservations.updateStayTiming) return;
 
-    const enteredAmount = amountInput.trim() ? Number(amountInput) : 0;
+    const isLockedPolicyFee = choice === 'CHARGE' && calc.applies && calc.suggestedAmount > 0;
+    const enteredAmount = isLockedPolicyFee
+      ? calc.suggestedAmount
+      : amountInput.trim()
+        ? Number(amountInput)
+        : 0;
 
-    if (choice === 'CHARGE') {
+    if (choice === 'CHARGE' && !isLockedPolicyFee) {
       if (amountInput.trim() && (!Number.isFinite(enteredAmount) || enteredAmount < 0)) {
         toast.error('Enter a valid non-negative fee amount.');
-        return;
-      }
-      // Guardrail: prevent silently charging below policy fee without approval
-      if (calc.applies && enteredAmount < calc.suggestedAmount) {
-        setChoice(enteredAmount <= 0 ? 'WAIVER' : 'DISCOUNT');
-        toast.info('Amount is below the policy fee — switch to Discount or Waiver and enter a reason for Management approval.');
         return;
       }
     }
@@ -291,13 +290,9 @@ export function FrontDeskStayTimingDialog({
                 <p className="text-[11px] opacity-85 mt-0.5">{calc.explanation}</p>
               </div>
               {calc.applies && choice === 'CHARGE' && (
-                <button
-                  type="button"
-                  onClick={() => setAmountInput(String(calc.suggestedAmount))}
-                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-current/30 px-2 py-1 text-[10px] font-bold hover:bg-white/10"
-                >
-                  <Sparkles className="h-2.5 w-2.5" /> Reset
-                </button>
+                <span className="shrink-0 inline-flex items-center gap-1 rounded-md border border-current/25 bg-black/20 px-2 py-1 text-[10px] font-bold">
+                  <Lock className="h-2.5 w-2.5" /> Locked
+                </span>
               )}
             </div>
           </div>
@@ -308,7 +303,7 @@ export function FrontDeskStayTimingDialog({
             <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
               {(
                 [
-                  { id: 'CHARGE', label: 'Charge Fee' },
+                  { id: 'CHARGE', label: 'Full Price' },
                   { id: 'DISCOUNT', label: 'Discount' },
                   ...(policy.allowComplimentaryWaiver ? [{ id: 'WAIVER', label: 'Waive (Comp)' }] : []),
                 ] as Array<{ id: ActionChoice; label: string }>
@@ -335,13 +330,29 @@ export function FrontDeskStayTimingDialog({
             </div>
           </div>
 
-          {/* Amount input (hidden for WAIVER) */}
-          {choice !== 'WAIVER' && (
+          {/* Full Price locked readout OR editable Discount/manual input */}
+          {choice === 'CHARGE' && calc.applies && calc.suggestedAmount > 0 ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3">
+              <div className="min-w-0">
+                <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                  <Lock className="h-3 w-3" />
+                  Full Price · Tax-Inclusive
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Select Discount or Waive above to request a change.
+                </p>
+              </div>
+              <p className="shrink-0 font-mono text-lg font-bold text-emerald-200 tabular-nums">
+                {currency === 'NGN' ? '₦' : `${currency} `}
+                {calc.suggestedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+          ) : choice !== 'WAIVER' ? (
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold text-slate-300">
                 {choice === 'DISCOUNT'
                   ? `Discounted final fee (${currency}, tax-inclusive)`
-                  : `Fee amount (${currency}, tax-inclusive)`}
+                  : `Optional fee amount (${currency}, tax-inclusive)`}
               </label>
               <AmountInput
                 value={amountInput}
@@ -352,7 +363,7 @@ export function FrontDeskStayTimingDialog({
                 className="h-10 rounded-xl border-white/10 bg-[#09090B] pr-3 text-sm font-mono text-white placeholder:text-slate-500"
               />
             </div>
-          )}
+          ) : null}
 
           {/* Post to folio checkbox or Approval warning */}
           {choice === 'CHARGE' ? (

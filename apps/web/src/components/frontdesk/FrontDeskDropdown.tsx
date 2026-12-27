@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Loader2 } from 'lucide-react';
+import { Check, ChevronDown, Loader2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type FrontDeskDropdownOption = {
@@ -29,9 +29,24 @@ export interface FrontDeskDropdownProps {
   minPanelWidth?: number;
 }
 
+function useIsMobile(breakpoint = 639): boolean {
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(`(max-width: ${breakpoint}px)`);
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, [breakpoint]);
+
+  return isMobile;
+}
+
 /**
  * Portal-based dark/champagne dropdown matching Create Reservation's PremiumDropdown.
- * Never clips inside overflow:hidden containers or dialogs and always shows option labels.
+ * Uses an anchored floating panel on desktop and a touch-friendly bottom sheet on mobile (<640px).
  */
 export function FrontDeskDropdown({
   value,
@@ -46,6 +61,7 @@ export function FrontDeskDropdown({
   panelClassName,
   minPanelWidth,
 }: FrontDeskDropdownProps) {
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -53,7 +69,7 @@ export function FrontDeskDropdown({
   const selected = options.find((o) => o.value === value);
 
   const reposition = useCallback(() => {
-    if (!triggerRef.current) return;
+    if (!triggerRef.current || isMobile) return;
     const rect = triggerRef.current.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom;
     const estHeight = Math.min(272, Math.max(88, options.length * 46 + 16));
@@ -71,10 +87,10 @@ export function FrontDeskDropdown({
         : { top: rect.bottom + 6 }),
       zIndex: 9999,
     });
-  }, [options.length, minPanelWidth]);
+  }, [options.length, minPanelWidth, isMobile]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isMobile) return;
     reposition();
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
@@ -82,11 +98,12 @@ export function FrontDeskDropdown({
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
     };
-  }, [open, reposition]);
+  }, [open, reposition, isMobile]);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
+      if (isMobile) return;
       const target = e.target as Node;
       if (
         triggerRef.current &&
@@ -100,104 +117,153 @@ export function FrontDeskDropdown({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const prevOverflow = isMobile ? document.body.style.overflow : '';
+    if (isMobile) document.body.style.overflow = 'hidden';
+
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      if (isMobile) document.body.style.overflow = prevOverflow;
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, isMobile]);
 
   const heightClass =
     size === 'xs'
       ? 'h-7 rounded-lg px-2 text-xs gap-1.5'
       : size === 'sm'
-        ? 'h-9 rounded-xl px-3 text-xs gap-2'
+        ? 'h-10 sm:h-9 rounded-xl px-3 text-xs gap-2'
         : 'h-12 rounded-xl px-4 text-sm gap-3';
+
+  const optionsList = (
+    <div className={cn('overflow-y-auto overscroll-contain p-1.5', isMobile ? 'max-h-[60dvh] p-2 space-y-0.5' : 'max-h-64')}>
+      {options.length === 0 ? (
+        <p className="px-4 py-6 text-center text-xs text-slate-400">{emptyMessage}</p>
+      ) : (
+        options.map((opt) => {
+          const isSel = opt.value === value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              disabled={opt.disabled}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (!opt.disabled) {
+                  onChange(opt.value);
+                  setOpen(false);
+                }
+              }}
+              className={cn(
+                'group flex w-full items-center gap-2.5 rounded-xl border text-left transition-all duration-100',
+                isMobile ? 'px-3 py-3' : 'px-2.5 py-2',
+                isSel
+                  ? 'bg-[#E5C17B]/12 border-[#E5C17B]/30'
+                  : 'border-transparent hover:bg-white/[0.04]',
+                opt.disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
+              )}
+            >
+              {opt.icon && (
+                <span
+                  className={cn(
+                    'flex shrink-0 items-center justify-center rounded-lg border transition-colors',
+                    isMobile ? 'h-8 w-8' : 'h-7 w-7',
+                    isSel
+                      ? 'bg-[#E5C17B]/20 border-[#E5C17B]/40 text-[#F3DDA8]'
+                      : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 group-hover:bg-[#E5C17B]/12 group-hover:text-[#F3DDA8]',
+                  )}
+                >
+                  {opt.icon}
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span
+                  className={cn(
+                    'block truncate font-semibold',
+                    size === 'default' || isMobile ? 'text-sm' : 'text-xs',
+                    isSel ? 'text-[#F3DDA8]' : 'text-[#F8F6F0]',
+                  )}
+                >
+                  {opt.label}
+                </span>
+                {opt.sublabel && (
+                  <span className="block truncate text-[11px] text-slate-400">{opt.sublabel}</span>
+                )}
+              </span>
+              {opt.badge && (
+                <span
+                  className={cn(
+                    'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide',
+                    opt.badgeColor ?? 'bg-white/[0.06] text-slate-300',
+                  )}
+                >
+                  {opt.badge}
+                </span>
+              )}
+              {isSel && <Check className={cn('shrink-0 text-[#E5C17B]', isMobile ? 'h-4 w-4' : 'h-3.5 w-3.5')} />}
+            </button>
+          );
+        })
+      )}
+    </div>
+  );
 
   const panel =
     open && typeof window !== 'undefined' ? (
-      <div
-        ref={panelRef}
-        style={{
-          ...panelStyle,
-          animation: 'fdDropIn 0.16s cubic-bezier(0.16,1,0.3,1) both',
-        }}
-        className={cn(
-          'pointer-events-auto overflow-hidden rounded-2xl border border-white/[0.12] bg-[#111216] text-[#F8F6F0] shadow-2xl shadow-black/80 backdrop-blur-xl',
-          panelClassName,
-        )}
-      >
-        <style>{`@keyframes fdDropIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}`}</style>
-        <div className="max-h-64 overflow-y-auto p-1.5">
-          {options.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs text-slate-400">{emptyMessage}</p>
-          ) : (
-            options.map((opt) => {
-              const isSel = opt.value === value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  disabled={opt.disabled}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    if (!opt.disabled) {
-                      onChange(opt.value);
-                      setOpen(false);
-                    }
-                  }}
-                  className={cn(
-                    'group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-all duration-100 border',
-                    isSel
-                      ? 'bg-[#E5C17B]/12 border-[#E5C17B]/30'
-                      : 'border-transparent hover:bg-white/[0.04]',
-                    opt.disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
-                  )}
-                >
-                  {opt.icon && (
-                    <span
-                      className={cn(
-                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors',
-                        isSel
-                          ? 'bg-[#E5C17B]/20 border-[#E5C17B]/40 text-[#F3DDA8]'
-                          : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 group-hover:bg-[#E5C17B]/12 group-hover:text-[#F3DDA8]',
-                      )}
-                    >
-                      {opt.icon}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        'block truncate font-semibold',
-                        size === 'default' ? 'text-sm' : 'text-xs',
-                        isSel ? 'text-[#F3DDA8]' : 'text-[#F8F6F0]',
-                      )}
-                    >
-                      {opt.label}
-                    </span>
-                    {opt.sublabel && (
-                      <span className="block truncate text-[11px] text-slate-400">{opt.sublabel}</span>
-                    )}
-                  </span>
-                  {opt.badge && (
-                    <span
-                      className={cn(
-                        'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide',
-                        opt.badgeColor ?? 'bg-white/[0.06] text-slate-300',
-                      )}
-                    >
-                      {opt.badge}
-                    </span>
-                  )}
-                  {isSel && <Check className="h-3.5 w-3.5 shrink-0 text-[#E5C17B]" />}
-                </button>
-              );
-            })
-          )}
+      isMobile ? (
+        <div
+          className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/70 backdrop-blur-xs"
+          style={{ animation: 'fdDdFade 0.14s ease-out both' }}
+          onClick={() => setOpen(false)}
+        >
+          <style>{`@keyframes fdDdFade{from{opacity:0}to{opacity:1}}@keyframes fdDdSheet{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}`}</style>
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            style={{ animation: 'fdDdSheet 0.2s cubic-bezier(0.16,1,0.3,1) both' }}
+            className={cn(
+              'w-full max-w-md overflow-hidden rounded-t-3xl border-t border-x border-white/[0.12] bg-[#111216] text-[#F8F6F0] shadow-[0_-20px_60px_rgba(0,0,0,0.85)] pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+              panelClassName,
+            )}
+          >
+            <div className="flex justify-center pt-2.5 pb-1">
+              <span className="h-1 w-10 rounded-full bg-white/20" />
+            </div>
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 pt-1 pb-2.5">
+              <span className="truncate text-xs font-bold uppercase tracking-[0.14em] text-slate-300">
+                {placeholder}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                aria-label="Close options"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {optionsList}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div
+          ref={panelRef}
+          style={{
+            ...panelStyle,
+            animation: 'fdDropIn 0.16s cubic-bezier(0.16,1,0.3,1) both',
+          }}
+          className={cn(
+            'pointer-events-auto overflow-hidden rounded-2xl border border-white/[0.12] bg-[#111216] text-[#F8F6F0] shadow-2xl shadow-black/80 backdrop-blur-xl',
+            panelClassName,
+          )}
+        >
+          <style>{`@keyframes fdDropIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}`}</style>
+          {optionsList}
+        </div>
+      )
     ) : null;
 
   return (

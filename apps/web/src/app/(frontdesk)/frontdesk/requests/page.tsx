@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Crown,
   Loader2,
+  Lock,
   Plus,
   Sparkles,
   Utensils,
@@ -599,7 +600,37 @@ export default function FrontDeskRequestsPage() {
                 )}
               </div>
             )}
-            {(!selectedCatalogItem || selectedCatalogItem.price <= 0 || form.pricingMode === 'FULL') && (
+            {selectedCatalogItem && selectedCatalogItem.price > 0 && form.pricingMode === 'FULL' && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                      <Lock className="h-3 w-3" />
+                      Full Price · Locked
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Use Discount or Waive above to request a price change.
+                    </p>
+                  </div>
+                  <p className="shrink-0 font-mono text-base font-bold text-emerald-200 tabular-nums">
+                    ₦{selectedCatalogItem.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.postChargeToFolio}
+                    onChange={(e) => setForm((f) => ({ ...f, postChargeToFolio: e.target.checked }))}
+                    className="rounded border-white/20"
+                  />
+                  Post to guest folio
+                </label>
+                <p className="text-[11px] text-slate-400">
+                  Posted charges are tax-inclusive and automatically split into <strong className="text-slate-200">Net + VAT + Service Charge</strong>. Cancelling a request automatically voids its posted charge lines.
+                </p>
+              </div>
+            )}
+            {(!selectedCatalogItem || selectedCatalogItem.price <= 0) && (
               <>
                 <div className="grid grid-cols-2 gap-3 items-end">
                   <div>
