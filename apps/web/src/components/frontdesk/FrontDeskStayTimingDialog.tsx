@@ -5,6 +5,8 @@ import { CheckCircle2, Clock, ShieldAlert, Sparkles, Sunrise, Sunset } from 'luc
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { AmountInput } from '@/components/ui/amount-input';
+import { FrontDeskTimePicker } from '@/components/frontdesk/frontdesk-date-time';
 import {
   DEFAULT_STAY_TIMING_POLICY,
   calculateStayTimingFee,
@@ -273,11 +275,9 @@ export function FrontDeskStayTimingDialog({
                 <Clock className="h-3.5 w-3.5 text-slate-400" />
                 {accent.timeLabel}
               </label>
-              <input
-                type="time"
+              <FrontDeskTimePicker
                 value={plannedTime}
-                onChange={(e) => setPlannedTime(e.target.value)}
-                className="rounded-lg border border-white/15 bg-[#111216] px-2.5 py-1.5 text-xs font-mono text-white"
+                onChange={setPlannedTime}
               />
             </div>
 
@@ -343,14 +343,13 @@ export function FrontDeskStayTimingDialog({
                   ? `Discounted final fee (${currency}, tax-inclusive)`
                   : `Fee amount (${currency}, tax-inclusive)`}
               </label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
+              <AmountInput
                 value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
+                onValueChange={setAmountInput}
+                decimals={2}
+                currency={currency === 'NGN' ? '₦' : currency}
                 placeholder={choice === 'DISCOUNT' ? `Less than ${calc.suggestedAmount.toLocaleString()}` : '0.00'}
-                className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm font-mono text-white"
+                className="h-10 rounded-xl border-white/10 bg-[#09090B] pr-3 text-sm font-mono text-white placeholder:text-slate-500"
               />
             </div>
           )}

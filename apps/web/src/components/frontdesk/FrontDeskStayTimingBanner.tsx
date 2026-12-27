@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { AmountInput } from '@/components/ui/amount-input';
 import {
   DEFAULT_STAY_TIMING_POLICY,
   calculateStayTimingFee,
@@ -216,15 +217,13 @@ export function FrontDeskStayTimingBanner({
       ) : (
         <div className="space-y-2">
           {mode === 'DISCOUNT' && (
-            <input
-              type="number"
-              min="1"
-              max={Math.max(1, calc.suggestedAmount - 1)}
-              step="100"
+            <AmountInput
               value={discountFinalFee}
-              onChange={(e) => setDiscountFinalFee(e.target.value)}
+              onValueChange={setDiscountFinalFee}
+              decimals={2}
+              currency={currency === 'NGN' ? '₦' : currency}
               placeholder={`Discounted final fee (< ${calc.suggestedAmount.toLocaleString()})`}
-              className="w-full rounded-lg border border-white/15 bg-[#09090B] px-2.5 py-1.5 text-[11px] text-white"
+              className="h-8 rounded-lg border-white/15 bg-[#09090B] pr-2.5 text-[11px] font-mono text-white placeholder:text-slate-500"
             />
           )}
           <div className="flex flex-wrap items-center gap-2">

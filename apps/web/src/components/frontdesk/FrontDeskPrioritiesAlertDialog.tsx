@@ -84,40 +84,22 @@ export function FrontDeskPrioritiesAlertDialog({
         level: 1,
         reason: priorityReason.trim() || null,
       }));
-      if (provider.reservations.updatePriorities) {
-        const prioRes = await provider.reservations.updatePriorities(reservationId, prioritiesPayload);
-        if (prioRes?.error) throw new Error(prioRes.error?.message || prioRes.error);
-      } else {
-        const prioRes = await fetch(`/api/v1/reservations/${reservationId}/priorities`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ priorities: prioritiesPayload }),
-        });
-        if (!prioRes.ok) {
-          const b = await prioRes.json().catch(() => ({}));
-          throw new Error(b?.error?.message || 'Failed to save reservation priorities.');
-        }
+      if (!provider.reservations.updatePriorities) {
+        throw new Error('Reservation priorities provider is unavailable on this terminal.');
       }
+      const prioRes = await provider.reservations.updatePriorities(reservationId, prioritiesPayload);
+      if (prioRes?.error) throw new Error(prioRes.error?.message || prioRes.error);
 
       if (guestId) {
         const alertPayload = {
           level: alertLevel,
           reason: alertLevel === 'NONE' ? '' : alertReason.trim(),
         };
-        if (provider.guests.updateAlert) {
-          const alertRes = await provider.guests.updateAlert(guestId, alertPayload);
-          if (alertRes?.error) throw new Error(alertRes.error?.message || alertRes.error);
-        } else {
-          const alertRes = await fetch(`/api/v1/guests/${guestId}/alert`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(alertPayload),
-          });
-          if (!alertRes.ok) {
-            const b = await alertRes.json().catch(() => ({}));
-            throw new Error(b?.error?.message || 'Failed to save guest alert.');
-          }
+        if (!provider.guests.updateAlert) {
+          throw new Error('Guest alert provider is unavailable on this terminal.');
         }
+        const alertRes = await provider.guests.updateAlert(guestId, alertPayload);
+        if (alertRes?.error) throw new Error(alertRes.error?.message || alertRes.error);
       }
 
       toast.success('Priorities & guest alert updated (offline-ready)');

@@ -39,6 +39,8 @@ import {
   FRONTDESK_SELECT_CONTENT_CLASS,
   FRONTDESK_SELECT_TRIGGER_CLASS,
 } from '@/components/frontdesk/frontdesk-modal-shell';
+import { AmountInput } from '@/components/ui/amount-input';
+import { FrontDeskDateTimePicker } from '@/components/frontdesk/frontdesk-date-time';
 import { cn } from '@/lib/utils';
 import { DEFAULT_GUEST_SERVICE_CATALOG, type GuestServiceCatalogItem } from '@/lib/guest-service-catalog';
 
@@ -520,12 +522,13 @@ export default function FrontDeskRequestsPage() {
               </div>
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Scheduled For</label>
-                <input
-                  type="datetime-local"
-                  value={form.scheduledFor}
-                  onChange={(e) => setForm((f) => ({ ...f, scheduledFor: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-                />
+                <div className="mt-1">
+                  <FrontDeskDateTimePicker
+                    value={form.scheduledFor}
+                    onChange={(next) => setForm((f) => ({ ...f, scheduledFor: next }))}
+                    placeholder="Select date & time"
+                  />
+                </div>
               </div>
             </div>
             <div>
@@ -580,16 +583,14 @@ export default function FrontDeskRequestsPage() {
                   ))}
                 </div>
                 {form.pricingMode === 'DISCOUNT' && (
-                  <input
-                    type="number"
-                    min="1"
-                    max={Math.max(1, selectedCatalogItem.price - 1)}
-                    step="100"
+                  <AmountInput
                     required
                     value={form.discountFinalFee}
-                    onChange={(e) => setForm((f) => ({ ...f, discountFinalFee: e.target.value }))}
+                    onValueChange={(raw) => setForm((f) => ({ ...f, discountFinalFee: raw }))}
+                    decimals={2}
+                    currency="₦"
                     placeholder={`Discounted final fee (< ₦${selectedCatalogItem.price.toLocaleString()})`}
-                    className="w-full rounded-lg border border-white/15 bg-[#09090B] px-2.5 py-1.5 text-xs text-white"
+                    className="h-9 rounded-lg border-white/15 bg-[#09090B] pr-2.5 text-xs font-mono text-white placeholder:text-slate-500"
                   />
                 )}
                 {form.pricingMode !== 'FULL' && (
@@ -615,16 +616,17 @@ export default function FrontDeskRequestsPage() {
                     <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Charge {priceLocked ? '(locked by Admin)' : '(optional)'}
                     </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      disabled={priceLocked}
-                      value={form.charge}
-                      onChange={(e) => setForm((f) => ({ ...f, charge: e.target.value }))}
-                      placeholder="0.00"
-                      className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white disabled:opacity-60"
-                    />
+                    <div className="mt-1">
+                      <AmountInput
+                        disabled={priceLocked}
+                        value={form.charge}
+                        onValueChange={(raw) => setForm((f) => ({ ...f, charge: raw }))}
+                        decimals={2}
+                        currency="₦"
+                        placeholder="0.00"
+                        className="h-9 rounded-xl border-white/10 bg-[#09090B] pr-3 text-xs font-mono text-white placeholder:text-slate-500 disabled:opacity-60"
+                      />
+                    </div>
                   </div>
                   <label className="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">
                     <input

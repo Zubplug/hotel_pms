@@ -17,6 +17,7 @@ import {
   FRONTDESK_SELECT_CONTENT_CLASS,
   FRONTDESK_SELECT_TRIGGER_CLASS,
 } from '@/components/frontdesk/frontdesk-modal-shell';
+import { FrontDeskDatePicker } from '@/components/frontdesk/frontdesk-date-time';
 import { formatRoomNumber } from '@/lib/format-room';
 
 interface FrontDeskRoomBlockDialogProps {
@@ -162,24 +163,25 @@ export function FrontDeskRoomBlockDialog({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] text-slate-400">Start Date</label>
-                <input
-                  type="date"
-                  required
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-                />
+                <div className="mt-1">
+                  <FrontDeskDatePicker
+                    value={startDate}
+                    onChange={(next) => {
+                      setStartDate(next);
+                      if (endDate < next) setEndDate(next);
+                    }}
+                  />
+                </div>
               </div>
               <div>
                 <label className="text-[10px] text-slate-400">End Date</label>
-                <input
-                  type="date"
-                  required
-                  min={startDate}
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-                />
+                <div className="mt-1">
+                  <FrontDeskDatePicker
+                    value={endDate}
+                    minDate={startDate}
+                    onChange={setEndDate}
+                  />
+                </div>
               </div>
             </div>
             <input
