@@ -147,7 +147,19 @@ export default function FrontDeskTimelinePage() {
   const { data: roomsRaw, isLoading: roomsLoading, isFetching: roomsFetching } = useQuery({
     queryKey: ['frontdesk', 'timeline-rooms', propertyId],
     enabled: !!propertyId,
-    queryFn: async () => provider.rooms.list(propertyId, { page: '1', pageSize: '200' }),
+    queryFn: async () => {
+      const first = (await provider.rooms.list(propertyId, { page: '1', pageSize: '100' })) as any;
+      const firstList = Array.isArray(first) ? first : first?.data ?? [];
+      const totalPages = Number(first?.meta?.totalPages ?? 1);
+      if (totalPages <= 1 || Array.isArray(first)) return first;
+      const all = [...firstList];
+      for (let page = 2; page <= totalPages; page++) {
+        const next = (await provider.rooms.list(propertyId, { page: String(page), pageSize: '100' })) as any;
+        const nextList = Array.isArray(next) ? next : next?.data ?? [];
+        all.push(...nextList);
+      }
+      return { ...first, data: all };
+    },
   });
 
   const { data: reservationsRaw, isLoading: resLoading, isFetching: resFetching } = useQuery({
@@ -398,7 +410,9 @@ export default function FrontDeskTimelinePage() {
           </div>
           <Select value={roomTypeFilter} onValueChange={(v) => setRoomTypeFilter(v ?? 'ALL')}>
             <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'h-9 w-44 text-xs')}>
-              <SelectValue placeholder="All Room Types" />
+              <SelectValue placeholder="All Room Types">
+                {roomTypeFilter === 'ALL' ? 'All Room Types' : roomTypeFilter}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
               <SelectItem value="ALL">All Room Types</SelectItem>
