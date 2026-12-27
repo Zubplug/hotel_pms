@@ -74,6 +74,7 @@ export interface LodgeCoreDataProvider {
   guests: {
     list(): Promise<any>; // returns { data: any[] }
     search(query: string): Promise<any>; // returns { data: any[] }
+    updateAlert?(guestId: string, data: { level: 'NONE' | 'INFO' | 'CAUTION' | 'DO_NOT_RENT'; reason: string }): Promise<any>;
   };
   roomTypes: {
     list(propertyId: string): Promise<any[]>;
@@ -86,6 +87,7 @@ export interface LodgeCoreDataProvider {
     lookupByRoom(roomNo: string, propertyId: string): Promise<any>;
     create(data: any): Promise<any>;
     update(id: string, data: any): Promise<any>;
+    updatePriorities?(id: string, priorities: Array<{ type: string; level?: number; reason?: string | null }>): Promise<any>;
     cancel(id: string, reason: string): Promise<any>;
     markLateArrival(id: string, notes: string): Promise<any>;
     assessNoShow(id: string, options?: { overrideLateArrival?: boolean; reason?: string }): Promise<any>;

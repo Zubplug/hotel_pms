@@ -5592,10 +5592,35 @@ export async function POST(req: NextRequest) {
                   ? await tx.guestServiceRequest.findUnique({ where: { id: aggregateId } })
                   : null;
                 if (!existing) {
-                  const chargeVal = payload.charge !== undefined && payload.charge !== null
-                    ? Number(Number(payload.charge).toFixed(2))
-                    : null;
-                  await tx.guestServiceRequest.create({
+                  const concession =
+                    payload.concession && typeof payload.concession === "object" && !Array.isArray(payload.concession)
+                      ? (payload.concession as Record<string, any>)
+                      : null;
+                  const chargeVal = concession
+                    ? Math.max(0, Number(concession.finalFee ?? 0))
+                    : payload.charge !== undefined && payload.charge !== null
+                      ? Number(Number(payload.charge).toFixed(2))
+                      : null;
+                  const baseDetails: Record<string, any> = {
+                    operationId: idempotencyKey,
+                    chargeOperationId: payload.chargeOperationId || `guest-req:charge:${aggregateId}`,
+                    postedChargeTotal: concession ? null : (payload.postedChargeTotal ?? null),
+                    source: "OFFLINE_SYNC",
+                  };
+                  if (concession) {
+                    const catalogPrice = Math.max(0, Number(concession.catalogPrice ?? 0));
+                    const finalFee = Math.max(0, Number(concession.finalFee ?? 0));
+                    baseDetails.concessionStatus = "PENDING";
+                    baseDetails.concessionType = concession.concessionType === "DISCOUNT" ? "DISCOUNT" : "WAIVER";
+                    baseDetails.catalogItemId = concession.catalogItemId || null;
+                    baseDetails.serviceName = String(concession.serviceName || payload.description || payload.type || "Guest Service").slice(0, 120);
+                    baseDetails.catalogPrice = catalogPrice;
+                    baseDetails.discountAmount = Math.max(0, catalogPrice - finalFee);
+                    baseDetails.finalFee = finalFee;
+                    baseDetails.concessionReason = String(concession.reason || "").trim();
+                  }
+
+                  const createdReq = await tx.guestServiceRequest.create({
                     data: {
                       ...(isUuid(aggregateId) ? { id: aggregateId } : {}),
                       propertyId: property.id,
@@ -5607,14 +5632,63 @@ export async function POST(req: NextRequest) {
                       description: String(payload.description || ""),
                       scheduledFor: payload.scheduledFor ? new Date(payload.scheduledFor) : null,
                       charge: chargeVal,
-                      details: {
-                        operationId: idempotencyKey,
-                        chargeOperationId: payload.chargeOperationId || `guest-req:charge:${aggregateId}`,
-                        postedChargeTotal: payload.postedChargeTotal ?? null,
-                        source: "OFFLINE_SYNC",
-                      },
+                      details: baseDetails,
                     },
                   });
+
+                  if (concession) {
+                    const resRow = await tx.reservation.findUnique({
+                      where: { id: reservationId },
+                      select: {
+                        confirmationNumber: true,
+                        currency: true,
+                        primaryGuest: { select: { firstName: true, lastName: true } },
+                        reservationRooms: { select: { room: { select: { number: true } } }, take: 1 },
+                      },
+                    });
+                    const currency = resRow?.currency || property.baseCurrency || "NGN";
+                    const guestName = resRow?.primaryGuest
+                      ? `${resRow.primaryGuest.firstName} ${resRow.primaryGuest.lastName}`.trim()
+                      : "Guest";
+                    const roomNumber = resRow?.reservationRooms?.[0]?.room?.number || "Unassigned";
+                    const approval = await tx.approvalRequest.create({
+                      data: {
+                        propertyId: property.id,
+                        type: "GUEST_SERVICE_CONCESSION",
+                        status: "PENDING",
+                        executionStatus: "NOT_APPLIED",
+                        requestedBy: actorId && isUuid(actorId) ? actorId : "00000000-0000-0000-0000-000000000000",
+                        amount: baseDetails.finalFee,
+                        currency,
+                        reason: baseDetails.concessionReason || "Offline guest service concession request",
+                        details: {
+                          guestServiceRequestId: createdReq.id,
+                          reservationId,
+                          confirmationNumber: resRow?.confirmationNumber || "",
+                          guestName,
+                          roomNumber,
+                          serviceType: String(payload.type || "SPECIAL_REQUEST"),
+                          serviceName: baseDetails.serviceName,
+                          catalogItemId: baseDetails.catalogItemId,
+                          concessionType: baseDetails.concessionType,
+                          catalogPrice: baseDetails.catalogPrice,
+                          discountAmount: baseDetails.discountAmount,
+                          finalFee: baseDetails.finalFee,
+                          currency,
+                          source: "OFFLINE_SYNC",
+                        },
+                      },
+                    });
+                    await tx.guestServiceRequest.update({
+                      where: { id: createdReq.id },
+                      data: {
+                        details: {
+                          ...baseDetails,
+                          concessionApprovalId: approval.id,
+                        },
+                      },
+                    });
+                  }
                 }
               }
             } else if (eventType === "UPDATE_STATUS" && isUuid(aggregateId)) {
@@ -5680,6 +5754,66 @@ export async function POST(req: NextRequest) {
                   },
                 });
               }
+            }
+          } else if (aggregateType === "RESERVATION" && eventType === "UPDATE_PRIORITIES" && isUuid(aggregateId)) {
+            const reservation = await tx.reservation.findUnique({
+              where: { id: aggregateId },
+              select: { id: true, propertyId: true, deletedAt: true },
+            });
+            if (reservation && reservation.propertyId === property.id && !reservation.deletedAt) {
+              const allowed = new Set(["VIP", "LOYALTY", "ACCESSIBILITY", "BACK_TO_BACK", "MANAGEMENT", "SPECIAL_REQUEST"]);
+              const rawList = Array.isArray(payload.priorities) ? payload.priorities : [];
+              const deduped = new Map<string, { type: any; level: number; reason: string | null }>();
+              for (const item of rawList) {
+                const t = String(item?.type || "").toUpperCase();
+                if (!allowed.has(t)) continue;
+                deduped.set(t, {
+                  type: t,
+                  level: Math.min(5, Math.max(1, Number(item?.level || 1))),
+                  reason: typeof item?.reason === "string" && item.reason.trim() ? item.reason.trim().slice(0, 400) : null,
+                });
+              }
+              await tx.reservationPriority.deleteMany({ where: { reservationId: reservation.id } });
+              if (deduped.size > 0) {
+                await tx.reservationPriority.createMany({
+                  data: Array.from(deduped.values()).map((p) => ({
+                    reservationId: reservation.id,
+                    type: p.type,
+                    level: p.level,
+                    reason: p.reason,
+                    createdBy: actorId && isUuid(actorId) ? actorId : null,
+                  })),
+                });
+              }
+            }
+          } else if (aggregateType === "GUEST" && eventType === "UPDATE_ALERT" && isUuid(aggregateId)) {
+            const guest = await tx.guest.findUnique({
+              where: { id: aggregateId },
+              select: { id: true, propertyId: true, preferences: true, deletedAt: true },
+            });
+            if (guest && guest.propertyId === property.id && !guest.deletedAt) {
+              const existingPrefs =
+                guest.preferences && typeof guest.preferences === "object" && !Array.isArray(guest.preferences)
+                  ? (guest.preferences as Record<string, any>)
+                  : {};
+              const rawLevel = String(payload.level || "NONE").toUpperCase();
+              const level = ["INFO", "CAUTION", "DO_NOT_RENT"].includes(rawLevel) ? rawLevel : "NONE";
+              const nextPrefs: Record<string, any> = { ...existingPrefs };
+              if (level === "NONE") {
+                delete nextPrefs.guestAlert;
+              } else {
+                nextPrefs.guestAlert = {
+                  level,
+                  reason: typeof payload.reason === "string" ? payload.reason.trim().slice(0, 600) : "",
+                  updatedAt: typeof payload.updatedAt === "string" ? payload.updatedAt : new Date().toISOString(),
+                  updatedByName: typeof payload.updatedByName === "string" ? payload.updatedByName : "Front Desk Staff",
+                  updatedByStaffId: actorId && isUuid(actorId) ? actorId : null,
+                };
+              }
+              await tx.guest.update({
+                where: { id: guest.id },
+                data: { preferences: nextPrefs },
+              });
             }
           } else if (aggregateType === "FRONTDESK_SHIFT_LOG") {
             try {

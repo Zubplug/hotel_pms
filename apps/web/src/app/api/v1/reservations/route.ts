@@ -100,7 +100,8 @@ export async function GET(req: NextRequest) {
         // The client also applies this ordering for the offline provider.
         orderBy: { updatedAt: 'desc' },
         include: {
-          primaryGuest: { select: { firstName: true, lastName: true, email: true, phone: true } },
+          primaryGuest: { select: { firstName: true, lastName: true, email: true, phone: true, isVip: true, vipLevel: true, preferences: true } },
+          priorities: { select: { id: true, type: true, level: true, reason: true } },
           property: { select: { name: true, city: true } },
           folios: {
             where: { type: { in: ['MAIN', 'ROOM'] }, status: { not: 'VOID' } },

@@ -1187,6 +1187,8 @@ public class LocalDbContext : DbContext
             "ALTER TABLE Properties ADD COLUMN CheckOutTime TEXT NOT NULL DEFAULT '12:00'",
             "ALTER TABLE Properties ADD COLUMN StayTimingPolicyJson TEXT NULL",
             "ALTER TABLE Properties ADD COLUMN GuestServiceCatalogJson TEXT NULL",
+            "ALTER TABLE Guests ADD COLUMN PreferencesJson TEXT NULL",
+            "ALTER TABLE Reservations ADD COLUMN PrioritiesJson TEXT NULL",
         })
         {
             try { await Database.ExecuteSqlRawAsync(sql); } catch { /* column already exists */ }

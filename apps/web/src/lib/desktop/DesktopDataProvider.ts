@@ -214,7 +214,10 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
         await refreshGuestCreditSnapshot();
       }
       return invokeDesktop('guests.search', { query });
-    }
+    },
+    updateAlert: async (guestId: string, data: { level: 'NONE' | 'INFO' | 'CAUTION' | 'DO_NOT_RENT'; reason: string }) => {
+      return invokeDesktop('guests.updateAlert', { guestId, ...data });
+    },
   },
   
   corporateAccounts: {
@@ -374,6 +377,9 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     },
     updateStayTiming: async (id: string, data: any) => {
       return invokeDesktop('reservations.updateStayTiming', { reservationId: id, ...data });
+    },
+    updatePriorities: async (id: string, priorities: Array<{ type: string; level?: number; reason?: string | null }>) => {
+      return invokeDesktop('reservations.updatePriorities', { reservationId: id, priorities });
     },
   },
 

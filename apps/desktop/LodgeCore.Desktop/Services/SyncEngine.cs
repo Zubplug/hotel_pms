@@ -2167,6 +2167,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     res.InternalNotes = el.TryGetProperty("internalNotes", out var inn) && inn.ValueKind != System.Text.Json.JsonValueKind.Null ? inn.GetString() : null;
                     res.EarlyCheckIn = el.TryGetProperty("earlyCheckIn", out var eci) && eci.GetBoolean();
                     res.LateCheckOut = el.TryGetProperty("lateCheckOut", out var lco) && lco.GetBoolean();
+                    if (el.TryGetProperty("priorities", out var prios) && prios.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        res.PrioritiesJson = prios.GetRawText();
                     
                     if (el.TryGetProperty("cancelledAt", out var canAt) && canAt.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(canAt.GetString(), out var canAtD)) res.CancelledAt = canAtD;
                     res.CancelledBy = el.TryGetProperty("cancelledBy", out var canBy) && canBy.ValueKind != System.Text.Json.JsonValueKind.Null ? canBy.GetString() : null;
@@ -5348,6 +5350,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                                 CompanyName = el.TryGetProperty("companyName", out var cn) && cn.ValueKind != System.Text.Json.JsonValueKind.Null ? cn.GetString() : null,
                                 IsVip = el.TryGetProperty("isVip", out var vip) && vip.ValueKind != System.Text.Json.JsonValueKind.Null && vip.GetBoolean(),
                                 Notes = ReadNullableString(el, "notes"),
+                                PreferencesJson = el.TryGetProperty("preferences", out var prefs) && prefs.ValueKind == System.Text.Json.JsonValueKind.Object ? prefs.GetRawText() : null,
                                 Version = el.TryGetProperty("version", out var ver) && ver.ValueKind == System.Text.Json.JsonValueKind.Number ? ver.GetInt32() : 1
                             };
                             

@@ -290,6 +290,7 @@ export async function GET(req: NextRequest) {
         primaryGuest: true,
         reservationGuests: { include: { guest: true } },
       } : {}),
+      priorities: { select: { id: true, type: true, level: true, reason: true } },
       reservationRooms: { where: { status: 'ACTIVE' }, include: { room: true } },
       folios: { include: { items: true, payments: true, credits: true } },
       lockCredentials: true,

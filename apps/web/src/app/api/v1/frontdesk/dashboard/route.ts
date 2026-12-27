@@ -6,6 +6,7 @@ import { requireOrganizationContext } from "@/lib/organization-access";
 import { reconcileRoomOccupancy } from '@/lib/room-occupancy';
 import { getFolioBalance } from '@/lib/finance/folio-balance';
 import { getNextBusinessDate, getPropertyBusinessDate, parseUtcDateOnly } from '@/lib/date-utils';
+import { getPriorityScore, parseGuestAlert } from '@/lib/guest-alerts';
 
 export async function GET(req: NextRequest) {
   try {
@@ -87,6 +88,7 @@ export async function GET(req: NextRequest) {
       where: { propertyId, checkIn: todayDateRange, status: 'CONFIRMED' },
       include: {
         primaryGuest: true,
+        priorities: { select: { id: true, type: true, level: true, reason: true } },
         reservationRooms: { include: { room: { include: { roomType: true } } } },
         folios: { include: { credits: true } },
         corporateAccount: { select: { name: true, code: true } },
@@ -99,6 +101,7 @@ export async function GET(req: NextRequest) {
       where: { propertyId, status: 'CONFIRMED', lateArrivalExpected: true },
       include: {
         primaryGuest: true,
+        priorities: { select: { id: true, type: true, level: true, reason: true } },
         reservationRooms: { include: { room: { include: { roomType: true } } } },
         folios: { include: { credits: true } },
         corporateAccount: { select: { name: true, code: true } },
@@ -110,6 +113,7 @@ export async function GET(req: NextRequest) {
       where: { propertyId, checkOut: todayDateRange, status: 'CHECKED_IN' },
       include: {
         primaryGuest: true,
+        priorities: { select: { id: true, type: true, level: true, reason: true } },
         reservationRooms: { include: { room: true } },
         folios: { include: { credits: true } },
         corporateAccount: { select: { name: true, code: true } },
@@ -164,9 +168,17 @@ export async function GET(req: NextRequest) {
       }
 
       const roomStatus = turnoverToday ? 'TURNOVER_TODAY' : assignedRoom?.status || 'UNKNOWN';
+      const guestAlert = parseGuestAlert(res.primaryGuest?.preferences);
+      const priorities = Array.isArray(res.priorities) ? res.priorities : [];
+      const priorityScore = getPriorityScore({
+        isVip: res.primaryGuest?.isVip === true,
+        guestAlert,
+        priorities,
+      });
 
       return {
         id: res.id,
+        guestId: res.primaryGuest?.id || res.primaryGuestId || null,
         guestName: res.primaryGuest ? `${res.primaryGuest.firstName} ${res.primaryGuest.lastName}` : 'Unknown',
         guestPhone: res.primaryGuest?.phone || '',
         confirmationNumber: res.confirmationNumber,
@@ -184,6 +196,9 @@ export async function GET(req: NextRequest) {
         isVip: res.primaryGuest?.isVip === true,
         vipLevel: res.primaryGuest?.vipLevel || null,
         guestNotes: res.primaryGuest?.notes || null,
+        guestAlert,
+        priorities,
+        priorityScore,
         specialRequests: res.specialRequests || null,
         internalNotes: res.internalNotes || null,
         earlyCheckIn: res.earlyCheckIn === true,
@@ -253,8 +268,14 @@ export async function GET(req: NextRequest) {
       // Safe fallback until migration 20261226233000_add_frontdesk_shift_log is applied
     }
 
-    const formattedArrivals = formatGuestList(arrivals);
+    const formattedArrivals = formatGuestList(arrivals).sort(
+      (a, b) => Number(b.priorityScore || 0) - Number(a.priorityScore || 0),
+    );
     const vipArrivalsCount = formattedArrivals.filter((a) => a.isVip).length;
+    const priorityArrivalsCount = formattedArrivals.filter(
+      (a) => a.isVip || (Array.isArray(a.priorities) && a.priorities.length > 0),
+    ).length;
+    const alertArrivalsCount = formattedArrivals.filter((a) => a.guestAlert?.hasAlert).length;
 
     return successResponse({
       property: {
@@ -270,6 +291,8 @@ export async function GET(req: NextRequest) {
       },
       briefing: {
         vipArrivals: vipArrivalsCount,
+        priorityArrivals: priorityArrivalsCount,
+        alertArrivals: alertArrivalsCount,
         pendingRequests: pendingRequestsCount,
         wakeUpsDue: wakeUpDueCount,
         unacknowledgedLogs: unacknowledgedLogsCount,

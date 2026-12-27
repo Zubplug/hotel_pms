@@ -147,6 +147,7 @@ public partial class OfflinePMSInterop
             var actor = await ResolveFrontDeskOpsActorAsync();
             decimal? charge = root.TryGetProperty("charge", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDecimal() : null;
             bool postCharge = root.TryGetProperty("postChargeToFolio", out var pc) && pc.GetBoolean();
+            string? concessionJson = root.TryGetProperty("concession", out var con) && con.ValueKind == JsonValueKind.Object ? con.GetRawText() : null;
             var data = await _repo.CreateGuestRequestAsync(
                 root.TryGetProperty("propertyId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? actor.PropertyId : actor.PropertyId,
                 root.GetProperty("reservationId").GetString() ?? "",
@@ -156,7 +157,8 @@ public partial class OfflinePMSInterop
                 charge,
                 postCharge,
                 actor.UserId,
-                actor.DeviceId);
+                actor.DeviceId,
+                concessionJson);
             return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
         }
         catch (Exception ex)
@@ -224,6 +226,43 @@ public partial class OfflinePMSInterop
         {
             var actor = await ResolveFrontDeskOpsActorAsync();
             var data = await _repo.UpdateShiftLogAsync(logId, action, actor.UserId, actor.StaffName, actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> UpdateGuestAlertAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var guestId = root.GetProperty("guestId").GetString() ?? "";
+            var level = root.TryGetProperty("level", out var lv) && lv.ValueKind == JsonValueKind.String ? lv.GetString() ?? "NONE" : "NONE";
+            var reason = root.TryGetProperty("reason", out var rs) && rs.ValueKind == JsonValueKind.String ? rs.GetString() ?? "" : "";
+            var data = await _repo.UpdateGuestAlertAsync(guestId, level, reason, actor.UserId, actor.StaffName, actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> UpdateReservationPrioritiesAsync(string jsonPayload)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonPayload);
+            var root = doc.RootElement;
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var reservationId = root.GetProperty("reservationId").GetString() ?? "";
+            var prioritiesJson = root.TryGetProperty("priorities", out var pr) && pr.ValueKind == JsonValueKind.Array ? pr.GetRawText() : "[]";
+            var data = await _repo.UpdateReservationPrioritiesAsync(reservationId, prioritiesJson, actor.UserId, actor.DeviceId);
             return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
         }
         catch (Exception ex)

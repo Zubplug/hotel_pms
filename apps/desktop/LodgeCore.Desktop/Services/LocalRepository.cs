@@ -5183,6 +5183,7 @@ public partial class LocalRepository
 
     public async Task UpsertGuestPageTransactionAsync(string propertyId, List<LocalGuest> guests, string? nextCursor)
     {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
         await using var transaction = await _dbContext.Database.BeginTransactionAsync();
         try
         {
@@ -5193,11 +5194,11 @@ public partial class LocalRepository
                 INSERT INTO Guests
                     (Id, OrganizationId, PropertyId, FirstName, LastName, Email, Phone,
                      DateOfBirth, Gender, Nationality, AddressLine1, City, State, Country,
-                     IdType, CompanyName, IsVip, Notes, UpdatedAt, DeletedAt, Version, IsDirty, CreatedAt)
+                     IdType, CompanyName, IsVip, Notes, PreferencesJson, UpdatedAt, DeletedAt, Version, IsDirty, CreatedAt)
                 VALUES
                     (@id, @organizationId, @propertyId, @firstName, @lastName, @email, @phone,
                      @dateOfBirth, @gender, @nationality, @addressLine1, @city, @state, @country,
-                     @idType, @companyName, @isVip, @notes, @updatedAt, @deletedAt, @version, 0, @createdAt)
+                     @idType, @companyName, @isVip, @notes, @preferencesJson, @updatedAt, @deletedAt, @version, 0, @createdAt)
                 ON CONFLICT(Id) DO UPDATE SET
                     FirstName = excluded.FirstName,
                     LastName = excluded.LastName,
@@ -5214,6 +5215,7 @@ public partial class LocalRepository
                     CompanyName = excluded.CompanyName,
                     IsVip = excluded.IsVip,
                     Notes = excluded.Notes,
+                    PreferencesJson = excluded.PreferencesJson,
                     UpdatedAt = excluded.UpdatedAt,
                     DeletedAt = excluded.DeletedAt,
                     Version = excluded.Version
@@ -5241,6 +5243,7 @@ public partial class LocalRepository
                     new Microsoft.Data.Sqlite.SqliteParameter("@companyName", (object?)guest.CompanyName ?? DBNull.Value),
                     new Microsoft.Data.Sqlite.SqliteParameter("@isVip", guest.IsVip ? 1 : 0),
                     new Microsoft.Data.Sqlite.SqliteParameter("@notes", (object?)guest.Notes ?? DBNull.Value),
+                    new Microsoft.Data.Sqlite.SqliteParameter("@preferencesJson", (object?)guest.PreferencesJson ?? DBNull.Value),
                     new Microsoft.Data.Sqlite.SqliteParameter("@updatedAt", guest.UpdatedAt),
                     new Microsoft.Data.Sqlite.SqliteParameter("@deletedAt", (object?)guest.DeletedAt ?? DBNull.Value),
                     new Microsoft.Data.Sqlite.SqliteParameter("@version", guest.Version),

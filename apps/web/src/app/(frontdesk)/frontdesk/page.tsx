@@ -32,6 +32,7 @@ import { FrontDeskReencodeCardDialog } from '@/components/frontdesk/FrontDeskRee
 import { ClientOnlyDate } from '@/components/ClientOnlyDate';
 import { formatCurrency } from '@/lib/utils';
 import { formatRoomNumber } from '@/lib/format-room';
+import { PRIORITY_META, type GuestAlertInfo, type ReservationPriorityTypeValue } from '@/lib/guest-alerts';
 import {
   UserPlus,
   CalendarPlus,
@@ -231,10 +232,13 @@ function PulseItem({ icon: Icon, label, value, tone = 'indigo', onClick }: {
   );
 }
 
-function GuestRow({ name, room, balance, billingLabel, availableCredit, roomStatus, status, checkOutTime, extensionCharge, amountDue, extensionNights, mode, onAction, onViewFolio }: {
+function GuestRow({ name, room, balance, billingLabel, availableCredit, roomStatus, status, checkOutTime, extensionCharge, amountDue, extensionNights, isVip, guestAlert, priorities, mode, onAction, onViewFolio }: {
   name: string; room: string; balance: number | null; availableCredit?: number;
   billingLabel?: string | null;
   roomStatus?: string; status: string; checkOutTime?: string; extensionCharge?: number; amountDue?: number; extensionNights?: number;
+  isVip?: boolean;
+  guestAlert?: GuestAlertInfo | null;
+  priorities?: Array<{ type: string; level?: number; reason?: string | null }> | null;
   mode: 'arrival' | 'departure' | 'payment';
   onAction: () => void; onViewFolio: () => void;
 }) {
@@ -256,8 +260,18 @@ function GuestRow({ name, room, balance, billingLabel, availableCredit, roomStat
     'bg-cyan-500/20 text-cyan-300', 'bg-rose-500/20 text-rose-300',
   ];
 
+  const isDoNotRent = guestAlert?.level === 'DO_NOT_RENT';
+  const priorityBadges = (priorities || []).filter(
+    (p) => p?.type && PRIORITY_META[p.type as ReservationPriorityTypeValue] && !(p.type === 'VIP' && isVip),
+  );
+
   return (
-    <div className="group flex items-center gap-4 px-5 py-4 rounded-2xl bg-[#111216] hover:bg-[#161820] border border-white/[0.07] hover:border-[#E5C17B]/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-200">
+    <div className={cn(
+      'group flex items-center gap-4 px-5 py-4 rounded-2xl bg-[#111216] hover:bg-[#161820] border shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-all duration-200',
+      isDoNotRent
+        ? 'border-rose-500/45 bg-rose-950/15 hover:border-rose-400/60'
+        : 'border-white/[0.07] hover:border-[#E5C17B]/25',
+    )}>
       {/* Avatar */}
       <div className={cn('w-10 h-10 shrink-0 rounded-full flex items-center justify-center font-bold text-sm', avatarColors[hue])}>
         {initials}
@@ -265,9 +279,41 @@ function GuestRow({ name, room, balance, billingLabel, availableCredit, roomStat
 
       {/* Info */}
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex flex-wrap items-center gap-2 mb-1">
           <h3 className="font-bold text-white text-sm truncate">{name}</h3>
           <span className="font-mono text-[10px] text-slate-500 shrink-0 bg-white/5 px-1.5 py-0.5 rounded">{formatRoomNumber(room)}</span>
+          {guestAlert?.hasAlert && (
+            <span
+              title={guestAlert.reason || guestAlert.level}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shrink-0',
+                guestAlert.level === 'DO_NOT_RENT'
+                  ? 'border-rose-500/60 bg-rose-500/20 text-rose-200'
+                  : guestAlert.level === 'CAUTION'
+                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                    : 'border-sky-500/40 bg-sky-500/15 text-sky-200',
+              )}
+            >
+              {guestAlert.level === 'DO_NOT_RENT' ? 'Do Not Rent' : guestAlert.level}
+            </span>
+          )}
+          {isVip && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#E5C17B]/45 bg-[#E5C17B]/15 px-2 py-0.5 text-[10px] font-bold text-[#F3DDA8] shrink-0">
+              <Crown className="h-2.5 w-2.5" /> VIP
+            </span>
+          )}
+          {priorityBadges.map((p) => {
+            const meta = PRIORITY_META[p.type as ReservationPriorityTypeValue];
+            return (
+              <span
+                key={p.type}
+                title={p.reason || meta.label}
+                className={cn('inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold shrink-0', meta.className)}
+              >
+                {meta.shortLabel}
+              </span>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -769,6 +815,9 @@ export default function ReceptionistDashboardPage() {
                   extensionCharge={item.extensionCharge}
                   amountDue={item.amountDue}
                   extensionNights={item.extensionNights}
+                  isVip={item.isVip}
+                  guestAlert={item.guestAlert}
+                  priorities={item.priorities}
                   mode={activeTab === 'arrivals' || activeTab === 'lateArrivals' ? 'arrival' : activeTab === 'departures' ? 'departure' : 'payment'}
                   onAction={() => {
                     if (activeTab === 'arrivals' || activeTab === 'lateArrivals') {
@@ -795,7 +844,8 @@ export default function ReceptionistDashboardPage() {
             </div>
             <div className="space-y-1">
               <PulseItem icon={LogIn} label="Guests arriving" value={`${arrivals.length} scheduled today`} onClick={() => setActiveTab('arrivals')} />
-              <PulseItem icon={Crown} label="VIP arrivals" value={`${Number((dashboardData as any)?.briefing?.vipArrivals ?? arrivals.filter((a: any) => a?.isVip).length)} expected today`} tone="amber" onClick={() => setActiveTab('arrivals')} />
+              <PulseItem icon={Crown} label="Priority / VIP arrivals" value={`${Number((dashboardData as any)?.briefing?.priorityArrivals ?? (dashboardData as any)?.briefing?.vipArrivals ?? arrivals.filter((a: any) => a?.isVip || (a?.priorities?.length || 0) > 0).length)} flagged`} tone="amber" onClick={() => setActiveTab('arrivals')} />
+              <PulseItem icon={AlertCircle} label="Guest alerts / DNR" value={`${Number((dashboardData as any)?.briefing?.alertArrivals ?? arrivals.filter((a: any) => a?.guestAlert?.hasAlert).length)} arriving`} tone={Number((dashboardData as any)?.briefing?.alertArrivals ?? arrivals.filter((a: any) => a?.guestAlert?.hasAlert).length) > 0 ? 'rose' : 'emerald'} onClick={() => setActiveTab('arrivals')} />
               <PulseItem icon={AlarmClock} label="Wake-ups & requests" value={`${Number((dashboardData as any)?.briefing?.pendingRequests ?? 0)} open`} tone={Number((dashboardData as any)?.briefing?.wakeUpsDue ?? 0) > 0 ? 'amber' : 'emerald'} onClick={() => router.push('/frontdesk/requests')} />
               <PulseItem icon={ClipboardList} label="Shift logbook" value={`${Number((dashboardData as any)?.briefing?.unacknowledgedLogs ?? 0)} awaiting ack`} tone={Number((dashboardData as any)?.briefing?.pinnedLogs ?? 0) > 0 ? 'rose' : 'emerald'} onClick={() => router.push('/frontdesk/logbook')} />
               <PulseItem icon={LogOut} label="Guests departing" value={`${departures.length} due out`} tone="amber" onClick={() => setActiveTab('departures')} />

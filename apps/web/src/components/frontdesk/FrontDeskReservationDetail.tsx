@@ -15,7 +15,9 @@ import { NoShowActions } from '../reservations/NoShowActions';
 import { FrontDeskAddPaymentDialog } from './FrontDeskAddPaymentDialog';
 import { FrontDeskExtendStayDialog } from './FrontDeskExtendStayDialog';
 import { FrontDeskEarlyCheckInDialog, FrontDeskLateCheckOutDialog } from './FrontDeskStayTimingDialog';
-import { Crown, Sunrise, Sunset } from 'lucide-react';
+import { FrontDeskPrioritiesAlertDialog } from './FrontDeskPrioritiesAlertDialog';
+import { PRIORITY_META, parseGuestAlert, type ReservationPriorityTypeValue } from '@/lib/guest-alerts';
+import { Crown, Sunrise, Sunset, ShieldAlert, Flag } from 'lucide-react';
 import { FrontDeskQuickCheckoutDialog } from './FrontDeskQuickCheckoutDialog';
 import { FrontDeskReceiptDialog } from './FrontDeskReceiptDialog';
 import { FrontDeskDiscountModal } from './FrontDeskDiscountModal';
@@ -71,6 +73,7 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
   const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
   const [isExtendStayOpen, setIsExtendStayOpen] = useState(false);
   const [isEarlyCheckInOpen, setIsEarlyCheckInOpen] = useState(false);
+  const [isPrioritiesAlertOpen, setIsPrioritiesAlertOpen] = useState(false);
   const [isLateCheckOutOpen, setIsLateCheckOutOpen] = useState(false);
   const [isCheckoutCorrectionOpen, setIsCheckoutCorrectionOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -272,6 +275,18 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
       {isAddPaymentOpen && folio && <FrontDeskAddPaymentDialog folio={folio} mode="deposit" open={isAddPaymentOpen} onOpenChange={setIsAddPaymentOpen} />}
       {isExtendStayOpen && <FrontDeskExtendStayDialog reservation={reservation} open={isExtendStayOpen} onOpenChange={setIsExtendStayOpen} />}
       {isEarlyCheckInOpen && <FrontDeskEarlyCheckInDialog reservation={reservation} open={isEarlyCheckInOpen} onOpenChange={setIsEarlyCheckInOpen} />}
+      {isPrioritiesAlertOpen && (
+        <FrontDeskPrioritiesAlertDialog
+          open={isPrioritiesAlertOpen}
+          onOpenChange={setIsPrioritiesAlertOpen}
+          reservationId={reservation.id}
+          guestId={guest?.id || reservation.primaryGuestId}
+          guestName={`${guest?.firstName || ''} ${guest?.lastName || ''}`.trim() || 'Guest'}
+          initialPriorities={reservation.priorities || []}
+          initialAlert={parseGuestAlert(guest?.preferences)}
+          onSaved={() => queryClient.invalidateQueries({ queryKey: ['reservation', reservation.id] })}
+        />
+      )}
       {isLateCheckOutOpen && <FrontDeskLateCheckOutDialog reservation={reservation} open={isLateCheckOutOpen} onOpenChange={setIsLateCheckOutOpen} />}
       {isCheckoutCorrectionOpen && <FrontDeskExtendStayDialog reservation={reservation} open={isCheckoutCorrectionOpen} onOpenChange={setIsCheckoutCorrectionOpen} correctionMode />}
       {isReceiptOpen && latestPayment && (
@@ -359,16 +374,60 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
                         <Crown className="h-2.5 w-2.5" /> VIP{guest?.vipLevel ? ` · ${guest.vipLevel}` : ''}
                       </span>
                     )}
+                    {Array.isArray(reservation.priorities) && reservation.priorities.map((p: any) => {
+                      const meta = PRIORITY_META[p?.type as ReservationPriorityTypeValue];
+                      if (!meta || (p.type === 'VIP' && guest?.isVip)) return null;
+                      return (
+                        <span
+                          key={p.type}
+                          title={p.reason || meta.label}
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.className}`}
+                        >
+                          {meta.shortLabel}
+                        </span>
+                      );
+                    })}
                   </div>
                   <p className="flex items-center gap-1.5 text-xs text-slate-500"><User className="h-3 w-3" /> Guest</p>
                 </div>
               </div>
               <div className="px-6 py-4 space-y-3">
+                {(() => {
+                  const alert = parseGuestAlert(guest?.preferences);
+                  if (!alert.hasAlert) return null;
+                  const isDnr = alert.isDoNotRent;
+                  return (
+                    <div
+                      className={`rounded-xl border p-3 text-xs space-y-1 ${
+                        isDnr
+                          ? 'border-rose-500/50 bg-rose-500/15 text-rose-100'
+                          : alert.level === 'CAUTION'
+                            ? 'border-amber-500/40 bg-amber-500/10 text-amber-100'
+                            : 'border-sky-500/35 bg-sky-500/10 text-sky-100'
+                      }`}
+                    >
+                      <p className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px]">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                        {isDnr ? 'Do Not Rent Flag' : alert.level === 'CAUTION' ? 'Caution Alert' : 'Guest Info Alert'}
+                      </p>
+                      {alert.reason && <p className="leading-relaxed">{alert.reason}</p>}
+                    </div>
+                  );
+                })()}
                 <div>
                   <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">Contact</p>
                   <p className="mt-1.5 text-sm font-semibold text-slate-300">{guest?.phone || 'No phone provided'}</p>
                   <p className="mt-0.5 text-xs text-slate-500">{guest?.email || 'No email'}</p>
                 </div>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPrioritiesAlertOpen(true)}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-slate-200 hover:bg-white/[0.08] transition"
+                  >
+                    <Flag className="h-3.5 w-3.5 text-[#E5C17B]" /> Priorities &amp; Guest Alert
+                  </button>
+                )}
                 {(reservation.specialRequests || guest?.notes || reservation.internalNotes) && (
                   <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-3 space-y-1.5">
                     <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-amber-300">Preferences & Notes</p>

@@ -385,6 +385,11 @@ public partial class LocalRepository
         {
             reservations.TryGetValue(r.ReservationId, out var res);
             var activeRoom = res?.Rooms.FirstOrDefault(rr => rr.Status == "ACTIVE")?.Room ?? res?.Rooms.FirstOrDefault()?.Room;
+            object? detailsObj = null;
+            if (!string.IsNullOrWhiteSpace(r.DetailsJson))
+            {
+                try { detailsObj = JsonSerializer.Deserialize<object>(r.DetailsJson); } catch { }
+            }
             return (object)new
             {
                 id = r.Id,
@@ -404,6 +409,7 @@ public partial class LocalRepository
                 requestedAt = r.RequestedAt.ToString("O"),
                 scheduledFor = r.ScheduledFor?.ToString("O"),
                 completedAt = r.CompletedAt?.ToString("O"),
+                details = detailsObj,
                 updatedAt = r.UpdatedAt.ToString("O")
             };
         }).ToList();
@@ -418,7 +424,8 @@ public partial class LocalRepository
         decimal? charge,
         bool postChargeToFolio,
         string userId,
-        string deviceId)
+        string deviceId,
+        string? concessionJson = null)
     {
         await _dbContext.ApplyFrontDeskOpsSchemaAsync();
         var reservation = await _dbContext.Reservations
@@ -426,6 +433,13 @@ public partial class LocalRepository
             .Include(r => r.Folio)
             .FirstOrDefaultAsync(r => r.Id == reservationId && r.PropertyId == propertyId);
         if (reservation == null) throw new InvalidOperationException("Reservation not found locally.");
+
+        object? concessionObj = null;
+        if (!string.IsNullOrWhiteSpace(concessionJson))
+        {
+            try { concessionObj = JsonSerializer.Deserialize<object>(concessionJson); } catch { }
+        }
+        var isConcession = concessionObj != null;
 
         DateTime? sched = !string.IsNullOrWhiteSpace(scheduledFor) && DateTime.TryParse(scheduledFor, out var dt)
             ? dt.ToUniversalTime()
@@ -449,11 +463,37 @@ public partial class LocalRepository
             UpdatedAt = DateTime.UtcNow,
             IsDirty = true
         };
+        if (isConcession)
+        {
+            try
+            {
+                using var cDoc = JsonDocument.Parse(concessionJson!);
+                var cr = cDoc.RootElement;
+                var cType = cr.TryGetProperty("concessionType", out var ct) && ct.ValueKind == JsonValueKind.String ? ct.GetString() : "WAIVER";
+                var cPrice = cr.TryGetProperty("catalogPrice", out var cp) && cp.ValueKind == JsonValueKind.Number ? cp.GetDecimal() : 0m;
+                var cFinal = cr.TryGetProperty("finalFee", out var cf) && cf.ValueKind == JsonValueKind.Number ? cf.GetDecimal() : 0m;
+                var cName = cr.TryGetProperty("serviceName", out var sn) && sn.ValueKind == JsonValueKind.String ? sn.GetString() : reqEntity.Description;
+                var cReason = cr.TryGetProperty("reason", out var rr) && rr.ValueKind == JsonValueKind.String ? rr.GetString() : "";
+                reqEntity.Charge = cFinal;
+                reqEntity.DetailsJson = JsonSerializer.Serialize(new
+                {
+                    concessionStatus = "PENDING",
+                    concessionType = cType,
+                    serviceName = cName,
+                    catalogPrice = cPrice,
+                    discountAmount = Math.Max(0m, cPrice - cFinal),
+                    finalFee = cFinal,
+                    concessionReason = cReason,
+                    source = "OFFLINE_FRONTDESK"
+                });
+            }
+            catch { }
+        }
         _dbContext.GuestServiceRequests.Add(reqEntity);
 
         var baseOpId = $"guest-req:charge:{reqEntity.Id}";
         decimal postedChargeTotal = 0m;
-        if (postChargeToFolio && charge.HasValue && charge.Value > 0m && reservation.Folio != null)
+        if (!isConcession && postChargeToFolio && charge.HasValue && charge.Value > 0m && reservation.Folio != null)
         {
             var localProp = await _dbContext.Properties.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Id == propertyId);
@@ -538,7 +578,8 @@ public partial class LocalRepository
                 scheduledFor = reqEntity.ScheduledFor?.ToString("O"),
                 charge = reqEntity.Charge,
                 chargeOperationId = postedChargeTotal > 0m ? baseOpId : null,
-                postedChargeTotal = postedChargeTotal > 0m ? (decimal?)postedChargeTotal : null
+                postedChargeTotal = postedChargeTotal > 0m ? (decimal?)postedChargeTotal : null,
+                concession = concessionObj
             })
         });
 
@@ -790,5 +831,125 @@ public partial class LocalRepository
         });
         await _dbContext.SaveChangesAsync();
         return new { id = log.Id, isPinned = log.IsPinned, acknowledgedAt = log.AcknowledgedAt?.ToString("O"), resolvedAt = log.ResolvedAt?.ToString("O") };
+    }
+
+    public async Task<object> UpdateGuestAlertAsync(
+        string guestId,
+        string level,
+        string reason,
+        string staffId,
+        string staffName,
+        string deviceId)
+    {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
+        var guest = await _dbContext.Guests.FirstOrDefaultAsync(g => g.Id == guestId);
+        if (guest == null) throw new InvalidOperationException("Guest not found locally.");
+
+        var normalizedLevel = (level ?? "NONE").Trim().ToUpperInvariant();
+        if (normalizedLevel != "INFO" && normalizedLevel != "CAUTION" && normalizedLevel != "DO_NOT_RENT")
+            normalizedLevel = "NONE";
+
+        var prefs = new Dictionary<string, object?>();
+        if (!string.IsNullOrWhiteSpace(guest.PreferencesJson))
+        {
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<Dictionary<string, object?>>(guest.PreferencesJson);
+                if (parsed != null) prefs = parsed;
+            }
+            catch { }
+        }
+
+        var nowIso = DateTime.UtcNow.ToString("O");
+        object? alertObj = null;
+        if (normalizedLevel == "NONE")
+        {
+            prefs.Remove("guestAlert");
+        }
+        else
+        {
+            alertObj = new
+            {
+                level = normalizedLevel,
+                reason = (reason ?? "").Trim(),
+                updatedAt = nowIso,
+                updatedByName = string.IsNullOrWhiteSpace(staffName) ? "Front Desk Staff" : staffName,
+                updatedByStaffId = staffId
+            };
+            prefs["guestAlert"] = alertObj;
+        }
+
+        guest.PreferencesJson = JsonSerializer.Serialize(prefs);
+        guest.UpdatedAt = DateTime.UtcNow;
+        guest.Version += 1;
+        guest.IsDirty = true;
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = $"guest-alert:{guest.Id}:{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+            PropertyId = guest.PropertyId,
+            DeviceId = deviceId,
+            OperatorId = staffId,
+            AggregateType = "GUEST",
+            AggregateId = guest.Id,
+            EventType = "UPDATE_ALERT",
+            AggregateVersion = guest.Version,
+            Status = "PENDING",
+            CreatedAt = DateTime.UtcNow,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                level = normalizedLevel,
+                reason = (reason ?? "").Trim(),
+                updatedAt = nowIso,
+                updatedByName = string.IsNullOrWhiteSpace(staffName) ? "Front Desk Staff" : staffName
+            })
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new { id = guest.Id, guestAlert = alertObj, preferencesJson = guest.PreferencesJson };
+    }
+
+    public async Task<object> UpdateReservationPrioritiesAsync(
+        string reservationId,
+        string prioritiesJson,
+        string staffId,
+        string deviceId)
+    {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
+        var reservation = await _dbContext.Reservations.FirstOrDefaultAsync(r => r.Id == reservationId);
+        if (reservation == null) throw new InvalidOperationException("Reservation not found locally.");
+
+        object? prioritiesObj = null;
+        if (!string.IsNullOrWhiteSpace(prioritiesJson))
+        {
+            try { prioritiesObj = JsonSerializer.Deserialize<object>(prioritiesJson); } catch { }
+        }
+        reservation.PrioritiesJson = string.IsNullOrWhiteSpace(prioritiesJson) ? "[]" : prioritiesJson;
+        reservation.UpdatedAt = DateTime.UtcNow;
+        reservation.Version += 1;
+        reservation.IsDirty = true;
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = $"res-priorities:{reservation.Id}:{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+            PropertyId = reservation.PropertyId,
+            DeviceId = deviceId,
+            OperatorId = staffId,
+            AggregateType = "RESERVATION",
+            AggregateId = reservation.Id,
+            EventType = "UPDATE_PRIORITIES",
+            AggregateVersion = reservation.Version,
+            Status = "PENDING",
+            CreatedAt = DateTime.UtcNow,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                priorities = prioritiesObj ?? Array.Empty<object>()
+            })
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new { id = reservation.Id, priorities = prioritiesObj ?? Array.Empty<object>() };
     }
 }

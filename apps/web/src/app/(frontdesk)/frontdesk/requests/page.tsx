@@ -46,7 +46,7 @@ const STATUS_TABS = ['ALL', 'PENDING', 'ACKNOWLEDGED', 'IN_PROGRESS', 'COMPLETED
 export default function FrontDeskRequestsPage() {
   const router = useRouter();
   const { propertyId } = useProperty();
-  const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const { provider } = useLodgeCoreProvider();
   const queryClient = useQueryClient();
 
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -212,28 +212,12 @@ export default function FrontDeskRequestsPage() {
         ...(concessionPayload ? { concession: concessionPayload } : {}),
       };
 
-      if (concessionPayload && isDesktopMode) {
-        const resp = await fetch('/api/v1/frontdesk/requests', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const body = await resp.json().catch(() => ({}));
-        if (!resp.ok) {
-          throw new Error(
-            body?.error?.message ||
-              body?.error ||
-              'Discount/waiver approval requests require a connection to reach Management Approval Center.',
-          );
-        }
-      } else {
-        const res = await provider.guestRequests.create(payload);
-        if (res?.error) throw new Error(res.error);
-      }
+      const res = await provider.guestRequests.create(payload);
+      if (res?.error) throw new Error(res.error);
 
       toast.success(
         concessionPayload
-          ? `${concessionPayload.concessionType === 'DISCOUNT' ? 'Discount' : 'Waiver'} request sent to Management Approval Center & Night Audit`
+          ? `${concessionPayload.concessionType === 'DISCOUNT' ? 'Discount' : 'Waiver'} request saved & queued for Management Approval Center (offline-ready)`
           : 'Guest request logged (offline-ready)',
       );
       setCreateOpen(false);

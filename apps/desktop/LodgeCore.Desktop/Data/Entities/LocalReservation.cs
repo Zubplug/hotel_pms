@@ -84,6 +84,7 @@ public class LocalReservation
     public DateTime CheckOutDate { get; set; }
     public bool EarlyCheckIn { get; set; }
     public bool LateCheckOut { get; set; }
+    public string? PrioritiesJson { get; set; }
     
     public int Adults { get; set; } = 1;
     public int Children { get; set; } = 0;

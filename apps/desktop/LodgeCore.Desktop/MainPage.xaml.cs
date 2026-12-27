@@ -634,6 +634,12 @@ public partial class MainPage : ContentPage
                         parameters?["id"]?.ToString() ?? "",
                         parameters?["status"]?.ToString() ?? "COMPLETED");
                     break;
+                case "guests.updateAlert":
+                    responseData = await pmsInterop.UpdateGuestAlertAsync(parameters?.ToString() ?? "{}");
+                    break;
+                case "reservations.updatePriorities":
+                    responseData = await pmsInterop.UpdateReservationPrioritiesAsync(parameters?.ToString() ?? "{}");
+                    break;
                 case "shiftLogs.list":
                     responseData = await pmsInterop.ListShiftLogsAsync(
                         parameters?["propertyId"]?.ToString() ?? "",

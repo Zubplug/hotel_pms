@@ -4,11 +4,12 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Loader2, CheckCircle2, AlertCircle, Key, ArrowRight, Wallet, LogIn, X, Printer, Monitor } from 'lucide-react';
+import { Loader2, CheckCircle2, AlertCircle, Key, ArrowRight, Wallet, LogIn, X, Printer, Monitor, ShieldAlert } from 'lucide-react';
 import { format } from 'date-fns';
 import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { FrontDeskStayTimingBanner } from './FrontDeskStayTimingBanner';
+import { parseGuestAlert } from '@/lib/guest-alerts';
 import { formatRoomNumber } from '@/lib/format-room';
 import { FrontDeskAddPaymentDialog } from './FrontDeskAddPaymentDialog';
 import { formatCurrency, cn } from '@/lib/utils';
@@ -39,6 +40,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const [overrideCreds, setOverrideCreds] = useState<{ acknowledgedByStaffId?: string, reason?: string } | null>(null);
   const [emergencyReasonOpen, setEmergencyReasonOpen] = useState(false);
   const [earlyFeePending, setEarlyFeePending] = useState(false);
+  const [dnrOverridden, setDnrOverridden] = useState(false);
 
   const requestEmergencyCheckIn = async (reason: string) => {
     if (isManualKeyMode) {
@@ -86,7 +88,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
     if (open) {
       setPhase('IDLE'); setOperationId(null); setErrorMsg(null); setExistingCardData(null);
       setIsDepositOverride(false); setShowManagerOverride(false); setIsCollectDepositOpen(false);
-      setPrintStatus('IDLE'); setEarlyFeePending(false);
+      setPrintStatus('IDLE'); setEarlyFeePending(false); setDnrOverridden(false);
     }
   }, [open, reservationId]);
 
@@ -172,7 +174,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   };
 
   const handleOverrideAuthorized = (staffId: string, reason: string) => {
-    setShowManagerOverride(false); setIsDepositOverride(true); setOverrideCreds({ acknowledgedByStaffId: staffId, reason });
+    setShowManagerOverride(false); setIsDepositOverride(true); setDnrOverridden(true); setOverrideCreds({ acknowledgedByStaffId: staffId, reason });
   };
 
   const triggerPrint = async () => {
@@ -237,6 +239,8 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const availableCredit = advanceDeposit + (totalPayments - totalCharges);
   const isDepositSufficient = availableCredit >= expectedCost;
   
+  const guestAlert = parseGuestAlert(guest?.preferences);
+  const isDnrBlocked = guestAlert.isDoNotRent && !dnrOverridden;
   const isReady = reservation?.status === 'CONFIRMED' && room && (isFullComplimentary || isCorporateDepositWaived || isDepositSufficient || isDepositOverride);
   
   const guestName = `${guest?.firstName || ''} ${guest?.lastName || ''}`.trim();
@@ -354,6 +358,39 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                         <p className="text-blue-400/80">Deposit Policy: {isCorporateDepositWaived ? 'Waived' : 'Required'}</p>
                       </div>
                     )}
+                    {guestAlert.hasAlert && (
+                      <div
+                        className={cn(
+                          'mt-4 rounded-xl border p-3 text-xs space-y-1.5',
+                          guestAlert.isDoNotRent
+                            ? 'border-rose-500/55 bg-rose-500/15 text-rose-100'
+                            : guestAlert.level === 'CAUTION'
+                              ? 'border-amber-500/45 bg-amber-500/12 text-amber-100'
+                              : 'border-sky-500/40 bg-sky-500/10 text-sky-100',
+                        )}
+                      >
+                        <p className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px]">
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                          {guestAlert.isDoNotRent
+                            ? dnrOverridden
+                              ? 'Do Not Rent — Manager Override Authorized'
+                              : 'Do Not Rent — Check-In Blocked'
+                            : guestAlert.level === 'CAUTION'
+                              ? 'Guest Caution Alert'
+                              : 'Guest Info Alert'}
+                        </p>
+                        {guestAlert.reason && <p className="leading-relaxed">{guestAlert.reason}</p>}
+                        {isDnrBlocked && (
+                          <button
+                            type="button"
+                            onClick={() => setShowManagerOverride(true)}
+                            className="mt-1 inline-flex items-center rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-[11px] font-bold text-rose-100 hover:bg-rose-500/30 transition"
+                          >
+                            Manager Override Required
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {isFullComplimentary && (
                       <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs">
                         <p className="font-bold text-emerald-300">Full complimentary authorization recorded</p>
@@ -434,17 +471,21 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                         <p className="text-xs text-slate-400 leading-relaxed">{isManualKeyMode ? 'Complete check-in and issue the hotel’s physical room key. The staff action will be recorded for audit.' : 'Place a blank keycard on the encoder, then click below to encode and check-in.'}</p>
                       </div>
                       <button
-                        disabled={earlyFeePending}
+                        disabled={earlyFeePending || isDnrBlocked}
                         onClick={handleStartCheckIn}
                         className="w-full h-12 rounded-xl font-bold text-sm text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_20px_-5px_rgba(59,130,246,0.5)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600"
                       >
                         {isManualKeyMode ? 'Complete Check-In' : 'Encode Keycard'} <ArrowRight className="w-4 h-4" />
                       </button>
-                      {earlyFeePending && (
+                      {isDnrBlocked ? (
+                        <p className="text-[11px] font-medium text-rose-300">
+                          Guest is flagged Do Not Rent. Authorize manager override above to check in.
+                        </p>
+                      ) : earlyFeePending ? (
                         <p className="text-[11px] font-medium text-amber-300">
                           Resolve the early arrival fee above before checking in.
                         </p>
-                      )}
+                      ) : null}
                     </div>
                   )}
                 </div>

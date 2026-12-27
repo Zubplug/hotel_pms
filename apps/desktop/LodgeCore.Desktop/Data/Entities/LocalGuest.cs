@@ -24,6 +24,7 @@ public class LocalGuest
     public string? CompanyName { get; set; }
     public bool IsVip { get; set; }
     public string? Notes { get; set; }
+    public string? PreferencesJson { get; set; }
     
     public ICollection<LocalReservation> Reservations { get; set; } = new List<LocalReservation>();
 

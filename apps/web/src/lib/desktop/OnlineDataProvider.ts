@@ -189,7 +189,14 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
     },
     async search(query: string) {
       return apiFetch(`/api/v1/guests?search=${encodeURIComponent(query)}&limit=50`);
-    }
+    },
+    async updateAlert(guestId: string, data: { level: 'NONE' | 'INFO' | 'CAUTION' | 'DO_NOT_RENT'; reason: string }) {
+      return apiFetch(`/api/v1/guests/${guestId}/alert`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+    },
   },
   corporateAccounts: {
     async list(propertyId: string) {
@@ -295,6 +302,13 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       return apiFetch(`/api/v1/reservations/${id}/stay-timing`, {
         method: 'POST',
         body: JSON.stringify(data)
+      });
+    },
+    updatePriorities: async (id: string, priorities: Array<{ type: string; level?: number; reason?: string | null }>) => {
+      return apiFetch(`/api/v1/reservations/${id}/priorities`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ priorities }),
       });
     },
   },
