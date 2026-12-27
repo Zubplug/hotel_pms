@@ -147,3 +147,83 @@ export async function DELETE(req: NextRequest) {
   });
   return NextResponse.json({ cancelled: true });
 }
+
+const ReviewLeaveSchema = z.object({
+  leaveId: z.string().uuid(),
+  decision: z.enum(['APPROVE', 'REJECT']),
+  note: z.string().trim().max(300).optional(),
+});
+
+export async function PATCH(req: NextRequest) {
+  let body: z.infer<typeof ReviewLeaveSchema>;
+  try {
+    body = ReviewLeaveSchema.parse(await req.json());
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Invalid leave review payload' },
+      { status: 400 },
+    );
+  }
+
+  const existing = await prisma.spaTherapistLeave.findUnique({
+    where: { id: body.leaveId },
+    include: {
+      therapist: {
+        select: {
+          id: true,
+          displayName: true,
+          staff: { select: { userId: true } },
+        },
+      },
+    },
+  });
+  if (!existing) return NextResponse.json({ error: 'Leave request not found' }, { status: 404 });
+
+  const authRes = await authorizeSpaApi({
+    propertyId: existing.propertyId,
+    permission: { resource: 'spa.therapists', action: 'manage' },
+  });
+  if ('error' in authRes) return authRes.error;
+  if (existing.organizationId !== authRes.ctx.organizationId) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  if (existing.status !== 'PENDING') {
+    return NextResponse.json(
+      { error: `Only PENDING requests can be reviewed (current: ${existing.status}).` },
+      { status: 409 },
+    );
+  }
+
+  const nextStatus = body.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+  const noteText = body.note?.trim();
+  const updatedReason = noteText
+    ? [existing.reason, `Manager (${nextStatus}): ${noteText}`].filter(Boolean).join(' · ')
+    : existing.reason;
+
+  const updated = await prisma.spaTherapistLeave.update({
+    where: { id: existing.id },
+    data: { status: nextStatus, reason: updatedReason },
+  });
+
+  if (existing.therapist.staff?.userId) {
+    await prisma.notification.create({
+      data: {
+        organizationId: existing.organizationId,
+        propertyId: existing.propertyId,
+        recipientType: 'staff',
+        recipientId: existing.therapist.staff.userId,
+        channel: 'in_app',
+        subject: `Leave Request ${nextStatus === 'APPROVED' ? 'Approved' : 'Rejected'}`,
+        body: `Your ${existing.leaveType} request (${existing.startsAt.toLocaleDateString()} – ${existing.endsAt.toLocaleDateString()}) was ${nextStatus.toLowerCase()}.${noteText ? ` Note: ${noteText}` : ''}`,
+        status: 'sent',
+        sentAt: new Date(),
+        priority: 'P2',
+        category: 'APPROVALS',
+        action: '/spa/therapist/availability',
+      },
+    });
+  }
+
+  return NextResponse.json({ leave: updated });
+}

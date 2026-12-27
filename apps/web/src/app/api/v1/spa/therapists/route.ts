@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
         include: { service: { select: { id: true, name: true, code: true } } },
       },
       schedules: { orderBy: [{ dayOfWeek: 'asc' }] },
-      leaves: { where: { status: 'APPROVED', endsAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) } }, orderBy: [{ startsAt: 'asc' }] },
+      leaves: { where: { status: { in: ['PENDING', 'APPROVED'] }, endsAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) } }, orderBy: [{ startsAt: 'asc' }] },
     },
     orderBy: [{ displayName: 'asc' }],
   });

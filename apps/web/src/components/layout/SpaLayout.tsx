@@ -101,11 +101,11 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
-        name: 'My Schedule',
-        href: '/spa/my-schedule',
-        icon: UserCheck,
-        caps: ['spa.sessions.execute'],
-        roles: ['SPA_THERAPIST'],
+        name: 'Therapist Requests',
+        href: '/spa/therapist-requests',
+        icon: ClipboardCheck,
+        caps: ['spa.therapists.manage'],
+        roles: [...MANAGER_ROLES],
         phaseReady: true,
       },
     ],
@@ -134,7 +134,7 @@ const SPA_NAV: NavSection[] = [
         href: '/spa/consultations',
         icon: MessageCircle,
         caps: ['spa.appointments.view'],
-        roles: [...MANAGER_ROLES, 'SPA_RECEPTIONIST', 'SPA_FRONT_DESK', 'SPA_THERAPIST'],
+        roles: [...MANAGER_ROLES, 'SPA_RECEPTIONIST', 'SPA_FRONT_DESK'],
         phaseReady: true,
       },
       {
@@ -201,7 +201,7 @@ const SPA_NAV: NavSection[] = [
         href: '/spa/commissions',
         icon: Wallet,
         caps: ['spa.commissions.view', 'spa.commissions.approve'],
-        roles: [...MANAGER_ROLES, 'SPA_THERAPIST'],
+        roles: [...MANAGER_ROLES],
         requiresModule: 'MODULE_SPA_COMMISSIONS',
         phaseReady: true,
       },
@@ -511,8 +511,6 @@ export function SpaLayout({
     }
     if (activeHrefSet.has('/spa/calendar')) {
       tabs.push({ key: 'CAL', label: 'Calendar', href: '/spa/calendar', icon: CalendarDays, active: isActive('/spa/calendar') });
-    } else if (activeHrefSet.has('/spa/my-schedule')) {
-      tabs.push({ key: 'SCH', label: 'Schedule', href: '/spa/my-schedule', icon: UserCheck, active: isActive('/spa/my-schedule') });
     }
     if (activeHrefSet.has('/spa/live')) {
       tabs.push({ key: 'LIVE', label: 'Live', href: '/spa/live', icon: Activity, active: isActive('/spa/live') });
