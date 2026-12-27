@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import prisma from "@hotel-pms/db";
+import { signPublicCatalogUrl } from "@hotel-pms/storage";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
@@ -393,26 +394,28 @@ export async function loadSpaPortalData(
       code: l.code,
     })),
     services: mappedServices,
-    therapists: therapists.map((t) => ({
-      id: t.id,
-      displayName: t.displayName,
-      specialties: t.specialties,
-      bio: t.bio,
-      acceptingWalkIns: Boolean(t.acceptingWalkIns),
-      isConsultant: Boolean(t.isConsultant),
-      consultationChannels: t.consultationChannels ?? [],
-      languages: t.languages ?? [],
-      consultantBio: t.consultantBio ?? null,
-      consultantPhotoUrl: t.consultantPhotoUrl ?? null,
-      consultantRatingAvg: t.consultantRatingAvg != null ? Number(t.consultantRatingAvg) : null,
-      consultantRatingCount: t.consultantRatingCount ?? 0,
-      qualifiedServiceIds: (t.qualifiedServices ?? []).map((q) => q.serviceId),
-      workingDays: (t.schedules ?? []).map((sch) => ({
-        dayOfWeek: sch.dayOfWeek,
-        startTime: sch.startTime,
-        endTime: sch.endTime,
+    therapists: await Promise.all(
+      therapists.map(async (t) => ({
+        id: t.id,
+        displayName: t.displayName,
+        specialties: t.specialties,
+        bio: t.bio,
+        acceptingWalkIns: Boolean(t.acceptingWalkIns),
+        isConsultant: Boolean(t.isConsultant),
+        consultationChannels: t.consultationChannels ?? [],
+        languages: t.languages ?? [],
+        consultantBio: t.consultantBio ?? null,
+        consultantPhotoUrl: await signPublicCatalogUrl(t.consultantPhotoUrl),
+        consultantRatingAvg: t.consultantRatingAvg != null ? Number(t.consultantRatingAvg) : null,
+        consultantRatingCount: t.consultantRatingCount ?? 0,
+        qualifiedServiceIds: (t.qualifiedServices ?? []).map((q) => q.serviceId),
+        workingDays: (t.schedules ?? []).map((sch) => ({
+          dayOfWeek: sch.dayOfWeek,
+          startTime: sch.startTime,
+          endTime: sch.endTime,
+        })),
       })),
-    })),
+    ),
     equipment: equipment.map((eq) => ({
       id: eq.id,
       name: eq.name,

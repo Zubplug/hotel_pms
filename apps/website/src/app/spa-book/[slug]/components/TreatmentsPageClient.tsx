@@ -88,6 +88,7 @@ export function TreatmentsPageClient({
   popularServiceIds,
 }: TreatmentsPageClientProps) {
   const { cart, addToCart, decCartLine, removeCartLine } = useSpaCart(slug, locationCode);
+  const [brokenPhotoIds, setBrokenPhotoIds] = useState<Record<string, boolean>>({});
   const { portalData } = useSpaPortalSession(slug, locationCode);
 
   const [ritualFilter, setRitualFilter] = useState<RitualKey>("ALL");

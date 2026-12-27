@@ -38,6 +38,9 @@ export function SpaImageInput(props: {
   const { isDesktopMode } = useLodgeCoreProvider();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [previewMap, setPreviewMap] = useState<Record<string, string>>({});
+  const [imgFailed, setImgFailed] = useState<Record<string, boolean>>({});
+  const displaySrc = (props.value && previewMap[props.value]) || props.value;
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -56,7 +59,12 @@ export function SpaImageInput(props: {
       if (res.ok) {
         const json = await res.json();
         if (json?.url) {
-          props.onChange(String(json.url));
+          const canonical = String(json.url);
+          if (json?.previewUrl) {
+            setPreviewMap((prev) => ({ ...prev, [canonical]: String(json.previewUrl) }));
+          }
+          setImgFailed((prev) => ({ ...prev, [canonical]: false }));
+          props.onChange(canonical);
           toast.success('Image uploaded');
           return;
         }
@@ -90,9 +98,14 @@ export function SpaImageInput(props: {
     <div className="space-y-1.5">
       <label className="block text-xs text-slate-400">{props.label || 'Photo / Display Image (POS & Storefront)'}</label>
       <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-        {props.value ? (
+        {props.value && !imgFailed[displaySrc] ? (
           <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#08101c]">
-            <img src={props.value} alt="Catalog preview" className="h-full w-full object-cover" />
+            <img
+              src={displaySrc}
+              alt="Catalog preview"
+              onError={() => setImgFailed((prev) => ({ ...prev, [displaySrc]: true }))}
+              className="h-full w-full object-cover"
+            />
             <button
               type="button"
               onClick={() => props.onChange('')}

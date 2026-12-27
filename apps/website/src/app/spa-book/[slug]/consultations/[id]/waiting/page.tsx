@@ -51,6 +51,7 @@ function WaitingRoomInner() {
   const [detail, setDetail] = useState<RoomDetail | null>(null);
   const [chatToken, setChatToken] = useState<string>('');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [avatarError, setAvatarError] = useState(false);
 
   // Device readiness test
   const [testingMedia, setTestingMedia] = useState(false);
@@ -199,10 +200,11 @@ function WaitingRoomInner() {
     <div className="spa-portal flex min-h-[100dvh] flex-col items-center justify-center p-5">
       <div className="spa-surface spa-rise w-full max-w-lg space-y-5 p-6 sm:p-8">
         <div className="flex flex-col items-center text-center">
-          {detail?.consultant?.consultantPhotoUrl ? (
+          {detail?.consultant?.consultantPhotoUrl && !avatarError ? (
             <img
               src={detail.consultant.consultantPhotoUrl}
               alt={detail.consultant.displayName}
+              onError={() => setAvatarError(true)}
               className="h-20 w-20 rounded-full border-2 border-[color:var(--brand-line)] object-cover shadow-md"
             />
           ) : (

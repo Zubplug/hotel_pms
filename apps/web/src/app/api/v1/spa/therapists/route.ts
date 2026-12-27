@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
+import { canonicalizeCatalogUrl, signPublicCatalogUrl } from '@hotel-pms/storage';
 import { auth } from '@/lib/auth';
 import { requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
@@ -32,7 +33,7 @@ const createTherapistSchema = z.object({
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
   languages: z.array(z.string().trim().min(1).max(40)).optional(),
   consultantBio: z.string().trim().max(1000).nullable().optional(),
-  consultantPhotoUrl: z.string().trim().max(500).nullable().optional(),
+  consultantPhotoUrl: z.string().trim().max(2000).nullable().optional(),
 });
 
 const updateTherapistSchema = z.object({
@@ -52,7 +53,7 @@ const updateTherapistSchema = z.object({
   consultationChannels: z.array(z.enum(['CHAT', 'VOICE', 'VIDEO'])).optional(),
   languages: z.array(z.string().trim().min(1).max(40)).optional(),
   consultantBio: z.string().trim().max(1000).nullable().optional(),
-  consultantPhotoUrl: z.string().trim().max(500).nullable().optional(),
+  consultantPhotoUrl: z.string().trim().max(2000).nullable().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -79,7 +80,14 @@ export async function GET(request: NextRequest) {
     orderBy: [{ displayName: 'asc' }],
   });
 
-  return NextResponse.json({ therapists });
+  const signedTherapists = await Promise.all(
+    therapists.map(async (t) => ({
+      ...t,
+      consultantPhotoUrl: await signPublicCatalogUrl(t.consultantPhotoUrl),
+    })),
+  );
+
+  return NextResponse.json({ therapists: signedTherapists });
 }
 
 export async function POST(request: NextRequest) {
@@ -130,11 +138,17 @@ export async function POST(request: NextRequest) {
       if (normalizedEmail && !linkedStaffId && actorUserId) {
         const existingStaff = await tx.staff.findFirst({
           where: {
-            organizationId: location.organizationId,
             email: { equals: normalizedEmail, mode: 'insensitive' },
           },
-          select: { id: true, userId: true, employeeId: true, posPinHash: true, propertyAccess: true },
+          select: { id: true, organizationId: true, userId: true, employeeId: true, posPinHash: true, propertyAccess: true },
         });
+
+        if (existingStaff && existingStaff.organizationId !== location.organizationId) {
+          return {
+            conflictError:
+              'This email address is already registered to a staff account in another organization. Please use a unique email address for this practitioner.',
+          } as const;
+        }
 
         const nameParts = parsed.data.displayName.trim().split(/\s+/);
         const firstName = nameParts[0] || parsed.data.displayName;
@@ -226,7 +240,7 @@ export async function POST(request: NextRequest) {
           consultationChannels: parsed.data.consultationChannels ?? [],
           languages: parsed.data.languages ?? [],
           consultantBio: parsed.data.consultantBio ?? null,
-          consultantPhotoUrl: parsed.data.consultantPhotoUrl ?? null,
+          consultantPhotoUrl: canonicalizeCatalogUrl(parsed.data.consultantPhotoUrl),
         },
       });
 
@@ -255,6 +269,10 @@ export async function POST(request: NextRequest) {
       return { therapist, provisionedUserId, provisionedEmployeeId };
     });
 
+    if ('conflictError' in result) {
+      return NextResponse.json({ error: result.conflictError }, { status: 409 });
+    }
+
     let inviteResult: { inviteSent: boolean; inviteWarning?: string; inviteExpiresAt?: string } = {
       inviteSent: false,
     };
@@ -273,7 +291,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       {
-        therapist: result.therapist,
+        therapist: {
+          ...result.therapist,
+          consultantPhotoUrl: await signPublicCatalogUrl(result.therapist.consultantPhotoUrl),
+        },
         inviteSent: inviteResult.inviteSent,
         inviteWarning: inviteResult.inviteWarning,
         inviteExpiresAt: inviteResult.inviteExpiresAt,
@@ -323,7 +344,9 @@ export async function PATCH(request: NextRequest) {
           ...(parsed.data.consultationChannels !== undefined ? { consultationChannels: parsed.data.consultationChannels } : {}),
           ...(parsed.data.languages !== undefined ? { languages: parsed.data.languages } : {}),
           ...(parsed.data.consultantBio !== undefined ? { consultantBio: parsed.data.consultantBio } : {}),
-          ...(parsed.data.consultantPhotoUrl !== undefined ? { consultantPhotoUrl: parsed.data.consultantPhotoUrl } : {}),
+          ...(parsed.data.consultantPhotoUrl !== undefined
+            ? { consultantPhotoUrl: canonicalizeCatalogUrl(parsed.data.consultantPhotoUrl) }
+            : {}),
         },
       });
 
@@ -351,7 +374,12 @@ export async function PATCH(request: NextRequest) {
       });
     });
 
-    return NextResponse.json({ therapist });
+    return NextResponse.json({
+      therapist: {
+        ...therapist,
+        consultantPhotoUrl: await signPublicCatalogUrl(therapist.consultantPhotoUrl),
+      },
+    });
   } catch (error) {
     return handleSpaApiError(error, 'Unable to update therapist');
   }

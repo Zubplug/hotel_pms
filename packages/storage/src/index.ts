@@ -70,6 +70,40 @@ export async function signedDownloadUrl(storedUrl: string, expiresIn = 300) {
   return getSignedUrl(client, new GetObjectCommand({ Bucket: requireBucket(), Key: key }), { expiresIn });
 }
 
+/**
+ * Returns a presigned GET URL for S3 objects under `spa-catalog/` so catalog
+ * images (services, products, therapist portraits) render reliably even when
+ * the S3 bucket blocks public anonymous reads. External URLs, data URLs, and
+ * non-catalog keys are returned unchanged.
+ */
+export async function signPublicCatalogUrl(storedUrl: string | null | undefined, expiresIn = 3600): Promise<string | null> {
+  if (!storedUrl) return null;
+  try {
+    const key = keyFromStoredUrl(storedUrl);
+    if (!key || !key.startsWith("spa-catalog/")) return storedUrl;
+    return await getSignedUrl(client, new GetObjectCommand({ Bucket: requireBucket(), Key: key }), { expiresIn });
+  } catch {
+    return storedUrl;
+  }
+}
+
+/**
+ * Strips temporary presigned query parameters from managed `spa-catalog/` URLs
+ * so the canonical non-expiring object URL is always persisted in PostgreSQL.
+ */
+export function canonicalizeCatalogUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const key = keyFromStoredUrl(trimmed);
+    if (key && key.startsWith("spa-catalog/")) return publicObjectUrl(key);
+  } catch {
+    // leave external or local URLs untouched
+  }
+  return trimmed;
+}
+
 export async function deleteStoredObject(storedUrl: string) {
   const key = keyFromStoredUrl(storedUrl);
   if (!key) return false;

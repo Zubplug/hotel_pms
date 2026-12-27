@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
+import { signPublicCatalogUrl } from '@hotel-pms/storage';
 import { authorizeCustomerConsultationRequest } from '@/lib/spa-consultation-auth';
 
 export async function GET(
@@ -104,6 +105,7 @@ export async function GET(
       },
       consultant: {
         ...room.consultant,
+        consultantPhotoUrl: await signPublicCatalogUrl(room.consultant.consultantPhotoUrl),
         consultantRatingAvg:
           room.consultant.consultantRatingAvg != null
             ? Number(room.consultant.consultantRatingAvg)

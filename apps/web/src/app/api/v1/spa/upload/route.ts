@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { uploadObject } from '@hotel-pms/storage';
+import { signPublicCatalogUrl, uploadObject } from '@hotel-pms/storage';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
@@ -33,7 +33,8 @@ export async function POST(req: NextRequest) {
       visibility: 'public',
     });
 
-    return NextResponse.json({ url: uploaded.url });
+    const previewUrl = await signPublicCatalogUrl(uploaded.url);
+    return NextResponse.json({ url: uploaded.url, previewUrl });
   } catch (error) {
     return handleSpaApiError(error, 'Failed to upload Spa catalog image');
   }

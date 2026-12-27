@@ -69,15 +69,21 @@ export async function POST(
       const existingStaff = staffId
         ? await tx.staff.findUnique({
             where: { id: staffId },
-            select: { id: true, userId: true, employeeId: true, propertyAccess: true },
+            select: { id: true, organizationId: true, userId: true, employeeId: true, propertyAccess: true },
           })
         : await tx.staff.findFirst({
             where: {
-              organizationId: therapist.organizationId,
               email: { equals: normalizedEmail, mode: 'insensitive' },
             },
-            select: { id: true, userId: true, employeeId: true, propertyAccess: true },
+            select: { id: true, organizationId: true, userId: true, employeeId: true, propertyAccess: true },
           });
+
+      if (existingStaff && existingStaff.organizationId !== therapist.organizationId) {
+        return {
+          conflictError:
+            'This email address is already registered to a staff account in another organization. Update this practitioner to a unique email address before sending an invite.',
+        } as const;
+      }
 
       if (existingStaff) {
         staffId = existingStaff.id;
@@ -156,6 +162,10 @@ export async function POST(
 
       return { staffId, userId, employeeId };
     });
+
+    if ('conflictError' in provisioned) {
+      return NextResponse.json({ error: provisioned.conflictError }, { status: 409 });
+    }
 
     if (!provisioned.userId) {
       return NextResponse.json({ error: 'Could not provision user account for this therapist.' }, { status: 500 });

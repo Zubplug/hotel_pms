@@ -127,6 +127,7 @@ export default function SpaTherapistsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [brokenPhotoIds, setBrokenPhotoIds] = useState<Record<string, boolean>>({});
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -148,7 +149,11 @@ export default function SpaTherapistsPage() {
 
   // Public Profile / Consultant Modal
   const [consultantTherapist, setConsultantTherapist] = useState<TherapistItem | null>(null);
+  const [focusEmailNotice, setFocusEmailNotice] = useState<string | null>(null);
   const [consultantDraft, setConsultantDraft] = useState({
+    displayName: '',
+    email: '',
+    phone: '',
     bio: '',
     specialtiesText: '',
     isConsultant: false,
@@ -310,6 +315,9 @@ export default function SpaTherapistsPage() {
             ? json.error
             : json.error?.message || json.message || 'Could not send invite email';
         toast.error(msg);
+        if (res.status === 409) {
+          openConsultantModal(th, msg);
+        }
         return;
       }
       if (json.data?.inviteSent === false) {
@@ -324,8 +332,12 @@ export default function SpaTherapistsPage() {
     }
   }
 
-  function openConsultantModal(th: TherapistItem) {
+  function openConsultantModal(th: TherapistItem, emailNotice?: string) {
+    setFocusEmailNotice(emailNotice ?? null);
     setConsultantDraft({
+      displayName: th.displayName || '',
+      email: th.email || '',
+      phone: th.phone || '',
       bio: th.bio || '',
       specialtiesText: (th.specialties ?? []).join(', '),
       isConsultant: Boolean(th.isConsultant),
@@ -354,6 +366,10 @@ export default function SpaTherapistsPage() {
   async function saveConsultantProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!consultantTherapist) return;
+    if (consultantDraft.displayName.trim().length < 2) {
+      toast.error('Display name must be at least 2 characters.');
+      return;
+    }
     if (consultantDraft.isConsultant && consultantDraft.consultationChannels.length === 0) {
       toast.error('Select at least one consultation format (Chat, Voice, or Video).');
       return;
@@ -369,6 +385,9 @@ export default function SpaTherapistsPage() {
       .filter(Boolean);
     const res = await provider.spa.mutateSetup('therapists', 'PATCH', {
       id: consultantTherapist.id,
+      displayName: consultantDraft.displayName.trim(),
+      email: consultantDraft.email.trim() || null,
+      phone: consultantDraft.phone.trim() || null,
       bio: consultantDraft.bio.trim() || null,
       specialties,
       isConsultant: consultantDraft.isConsultant,
@@ -384,8 +403,9 @@ export default function SpaTherapistsPage() {
       toast.error(res.error);
       return;
     }
-    toast.success(`Profile updated for ${consultantTherapist.displayName}`);
+    toast.success(`Profile updated for ${consultantDraft.displayName.trim()}`);
     setConsultantTherapist(null);
+    setFocusEmailNotice(null);
     await loadData();
   }
 
@@ -624,10 +644,11 @@ export default function SpaTherapistsPage() {
                   className="flex w-full min-w-0 flex-col gap-3.5 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 transition hover:border-white/[0.14] sm:p-4 lg:flex-row lg:items-start lg:justify-between"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-3">
-                    {th.consultantPhotoUrl ? (
+                    {th.consultantPhotoUrl && !brokenPhotoIds[th.id] ? (
                       <img
                         src={th.consultantPhotoUrl}
                         alt={th.displayName}
+                        onError={() => setBrokenPhotoIds((prev) => ({ ...prev, [th.id]: true }))}
                         className="h-12 w-12 shrink-0 rounded-full object-cover object-top ring-1 ring-[#d894a3]/40 sm:h-14 sm:w-14"
                       />
                     ) : (
@@ -1157,7 +1178,10 @@ export default function SpaTherapistsPage() {
       <SpaModal
         open={Boolean(consultantTherapist)}
         onOpenChange={(open) => {
-          if (!open) setConsultantTherapist(null);
+          if (!open) {
+            setConsultantTherapist(null);
+            setFocusEmailNotice(null);
+          }
         }}
         eyebrow="Specialist Profile"
         title={consultantTherapist ? consultantTherapist.displayName : 'Edit Profile'}
@@ -1167,7 +1191,10 @@ export default function SpaTherapistsPage() {
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setConsultantTherapist(null)}
+              onClick={() => {
+                setConsultantTherapist(null);
+                setFocusEmailNotice(null);
+              }}
               className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06]"
             >
               Cancel
@@ -1184,11 +1211,58 @@ export default function SpaTherapistsPage() {
         }
       >
         <form id="edit-profile-form" onSubmit={saveConsultantProfile} className="space-y-4">
+          {focusEmailNotice && (
+            <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">
+              {focusEmailNotice}
+            </div>
+          )}
+
           <SpaImageInput
             label="Portrait Photo"
             value={consultantDraft.consultantPhotoUrl}
             onChange={(url) => setConsultantDraft((d) => ({ ...d, consultantPhotoUrl: url }))}
           />
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-300">Display Name *</label>
+              <input
+                required
+                value={consultantDraft.displayName}
+                onChange={(e) => setConsultantDraft((d) => ({ ...d, displayName: e.target.value }))}
+                placeholder="e.g. Amara Okafor"
+                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#0c1624] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Email (login &amp; invite)
+              </label>
+              <input
+                type="email"
+                autoFocus={Boolean(focusEmailNotice)}
+                value={consultantDraft.email}
+                onChange={(e) => {
+                  setConsultantDraft((d) => ({ ...d, email: e.target.value }));
+                  if (focusEmailNotice) setFocusEmailNotice(null);
+                }}
+                placeholder="practitioner@yourspa.com"
+                className={cn(
+                  'h-10 w-full rounded-xl border bg-[#0c1624] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60',
+                  focusEmailNotice ? 'border-amber-400/70 ring-1 ring-amber-400/40' : 'border-white/[0.1]',
+                )}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">Phone</label>
+              <input
+                value={consultantDraft.phone}
+                onChange={(e) => setConsultantDraft((d) => ({ ...d, phone: e.target.value }))}
+                placeholder="+234 800 000 0000"
+                className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#0c1624] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+              />
+            </div>
+          </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-300">

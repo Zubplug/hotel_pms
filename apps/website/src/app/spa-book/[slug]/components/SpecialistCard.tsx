@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   extractTherapistExperience,
   fmtNaira,
@@ -80,12 +80,15 @@ export function SpecialistAvatar({
             : "bg-[#f4dfe5] text-[#7d4252]"
           : "bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]";
 
-  if (therapist.consultantPhotoUrl) {
+  const [imgError, setImgError] = useState(false);
+
+  if (therapist.consultantPhotoUrl && !imgError) {
     return (
       <img
         src={therapist.consultantPhotoUrl}
         alt={therapist.displayName}
         loading="lazy"
+        onError={() => setImgError(true)}
         className={`${dims} ${radius} shrink-0 object-cover object-top ${ringClass}`}
       />
     );
@@ -465,6 +468,8 @@ export function FeaturedSpecialistCard({
   const hasRating =
     therapist.consultantRatingAvg != null && (therapist.consultantRatingCount ?? 0) > 0;
 
+  const [imgError, setImgError] = useState(false);
+
   return (
     <button
       type="button"
@@ -473,11 +478,12 @@ export function FeaturedSpecialistCard({
     >
       {/* Portrait Header */}
       <div className="relative h-44 w-full overflow-hidden bg-[linear-gradient(135deg,#efe5d4_0%,#f7f2ea_100%)]">
-        {therapist.consultantPhotoUrl ? (
+        {therapist.consultantPhotoUrl && !imgError ? (
           <img
             src={therapist.consultantPhotoUrl}
             alt={therapist.displayName}
             loading="lazy"
+            onError={() => setImgError(true)}
             className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105"
           />
         ) : (
