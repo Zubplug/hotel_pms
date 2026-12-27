@@ -660,6 +660,89 @@ public partial class LocalRepository
         return new { id = item.Id, status = item.Status, completedAt = item.CompletedAt?.ToString("O"), reversedAmount };
     }
 
+    public async Task<object> ReplyGuestRequestAsync(string requestId, string replyText, string? status, string userId, string staffName, string deviceId)
+    {
+        await _dbContext.ApplyFrontDeskOpsSchemaAsync();
+        var item = await _dbContext.GuestServiceRequests.FirstOrDefaultAsync(r => r.Id == requestId);
+        if (item == null) throw new InvalidOperationException("Guest request not found.");
+
+        var trimmed = (replyText ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(trimmed)) throw new InvalidOperationException("Reply message cannot be empty.");
+
+        var messageId = Guid.NewGuid().ToString();
+        var createdAt = DateTime.UtcNow.ToString("O");
+        var senderName = string.IsNullOrWhiteSpace(staffName) ? "Front Desk" : staffName.Trim();
+
+        // Merge into existing DetailsJson while preserving source, slaMinutes, charge metadata, and prior messages
+        var dict = new Dictionary<string, object?>();
+        var messages = new List<object>();
+        if (!string.IsNullOrWhiteSpace(item.DetailsJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(item.DetailsJson);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        if (prop.Name == "messages" && prop.Value.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var m in prop.Value.EnumerateArray())
+                            {
+                                messages.Add(JsonSerializer.Deserialize<object>(m.GetRawText())!);
+                            }
+                        }
+                        else
+                        {
+                            dict[prop.Name] = JsonSerializer.Deserialize<object>(prop.Value.GetRawText());
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        var msgObj = new { id = messageId, sender = "STAFF", senderName, text = trimmed, createdAt };
+        messages.Add(msgObj);
+        dict["messages"] = messages;
+        dict["lastReplyAt"] = createdAt;
+        dict["updatedByStaffId"] = userId;
+        item.DetailsJson = JsonSerializer.Serialize(dict);
+
+        string? nextStatus = null;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            nextStatus = status.Trim().ToUpperInvariant();
+            item.Status = nextStatus;
+            item.CompletedAt = nextStatus == "COMPLETED" ? DateTime.UtcNow : null;
+        }
+        item.UpdatedAt = DateTime.UtcNow;
+        item.IsDirty = true;
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = $"guest-req:reply:{item.Id}:{messageId}",
+            PropertyId = item.PropertyId,
+            DeviceId = deviceId,
+            OperatorId = userId,
+            AggregateType = "GUEST_REQUEST",
+            AggregateId = item.Id,
+            EventType = "REPLY",
+            AggregateVersion = 2,
+            Status = "PENDING",
+            CreatedAt = DateTime.UtcNow,
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                message = msgObj,
+                status = nextStatus
+            })
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new { id = item.Id, status = item.Status, message = msgObj };
+    }
+
     public async Task<List<object>> ListShiftLogsAsync(string propertyId, string? filter = null, string? category = null)
     {
         await _dbContext.ApplyFrontDeskOpsSchemaAsync();

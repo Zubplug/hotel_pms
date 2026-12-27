@@ -5652,6 +5652,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 if (el.TryGetProperty("requestedAt", out var ra) && DateTime.TryParse(ra.GetString(), out var rad)) existing.RequestedAt = rad.ToUniversalTime();
                 if (el.TryGetProperty("scheduledFor", out var sf) && sf.ValueKind == JsonValueKind.String && DateTime.TryParse(sf.GetString(), out var sfd)) existing.ScheduledFor = sfd.ToUniversalTime();
                 if (el.TryGetProperty("completedAt", out var ca) && ca.ValueKind == JsonValueKind.String && DateTime.TryParse(ca.GetString(), out var cad)) existing.CompletedAt = cad.ToUniversalTime();
+                if (el.TryGetProperty("details", out var det) && det.ValueKind == JsonValueKind.Object) existing.DetailsJson = det.GetRawText();
                 existing.IsActive = !el.TryGetProperty("isActive", out var ia) || ia.GetBoolean();
                 existing.UpdatedAt = DateTime.UtcNow;
                 existing.IsDirty = false;

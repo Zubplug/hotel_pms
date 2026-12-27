@@ -142,6 +142,7 @@ export interface LodgeCoreDataProvider {
       } | null;
     }): Promise<any>;
     updateStatus(id: string, status: string): Promise<any>;
+    reply?(id: string, replyText: string, status?: string): Promise<any>;
   };
   shiftLogs?: {
     list(propertyId: string, params?: { filter?: string; category?: string }): Promise<any>;

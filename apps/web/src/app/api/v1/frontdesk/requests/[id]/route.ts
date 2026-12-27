@@ -1,9 +1,11 @@
 import { NextRequest } from 'next/server';
+import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import prisma, { Prisma } from '@hotel-pms/db';
 import { auth } from '@/lib/auth';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { assertPropertyAccess, ForbiddenError } from '@/lib/property-access';
+import { parseGuestRequestDetails, type GuestRequestMessage } from '@/lib/guest-request-sla';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -13,6 +15,7 @@ const patchSchema = z.object({
   scheduledFor: z.string().optional().nullable(),
   assignedTo: z.string().uuid().optional().nullable(),
   notes: z.string().max(500).optional(),
+  replyText: z.string().min(1).max(500).optional(),
   reverseCharge: z.boolean().optional().default(true),
 });
 
@@ -21,6 +24,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const session = await auth();
     if (!session?.user) return errorResponse('UNAUTHORIZED', 'Unauthorized', 401);
     const staffId = (session.user as { id: string }).id;
+    const staffName = (session.user as { name?: string | null }).name?.trim() || 'Front Desk';
     const { id } = await params;
 
     const existing = await prisma.guestServiceRequest.findUnique({ where: { id } });
@@ -103,8 +107,25 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         }
       }
 
+      const existingMeta = parseGuestRequestDetails(existingDetails, existing.type);
+      const nextMessages: GuestRequestMessage[] = data.replyText
+        ? [
+            ...existingMeta.messages,
+            {
+              id: randomUUID(),
+              sender: 'STAFF',
+              senderName: staffName,
+              text: data.replyText.trim(),
+              createdAt: new Date().toISOString(),
+            },
+          ]
+        : existingMeta.messages;
+
       const nextDetails: Record<string, unknown> = {
         ...existingDetails,
+        ...(data.replyText
+          ? { messages: nextMessages, lastReplyAt: new Date().toISOString(), updatedByStaffId: staffId }
+          : {}),
         ...(data.notes !== undefined
           ? { lastNote: data.notes, updatedByStaffId: staffId, updatedAt: new Date().toISOString() }
           : {}),
@@ -117,6 +138,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           : {}),
       };
 
+      const shouldPersistDetails = data.notes !== undefined || Boolean(data.replyText) || voidedCount > 0;
+
       const updated = await tx.guestServiceRequest.update({
         where: { id },
         data: {
@@ -126,7 +149,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           ...(data.description !== undefined ? { description: data.description.trim() } : {}),
           ...(scheduledDate !== undefined ? { scheduledFor: scheduledDate } : {}),
           ...(data.assignedTo !== undefined ? { assignedTo: data.assignedTo } : {}),
-          ...(data.notes !== undefined || voidedCount > 0 ? { details: nextDetails as Prisma.InputJsonValue } : {}),
+          ...(shouldPersistDetails ? { details: nextDetails as Prisma.InputJsonValue } : {}),
         },
       });
 

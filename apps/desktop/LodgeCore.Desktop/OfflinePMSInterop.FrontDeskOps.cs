@@ -187,6 +187,20 @@ public partial class OfflinePMSInterop
         }
     }
 
+    public async Task<string> ReplyGuestRequestAsync(string requestId, string replyText, string? status = null)
+    {
+        try
+        {
+            var actor = await ResolveFrontDeskOpsActorAsync();
+            var data = await _repo.ReplyGuestRequestAsync(requestId, replyText, status, actor.UserId, actor.StaffName, actor.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message }, _jsonOptions);
+        }
+    }
+
     public async Task<string> ListShiftLogsAsync(string propertyId, string? filter = null, string? category = null)
     {
         try

@@ -634,6 +634,12 @@ public partial class MainPage : ContentPage
                         parameters?["id"]?.ToString() ?? "",
                         parameters?["status"]?.ToString() ?? "COMPLETED");
                     break;
+                case "guestRequests.reply":
+                    responseData = await pmsInterop.ReplyGuestRequestAsync(
+                        parameters?["id"]?.ToString() ?? "",
+                        parameters?["replyText"]?.ToString() ?? "",
+                        parameters?["status"]?.ToString());
+                    break;
                 case "guests.updateAlert":
                     responseData = await pmsInterop.UpdateGuestAlertAsync(parameters?.ToString() ?? "{}");
                     break;

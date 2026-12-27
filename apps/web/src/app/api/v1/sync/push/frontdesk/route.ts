@@ -5754,6 +5754,36 @@ export async function POST(req: NextRequest) {
                   },
                 });
               }
+            } else if (eventType === "REPLY" && isUuid(aggregateId)) {
+              const existing = await tx.guestServiceRequest.findUnique({ where: { id: aggregateId } });
+              if (existing && existing.propertyId === property.id) {
+                const msg = payload.message && typeof payload.message === "object" ? payload.message : null;
+                if (msg && typeof msg.id === "string" && typeof msg.text === "string" && msg.text.trim()) {
+                  const existingDetails =
+                    existing.details && typeof existing.details === "object" && !Array.isArray(existing.details)
+                      ? (existing.details as Record<string, any>)
+                      : {};
+                  const prevMessages = Array.isArray(existingDetails.messages) ? existingDetails.messages : [];
+                  const alreadyExists = prevMessages.some((m: any) => m?.id === msg.id);
+                  const nextMessages = alreadyExists ? prevMessages : [...prevMessages, msg];
+                  const nextStatus =
+                    typeof payload.status === "string" &&
+                    ["PENDING", "ACKNOWLEDGED", "IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(payload.status.toUpperCase())
+                      ? payload.status.toUpperCase()
+                      : undefined;
+                  await tx.guestServiceRequest.update({
+                    where: { id: aggregateId },
+                    data: {
+                      ...(nextStatus ? { status: nextStatus, completedAt: nextStatus === "COMPLETED" ? new Date() : null } : {}),
+                      details: {
+                        ...existingDetails,
+                        messages: nextMessages,
+                        lastReplyAt: msg.createdAt || new Date().toISOString(),
+                      },
+                    },
+                  });
+                }
+              }
             }
           } else if (aggregateType === "RESERVATION" && eventType === "UPDATE_PRIORITIES" && isUuid(aggregateId)) {
             const reservation = await tx.reservation.findUnique({

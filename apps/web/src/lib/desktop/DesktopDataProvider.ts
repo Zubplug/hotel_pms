@@ -408,6 +408,9 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     updateStatus: async (id: string, status: string) => {
       return invokeDesktop('guestRequests.updateStatus', { id, status });
     },
+    reply: async (id: string, replyText: string, status?: string) => {
+      return invokeDesktop('guestRequests.reply', { id, replyText, ...(status ? { status } : {}) });
+    },
   },
 
   shiftLogs: {

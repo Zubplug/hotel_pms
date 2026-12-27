@@ -6,8 +6,9 @@ import {
   ShoppingCart, X, Plus, Minus, ChevronRight, ChevronLeft,
   Hotel, Clock, CheckCircle2, Loader2, CreditCard, Banknote,
   ChefHat, Bell, Star, Sparkles, Bed, Shirt, AlarmClock,
-  RefreshCw, AlertTriangle, Send, Package,
+  RefreshCw, AlertTriangle, Send, Package, MessageSquare,
 } from 'lucide-react';
+import { GuestDeskRequestsPanel } from '@/components/room-service/GuestDeskRequestsPanel';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -337,6 +338,8 @@ function RoomServicePageInner() {
 
   // ── UI State ────────────────────────────────────────────────────────
   const [view, setView] = useState<ViewState>('menu');
+  const [deskTab, setDeskTab] = useState<'food' | 'desk'>('food');
+  const [activeRequestCount, setActiveRequestCount] = useState(0);
   const [activeCategory, setActiveCategory] = useState('all');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedAmenities, setSelectedAmenities] = useState<Amenity[]>([]);
@@ -587,8 +590,62 @@ function RoomServicePageInner() {
           </div>
         </header>
 
-      {/* ── Category Bar ──────────────────────────────────────────────── */}
+      {/* ── Primary Mode Switcher (Food & Drinks vs Front Desk) ───────── */}
       {view === 'menu' && (
+        <div className="relative z-10 px-5 pb-3">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] p-1">
+            <button
+              type="button"
+              onClick={() => setDeskTab('food')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all ${
+                deskTab === 'food'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              <ChefHat className="w-3.5 h-3.5" />
+              Food &amp; Drinks
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeskTab('desk')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-all ${
+                deskTab === 'desk'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              Front Desk
+              {activeRequestCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-black leading-none ${
+                    deskTab === 'desk'
+                      ? 'bg-slate-950/20 text-slate-950'
+                      : 'bg-amber-500/25 text-amber-300'
+                  }`}
+                >
+                  {activeRequestCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Front Desk Requests & Messaging Tab ───────────────────────── */}
+      {view === 'menu' && deskTab === 'desk' && (
+        <div className="relative z-10 flex-1 overflow-y-auto">
+          <GuestDeskRequestsPanel
+            qrToken={qrToken}
+            isCheckedIn={Boolean(roomInfo?.stay?.isCheckedIn)}
+            onActiveCountChange={setActiveRequestCount}
+          />
+        </div>
+      )}
+
+      {/* ── Category Bar ──────────────────────────────────────────────── */}
+      {view === 'menu' && deskTab === 'food' && (
         <div ref={categoryBarRef} className="relative z-10 flex gap-2 px-5 pb-2 overflow-x-auto scrollbar-hide">
           <button
             onClick={() => setActiveCategory('all')}
@@ -629,10 +686,10 @@ function RoomServicePageInner() {
       )}
 
       {/* ── Content ───────────────────────────────────────────────────── */}
-      <main className="relative z-10 flex-1 overflow-y-auto px-5 pb-32">
+      <main className={`relative z-10 flex-1 overflow-y-auto px-5 pb-32 ${view === 'menu' && deskTab === 'desk' ? 'hidden' : ''}`}>
 
         {/* MENU VIEW */}
-        {view === 'menu' && (
+        {view === 'menu' && deskTab === 'food' && (
           <>
             {/* Products Grid */}
             {activeCategory !== 'amenities' && (
@@ -891,7 +948,7 @@ function RoomServicePageInner() {
 
       {/* ── Bottom Bar ─────────────────────────────────────────────────── */}
       <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] p-4 bg-gradient-to-t from-[#0d0d1a] via-[#0d0d1a]/95 to-transparent z-20">
-        {view === 'menu' && (cart.length > 0 || selectedAmenities.length > 0) && (
+        {view === 'menu' && deskTab === 'food' && (cart.length > 0 || selectedAmenities.length > 0) && (
           <button
             onClick={() => setView('cart')}
             className="w-full flex items-center justify-between px-5 py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-sm shadow-2xl shadow-amber-500/40 active:scale-[0.98] transition-transform"

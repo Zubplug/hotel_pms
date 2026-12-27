@@ -354,6 +354,12 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         body: JSON.stringify({ status }),
       });
     },
+    reply: async (id: string, replyText: string, status?: string) => {
+      return apiFetch(`/api/v1/frontdesk/requests/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ replyText, ...(status ? { status } : {}) }),
+      });
+    },
   },
 
   shiftLogs: {
