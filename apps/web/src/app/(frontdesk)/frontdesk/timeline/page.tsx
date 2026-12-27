@@ -42,17 +42,7 @@ import { FrontDeskExtendStayDialog } from '@/components/frontdesk/FrontDeskExten
 import { FrontDeskCheckInDialog } from '@/components/frontdesk/FrontDeskCheckInDialog';
 import { FrontDeskQuickCheckoutDialog } from '@/components/frontdesk/FrontDeskQuickCheckoutDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  FRONTDESK_SELECT_CONTENT_CLASS,
-  FRONTDESK_SELECT_TRIGGER_CLASS,
-} from '@/components/frontdesk/frontdesk-modal-shell';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 import { cn } from '@/lib/utils';
 
 type RangeDays = 7 | 14 | 21;
@@ -408,19 +398,16 @@ export default function FrontDeskTimelinePage() {
               className="w-48 rounded-lg border border-white/10 bg-[#09090B] pl-8 pr-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
             />
           </div>
-          <Select value={roomTypeFilter} onValueChange={(v) => setRoomTypeFilter(v ?? 'ALL')}>
-            <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'h-9 w-44 text-xs')}>
-              <SelectValue placeholder="All Room Types">
-                {roomTypeFilter === 'ALL' ? 'All Room Types' : roomTypeFilter}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-              <SelectItem value="ALL">All Room Types</SelectItem>
-              {roomTypes.map((rt) => (
-                <SelectItem key={rt} value={rt}>{rt}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FrontDeskDropdown
+            value={roomTypeFilter}
+            onChange={setRoomTypeFilter}
+            placeholder="All Room Types"
+            className="w-48"
+            options={[
+              { value: 'ALL', label: 'All Room Types' },
+              ...roomTypes.map((rt) => ({ value: rt, label: rt })),
+            ]}
+          />
         </div>
       </div>
 

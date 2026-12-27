@@ -28,17 +28,7 @@ import {
   FrontDeskStatusBadge,
 } from '@/components/frontdesk/frontdesk-ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  FRONTDESK_SELECT_CONTENT_CLASS,
-  FRONTDESK_SELECT_TRIGGER_CLASS,
-} from '@/components/frontdesk/frontdesk-modal-shell';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 import { AmountInput } from '@/components/ui/amount-input';
 import { FrontDeskDateTimePicker } from '@/components/frontdesk/frontdesk-date-time';
 import { cn } from '@/lib/utils';
@@ -305,17 +295,19 @@ export default function FrontDeskRequestsPage() {
             </button>
           ))}
         </div>
-        <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v ?? 'ALL')}>
-          <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'h-9 w-44 text-xs')}>
-            <SelectValue placeholder="All Types" />
-          </SelectTrigger>
-          <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-            <SelectItem value="ALL">All Types</SelectItem>
-            {REQUEST_TYPES.map((t) => (
-              <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <FrontDeskDropdown
+          value={typeFilter}
+          onChange={setTypeFilter}
+          placeholder="All Types"
+          className="w-48"
+          options={[
+            { value: 'ALL', label: 'All Types' },
+            ...REQUEST_TYPES.map((t) => {
+              const Icon = t.icon;
+              return { value: t.value, label: t.label, icon: <Icon className="h-3.5 w-3.5" /> };
+            }),
+          ]}
+        />
       </div>
 
       {isLoading ? (
@@ -437,88 +429,86 @@ export default function FrontDeskRequestsPage() {
           <form onSubmit={handleCreate} className="space-y-4 mt-2">
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">In-House Guest</label>
-              <Select
-                value={form.reservationId || '__NONE__'}
-                onValueChange={(v) => setForm((f) => ({ ...f, reservationId: !v || v === '__NONE__' ? '' : v }))}
-              >
-                <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs')}>
-                  <SelectValue placeholder="Select guest & room…" />
-                </SelectTrigger>
-                <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-                  <SelectItem value="__NONE__">Select guest &amp; room…</SelectItem>
-                  {activeReservations.map((r: any) => {
-                    const roomNo = r.reservationRooms?.[0]?.room?.number || r.roomNumber || '—';
-                    const gName = r.primaryGuest ? `${r.primaryGuest.firstName} ${r.primaryGuest.lastName}` : (r.guestName || 'Guest');
-                    return (
-                      <SelectItem key={r.id} value={r.id}>
-                        Room {roomNo} — {gName}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
+              <div className="mt-1">
+                <FrontDeskDropdown
+                  value={form.reservationId || '__NONE__'}
+                  onChange={(v) => setForm((f) => ({ ...f, reservationId: !v || v === '__NONE__' ? '' : v }))}
+                  placeholder="Select guest & room…"
+                  options={[
+                    { value: '__NONE__', label: 'Select guest & room…' },
+                    ...activeReservations.map((r: any) => {
+                      const roomNo = r.reservationRooms?.[0]?.room?.number || r.roomNumber || '—';
+                      const gName = r.primaryGuest ? `${r.primaryGuest.firstName} ${r.primaryGuest.lastName}` : (r.guestName || 'Guest');
+                      return {
+                        value: r.id,
+                        label: `Room ${roomNo} — ${gName}`,
+                        sublabel: r.confirmationNumber ? `Ref ${r.confirmationNumber}` : undefined,
+                      };
+                    }),
+                  ]}
+                />
+              </div>
             </div>
             <div>
               <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Service (from Admin catalog)</label>
-              <Select
-                value={form.catalogItemId || '__CUSTOM__'}
-                onValueChange={(v) => {
-                  const id = !v || v === '__CUSTOM__' ? '' : v;
-                  const found = activeCatalog.find((c) => c.id === id);
-                  if (found) {
-                    setForm((f) => ({
-                      ...f,
-                      catalogItemId: id,
-                      type: found.type,
-                      charge: found.price > 0 ? String(found.price) : '',
-                      postChargeToFolio: found.price > 0,
-                      description: f.description.trim() ? f.description : found.name,
-                      pricingMode: 'FULL',
-                      discountFinalFee: '',
-                      concessionReason: '',
-                    }));
-                  } else {
-                    setForm((f) => ({
-                      ...f,
-                      catalogItemId: '',
-                      pricingMode: 'FULL',
-                      discountFinalFee: '',
-                      concessionReason: '',
-                    }));
-                  }
-                }}
-              >
-                <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 border-[#E5C17B]/35 text-xs')}>
-                  <SelectValue placeholder="Custom request (manual)" />
-                </SelectTrigger>
-                <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-                  <SelectItem value="__CUSTOM__">Custom request (manual)</SelectItem>
-                  {activeCatalog.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name} — {item.price > 0 ? `₦${item.price.toLocaleString()}` : 'Free'}
-                      {item.unit === 'PER_NIGHT' ? ' / night' : item.unit === 'PER_GUEST' ? ' / guest' : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="mt-1">
+                <FrontDeskDropdown
+                  value={form.catalogItemId || '__CUSTOM__'}
+                  placeholder="Custom request (manual)"
+                  className="border-[#E5C17B]/35"
+                  onChange={(v) => {
+                    const id = !v || v === '__CUSTOM__' ? '' : v;
+                    const found = activeCatalog.find((c) => c.id === id);
+                    if (found) {
+                      setForm((f) => ({
+                        ...f,
+                        catalogItemId: id,
+                        type: found.type,
+                        charge: found.price > 0 ? String(found.price) : '',
+                        postChargeToFolio: found.price > 0,
+                        description: f.description.trim() ? f.description : found.name,
+                        pricingMode: 'FULL',
+                        discountFinalFee: '',
+                        concessionReason: '',
+                      }));
+                    } else {
+                      setForm((f) => ({
+                        ...f,
+                        catalogItemId: '',
+                        pricingMode: 'FULL',
+                        discountFinalFee: '',
+                        concessionReason: '',
+                      }));
+                    }
+                  }}
+                  options={[
+                    { value: '__CUSTOM__', label: 'Custom request (manual)', sublabel: 'Enter type and optional charge manually' },
+                    ...activeCatalog.map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                      sublabel: item.unit === 'PER_NIGHT' ? 'Per night' : item.unit === 'PER_GUEST' ? 'Per guest' : 'Per request',
+                      badge: item.price > 0 ? `₦${item.price.toLocaleString()}` : 'Free',
+                      badgeColor: item.price > 0 ? 'bg-[#E5C17B]/15 text-[#F3DDA8]' : 'bg-emerald-500/15 text-emerald-300',
+                    })),
+                  ]}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Type</label>
-                <Select
-                  value={form.type}
-                  disabled={Boolean(selectedCatalogItem)}
-                  onValueChange={(v) => { if (v) setForm((f) => ({ ...f, type: v })); }}
-                >
-                  <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs disabled:opacity-60')}>
-                    <SelectValue placeholder="Type" />
-                  </SelectTrigger>
-                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-                    {REQUEST_TYPES.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="mt-1">
+                  <FrontDeskDropdown
+                    value={form.type}
+                    disabled={Boolean(selectedCatalogItem)}
+                    placeholder="Type"
+                    onChange={(v) => setForm((f) => ({ ...f, type: v }))}
+                    options={REQUEST_TYPES.map((t) => {
+                      const Icon = t.icon;
+                      return { value: t.value, label: t.label, icon: <Icon className="h-3.5 w-3.5" /> };
+                    })}
+                  />
+                </div>
               </div>
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Scheduled For</label>

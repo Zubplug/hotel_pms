@@ -25,17 +25,7 @@ import {
   FrontDeskMetricTile,
 } from '@/components/frontdesk/frontdesk-ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  FRONTDESK_SELECT_CONTENT_CLASS,
-  FRONTDESK_SELECT_TRIGGER_CLASS,
-} from '@/components/frontdesk/frontdesk-modal-shell';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 import { cn } from '@/lib/utils';
 
 const CATEGORIES = ['GENERAL', 'ARRIVAL', 'DEPARTURE', 'VIP', 'HOUSEKEEPING', 'MAINTENANCE', 'BILLING', 'INCIDENT'] as const;
@@ -185,17 +175,16 @@ export default function FrontDeskLogbookPage() {
             </button>
           ))}
         </div>
-        <Select value={category} onValueChange={(v) => setCategory(v ?? 'ALL')}>
-          <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'h-9 w-44 text-xs')}>
-            <SelectValue placeholder="All Categories" />
-          </SelectTrigger>
-          <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-            <SelectItem value="ALL">All Categories</SelectItem>
-            {CATEGORIES.map((c) => (
-              <SelectItem key={c} value={c}>{c}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <FrontDeskDropdown
+          value={category}
+          onChange={setCategory}
+          placeholder="All Categories"
+          className="w-48"
+          options={[
+            { value: 'ALL', label: 'All Categories' },
+            ...CATEGORIES.map((c) => ({ value: c, label: c.charAt(0) + c.slice(1).toLowerCase() })),
+          ]}
+        />
       </div>
 
       {isLoading ? (
@@ -326,29 +315,29 @@ export default function FrontDeskLogbookPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Category</label>
-                <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v ?? 'GENERAL' }))}>
-                  <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs')}>
-                    <SelectValue placeholder="Category" />
-                  </SelectTrigger>
-                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-                    {CATEGORIES.map((c) => (
-                      <SelectItem key={c} value={c}>{c}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="mt-1">
+                  <FrontDeskDropdown
+                    value={form.category}
+                    onChange={(v) => setForm((f) => ({ ...f, category: v }))}
+                    placeholder="Category"
+                    options={CATEGORIES.map((c) => ({ value: c, label: c.charAt(0) + c.slice(1).toLowerCase() }))}
+                  />
+                </div>
               </div>
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Priority</label>
-                <Select value={form.priority} onValueChange={(v) => setForm((f) => ({ ...f, priority: v ?? 'NORMAL' }))}>
-                  <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs')}>
-                    <SelectValue placeholder="Priority" />
-                  </SelectTrigger>
-                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-                    <SelectItem value="NORMAL">Normal</SelectItem>
-                    <SelectItem value="HIGH">High</SelectItem>
-                    <SelectItem value="URGENT">Urgent (auto-pins)</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="mt-1">
+                  <FrontDeskDropdown
+                    value={form.priority}
+                    onChange={(v) => setForm((f) => ({ ...f, priority: v }))}
+                    placeholder="Priority"
+                    options={[
+                      { value: 'NORMAL', label: 'Normal', badge: 'STD', badgeColor: 'bg-white/[0.06] text-slate-300' },
+                      { value: 'HIGH', label: 'High', badge: 'HIGH', badgeColor: 'bg-amber-500/15 text-amber-300' },
+                      { value: 'URGENT', label: 'Urgent', sublabel: 'Auto-pins to top', badge: 'URGENT', badgeColor: 'bg-rose-500/15 text-rose-300' },
+                    ]}
+                  />
+                </div>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 items-end">

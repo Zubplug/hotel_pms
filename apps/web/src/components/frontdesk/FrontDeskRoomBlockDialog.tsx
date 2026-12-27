@@ -6,17 +6,7 @@ import { Ban, Calendar, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  FRONTDESK_SELECT_CONTENT_CLASS,
-  FRONTDESK_SELECT_TRIGGER_CLASS,
-} from '@/components/frontdesk/frontdesk-modal-shell';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 import { FrontDeskDatePicker } from '@/components/frontdesk/frontdesk-date-time';
 import { formatRoomNumber } from '@/lib/format-room';
 
@@ -150,16 +140,16 @@ export function FrontDeskRoomBlockDialog({
 
           <form onSubmit={handleCreate} className="space-y-3 border-t border-white/[0.08] pt-3">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Create New Block</p>
-            <Select value={type} onValueChange={(v) => { if (v) setType(v); }}>
-              <SelectTrigger className={FRONTDESK_SELECT_TRIGGER_CLASS}>
-                <SelectValue placeholder="Block type" />
-              </SelectTrigger>
-              <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-                <SelectItem value="OUT_OF_ORDER">Out of Order (OOO)</SelectItem>
-                <SelectItem value="OUT_OF_SERVICE">Out of Service (OOS)</SelectItem>
-                <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
-              </SelectContent>
-            </Select>
+            <FrontDeskDropdown
+              value={type}
+              onChange={setType}
+              placeholder="Block type"
+              options={[
+                { value: 'OUT_OF_ORDER', label: 'Out of Order (OOO)', sublabel: 'Removes room from sellable inventory', badge: 'OOO', badgeColor: 'bg-rose-500/15 text-rose-300' },
+                { value: 'OUT_OF_SERVICE', label: 'Out of Service (OOS)', sublabel: 'Temporary hold, still counted in inventory', badge: 'OOS', badgeColor: 'bg-amber-500/15 text-amber-300' },
+                { value: 'MAINTENANCE', label: 'Maintenance', sublabel: 'Scheduled repair or inspection', badge: 'MAINT', badgeColor: 'bg-sky-500/15 text-sky-300' },
+              ]}
+            />
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] text-slate-400">Start Date</label>

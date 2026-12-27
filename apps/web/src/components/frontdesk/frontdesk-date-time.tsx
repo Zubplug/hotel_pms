@@ -7,15 +7,15 @@ import { cn } from '@/lib/utils';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { FRONTDESK_SELECT_CONTENT_CLASS } from '@/components/frontdesk/frontdesk-modal-shell';
+  FrontDeskDropdown,
+  type FrontDeskDropdownOption,
+} from '@/components/frontdesk/FrontDeskDropdown';
 
-const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const HOURS: FrontDeskDropdownOption[] = Array.from({ length: 24 }, (_, i) => {
+  const v = String(i).padStart(2, '0');
+  return { value: v, label: v };
+});
+
 const BASE_MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 
 function parseYmd(value?: string | null): Date | undefined {
@@ -40,9 +40,9 @@ function parseHHMM(value?: string | null): { hour: string; minute: string } {
   };
 }
 
-function minuteOptionsFor(current: string): string[] {
-  if (BASE_MINUTES.includes(current)) return BASE_MINUTES;
-  return [...BASE_MINUTES, current].sort();
+function minuteOptionsFor(current: string): FrontDeskDropdownOption[] {
+  const list = BASE_MINUTES.includes(current) ? BASE_MINUTES : [...BASE_MINUTES, current].sort();
+  return list.map((m) => ({ value: m, label: m }));
 }
 
 const FRONTDESK_CALENDAR_CLASS =
@@ -130,49 +130,31 @@ export function FrontDeskTimePicker({
   return (
     <div
       className={cn(
-        'inline-flex items-center gap-1 rounded-xl border border-white/15 bg-[#111216] px-2 py-1',
+        'inline-flex items-center gap-1 rounded-xl border border-white/15 bg-[#09090B] px-2 py-1',
         disabled && 'opacity-50',
         className,
       )}
     >
       <Clock className="mr-0.5 h-3.5 w-3.5 shrink-0 text-[#E5C17B]/80" />
-      <Select
+      <FrontDeskDropdown
         value={hour}
         disabled={disabled}
-        onValueChange={(v) => {
-          if (v) onChange(`${v}:${minute}`);
-        }}
-      >
-        <SelectTrigger className="h-7 w-[54px] border-0 bg-transparent px-1.5 text-xs font-mono font-semibold text-white shadow-none focus:ring-1 focus:ring-[#E5C17B]/40">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className={cn(FRONTDESK_SELECT_CONTENT_CLASS, 'max-h-56 min-w-[68px]')}>
-          {HOURS.map((h) => (
-            <SelectItem key={h} value={h} className="font-mono text-xs">
-              {h}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={HOURS}
+        size="xs"
+        minPanelWidth={88}
+        onChange={(v) => onChange(`${v}:${minute}`)}
+        className="w-[56px] border-0 bg-transparent font-mono font-semibold hover:bg-white/[0.06]"
+      />
       <span className="font-mono text-xs font-bold text-slate-400">:</span>
-      <Select
+      <FrontDeskDropdown
         value={minute}
         disabled={disabled}
-        onValueChange={(v) => {
-          if (v) onChange(`${hour}:${v}`);
-        }}
-      >
-        <SelectTrigger className="h-7 w-[54px] border-0 bg-transparent px-1.5 text-xs font-mono font-semibold text-white shadow-none focus:ring-1 focus:ring-[#E5C17B]/40">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className={cn(FRONTDESK_SELECT_CONTENT_CLASS, 'max-h-56 min-w-[68px]')}>
-          {minutes.map((m) => (
-            <SelectItem key={m} value={m} className="font-mono text-xs">
-              {m}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={minutes}
+        size="xs"
+        minPanelWidth={88}
+        onChange={(v) => onChange(`${hour}:${v}`)}
+        className="w-[56px] border-0 bg-transparent font-mono font-semibold hover:bg-white/[0.06]"
+      />
     </div>
   );
 }
@@ -270,41 +252,23 @@ export function FrontDeskDateTimePicker({
             Time
           </span>
           <div className="flex items-center gap-1">
-            <Select
+            <FrontDeskDropdown
               value={hour}
-              onValueChange={(v) => {
-                if (v) updateDateTime(selectedDate ?? new Date(), v, minute);
-              }}
-            >
-              <SelectTrigger className="h-7 w-[58px] border border-white/10 bg-[#14161D] px-2 text-xs font-mono font-semibold text-white">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className={cn(FRONTDESK_SELECT_CONTENT_CLASS, 'max-h-56 min-w-[68px]')}>
-                {HOURS.map((h) => (
-                  <SelectItem key={h} value={h} className="font-mono text-xs">
-                    {h}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={HOURS}
+              size="xs"
+              minPanelWidth={88}
+              onChange={(v) => updateDateTime(selectedDate ?? new Date(), v, minute)}
+              className="w-[58px] font-mono font-semibold"
+            />
             <span className="font-mono text-xs font-bold text-slate-400">:</span>
-            <Select
+            <FrontDeskDropdown
               value={minute}
-              onValueChange={(v) => {
-                if (v) updateDateTime(selectedDate ?? new Date(), hour, v);
-              }}
-            >
-              <SelectTrigger className="h-7 w-[58px] border border-white/10 bg-[#14161D] px-2 text-xs font-mono font-semibold text-white">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className={cn(FRONTDESK_SELECT_CONTENT_CLASS, 'max-h-56 min-w-[68px]')}>
-                {minutes.map((m) => (
-                  <SelectItem key={m} value={m} className="font-mono text-xs">
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={minutes}
+              size="xs"
+              minPanelWidth={88}
+              onChange={(v) => updateDateTime(selectedDate ?? new Date(), hour, v)}
+              className="w-[58px] font-mono font-semibold"
+            />
           </div>
           <button
             type="button"

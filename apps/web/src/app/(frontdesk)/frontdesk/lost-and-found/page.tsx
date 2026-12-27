@@ -28,17 +28,7 @@ import {
   FrontDeskMetricTile,
 } from '@/components/frontdesk/frontdesk-ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  FRONTDESK_SELECT_CONTENT_CLASS,
-  FRONTDESK_SELECT_TRIGGER_CLASS,
-} from '@/components/frontdesk/frontdesk-modal-shell';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 import { cn } from '@/lib/utils';
 
 const CATEGORIES = [
@@ -306,17 +296,16 @@ export default function FrontDeskLostAndFoundPage() {
               className="w-48 rounded-xl border border-white/10 bg-[#121216] pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-slate-500"
             />
           </div>
-          <Select value={categoryFilter} onValueChange={(v) => setCategoryFilter(v ?? 'ALL')}>
-            <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'h-9 w-44 text-xs')}>
-              <SelectValue placeholder="All Categories" />
-            </SelectTrigger>
-            <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-              <SelectItem value="ALL">All Categories</SelectItem>
-              {CATEGORIES.map((c) => (
-                <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FrontDeskDropdown
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            placeholder="All Categories"
+            className="w-48"
+            options={[
+              { value: 'ALL', label: 'All Categories' },
+              ...CATEGORIES.map((c) => ({ value: c.value, label: c.label })),
+            ]}
+          />
         </div>
       </div>
 
@@ -456,16 +445,14 @@ export default function FrontDeskLostAndFoundPage() {
               </div>
               <div>
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Category</label>
-                <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v ?? 'OTHER' }))}>
-                  <SelectTrigger className={cn(FRONTDESK_SELECT_TRIGGER_CLASS, 'mt-1 h-9 text-xs')}>
-                    <SelectValue placeholder="Category" />
-                  </SelectTrigger>
-                  <SelectContent className={FRONTDESK_SELECT_CONTENT_CLASS}>
-                    {CATEGORIES.map((c) => (
-                      <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="mt-1">
+                  <FrontDeskDropdown
+                    value={form.category}
+                    onChange={(v) => setForm((f) => ({ ...f, category: v }))}
+                    placeholder="Category"
+                    options={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
+                  />
+                </div>
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
