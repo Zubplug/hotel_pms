@@ -1,45 +1,72 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock, Sparkles } from 'lucide-react';
+import { CheckCircle2, Clock, ShieldAlert, Sparkles, Sunrise, Sunset } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
   DEFAULT_STAY_TIMING_POLICY,
   calculateStayTimingFee,
   getCurrentHHMM,
   type StayTimingPolicyConfig,
 } from '@/lib/stay-timing-policy';
+import { cn } from '@/lib/utils';
 
-interface FrontDeskStayTimingDialogProps {
+export type StayTimingMode = 'EARLY_CHECK_IN' | 'LATE_CHECK_OUT';
+type ActionChoice = 'CHARGE' | 'DISCOUNT' | 'WAIVER';
+
+interface BaseDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   reservation: any;
   onSuccess?: () => void;
 }
 
+interface FrontDeskStayTimingDialogProps extends BaseDialogProps {
+  mode: StayTimingMode;
+}
+
+export function FrontDeskEarlyCheckInDialog(props: BaseDialogProps) {
+  return <FrontDeskStayTimingDialog {...props} mode="EARLY_CHECK_IN" />;
+}
+
+export function FrontDeskLateCheckOutDialog(props: BaseDialogProps) {
+  return <FrontDeskStayTimingDialog {...props} mode="LATE_CHECK_OUT" />;
+}
+
 export function FrontDeskStayTimingDialog({
   open,
   onOpenChange,
   reservation,
+  mode,
   onSuccess,
 }: FrontDeskStayTimingDialogProps) {
+  const isEarly = mode === 'EARLY_CHECK_IN';
   const { provider } = useLodgeCoreProvider();
-  const [earlyCheckIn, setEarlyCheckIn] = useState(false);
-  const [lateCheckOut, setLateCheckOut] = useState(false);
-  const [earlyTime, setEarlyTime] = useState('11:00');
-  const [lateTime, setLateTime] = useState('14:00');
-  const [earlyCharge, setEarlyCharge] = useState('');
-  const [lateCharge, setLateCharge] = useState('');
-  const [postToFolio, setPostToFolio] = useState(true);
-  const [notes, setNotes] = useState('');
-  const [saving, setSaving] = useState(false);
 
   const [policy, setPolicy] = useState<StayTimingPolicyConfig>(DEFAULT_STAY_TIMING_POLICY);
-  const [stdCheckIn, setStdCheckIn] = useState('14:00');
-  const [stdCheckOut, setStdCheckOut] = useState('12:00');
+  const [standardTime, setStandardTime] = useState(isEarly ? '14:00' : '12:00');
   const [currency, setCurrency] = useState('NGN');
+  const [plannedTime, setPlannedTime] = useState(isEarly ? '11:00' : '14:00');
+  const [choice, setChoice] = useState<ActionChoice>('CHARGE');
+  const [amountInput, setAmountInput] = useState('');
+  const [postToFolio, setPostToFolio] = useState(true);
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const guestName = useMemo(() => {
+    const g = reservation?.primaryGuest || reservation?.guest;
+    return g ? `${g.firstName || ''} ${g.lastName || ''}`.trim() : 'Guest';
+  }, [reservation]);
+
+  const roomNumber = useMemo(() => {
+    return (
+      reservation?.reservationRooms?.[0]?.room?.number ||
+      reservation?.roomNumber ||
+      'Unassigned'
+    );
+  }, [reservation]);
 
   const nightlyRate = useMemo(() => {
     const raw =
@@ -51,18 +78,18 @@ export function FrontDeskStayTimingDialog({
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [reservation]);
 
+  const existingApplied = isEarly ? Boolean(reservation?.earlyCheckIn) : Boolean(reservation?.lateCheckOut);
+  const existingCharge = isEarly ? reservation?.earlyCheckInCharge : reservation?.lateCheckOutCharge;
+
   useEffect(() => {
     if (!open || !reservation) return;
-    setEarlyCheckIn(Boolean(reservation.earlyCheckIn));
-    setLateCheckOut(Boolean(reservation.lateCheckOut));
-    setEarlyCharge(reservation.earlyCheckInCharge != null ? String(reservation.earlyCheckInCharge) : '');
-    setLateCharge(reservation.lateCheckOutCharge != null ? String(reservation.lateCheckOutCharge) : '');
+    setChoice('CHARGE');
     setPostToFolio(true);
-    setNotes('');
+    setReason('');
+    setAmountInput(existingCharge != null && Number(existingCharge) > 0 ? String(existingCharge) : '');
 
-    const now = getCurrentHHMM('Africa/Lagos');
-    setEarlyTime(now);
-    setLateTime(now);
+    const defaultNow = getCurrentHHMM('Africa/Lagos');
+    setPlannedTime(defaultNow);
 
     const propId = reservation.propertyId || reservation.property?.id;
     if (propId && provider.reservations.getStayTimingPolicy) {
@@ -71,245 +98,327 @@ export function FrontDeskStayTimingDialog({
         .then((res: any) => {
           const d = res?.data ?? res;
           if (d?.policy) setPolicy(d.policy);
-          if (d?.checkInTime) setStdCheckIn(d.checkInTime);
-          if (d?.checkOutTime) setStdCheckOut(d.checkOutTime);
+          if (isEarly && d?.checkInTime) setStandardTime(d.checkInTime);
+          if (!isEarly && d?.checkOutTime) setStandardTime(d.checkOutTime);
           if (d?.baseCurrency) setCurrency(d.baseCurrency);
-          if (d?.timezone) {
-            const localNow = getCurrentHHMM(d.timezone);
-            setEarlyTime(localNow);
-            setLateTime(localNow);
-          }
+          if (d?.timezone) setPlannedTime(getCurrentHHMM(d.timezone));
         })
         .catch(() => {});
     }
-  }, [open, reservation, provider]);
+  }, [open, reservation, isEarly, existingCharge, provider]);
 
-  const earlyCalc = useMemo(
+  const calc = useMemo(
     () =>
       calculateStayTimingFee({
-        kind: 'EARLY_CHECK_IN',
-        timeHHMM: earlyTime,
-        standardTimeHHMM: stdCheckIn,
+        kind: mode,
+        timeHHMM: plannedTime,
+        standardTimeHHMM: standardTime,
         nightlyRate,
         policy,
       }),
-    [earlyTime, stdCheckIn, nightlyRate, policy],
+    [mode, plannedTime, standardTime, nightlyRate, policy],
   );
 
-  const lateCalc = useMemo(
-    () =>
-      calculateStayTimingFee({
-        kind: 'LATE_CHECK_OUT',
-        timeHHMM: lateTime,
-        standardTimeHHMM: stdCheckOut,
-        nightlyRate,
-        policy,
-      }),
-    [lateTime, stdCheckOut, nightlyRate, policy],
-  );
+  // Auto-populate suggested fee when opening/recalculating in CHARGE mode if input is blank
+  useEffect(() => {
+    if (!open || choice !== 'CHARGE') return;
+    if (!amountInput && calc.applies && calc.suggestedAmount > 0) {
+      setAmountInput(String(calc.suggestedAmount));
+    }
+  }, [open, choice, calc.applies, calc.suggestedAmount, amountInput]);
 
-  const handleSave = async (e: React.FormEvent) => {
+  const accent = isEarly
+    ? {
+        badge: 'border-[#E5C17B]/35 bg-[#E5C17B]/10 text-[#E5C17B]',
+        ring: 'border-[#E5C17B]/45 bg-[#E5C17B]/10 text-[#F8F6F0]',
+        cta: 'bg-[#E5C17B] text-[#09090B] hover:bg-[#f0cf8c]',
+        iconBg: 'bg-[#E5C17B]/15 text-[#E5C17B] border-[#E5C17B]/30',
+        Icon: Sunrise,
+        title: 'Early Check-In',
+        timeLabel: 'Planned / actual arrival time',
+        stdLabel: 'Standard check-in',
+      }
+    : {
+        badge: 'border-sky-400/35 bg-sky-500/10 text-sky-300',
+        ring: 'border-sky-400/45 bg-sky-500/10 text-white',
+        cta: 'bg-sky-500 text-slate-950 hover:bg-sky-400',
+        iconBg: 'bg-sky-500/15 text-sky-300 border-sky-400/30',
+        Icon: Sunset,
+        title: 'Late Check-Out',
+        timeLabel: 'Planned / actual departure time',
+        stdLabel: 'Standard check-out',
+      };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reservation?.id || !provider.reservations.updateStayTiming) return;
 
-    const earlyFinal = earlyCharge.trim() ? Number(earlyCharge) : 0;
-    const lateFinal = lateCharge.trim() ? Number(lateCharge) : 0;
+    const enteredAmount = amountInput.trim() ? Number(amountInput) : 0;
 
-    let concession:
-      | {
-          kind: 'EARLY_CHECK_IN' | 'LATE_CHECK_OUT';
-          concessionType: 'WAIVER' | 'DISCOUNT';
-          calculatedFee: number;
-          finalFee: number;
-          reason: string;
-          timeHHMM?: string;
-        }
-      | undefined;
-
-    if (earlyCheckIn && earlyCalc.applies && earlyFinal < earlyCalc.suggestedAmount) {
-      if (!notes.trim()) {
-        toast.error('Enter a reason below to request a waiver or discount on the early check-in fee.');
+    if (choice === 'CHARGE') {
+      if (amountInput.trim() && (!Number.isFinite(enteredAmount) || enteredAmount < 0)) {
+        toast.error('Enter a valid non-negative fee amount.');
         return;
       }
-      concession = {
-        kind: 'EARLY_CHECK_IN',
-        concessionType: earlyFinal <= 0 ? 'WAIVER' : 'DISCOUNT',
-        calculatedFee: earlyCalc.suggestedAmount,
-        finalFee: Math.max(0, earlyFinal),
-        reason: notes.trim(),
-        timeHHMM: earlyTime,
-      };
-    } else if (lateCheckOut && lateCalc.applies && lateFinal < lateCalc.suggestedAmount) {
-      if (!notes.trim()) {
-        toast.error('Enter a reason below to request a waiver or discount on the late check-out fee.');
+      // Guardrail: prevent silently charging below policy fee without approval
+      if (calc.applies && enteredAmount < calc.suggestedAmount) {
+        setChoice(enteredAmount <= 0 ? 'WAIVER' : 'DISCOUNT');
+        toast.info('Amount is below the policy fee — switch to Discount or Waiver and enter a reason for Management approval.');
         return;
       }
-      concession = {
-        kind: 'LATE_CHECK_OUT',
-        concessionType: lateFinal <= 0 ? 'WAIVER' : 'DISCOUNT',
-        calculatedFee: lateCalc.suggestedAmount,
-        finalFee: Math.max(0, lateFinal),
-        reason: notes.trim(),
-        timeHHMM: lateTime,
-      };
     }
+
+    if (choice === 'DISCOUNT') {
+      if (!Number.isFinite(enteredAmount) || enteredAmount <= 0 || (calc.applies && enteredAmount >= calc.suggestedAmount)) {
+        toast.error(
+          calc.applies
+            ? `Discounted final fee must be between 1 and ${(calc.suggestedAmount - 1).toLocaleString()}.`
+            : 'Enter a valid discounted fee greater than 0.',
+        );
+        return;
+      }
+      if (!reason.trim()) {
+        toast.error('A reason is required to request a fee discount.');
+        return;
+      }
+    }
+
+    if (choice === 'WAIVER' && !reason.trim()) {
+      toast.error('A reason is required to request a fee waiver.');
+      return;
+    }
+
+    const isConcession = choice === 'DISCOUNT' || choice === 'WAIVER';
+    const concession = isConcession
+      ? {
+          kind: mode,
+          concessionType: choice as 'WAIVER' | 'DISCOUNT',
+          calculatedFee: calc.applies ? calc.suggestedAmount : enteredAmount,
+          finalFee: choice === 'WAIVER' ? 0 : enteredAmount,
+          reason: reason.trim(),
+          timeHHMM: plannedTime,
+        }
+      : undefined;
 
     setSaving(true);
     try {
-      const res = await provider.reservations.updateStayTiming(reservation.id, {
-        earlyCheckIn,
-        lateCheckOut,
-        earlyCheckInCharge: concession ? null : earlyCharge.trim() ? Number(earlyCharge) : null,
-        lateCheckOutCharge: concession ? null : lateCharge.trim() ? Number(lateCharge) : null,
-        postChargeToFolio: concession ? false : postToFolio,
-        notes: notes.trim() || undefined,
-        concession,
-      });
+      const payload = isEarly
+        ? {
+            earlyCheckIn: true,
+            earlyCheckInCharge: isConcession ? null : enteredAmount > 0 ? enteredAmount : null,
+            postChargeToFolio: isConcession ? false : postToFolio && enteredAmount > 0,
+            notes: reason.trim() || undefined,
+            concession,
+          }
+        : {
+            lateCheckOut: true,
+            lateCheckOutCharge: isConcession ? null : enteredAmount > 0 ? enteredAmount : null,
+            postChargeToFolio: isConcession ? false : postToFolio && enteredAmount > 0,
+            notes: reason.trim() || undefined,
+            concession,
+          };
+
+      const res = await provider.reservations.updateStayTiming(reservation.id, payload);
       if (res?.error) throw new Error(res.error);
+
       toast.success(
-        concession
-          ? `${concession.concessionType === 'WAIVER' ? 'Waiver' : 'Discount'} sent to Management Approval Center & Night Audit blocker`
-          : 'Early check-in / late check-out updated',
+        isConcession
+          ? `${accent.title} ${choice.toLowerCase()} sent to Management Approval Center & Night Audit blocker`
+          : enteredAmount > 0
+          ? `${accent.title} applied (${currency} ${enteredAmount.toLocaleString()}, Net + VAT + SC)`
+          : `${accent.title} recorded`,
       );
       onOpenChange(false);
       onSuccess?.();
-    } catch (e: any) {
-      toast.error(e?.message || 'Failed to update stay timing');
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to save ${accent.title.toLowerCase()}`);
     } finally {
       setSaving(false);
     }
   };
 
+  const Icon = accent.Icon;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-[#111115] border border-white/10 text-white max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-bold">
-            <Clock className="h-4 w-4 text-[#E5C17B]" />
-            Early Check-In / Late Check-Out
-          </DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSave} className="space-y-4 mt-2">
-          <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-3 space-y-2.5">
-            <label className="flex items-center justify-between gap-2 text-xs font-semibold text-white cursor-pointer">
-              <span>Early Check-In <span className="text-slate-500 font-normal">(std {stdCheckIn})</span></span>
-              <input
-                type="checkbox"
-                checked={earlyCheckIn}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setEarlyCheckIn(checked);
-                  if (checked && !earlyCharge && earlyCalc.applies) {
-                    setEarlyCharge(String(earlyCalc.suggestedAmount));
-                  }
-                }}
-                className="rounded border-white/20"
-              />
-            </label>
-            {earlyCheckIn && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="time"
-                    value={earlyTime}
-                    onChange={(e) => setEarlyTime(e.target.value)}
-                    className="rounded-lg border border-white/10 bg-[#111115] px-2.5 py-1.5 text-xs text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setEarlyCharge(earlyCalc.applies ? String(earlyCalc.suggestedAmount) : '')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5C17B]/30 bg-[#E5C17B]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#E5C17B] hover:bg-[#E5C17B]/20"
-                  >
-                    <Sparkles className="h-3 w-3" /> Use suggested ({currency} {earlyCalc.suggestedAmount.toLocaleString()})
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400">{earlyCalc.explanation}</p>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={earlyCharge}
-                  onChange={(e) => setEarlyCharge(e.target.value)}
-                  placeholder="Fee amount (leave blank for complimentary)"
-                  className="w-full rounded-lg border border-white/10 bg-[#111115] px-3 py-2 text-xs text-white"
-                />
+      <DialogContent className="bg-[#111216] border border-white/[0.12] text-white max-w-md p-0 overflow-hidden shadow-2xl">
+        <div className="border-b border-white/[0.08] bg-white/[0.02] px-6 py-5">
+          <DialogHeader className="text-left">
+            <div className="flex items-start gap-3">
+              <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border', accent.iconBg)}>
+                <Icon className="h-5 w-5" />
               </div>
-            )}
+              <div className="min-w-0">
+                <DialogTitle className="flex flex-wrap items-center gap-2 text-base font-bold text-white">
+                  {accent.title}
+                  {existingApplied && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      <CheckCircle2 className="h-2.5 w-2.5" /> Already flagged
+                    </span>
+                  )}
+                </DialogTitle>
+                <DialogDescription className="mt-0.5 text-xs text-slate-400">
+                  {guestName} · Room {roomNumber} · {accent.stdLabel} {standardTime}
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+        </div>
+
+        <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
+          {/* Planned time + live calculation */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                {accent.timeLabel}
+              </label>
+              <input
+                type="time"
+                value={plannedTime}
+                onChange={(e) => setPlannedTime(e.target.value)}
+                className="rounded-lg border border-white/15 bg-[#111216] px-2.5 py-1.5 text-xs font-mono text-white"
+              />
+            </div>
+
+            <div className={cn('rounded-lg border px-3 py-2.5 text-xs flex items-center justify-between gap-2', calc.applies ? accent.badge : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-200')}>
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {calc.applies
+                    ? `Policy fee: ${currency} ${calc.suggestedAmount.toLocaleString()}`
+                    : 'No fee required'}
+                </p>
+                <p className="text-[11px] opacity-85 mt-0.5">{calc.explanation}</p>
+              </div>
+              {calc.applies && choice === 'CHARGE' && (
+                <button
+                  type="button"
+                  onClick={() => setAmountInput(String(calc.suggestedAmount))}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-current/30 px-2 py-1 text-[10px] font-bold hover:bg-white/10"
+                >
+                  <Sparkles className="h-2.5 w-2.5" /> Reset
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="rounded-xl border border-white/[0.08] bg-[#09090B] p-3 space-y-2.5">
-            <label className="flex items-center justify-between gap-2 text-xs font-semibold text-white cursor-pointer">
-              <span>Late Check-Out <span className="text-slate-500 font-normal">(std {stdCheckOut})</span></span>
-              <input
-                type="checkbox"
-                checked={lateCheckOut}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setLateCheckOut(checked);
-                  if (checked && !lateCharge && lateCalc.applies) {
-                    setLateCharge(String(lateCalc.suggestedAmount));
-                  }
-                }}
-                className="rounded border-white/20"
-              />
-            </label>
-            {lateCheckOut && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="time"
-                    value={lateTime}
-                    onChange={(e) => setLateTime(e.target.value)}
-                    className="rounded-lg border border-white/10 bg-[#111115] px-2.5 py-1.5 text-xs text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setLateCharge(lateCalc.applies ? String(lateCalc.suggestedAmount) : '')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5C17B]/30 bg-[#E5C17B]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#E5C17B] hover:bg-[#E5C17B]/20"
-                  >
-                    <Sparkles className="h-3 w-3" /> Use suggested ({currency} {lateCalc.suggestedAmount.toLocaleString()})
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400">{lateCalc.explanation}</p>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={lateCharge}
-                  onChange={(e) => setLateCharge(e.target.value)}
-                  placeholder="Fee amount (leave blank for complimentary)"
-                  className="w-full rounded-lg border border-white/10 bg-[#111115] px-3 py-2 text-xs text-white"
-                />
-              </div>
-            )}
+          {/* Action choice segmented control */}
+          <div className="space-y-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Decision</p>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#09090B] p-1">
+              {(
+                [
+                  { id: 'CHARGE', label: 'Charge Fee' },
+                  { id: 'DISCOUNT', label: 'Discount' },
+                  ...(policy.allowComplimentaryWaiver ? [{ id: 'WAIVER', label: 'Waive (Comp)' }] : []),
+                ] as Array<{ id: ActionChoice; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setChoice(opt.id);
+                    if (opt.id === 'CHARGE' && calc.applies) setAmountInput(String(calc.suggestedAmount));
+                    if (opt.id === 'WAIVER') setAmountInput('0');
+                    if (opt.id === 'DISCOUNT') setAmountInput('');
+                  }}
+                  className={cn(
+                    'rounded-lg px-2 py-2 text-[11px] font-semibold transition border',
+                    choice === opt.id
+                      ? accent.ring
+                      : 'border-transparent text-slate-400 hover:text-white',
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={postToFolio}
-              onChange={(e) => setPostToFolio(e.target.checked)}
-              className="rounded border-white/20"
+          {/* Amount input (hidden for WAIVER) */}
+          {choice !== 'WAIVER' && (
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-slate-300">
+                {choice === 'DISCOUNT'
+                  ? `Discounted final fee (${currency}, tax-inclusive)`
+                  : `Fee amount (${currency}, tax-inclusive)`}
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                placeholder={choice === 'DISCOUNT' ? `Less than ${calc.suggestedAmount.toLocaleString()}` : '0.00'}
+                className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2.5 text-sm font-mono text-white"
+              />
+            </div>
+          )}
+
+          {/* Post to folio checkbox or Approval warning */}
+          {choice === 'CHARGE' ? (
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={postToFolio}
+                  onChange={(e) => setPostToFolio(e.target.checked)}
+                  className="rounded border-white/20"
+                />
+                Post fee to open guest folio immediately
+              </label>
+              <p className="text-[11px] text-slate-500">
+                Automatically split into <strong className="text-slate-300">Net Room Fee + VAT + Service Charge</strong> using property tax rules.
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-200">
+              <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
+              <p>
+                Creates a pending request in the <strong>Management Approval Center</strong> and appears as a <strong>Night Audit blocker</strong> until reviewed. No charge is posted until approved.
+              </p>
+            </div>
+          )}
+
+          {/* Reason / Note */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-semibold text-slate-300">
+              {choice === 'CHARGE' ? 'Optional note' : 'Reason (required for Management & Auditor)'}
+            </label>
+            <textarea
+              rows={2}
+              required={choice !== 'CHARGE'}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={
+                choice === 'CHARGE'
+                  ? `e.g., Guest ${isEarly ? 'arriving early from Lagos flight' : 'staying until 2 PM'}`
+                  : 'e.g., VIP Gold loyalty courtesy, flight delayed'
+              }
+              className="w-full resize-none rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
             />
-            Post non-zero fee(s) to the open guest folio immediately
-          </label>
-          <p className="text-[11px] text-slate-400 -mt-2">
-            Fees are tax-inclusive and automatically split into <strong className="text-slate-200">Net Room Fee + VAT + Service Charge</strong> using the property&apos;s tax rules. Leave blank for complimentary.
-          </p>
+          </div>
 
-          <input
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Reason / note (required if waiving or overriding policy)"
-            className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-          />
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => onOpenChange(false)} className="rounded-xl border border-white/10 px-4 py-2 text-xs text-slate-300">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.05]"
+            >
               Cancel
             </button>
-            <button type="submit" disabled={saving} className="rounded-xl bg-[#E5C17B] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#f0cf8c] disabled:opacity-50">
-              {saving ? 'Saving…' : 'Save & Apply'}
+            <button
+              type="submit"
+              disabled={saving}
+              className={cn('rounded-xl px-4 py-2 text-xs font-bold transition disabled:opacity-50', accent.cta)}
+            >
+              {saving
+                ? 'Saving…'
+                : choice === 'CHARGE'
+                ? `Apply ${accent.title}`
+                : choice === 'DISCOUNT'
+                ? 'Request Discount Approval'
+                : 'Request Waiver Approval'}
             </button>
           </div>
         </form>

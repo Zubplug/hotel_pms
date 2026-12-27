@@ -17,6 +17,7 @@ interface FrontDeskStayTimingBannerProps {
   reservationId?: string | null;
   nightlyRate?: number | null;
   alreadyApplied?: boolean;
+  onDecisionPendingChange?: (pending: boolean) => void;
 }
 
 export function FrontDeskStayTimingBanner({
@@ -25,6 +26,7 @@ export function FrontDeskStayTimingBanner({
   reservationId,
   nightlyRate,
   alreadyApplied,
+  onDecisionPendingChange,
 }: FrontDeskStayTimingBannerProps) {
   const { provider } = useLodgeCoreProvider();
   const [policy, setPolicy] = useState<StayTimingPolicyConfig>(DEFAULT_STAY_TIMING_POLICY);
@@ -76,6 +78,17 @@ export function FrontDeskStayTimingBanner({
       policy,
     });
   }, [loaded, kind, currentHHMM, standardTime, nightlyRate, policy]);
+
+  const isDecisionPending = Boolean(
+    loaded && !alreadyApplied && reservationId && !resolved && calc?.applies && calc.suggestedAmount > 0,
+  );
+
+  useEffect(() => {
+    onDecisionPendingChange?.(isDecisionPending);
+    return () => {
+      onDecisionPendingChange?.(false);
+    };
+  }, [isDecisionPending, onDecisionPendingChange]);
 
   if (!loaded || alreadyApplied || !reservationId) return null;
   if (resolved) {

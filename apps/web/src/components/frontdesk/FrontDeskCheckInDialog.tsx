@@ -38,6 +38,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
   const [printStatus, setPrintStatus] = useState<'IDLE' | 'PRINTING' | 'SUCCESS' | 'FAILED'>('IDLE');
   const [overrideCreds, setOverrideCreds] = useState<{ acknowledgedByStaffId?: string, reason?: string } | null>(null);
   const [emergencyReasonOpen, setEmergencyReasonOpen] = useState(false);
+  const [earlyFeePending, setEarlyFeePending] = useState(false);
 
   const requestEmergencyCheckIn = async (reason: string) => {
     if (isManualKeyMode) {
@@ -85,7 +86,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
     if (open) {
       setPhase('IDLE'); setOperationId(null); setErrorMsg(null); setExistingCardData(null);
       setIsDepositOverride(false); setShowManagerOverride(false); setIsCollectDepositOpen(false);
-      setPrintStatus('IDLE');
+      setPrintStatus('IDLE'); setEarlyFeePending(false);
     }
   }, [open, reservationId]);
 
@@ -366,6 +367,7 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                         reservationId={reservation.id}
                         nightlyRate={Number(reservation.ratePlanSnapshot?.nightlyRate ?? reservation.reservationRooms?.[0]?.nightlyRate ?? 0) || null}
                         alreadyApplied={Boolean(reservation.earlyCheckIn)}
+                        onDecisionPendingChange={setEarlyFeePending}
                       />
                     </div>
                     {isPendingRoomDiscount && !isFullComplimentary && (
@@ -431,9 +433,18 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
                         <h3 className="text-base font-bold text-white mb-1.5">{isManualKeyMode ? 'Issue room key' : 'Place Blank Card'}</h3>
                         <p className="text-xs text-slate-400 leading-relaxed">{isManualKeyMode ? 'Complete check-in and issue the hotel’s physical room key. The staff action will be recorded for audit.' : 'Place a blank keycard on the encoder, then click below to encode and check-in.'}</p>
                       </div>
-                      <button onClick={handleStartCheckIn} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_20px_-5px_rgba(59,130,246,0.5)] transition-all flex items-center justify-center gap-2">
+                      <button
+                        disabled={earlyFeePending}
+                        onClick={handleStartCheckIn}
+                        className="w-full h-12 rounded-xl font-bold text-sm text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_20px_-5px_rgba(59,130,246,0.5)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600"
+                      >
                         {isManualKeyMode ? 'Complete Check-In' : 'Encode Keycard'} <ArrowRight className="w-4 h-4" />
                       </button>
+                      {earlyFeePending && (
+                        <p className="text-[11px] font-medium text-amber-300">
+                          Resolve the early arrival fee above before checking in.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

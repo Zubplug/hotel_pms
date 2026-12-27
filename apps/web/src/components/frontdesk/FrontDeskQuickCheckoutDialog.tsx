@@ -38,6 +38,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
   const [cityLedgerConfirmOpen, setCityLedgerConfirmOpen] = useState(false);
   const [cityLedgerReason, setCityLedgerReason] = useState('');
   const [checkoutQueuedForCloudReview, setCheckoutQueuedForCloudReview] = useState(false);
+  const [lateFeePending, setLateFeePending] = useState(false);
 
   const requestEmergencyCheckout = async (reason: string) => {
     if (!initialReservation?.id) return;
@@ -85,6 +86,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
     const load = async () => {
       setErrorMsg('');
       setCheckoutQueuedForCloudReview(false);
+      setLateFeePending(false);
       // The keycard encoder is a desktop capability. Network connectivity is
       // not the same thing as desktop mode: an offline terminal may still be
       // online, while a browser may be temporarily offline. Only the browser
@@ -379,6 +381,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                   reservationId={reservation.id}
                   nightlyRate={Number(reservation.ratePlanSnapshot?.nightlyRate ?? reservation.reservationRooms?.[0]?.nightlyRate ?? 0) || null}
                   alreadyApplied={Boolean(reservation.lateCheckOut)}
+                  onDecisionPendingChange={setLateFeePending}
                 />
 
                 {/* Balance status */}
@@ -390,9 +393,18 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                         <p className="font-bold text-red-300 text-sm">Outstanding Balance — {isDesktopMode ? 'Cloud Review' : 'Manager Required'}</p>
                         <p className="text-red-400/80 text-xs mt-1 mb-3 leading-relaxed">Guest has a locally observed outstanding balance of <strong className="text-red-300">{formatCurrency(balance)}</strong>. The cloud will recheck the authoritative folio during synchronization.</p>
                         <p className="mb-3 text-xs leading-relaxed text-amber-200/80">For an unpaid checkout, this single action checks the guest out locally, releases the room, and queues one City Ledger approval for cloud review. Do not submit a second checkout.</p>
-                        <button onClick={() => setCityLedgerReasonOpen(true)} className="w-full h-10 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2">
+                        <button
+                          disabled={lateFeePending}
+                          onClick={() => setCityLedgerReasonOpen(true)}
+                          className="w-full h-10 rounded-xl text-xs font-bold text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_8px_22px_-6px_rgba(229,193,123,0.4)] transition-all mb-2 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
                           Check Out & Request City Ledger Approval
                         </button>
+                        {lateFeePending && (
+                          <p className="mb-2 text-[11px] font-medium text-amber-300">
+                            Resolve the late departure fee above before checking out.
+                          </p>
+                        )}
                         <button onClick={() => onOpenChange(false)} className="w-full h-9 rounded-xl text-xs font-bold text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/20 transition-all">
                           Cancel & View Folio
                         </button>
@@ -427,14 +439,22 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
 
                 {/* Actions */}
                 {!isGuestUnpaid && (
-                  <div className="flex gap-3 pt-2">
-                    <button onClick={() => setStep('IDLE')} className="flex-1 h-12 rounded-xl font-bold text-sm text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all">Cancel</button>
-                    <button
-                      onClick={() => handleCheckout()}
-                      className="flex-[2] h-12 rounded-xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 shadow-[0_0_20px_-5px_rgba(16,185,129,0.4)] hover:shadow-[0_0_28px_-5px_rgba(16,185,129,0.6)] transition-all"
-                    >
-                      {hasGuestCredit ? 'Check Out & Retain Credit' : 'Confirm Checkout'}
-                    </button>
+                  <div className="space-y-2 pt-2">
+                    <div className="flex gap-3">
+                      <button onClick={() => setStep('IDLE')} className="flex-1 h-12 rounded-xl font-bold text-sm text-slate-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all">Cancel</button>
+                      <button
+                        disabled={lateFeePending}
+                        onClick={() => handleCheckout()}
+                        className="flex-[2] h-12 rounded-xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 shadow-[0_0_20px_-5px_rgba(16,185,129,0.4)] hover:shadow-[0_0_28px_-5px_rgba(16,185,129,0.6)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {hasGuestCredit ? 'Check Out & Retain Credit' : 'Confirm Checkout'}
+                      </button>
+                    </div>
+                    {lateFeePending && (
+                      <p className="text-center text-[11px] font-medium text-amber-300">
+                        Resolve the late departure fee above before checking out.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

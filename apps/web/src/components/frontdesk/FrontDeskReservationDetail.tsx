@@ -14,8 +14,8 @@ import { FrontDeskCancelReservationDialog } from './FrontDeskCancelReservationDi
 import { NoShowActions } from '../reservations/NoShowActions';
 import { FrontDeskAddPaymentDialog } from './FrontDeskAddPaymentDialog';
 import { FrontDeskExtendStayDialog } from './FrontDeskExtendStayDialog';
-import { FrontDeskStayTimingDialog } from './FrontDeskStayTimingDialog';
-import { Clock, Crown } from 'lucide-react';
+import { FrontDeskEarlyCheckInDialog, FrontDeskLateCheckOutDialog } from './FrontDeskStayTimingDialog';
+import { Crown, Sunrise, Sunset } from 'lucide-react';
 import { FrontDeskQuickCheckoutDialog } from './FrontDeskQuickCheckoutDialog';
 import { FrontDeskReceiptDialog } from './FrontDeskReceiptDialog';
 import { FrontDeskDiscountModal } from './FrontDeskDiscountModal';
@@ -70,7 +70,8 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const [isAddPaymentOpen, setIsAddPaymentOpen] = useState(false);
   const [isExtendStayOpen, setIsExtendStayOpen] = useState(false);
-  const [isStayTimingOpen, setIsStayTimingOpen] = useState(false);
+  const [isEarlyCheckInOpen, setIsEarlyCheckInOpen] = useState(false);
+  const [isLateCheckOutOpen, setIsLateCheckOutOpen] = useState(false);
   const [isCheckoutCorrectionOpen, setIsCheckoutCorrectionOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [isQuickCheckoutOpen, setIsQuickCheckoutOpen] = useState(false);
@@ -270,7 +271,8 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
       {isCancelDialogOpen && <FrontDeskCancelReservationDialog reservation={reservation} open={isCancelDialogOpen} onOpenChange={setIsCancelDialogOpen} />}
       {isAddPaymentOpen && folio && <FrontDeskAddPaymentDialog folio={folio} mode="deposit" open={isAddPaymentOpen} onOpenChange={setIsAddPaymentOpen} />}
       {isExtendStayOpen && <FrontDeskExtendStayDialog reservation={reservation} open={isExtendStayOpen} onOpenChange={setIsExtendStayOpen} />}
-      {isStayTimingOpen && <FrontDeskStayTimingDialog reservation={reservation} open={isStayTimingOpen} onOpenChange={setIsStayTimingOpen} />}
+      {isEarlyCheckInOpen && <FrontDeskEarlyCheckInDialog reservation={reservation} open={isEarlyCheckInOpen} onOpenChange={setIsEarlyCheckInOpen} />}
+      {isLateCheckOutOpen && <FrontDeskLateCheckOutDialog reservation={reservation} open={isLateCheckOutOpen} onOpenChange={setIsLateCheckOutOpen} />}
       {isCheckoutCorrectionOpen && <FrontDeskExtendStayDialog reservation={reservation} open={isCheckoutCorrectionOpen} onOpenChange={setIsCheckoutCorrectionOpen} correctionMode />}
       {isReceiptOpen && latestPayment && (
         <FrontDeskReceiptDialog paymentId={latestPayment.id} open={isReceiptOpen} onOpenChange={setIsReceiptOpen}
@@ -481,15 +483,24 @@ export function FrontDeskReservationDetail({ reservation, darkMode = false, read
               <div className="grid grid-cols-2 gap-2">
                 {canAddPayment && <button onClick={() => setIsAddPaymentOpen(true)} className={`flex h-12 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] text-sm font-semibold text-slate-300 transition-all hover:bg-white/[0.07] ${!canExtendStay ? 'col-span-2' : ''}`}><CreditCard className="h-4 w-4" /> Receive Payment</button>}
                 {canExtendStay && <button onClick={() => setIsExtendStayOpen(true)} className={`flex h-12 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] text-sm font-semibold text-slate-300 transition-all hover:bg-white/[0.07] ${!canAddPayment ? 'col-span-2' : ''}`}><CalendarClock className="h-4 w-4" /> Extend Stay</button>}
-                {['CONFIRMED', 'CHECKED_IN'].includes(reservation.status) && (
+                {reservation.status === 'CONFIRMED' && (
                   <button
-                    onClick={() => setIsStayTimingOpen(true)}
-                    className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl border border-[#E5C17B]/25 bg-[#E5C17B]/[0.06] text-xs font-semibold text-[#E5C17B] transition-all hover:bg-[#E5C17B]/[0.12]"
+                    onClick={() => setIsEarlyCheckInOpen(true)}
+                    className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl border border-[#E5C17B]/30 bg-[#E5C17B]/[0.07] text-xs font-semibold text-[#E5C17B] transition-all hover:bg-[#E5C17B]/[0.14]"
                   >
-                    <Clock className="h-3.5 w-3.5" />
-                    Early Check-In / Late Check-Out
-                    {reservation.earlyCheckIn ? ' · Early ✓' : ''}
-                    {reservation.lateCheckOut ? ' · Late ✓' : ''}
+                    <Sunrise className="h-3.5 w-3.5" />
+                    Early Check-In
+                    {reservation.earlyCheckIn ? ' · Applied ✓' : ''}
+                  </button>
+                )}
+                {reservation.status === 'CHECKED_IN' && (
+                  <button
+                    onClick={() => setIsLateCheckOutOpen(true)}
+                    className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/[0.08] text-xs font-semibold text-sky-300 transition-all hover:bg-sky-500/[0.15]"
+                  >
+                    <Sunset className="h-3.5 w-3.5" />
+                    Late Check-Out
+                    {reservation.lateCheckOut ? ' · Applied ✓' : ''}
                   </button>
                 )}
                 {latestPayment && <button onClick={handlePrintReceipt} disabled={isPrinting} className={`${canAddPayment || canExtendStay ? 'col-span-2' : ''} flex h-12 items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] text-sm font-semibold text-slate-300 disabled:opacity-50`}>{isPrinting ? <><Loader2 className="h-4 w-4 animate-spin" /> Printing…</> : <><Receipt className="h-4 w-4" /> Print Receipt</>}</button>}
