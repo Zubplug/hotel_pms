@@ -5819,24 +5819,62 @@ export async function POST(req: NextRequest) {
           } else if (aggregateType === "GUEST" && eventType === "UPDATE_ALERT" && isUuid(aggregateId)) {
             const guest = await tx.guest.findUnique({
               where: { id: aggregateId },
-              select: { id: true, propertyId: true, preferences: true, deletedAt: true },
+              select: { id: true, propertyId: true, firstName: true, lastName: true, preferences: true, deletedAt: true },
             });
             if (guest && guest.propertyId === property.id && !guest.deletedAt) {
               const existingPrefs =
                 guest.preferences && typeof guest.preferences === "object" && !Array.isArray(guest.preferences)
                   ? (guest.preferences as Record<string, any>)
                   : {};
+              const currentLevel = String(existingPrefs.guestAlert?.level || "NONE").toUpperCase();
               const rawLevel = String(payload.level || "NONE").toUpperCase();
               const level = ["INFO", "CAUTION", "DO_NOT_RENT"].includes(rawLevel) ? rawLevel : "NONE";
+              const reasonText = typeof payload.reason === "string" ? payload.reason.trim().slice(0, 600) : "";
+              const referenceText = typeof payload.reference === "string" && payload.reference.trim() ? payload.reference.trim().slice(0, 120) : null;
+              const requestedByName = typeof payload.updatedByName === "string" ? payload.updatedByName : "Front Desk Staff";
               const nextPrefs: Record<string, any> = { ...existingPrefs };
-              if (level === "NONE") {
+
+              if (level === "DO_NOT_RENT" || currentLevel === "DO_NOT_RENT") {
+                // Offline terminals cannot bypass Management Approval + Night Audit for DNR flags.
+                const createdApproval = await tx.approvalRequest.create({
+                  data: {
+                    propertyId: property.id,
+                    type: "GUEST_ALERT_CHANGE",
+                    status: "PENDING",
+                    requestedBy: actorId && isUuid(actorId) ? actorId : property.id,
+                    beneficiaryGuestId: guest.id,
+                    reason: reasonText || "Requested from offline Front Desk terminal",
+                    details: {
+                      guestId: guest.id,
+                      guestName: `${guest.firstName} ${guest.lastName}`.trim(),
+                      currentLevel,
+                      currentReason: existingPrefs.guestAlert?.reason || "",
+                      requestedLevel: level,
+                      requestedReason: reasonText,
+                      reference: referenceText,
+                      requestedByName,
+                      source: "OFFLINE_FRONTDESK",
+                    },
+                  },
+                });
+                nextPrefs.pendingGuestAlert = {
+                  currentLevel,
+                  requestedLevel: level,
+                  reason: reasonText,
+                  reference: referenceText,
+                  requestedAt: typeof payload.updatedAt === "string" ? payload.updatedAt : new Date().toISOString(),
+                  requestedByName,
+                  requestedByStaffId: actorId && isUuid(actorId) ? actorId : null,
+                  approvalRequestId: createdApproval.id,
+                };
+              } else if (level === "NONE") {
                 delete nextPrefs.guestAlert;
               } else {
                 nextPrefs.guestAlert = {
                   level,
-                  reason: typeof payload.reason === "string" ? payload.reason.trim().slice(0, 600) : "",
+                  reason: reasonText,
                   updatedAt: typeof payload.updatedAt === "string" ? payload.updatedAt : new Date().toISOString(),
-                  updatedByName: typeof payload.updatedByName === "string" ? payload.updatedByName : "Front Desk Staff",
+                  updatedByName: requestedByName,
                   updatedByStaffId: actorId && isUuid(actorId) ? actorId : null,
                 };
               }

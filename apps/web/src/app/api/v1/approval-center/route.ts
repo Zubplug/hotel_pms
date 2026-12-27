@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!user.isSuperAdmin && !ACCESS_ROLES.has(user.role)) return NextResponse.json({ error: 'Approval center access required' }, { status: 403 });
 
   const propertyFilter = { propertyId: { in: user.allowedProperties } };
-  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals, guestFolioTransferApprovals, guestCreditApplicationApprovals, staffComplimentaryRecords, frontdeskSessionRecoveries, stayTimingConcessionApprovals, guestServiceConcessionApprovals] = await Promise.all([
+  const [priceApprovalsRaw, refunds, refundApprovals, eventInvoicesRaw, stockTransfers, purchaseOrders, corporateApprovals, accountDeletionRequests, paymentCorrectionsRaw, emergencyCheckoutApprovals, skipperCheckoutApprovals, reinstatementApprovals, guestFolioTransferApprovals, guestCreditApplicationApprovals, staffComplimentaryRecords, frontdeskSessionRecoveries, stayTimingConcessionApprovals, guestServiceConcessionApprovals, guestAlertChangeApprovals] = await Promise.all([
     prisma.approvalRequest.findMany({
       where: { ...propertyFilter, type: { in: ['POS_PRICE_CHANGE', 'POS_MENU_CREATE', 'POS_MODIFIER_CREATE', 'POS_MODIFIER_UPDATE'] }, status: { not: 'CANCELLED' } },
       orderBy: { createdAt: 'desc' }, take: 200,
@@ -145,6 +145,10 @@ export async function GET(req: NextRequest) {
       where: { ...propertyFilter, type: 'GUEST_SERVICE_CONCESSION', status: 'PENDING' },
       orderBy: { createdAt: 'desc' }, take: 200,
     }),
+    prisma.approvalRequest.findMany({
+      where: { ...propertyFilter, type: 'GUEST_ALERT_CHANGE', status: 'PENDING' },
+      orderBy: { createdAt: 'desc' }, take: 200,
+    }),
   ]);
 
   const correctionPaymentIds = paymentCorrectionsRaw.map((correction) => correction.originalPaymentId);
@@ -270,6 +274,10 @@ export async function GET(req: NextRequest) {
       guestServiceConcessions: guestServiceConcessionApprovals.map((approval) => ({
         ...approval,
         amount: approval.amount == null ? null : Number(approval.amount),
+        approvalStage: 'ANY_APPROVED',
+      })),
+      guestAlertChanges: guestAlertChangeApprovals.map((approval) => ({
+        ...approval,
         approvalStage: 'ANY_APPROVED',
       })),
       guestFolioTransfers: guestFolioTransferApprovals.map((approval) => ({ ...approval, approvalStage: 'ANY_APPROVED' })),

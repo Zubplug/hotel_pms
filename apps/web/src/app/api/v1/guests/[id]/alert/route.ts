@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import prisma from '@hotel-pms/db';
+import prisma, { Prisma } from '@hotel-pms/db';
 import { auth } from '@/lib/auth';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { assertPropertyAccess, ForbiddenError } from '@/lib/property-access';
@@ -11,6 +11,7 @@ type Params = { params: Promise<{ id: string }> };
 const alertSchema = z.object({
   level: z.enum(['NONE', 'INFO', 'CAUTION', 'DO_NOT_RENT']),
   reason: z.string().max(600).optional().default(''),
+  reference: z.string().max(120).optional().default(''),
 });
 
 export async function PATCH(req: NextRequest, { params }: Params) {
@@ -23,7 +24,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     const guest = await prisma.guest.findUnique({
       where: { id },
-      select: { id: true, propertyId: true, organizationId: true, preferences: true, firstName: true, lastName: true, deletedAt: true },
+      select: {
+        id: true,
+        propertyId: true,
+        organizationId: true,
+        preferences: true,
+        firstName: true,
+        lastName: true,
+        deletedAt: true,
+      },
     });
     if (!guest || guest.deletedAt) {
       return errorResponse('NOT_FOUND', 'Guest not found', 404);
@@ -39,17 +48,129 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     const { level } = parsed.data;
     const reason = parsed.data.reason.trim();
-    if (level === 'DO_NOT_RENT' && reason.length < 5) {
-      return errorResponse('VALIDATION_ERROR', 'Please provide a clear reason (at least 5 characters) for a Do-Not-Rent flag.', 400);
-    }
-    if (level === 'CAUTION' && reason.length < 3) {
-      return errorResponse('VALIDATION_ERROR', 'Please provide a short note describing the caution alert.', 400);
-    }
+    const reference = parsed.data.reference.trim();
 
     const existingPrefs =
       guest.preferences && typeof guest.preferences === 'object' && !Array.isArray(guest.preferences)
         ? (guest.preferences as Record<string, any>)
         : {};
+    const currentAlert = existingPrefs.guestAlert && typeof existingPrefs.guestAlert === 'object'
+      ? existingPrefs.guestAlert
+      : null;
+    const currentLevel = String(currentAlert?.level || 'NONE').toUpperCase();
+
+    // Tier-1 Governance: adding, modifying, or removing a DO_NOT_RENT flag ALWAYS requires Management + Night Audit approval.
+    const requiresApproval = level === 'DO_NOT_RENT' || currentLevel === 'DO_NOT_RENT';
+
+    if (requiresApproval) {
+      if (reason.length < 10) {
+        return errorResponse(
+          'VALIDATION_ERROR',
+          'A clear reason (at least 10 characters) is required for Management & Night Audit approval.',
+          400,
+        );
+      }
+
+      const guestName = `${guest.firstName} ${guest.lastName}`.trim();
+      const pendingPayload = {
+        currentLevel,
+        requestedLevel: level,
+        reason,
+        reference: reference || null,
+        requestedAt: new Date().toISOString(),
+        requestedByName: userName,
+        requestedByStaffId: userId,
+      };
+
+      const approval = await prisma.$transaction(async (tx) => {
+        // Supersede any older pending alert change for this same guest so only the latest waits in queue
+        await tx.approvalRequest.updateMany({
+          where: {
+            propertyId: guest.propertyId,
+            type: 'GUEST_ALERT_CHANGE',
+            beneficiaryGuestId: guest.id,
+            status: 'PENDING',
+          },
+          data: {
+            status: 'REJECTED',
+            reviewedBy: userId,
+            reviewedAt: new Date(),
+          },
+        });
+
+        const createdApproval = await tx.approvalRequest.create({
+          data: {
+            propertyId: guest.propertyId,
+            type: 'GUEST_ALERT_CHANGE',
+            status: 'PENDING',
+            requestedBy: userId,
+            beneficiaryGuestId: guest.id,
+            reason,
+            details: {
+              guestId: guest.id,
+              guestName,
+              currentLevel,
+              currentReason: currentAlert?.reason || '',
+              requestedLevel: level,
+              requestedReason: reason,
+              reference: reference || null,
+              requestedByName: userName,
+            } as Prisma.InputJsonValue,
+          },
+        });
+
+        await tx.guest.update({
+          where: { id: guest.id },
+          data: {
+            preferences: {
+              ...existingPrefs,
+              pendingGuestAlert: {
+                ...pendingPayload,
+                approvalRequestId: createdApproval.id,
+              },
+            } as Prisma.InputJsonValue,
+          },
+        });
+
+        return createdApproval;
+      });
+
+      await createAuditLog({
+        organizationId: guest.organizationId,
+        propertyId: guest.propertyId,
+        userId,
+        action: 'GUEST_ALERT_APPROVAL_REQUESTED',
+        resource: 'Guest',
+        resourceId: guest.id,
+        newValue: {
+          approvalRequestId: approval.id,
+          guestName,
+          currentLevel,
+          requestedLevel: level,
+          reason,
+          reference: reference || null,
+        },
+      }).catch(() => undefined);
+
+      return successResponse({
+        id: guest.id,
+        approvalRequired: true,
+        approvalRequestId: approval.id,
+        pendingGuestAlert: { ...pendingPayload, approvalRequestId: approval.id },
+        guestAlert: currentAlert || {
+          level: 'NONE',
+          reason: '',
+          updatedAt: null,
+          updatedByName: null,
+          isDoNotRent: false,
+          hasAlert: false,
+        },
+      });
+    }
+
+    if (level === 'CAUTION' && reason.length < 3) {
+      return errorResponse('VALIDATION_ERROR', 'Please provide a short note describing the caution alert.', 400);
+    }
 
     const nextAlert =
       level === 'NONE'
@@ -91,7 +212,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     return successResponse({
       id: updated.id,
-      guestAlert: nextAlert || { level: 'NONE', reason: '', updatedAt: null, updatedByName: null, isDoNotRent: false, hasAlert: false },
+      approvalRequired: false,
+      guestAlert: nextAlert || {
+        level: 'NONE',
+        reason: '',
+        updatedAt: null,
+        updatedByName: null,
+        isDoNotRent: false,
+        hasAlert: false,
+      },
       preferences: updated.preferences,
     });
   } catch (err) {

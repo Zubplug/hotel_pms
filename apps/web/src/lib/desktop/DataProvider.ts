@@ -74,7 +74,7 @@ export interface LodgeCoreDataProvider {
   guests: {
     list(): Promise<any>; // returns { data: any[] }
     search(query: string): Promise<any>; // returns { data: any[] }
-    updateAlert?(guestId: string, data: { level: 'NONE' | 'INFO' | 'CAUTION' | 'DO_NOT_RENT'; reason: string }): Promise<any>;
+    updateAlert?(guestId: string, data: { level: 'NONE' | 'INFO' | 'CAUTION' | 'DO_NOT_RENT'; reason: string; reference?: string }): Promise<any>;
   };
   roomTypes: {
     list(propertyId: string): Promise<any[]>;

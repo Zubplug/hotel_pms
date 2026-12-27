@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ShieldAlert, Flag, Loader2 } from 'lucide-react';
+import { ShieldAlert, Flag, Loader2, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
@@ -25,11 +25,16 @@ interface FrontDeskPrioritiesAlertDialogProps {
   onSaved?: () => void;
 }
 
-const ALERT_LEVELS: Array<{ value: GuestAlertLevel; label: string; tone: string }> = [
-  { value: 'NONE', label: 'No Alert', tone: 'border-white/10 bg-[#09090B] text-slate-300' },
+const ALERT_LEVELS: Array<{ value: GuestAlertLevel; label: string; sub?: string; tone: string }> = [
+  { value: 'NONE', label: 'No Alert', tone: 'border-white/15 bg-white/[0.06] text-white' },
   { value: 'INFO', label: 'Info Note', tone: 'border-sky-500/40 bg-sky-500/15 text-sky-200' },
   { value: 'CAUTION', label: 'Caution', tone: 'border-amber-500/45 bg-amber-500/15 text-amber-200' },
-  { value: 'DO_NOT_RENT', label: 'Do Not Rent', tone: 'border-rose-500/60 bg-rose-500/20 text-rose-200' },
+  {
+    value: 'DO_NOT_RENT',
+    label: 'Do Not Rent',
+    sub: 'Approval req.',
+    tone: 'border-rose-500/60 bg-rose-500/20 text-rose-200',
+  },
 ];
 
 export function FrontDeskPrioritiesAlertDialog({
@@ -47,7 +52,16 @@ export function FrontDeskPrioritiesAlertDialog({
   const [priorityReason, setPriorityReason] = useState('');
   const [alertLevel, setAlertLevel] = useState<GuestAlertLevel>('NONE');
   const [alertReason, setAlertReason] = useState('');
+  const [alertReference, setAlertReference] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const currentLevel = (initialAlert.level || 'NONE') as GuestAlertLevel;
+  const alertChanged =
+    alertLevel !== currentLevel ||
+    (alertLevel !== 'NONE' && alertReason.trim() !== (initialAlert.reason || '').trim());
+  const requiresDnrApproval = Boolean(
+    guestId && alertChanged && (alertLevel === 'DO_NOT_RENT' || currentLevel === 'DO_NOT_RENT'),
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -59,6 +73,7 @@ export function FrontDeskPrioritiesAlertDialog({
     setPriorityReason(firstReason);
     setAlertLevel(initialAlert.level || 'NONE');
     setAlertReason(initialAlert.reason || '');
+    setAlertReference('');
   }, [open, initialPriorities, initialAlert]);
 
   const toggleType = (type: ReservationPriorityTypeValue) => {
@@ -68,11 +83,11 @@ export function FrontDeskPrioritiesAlertDialog({
   };
 
   const handleSave = async () => {
-    if (guestId && alertLevel === 'DO_NOT_RENT' && alertReason.trim().length < 5) {
-      toast.error('Please enter a clear reason (at least 5 characters) for Do-Not-Rent.');
+    if (requiresDnrApproval && alertReason.trim().length < 10) {
+      toast.error('Please enter a clear reason (at least 10 characters) for Management & Night Audit approval.');
       return;
     }
-    if (guestId && alertLevel === 'CAUTION' && alertReason.trim().length < 3) {
+    if (guestId && !requiresDnrApproval && alertLevel === 'CAUTION' && alertReason.trim().length < 3) {
       toast.error('Please enter a short caution note.');
       return;
     }
@@ -90,19 +105,26 @@ export function FrontDeskPrioritiesAlertDialog({
       const prioRes = await provider.reservations.updatePriorities(reservationId, prioritiesPayload);
       if (prioRes?.error) throw new Error(prioRes.error?.message || prioRes.error);
 
-      if (guestId) {
-        const alertPayload = {
+      let approvalSubmitted = false;
+      if (guestId && alertChanged) {
+        const alertPayload: { level: GuestAlertLevel; reason: string; reference?: string } = {
           level: alertLevel,
-          reason: alertLevel === 'NONE' ? '' : alertReason.trim(),
+          reason: alertReason.trim(),
+          ...(alertReference.trim() ? { reference: alertReference.trim() } : {}),
         };
         if (!provider.guests.updateAlert) {
           throw new Error('Guest alert provider is unavailable on this terminal.');
         }
-        const alertRes = await provider.guests.updateAlert(guestId, alertPayload);
+        const alertRes = await provider.guests.updateAlert(guestId, alertPayload as any);
         if (alertRes?.error) throw new Error(alertRes.error?.message || alertRes.error);
+        approvalSubmitted = Boolean(alertRes?.data?.approvalRequired || requiresDnrApproval);
       }
 
-      toast.success('Priorities & guest alert updated (offline-ready)');
+      toast.success(
+        approvalSubmitted
+          ? 'Do-Not-Rent change submitted to Management Approval Center & Night Audit blocker'
+          : 'Priorities & guest alert updated (offline-ready)',
+      );
       onSaved?.();
       onOpenChange(false);
     } catch (e: any) {
@@ -165,18 +187,27 @@ export function FrontDeskPrioritiesAlertDialog({
           </div>
 
           {/* Guest Alert / Do-Not-Rent */}
-          <div className="space-y-2.5 border-t border-white/10 pt-4">
-            <div className="flex items-start gap-2">
-              <ShieldAlert className="h-4 w-4 text-rose-400 mt-0.5 shrink-0" />
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  Guest Alert / Do-Not-Rent List
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  A <strong>Do Not Rent</strong> flag blocks check-in unless a manager overrides it with a reason.
-                </p>
+          <div className="space-y-3 border-t border-white/10 pt-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="h-4 w-4 text-rose-400 mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                    Guest Alert / Do-Not-Rent List
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Adding, changing, or clearing a <strong>Do Not Rent</strong> flag requires{' '}
+                    <strong className="text-slate-300">Management &amp; Night Audit approval</strong>.
+                  </p>
+                </div>
               </div>
+              {currentLevel === 'DO_NOT_RENT' && (
+                <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-rose-500/45 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+                  <Lock className="h-2.5 w-2.5" /> Active DNR
+                </span>
+              )}
             </div>
+
             {!guestId ? (
               <p className="text-xs text-slate-500">Guest record ID unavailable for this reservation.</p>
             ) : (
@@ -190,27 +221,57 @@ export function FrontDeskPrioritiesAlertDialog({
                         type="button"
                         onClick={() => setAlertLevel(opt.value)}
                         className={cn(
-                          'rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition',
+                          'rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition flex flex-col items-center justify-center',
                           active ? opt.tone : 'border-white/10 bg-[#09090B] text-slate-400 hover:text-white',
                         )}
                       >
-                        {opt.label}
+                        <span>{opt.label}</span>
+                        {opt.sub && (
+                          <span className="text-[9px] font-bold uppercase tracking-wide opacity-75 mt-0.5">
+                            {opt.sub}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
                 </div>
-                {alertLevel !== 'NONE' && (
-                  <textarea
-                    rows={2}
-                    value={alertReason}
-                    onChange={(e) => setAlertReason(e.target.value)}
-                    placeholder={
-                      alertLevel === 'DO_NOT_RENT'
-                        ? 'Required reason for Do-Not-Rent (e.g., unpaid damages / security incident)'
-                        : 'Alert details shown to receptionists at check-in…'
-                    }
-                    className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
-                  />
+
+                {requiresDnrApproval && (
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] text-amber-200/95 leading-relaxed space-y-1">
+                    <p className="font-bold flex items-center gap-1.5 text-amber-200">
+                      <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                      Management Approval &amp; Night Audit Review Required
+                    </p>
+                    <p className="text-amber-100/80">
+                      {currentLevel === 'DO_NOT_RENT' && alertLevel !== 'DO_NOT_RENT'
+                        ? 'This request will NOT remove the Do-Not-Rent flag until approved in the Management Approval Center. It will also appear as a Night Audit blocker.'
+                        : 'This guest will NOT be flagged as Do-Not-Rent until approved in the Management Approval Center. It will also appear as a Night Audit blocker.'}
+                    </p>
+                  </div>
+                )}
+
+                {(alertLevel !== 'NONE' || requiresDnrApproval) && (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={2}
+                      value={alertReason}
+                      onChange={(e) => setAlertReason(e.target.value)}
+                      placeholder={
+                        requiresDnrApproval
+                          ? 'Required reason for Management & Night Audit (min. 10 characters — e.g., unpaid damages, security incident, or justification to clear DNR)'
+                          : 'Alert details shown to receptionists at check-in…'
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                    />
+                    {requiresDnrApproval && (
+                      <input
+                        value={alertReference}
+                        onChange={(e) => setAlertReference(e.target.value)}
+                        placeholder="Optional reference / evidence (e.g., Incident #14, Folio ref, Police report)"
+                        className="w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                      />
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -228,10 +289,15 @@ export function FrontDeskPrioritiesAlertDialog({
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#E5C17B] px-4 py-2 text-xs font-bold text-[#09090B] disabled:opacity-50"
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50',
+                requiresDnrApproval
+                  ? 'bg-rose-500 text-white hover:bg-rose-400'
+                  : 'bg-[#E5C17B] text-[#09090B] hover:bg-[#f0cf8c]',
+              )}
             >
-              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Save Changes
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : requiresDnrApproval ? <ShieldAlert className="h-3.5 w-3.5" /> : null}
+              {requiresDnrApproval ? 'Submit for Approval' : 'Save Changes'}
             </button>
           </div>
         </div>
