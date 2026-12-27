@@ -296,9 +296,30 @@ export function FrontDeskCheckInDialog({ open, onOpenChange, reservationId, prop
               <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
                 Emergency check-in records the reservation for operations and Night Audit. Physical card processing follows the Night Audit decision.
               </div>
-              <button onClick={() => setEmergencyReasonOpen(true)} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
+              {reservation && (
+                <div className="w-full text-left">
+                  <FrontDeskStayTimingBanner
+                    kind="EARLY_CHECK_IN"
+                    propertyId={reservation.propertyId || propertyId}
+                    reservationId={reservation.id}
+                    nightlyRate={Number(reservation.ratePlanSnapshot?.nightlyRate ?? reservation.reservationRooms?.[0]?.nightlyRate ?? 0) || null}
+                    alreadyApplied={Boolean(reservation.earlyCheckIn)}
+                    onDecisionPendingChange={setEarlyFeePending}
+                  />
+                </div>
+              )}
+              <button
+                disabled={earlyFeePending}
+                onClick={() => setEmergencyReasonOpen(true)}
+                className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-amber-300"
+              >
                 Register Emergency Check-in
               </button>
+              {earlyFeePending && (
+                <p className="text-[11px] font-medium text-amber-300 -mt-3">
+                  Resolve the early arrival fee above before registering emergency check-in.
+                </p>
+              )}
               <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-white bg-blue-600 hover:bg-blue-500 border border-blue-500 shadow-[0_0_20px_-5px_rgba(59,130,246,0.5)] transition-all">
                 Close
               </button>

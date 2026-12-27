@@ -92,7 +92,7 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
       // online, while a browser may be temporarily offline. Only the browser
       // experience should show the desktop-required notice.
       if (!isDesktopMode && !isManualKeyMode) {
-        setReservation(null);
+        setReservation(initialReservation ?? null);
         setStep('OFFLINE_REQUIRED');
         return;
       }
@@ -312,9 +312,30 @@ export function FrontDeskQuickCheckoutDialog({ open, onOpenChange, propertyId, i
                 <div className="w-full rounded-2xl bg-amber-500/8 border border-amber-500/20 px-4 py-3 text-left text-xs text-amber-200/80 leading-relaxed">
                   For an unpaid guest, emergency checkout releases the room and sends the open folio for City Ledger approval. A settled guest is completed online; physical card processing follows the Night Audit decision.
                 </div>
-                <button onClick={() => setEmergencyReasonOpen(true)} className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all">
+                {(reservation ?? initialReservation) && (
+                  <div className="w-full text-left">
+                    <FrontDeskStayTimingBanner
+                      kind="LATE_CHECK_OUT"
+                      propertyId={(reservation ?? initialReservation)?.propertyId || propertyId}
+                      reservationId={(reservation ?? initialReservation)?.id}
+                      nightlyRate={Number((reservation ?? initialReservation)?.ratePlanSnapshot?.nightlyRate ?? (reservation ?? initialReservation)?.reservationRooms?.[0]?.nightlyRate ?? 0) || null}
+                      alreadyApplied={Boolean((reservation ?? initialReservation)?.lateCheckOut)}
+                      onDecisionPendingChange={setLateFeePending}
+                    />
+                  </div>
+                )}
+                <button
+                  disabled={lateFeePending}
+                  onClick={() => setEmergencyReasonOpen(true)}
+                  className="w-full h-12 rounded-xl font-bold text-sm text-slate-950 bg-amber-300 hover:bg-amber-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-amber-300"
+                >
                   Continue Emergency Checkout
                 </button>
+                {lateFeePending && (
+                  <p className="text-[11px] font-medium text-amber-300 -mt-3">
+                    Resolve the late check-out fee above before continuing emergency checkout.
+                  </p>
+                )}
                 <button onClick={() => onOpenChange(false)} className="w-full h-12 rounded-xl font-bold text-sm text-[#09090B] bg-[#E5C17B] hover:bg-[#F3DDA8] border border-[#E5C17B] shadow-[0_12px_28px_-6px_rgba(229,193,123,0.45)] transition-all">
                   Close
                 </button>
