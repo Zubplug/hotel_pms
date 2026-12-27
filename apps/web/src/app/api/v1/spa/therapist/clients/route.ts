@@ -3,7 +3,7 @@ import prisma from '@hotel-pms/db';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
 
-export function buildClientKey(app: {
+function buildClientKey(app: {
   guestId: string | null;
   customerEmail: string | null;
   customerPhone: string | null;
