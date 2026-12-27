@@ -287,11 +287,13 @@ export function SpaLayout({
   const logout = useLogout();
   const { data: session, status: sessionStatus } = useLodgeCoreSession();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const [modeResolved, setModeResolved] = useState<boolean>(!isDesktopMode);
   const isPosRoute = false;
 
   useEffect(() => {
     setResolvedMode(operatingMode);
-  }, [operatingMode]);
+    if (!isDesktopMode) setModeResolved(true);
+  }, [operatingMode, isDesktopMode]);
 
   useEffect(() => {
     try {
@@ -335,7 +337,10 @@ export function SpaLayout({
   const loadHeaderPulse = useCallback(async () => {
     const res = await provider.spa.getCommandCenter().catch(() => ({ data: null, error: null }));
     if (!res.data) return;
-    if (res.data.operatingMode) setResolvedMode(res.data.operatingMode);
+    if (res.data.operatingMode) {
+      setResolvedMode(res.data.operatingMode);
+      setModeResolved(true);
+    }
     if (res.data.locations?.[0]?.name) setLocationLabel(res.data.locations[0].name);
 
     const nextAlerts: SpaOperationalAlert[] = [];
@@ -565,14 +570,20 @@ export function SpaLayout({
           <div
             className={cn(
               'flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-medium',
-              resolvedMode === 'HOTEL_INTEGRATED'
-                ? 'border-sky-400/20 bg-sky-500/[0.08] text-sky-200'
-                : 'border-[#d894a3]/25 bg-[#d894a3]/[0.08] text-[#ecc0ca]',
+              !modeResolved
+                ? 'border-white/10 bg-white/[0.04] text-slate-300'
+                : resolvedMode === 'HOTEL_INTEGRATED'
+                  ? 'border-sky-400/20 bg-sky-500/[0.08] text-sky-200'
+                  : 'border-[#d894a3]/25 bg-[#d894a3]/[0.08] text-[#ecc0ca]',
             )}
           >
             <Building2 className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
-              {resolvedMode === 'HOTEL_INTEGRATED' ? 'Hotel PMS + Spa' : 'Standalone Spa Edition'}
+              {!modeResolved
+                ? 'Spa & Wellness'
+                : resolvedMode === 'HOTEL_INTEGRATED'
+                  ? 'Hotel PMS + Spa'
+                  : 'Standalone Spa Edition'}
             </span>
           </div>
         </div>

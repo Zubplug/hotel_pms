@@ -16,7 +16,11 @@ export type CorporateApiScope = typeof CORPORATE_API_SCOPES[number];
 export const CORPORATE_API_ENTITLEMENT_CODES = ['ADDON_CORPORATE_API'] as const;
 
 export class CorporateApiAuthError extends Error {
-  constructor(public readonly status: 401 | 403 | 413 | 429, message: string) {
+  constructor(
+    public readonly status: 401 | 402 | 403 | 413 | 429,
+    message: string,
+    public readonly code?: string,
+  ) {
     super(message);
     this.name = 'CorporateApiAuthError';
   }
@@ -143,7 +147,11 @@ export async function authenticateCorporateApiRequest(
     if (!session) throw new CorporateApiAuthError(401, GENERIC_AUTH_MESSAGE);
     const account = session.identity.corporateAccountId;
     if (!(await hasCorporateApiEntitlement(session.identity.organizationId, session.identity.propertyId))) {
-      throw new CorporateApiAuthError(401, GENERIC_AUTH_MESSAGE);
+      throw new CorporateApiAuthError(
+        402,
+        'Corporate API access has expired. Please renew the Corporate API add-on to restore access.',
+        'CORPORATE_API_EXPIRED',
+      );
     }
     return {
       partnerId: `portal:${session.identity.id}`,
@@ -187,7 +195,13 @@ export async function authenticateCorporateApiRequest(
   );
   const entitled = await Promise.all(properties.map((entry: any) => hasCorporateApiEntitlement(credential.partner.organizationId, entry.propertyId)));
   const entitledProperties = properties.filter((_entry: any, index: number) => entitled[index]);
-  if (!entitledProperties.length) throw new CorporateApiAuthError(401, GENERIC_AUTH_MESSAGE);
+  if (!entitledProperties.length) {
+    throw new CorporateApiAuthError(
+      402,
+      'Corporate API access has expired. Please renew the Corporate API add-on to restore access.',
+      'CORPORATE_API_EXPIRED',
+    );
+  }
 
   const scopes = validScopes((credential.scopes ?? []).filter((scope: string) => (credential.partner.scopes ?? []).includes(scope)));
   void db.apiCredential.update({

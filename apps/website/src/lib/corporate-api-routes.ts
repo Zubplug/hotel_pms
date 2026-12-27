@@ -35,7 +35,18 @@ export async function requireCorporateApi(req: NextRequest, scope: CorporateApiS
     return { principal, requestId: id };
   } catch (error) {
     if (error instanceof CorporateApiAuthError) {
-      return withRequestId(errorResponse(error.status === 429 ? 'TOO_MANY_REQUESTS' : error.status === 413 ? 'PAYLOAD_TOO_LARGE' : error.status === 403 ? 'FORBIDDEN' : 'UNAUTHORIZED', error.message, error.status), id);
+      const code =
+        error.code ??
+        (error.status === 429
+          ? 'TOO_MANY_REQUESTS'
+          : error.status === 413
+            ? 'PAYLOAD_TOO_LARGE'
+            : error.status === 403
+              ? 'FORBIDDEN'
+              : error.status === 402
+                ? 'CORPORATE_API_EXPIRED'
+                : 'UNAUTHORIZED');
+      return withRequestId(errorResponse(code, error.message, error.status), id);
     }
     console.error('[Corporate API] authentication failure', { requestId: id });
     return withRequestId(errorResponse('UNAUTHORIZED', 'Invalid corporate API credentials', 401), id);

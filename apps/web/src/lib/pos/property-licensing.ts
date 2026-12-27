@@ -1,4 +1,4 @@
-import { effectiveSubscriptionDeadline, getPosEligibleSubscription, hasEntitlement, prisma, requirePlanLimit } from '@hotel-pms/db';
+import { effectiveSubscriptionDeadline, getPosEligibleSubscription, hasEntitlement, prisma, requirePlanLimit, SPA_ENTITLEMENT_CODES } from '@hotel-pms/db';
 import { createPropertyEnrollmentSecret, enrollmentKeyMatches, hashEnrollmentKey, parseEnrollmentKey } from './property-licensing-keys';
 const REQUIRED_PRODUCT = 'MODULE_PMS';
 const SPA_REQUIRED_PRODUCT = 'MODULE_SPA_CORE';
@@ -30,8 +30,8 @@ export async function requirePropertyLicense(
   if (!subscription) throw new PropertyLicenseError('SUBSCRIPTION_EXPIRED', 'An active subscription or trial is required for this property.');
 
   const allowedProducts = property.propertyType === 'STANDALONE_SPA'
-    ? [SPA_REQUIRED_PRODUCT]
-    : [REQUIRED_PRODUCT, SPA_REQUIRED_PRODUCT];
+    ? [...SPA_ENTITLEMENT_CODES]
+    : [REQUIRED_PRODUCT, ...SPA_ENTITLEMENT_CODES];
 
   // POS requires an entitlement explicitly scoped to this property. The
   // general billing helper intentionally supports organization-wide fallback
@@ -71,8 +71,18 @@ export async function requireSpaOutletLicense(
   if (license.property.organizationId !== organizationId) {
     throw new PropertyLicenseError('PROPERTY_INACTIVE', 'Property is inactive or unavailable');
   }
-  if (!(await hasEntitlement(db, { organizationId, productCode: SPA_REQUIRED_PRODUCT, propertyId, now }))) {
-    throw new PropertyLicenseError('PROPERTY_SPA_ENTITLEMENT_MISSING', 'Property is not entitled to MODULE_SPA_CORE for Spa terminal access');
+  const hasAnySpaEntitlement = (
+    await Promise.all(
+      SPA_ENTITLEMENT_CODES.map((productCode) =>
+        hasEntitlement(db, { organizationId, productCode, propertyId, now }),
+      ),
+    )
+  ).some(Boolean);
+  if (!hasAnySpaEntitlement) {
+    throw new PropertyLicenseError(
+      'PROPERTY_SPA_ENTITLEMENT_MISSING',
+      `Property is not entitled to ${SPA_REQUIRED_PRODUCT} or a Hotel Spa add-on for Spa terminal access`,
+    );
   }
   return license;
 }
@@ -122,8 +132,8 @@ export async function requireExistingTerminalLicense(
   }
 
   const allowedProducts = property.propertyType === 'STANDALONE_SPA'
-    ? [SPA_REQUIRED_PRODUCT]
-    : [REQUIRED_PRODUCT, SPA_REQUIRED_PRODUCT];
+    ? [...SPA_ENTITLEMENT_CODES]
+    : [REQUIRED_PRODUCT, ...SPA_ENTITLEMENT_CODES];
 
   const propertyEntitlement = await db.entitlement.findFirst({
     where: {

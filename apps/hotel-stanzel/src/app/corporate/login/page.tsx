@@ -20,8 +20,15 @@ export default function CorporateLoginPage() {
     setBusy(true); setError(''); setMessage('');
     const response = await fetch('/api/corporate-portal/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) setError(body.error || 'Unable to sign in.');
-    else router.push(body.redirectTo || '/corporate/dashboard');
+    if (!response.ok) {
+      if (response.status === 402 || body.code === 'CORPORATE_API_EXPIRED') {
+        router.push(body.redirectTo || '/corporate/expired');
+        return;
+      }
+      setError(body.error || 'Unable to sign in.');
+    } else {
+      router.push(body.redirectTo || '/corporate/dashboard');
+    }
     setBusy(false);
   }
 
