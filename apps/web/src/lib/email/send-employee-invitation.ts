@@ -8,6 +8,7 @@ type EmployeeInvitationEmail = {
   employeeId?: string | null;
   roleLabel?: string | null;
   hasPosPin?: boolean;
+  includePosPin?: boolean;
 };
 
 export async function sendEmployeeInvitationEmail(input: EmployeeInvitationEmail) {
@@ -25,6 +26,7 @@ export async function sendEmployeeInvitationEmail(input: EmployeeInvitationEmail
   });
 
   const isSpa = input.brand === 'SPA';
+  const includePosPin = input.includePosPin !== false;
   const detailRows = [
     input.roleLabel
       ? `<tr><td style="padding:6px 0;color:#64748b;font-size:13px">Role</td><td style="padding:6px 0;color:#0f172a;font-size:13px;font-weight:600;text-align:right">${escapeHtml(input.roleLabel)}</td></tr>`
@@ -45,15 +47,15 @@ export async function sendEmployeeInvitationEmail(input: EmployeeInvitationEmail
       <h1 style="margin:6px 0 0;font-size:20px;font-weight:700;color:#ffffff">Welcome to the team, ${escapeHtml(input.employeeName)}</h1>
     </div>
     <div style="padding:24px 28px">
-      <p style="margin:0 0 16px;font-size:14px;color:#334155">Your staff account for <strong>${escapeHtml(input.organizationName)}</strong> is ready. For your security, your administrator did <strong>not</strong> set or see your online password or your offline terminal PIN — please set them yourself using the private link below.</p>
+      <p style="margin:0 0 16px;font-size:14px;color:#334155">Your staff account for <strong>${escapeHtml(input.organizationName)}</strong> is ready. For your security, your administrator did <strong>not</strong> set or see ${includePosPin ? 'your online password or your offline terminal PIN — please set them yourself' : 'your password — please set it yourself'} using the private link below.</p>
       <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;margin:0 0 20px">
         <tbody>${detailRows}</tbody>
       </table>
       <p style="margin:0 0 20px;text-align:center">
-        <a href="${escapeHtml(input.inviteUrl)}" style="display:inline-block;background:#d894a3;color:#15080d;padding:13px 26px;border-radius:10px;text-decoration:none;font-size:14px;font-weight:700">Set My Password &amp; POS PIN</a>
+        <a href="${escapeHtml(input.inviteUrl)}" style="display:inline-block;background:#d894a3;color:#15080d;padding:13px 26px;border-radius:10px;text-decoration:none;font-size:14px;font-weight:700">${includePosPin ? 'Set My Password &amp; POS PIN' : 'Set My Password'}</a>
       </p>
       <p style="margin:0 0 10px;font-size:12px;color:#64748b">This secure link expires on <strong>${escapeHtml(expires)}</strong> (WAT) and can only be used once.</p>
-      <p style="margin:0 0 10px;font-size:12px;color:#475569;background:#f1f5f9;border-radius:8px;padding:10px 12px"><strong>Offline Desktop Access:</strong> After you choose your 4-digit POS PIN on the setup screen, tap <strong>Sync</strong> once while online on your Spa Reception or POS terminal so your PIN works offline.</p>
+      ${includePosPin ? '<p style="margin:0 0 10px;font-size:12px;color:#475569;background:#f1f5f9;border-radius:8px;padding:10px 12px"><strong>Offline Desktop Access:</strong> After you choose your 4-digit POS PIN on the setup screen, tap <strong>Sync</strong> once while online on your Spa Reception or POS terminal so your PIN works offline.</p>' : ''}
       <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:14px">If you were not expecting this invitation, you can safely ignore this email.</p>
     </div>
   </div>

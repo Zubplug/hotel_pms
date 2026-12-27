@@ -1,8 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
+import { auth } from '@/lib/auth';
 import { requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { ensureSpaRolesAndPermissions } from '@/lib/spa/permissions';
+import { issueSpaStaffSetPasswordInvite } from '@/lib/spa/staff-invite';
+import {
+  provisionStaffUserAccountAndRoleInTx,
+  resolveSpaRoleMeta,
+  syncStaffOutletAccessInTx,
+} from '@/lib/spa/staff-role-assignment';
 
 const compensationEnum = z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']);
 
@@ -98,15 +107,114 @@ export async function POST(request: NextRequest) {
     });
     await requirePlanLimit(location.organizationId, 'maxTherapists', activeTherapists);
 
-    const therapist = await prisma.$transaction(async (tx) => {
+    const normalizedEmail = parsed.data.email?.trim().toLowerCase() || null;
+    const session = await auth();
+    const actorUserId = (session?.user as { id?: string } | undefined)?.id || '';
+    const actorRole = (session?.user as { role?: string | null } | undefined)?.role ?? null;
+    const actorIsSuperAdmin = Boolean(
+      (session?.user as { isSuperAdmin?: boolean; isLodgeCoreAdmin?: boolean } | undefined)?.isSuperAdmin ||
+      (session?.user as { isSuperAdmin?: boolean; isLodgeCoreAdmin?: boolean } | undefined)?.isLodgeCoreAdmin,
+    );
+
+    if (normalizedEmail && !parsed.data.staffId) {
+      await ensureSpaRolesAndPermissions(location.organizationId);
+    }
+
+    const roleMeta = resolveSpaRoleMeta('SPA_THERAPIST');
+
+    const result = await prisma.$transaction(async (tx) => {
+      let linkedStaffId: string | null = parsed.data.staffId ?? null;
+      let provisionedUserId: string | null = null;
+      let provisionedEmployeeId: string | null = null;
+
+      if (normalizedEmail && !linkedStaffId && actorUserId) {
+        const existingStaff = await tx.staff.findFirst({
+          where: {
+            organizationId: location.organizationId,
+            email: { equals: normalizedEmail, mode: 'insensitive' },
+          },
+          select: { id: true, userId: true, employeeId: true, posPinHash: true, propertyAccess: true },
+        });
+
+        const nameParts = parsed.data.displayName.trim().split(/\s+/);
+        const firstName = nameParts[0] || parsed.data.displayName;
+        const lastName = nameParts.slice(1).join(' ') || 'Specialist';
+
+        if (existingStaff) {
+          linkedStaffId = existingStaff.id;
+          provisionedEmployeeId = existingStaff.employeeId;
+          const nextAccess = Array.isArray(existingStaff.propertyAccess)
+            ? Array.from(new Set([...existingStaff.propertyAccess, location.propertyId]))
+            : [location.propertyId];
+          await tx.staff.update({
+            where: { id: existingStaff.id },
+            data: { propertyAccess: nextAccess },
+          });
+          const provisioned = await provisionStaffUserAccountAndRoleInTx(tx, {
+            staffId: existingStaff.id,
+            organizationId: location.organizationId,
+            propertyId: location.propertyId,
+            email: normalizedEmail,
+            existingStaffUserId: existingStaff.userId,
+            existingEmployeeId: existingStaff.employeeId,
+            password: null,
+            roleName: 'SPA_THERAPIST',
+            actorUserId,
+            actorRole,
+            actorIsSuperAdmin,
+            replacePropertyRoles: false,
+          });
+          provisionedUserId = provisioned.userId;
+        } else {
+          const employeeId = `EMP-${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+          const staff = await tx.staff.create({
+            data: {
+              organizationId: location.organizationId,
+              employeeId,
+              email: normalizedEmail,
+              firstName,
+              lastName,
+              phone: parsed.data.phone || null,
+              department: roleMeta?.department || 'Spa Therapy',
+              position: 'SPA_THERAPIST',
+              posPinHash: null,
+              propertyAccess: [location.propertyId],
+            },
+          });
+          linkedStaffId = staff.id;
+          provisionedEmployeeId = employeeId;
+          const provisioned = await provisionStaffUserAccountAndRoleInTx(tx, {
+            staffId: staff.id,
+            organizationId: location.organizationId,
+            propertyId: location.propertyId,
+            email: normalizedEmail,
+            existingEmployeeId: employeeId,
+            password: null,
+            roleName: 'SPA_THERAPIST',
+            actorUserId,
+            actorRole,
+            actorIsSuperAdmin,
+          });
+          provisionedUserId = provisioned.userId;
+        }
+
+        if (location.posOutletId && linkedStaffId) {
+          await syncStaffOutletAccessInTx(tx, {
+            staffId: linkedStaffId,
+            outletIds: [location.posOutletId],
+            assignedBy: actorUserId,
+          });
+        }
+      }
+
       const created = await tx.spaTherapist.create({
         data: {
           organizationId: location.organizationId,
           propertyId: location.propertyId,
           spaLocationId: location.id,
-          staffId: parsed.data.staffId ?? null,
+          staffId: linkedStaffId,
           displayName: parsed.data.displayName,
-          email: parsed.data.email || null,
+          email: normalizedEmail,
           phone: parsed.data.phone || null,
           bio: parsed.data.bio || null,
           specialties: parsed.data.specialties,
@@ -134,7 +242,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      return tx.spaTherapist.findUniqueOrThrow({
+      const therapist = await tx.spaTherapist.findUniqueOrThrow({
         where: { id: created.id },
         include: {
           staff: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
@@ -143,9 +251,35 @@ export async function POST(request: NextRequest) {
           },
         },
       });
+
+      return { therapist, provisionedUserId, provisionedEmployeeId };
     });
 
-    return NextResponse.json({ therapist }, { status: 201 });
+    let inviteResult: { inviteSent: boolean; inviteWarning?: string; inviteExpiresAt?: string } = {
+      inviteSent: false,
+    };
+    if (normalizedEmail && result.provisionedUserId) {
+      inviteResult = await issueSpaStaffSetPasswordInvite(request, {
+        userId: result.provisionedUserId,
+        email: normalizedEmail,
+        employeeName: result.therapist.displayName,
+        employeeId: result.provisionedEmployeeId,
+        roleLabel: roleMeta?.label || 'Spa Therapist / Practitioner',
+        organizationId: location.organizationId,
+        hasPosPin: false,
+        includePosPin: false,
+      });
+    }
+
+    return NextResponse.json(
+      {
+        therapist: result.therapist,
+        inviteSent: inviteResult.inviteSent,
+        inviteWarning: inviteResult.inviteWarning,
+        inviteExpiresAt: inviteResult.inviteExpiresAt,
+      },
+      { status: 201 },
+    );
   } catch (error) {
     return handleSpaApiError(error, 'Unable to create therapist');
   }

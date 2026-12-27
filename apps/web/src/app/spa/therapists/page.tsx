@@ -126,6 +126,7 @@ export default function SpaTherapistsPage() {
   const [services, setServices] = useState<ServiceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [invitingId, setInvitingId] = useState<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -149,11 +150,14 @@ export default function SpaTherapistsPage() {
   const [consultantTherapist, setConsultantTherapist] = useState<TherapistItem | null>(null);
   const [consultantDraft, setConsultantDraft] = useState({
     bio: '',
+    specialtiesText: '',
     isConsultant: false,
     consultationChannels: ['VIDEO', 'CHAT'] as Array<'CHAT' | 'VOICE' | 'VIDEO'>,
     languagesText: 'English',
     consultantBio: '',
     consultantPhotoUrl: '',
+    qualifiedServiceIds: [] as string[],
+    acceptingWalkIns: true,
   });
 
   const loadData = useCallback(async () => {
@@ -270,15 +274,60 @@ export default function SpaTherapistsPage() {
       toast.error(res.error);
       return;
     }
-    toast.success('Practitioner added to Spa team');
+    const payload = res.data as { inviteSent?: boolean; inviteWarning?: string } | undefined;
+    if (payload?.inviteSent) {
+      toast.success('Practitioner added — welcome email sent to set login password');
+    } else if (payload?.inviteWarning) {
+      toast.warning(`Practitioner added, but invite email could not be sent: ${payload.inviteWarning}`);
+    } else {
+      toast.success('Practitioner added to Spa team');
+    }
     setCreateModalOpen(false);
     setForm(emptyPractitionerForm());
     await loadData();
   }
 
+  async function sendTherapistInvite(th: TherapistItem) {
+    if (!th.email) {
+      toast.error('Add an email address for this practitioner first.');
+      return;
+    }
+    setInvitingId(th.id);
+    try {
+      const res = await fetch(`/api/v1/spa/therapists/${encodeURIComponent(th.id)}/invite`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string } | string;
+        message?: string;
+        data?: { inviteSent?: boolean; inviteWarning?: string };
+      };
+      if (!res.ok) {
+        const msg =
+          typeof json.error === 'string'
+            ? json.error
+            : json.error?.message || json.message || 'Could not send invite email';
+        toast.error(msg);
+        return;
+      }
+      if (json.data?.inviteSent === false) {
+        toast.warning(json.data.inviteWarning || `Invite could not be sent to ${th.email}`);
+        return;
+      }
+      toast.success(`Password setup email sent to ${th.email}`);
+    } catch {
+      toast.error('Network error sending invite email');
+    } finally {
+      setInvitingId(null);
+    }
+  }
+
   function openConsultantModal(th: TherapistItem) {
     setConsultantDraft({
       bio: th.bio || '',
+      specialtiesText: (th.specialties ?? []).join(', '),
       isConsultant: Boolean(th.isConsultant),
       consultationChannels:
         Array.isArray(th.consultationChannels) && th.consultationChannels.length > 0
@@ -287,8 +336,19 @@ export default function SpaTherapistsPage() {
       languagesText: (th.languages ?? []).join(', ') || 'English',
       consultantBio: th.consultantBio || '',
       consultantPhotoUrl: th.consultantPhotoUrl || '',
+      qualifiedServiceIds: (th.qualifiedServices ?? []).map((qs) => qs.service.id),
+      acceptingWalkIns: Boolean(th.acceptingWalkIns),
     });
     setConsultantTherapist(th);
+  }
+
+  function toggleEditQualifiedService(serviceId: string) {
+    setConsultantDraft((prev) => ({
+      ...prev,
+      qualifiedServiceIds: prev.qualifiedServiceIds.includes(serviceId)
+        ? prev.qualifiedServiceIds.filter((id) => id !== serviceId)
+        : [...prev.qualifiedServiceIds, serviceId],
+    }));
   }
 
   async function saveConsultantProfile(e: React.FormEvent) {
@@ -299,6 +359,10 @@ export default function SpaTherapistsPage() {
       return;
     }
     setSaving(true);
+    const specialties = consultantDraft.specialtiesText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const languages = consultantDraft.languagesText
       .split(',')
       .map((s) => s.trim())
@@ -306,11 +370,14 @@ export default function SpaTherapistsPage() {
     const res = await provider.spa.mutateSetup('therapists', 'PATCH', {
       id: consultantTherapist.id,
       bio: consultantDraft.bio.trim() || null,
+      specialties,
       isConsultant: consultantDraft.isConsultant,
       consultationChannels: consultantDraft.isConsultant ? consultantDraft.consultationChannels : [],
       languages,
       consultantBio: consultantDraft.consultantBio.trim() || null,
       consultantPhotoUrl: consultantDraft.consultantPhotoUrl.trim() || null,
+      qualifiedServiceIds: consultantDraft.qualifiedServiceIds,
+      acceptingWalkIns: consultantDraft.acceptingWalkIns,
     });
     setSaving(false);
     if (res.error) {
@@ -655,6 +722,18 @@ export default function SpaTherapistsPage() {
                       <CalendarClock className="h-3 w-3" />
                       Shifts &amp; Leave
                     </button>
+                    {th.email && (
+                      <button
+                        type="button"
+                        disabled={invitingId === th.id}
+                        onClick={() => void sendTherapistInvite(th)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:opacity-50"
+                        title={`Send login password setup link to ${th.email}`}
+                      >
+                        <Mail className="h-3 w-3" />
+                        {invitingId === th.id ? 'Sending…' : 'Send Invite'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void toggleWalkIns(th)}
@@ -1125,6 +1204,16 @@ export default function SpaTherapistsPage() {
           </div>
 
           <div>
+            <label className="mb-1 block text-xs font-medium text-slate-300">Specialties (comma-separated)</label>
+            <input
+              value={consultantDraft.specialtiesText}
+              onChange={(e) => setConsultantDraft((d) => ({ ...d, specialtiesText: e.target.value }))}
+              placeholder="Deep Tissue, Swedish, Aromatherapy"
+              className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#0c1624] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
+            />
+          </div>
+
+          <div>
             <label className="mb-1 block text-xs font-medium text-slate-300">Languages (comma-separated)</label>
             <input
               value={consultantDraft.languagesText}
@@ -1132,6 +1221,92 @@ export default function SpaTherapistsPage() {
               placeholder="English, French, Yoruba"
               className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#0c1624] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#d894a3]/60"
             />
+          </div>
+
+          <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0c1624]/80 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                Services &amp; Availability
+              </span>
+              {consultantTherapist && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = consultantTherapist;
+                    setConsultantTherapist(null);
+                    openScheduleModal(target);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
+                >
+                  <CalendarClock className="h-3 w-3" />
+                  Weekly Shifts &amp; Leave
+                </button>
+              )}
+            </div>
+
+            {services.length > 0 ? (
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-300">
+                    Qualified Services ({consultantDraft.qualifiedServiceIds.length}/{services.length})
+                  </label>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConsultantDraft((d) => ({
+                          ...d,
+                          qualifiedServiceIds: services.map((s) => s.id),
+                        }))
+                      }
+                      className="text-slate-400 hover:text-white"
+                    >
+                      Select all
+                    </button>
+                    <span className="text-slate-600">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setConsultantDraft((d) => ({ ...d, qualifiedServiceIds: [] }))}
+                      className="text-slate-400 hover:text-white"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                  {services.map((svc) => {
+                    const selected = consultantDraft.qualifiedServiceIds.includes(svc.id);
+                    return (
+                      <button
+                        key={svc.id}
+                        type="button"
+                        onClick={() => toggleEditQualifiedService(svc.id)}
+                        className={cn(
+                          'rounded-lg border px-2.5 py-1 text-xs transition',
+                          selected
+                            ? 'border-[#d894a3]/50 bg-[#d894a3]/20 text-[#f0c0ca]'
+                            : 'border-white/[0.09] bg-[#08111e] text-slate-400 hover:text-white',
+                        )}
+                      >
+                        {svc.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500">No Spa services configured yet.</p>
+            )}
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+              <input
+                type="checkbox"
+                checked={consultantDraft.acceptingWalkIns}
+                onChange={(e) => setConsultantDraft((d) => ({ ...d, acceptingWalkIns: e.target.checked }))}
+                className="accent-[#d894a3]"
+              />
+              Accepting walk-in appointments
+            </label>
           </div>
 
           <div className="space-y-3 rounded-xl border border-sky-400/25 bg-sky-500/[0.06] p-3.5">

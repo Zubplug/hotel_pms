@@ -1,15 +1,14 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { auth } from '@/lib/auth';
 import { requirePlanLimit } from '@/lib/auth/entitlement';
-import { resolveTrustedRequestOrigin } from '@/lib/domain-brand';
-import { sendEmployeeInvitationEmail } from '@/lib/email/send-employee-invitation';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { ensureSpaRolesAndPermissions } from '@/lib/spa/permissions';
+import { issueSpaStaffSetPasswordInvite } from '@/lib/spa/staff-invite';
 import {
   loadUsersRoleMapForStaff,
   provisionStaffUserAccountAndRoleInTx,
@@ -17,62 +16,6 @@ import {
   SPA_STAFF_ROLE_OPTIONS,
   syncStaffOutletAccessInTx,
 } from '@/lib/spa/staff-role-assignment';
-
-async function issueSpaStaffSetPasswordInvite(
-  request: NextRequest,
-  params: {
-    userId: string;
-    email: string;
-    employeeName: string;
-    employeeId?: string | null;
-    roleLabel?: string | null;
-    organizationId: string;
-    hasPosPin?: boolean;
-  },
-): Promise<{ inviteSent: boolean; inviteWarning?: string; inviteExpiresAt: string }> {
-  const rawToken = randomBytes(32).toString('hex');
-  const tokenHash = createHash('sha256').update(rawToken).digest('hex');
-  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
-
-  await prisma.$transaction(async (tx) => {
-    await tx.passwordResetToken.updateMany({
-      where: { userId: params.userId, usedAt: null },
-      data: { usedAt: new Date() },
-    });
-    await tx.passwordResetToken.create({
-      data: { userId: params.userId, tokenHash, expiresAt },
-    });
-  });
-
-  const org = await prisma.organization.findUnique({
-    where: { id: params.organizationId },
-    select: { name: true },
-  });
-  const origin = resolveTrustedRequestOrigin(request);
-  const inviteUrl = `${origin}/reset-password/${rawToken}`;
-
-  try {
-    await sendEmployeeInvitationEmail({
-      to: params.email,
-      inviteUrl,
-      expiresAt,
-      employeeName: params.employeeName,
-      organizationName: org?.name || 'LodgeCore Spa',
-      brand: 'SPA',
-      employeeId: params.employeeId,
-      roleLabel: params.roleLabel,
-      hasPosPin: params.hasPosPin,
-    });
-    return { inviteSent: true, inviteExpiresAt: expiresAt.toISOString() };
-  } catch (err) {
-    console.error('[spa.team] welcome/set-password email failed:', err);
-    return {
-      inviteSent: false,
-      inviteWarning: err instanceof Error ? err.message : 'Unable to send welcome email',
-      inviteExpiresAt: expiresAt.toISOString(),
-    };
-  }
-}
 
 const createSpaTeamMemberSchema = z.object({
   propertyId: z.string().uuid().optional(),
