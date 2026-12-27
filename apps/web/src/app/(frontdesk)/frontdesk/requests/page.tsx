@@ -46,7 +46,7 @@ const STATUS_TABS = ['ALL', 'PENDING', 'ACKNOWLEDGED', 'IN_PROGRESS', 'COMPLETED
 export default function FrontDeskRequestsPage() {
   const router = useRouter();
   const { propertyId } = useProperty();
-  const { provider } = useLodgeCoreProvider();
+  const { provider, isDesktopMode } = useLodgeCoreProvider();
   const queryClient = useQueryClient();
 
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -63,6 +63,9 @@ export default function FrontDeskRequestsPage() {
     description: '',
     charge: '',
     postChargeToFolio: false,
+    pricingMode: 'FULL' as 'FULL' | 'DISCOUNT' | 'WAIVER',
+    discountFinalFee: '',
+    concessionReason: '',
   });
 
   const { data: catalogItems = DEFAULT_GUEST_SERVICE_CATALOG } = useQuery<GuestServiceCatalogItem[]>({
@@ -152,22 +155,100 @@ export default function FrontDeskRequestsPage() {
       toast.error('Please select a guest and enter a description.');
       return;
     }
+
+    const isConcession = Boolean(
+      selectedCatalogItem && selectedCatalogItem.price > 0 && form.pricingMode !== 'FULL',
+    );
+    let concessionPayload: {
+      catalogItemId: string;
+      serviceName: string;
+      concessionType: 'WAIVER' | 'DISCOUNT';
+      catalogPrice: number;
+      finalFee: number;
+      reason: string;
+    } | null = null;
+
+    if (isConcession && selectedCatalogItem) {
+      const reason = form.concessionReason.trim();
+      if (reason.length < 3) {
+        toast.error('Please enter a reason for Management & Night Audit.');
+        return;
+      }
+      const finalFee = form.pricingMode === 'WAIVER' ? 0 : Number(form.discountFinalFee);
+      if (
+        form.pricingMode === 'DISCOUNT' &&
+        (!Number.isFinite(finalFee) || finalFee <= 0 || finalFee >= selectedCatalogItem.price)
+      ) {
+        toast.error(`Discounted fee must be between 1 and ${selectedCatalogItem.price - 1}.`);
+        return;
+      }
+      concessionPayload = {
+        catalogItemId: selectedCatalogItem.id,
+        serviceName: selectedCatalogItem.name,
+        concessionType: form.pricingMode === 'DISCOUNT' ? 'DISCOUNT' : 'WAIVER',
+        catalogPrice: selectedCatalogItem.price,
+        finalFee,
+        reason,
+      };
+    }
+
     setSubmitting(true);
     try {
       const chargeNum = form.charge.trim() ? Number(form.charge) : null;
-      const res = await provider.guestRequests.create({
+      const payload = {
         propertyId,
         reservationId: form.reservationId,
         type: form.type,
         description: form.description.trim(),
         scheduledFor: form.scheduledFor ? new Date(form.scheduledFor).toISOString() : null,
-        charge: chargeNum !== null && Number.isFinite(chargeNum) ? chargeNum : null,
-        postChargeToFolio: form.postChargeToFolio && !!chargeNum && chargeNum > 0,
-      });
-      if (res?.error) throw new Error(res.error);
-      toast.success('Guest request logged (offline-ready)');
+        charge: concessionPayload
+          ? concessionPayload.finalFee
+          : chargeNum !== null && Number.isFinite(chargeNum)
+            ? chargeNum
+            : null,
+        postChargeToFolio: concessionPayload
+          ? false
+          : form.postChargeToFolio && !!chargeNum && chargeNum > 0,
+        ...(concessionPayload ? { concession: concessionPayload } : {}),
+      };
+
+      if (concessionPayload && isDesktopMode) {
+        const resp = await fetch('/api/v1/frontdesk/requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(
+            body?.error?.message ||
+              body?.error ||
+              'Discount/waiver approval requests require a connection to reach Management Approval Center.',
+          );
+        }
+      } else {
+        const res = await provider.guestRequests.create(payload);
+        if (res?.error) throw new Error(res.error);
+      }
+
+      toast.success(
+        concessionPayload
+          ? `${concessionPayload.concessionType === 'DISCOUNT' ? 'Discount' : 'Waiver'} request sent to Management Approval Center & Night Audit`
+          : 'Guest request logged (offline-ready)',
+      );
       setCreateOpen(false);
-      setForm({ catalogItemId: '', reservationId: '', type: 'WAKE_UP_CALL', scheduledFor: '', description: '', charge: '', postChargeToFolio: false });
+      setForm({
+        catalogItemId: '',
+        reservationId: '',
+        type: 'WAKE_UP_CALL',
+        scheduledFor: '',
+        description: '',
+        charge: '',
+        postChargeToFolio: false,
+        pricingMode: 'FULL',
+        discountFinalFee: '',
+        concessionReason: '',
+      });
       await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'guest-requests', propertyId] });
       await queryClient.invalidateQueries({ queryKey: ['frontdesk', 'dashboard', propertyId] });
     } catch (e: any) {
@@ -281,6 +362,21 @@ export default function FrontDeskRequestsPage() {
                         </span>
                       )}
                       <FrontDeskStatusBadge status={req.status} />
+                      {req.details?.concessionStatus === 'PENDING' && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                          Approval Pending · {req.details?.concessionType === 'DISCOUNT' ? 'Discount' : 'Waiver'}
+                        </span>
+                      )}
+                      {req.details?.concessionStatus === 'APPROVED' && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                          {req.details?.concessionType === 'DISCOUNT' ? 'Discount' : 'Waiver'} Approved
+                        </span>
+                      )}
+                      {req.details?.concessionStatus === 'REJECTED' && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+                          {req.details?.concessionType === 'DISCOUNT' ? 'Discount' : 'Waiver'} Rejected
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-slate-300">{req.description}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
@@ -291,7 +387,10 @@ export default function FrontDeskRequestsPage() {
                         </span>
                       )}
                       {req.charge != null && Number(req.charge) > 0 && (
-                        <span className="text-emerald-300 font-medium">₦{Number(req.charge).toLocaleString()}</span>
+                        <span className="text-emerald-300 font-medium">
+                          ₦{Number(req.charge).toLocaleString()}
+                          {req.details?.concessionStatus === 'PENDING' ? ' (pending approval)' : ''}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -373,9 +472,18 @@ export default function FrontDeskRequestsPage() {
                       charge: found.price > 0 ? String(found.price) : '',
                       postChargeToFolio: found.price > 0,
                       description: f.description.trim() ? f.description : found.name,
+                      pricingMode: 'FULL',
+                      discountFinalFee: '',
+                      concessionReason: '',
                     }));
                   } else {
-                    setForm((f) => ({ ...f, catalogItemId: '' }));
+                    setForm((f) => ({
+                      ...f,
+                      catalogItemId: '',
+                      pricingMode: 'FULL',
+                      discountFinalFee: '',
+                      concessionReason: '',
+                    }));
                   }
                 }}
                 className="mt-1 w-full rounded-xl border border-[#E5C17B]/30 bg-[#09090B] px-3 py-2 text-xs text-white"
@@ -424,35 +532,108 @@ export default function FrontDeskRequestsPage() {
                 className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3 items-end">
-              <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Charge {priceLocked ? '(locked by Admin)' : '(optional)'}
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  disabled={priceLocked}
-                  value={form.charge}
-                  onChange={(e) => setForm((f) => ({ ...f, charge: e.target.value }))}
-                  placeholder="0.00"
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white disabled:opacity-60"
-                />
+            {selectedCatalogItem && selectedCatalogItem.price > 0 && (
+              <div className="space-y-2.5 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-200">Pricing</span>
+                  <span className="text-[11px] text-amber-200/80">
+                    Catalog: ₦{selectedCatalogItem.price.toLocaleString()}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([
+                    { value: 'FULL', label: 'Full Price' },
+                    { value: 'DISCOUNT', label: 'Discount' },
+                    { value: 'WAIVER', label: 'Waive (Comp)' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          pricingMode: opt.value,
+                          charge: opt.value === 'FULL' ? String(selectedCatalogItem.price) : f.charge,
+                          postChargeToFolio: opt.value === 'FULL',
+                        }))
+                      }
+                      className={cn(
+                        'rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition',
+                        form.pricingMode === opt.value
+                          ? opt.value === 'FULL'
+                            ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                            : opt.value === 'DISCOUNT'
+                              ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                              : 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                          : 'border-white/10 bg-[#09090B] text-slate-400 hover:text-white',
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {form.pricingMode === 'DISCOUNT' && (
+                  <input
+                    type="number"
+                    min="1"
+                    max={Math.max(1, selectedCatalogItem.price - 1)}
+                    step="100"
+                    required
+                    value={form.discountFinalFee}
+                    onChange={(e) => setForm((f) => ({ ...f, discountFinalFee: e.target.value }))}
+                    placeholder={`Discounted final fee (< ₦${selectedCatalogItem.price.toLocaleString()})`}
+                    className="w-full rounded-lg border border-white/15 bg-[#09090B] px-2.5 py-1.5 text-xs text-white"
+                  />
+                )}
+                {form.pricingMode !== 'FULL' && (
+                  <>
+                    <input
+                      required
+                      value={form.concessionReason}
+                      onChange={(e) => setForm((f) => ({ ...f, concessionReason: e.target.value }))}
+                      placeholder={`Reason for ${form.pricingMode === 'DISCOUNT' ? 'discount' : 'waiver'} (required — sent to Management & Auditor)`}
+                      className="w-full rounded-lg border border-white/15 bg-[#09090B] px-2.5 py-1.5 text-xs text-white"
+                    />
+                    <p className="text-[10px] text-amber-200/80 leading-relaxed">
+                      Creates an approval request in the <strong>Management Approval Center</strong> and appears as a blocker in the <strong>Night Audit Wizard</strong> until reviewed. No folio charge is posted until approved.
+                    </p>
+                  </>
+                )}
               </div>
-              <label className="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.postChargeToFolio}
-                  onChange={(e) => setForm((f) => ({ ...f, postChargeToFolio: e.target.checked }))}
-                  className="rounded border-white/20"
-                />
-                Post to guest folio
-              </label>
-            </div>
-            <p className="text-[11px] text-slate-400 -mt-2">
-              Posted charges are tax-inclusive and automatically split into <strong className="text-slate-200">Net + VAT + Service Charge</strong>. Cancelling a request automatically voids its posted charge lines.
-            </p>
+            )}
+            {(!selectedCatalogItem || selectedCatalogItem.price <= 0 || form.pricingMode === 'FULL') && (
+              <>
+                <div className="grid grid-cols-2 gap-3 items-end">
+                  <div>
+                    <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Charge {priceLocked ? '(locked by Admin)' : '(optional)'}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      disabled={priceLocked}
+                      value={form.charge}
+                      onChange={(e) => setForm((f) => ({ ...f, charge: e.target.value }))}
+                      placeholder="0.00"
+                      className="mt-1 w-full rounded-xl border border-white/10 bg-[#09090B] px-3 py-2 text-xs text-white disabled:opacity-60"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.postChargeToFolio}
+                      onChange={(e) => setForm((f) => ({ ...f, postChargeToFolio: e.target.checked }))}
+                      className="rounded border-white/20"
+                    />
+                    Post to guest folio
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-400 -mt-2">
+                  Posted charges are tax-inclusive and automatically split into <strong className="text-slate-200">Net + VAT + Service Charge</strong>. Cancelling a request automatically voids its posted charge lines.
+                </p>
+              </>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -466,7 +647,11 @@ export default function FrontDeskRequestsPage() {
                 disabled={submitting}
                 className="rounded-xl bg-[#E5C17B] px-4 py-2 text-xs font-bold text-[#09090B] disabled:opacity-50"
               >
-                {submitting ? 'Saving…' : 'Save Request'}
+                {submitting
+                  ? 'Saving…'
+                  : selectedCatalogItem && selectedCatalogItem.price > 0 && form.pricingMode !== 'FULL'
+                    ? 'Submit Approval Request'
+                    : 'Save Request'}
               </button>
             </div>
           </form>

@@ -122,7 +122,23 @@ export interface LodgeCoreDataProvider {
   guestRequests?: {
     getCatalog?(propertyId: string): Promise<any>;
     list(propertyId: string, params?: { status?: string; type?: string; reservationId?: string }): Promise<any>;
-    create(data: { propertyId: string; reservationId: string; type: string; description: string; scheduledFor?: string | null; charge?: number | null; postChargeToFolio?: boolean }): Promise<any>;
+    create(data: {
+      propertyId: string;
+      reservationId: string;
+      type: string;
+      description: string;
+      scheduledFor?: string | null;
+      charge?: number | null;
+      postChargeToFolio?: boolean;
+      concession?: {
+        catalogItemId?: string | null;
+        serviceName?: string | null;
+        concessionType: 'WAIVER' | 'DISCOUNT';
+        catalogPrice: number;
+        finalFee: number;
+        reason: string;
+      } | null;
+    }): Promise<any>;
     updateStatus(id: string, status: string): Promise<any>;
   };
   shiftLogs?: {

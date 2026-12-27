@@ -23,6 +23,7 @@ export function AuditReadiness({ data }: { data: NightAuditData }) {
     (data.financial.pendingCheckInBypasses?.length || 0) +
     (data.financial.pendingReinstatementApprovals?.length || 0) +
     (data.financial.pendingStayTimingConcessions?.length || 0) +
+    (data.financial.pendingGuestServiceConcessions?.length || 0) +
     (data.financial.pendingDiscounts?.length || 0) +
     (data.financial.rateVariances?.length || 0) +
     (data.financial.guestAmenity?.blockers?.length || 0) +

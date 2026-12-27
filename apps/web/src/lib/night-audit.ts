@@ -197,8 +197,9 @@ export async function executeNightAudit(
   if (!isRecovery) {
     const { openPosSessions, openFrontdeskSessions, shiftReviews, financialSyncConflicts, openPosOrders } = await getSystemIntegrity(ctx, propertyId);
     const operationalReview = await getOperationalReview(ctx, propertyId);
-    const { unverifiedComplimentary, pendingCheckInBypasses, paymentCorrections: financialPaymentCorrections = [], emergencyFrontdeskOperations = [], pendingReinstatementApprovals = [], pendingStayTimingConcessions = [], pendingGuestCreditApplications = [] } = await getFinancialAudit(ctx, propertyId);
+    const { unverifiedComplimentary, pendingCheckInBypasses, paymentCorrections: financialPaymentCorrections = [], emergencyFrontdeskOperations = [], pendingReinstatementApprovals = [], pendingStayTimingConcessions = [], pendingGuestServiceConcessions = [], pendingGuestCreditApplications = [] } = await getFinancialAudit(ctx, propertyId);
     if (pendingStayTimingConcessions.length > 0) throw new Error('BLOCKER:Cannot execute audit. Pending early check-in / late check-out fee waiver or discount approvals must be reviewed first.');
+    if (pendingGuestServiceConcessions.length > 0) throw new Error('BLOCKER:Cannot execute audit. Pending guest service fee waiver or discount approvals must be reviewed first.');
     const { unverifiedTransactions } = await getCashReconciliation(ctx, propertyId);
     const { exceptions: { openOrders: additionalFnbOpenOrders, openSessions: additionalFnbOpenSessions } } = await getFnbControl(ctx, propertyId);
     

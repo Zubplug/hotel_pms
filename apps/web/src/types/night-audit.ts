@@ -63,6 +63,7 @@ export interface FinancialData {
   pendingGuestCreditApplications?: any[];
   pendingReinstatementApprovals?: any[];
   pendingStayTimingConcessions?: any[];
+  pendingGuestServiceConcessions?: any[];
   emergencyFrontdeskOperations?: any[];
   rateVariances: any[];
   pendingNightAuditPostings?: any[];

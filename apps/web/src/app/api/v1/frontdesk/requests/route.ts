@@ -27,6 +27,17 @@ const createRequestSchema = z.object({
   postChargeToFolio: z.boolean().optional().default(false),
   assignedTo: z.string().uuid().optional().nullable(),
   operationId: z.string().max(120).optional(),
+  concession: z
+    .object({
+      catalogItemId: z.string().max(120).optional().nullable(),
+      serviceName: z.string().max(160).optional().nullable(),
+      concessionType: z.enum(['WAIVER', 'DISCOUNT']),
+      catalogPrice: z.number().positive(),
+      finalFee: z.number().min(0),
+      reason: z.string().min(3).max(600),
+    })
+    .optional()
+    .nullable(),
 });
 
 export async function GET(req: NextRequest) {
@@ -132,10 +143,29 @@ export async function POST(req: NextRequest) {
       return errorResponse('NOT_FOUND', 'Reservation not found for this property', 404);
     }
 
+    const concession = data.concession ?? null;
+    if (concession) {
+      if (concession.concessionType === 'WAIVER' && concession.finalFee !== 0) {
+        return errorResponse('VALIDATION_ERROR', 'A complimentary waiver must have a final fee of 0.', 400);
+      }
+      if (
+        concession.concessionType === 'DISCOUNT' &&
+        (concession.finalFee <= 0 || concession.finalFee >= concession.catalogPrice)
+      ) {
+        return errorResponse(
+          'VALIDATION_ERROR',
+          `Discounted fee must be greater than 0 and less than ${concession.catalogPrice.toLocaleString()}.`,
+          400,
+        );
+      }
+    }
+
     const parsedCharge =
-      data.charge !== undefined && data.charge !== null && data.charge !== ''
-        ? Number(data.charge)
-        : null;
+      concession !== null
+        ? concession.finalFee
+        : data.charge !== undefined && data.charge !== null && data.charge !== ''
+          ? Number(data.charge)
+          : null;
     if (parsedCharge !== null && (!Number.isFinite(parsedCharge) || parsedCharge < 0)) {
       return errorResponse('VALIDATION_ERROR', 'Charge must be a non-negative number', 400);
     }
@@ -158,6 +188,21 @@ export async function POST(req: NextRequest) {
     const serviceTaxConfig = { ...taxConfig, complimentaryFoodAmount: 0 };
 
     const created = await prisma.$transaction(async (tx) => {
+      const baseDetails: Record<string, any> = data.operationId
+        ? { operationId: data.operationId, createdByStaffId: staffId }
+        : { createdByStaffId: staffId };
+
+      if (concession) {
+        baseDetails.concessionStatus = 'PENDING';
+        baseDetails.concessionType = concession.concessionType;
+        baseDetails.catalogItemId = concession.catalogItemId || null;
+        baseDetails.serviceName = concession.serviceName || data.description.trim().slice(0, 80);
+        baseDetails.catalogPrice = concession.catalogPrice;
+        baseDetails.discountAmount = Math.max(0, concession.catalogPrice - concession.finalFee);
+        baseDetails.finalFee = concession.finalFee;
+        baseDetails.concessionReason = concession.reason.trim();
+      }
+
       const request = await tx.guestServiceRequest.create({
         data: {
           propertyId: data.propertyId,
@@ -170,9 +215,52 @@ export async function POST(req: NextRequest) {
           scheduledFor: scheduledDate,
           charge: chargeDec,
           assignedTo: data.assignedTo || null,
-          details: data.operationId ? { operationId: data.operationId, createdByStaffId: staffId } : { createdByStaffId: staffId },
+          details: baseDetails,
         },
       });
+
+      if (concession) {
+        const currency = reservation.folios[0]?.currency || reservation.currency || reservation.property.baseCurrency || 'NGN';
+        const guestName = `${reservation.primaryGuest.firstName} ${reservation.primaryGuest.lastName}`.trim();
+        const roomNumber = reservation.reservationRooms[0]?.room?.number || 'Unassigned';
+        const approval = await tx.approvalRequest.create({
+          data: {
+            propertyId: data.propertyId,
+            type: 'GUEST_SERVICE_CONCESSION',
+            status: 'PENDING',
+            executionStatus: 'NOT_APPLIED',
+            requestedBy: staffId,
+            amount: new Prisma.Decimal(concession.finalFee.toFixed(2)),
+            currency,
+            reason: concession.reason.trim(),
+            details: {
+              guestServiceRequestId: request.id,
+              reservationId: reservation.id,
+              confirmationNumber: reservation.confirmationNumber,
+              guestName,
+              roomNumber,
+              serviceType: data.type,
+              serviceName: concession.serviceName || data.description.trim().slice(0, 80),
+              catalogItemId: concession.catalogItemId || null,
+              concessionType: concession.concessionType,
+              catalogPrice: concession.catalogPrice,
+              discountAmount: Math.max(0, concession.catalogPrice - concession.finalFee),
+              finalFee: concession.finalFee,
+              currency,
+            },
+          },
+        });
+
+        return await tx.guestServiceRequest.update({
+          where: { id: request.id },
+          data: {
+            details: {
+              ...baseDetails,
+              concessionApprovalId: approval.id,
+            },
+          },
+        });
+      }
 
       const openFolio = reservation.folios[0];
       if (data.postChargeToFolio && chargeDec && chargeDec.gt(0) && openFolio) {
