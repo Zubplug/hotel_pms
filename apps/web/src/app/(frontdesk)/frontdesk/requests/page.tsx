@@ -198,7 +198,19 @@ export default function FrontDeskRequestsPage() {
 
     setSubmitting(true);
     try {
-      const chargeNum = form.charge.trim() ? Number(form.charge) : null;
+      const isLockedFullCatalog = Boolean(
+        selectedCatalogItem && selectedCatalogItem.price > 0 && form.pricingMode === 'FULL',
+      );
+      const isLockedFreeCatalog = Boolean(
+        selectedCatalogItem && selectedCatalogItem.price <= 0 && !selectedCatalogItem.allowPriceOverride,
+      );
+      const chargeNum = isLockedFullCatalog
+        ? selectedCatalogItem!.price
+        : isLockedFreeCatalog
+          ? null
+          : form.charge.trim()
+            ? Number(form.charge)
+            : null;
       const payload = {
         propertyId,
         reservationId: form.reservationId,
@@ -630,22 +642,37 @@ export default function FrontDeskRequestsPage() {
                 </p>
               </div>
             )}
-            {(!selectedCatalogItem || selectedCatalogItem.price <= 0) && (
+            {selectedCatalogItem && selectedCatalogItem.price <= 0 && !selectedCatalogItem.allowPriceOverride && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    <Lock className="h-3 w-3" />
+                    Complimentary · Locked
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    No charge applies to this catalog service.
+                  </p>
+                </div>
+                <p className="shrink-0 font-mono text-base font-bold text-emerald-200 tabular-nums">
+                  ₦0.00
+                </p>
+              </div>
+            )}
+            {(!selectedCatalogItem || (selectedCatalogItem.price <= 0 && selectedCatalogItem.allowPriceOverride)) && (
               <>
                 <div className="grid grid-cols-2 gap-3 items-end">
                   <div>
                     <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Charge {priceLocked ? '(locked by Admin)' : '(optional)'}
+                      Charge (optional)
                     </label>
                     <div className="mt-1">
                       <AmountInput
-                        disabled={priceLocked}
                         value={form.charge}
                         onValueChange={(raw) => setForm((f) => ({ ...f, charge: raw }))}
                         decimals={2}
                         currency="₦"
                         placeholder="0.00"
-                        className="h-9 rounded-xl border-white/10 bg-[#09090B] pr-3 text-xs font-mono text-white placeholder:text-slate-500 disabled:opacity-60"
+                        className="h-9 rounded-xl border-white/10 bg-[#09090B] pr-3 text-xs font-mono text-white placeholder:text-slate-500"
                       />
                     </div>
                   </div>

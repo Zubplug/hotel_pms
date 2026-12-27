@@ -155,19 +155,14 @@ export function FrontDeskStayTimingDialog({
     e.preventDefault();
     if (!reservation?.id || !provider.reservations.updateStayTiming) return;
 
-    const isLockedPolicyFee = choice === 'CHARGE' && calc.applies && calc.suggestedAmount > 0;
-    const enteredAmount = isLockedPolicyFee
-      ? calc.suggestedAmount
+    const isFullPriceMode = choice === 'CHARGE';
+    const enteredAmount = isFullPriceMode
+      ? calc.applies && calc.suggestedAmount > 0
+        ? calc.suggestedAmount
+        : 0
       : amountInput.trim()
         ? Number(amountInput)
         : 0;
-
-    if (choice === 'CHARGE' && !isLockedPolicyFee) {
-      if (amountInput.trim() && (!Number.isFinite(enteredAmount) || enteredAmount < 0)) {
-        toast.error('Enter a valid non-negative fee amount.');
-        return;
-      }
-    }
 
     if (choice === 'DISCOUNT') {
       if (!Number.isFinite(enteredAmount) || enteredAmount <= 0 || (calc.applies && enteredAmount >= calc.suggestedAmount)) {
@@ -330,36 +325,51 @@ export function FrontDeskStayTimingDialog({
             </div>
           </div>
 
-          {/* Full Price locked readout OR editable Discount/manual input */}
-          {choice === 'CHARGE' && calc.applies && calc.suggestedAmount > 0 ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3">
-              <div className="min-w-0">
-                <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                  <Lock className="h-3 w-3" />
-                  Full Price · Tax-Inclusive
-                </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Select Discount or Waive above to request a change.
+          {/* Full Price locked readout OR editable Discount input */}
+          {choice === 'CHARGE' ? (
+            calc.applies && calc.suggestedAmount > 0 ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    <Lock className="h-3 w-3" />
+                    Full Price · Tax-Inclusive
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Select Discount or Waive above to request a change.
+                  </p>
+                </div>
+                <p className="shrink-0 font-mono text-lg font-bold text-emerald-200 tabular-nums">
+                  {currency === 'NGN' ? '₦' : `${currency} `}
+                  {calc.suggestedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </div>
-              <p className="shrink-0 font-mono text-lg font-bold text-emerald-200 tabular-nums">
-                {currency === 'NGN' ? '₦' : `${currency} `}
-                {calc.suggestedAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-            </div>
-          ) : choice !== 'WAIVER' ? (
+            ) : (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#09090B] px-4 py-3">
+                <div className="min-w-0">
+                  <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                    <Lock className="h-3 w-3 text-slate-400" />
+                    Full Price · No Fee
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Within standard window — no fee applies.
+                  </p>
+                </div>
+                <p className="shrink-0 font-mono text-lg font-bold text-slate-200 tabular-nums">
+                  {currency === 'NGN' ? '₦' : `${currency} `}0.00
+                </p>
+              </div>
+            )
+          ) : choice === 'DISCOUNT' ? (
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold text-slate-300">
-                {choice === 'DISCOUNT'
-                  ? `Discounted final fee (${currency}, tax-inclusive)`
-                  : `Optional fee amount (${currency}, tax-inclusive)`}
+                Discounted final fee ({currency}, tax-inclusive)
               </label>
               <AmountInput
                 value={amountInput}
                 onValueChange={setAmountInput}
                 decimals={2}
                 currency={currency === 'NGN' ? '₦' : currency}
-                placeholder={choice === 'DISCOUNT' ? `Less than ${calc.suggestedAmount.toLocaleString()}` : '0.00'}
+                placeholder={`Less than ${calc.suggestedAmount.toLocaleString()}`}
                 className="h-10 rounded-xl border-white/10 bg-[#09090B] pr-3 text-sm font-mono text-white placeholder:text-slate-500"
               />
             </div>
@@ -367,20 +377,22 @@ export function FrontDeskStayTimingDialog({
 
           {/* Post to folio checkbox or Approval warning */}
           {choice === 'CHARGE' ? (
-            <div className="space-y-1.5">
-              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={postToFolio}
-                  onChange={(e) => setPostToFolio(e.target.checked)}
-                  className="rounded border-white/20"
-                />
-                Post fee to open guest folio immediately
-              </label>
-              <p className="text-[11px] text-slate-500">
-                Automatically split into <strong className="text-slate-300">Net Room Fee + VAT + Service Charge</strong> using property tax rules.
-              </p>
-            </div>
+            calc.applies && calc.suggestedAmount > 0 ? (
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={postToFolio}
+                    onChange={(e) => setPostToFolio(e.target.checked)}
+                    className="rounded border-white/20"
+                  />
+                  Post fee to open guest folio immediately
+                </label>
+                <p className="text-[11px] text-slate-500">
+                  Automatically split into <strong className="text-slate-300">Net Room Fee + VAT + Service Charge</strong> using property tax rules.
+                </p>
+              </div>
+            ) : null
           ) : (
             <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-200">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
