@@ -36,46 +36,8 @@ type TreatmentsPageClientProps = {
   popularServiceIds: string[];
 };
 
-const RITUAL_BUCKETS = [
-  { key: "ALL", label: "All Rituals" },
-  { key: "MASSAGE", label: "Massage Therapy" },
-  { key: "FACIAL", label: "Facial Treatments" },
-  { key: "SCRUB", label: "Body Scrubs & Exfoliation" },
-  { key: "BODY_WRAP", label: "Body Wraps" },
-  { key: "WELLNESS", label: "Wellness Therapies" },
-  { key: "AROMATHERAPY", label: "Aromatherapy" },
-  { key: "HYDROTHERAPY", label: "Hydrotherapy" },
-  { key: "OTHER", label: "Other Treatments" },
-] as const;
-
-type RitualKey = (typeof RITUAL_BUCKETS)[number]["key"];
-
-function classifyRitual(service: ServiceItem): RitualKey {
-  const type = (service.serviceType || service.treatmentType || "").toUpperCase();
-  const hay = `${service.name} ${service.categoryName} ${service.description || ""}`.toLowerCase();
-
-  if (type === "MASSAGE" || hay.includes("massage") || hay.includes("deep tissue") || hay.includes("swedish")) {
-    return "MASSAGE";
-  }
-  if (type === "FACIAL" || hay.includes("facial") || hay.includes("hydrafacial") || hay.includes("peel")) {
-    return "FACIAL";
-  }
-  if (type === "SCRUB" || hay.includes("scrub") || hay.includes("exfoliat") || hay.includes("polish")) {
-    return "SCRUB";
-  }
-  if (hay.includes("wrap") || hay.includes("mud") || hay.includes("clay cocoon")) {
-    return "BODY_WRAP";
-  }
-  if (type === "AROMATHERAPY" || hay.includes("aromatherap") || hay.includes("essential oil")) {
-    return "AROMATHERAPY";
-  }
-  if (type === "HYDROTHERAPY" || hay.includes("hydro") || hay.includes("steam") || hay.includes("sauna") || hay.includes("hammam") || hay.includes("bath")) {
-    return "HYDROTHERAPY";
-  }
-  if (type === "WELLNESS" || (service.department || "").toUpperCase() === "WELLNESS" || hay.includes("wellness") || hay.includes("reflexology") || hay.includes("reiki")) {
-    return "WELLNESS";
-  }
-  return "OTHER";
+function getServiceCategoryKey(service: ServiceItem): string {
+  return (service.categoryName || "").trim().toUpperCase() || "OTHER";
 }
 
 export function TreatmentsPageClient({
@@ -91,7 +53,7 @@ export function TreatmentsPageClient({
   const [brokenPhotoIds, setBrokenPhotoIds] = useState<Record<string, boolean>>({});
   const { portalData } = useSpaPortalSession(slug, locationCode);
 
-  const [ritualFilter, setRitualFilter] = useState<RitualKey>("ALL");
+  const [ritualFilter, setRitualFilter] = useState<string>("ALL");
   const [durationFilter, setDurationFilter] = useState<"ALL" | "SHORT" | "STANDARD" | "EXTENDED">("ALL");
   const [priceFilter, setPriceFilter] = useState<"ALL" | "UNDER_30K" | "30K_70K" | "OVER_70K">("ALL");
   const [query, setQuery] = useState("");
@@ -102,13 +64,24 @@ export function TreatmentsPageClient({
     [services],
   );
 
-  const bucketCounts = useMemo(() => {
-    const map: Record<string, number> = { ALL: treatments.length };
+  const { categoryOptions, bucketCounts } = useMemo(() => {
+    const counts: Record<string, number> = { ALL: treatments.length };
+    const labels: Record<string, string> = {};
     for (const s of treatments) {
-      const k = classifyRitual(s);
-      map[k] = (map[k] ?? 0) + 1;
+      const k = getServiceCategoryKey(s);
+      counts[k] = (counts[k] ?? 0) + 1;
+      if (!labels[k]) {
+        labels[k] = (s.categoryName || "").trim() || "Other Treatments";
+      }
     }
-    return map;
+    const opts: Array<{ key: string; label: string }> = [
+      { key: "ALL", label: "All Treatments" },
+      ...Object.keys(counts)
+        .filter((k) => k !== "ALL")
+        .sort((a, b) => (counts[b] - counts[a]) || labels[a].localeCompare(labels[b]))
+        .map((k) => ({ key: k, label: labels[k] })),
+    ];
+    return { categoryOptions: opts, bucketCounts: counts };
   }, [treatments]);
 
   const popularSet = useMemo(() => new Set(popularServiceIds), [popularServiceIds]);
@@ -116,7 +89,7 @@ export function TreatmentsPageClient({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return treatments.filter((s) => {
-      if (ritualFilter !== "ALL" && classifyRitual(s) !== ritualFilter) return false;
+      if (ritualFilter !== "ALL" && getServiceCategoryKey(s) !== ritualFilter) return false;
       if (durationFilter === "SHORT" && s.durationMinutes > 45) return false;
       if (durationFilter === "STANDARD" && (s.durationMinutes < 46 || s.durationMinutes > 75)) return false;
       if (durationFilter === "EXTENDED" && s.durationMinutes < 76) return false;
@@ -305,9 +278,8 @@ export function TreatmentsPageClient({
 
           {/* Category Pills */}
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-            {RITUAL_BUCKETS.map((b) => {
+            {categoryOptions.map((b) => {
               const count = bucketCounts[b.key] ?? 0;
-              if (b.key !== "ALL" && count === 0) return null;
               return (
                 <button
                   key={b.key}
@@ -331,7 +303,7 @@ export function TreatmentsPageClient({
             <div>
               <span className="spa-eyebrow text-[color:var(--champagne)]">Treatment Menu</span>
               <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)] sm:text-3xl">
-                {RITUAL_BUCKETS.find((b) => b.key === ritualFilter)?.label || "All Rituals"}
+                {categoryOptions.find((b) => b.key === ritualFilter)?.label || "All Treatments"}
               </h2>
             </div>
             <span className="text-xs font-medium text-[color:var(--muted)]">

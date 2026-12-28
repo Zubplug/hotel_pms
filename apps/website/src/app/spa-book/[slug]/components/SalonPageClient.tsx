@@ -42,35 +42,8 @@ type SalonPageClientProps = {
   therapists: TherapistItem[];
 };
 
-const SALON_GROUPS = [
-  { key: "ALL", label: "All Salon" },
-  { key: "HAIR_STYLING", label: "Hair Styling" },
-  { key: "HAIR_TREATMENT", label: "Hair Treatment" },
-  { key: "HAIR_WASH", label: "Hair Washing" },
-  { key: "MAKEUP", label: "Makeup" },
-  { key: "BEAUTY", label: "Beauty Treatments" },
-] as const;
-
-type SalonGroupKey = (typeof SALON_GROUPS)[number]["key"];
-
-function classifySalonService(service: ServiceItem): SalonGroupKey {
-  const type = (service.serviceType || service.treatmentType || "").toUpperCase();
-  const dept = (service.department || "").toUpperCase();
-  const hay = `${service.name} ${service.categoryName} ${service.description || ""}`.toLowerCase();
-
-  if (type === "MAKEUP" || dept === "MAKEUP" || hay.includes("makeup") || hay.includes("glam") || hay.includes("bridal")) {
-    return "MAKEUP";
-  }
-  if (hay.includes("wash") || hay.includes("shampoo") || hay.includes("scalp cleanse")) {
-    return "HAIR_WASH";
-  }
-  if (hay.includes("hair treatment") || hay.includes("keratin") || hay.includes("deep condition") || hay.includes("steaming") || hay.includes("protein")) {
-    return "HAIR_TREATMENT";
-  }
-  if (type === "HAIR" || dept === "SALON" || hay.includes("hair") || hay.includes("silk press") || hay.includes("blow") || hay.includes("braid") || hay.includes("wig")) {
-    return "HAIR_STYLING";
-  }
-  return "BEAUTY";
+function getSalonCategoryKey(service: ServiceItem): string {
+  return (service.categoryName || "").trim().toUpperCase() || "OTHER";
 }
 
 export function SalonPageClient({
@@ -85,7 +58,7 @@ export function SalonPageClient({
   const { portalData } = useSpaPortalSession(slug, locationCode);
 
   const router = useRouter();
-  const [group, setGroup] = useState<SalonGroupKey>("ALL");
+  const [group, setGroup] = useState<string>("ALL");
   const [selectedStylistId, setSelectedStylistId] = useState<string>("");
   const [profileStylist, setProfileStylist] = useState<TherapistItem | null>(null);
   const [query, setQuery] = useState("");
@@ -105,19 +78,30 @@ export function SalonPageClient({
     return matched;
   }, [therapists, salonServices]);
 
-  const groupCounts = useMemo(() => {
-    const map: Record<string, number> = { ALL: salonServices.length };
+  const { categoryOptions, groupCounts } = useMemo(() => {
+    const counts: Record<string, number> = { ALL: salonServices.length };
+    const labels: Record<string, string> = {};
     for (const s of salonServices) {
-      const k = classifySalonService(s);
-      map[k] = (map[k] ?? 0) + 1;
+      const k = getSalonCategoryKey(s);
+      counts[k] = (counts[k] ?? 0) + 1;
+      if (!labels[k]) {
+        labels[k] = (s.categoryName || "").trim() || "Other Services";
+      }
     }
-    return map;
+    const opts: Array<{ key: string; label: string }> = [
+      { key: "ALL", label: "All Salon" },
+      ...Object.keys(counts)
+        .filter((k) => k !== "ALL")
+        .sort((a, b) => (counts[b] - counts[a]) || labels[a].localeCompare(labels[b]))
+        .map((k) => ({ key: k, label: labels[k] })),
+    ];
+    return { categoryOptions: opts, groupCounts: counts };
   }, [salonServices]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return salonServices.filter((s) => {
-      if (group !== "ALL" && classifySalonService(s) !== group) return false;
+      if (group !== "ALL" && getSalonCategoryKey(s) !== group) return false;
       if (selectedStylistId) {
         const qual = getQualifiedSpecialists(s, therapists);
         if (!qual.some((t) => t.id === selectedStylistId)) return false;
@@ -337,9 +321,8 @@ export function SalonPageClient({
           </div>
 
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-            {SALON_GROUPS.map((g) => {
+            {categoryOptions.map((g) => {
               const count = groupCounts[g.key] ?? 0;
-              if (g.key !== "ALL" && count === 0) return null;
               return (
                 <button
                   key={g.key}
@@ -363,7 +346,7 @@ export function SalonPageClient({
                 {activeStylist ? `Curated for ${activeStylist.displayName}` : "Atelier Menu"}
               </span>
               <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)] sm:text-3xl">
-                {SALON_GROUPS.find((g) => g.key === group)?.label || "All Salon"}
+                {categoryOptions.find((g) => g.key === group)?.label || "All Salon"}
               </h2>
             </div>
             <span className="text-xs font-medium text-[color:var(--muted)]">
