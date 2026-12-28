@@ -52,11 +52,79 @@ export async function activateCustomDomainRequest(id: string, selectedTarget?: s
       if (project) await prisma.websiteProject.update({ where: { id: project.id }, data: { customDomain: request.domain, customDomainVerificationToken: token, customDomainVerifiedAt: null } });
       else await prisma.websiteProject.create({ data: { organizationId: request.organizationId, propertyId: request.propertyId, name: `${property.name} website`, status: 'DRAFT', customDomain: request.domain, customDomainVerificationToken: token } });
     } else {
-      const bookingEntitlement = await prisma.entitlement.findFirst({ where: { organizationId: request.organizationId, propertyId: request.propertyId, productCode: 'ADDON_BOOKING_ENGINE', status: 'ACTIVE' }, select: { id: true } });
-      if (!bookingEntitlement) throw new Error('The customer does not have an active Booking Engine addon.');
-      const site = await prisma.bookingSite.findUnique({ where: { propertyId: request.propertyId }, select: { id: true } });
-      if (!site) throw new Error('Configure the Booking Engine site before activating its domain.');
-      await prisma.bookingSite.update({ where: { id: site.id }, data: { customDomain: request.domain, domainStatus: 'PENDING', verificationToken: `lodgecore-booking-${crypto.randomUUID()}`, verifiedAt: null } });
+      const bookingEntitlement = await prisma.entitlement.findFirst({
+        where: {
+          organizationId: request.organizationId,
+          productCode: {
+            in: [
+              'ADDON_BOOKING_ENGINE',
+              'MODULE_SPA_ONLINE_BOOKING',
+              'ADDON_HOTEL_SPA_PRO',
+              'ADDON_HOTEL_SPA_BUSINESS',
+              'ADDON_HOTEL_SPA_ENTERPRISE',
+            ],
+          },
+          status: 'ACTIVE',
+          OR: [{ propertyId: request.propertyId }, { propertyId: null }],
+        },
+        select: { id: true },
+      });
+      if (!bookingEntitlement) {
+        throw new Error('The customer does not have an active Booking Engine or Spa Online Booking entitlement.');
+      }
+      const existingSite = await prisma.bookingSite.findUnique({
+        where: { propertyId: request.propertyId },
+        select: { id: true, customDomain: true, verificationToken: true },
+      });
+      if (existingSite) {
+        const keepToken =
+          existingSite.customDomain === request.domain && existingSite.verificationToken
+            ? existingSite.verificationToken
+            : `lodgecore-booking-${crypto.randomUUID()}`;
+        await prisma.bookingSite.update({
+          where: { id: existingSite.id },
+          data: {
+            customDomain: request.domain,
+            domainStatus: existingSite.customDomain === request.domain ? undefined : 'PENDING',
+            verificationToken: keepToken,
+            verifiedAt: existingSite.customDomain === request.domain ? undefined : null,
+            status: 'PUBLISHED',
+          },
+        });
+      } else {
+        const property = await prisma.property.findUnique({
+          where: { id: request.propertyId },
+          select: {
+            name: true,
+            code: true,
+            organization: { select: { slug: true } },
+            bookingEngineConfig: { select: { publicSlug: true } },
+          },
+        });
+        const baseSlug =
+          property?.bookingEngineConfig?.publicSlug ||
+          property?.organization?.slug ||
+          (property?.name || property?.code || request.propertyId)
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 50) ||
+          'spa';
+        await prisma.bookingSite.create({
+          data: {
+            organizationId: request.organizationId,
+            propertyId: request.propertyId,
+            publicSlug: baseSlug,
+            siteName: property?.name || 'Spa & Wellness Portal',
+            status: 'PUBLISHED',
+            customDomain: request.domain,
+            domainStatus: 'PENDING',
+            verificationToken: `lodgecore-booking-${crypto.randomUUID()}`,
+            verifiedAt: null,
+          },
+        });
+      }
     }
 
     const existingMetadata = request.metadata && typeof request.metadata === 'object' && !Array.isArray(request.metadata) ? request.metadata as Record<string, unknown> : {};

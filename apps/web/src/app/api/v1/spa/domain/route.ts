@@ -10,6 +10,11 @@ const HOSTNAME_RE = /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,63}$/;
 
 const ActionSchema = z.discriminatedUnion('action', [
   z.object({
+    action: z.literal('CHECK_DOMAIN'),
+    propertyId: z.string().uuid().optional().nullable(),
+    domain: z.string().trim().min(4).max(253),
+  }),
+  z.object({
     action: z.literal('REQUEST_DOMAIN'),
     propertyId: z.string().uuid().optional().nullable(),
     domain: z.string().trim().min(4).max(253),
@@ -46,6 +51,104 @@ function slugifyBase(value: string): string {
   return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'spa';
 }
 
+async function checkRdapDomainAvailability(raw: string): Promise<{
+  domain: string;
+  isSubdomain: boolean;
+  available: boolean;
+  status: 'AVAILABLE' | 'REGISTERED' | 'SUBDOMAIN' | 'UNKNOWN';
+  message: string;
+  suggestions: string[];
+}> {
+  const domain = raw.trim().toLowerCase().replace(/\.$/, '');
+  if (!HOSTNAME_RE.test(domain)) {
+    return {
+      domain,
+      isSubdomain: false,
+      available: false,
+      status: 'UNKNOWN',
+      message: 'Enter a valid domain such as book.yourspa.com or yourspa.com.',
+      suggestions: [],
+    };
+  }
+  const labels = domain.split('.');
+  const isSubdomain = labels.length >= 3 && !['com.ng', 'org.ng', 'net.ng', 'co.uk', 'org.uk'].includes(labels.slice(-2).join('.'));
+  if (isSubdomain) {
+    return {
+      domain,
+      isSubdomain: true,
+      available: true,
+      status: 'SUBDOMAIN',
+      message: 'Subdomain detected — make sure you own the parent domain so you can add the DNS TXT & CNAME records.',
+      suggestions: [],
+    };
+  }
+  const headers = {
+    accept: 'application/rdap+json, application/json',
+    'user-agent': 'Mozilla/5.0 LodgeCore/1.0',
+  };
+  try {
+    const res = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
+      headers,
+      signal: AbortSignal.timeout(7000),
+      cache: 'no-store',
+    });
+    if (res.status === 404) {
+      return {
+        domain,
+        isSubdomain: false,
+        available: true,
+        status: 'AVAILABLE',
+        message: 'This domain appears available for registration.',
+        suggestions: [],
+      };
+    }
+    if (res.ok || res.status === 400 || res.status === 403) {
+      const suffix = labels.slice(-2).join('.');
+      const rootName = labels.slice(0, -2).join('-') || labels[0];
+      const base = labels.length === 2 ? labels[0] : rootName;
+      const tld = labels.length === 2 ? labels[1] : suffix;
+      const candidates = [
+        `book-${base}.${tld}`,
+        `${base}spa.${tld}`,
+        `${base}wellness.${tld}`,
+        `visit-${base}.${tld}`,
+      ].filter((c) => c !== domain);
+      const checked = await Promise.all(
+        candidates.map(async (c) => {
+          try {
+            const r = await fetch(`https://rdap.org/domain/${encodeURIComponent(c)}`, {
+              headers,
+              signal: AbortSignal.timeout(4500),
+              cache: 'no-store',
+            });
+            return r.status === 404 ? c : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      return {
+        domain,
+        isSubdomain: false,
+        available: false,
+        status: 'REGISTERED',
+        message: 'This domain is already registered. If you own it, you can still use it as a custom domain (e.g. book.' + domain + ') or pick an alternative below.',
+        suggestions: checked.filter((s): s is string => Boolean(s)),
+      };
+    }
+  } catch {
+    // Fall through to UNKNOWN
+  }
+  return {
+    domain,
+    isSubdomain: false,
+    available: false,
+    status: 'UNKNOWN',
+    message: 'Could not confirm domain availability right now. You can try again or use a subdomain you already own.',
+    suggestions: [],
+  };
+}
+
 export async function GET(req: NextRequest) {
   const propertyId = req.nextUrl.searchParams.get('propertyId');
   const authRes = await authorizeSpaApi({
@@ -56,7 +159,7 @@ export async function GET(req: NextRequest) {
   const { ctx } = authRes;
   if (!ctx.propertyId) return NextResponse.json({ error: 'Missing propertyId' }, { status: 400 });
 
-  const [property, bookingSite, hasCustomDomainAddon, domainRequests] = await Promise.all([
+  const [property, bookingSite, hasCustomDomainAddon, domainRequests, addonPrice] = await Promise.all([
     prisma.property.findUnique({
       where: { id: ctx.propertyId },
       select: {
@@ -83,7 +186,12 @@ export async function GET(req: NextRequest) {
       where: { organizationId: ctx.organizationId, propertyId: ctx.propertyId },
       orderBy: [{ createdAt: 'desc' }],
       take: 10,
-      select: { id: true, domain: true, status: true, createdAt: true },
+      select: { id: true, domain: true, status: true, createdAt: true, amount: true, currency: true },
+    }),
+    prisma.billingPrice.findFirst({
+      where: { product: { code: 'ADDON_CUSTOM_DOMAIN', active: true } },
+      orderBy: { amount: 'asc' },
+      select: { amount: true, currency: true, interval: true },
     }),
   ]);
 
@@ -101,6 +209,9 @@ export async function GET(req: NextRequest) {
     bookingSite,
     hasCustomDomainAddon,
     domainRequests,
+    addonPrice: addonPrice
+      ? { amount: Number(addonPrice.amount), currency: addonPrice.currency, interval: addonPrice.interval }
+      : null,
   });
 }
 
@@ -122,6 +233,11 @@ export async function POST(req: NextRequest) {
   if (!ctx.propertyId) return NextResponse.json({ error: 'Missing propertyId' }, { status: 400 });
 
   try {
+    if (body.action === 'CHECK_DOMAIN') {
+      const availability = await checkRdapDomainAvailability(body.domain);
+      return NextResponse.json({ availability });
+    }
+
     if (body.action === 'REQUEST_DOMAIN') {
       const domain = body.domain.trim().toLowerCase();
       if (!HOSTNAME_RE.test(domain)) {
@@ -136,6 +252,10 @@ export async function POST(req: NextRequest) {
       }
       const price = await prisma.billingPrice.findFirst({
         where: { product: { code: 'ADDON_CUSTOM_DOMAIN', active: true }, interval: 'month' },
+        orderBy: { amount: 'asc' },
+        select: { id: true, amount: true, currency: true },
+      }) ?? await prisma.billingPrice.findFirst({
+        where: { product: { code: 'ADDON_CUSTOM_DOMAIN', active: true }, interval: 'year' },
         orderBy: { amount: 'asc' },
         select: { id: true, amount: true, currency: true },
       });
@@ -174,27 +294,38 @@ export async function POST(req: NextRequest) {
         });
         if (!hasAddon || !approved) {
           return NextResponse.json(
-            { error: 'The Custom Domain add-on must be active and approved in Portal Billing first.' },
+            { error: 'The Custom Domain add-on must be paid and approved in Portal Billing first.' },
             { status: 402 },
           );
         }
       }
 
-      const property = await prisma.property.findUnique({
-        where: { id: ctx.propertyId },
-        select: {
-          name: true,
-          code: true,
-          organization: { select: { slug: true } },
-          bookingEngineConfig: { select: { publicSlug: true } },
-        },
-      });
+      const [property, currentSite] = await Promise.all([
+        prisma.property.findUnique({
+          where: { id: ctx.propertyId },
+          select: {
+            name: true,
+            code: true,
+            organization: { select: { slug: true } },
+            bookingEngineConfig: { select: { publicSlug: true } },
+          },
+        }),
+        prisma.bookingSite.findUnique({
+          where: { propertyId: ctx.propertyId },
+          select: { customDomain: true, verificationToken: true, domainStatus: true, verifiedAt: true },
+        }),
+      ]);
       const defaultSlug =
         property?.bookingEngineConfig?.publicSlug ||
         property?.organization?.slug ||
         slugifyBase(property?.name || property?.code || ctx.propertyId);
 
-      const verificationToken = customDomain ? `lodgecore-booking-${crypto.randomUUID()}` : null;
+      const isSameDomain = Boolean(customDomain && currentSite?.customDomain === customDomain);
+      const verificationToken = customDomain
+        ? isSameDomain && currentSite?.verificationToken
+          ? currentSite.verificationToken
+          : `lodgecore-booking-${crypto.randomUUID()}`
+        : null;
       const site = await prisma.bookingSite.upsert({
         where: { propertyId: ctx.propertyId },
         create: {
@@ -210,9 +341,13 @@ export async function POST(req: NextRequest) {
         },
         update: {
           customDomain,
-          domainStatus: customDomain ? 'PENDING' : null,
+          domainStatus: customDomain
+            ? isSameDomain
+              ? currentSite?.domainStatus || 'PENDING'
+              : 'PENDING'
+            : null,
           verificationToken,
-          verifiedAt: null,
+          verifiedAt: isSameDomain ? currentSite?.verifiedAt ?? null : null,
           status: 'PUBLISHED',
         },
       });

@@ -83,7 +83,19 @@ type DomainInfo = {
     verifiedAt: string | null;
   } | null;
   hasCustomDomainAddon: boolean;
-  domainRequests: Array<{ id: string; domain: string; status: string; createdAt: string }>;
+  domainRequests: Array<{
+    id: string;
+    domain: string;
+    status: string;
+    createdAt: string;
+    amount?: number;
+    currency?: string;
+  }>;
+  addonPrice?: {
+    amount: number;
+    currency: string;
+    interval: string;
+  } | null;
 };
 
 type PaymentInfo = {
@@ -198,6 +210,15 @@ export default function SpaSettingsPage() {
   const [domainModalOpen, setDomainModalOpen] = useState(false);
   const [domainInput, setDomainInput] = useState('');
   const [domainBusy, setDomainBusy] = useState(false);
+  const [domainEditMode, setDomainEditMode] = useState(false);
+  const [domainCheck, setDomainCheck] = useState<{
+    domain: string;
+    isSubdomain: boolean;
+    available: boolean;
+    status: 'AVAILABLE' | 'REGISTERED' | 'SUBDOMAIN' | 'UNKNOWN';
+    message: string;
+    suggestions: string[];
+  } | null>(null);
 
   const isHotelIntegrated = Boolean(propertyType && propertyType !== 'STANDALONE_SPA');
 
@@ -459,13 +480,17 @@ export default function SpaSettingsPage() {
     await loadSettings();
   }
 
-  async function handleDomainAction(action: 'REQUEST_DOMAIN' | 'SAVE_DOMAIN' | 'VERIFY_DNS') {
+  async function handleDomainAction(
+    action: 'CHECK_DOMAIN' | 'REQUEST_DOMAIN' | 'SAVE_DOMAIN' | 'VERIFY_DNS',
+    domainOverride?: string,
+  ) {
+    const targetDomain = (domainOverride ?? domainInput).trim().toLowerCase();
     setDomainBusy(true);
     const payload =
-      action === 'REQUEST_DOMAIN'
-        ? { action, domain: domainInput }
+      action === 'CHECK_DOMAIN' || action === 'REQUEST_DOMAIN'
+        ? { action, domain: targetDomain }
         : action === 'SAVE_DOMAIN'
-          ? { action, customDomain: domainInput }
+          ? { action, customDomain: targetDomain }
           : { action };
     const res = await provider.spa.mutateSetup('domain', 'POST', payload);
     setDomainBusy(false);
@@ -473,13 +498,19 @@ export default function SpaSettingsPage() {
       toast.error(res.error);
       return;
     }
+    if (action === 'CHECK_DOMAIN') {
+      setDomainCheck(res.data?.availability ?? null);
+      return;
+    }
     if (action === 'REQUEST_DOMAIN') {
-      toast.success('Domain requested. Complete add-on activation in Billing, then click Save Domain.');
+      setDomainEditMode(false);
+      toast.success('Domain requested. Complete payment in Billing Portal to activate.');
     } else if (action === 'SAVE_DOMAIN') {
-      toast.success('Domain saved. Add the TXT record shown below, then click Verify DNS.');
+      setDomainEditMode(false);
+      toast.success('Domain saved. Add the DNS TXT & CNAME records below, then click Verify DNS.');
     } else {
       toast.success(
-        `Verified ${res.data?.bookingSite?.customDomain || domainInput} (${res.data?.bookingSite?.domainStatus || 'OK'})`,
+        `Verified ${res.data?.bookingSite?.customDomain || targetDomain} (${res.data?.bookingSite?.domainStatus || 'OK'})`,
       );
     }
     await loadSettings();
@@ -1603,110 +1634,373 @@ export default function SpaSettingsPage() {
         }
       >
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3 text-xs">
-            <span className="text-slate-300">Add-on status</span>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
-                domainInfo?.hasCustomDomainAddon
-                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                  : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
-              }`}
-            >
-              {domainInfo?.hasCustomDomainAddon
-                ? 'Active'
-                : 'Requires ADDON_CUSTOM_DOMAIN'}
-            </span>
-          </div>
+          {(() => {
+            const site = domainInfo?.bookingSite ?? null;
+            const latestReq = (domainInfo?.domainRequests ?? []).find(
+              (r) => !['REJECTED', 'CANCELLED'].includes(r.status),
+            ) ?? null;
+            const siteStatus = String(site?.domainStatus || '').toUpperCase();
+            const isVerified = Boolean(site?.customDomain && ['ACTIVE', 'VERIFIED'].includes(siteStatus));
+            const isPendingDns = Boolean(site?.customDomain && site?.verificationToken && !isVerified);
+            const hasAddon = Boolean(domainInfo?.hasCustomDomainAddon);
+            const billingUrl = `${websiteOrigin}/portal/subscription`;
+            const priceLabel = domainInfo?.addonPrice
+              ? `${domainInfo.addonPrice.currency} ${Number(domainInfo.addonPrice.amount).toLocaleString()}/${domainInfo.addonPrice.interval}`
+              : null;
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
-              Custom Domain / Subdomain
-            </label>
-            <input
-              type="text"
-              value={domainInput}
-              onChange={(e) => setDomainInput(e.target.value.trim().toLowerCase())}
-              placeholder="book.yourspa.com"
-              className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-cyan-400/60"
-            />
-          </div>
+            const stage: 'LIVE' | 'DNS' | 'SAVE' | 'AWAITING_HQ' | 'PAY' | 'REQUEST' =
+              domainEditMode
+                ? 'REQUEST'
+                : isVerified
+                  ? 'LIVE'
+                  : isPendingDns
+                    ? 'DNS'
+                    : hasAddon && latestReq?.status === 'ACTIVE'
+                      ? 'SAVE'
+                      : latestReq?.status === 'PAID'
+                        ? 'AWAITING_HQ'
+                        : latestReq?.status === 'REQUESTED'
+                          ? 'PAY'
+                          : 'REQUEST';
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <button
-              type="button"
-              disabled={domainBusy || !domainInput}
-              onClick={() => void handleDomainAction('REQUEST_DOMAIN')}
-              className="h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09] disabled:opacity-50"
-            >
-              1. Request Domain
-            </button>
-            <button
-              type="button"
-              disabled={domainBusy || !domainInput}
-              onClick={() => void handleDomainAction('SAVE_DOMAIN')}
-              className="h-10 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-50"
-            >
-              2. Save Domain
-            </button>
-            <button
-              type="button"
-              disabled={domainBusy || !domainInfo?.bookingSite?.customDomain}
-              onClick={() => void handleDomainAction('VERIFY_DNS')}
-              className="h-10 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
-            >
-              3. Verify DNS
-            </button>
-          </div>
+            const stepNum =
+              stage === 'REQUEST' ? 1 : stage === 'PAY' || stage === 'AWAITING_HQ' ? 2 : 3;
 
-          {domainInfo?.bookingSite?.verificationToken && (
-            <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5 text-xs text-slate-300">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Status:{' '}
-                  <strong className="text-cyan-300">
-                    {domainInfo.bookingSite.domainStatus || 'PENDING'}
-                  </strong>
-                </span>
-                {domainInfo.bookingSite.verifiedAt && (
-                  <span className="text-[11px] text-slate-400">
-                    Verified {new Date(domainInfo.bookingSite.verifiedAt).toLocaleDateString()}
-                  </span>
-                )}
-              </div>
+            const steps = [
+              { n: 1, label: 'Domain' },
+              { n: 2, label: 'Payment' },
+              { n: 3, label: 'DNS & Live' },
+            ];
 
-              <div className="space-y-1">
-                <p className="text-[11px] text-slate-400">
-                  Add this DNS TXT record on{' '}
-                  <code className="break-all text-white">
-                    {domainInfo.bookingSite.customDomain}
-                  </code>
-                </p>
-                <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-white/[0.08] bg-[#08111e] px-2.5 py-2">
-                  <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-emerald-300">
-                    {domainInfo.bookingSite.verificationToken}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyText(
-                        domainInfo.bookingSite!.verificationToken!,
-                        'dns-txt',
-                        'TXT token copied',
-                      )
-                    }
-                    className="shrink-0 rounded bg-emerald-500/20 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
-                  >
-                    {copiedKey === 'dns-txt' ? 'Copied' : 'Copy'}
-                  </button>
+            return (
+              <>
+                {/* Step Progress Indicator */}
+                <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/[0.08] bg-[#0c1624] p-2.5">
+                  {steps.map((s) => {
+                    const done = stepNum > s.n || stage === 'LIVE';
+                    const active = stepNum === s.n && stage !== 'LIVE';
+                    return (
+                      <div key={s.n} className="flex items-center gap-2">
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                            done
+                              ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+                              : active
+                                ? 'bg-cyan-500 text-slate-950'
+                                : 'bg-white/[0.06] text-slate-400'
+                          }`}
+                        >
+                          {done ? '✓' : s.n}
+                        </span>
+                        <span
+                          className={`truncate text-[11px] font-medium ${
+                            done || active ? 'text-white' : 'text-slate-500'
+                          }`}
+                        >
+                          {s.label}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
 
-              <p className="text-[11px] text-slate-400">
-                Also point your CNAME record to{' '}
-                <code className="break-all text-slate-200">cname.vercel-dns.com</code>.
-              </p>
-            </div>
-          )}
+                {/* Add-on status */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#0c1624] px-3 py-2.5 text-xs">
+                  <span className="text-slate-300">
+                    Custom Domain Add-on{priceLabel ? ` · ${priceLabel}` : ''}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                      hasAddon
+                        ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                        : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+                    }`}
+                  >
+                    {hasAddon ? 'Active' : 'Not Active'}
+                  </span>
+                </div>
+
+                {/* STAGE 1: Enter, Check Availability, & Request */}
+                {stage === 'REQUEST' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                        Custom Domain or Subdomain
+                      </label>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="text"
+                          value={domainInput}
+                          onChange={(e) => {
+                            const val = e.target.value.trim().toLowerCase();
+                            setDomainInput(val);
+                            if (domainCheck && domainCheck.domain !== val) setDomainCheck(null);
+                          }}
+                          placeholder="book.yourspa.com"
+                          className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-cyan-400/60"
+                        />
+                        <button
+                          type="button"
+                          disabled={domainBusy || !domainInput}
+                          onClick={() => void handleDomainAction('CHECK_DOMAIN')}
+                          className="h-10 shrink-0 rounded-xl border border-white/[0.14] bg-white/[0.05] px-3.5 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.1] disabled:opacity-50"
+                        >
+                          {domainBusy ? 'Checking…' : 'Check Availability'}
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-slate-400">
+                        Already own a domain? Use a subdomain like <code className="text-slate-200">book.yourspa.com</code>.
+                      </p>
+                    </div>
+
+                    {domainCheck && (
+                      <div
+                        className={`space-y-2 rounded-xl border p-3 text-xs ${
+                          domainCheck.status === 'AVAILABLE' || domainCheck.status === 'SUBDOMAIN'
+                            ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
+                            : domainCheck.status === 'REGISTERED'
+                              ? 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+                              : 'border-white/[0.1] bg-[#0c1624] text-slate-300'
+                        }`}
+                      >
+                        <div className="font-semibold">
+                          {domainCheck.status === 'AVAILABLE'
+                            ? 'Available'
+                            : domainCheck.status === 'SUBDOMAIN'
+                              ? 'Subdomain ready to connect'
+                              : domainCheck.status === 'REGISTERED'
+                                ? 'Already registered'
+                                : 'Could not verify availability'}
+                        </div>
+                        <p className="text-[11px] opacity-90">{domainCheck.message}</p>
+                        {domainCheck.suggestions.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {domainCheck.suggestions.map((alt) => (
+                              <button
+                                key={alt}
+                                type="button"
+                                onClick={() => {
+                                  setDomainInput(alt);
+                                  setDomainCheck({
+                                    domain: alt,
+                                    isSubdomain: false,
+                                    available: true,
+                                    status: 'AVAILABLE',
+                                    message: 'This suggested domain appears available.',
+                                    suggestions: [],
+                                  });
+                                }}
+                                className="rounded-lg border border-white/[0.15] bg-black/20 px-2.5 py-1 font-mono text-[10px] text-white hover:bg-black/35"
+                              >
+                                {alt}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {domainEditMode && (
+                        <button
+                          type="button"
+                          onClick={() => setDomainEditMode(false)}
+                          className="h-10 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      {domainCheck && (
+                        <button
+                          type="button"
+                          disabled={domainBusy || !domainInput}
+                          onClick={() => void handleDomainAction('REQUEST_DOMAIN')}
+                          className="h-10 rounded-xl bg-cyan-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                        >
+                          {domainBusy ? 'Submitting…' : 'Request Domain'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* STAGE 2A: Requested — Pay in Billing Portal */}
+                {stage === 'PAY' && latestReq && (
+                  <div className="space-y-3 rounded-xl border border-amber-400/25 bg-[#0c1624] p-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-white">Payment required</span>
+                      <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                        REQUESTED
+                      </span>
+                    </div>
+                    <p className="text-slate-300">
+                      Your request for <code className="text-white">{latestReq.domain}</code> is saved. Complete payment for the Custom Domain add-on in the{' '}
+                      <strong>Billing Portal</strong> ({priceLabel || `${latestReq.currency || 'NGN'} ${Number(latestReq.amount || 0).toLocaleString()}`}) to unlock DNS setup.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <a
+                        href={billingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-10 flex-1 items-center justify-center rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-400"
+                      >
+                        Pay in Billing Portal →
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDomainInput(latestReq.domain);
+                          setDomainCheck(null);
+                          setDomainEditMode(true);
+                        }}
+                        className="h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* STAGE 2B: Paid — Awaiting HQ Activation */}
+                {stage === 'AWAITING_HQ' && latestReq && (
+                  <div className="space-y-3 rounded-xl border border-cyan-400/25 bg-[#0c1624] p-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-white">Payment received</span>
+                      <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-200">
+                        AWAITING ACTIVATION
+                      </span>
+                    </div>
+                    <p className="text-slate-300">
+                      Payment for <code className="text-white">{latestReq.domain}</code> is confirmed. Once approved by LodgeCore HQ, your DNS verification step will unlock automatically here.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={domainBusy}
+                      onClick={() => void loadSettings()}
+                      className="h-9 rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] disabled:opacity-50"
+                    >
+                      Refresh Status
+                    </button>
+                  </div>
+                )}
+
+                {/* STAGE 3A: Approved — Save Domain to Generate DNS Token */}
+                {stage === 'SAVE' && latestReq && (
+                  <div className="space-y-3 rounded-xl border border-emerald-400/25 bg-[#0c1624] p-4 text-xs">
+                    <div className="font-semibold text-emerald-300">Approved &amp; ready to connect</div>
+                    <p className="text-slate-300">
+                      Activate DNS setup for <code className="text-white">{latestReq.domain}</code> to generate your TXT verification token.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={domainBusy}
+                      onClick={() => void handleDomainAction('SAVE_DOMAIN', latestReq.domain)}
+                      className="h-10 w-full rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                    >
+                      {domainBusy ? 'Saving…' : 'Save Domain & Generate DNS Token'}
+                    </button>
+                  </div>
+                )}
+
+                {/* STAGE 3B: Pending DNS Verification */}
+                {stage === 'DNS' && site?.customDomain && site.verificationToken && (
+                  <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0c1624] p-4 text-xs text-slate-300">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-white">Configure DNS records</span>
+                      <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-200">
+                        {site.domainStatus || 'PENDING'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <p className="text-[11px] text-slate-400">
+                        1. Add a <strong className="text-slate-200">TXT</strong> record on{' '}
+                        <code className="break-all text-white">{site.customDomain}</code>:
+                      </p>
+                      <div className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-white/[0.08] bg-[#08111e] px-2.5 py-2">
+                        <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-emerald-300">
+                          {site.verificationToken}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyText(site.verificationToken!, 'dns-txt', 'TXT token copied')
+                          }
+                          className="shrink-0 rounded bg-emerald-500/20 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                        >
+                          {copiedKey === 'dns-txt' ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-slate-400">
+                      2. Add a <strong className="text-slate-200">CNAME</strong> record pointing{' '}
+                      <code className="break-all text-white">{site.customDomain}</code> to{' '}
+                      <code className="break-all text-slate-200">cname.vercel-dns.com</code>.
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={domainBusy}
+                        onClick={() => void handleDomainAction('VERIFY_DNS')}
+                        className="h-10 flex-1 rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                      >
+                        {domainBusy ? 'Verifying DNS…' : 'Verify DNS'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDomainInput(site.customDomain || '');
+                          setDomainCheck(null);
+                          setDomainEditMode(true);
+                        }}
+                        className="h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* STAGE 3C: Live & Verified */}
+                {stage === 'LIVE' && site?.customDomain && (
+                  <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-xs text-emerald-100">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-emerald-200">Domain live &amp; verified</span>
+                      <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                        {site.domainStatus}
+                      </span>
+                    </div>
+                    <a
+                      href={`https://${site.customDomain}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block break-all font-mono text-sm font-semibold text-white underline decoration-emerald-300/60 underline-offset-2"
+                    >
+                      https://{site.customDomain}
+                    </a>
+                    {site.verifiedAt && (
+                      <p className="text-[11px] text-emerald-200/80">
+                        Verified on {new Date(site.verifiedAt).toLocaleDateString()}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDomainInput(site.customDomain || '');
+                        setDomainCheck(null);
+                        setDomainEditMode(true);
+                      }}
+                      className="h-9 rounded-xl border border-white/[0.15] bg-black/20 px-3 text-xs font-semibold text-white hover:bg-black/35"
+                    >
+                      Change Domain
+                    </button>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       </SpaModal>
     </div>
