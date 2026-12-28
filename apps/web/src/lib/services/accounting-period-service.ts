@@ -96,6 +96,12 @@ export class AccountingPeriodService {
       return existingSameStart;
     }
 
+    const safeUserId =
+      options?.userId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(options.userId)
+        ? options.userId
+        : null;
+
     try {
       const created = await db.accountingPeriod.create({
         data: {
@@ -104,17 +110,17 @@ export class AccountingPeriodService {
           periodStart,
           periodEnd,
           status: 'OPEN',
-          openedBy: options?.userId ?? null,
+          openedBy: safeUserId,
           notes: 'Automatically opened on first posting',
         },
       });
 
-      if (options?.organizationId && options?.userId) {
+      if (options?.organizationId && safeUserId) {
         await db.auditLog.create({
           data: {
             organizationId: options.organizationId,
             propertyId,
-            userId: options.userId,
+            userId: safeUserId,
             action: 'ACCOUNTING_PERIOD_AUTO_OPENED',
             resource: 'AccountingPeriod',
             resourceId: created.id,

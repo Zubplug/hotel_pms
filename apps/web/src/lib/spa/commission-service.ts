@@ -152,9 +152,17 @@ export async function accrueSpaSessionCommissionInTx(
     if (commissionAmount <= 0) continue;
 
     const { expenseId, payableId } = await GLMappingService.getSpaCommissionAccounts(params.propertyId, tx);
+    const isUuid = (v?: string | null) =>
+      Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
+    const journalActorId = isUuid(params.actorId)
+      ? params.actorId!
+      : (await tx.staff.findFirst({
+          where: { organizationId: params.organizationId, userId: { not: null } },
+          select: { userId: true },
+        }))?.userId || params.organizationId;
     const journal = await GeneralLedgerService.postJournal(
       {
-        userId: params.actorId || 'system',
+        userId: journalActorId,
         propertyIds: [params.propertyId],
         organizationId: params.organizationId,
         role: 'SYSTEM',
