@@ -37,32 +37,19 @@ type ProductsPageClientProps = {
   initialView?: string | null;
 };
 
-const BEAUTY_CATEGORIES = [
-  { key: "ALL", label: "All Products" },
-  { key: "SKINCARE", label: "Skincare" },
-  { key: "HAIRCARE", label: "Haircare" },
-  { key: "BODYCARE", label: "Bodycare" },
-  { key: "ESSENTIALS", label: "Beauty Essentials" },
-  { key: "OTHER", label: "Other Retail" },
-] as const;
+function formatCategoryLabel(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "Other";
+  if (trimmed === trimmed.toUpperCase()) {
+    return trimmed
+      .toLowerCase()
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+  return trimmed;
+}
 
-type BeautyCatKey = (typeof BEAUTY_CATEGORIES)[number]["key"];
-
-function classifyProduct(prod: RetailProductItem): BeautyCatKey {
-  const hay = `${prod.categoryName || ""} ${prod.name} ${prod.brand || ""} ${prod.description || ""}`.toLowerCase();
-  if (hay.includes("skin") || hay.includes("serum") || hay.includes("cleanser") || hay.includes("cream") || hay.includes("facial") || hay.includes("spf") || hay.includes("moistur")) {
-    return "SKINCARE";
-  }
-  if (hay.includes("hair") || hay.includes("shampoo") || hay.includes("conditioner") || hay.includes("scalp") || hay.includes("wig") || hay.includes("pomade")) {
-    return "HAIRCARE";
-  }
-  if (hay.includes("body") || hay.includes("lotion") || hay.includes("butter") || hay.includes("scrub") || hay.includes("oil") || hay.includes("soap") || hay.includes("shower") || hay.includes("candle")) {
-    return "BODYCARE";
-  }
-  if (hay.includes("brush") || hay.includes("lip") || hay.includes("nail") || hay.includes("lash") || hay.includes("beauty") || hay.includes("makeup") || hay.includes("gloss") || hay.includes("perfume") || hay.includes("mist")) {
-    return "ESSENTIALS";
-  }
-  return "OTHER";
+function getProductCategoryKey(prod: RetailProductItem): string {
+  return (prod.categoryName || "").trim().toUpperCase() || "OTHER";
 }
 
 export function ProductsPageClient({
@@ -82,7 +69,12 @@ export function ProductsPageClient({
   const [view, setView] = useState<"SHOP" | "CHECKOUT" | "ORDERS">(
     initialView === "checkout" ? "CHECKOUT" : initialView === "orders" ? "ORDERS" : "SHOP",
   );
-  const [cat, setCat] = useState<BeautyCatKey>("ALL");
+  useEffect(() => {
+    if (initialView === "checkout") setView("CHECKOUT");
+    else if (initialView === "orders") setView("ORDERS");
+    else if (initialView === "shop") setView("SHOP");
+  }, [initialView]);
+  const [cat, setCat] = useState<string>("ALL");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -108,13 +100,24 @@ export function ProductsPageClient({
     setCustomerEmail((prev) => prev || portalData.guest?.email || portalData.email || "");
   }, [portalData]);
 
-  const catCounts = useMemo(() => {
-    const map: Record<string, number> = { ALL: retailProducts.length };
+  const { categoryOptions, catCounts } = useMemo(() => {
+    const counts: Record<string, number> = { ALL: retailProducts.length };
+    const labels: Record<string, string> = {};
     for (const p of retailProducts) {
-      const k = classifyProduct(p);
-      map[k] = (map[k] ?? 0) + 1;
+      const k = getProductCategoryKey(p);
+      counts[k] = (counts[k] ?? 0) + 1;
+      if (!labels[k]) {
+        labels[k] = formatCategoryLabel(p.categoryName || "Other");
+      }
     }
-    return map;
+    const keys = Object.keys(labels).sort((a, b) =>
+      counts[b] - counts[a] || labels[a].localeCompare(labels[b]),
+    );
+    const opts = [
+      { key: "ALL", label: "All Products" },
+      ...keys.map((key) => ({ key, label: labels[key] })),
+    ];
+    return { categoryOptions: opts, catCounts: counts };
   }, [retailProducts]);
 
   const featuredProducts = useMemo(() => {
@@ -127,7 +130,7 @@ export function ProductsPageClient({
     return retailProducts.filter((p) => {
       const isAvailable = p.inStock !== false && p.availableQty > 0;
       if (inStockOnly && !isAvailable) return false;
-      if (cat !== "ALL" && classifyProduct(p) !== cat) return false;
+      if (cat !== "ALL" && getProductCategoryKey(p) !== cat) return false;
       if (q) {
         const hit =
           p.name.toLowerCase().includes(q) ||
@@ -216,6 +219,11 @@ export function ProductsPageClient({
         void refreshPortal();
         return;
       }
+      if (!json.authorizationUrl) {
+        throw new Error(
+          "Online payment link could not be created. Please try again or choose Pay at spa.",
+        );
+      }
       window.location.href = json.authorizationUrl;
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : "Checkout failed");
@@ -239,6 +247,11 @@ export function ProductsPageClient({
       onAddToCart={addToCart}
       onDecCartLine={decCartLine}
       onRemoveCartLine={removeCartLine}
+      hideMiniCartBar={view === "CHECKOUT"}
+      onProceedToCheckout={() => {
+        setView("CHECKOUT");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }}
     >
       <div className="space-y-6 pb-4 sm:space-y-8">
         {/* ── Storefront Hero ──────────────────────────────────────── */}
@@ -323,7 +336,7 @@ export function ProductsPageClient({
 
             {/* Category Rail */}
             <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-              {BEAUTY_CATEGORIES.map((c) => {
+              {categoryOptions.map((c) => {
                 const count = catCounts[c.key] ?? 0;
                 if (c.key !== "ALL" && count === 0) return null;
                 return (
@@ -420,7 +433,7 @@ export function ProductsPageClient({
             <section className="space-y-3">
               <div className="flex items-end justify-between gap-2">
                 <h2 className="spa-display text-2xl font-semibold text-[color:var(--ink)]">
-                  {BEAUTY_CATEGORIES.find((c) => c.key === cat)?.label || "All Products"}
+                  {categoryOptions.find((c) => c.key === cat)?.label || "All Products"}
                 </h2>
                 <span className="text-xs font-medium text-[color:var(--muted)]">
                   {filtered.length} product{filtered.length === 1 ? "" : "s"}

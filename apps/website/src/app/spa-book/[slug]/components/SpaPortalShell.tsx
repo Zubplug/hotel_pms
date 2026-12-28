@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SPA_SERVICE_HUB_META, type SpaServiceHubKey } from "@hotel-pms/types";
@@ -71,6 +71,8 @@ type SpaPortalShellProps = {
   onRemoveCartLine?: (type: StorefrontCartLine["type"], id: string) => void;
   cartOpenOverride?: boolean;
   onCartOpenChange?: (open: boolean) => void;
+  onProceedToCheckout?: () => void;
+  hideMiniCartBar?: boolean;
   children: React.ReactNode;
 };
 
@@ -103,11 +105,15 @@ export function SpaPortalShell({
   onRemoveCartLine,
   cartOpenOverride,
   onCartOpenChange,
+  onProceedToCheckout,
+  hideMiniCartBar = false,
   children,
 }: SpaPortalShellProps) {
   const router = useRouter();
   const [notifOpen, setNotifOpen] = useState(false);
   const [internalCartOpen, setInternalCartOpen] = useState(false);
+  const [checkoutNavigating, setCheckoutNavigating] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
 
   const cartOpen = cartOpenOverride ?? internalCartOpen;
   const setCartOpen = (next: boolean) => {
@@ -125,6 +131,28 @@ export function SpaPortalShell({
 
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
   const cartSubtotal = cart.reduce((s, c) => s + c.unitPrice * c.quantity, 0);
+
+  const prevCartCountRef = useRef<number>(cartCount);
+  useEffect(() => {
+    if (cartCount > prevCartCountRef.current) {
+      setJustAdded(true);
+      const timer = window.setTimeout(() => setJustAdded(false), 2600);
+      prevCartCountRef.current = cartCount;
+      return () => window.clearTimeout(timer);
+    }
+    prevCartCountRef.current = cartCount;
+  }, [cartCount]);
+
+  function goToCheckout() {
+    setCartOpen(false);
+    if (onProceedToCheckout) {
+      onProceedToCheckout();
+      return;
+    }
+    setCheckoutNavigating(true);
+    router.push(spaPortalHref(slug, "/products", { location: locParam, view: "checkout" }));
+    window.setTimeout(() => setCheckoutNavigating(false), 1800);
+  }
 
   const notifCount = portalData?.authenticated
     ? (portalData.notifications?.length ?? 0) +
@@ -615,19 +643,79 @@ export function SpaPortalShell({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setCartOpen(false);
-                    router.push(spaPortalHref(slug, "/products", { location: locParam, view: "checkout" }));
-                  }}
-                  className="spa-button spa-button-ink w-full"
+                  disabled={checkoutNavigating}
+                  onClick={goToCheckout}
+                  className="spa-button spa-button-ink w-full disabled:opacity-75"
                 >
-                  Proceed to checkout
+                  {checkoutNavigating && (
+                    <span className="spa-spin h-4 w-4 rounded-full border-2 border-white/30 border-t-white" />
+                  )}
+                  {checkoutNavigating ? "Opening checkout…" : "Proceed to checkout"}
                 </button>
                 <p className="flex items-center justify-center gap-1.5 text-[11px] text-[color:var(--muted)]">
                   <IconShield className="h-3.5 w-3.5" /> Secure online checkout &amp; instant digital passes
                 </p>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Floating Mobile Mini-Cart Popup Bar */}
+      {cartCount > 0 && !cartOpen && !hideMiniCartBar && activeNav !== "BOOK" && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-40 px-3 sm:px-6 lg:bottom-5 lg:left-auto lg:right-6 lg:w-full lg:max-w-sm lg:px-0">
+          <div
+            className={`pointer-events-auto flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 shadow-[0_18px_40px_-14px_rgba(16,32,26,0.55)] backdrop-blur-md transition-all duration-300 ${
+              justAdded
+                ? "scale-[1.02] border-[color:var(--champagne)] bg-[#14221c] text-white"
+                : "border-white/15 bg-[#14221c]/95 text-white"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+            >
+              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 text-[#e5cfa4]">
+                <IconBag className="h-4.5 w-4.5" />
+                <span className="absolute -right-1 -top-1 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[color:var(--champagne)] px-1 text-[10px] font-bold text-[#14221c]">
+                  {cartCount}
+                </span>
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-[#e5cfa4]">
+                  {justAdded ? "Added to bag" : `${cartCount} item${cartCount === 1 ? "" : "s"} in bag`}
+                </p>
+                <p className="truncate text-sm font-bold tabular-nums text-white">
+                  {fmtNaira(cartSubtotal)}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCartOpen(true)}
+                className="rounded-xl border border-white/20 bg-white/10 px-2.5 py-2 text-[11px] font-semibold text-white transition hover:bg-white/20"
+              >
+                Bag
+              </button>
+              <button
+                type="button"
+                disabled={checkoutNavigating}
+                onClick={goToCheckout}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#e5cfa4] px-3 py-2 text-[11px] font-bold text-[#14221c] transition hover:brightness-105 disabled:opacity-75"
+              >
+                {checkoutNavigating ? (
+                  <>
+                    <span className="spa-spin h-3 w-3 rounded-full border-2 border-[#14221c]/30 border-t-[#14221c]" />
+                    Opening…
+                  </>
+                ) : (
+                  "Checkout"
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
