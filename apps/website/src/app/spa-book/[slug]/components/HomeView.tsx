@@ -249,12 +249,12 @@ export function HomeView({
                   </Link>
                 );
               })()}
-              {isHubCategoryEnabled(spa, "PACKAGES") && (
+              {isHubCategoryEnabled(spa, "PRODUCTS") && (
                 <Link
-                  href={spaPortalHref(slug, "/packages", { location: spa.code })}
+                  href={spaPortalHref(slug, "/products", { location: spa.code })}
                   className="spa-button spa-button-ghost-light spa-button-sm px-4"
                 >
-                  VIP &amp; Packages <IconChevronRight className="h-3.5 w-3.5" />
+                  Products <IconChevronRight className="h-3.5 w-3.5" />
                 </Link>
               )}
             </div>
