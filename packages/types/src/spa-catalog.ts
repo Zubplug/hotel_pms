@@ -635,6 +635,70 @@ export function extractDeliveryFeeNumbers(config: unknown): Record<string, numbe
   return out;
 }
 
+export const spaDeliveryZoneSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(2).max(100),
+  deliveryFee: z.coerce.number().min(0),
+  estimatedMinutes: z.coerce.number().int().min(5).max(1440).nullable().optional(),
+  matchKeywords: z.array(z.string().trim().min(2).max(80)).max(30).default([]),
+  postalCodes: z.array(z.string().trim().min(2).max(24)).max(20).optional().default([]),
+  isActive: z.boolean().optional().default(true),
+});
+
+export type SpaDeliveryZone = z.infer<typeof spaDeliveryZoneSchema>;
+
+/** Extracts active/configured location-based delivery zones stored in SpaLocation.deliveryFeeConfig. */
+export function extractSpaDeliveryZones(config: unknown): SpaDeliveryZone[] {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
+  const raw = (config as Record<string, unknown>).deliveryZones;
+  if (!Array.isArray(raw)) return [];
+  const out: SpaDeliveryZone[] = [];
+  for (const item of raw) {
+    const parsed = spaDeliveryZoneSchema.safeParse(item);
+    if (parsed.success) {
+      out.push(parsed.data);
+    }
+  }
+  return out;
+}
+
+/**
+ * Matches a customer delivery address against configured Spa delivery zones using
+ * the same deterministic postal-code / keyword matching as online food ordering.
+ */
+export function matchSpaDeliveryZone(
+  zones: SpaDeliveryZone[],
+  address: string,
+  selectedZoneId?: string | null,
+): { zone: SpaDeliveryZone | null; matches: SpaDeliveryZone[]; autoMatched: boolean } {
+  const activeZones = zones.filter((z) => z.isActive !== false);
+  const normalizedAddress = address.trim().toLowerCase();
+  const matches = normalizedAddress
+    ? activeZones.filter((candidate) => {
+        const keywordHit = (candidate.matchKeywords ?? []).some((kw) => {
+          const clean = kw.trim().toLowerCase();
+          return clean.length > 0 && normalizedAddress.includes(clean);
+        });
+        const postalHit = (candidate.postalCodes ?? []).some((code) => {
+          const clean = code.trim().toLowerCase();
+          return clean.length > 0 && normalizedAddress.includes(clean);
+        });
+        return keywordHit || postalHit;
+      })
+    : [];
+
+  if (selectedZoneId) {
+    const picked = activeZones.find((z) => z.id === selectedZoneId) ?? null;
+    if (picked) {
+      return { zone: picked, matches, autoMatched: false };
+    }
+  }
+  if (matches.length === 1) {
+    return { zone: matches[0], matches, autoMatched: true };
+  }
+  return { zone: null, matches, autoMatched: false };
+}
+
 /**
  * Computes the default SpaLocation / PosOutlet name for a property without
  * appending a redundant trailing "Spa" when the property name already mentions Spa.

@@ -15,6 +15,7 @@ const CheckoutSchema = z.object({
   paymentMode: z.enum(["PAY_ONLINE", "PAY_AT_SPA"]).optional().default("PAY_ONLINE"),
   fulfillmentMode: z.enum(["PICKUP", "DELIVERY"]).optional().default("PICKUP"),
   deliveryAddress: z.string().trim().max(300).optional().nullable(),
+  deliveryZoneId: z.string().trim().max(64).optional().nullable(),
   items: z
     .array(
       z.object({
@@ -89,6 +90,7 @@ export async function POST(
       paymentMode: body.paymentMode,
       fulfillmentMode: body.fulfillmentMode,
       deliveryAddress: body.deliveryAddress ?? null,
+      deliveryZoneId: body.deliveryZoneId ?? null,
       resolveSessionEmail: (orgId, propId) => readCustomerSessionFromRequest(req, orgId, propId)?.email ?? null,
       items: body.items,
       appointment: body.appointment,

@@ -7,6 +7,7 @@ import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  extractSpaDeliveryZones,
   resolveDisplaySpaName,
   resolveSpaDepartment,
   resolveSpaVariantUnitPrice,
@@ -218,6 +219,7 @@ export async function GET(
       state: property.state || null,
       operatingHours: location.operatingHours ?? null,
       deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
+      deliveryZones: extractSpaDeliveryZones(location.deliveryFeeConfig).filter((z) => z.isActive !== false),
       enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
       organizationName: property.bookingSite?.siteName || organization.name,
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,

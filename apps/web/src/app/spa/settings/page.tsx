@@ -51,6 +51,15 @@ type SpaLocationItem = {
     PRODUCT_DELIVERY?: number;
   } | null;
   enabledHubCategories?: SpaServiceHubKey[] | null;
+  deliveryZones?: Array<{
+    id: string;
+    name: string;
+    deliveryFee: number;
+    estimatedMinutes?: number | null;
+    matchKeywords: string[];
+    postalCodes?: string[];
+    isActive?: boolean;
+  }>;
   consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
   posOutlet: {
@@ -97,6 +106,13 @@ type BranchEditDraft = {
   HOME_SERVICE: number;
   OFFICE_SERVICE: number;
   PRODUCT_DELIVERY: number;
+  deliveryZones: Array<{
+    id: string;
+    name: string;
+    deliveryFee: number;
+    estimatedMinutes: string;
+    matchKeywords: string;
+  }>;
   consultationTranscriptRetentionMonths: number;
 };
 
@@ -154,6 +170,7 @@ export default function SpaSettingsPage() {
     HOME_SERVICE: 0,
     OFFICE_SERVICE: 0,
     PRODUCT_DELIVERY: 0,
+    deliveryZones: [],
     consultationTranscriptRetentionMonths: 12,
   });
   const [savingBranch, setSavingBranch] = useState(false);
@@ -280,6 +297,13 @@ export default function SpaSettingsPage() {
       HOME_SERVICE: Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0),
       OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
       PRODUCT_DELIVERY: Number(loc.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0),
+      deliveryZones: (loc.deliveryZones ?? []).map((z) => ({
+        id: z.id,
+        name: z.name,
+        deliveryFee: Number(z.deliveryFee ?? 0),
+        estimatedMinutes: z.estimatedMinutes != null ? String(z.estimatedMinutes) : '',
+        matchKeywords: (z.matchKeywords ?? []).join(', '),
+      })),
       consultationTranscriptRetentionMonths: Number(
         loc.consultationTranscriptRetentionMonths ?? 12,
       ),
@@ -370,6 +394,22 @@ export default function SpaSettingsPage() {
         OFFICE_SERVICE: Number(branchDraft.OFFICE_SERVICE || 0),
         PRODUCT_DELIVERY: Number(branchDraft.PRODUCT_DELIVERY || 0),
       },
+      deliveryZones: branchDraft.deliveryZones
+        .filter((z) => z.name.trim().length >= 2)
+        .map((z) => ({
+          id: z.id,
+          name: z.name.trim(),
+          deliveryFee: Math.max(0, Number(z.deliveryFee) || 0),
+          estimatedMinutes: z.estimatedMinutes.trim()
+            ? Math.max(5, Math.round(Number(z.estimatedMinutes)))
+            : null,
+          matchKeywords: z.matchKeywords
+            .split(',')
+            .map((k) => k.trim())
+            .filter((k) => k.length >= 2),
+          postalCodes: [],
+          isActive: true,
+        })),
       consultationTranscriptRetentionMonths: Math.round(months),
     });
     setSavingBranch(false);
@@ -1150,7 +1190,7 @@ export default function SpaSettingsPage() {
                 />
               </label>
               <label className="block">
-                <span className="text-[11px] text-slate-400">Product Delivery Fee</span>
+                <span className="text-[11px] text-slate-400">Fallback Flat Delivery Fee</span>
                 <input
                   type="number"
                   min={0}
@@ -1165,6 +1205,126 @@ export default function SpaSettingsPage() {
                 />
               </label>
             </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-white">
+                  Product Delivery Zones (Location-Based)
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Customers are automatically matched to a delivery fee from their address keywords (just like online food ordering). Leave empty to use the flat fallback fee above.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setBranchDraft((prev) => ({
+                    ...prev,
+                    deliveryZones: [
+                      ...prev.deliveryZones,
+                      {
+                        id: `zone-${Date.now().toString(36)}`,
+                        name: '',
+                        deliveryFee: 0,
+                        estimatedMinutes: '',
+                        matchKeywords: '',
+                      },
+                    ],
+                  }))
+                }
+                className="shrink-0 rounded-lg border border-teal-400/40 bg-teal-500/10 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/20"
+              >
+                + Add Zone
+              </button>
+            </div>
+
+            {branchDraft.deliveryZones.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-white/[0.08] px-3 py-2 text-[11px] text-slate-400">
+                No location zones configured yet. Add zones (e.g. Kubwa, Gwarinpa, Wuse 2) for automatic fee matching.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {branchDraft.deliveryZones.map((zone, idx) => (
+                  <div
+                    key={zone.id}
+                    className="grid gap-2 rounded-lg border border-white/[0.08] bg-[#08111e] p-2.5 sm:grid-cols-12"
+                  >
+                    <input
+                      type="text"
+                      placeholder="Zone name (e.g. Kubwa)"
+                      value={zone.name}
+                      onChange={(e) =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          deliveryZones: prev.deliveryZones.map((item, i) =>
+                            i === idx ? { ...item, name: e.target.value } : item,
+                          ),
+                        }))
+                      }
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-4"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="Fee (₦)"
+                      value={zone.deliveryFee}
+                      onChange={(e) =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          deliveryZones: prev.deliveryZones.map((item, i) =>
+                            i === idx ? { ...item, deliveryFee: Number(e.target.value) } : item,
+                          ),
+                        }))
+                      }
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-3"
+                    />
+                    <input
+                      type="number"
+                      min={5}
+                      placeholder="ETA (min)"
+                      value={zone.estimatedMinutes}
+                      onChange={(e) =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          deliveryZones: prev.deliveryZones.map((item, i) =>
+                            i === idx ? { ...item, estimatedMinutes: e.target.value } : item,
+                          ),
+                        }))
+                      }
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-3"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          deliveryZones: prev.deliveryZones.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="h-9 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 sm:col-span-2"
+                    >
+                      Remove
+                    </button>
+                    <input
+                      type="text"
+                      placeholder="Auto-match keywords, comma-separated (e.g. kubwa, bwari, dutse, dawaki)"
+                      value={zone.matchKeywords}
+                      onChange={(e) =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          deliveryZones: prev.deliveryZones.map((item, i) =>
+                            i === idx ? { ...item, matchKeywords: e.target.value } : item,
+                          ),
+                        }))
+                      }
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-12"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5 space-y-2">

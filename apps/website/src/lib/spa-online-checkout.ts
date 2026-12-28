@@ -22,6 +22,8 @@ import { signConsultationRoomToken } from '@/lib/spa-consultation-auth';
 import {
   buildSpaStepTimeline,
   computeSpaServiceSelectionPricing,
+  extractSpaDeliveryZones,
+  matchSpaDeliveryZone,
   normalizeSpaServiceType,
   resolveSpaDepartment,
   selectSpaConsentTemplatesForVariant,
@@ -178,6 +180,7 @@ export async function initializeSpaOnlineCheckout(params: {
   paymentMode?: 'PAY_ONLINE' | 'PAY_AT_SPA';
   fulfillmentMode?: 'PICKUP' | 'DELIVERY';
   deliveryAddress?: string | null;
+  deliveryZoneId?: string | null;
   resolveSessionEmail?: (organizationId: string, propertyId: string) => string | null;
   items?: SpaCheckoutCartItemInput[];
   appointment?: {
@@ -412,20 +415,43 @@ export async function initializeSpaOnlineCheckout(params: {
   if (fulfillmentMode === 'DELIVERY' && deliveryAddress.length < 5) {
     throw new Error('Please enter a delivery address for product delivery.');
   }
-  const deliveryFee =
-    fulfillmentMode === 'DELIVERY'
-      ? Math.max(
-          0,
-          Number(
-            (location.deliveryFeeConfig as Record<string, unknown> | null)?.PRODUCT_DELIVERY ?? 0,
-          ) || 0,
-        )
-      : 0;
+  const activeDeliveryZones = extractSpaDeliveryZones(location.deliveryFeeConfig).filter(
+    (z) => z.isActive !== false,
+  );
+  let matchedDeliveryZoneName: string | null = null;
+  let deliveryFee = 0;
+  if (fulfillmentMode === 'DELIVERY') {
+    if (activeDeliveryZones.length > 0) {
+      const { zone, matches } = matchSpaDeliveryZone(
+        activeDeliveryZones,
+        deliveryAddress,
+        params.deliveryZoneId,
+      );
+      if (!zone) {
+        throw new Error(
+          matches.length > 1
+            ? 'More than one delivery area matches this address. Please select your delivery area.'
+            : 'We could not determine your delivery area from that address. Please select your delivery area.',
+        );
+      }
+      deliveryFee = Math.max(0, Number(zone.deliveryFee) || 0);
+      matchedDeliveryZoneName = zone.name;
+    } else {
+      deliveryFee = Math.max(
+        0,
+        Number(
+          (location.deliveryFeeConfig as Record<string, unknown> | null)?.PRODUCT_DELIVERY ?? 0,
+        ) || 0,
+      );
+    }
+  }
   if (fulfillmentMode === 'DELIVERY' && deliveryFee > 0) {
     linesToCharge.push({
       kind: 'FEE',
       id: 'PRODUCT_DELIVERY',
-      label: 'Product Delivery Fee',
+      label: matchedDeliveryZoneName
+        ? `Product Delivery Fee (${matchedDeliveryZoneName})`
+        : 'Product Delivery Fee',
       unitPrice: deliveryFee,
       quantity: 1,
       department: 'SPA',

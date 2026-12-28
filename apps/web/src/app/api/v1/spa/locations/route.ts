@@ -7,7 +7,9 @@ import { hasSpaCapability } from '@/lib/spa/spa-access';
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  extractSpaDeliveryZones,
   resolveDisplaySpaName,
+  spaDeliveryZoneSchema,
   spaServiceHubKeySchema,
 } from '@hotel-pms/types';
 
@@ -16,6 +18,7 @@ const deliveryFeeConfigSchema = z
   .optional();
 
 const enabledHubCategoriesSchema = z.array(spaServiceHubKeySchema).nullable().optional();
+const deliveryZonesSchema = z.array(spaDeliveryZoneSchema).max(50).nullable().optional();
 
 const createLocationSchema = z.object({
   propertyId: z.string().uuid().optional(),
@@ -26,6 +29,7 @@ const createLocationSchema = z.object({
   allowOnlineBooking: z.boolean().default(false),
   deliveryFeeConfig: deliveryFeeConfigSchema,
   enabledHubCategories: enabledHubCategoriesSchema,
+  deliveryZones: deliveryZonesSchema,
 });
 
 const updateLocationSchema = z.object({
@@ -37,6 +41,7 @@ const updateLocationSchema = z.object({
   operatingHours: z.record(z.unknown()).optional(),
   deliveryFeeConfig: deliveryFeeConfigSchema,
   enabledHubCategories: enabledHubCategoriesSchema,
+  deliveryZones: deliveryZonesSchema,
   consultationTranscriptRetentionMonths: z.coerce.number().int().min(0).max(120).optional(),
   isActive: z.boolean().optional(),
 });
@@ -100,6 +105,7 @@ export async function GET(request: NextRequest) {
     name: resolveDisplaySpaName(loc.name, property?.name),
     deliveryFeeConfig: extractDeliveryFeeNumbers(loc.deliveryFeeConfig),
     enabledHubCategories: extractEnabledHubCategories(loc.deliveryFeeConfig),
+    deliveryZones: extractSpaDeliveryZones(loc.deliveryFeeConfig),
   }));
   return NextResponse.json({
     locations: enrichedLocations,
@@ -239,7 +245,11 @@ export async function PATCH(request: NextRequest) {
     }
 
     let nextDeliveryFeeConfig: Record<string, unknown> | undefined;
-    if (parsed.data.deliveryFeeConfig !== undefined || parsed.data.enabledHubCategories !== undefined) {
+    if (
+      parsed.data.deliveryFeeConfig !== undefined ||
+      parsed.data.enabledHubCategories !== undefined ||
+      parsed.data.deliveryZones !== undefined
+    ) {
       const existingConfig =
         existing.deliveryFeeConfig && typeof existing.deliveryFeeConfig === 'object' && !Array.isArray(existing.deliveryFeeConfig)
           ? { ...(existing.deliveryFeeConfig as Record<string, unknown>) }
@@ -252,6 +262,13 @@ export async function PATCH(request: NextRequest) {
           delete existingConfig.enabledHubCategories;
         } else {
           existingConfig.enabledHubCategories = Array.from(new Set(parsed.data.enabledHubCategories));
+        }
+      }
+      if (parsed.data.deliveryZones !== undefined) {
+        if (parsed.data.deliveryZones === null || parsed.data.deliveryZones.length === 0) {
+          delete existingConfig.deliveryZones;
+        } else {
+          existingConfig.deliveryZones = parsed.data.deliveryZones;
         }
       }
       nextDeliveryFeeConfig = existingConfig;
@@ -282,6 +299,7 @@ export async function PATCH(request: NextRequest) {
         ...location,
         deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
         enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
+        deliveryZones: extractSpaDeliveryZones(location.deliveryFeeConfig),
       },
     });
   } catch (error) {

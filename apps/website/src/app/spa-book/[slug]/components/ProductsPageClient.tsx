@@ -87,6 +87,7 @@ export function ProductsPageClient({
   );
   const [fulfillmentMode, setFulfillmentMode] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [selectedDeliveryZoneId, setSelectedDeliveryZoneId] = useState<string>("");
   const [usePoints, setUsePoints] = useState(false);
   const [requestedPoints, setRequestedPoints] = useState("");
   const [paying, setPaying] = useState(false);
@@ -144,11 +145,48 @@ export function ProductsPageClient({
     });
   }, [retailProducts, cat, inStockOnly, query]);
 
+  const deliveryZones = useMemo(
+    () => (spa.deliveryZones ?? []).filter((z) => z.isActive !== false),
+    [spa.deliveryZones],
+  );
+  const hasDeliveryZones = deliveryZones.length > 0;
+
+  const zoneMatch = useMemo(() => {
+    if (!hasDeliveryZones) return { zone: null, matches: [], autoMatched: false };
+    const normalizedAddress = deliveryAddress.trim().toLowerCase();
+    const matches = normalizedAddress
+      ? deliveryZones.filter((candidate) => {
+          const kwHit = (candidate.matchKeywords ?? []).some((kw) => {
+            const clean = kw.trim().toLowerCase();
+            return clean.length > 0 && normalizedAddress.includes(clean);
+          });
+          const pcHit = (candidate.postalCodes ?? []).some((code) => {
+            const clean = code.trim().toLowerCase();
+            return clean.length > 0 && normalizedAddress.includes(clean);
+          });
+          return kwHit || pcHit;
+        })
+      : [];
+    if (selectedDeliveryZoneId) {
+      const picked = deliveryZones.find((z) => z.id === selectedDeliveryZoneId) ?? null;
+      if (picked) return { zone: picked, matches, autoMatched: false };
+    }
+    if (matches.length === 1) {
+      return { zone: matches[0], matches, autoMatched: true };
+    }
+    return { zone: null, matches, autoMatched: false };
+  }, [deliveryZones, hasDeliveryZones, deliveryAddress, selectedDeliveryZoneId]);
+
   const hasRetailInCart = cart.some((c) => c.type === "RETAIL");
   const effectiveFulfillment: "PICKUP" | "DELIVERY" =
     hasRetailInCart && fulfillmentMode === "DELIVERY" ? "DELIVERY" : "PICKUP";
-  const productDeliveryFee = Math.max(0, Number(spa.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0) || 0);
-  const appliedDeliveryFee = effectiveFulfillment === "DELIVERY" ? productDeliveryFee : 0;
+  const flatProductDeliveryFee = Math.max(0, Number(spa.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0) || 0);
+  const resolvedDeliveryFee = hasDeliveryZones
+    ? zoneMatch.zone
+      ? Math.max(0, Number(zoneMatch.zone.deliveryFee) || 0)
+      : null
+    : flatProductDeliveryFee;
+  const appliedDeliveryFee = effectiveFulfillment === "DELIVERY" ? (resolvedDeliveryFee ?? 0) : 0;
   const orderGrossTotal = cartSubtotal + appliedDeliveryFee;
 
   const activeLoyalty = portalData?.loyalty?.program ?? loyaltyProgram;
@@ -187,6 +225,14 @@ export function ProductsPageClient({
       setCheckoutError("Please enter a delivery address for product delivery.");
       return;
     }
+    if (effectiveFulfillment === "DELIVERY" && hasDeliveryZones && !zoneMatch.zone) {
+      setCheckoutError(
+        zoneMatch.matches.length > 1
+          ? "More than one delivery area matches this address. Please select your area."
+          : "Please select your delivery area so we can calculate the exact delivery fee.",
+      );
+      return;
+    }
     setPaying(true);
     setCheckoutError(null);
     try {
@@ -199,6 +245,8 @@ export function ProductsPageClient({
           paymentMode,
           fulfillmentMode: effectiveFulfillment,
           deliveryAddress: effectiveFulfillment === "DELIVERY" ? deliveryAddress.trim() : null,
+          deliveryZoneId:
+            effectiveFulfillment === "DELIVERY" && zoneMatch.zone ? zoneMatch.zone.id : null,
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
           customerEmail: customerEmail.trim(),
@@ -817,24 +865,76 @@ export function ProductsPageClient({
                       >
                         <span className="text-xs font-semibold">Delivery</span>
                         <span className="text-[10px] font-normal opacity-80">
-                          {productDeliveryFee > 0 ? `+${fmtNaira(productDeliveryFee)}` : "Free"}
+                          {hasDeliveryZones && !zoneMatch.zone
+                            ? "By location"
+                            : resolvedDeliveryFee && resolvedDeliveryFee > 0
+                              ? `+${fmtNaira(resolvedDeliveryFee)}`
+                              : "Free"}
                         </span>
                       </button>
                     </div>
                     {effectiveFulfillment === "DELIVERY" && (
-                      <div>
-                        <label className="spa-label" htmlFor="shop-delivery-address">
-                          Delivery address
-                        </label>
-                        <textarea
-                          id="shop-delivery-address"
-                          rows={2}
-                          required
-                          value={deliveryAddress}
-                          onChange={(e) => setDeliveryAddress(e.target.value)}
-                          placeholder="Street, area, landmark or room number"
-                          className="spa-field min-h-[60px] py-2 text-xs"
-                        />
+                      <div className="space-y-2">
+                        <div>
+                          <label className="spa-label" htmlFor="shop-delivery-address">
+                            Delivery address
+                          </label>
+                          <textarea
+                            id="shop-delivery-address"
+                            rows={2}
+                            required
+                            value={deliveryAddress}
+                            onChange={(e) => {
+                              setDeliveryAddress(e.target.value);
+                              if (selectedDeliveryZoneId) setSelectedDeliveryZoneId("");
+                            }}
+                            placeholder="Street, area, landmark (e.g. Kubwa, Wuse 2, Gwarinpa)"
+                            className="spa-field min-h-[60px] py-2 text-xs"
+                          />
+                        </div>
+                        {hasDeliveryZones && (
+                          <div className="space-y-1.5">
+                            {zoneMatch.zone && zoneMatch.autoMatched ? (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b9dec9] bg-[#eef7f1] px-3 py-2 text-[11px] text-[#1a6847]">
+                                <span className="font-semibold">
+                                  Auto-matched: {zoneMatch.zone.name}
+                                  {zoneMatch.zone.estimatedMinutes ? ` · ~${zoneMatch.zone.estimatedMinutes} min` : ""}
+                                </span>
+                                <span className="font-bold tabular-nums">
+                                  {Number(zoneMatch.zone.deliveryFee) > 0
+                                    ? fmtNaira(Number(zoneMatch.zone.deliveryFee))
+                                    : "Free"}
+                                </span>
+                              </div>
+                            ) : null}
+                            {(!zoneMatch.zone || !zoneMatch.autoMatched) && (
+                              <div>
+                                <label className="spa-label" htmlFor="shop-delivery-zone">
+                                  Delivery area
+                                </label>
+                                <select
+                                  id="shop-delivery-zone"
+                                  value={zoneMatch.zone?.id ?? selectedDeliveryZoneId}
+                                  onChange={(e) => setSelectedDeliveryZoneId(e.target.value)}
+                                  className="spa-field text-xs"
+                                  required
+                                >
+                                  <option value="">
+                                    {zoneMatch.matches.length > 1
+                                      ? "Multiple areas match — select your area"
+                                      : "Select your delivery area"}
+                                  </option>
+                                  {deliveryZones.map((z) => (
+                                    <option key={z.id} value={z.id}>
+                                      {z.name} — {Number(z.deliveryFee) > 0 ? fmtNaira(Number(z.deliveryFee)) : "Free"}
+                                      {z.estimatedMinutes ? ` (~${z.estimatedMinutes} min)` : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -861,9 +961,11 @@ export function ProductsPageClient({
                     </span>
                   </div>
                   {appliedDeliveryFee > 0 && (
-                    <div className="flex justify-between text-[color:var(--muted)]">
-                      <span>Product delivery fee</span>
-                      <span className="font-semibold tabular-nums text-[color:var(--ink)]">
+                    <div className="flex justify-between gap-2 text-[color:var(--muted)]">
+                      <span className="truncate">
+                        Delivery fee{zoneMatch.zone ? ` (${zoneMatch.zone.name})` : ""}
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums text-[color:var(--ink)]">
                         {fmtNaira(appliedDeliveryFee)}
                       </span>
                     </div>

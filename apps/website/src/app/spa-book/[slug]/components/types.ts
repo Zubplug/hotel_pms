@@ -45,6 +45,15 @@ export type SpaInfo = {
   state?: string | null;
   operatingHours?: OperatingHoursMap | null;
   deliveryFeeConfig?: Record<string, number> | null;
+  deliveryZones?: Array<{
+    id: string;
+    name: string;
+    deliveryFee: number;
+    estimatedMinutes?: number | null;
+    matchKeywords: string[];
+    postalCodes?: string[];
+    isActive?: boolean;
+  }>;
   enabledHubCategories?: SpaServiceHubKey[] | null;
   activeHubCategories?: SpaServiceHubKey[];
 };
