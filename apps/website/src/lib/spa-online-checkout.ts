@@ -175,6 +175,9 @@ export async function initializeSpaOnlineCheckout(params: {
   customerPhone: string;
   customerEmail: string;
   redeemPoints?: number | null;
+  paymentMode?: 'PAY_ONLINE' | 'PAY_AT_SPA';
+  fulfillmentMode?: 'PICKUP' | 'DELIVERY';
+  deliveryAddress?: string | null;
   resolveSessionEmail?: (organizationId: string, propertyId: string) => string | null;
   items?: SpaCheckoutCartItemInput[];
   appointment?: {
@@ -400,9 +403,143 @@ export async function initializeSpaOnlineCheckout(params: {
     }
   }
 
+  const hasRetailItems =
+    params.kind === 'STOREFRONT_CART' && linesToCharge.some((line) => line.kind === 'RETAIL');
+  const fulfillmentMode: 'PICKUP' | 'DELIVERY' =
+    hasRetailItems && params.fulfillmentMode === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
+  const deliveryAddress =
+    fulfillmentMode === 'DELIVERY' ? params.deliveryAddress?.trim() || '' : '';
+  if (fulfillmentMode === 'DELIVERY' && deliveryAddress.length < 5) {
+    throw new Error('Please enter a delivery address for product delivery.');
+  }
+  const deliveryFee =
+    fulfillmentMode === 'DELIVERY'
+      ? Math.max(
+          0,
+          Number(
+            (location.deliveryFeeConfig as Record<string, unknown> | null)?.PRODUCT_DELIVERY ?? 0,
+          ) || 0,
+        )
+      : 0;
+  if (fulfillmentMode === 'DELIVERY' && deliveryFee > 0) {
+    linesToCharge.push({
+      kind: 'FEE',
+      id: 'PRODUCT_DELIVERY',
+      label: 'Product Delivery Fee',
+      unitPrice: deliveryFee,
+      quantity: 1,
+      department: 'SPA',
+      serviceType: 'DELIVERY_FEE',
+    });
+  }
+
   const summary = computeOnlineCartSummary(linesToCharge);
   if (summary.totalAmount <= 0) {
     throw new Error('Checkout total must be greater than zero');
+  }
+
+  const paymentMode = params.paymentMode === 'PAY_AT_SPA' ? 'PAY_AT_SPA' : 'PAY_ONLINE';
+  if (params.kind === 'STOREFRONT_CART' && paymentMode === 'PAY_AT_SPA') {
+    const outletId = location.posOutletId;
+    if (!outletId) {
+      throw new Error('This Spa location is not linked to a POS outlet yet. Please contact the Spa.');
+    }
+    const currency = property.baseCurrency || 'NGN';
+    const orderNumber = makeCode('SPAO');
+    const createdOrder = await prisma.$transaction(async (tx) => {
+      const businessDate = property.businessDate ?? new Date();
+      let posSession = await tx.posSession.findFirst({
+        where: { propertyId: property.id, outletId, controlStatus: 'OPEN' },
+        orderBy: { openedAt: 'desc' },
+      });
+      if (!posSession) {
+        const staff = await tx.staff.findFirst({
+          where: { organizationId: organization.id, userId: { not: null } },
+          select: { userId: true },
+        });
+        posSession = await tx.posSession.create({
+          data: {
+            propertyId: property.id,
+            outletId,
+            businessDate,
+            controlStatus: 'OPEN',
+            bankType: 'CENTRAL',
+            bankingModel: 'CENTRAL_CASHIER',
+            openingCash: 0,
+            openedBy: staff?.userId || organization.id,
+          },
+        });
+      }
+
+      const fallbackProd = await ensurePrepaidProduct(tx, property.id, outletId);
+      const noteParts = [
+        `Online Spa Order (PAY AT SPA · ${fulfillmentMode === 'DELIVERY' ? 'DELIVERY' : 'PICKUP'})`,
+        `Customer: ${params.customerName.trim()} (${params.customerPhone.trim()}, ${params.customerEmail.trim().toLowerCase()})`,
+        ...(fulfillmentMode === 'DELIVERY' ? [`Delivery Address: ${deliveryAddress}`] : []),
+        ...(deliveryFee > 0 ? [`Delivery Fee: ${deliveryFee}`] : []),
+        ...(params.zone?.trim() ? [`Zone: ${params.zone.trim()}`] : []),
+      ];
+
+      return tx.posOrder.create({
+        data: {
+          propertyId: property.id,
+          outletId,
+          sessionId: posSession.id,
+          orderNumber,
+          orderType: fulfillmentMode === 'DELIVERY' ? 'ONLINE_WEB' : 'WALK_IN',
+          status: 'SUBMITTED',
+          paymentStatus: 'UNPAID',
+          businessDate,
+          subtotal: summary.totalAmount,
+          taxAmount: 0,
+          discount: 0,
+          serviceCharge: 0,
+          total: summary.totalAmount,
+          displayName: params.customerName.trim(),
+          notes: noteParts.join(' · '),
+          operationId: `spa_pas_${property.id}_${orderNumber}`,
+          items: {
+            create: linesToCharge.map((line) => ({
+              productId: line.posProductId || fallbackProd.id,
+              productName: line.label,
+              quantity: line.quantity,
+              unitPrice: line.unitPrice,
+              subtotal: Number((line.unitPrice * line.quantity).toFixed(2)),
+              taxRate: 0,
+              taxAmount: 0,
+              total: Number((line.unitPrice * line.quantity).toFixed(2)),
+              kitchenStatus: 'PENDING',
+              ...(line.kind === 'FEE'
+                ? {
+                    serviceDepartmentSnapshot: 'SPA',
+                    serviceTypeSnapshot: line.serviceType ?? 'DELIVERY_FEE',
+                  }
+                : {}),
+            })),
+          },
+        },
+        select: { id: true, orderNumber: true, total: true },
+      });
+    });
+
+    return {
+      instantPayAtSpa: true,
+      instantPaidByPoints: false,
+      paymentMode: 'PAY_AT_SPA' as const,
+      fulfillmentMode,
+      deliveryFee,
+      deliveryAddress: deliveryAddress || null,
+      orderId: createdOrder.id,
+      orderNumber: createdOrder.orderNumber,
+      amount: Number(createdOrder.total),
+      currency,
+      receipt: {
+        orderNumber: createdOrder.orderNumber,
+        fulfillmentMode,
+        deliveryFee,
+        amount: Number(createdOrder.total),
+      },
+    };
   }
 
   let payableAmount = summary.totalAmount;
@@ -474,6 +611,9 @@ export async function initializeSpaOnlineCheckout(params: {
     spaLocationId: location.id,
     locationName: location.name,
     zone: params.zone?.trim() || null,
+    fulfillmentMode,
+    deliveryFee,
+    deliveryAddress: deliveryAddress || null,
     customerName: params.customerName.trim(),
     customerPhone: params.customerPhone.trim(),
     customerEmail: (sessionEmail || params.customerEmail).trim().toLowerCase(),
@@ -916,7 +1056,7 @@ async function fulfillSpaOnlineTx(
         outletId: location.posOutletId,
         sessionId: posSession.id,
         orderNumber,
-        orderType: 'WALK_IN',
+        orderType: freshMeta.fulfillmentMode === 'DELIVERY' ? 'ONLINE_WEB' : 'WALK_IN',
         status: 'CLOSED',
         paymentStatus: 'PAID',
         businessDate,
@@ -926,7 +1066,7 @@ async function fulfillSpaOnlineTx(
         serviceCharge: 0,
         total: netPaid,
         displayName: customerName,
-        notes: `Online Spa Checkout (${freshTx.provider}: ${freshTx.providerRef})${freshMeta.zone ? ` · Zone: ${freshMeta.zone}` : ""}`,
+        notes: `Online Spa Checkout (${freshTx.provider}: ${freshTx.providerRef})${freshMeta.fulfillmentMode === 'DELIVERY' ? ` · DELIVERY to ${freshMeta.deliveryAddress || 'address provided'}` : freshMeta.checkoutType === 'STOREFRONT_CART' ? ' · PICKUP' : ''}${freshMeta.zone ? ` · Zone: ${freshMeta.zone}` : ""}`,
         operationId: `spa_onl_ord_${freshTx.id}`,
         closedAt: new Date(),
         items: { create: orderItemsPayload },

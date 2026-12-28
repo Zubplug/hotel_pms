@@ -90,6 +90,11 @@ export function ProductsPageClient({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
+  const [paymentMode, setPaymentMode] = useState<"PAY_ONLINE" | "PAY_AT_SPA">(
+    onlinePaymentAvailable ? "PAY_ONLINE" : "PAY_AT_SPA",
+  );
+  const [fulfillmentMode, setFulfillmentMode] = useState<"PICKUP" | "DELIVERY">("PICKUP");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [usePoints, setUsePoints] = useState(false);
   const [requestedPoints, setRequestedPoints] = useState("");
   const [paying, setPaying] = useState(false);
@@ -136,20 +141,31 @@ export function ProductsPageClient({
     });
   }, [retailProducts, cat, inStockOnly, query]);
 
+  const hasRetailInCart = cart.some((c) => c.type === "RETAIL");
+  const effectiveFulfillment: "PICKUP" | "DELIVERY" =
+    hasRetailInCart && fulfillmentMode === "DELIVERY" ? "DELIVERY" : "PICKUP";
+  const productDeliveryFee = Math.max(0, Number(spa.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0) || 0);
+  const appliedDeliveryFee = effectiveFulfillment === "DELIVERY" ? productDeliveryFee : 0;
+  const orderGrossTotal = cartSubtotal + appliedDeliveryFee;
+
   const activeLoyalty = portalData?.loyalty?.program ?? loyaltyProgram;
   const walletBalance = portalData?.authenticated
     ? Number(portalData.loyalty?.account?.pointsBalance ?? 0)
     : 0;
   const pointsPreview =
-    usePoints && activeLoyalty?.isEnabled && cartSubtotal > 0 && walletBalance > 0
+    paymentMode === "PAY_ONLINE" &&
+    usePoints &&
+    activeLoyalty?.isEnabled &&
+    orderGrossTotal > 0 &&
+    walletBalance > 0
       ? computeOnlinePointsPreview({
-          billTotal: cartSubtotal,
+          billTotal: orderGrossTotal,
           pointsBalance: walletBalance,
           requestedPoints: requestedPoints.trim() ? Number(requestedPoints) : null,
           program: activeLoyalty,
         })
       : null;
-  const netPayable = pointsPreview ? pointsPreview.remainingPayable : cartSubtotal;
+  const netPayable = pointsPreview ? pointsPreview.remainingPayable : orderGrossTotal;
 
   const qtyOf = (id: string) =>
     cart.find((c) => c.type === "RETAIL" && c.id === id)?.quantity ?? 0;
@@ -164,6 +180,10 @@ export function ProductsPageClient({
       setCheckoutError("Email address is required for your receipt.");
       return;
     }
+    if (effectiveFulfillment === "DELIVERY" && deliveryAddress.trim().length < 5) {
+      setCheckoutError("Please enter a delivery address for product delivery.");
+      return;
+    }
     setPaying(true);
     setCheckoutError(null);
     try {
@@ -173,19 +193,26 @@ export function ProductsPageClient({
         body: JSON.stringify({
           locationCode,
           kind: "STOREFRONT_CART",
+          paymentMode,
+          fulfillmentMode: effectiveFulfillment,
+          deliveryAddress: effectiveFulfillment === "DELIVERY" ? deliveryAddress.trim() : null,
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
           customerEmail: customerEmail.trim(),
           redeemPoints:
-            pointsPreview && pointsPreview.pointsUsed > 0 ? pointsPreview.pointsUsed : undefined,
+            paymentMode === "PAY_ONLINE" && pointsPreview && pointsPreview.pointsUsed > 0
+              ? pointsPreview.pointsUsed
+              : undefined,
           items: cart.map((c) => ({ type: c.type, id: c.id, quantity: c.quantity })),
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Unable to initialize checkout");
-      if (json.instantPaidByPoints && json.receipt) {
+      if (json.instantPayAtSpa || (json.instantPaidByPoints && json.receipt)) {
         clearCart();
-        setInstantSuccess(json.receipt.orderNumber || "Confirmed");
+        setInstantSuccess(
+          json.orderNumber || json.receipt?.orderNumber || "Confirmed",
+        );
         void refreshPortal();
         return;
       }
@@ -744,6 +771,94 @@ export function ProductsPageClient({
                   </div>
                 </div>
 
+                {hasRetailInCart && (
+                  <div className="space-y-2 border-t border-[color:var(--line)] pt-3">
+                    <div className="spa-label">Fulfillment option</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={effectiveFulfillment === "PICKUP"}
+                        onClick={() => setFulfillmentMode("PICKUP")}
+                        className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
+                          effectiveFulfillment === "PICKUP"
+                            ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">Pickup at spa</span>
+                        <span className="text-[10px] font-normal opacity-80">Free</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={effectiveFulfillment === "DELIVERY"}
+                        onClick={() => setFulfillmentMode("DELIVERY")}
+                        className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
+                          effectiveFulfillment === "DELIVERY"
+                            ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">Delivery</span>
+                        <span className="text-[10px] font-normal opacity-80">
+                          {productDeliveryFee > 0 ? `+${fmtNaira(productDeliveryFee)}` : "Free"}
+                        </span>
+                      </button>
+                    </div>
+                    {effectiveFulfillment === "DELIVERY" && (
+                      <div>
+                        <label className="spa-label" htmlFor="shop-delivery-address">
+                          Delivery address
+                        </label>
+                        <textarea
+                          id="shop-delivery-address"
+                          rows={2}
+                          required
+                          value={deliveryAddress}
+                          onChange={(e) => setDeliveryAddress(e.target.value)}
+                          placeholder="Street, area, landmark or room number"
+                          className="spa-field min-h-[60px] py-2 text-xs"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {onlinePaymentAvailable && (
+                  <div className="space-y-2 border-t border-[color:var(--line)] pt-3">
+                    <div className="spa-label">Payment method</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={paymentMode === "PAY_ONLINE"}
+                        onClick={() => setPaymentMode("PAY_ONLINE")}
+                        className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
+                          paymentMode === "PAY_ONLINE"
+                            ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">Pay online now</span>
+                        <span className="text-[10px] font-normal opacity-80">Instant confirmation</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={paymentMode === "PAY_AT_SPA"}
+                        onClick={() => setPaymentMode("PAY_AT_SPA")}
+                        className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
+                          paymentMode === "PAY_AT_SPA"
+                            ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">Pay at spa</span>
+                        <span className="text-[10px] font-normal opacity-80">
+                          {effectiveFulfillment === "DELIVERY" ? "Pay on delivery" : "Pay on pickup"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1.5 border-t border-[color:var(--line)] pt-3 text-xs">
                   <div className="flex justify-between text-[color:var(--muted)]">
                     <span>Subtotal</span>
@@ -751,6 +866,14 @@ export function ProductsPageClient({
                       {fmtNaira(cartSubtotal)}
                     </span>
                   </div>
+                  {appliedDeliveryFee > 0 && (
+                    <div className="flex justify-between text-[color:var(--muted)]">
+                      <span>Product delivery fee</span>
+                      <span className="font-semibold tabular-nums text-[color:var(--ink)]">
+                        {fmtNaira(appliedDeliveryFee)}
+                      </span>
+                    </div>
+                  )}
                   {pointsPreview && pointsPreview.discountAmount > 0 && (
                     <div className="flex justify-between text-[#1a6847]">
                       <span>Loyalty discount ({pointsPreview.pointsUsed.toLocaleString()} pts)</span>
@@ -773,21 +896,25 @@ export function ProductsPageClient({
 
                 <button
                   type="submit"
-                  disabled={paying || cart.length === 0 || (!onlinePaymentAvailable && netPayable > 0)}
+                  disabled={paying || cart.length === 0}
                   className="spa-button spa-button-ink w-full"
                 >
                   {paying
-                    ? "Preparing secure payment..."
-                    : netPayable === 0 && pointsPreview && pointsPreview.pointsUsed > 0
-                      ? "Complete order with points"
-                      : onlinePaymentAvailable
-                        ? `Pay ${fmtNaira(netPayable)} online`
-                        : "Online payments unavailable"}
+                    ? paymentMode === "PAY_AT_SPA"
+                      ? "Placing order..."
+                      : "Preparing secure payment..."
+                    : paymentMode === "PAY_AT_SPA"
+                      ? `Place order · Pay at spa (${fmtNaira(netPayable)})`
+                      : netPayable === 0 && pointsPreview && pointsPreview.pointsUsed > 0
+                        ? "Complete order with points"
+                        : `Pay ${fmtNaira(netPayable)} online`}
                 </button>
 
                 <p className="flex items-start gap-1.5 text-[11px] text-[color:var(--muted)]">
                   <IconShield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  Protected checkout powered by our verified spa payment gateway.
+                  {paymentMode === "PAY_AT_SPA"
+                    ? "Your order will be sent to reception for confirmation and payment collection."
+                    : "Protected checkout powered by our verified spa payment gateway."}
                 </p>
               </form>
             </div>

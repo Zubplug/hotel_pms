@@ -114,6 +114,20 @@ public partial class OfflinePMSInterop
         }
     }
 
+    public async Task<string> SpaRescheduleAppointmentAsync(string appointmentId, string scheduledStart, string? reason)
+    {
+        try
+        {
+            var ctx = await GetSpaContextAsync();
+            var data = await _repo.RescheduleSpaAppointmentAsync(appointmentId, scheduledStart, reason, ctx.PropertyId, ctx.UserId, ctx.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.InnerException?.Message ?? ex.Message }, _jsonOptions);
+        }
+    }
+
     public async Task<string> SpaTransitionSessionAsync(string sessionId, string action, string payloadJson)
     {
         try

@@ -304,7 +304,7 @@ export async function POST(
           customerName: body.customerName,
           customerPhone: body.customerPhone,
           customerEmail: body.customerEmail || null,
-          status: "CONFIRMED",
+          status: "PENDING",
           scheduledStart: start,
           scheduledEnd: end,
           notes: body.notes || null,
@@ -366,7 +366,7 @@ export async function POST(
           serviceBasePrice: basePrice,
           addonsTotal,
           taxTreatmentSnapshot: service.taxTreatment,
-          status: "CONFIRMED",
+          status: "PENDING",
         },
       });
 

@@ -99,9 +99,13 @@ export class GeneralLedgerService {
       throw new Error(`Journal entry unbalanced. Debits: ${totalDebit}, Credits: ${totalCredit}`);
     }
 
-    // 2. Fetch Period
-    const period = await AccountingPeriodService.getActive(input.propertyId);
-    if (!period) throw new Error('No open accounting period found for this property');
+    // 2. Fetch or auto-open the OPEN period covering entryDate (never reopens CLOSED/CLOSING).
+    const period = await AccountingPeriodService.ensureOpenForDate(
+      input.propertyId,
+      input.entryDate,
+      { organizationId: ctx.organizationId, userId: ctx.userId },
+      parentTx,
+    );
 
     const operation = async (tx: any) => {
       const entry = await tx.journalEntry.create({

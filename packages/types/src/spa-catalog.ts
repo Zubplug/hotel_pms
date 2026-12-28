@@ -600,7 +600,7 @@ export const SPA_SERVICE_HUB_META: Record<
   },
 };
 
-export const SPA_DELIVERY_FEE_KEYS = ['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE'] as const;
+export const SPA_DELIVERY_FEE_KEYS = ['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE', 'PRODUCT_DELIVERY'] as const;
 
 /**
  * Extracts explicit admin-configured Service Hub categories from SpaLocation.deliveryFeeConfig.

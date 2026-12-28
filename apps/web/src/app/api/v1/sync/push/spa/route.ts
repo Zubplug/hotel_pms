@@ -101,16 +101,19 @@ export async function POST(req: NextRequest) {
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (
+          eventType === 'SPA_APPOINTMENT_CONFIRM' ||
           eventType === 'SPA_APPOINTMENT_CHECKIN' ||
           eventType === 'SPA_APPOINTMENT_CANCEL' ||
           eventType === 'SPA_APPOINTMENT_NOSHOW'
         ) {
           const action =
-            eventType === 'SPA_APPOINTMENT_CHECKIN'
-              ? 'CHECK_IN'
-              : eventType === 'SPA_APPOINTMENT_NOSHOW'
-                ? 'NO_SHOW'
-                : 'CANCEL';
+            eventType === 'SPA_APPOINTMENT_CONFIRM'
+              ? 'CONFIRM'
+              : eventType === 'SPA_APPOINTMENT_CHECKIN'
+                ? 'CHECK_IN'
+                : eventType === 'SPA_APPOINTMENT_NOSHOW'
+                  ? 'NO_SHOW'
+                  : 'CANCEL';
           await updateSpaAppointmentStatus({
             appointmentId: String(payload.appointmentId || rawEvent.aggregateId),
             organizationId: property.organizationId,
@@ -196,6 +199,14 @@ export async function POST(req: NextRequest) {
           const updateData: any = {};
           if (payload.scheduledStart) updateData.scheduledStart = new Date(payload.scheduledStart);
           if (payload.scheduledEnd) updateData.scheduledEnd = new Date(payload.scheduledEnd);
+          if (typeof payload.reason === 'string' && payload.reason.trim()) {
+            const existingApp = await prisma.spaAppointment.findFirst({
+              where: { id: appointmentId, organizationId: property.organizationId, propertyId },
+              select: { notes: true },
+            });
+            const entry = `Rescheduled: ${payload.reason.trim()}`;
+            updateData.notes = existingApp?.notes ? `${existingApp.notes}\n${entry}` : entry;
+          }
           if (Object.keys(updateData).length > 0) {
             await prisma.spaAppointment.updateMany({
               where: { id: appointmentId, organizationId: property.organizationId, propertyId },

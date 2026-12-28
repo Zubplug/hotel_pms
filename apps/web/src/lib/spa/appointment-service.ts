@@ -917,10 +917,95 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
+export type SpaPaymentClearance = {
+  cleared: boolean;
+  reason: 'PAID' | 'ROOM_FOLIO' | 'UNPAID';
+  posOrderId: string | null;
+  folioId: string | null;
+};
+
+/**
+ * Single source of truth for Option A — Strict Prepaid clearance:
+ *   1. Linked PosOrder with paymentStatus === 'PAID'
+ *   2. Linked PosOrder attached to an OPEN Folio (hotel-integrated Spa only)
+ *   3. Linked hotel Reservation with an OPEN ROOM Folio (hotel-integrated Spa only)
+ */
+export async function resolveSpaAppointmentPaymentClearanceInTx(
+  tx: Prisma.TransactionClient,
+  appointment: {
+    id: string;
+    organizationId: string;
+    propertyId: string;
+    posOrderId: string | null;
+    reservationId: string | null;
+  },
+): Promise<SpaPaymentClearance> {
+  if (appointment.posOrderId) {
+    const order = await tx.posOrder.findFirst({
+      where: {
+        id: appointment.posOrderId,
+        propertyId: appointment.propertyId,
+      },
+      select: {
+        id: true,
+        paymentStatus: true,
+        status: true,
+        folioId: true,
+      },
+    });
+    if (order) {
+      if (order.status !== 'VOIDED' && order.status !== 'CANCELLED') {
+        if (order.paymentStatus === 'PAID') {
+          return { cleared: true, reason: 'PAID', posOrderId: order.id, folioId: order.folioId ?? null };
+        }
+        if (order.folioId) {
+          const folio = await tx.folio.findFirst({
+            where: { id: order.folioId, propertyId: appointment.propertyId, status: 'OPEN' },
+            select: { id: true },
+          });
+          if (folio) {
+            return { cleared: true, reason: 'ROOM_FOLIO', posOrderId: order.id, folioId: folio.id };
+          }
+        }
+      }
+    }
+  }
+
+  if (appointment.reservationId) {
+    const roomFolio = await tx.folio.findFirst({
+      where: {
+        propertyId: appointment.propertyId,
+        reservationId: appointment.reservationId,
+        status: 'OPEN',
+        type: 'ROOM',
+      },
+      select: { id: true },
+    });
+    if (roomFolio) {
+      return { cleared: true, reason: 'ROOM_FOLIO', posOrderId: appointment.posOrderId ?? null, folioId: roomFolio.id };
+    }
+  }
+
+  return {
+    cleared: false,
+    reason: 'UNPAID',
+    posOrderId: appointment.posOrderId ?? null,
+    folioId: null,
+  };
+}
+
+export class SpaPaymentRequiredError extends Error {
+  public readonly statusCode = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = 'SpaPaymentRequiredError';
+  }
+}
+
 export async function updateSpaAppointmentStatus(params: {
   appointmentId: string;
   organizationId: string;
-  action: 'CHECK_IN' | 'CANCEL' | 'NO_SHOW';
+  action: 'CONFIRM' | 'CHECK_IN' | 'CANCEL' | 'NO_SHOW';
   reason?: string | null;
 }) {
   return prisma.$transaction(async (tx) => {
@@ -931,16 +1016,41 @@ export async function updateSpaAppointmentStatus(params: {
     if (!existing) throw new Error('Appointment not found');
 
     const now = new Date();
-    if (params.action === 'CHECK_IN') {
+    if (params.action === 'CONFIRM') {
+      if (existing.status !== 'PENDING') {
+        throw new Error(`Only pending appointments can be confirmed (current: ${existing.status})`);
+      }
+      await tx.spaAppointment.update({
+        where: { id: existing.id },
+        data: { status: 'CONFIRMED' },
+      });
+      await tx.spaAppointmentItem.updateMany({
+        where: { appointmentId: existing.id, status: 'PENDING' },
+        data: { status: 'CONFIRMED' },
+      });
+    } else if (params.action === 'CHECK_IN') {
       if (!['PENDING', 'CONFIRMED'].includes(existing.status)) {
         throw new Error(`Cannot check in an appointment in ${existing.status} state`);
+      }
+      // Option A — Strict Prepaid: payment or open hotel Room Folio required before check-in.
+      const clearance = await resolveSpaAppointmentPaymentClearanceInTx(tx, {
+        id: existing.id,
+        organizationId: existing.organizationId,
+        propertyId: existing.propertyId,
+        posOrderId: existing.posOrderId,
+        reservationId: existing.reservationId,
+      });
+      if (!clearance.cleared) {
+        throw new SpaPaymentRequiredError(
+          'Payment or an open hotel Room Folio is required before check-in. Collect payment in Spa POS first.',
+        );
       }
       await tx.spaAppointment.update({
         where: { id: existing.id },
         data: { status: 'CHECKED_IN', checkedInAt: now },
       });
       await tx.spaAppointmentItem.updateMany({
-        where: { appointmentId: existing.id, status: 'CONFIRMED' },
+        where: { appointmentId: existing.id, status: { in: ['PENDING', 'CONFIRMED'] } },
         data: { status: 'CHECKED_IN' },
       });
       await tx.spaResourceBooking.updateMany({
@@ -1007,7 +1117,17 @@ export async function transitionSpaTreatmentSession(params: {
             service: { select: { id: true, allowPause: true, price: true, taxRate: true, taxTreatment: true } },
             therapists: { select: { therapistId: true, commissionShare: true } },
             steps: { orderBy: { sequence: 'asc' } },
-            appointment: { select: { id: true, status: true, propertyId: true, appointmentNumber: true, customerName: true } },
+            appointment: {
+              select: {
+                id: true,
+                status: true,
+                propertyId: true,
+                appointmentNumber: true,
+                customerName: true,
+                posOrderId: true,
+                reservationId: true,
+              },
+            },
           },
         },
         spaLocation: { select: { warehouseId: true } },
@@ -1029,6 +1149,28 @@ export async function transitionSpaTreatmentSession(params: {
     if (params.action === 'START') {
       if (session.status !== 'READY') {
         throw new Error(`Cannot start session in ${session.status} state`);
+      }
+      const parentApp = session.appointmentItem?.appointment;
+      if (parentApp) {
+        // Option A — Strict Prepaid: even prepaid online bookings stay locked
+        // until Reception checks the guest in.
+        if (!['CHECKED_IN', 'IN_PROGRESS'].includes(parentApp.status)) {
+          throw new SpaPaymentRequiredError(
+            `Reception must check in ${parentApp.customerName} before treatment can start (current status: ${parentApp.status}).`,
+          );
+        }
+        const clearance = await resolveSpaAppointmentPaymentClearanceInTx(tx, {
+          id: parentApp.id,
+          organizationId: session.organizationId,
+          propertyId: parentApp.propertyId,
+          posOrderId: parentApp.posOrderId,
+          reservationId: parentApp.reservationId,
+        });
+        if (!clearance.cleared) {
+          throw new SpaPaymentRequiredError(
+            'Payment or an open hotel Room Folio is required before starting treatment. Reception must collect payment in Spa POS first.',
+          );
+        }
       }
       if (session.therapistId) {
         const activeConflict = await tx.spaTreatmentSession.findFirst({

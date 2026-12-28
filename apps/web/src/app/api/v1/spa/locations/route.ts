@@ -12,7 +12,7 @@ import {
 } from '@hotel-pms/types';
 
 const deliveryFeeConfigSchema = z
-  .record(z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE']), z.coerce.number().min(0))
+  .record(z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE', 'PRODUCT_DELIVERY']), z.coerce.number().min(0))
   .optional();
 
 const enabledHubCategoriesSchema = z.array(spaServiceHubKeySchema).nullable().optional();

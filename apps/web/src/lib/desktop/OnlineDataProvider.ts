@@ -899,6 +899,11 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         method: 'PATCH',
         body: JSON.stringify({ action, reason }),
       }),
+    rescheduleAppointment: async (appointmentId: string, scheduledStart: string, reason?: string) =>
+      apiFetchResult(`/api/v1/spa/appointments/${encodeURIComponent(appointmentId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'RESCHEDULE', scheduledStart, reason }),
+      }),
     transitionSession: async (sessionId: string, action, payload) =>
       apiFetchResult(`/api/v1/spa/sessions/${encodeURIComponent(sessionId)}/transition`, {
         method: 'POST',

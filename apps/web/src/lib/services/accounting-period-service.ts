@@ -34,6 +34,113 @@ export class AccountingPeriodService {
     }
   }
 
+  /**
+   * Returns an OPEN accounting period covering `date`. If the date falls in a
+   * `CLOSING` or `CLOSED` period, throws — closed periods are never reopened
+   * automatically. If no period exists yet for the property/month, opens the
+   * calendar-month period automatically with an audit trail.
+   */
+  static async ensureOpenForDate(
+    propertyId: string,
+    date: Date,
+    options?: { organizationId?: string; userId?: string | null },
+    tx?: any,
+  ) {
+    const db = tx || prisma;
+    const validDate = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+    const year = validDate.getUTCFullYear();
+    const month = validDate.getUTCMonth();
+    const dateOnly = new Date(Date.UTC(year, month, validDate.getUTCDate()));
+
+    // 1. Refuse to post into a CLOSING or CLOSED period (audit control).
+    const closed = await db.accountingPeriod.findFirst({
+      where: {
+        propertyId,
+        periodStart: { lte: dateOnly },
+        periodEnd: { gte: dateOnly },
+        status: { in: ['CLOSING', 'CLOSED'] },
+      },
+    });
+    if (closed) {
+      throw new Error(`The accounting period for ${dateOnly.toISOString().split('T')[0]} is ${closed.status}.`);
+    }
+
+    // 2. Reuse an existing OPEN period covering this date.
+    const coveringOpen = await db.accountingPeriod.findFirst({
+      where: {
+        propertyId,
+        periodStart: { lte: dateOnly },
+        periodEnd: { gte: dateOnly },
+        status: 'OPEN',
+      },
+      orderBy: { periodStart: 'desc' },
+    });
+    if (coveringOpen) return coveringOpen;
+
+    // 3. Auto-open the calendar month period (idempotent via unique [propertyId, periodStart]).
+    const periodStart = new Date(Date.UTC(year, month, 1));
+    const periodEnd = new Date(Date.UTC(year, month + 1, 0));
+    const monthLabel = periodStart.toLocaleString('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+
+    const existingSameStart = await db.accountingPeriod.findUnique({
+      where: { propertyId_periodStart: { propertyId, periodStart } },
+    });
+    if (existingSameStart) {
+      if (existingSameStart.status !== 'OPEN') {
+        throw new Error(`The accounting period "${existingSameStart.name}" is ${existingSameStart.status}.`);
+      }
+      return existingSameStart;
+    }
+
+    try {
+      const created = await db.accountingPeriod.create({
+        data: {
+          propertyId,
+          name: monthLabel,
+          periodStart,
+          periodEnd,
+          status: 'OPEN',
+          openedBy: options?.userId ?? null,
+          notes: 'Automatically opened on first posting',
+        },
+      });
+
+      if (options?.organizationId && options?.userId) {
+        await db.auditLog.create({
+          data: {
+            organizationId: options.organizationId,
+            propertyId,
+            userId: options.userId,
+            action: 'ACCOUNTING_PERIOD_AUTO_OPENED',
+            resource: 'AccountingPeriod',
+            resourceId: created.id,
+            requestId: randomUUID(),
+            newValue: {
+              name: monthLabel,
+              periodStart: periodStart.toISOString().split('T')[0],
+              periodEnd: periodEnd.toISOString().split('T')[0],
+            },
+          },
+        });
+      }
+
+      return created;
+    } catch (err: any) {
+      // Handle concurrent first-posting race on @@unique([propertyId, periodStart]).
+      if (err?.code === 'P2002') {
+        const raced = await db.accountingPeriod.findUnique({
+          where: { propertyId_periodStart: { propertyId, periodStart } },
+        });
+        if (raced && raced.status === 'OPEN') return raced;
+      }
+      throw err;
+    }
+  }
+
   static async create(ctx: TenantContext, input: { propertyId: string; name: string; periodStart: Date; periodEnd: Date; notes?: string }) {
     if (!ctx.propertyIds.includes(input.propertyId)) throw new Error('Unauthorized');
     if (!input.name.trim()) throw new Error('Period name is required');

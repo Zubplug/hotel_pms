@@ -12,6 +12,9 @@ const CheckoutSchema = z.object({
   customerPhone: z.string().trim().min(5).max(40),
   customerEmail: z.string().trim().email(),
   redeemPoints: z.coerce.number().int().min(0).optional().nullable(),
+  paymentMode: z.enum(["PAY_ONLINE", "PAY_AT_SPA"]).optional().default("PAY_ONLINE"),
+  fulfillmentMode: z.enum(["PICKUP", "DELIVERY"]).optional().default("PICKUP"),
+  deliveryAddress: z.string().trim().max(300).optional().nullable(),
   items: z
     .array(
       z.object({
@@ -83,6 +86,9 @@ export async function POST(
       customerPhone: body.customerPhone,
       customerEmail: body.customerEmail,
       redeemPoints: body.redeemPoints ?? null,
+      paymentMode: body.paymentMode,
+      fulfillmentMode: body.fulfillmentMode,
+      deliveryAddress: body.deliveryAddress ?? null,
       resolveSessionEmail: (orgId, propId) => readCustomerSessionFromRequest(req, orgId, propId)?.email ?? null,
       items: body.items,
       appointment: body.appointment,

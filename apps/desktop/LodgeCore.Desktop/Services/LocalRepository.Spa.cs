@@ -595,6 +595,49 @@ public partial class LocalRepository
         return new JsonObject { ["appointment"] = appointmentObj.DeepClone() };
     }
 
+    private static bool IsAppointmentClearedForService(JsonObject snapshot, JsonObject app)
+    {
+        var posOrderId = app["posOrderId"]?.GetValue<string>();
+        if (!string.IsNullOrWhiteSpace(posOrderId))
+        {
+            var embeddedOrder = app["posOrder"] as JsonObject;
+            if (embeddedOrder != null)
+            {
+                var embeddedPayStatus = (embeddedOrder["paymentStatus"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                var embeddedStatus = (embeddedOrder["status"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                if (embeddedStatus is not ("VOIDED" or "CANCELLED") &&
+                    (embeddedPayStatus == "PAID" || embeddedStatus is "PAID" or "COMPLETED"))
+                {
+                    return true;
+                }
+            }
+
+            if (snapshot["recentOrders"] is JsonArray orders)
+            {
+                var matchedOrder = orders.OfType<JsonObject>()
+                    .FirstOrDefault(o => o["id"]?.GetValue<string>() == posOrderId);
+                if (matchedOrder != null)
+                {
+                    var payStatus = (matchedOrder["paymentStatus"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                    var ordStatus = (matchedOrder["status"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                    if (ordStatus is not ("VOIDED" or "CANCELLED") &&
+                        (payStatus == "PAID" || !string.IsNullOrWhiteSpace(matchedOrder["folioId"]?.GetValue<string>())))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        var reservationId = app["reservationId"]?.GetValue<string>();
+        if (!string.IsNullOrWhiteSpace(reservationId))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     public async Task<JsonObject> UpdateSpaAppointmentStatusAsync(string appointmentId, string action, string? reason, string propertyId, string userId, string deviceId)
     {
         var snapshot = await LoadSpaSnapshotObjectAsync();
@@ -603,41 +646,70 @@ public partial class LocalRepository
             ?? throw new InvalidOperationException("Appointment not found locally");
 
         var nowIso = DateTime.UtcNow.ToString("O");
-        var nextStatus = action == "CHECK_IN" ? "CHECKED_IN" : action == "NO_SHOW" ? "NO_SHOW" : "CANCELLED";
-        app["status"] = nextStatus;
-        if (action == "CHECK_IN")
+        var currentStatus = app["status"]?.GetValue<string>() ?? "";
+
+        if (action == "CONFIRM")
         {
+            if (currentStatus != "PENDING")
+                throw new InvalidOperationException($"Only pending appointments can be confirmed (current: {currentStatus}).");
+            app["status"] = "CONFIRMED";
+            if (app["items"] is JsonArray confirmItems)
+            {
+                foreach (var item in confirmItems.OfType<JsonObject>())
+                {
+                    if ((item["status"]?.GetValue<string>() ?? "") == "PENDING")
+                        item["status"] = "CONFIRMED";
+                }
+            }
+        }
+        else if (action == "CHECK_IN")
+        {
+            if (currentStatus is not ("PENDING" or "CONFIRMED" or "BOOKED"))
+                throw new InvalidOperationException($"Cannot check in an appointment in {currentStatus} state");
+            if (!IsAppointmentClearedForService(snapshot, app))
+                throw new InvalidOperationException("Payment or an open hotel Room Folio is required before check-in. Collect payment in Spa POS first.");
+            app["status"] = "CHECKED_IN";
             app["checkedInAt"] = nowIso;
+            if (app["items"] is JsonArray items)
+            {
+                foreach (var item in items.OfType<JsonObject>())
+                {
+                    item["status"] = "CHECKED_IN";
+                    if (item["roomId"]?.GetValue<string>() is string roomId)
+                    {
+                        SetLocalRoomStatus(snapshot, roomId, "OCCUPIED");
+                    }
+                    if (item["resourceId"]?.GetValue<string>() is string resId && !string.IsNullOrWhiteSpace(resId))
+                    {
+                        SetLocalResourceStatus(snapshot, resId, "OCCUPIED", matchLegacyRoomId: true);
+                    }
+                }
+            }
         }
         else
         {
+            var nextStatus = action == "NO_SHOW" ? "NO_SHOW" : "CANCELLED";
+            app["status"] = nextStatus;
             app["cancelledAt"] = nowIso;
             app["cancelReason"] = reason ?? nextStatus;
-        }
-
-        if (app["items"] is JsonArray items)
-        {
-            foreach (var item in items.OfType<JsonObject>())
+            if (app["items"] is JsonArray items)
             {
-                item["status"] = action == "CHECK_IN" ? "CHECKED_IN" : "CANCELLED";
-                if (action == "CHECK_IN" && item["roomId"]?.GetValue<string>() is string roomId)
+                foreach (var item in items.OfType<JsonObject>())
                 {
-                    SetLocalRoomStatus(snapshot, roomId, "OCCUPIED");
-                }
-                if (action == "CHECK_IN" && item["resourceId"]?.GetValue<string>() is string resId && !string.IsNullOrWhiteSpace(resId))
-                {
-                    SetLocalResourceStatus(snapshot, resId, "OCCUPIED", matchLegacyRoomId: true);
+                    item["status"] = "CANCELLED";
                 }
             }
         }
 
         await SaveSpaSnapshotObjectAsync(snapshot);
 
-        var eventType = action == "CHECK_IN"
-            ? "SPA_APPOINTMENT_CHECKIN"
-            : action == "NO_SHOW"
-                ? "SPA_APPOINTMENT_NOSHOW"
-                : "SPA_APPOINTMENT_CANCEL";
+        var eventType = action == "CONFIRM"
+            ? "SPA_APPOINTMENT_CONFIRM"
+            : action == "CHECK_IN"
+                ? "SPA_APPOINTMENT_CHECKIN"
+                : action == "NO_SHOW"
+                    ? "SPA_APPOINTMENT_NOSHOW"
+                    : "SPA_APPOINTMENT_CANCEL";
 
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
@@ -650,6 +722,111 @@ public partial class LocalRepository
             AggregateId = appointmentId,
             EventType = eventType,
             PayloadJson = JsonSerializer.Serialize(new { appointmentId, reason }, SpaJsonOptions),
+            Status = "PENDING"
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new JsonObject { ["appointment"] = app.DeepClone() };
+    }
+
+    public async Task<JsonObject> RescheduleSpaAppointmentAsync(string appointmentId, string scheduledStartIso, string? reason, string propertyId, string userId, string deviceId)
+    {
+        var snapshot = await LoadSpaSnapshotObjectAsync();
+        var appointments = snapshot["appointments"] as JsonArray ?? new JsonArray();
+        var app = appointments.OfType<JsonObject>().FirstOrDefault(a => a["id"]?.GetValue<string>() == appointmentId)
+            ?? throw new InvalidOperationException("Appointment not found locally");
+
+        var currentStatus = app["status"]?.GetValue<string>() ?? "";
+        if (currentStatus is not ("PENDING" or "BOOKED" or "CONFIRMED"))
+        {
+            throw new InvalidOperationException($"Only pending or confirmed appointments can be rescheduled (current: {currentStatus}).");
+        }
+
+        if (!DateTimeOffset.TryParse(scheduledStartIso, out var nextStart))
+        {
+            throw new InvalidOperationException("Invalid reschedule date and time.");
+        }
+        nextStart = nextStart.ToUniversalTime();
+
+        var oldStartStr = app["scheduledStart"]?.GetValue<string>();
+        var oldEndStr = app["scheduledEnd"]?.GetValue<string>();
+        var oldStart = DateTimeOffset.TryParse(oldStartStr, out var parsedOldStart) ? parsedOldStart.ToUniversalTime() : nextStart;
+        var oldEnd = DateTimeOffset.TryParse(oldEndStr, out var parsedOldEnd) ? parsedOldEnd.ToUniversalTime() : oldStart.AddMinutes(60);
+
+        var delta = nextStart - oldStart;
+        var duration = oldEnd - oldStart;
+        if (duration < TimeSpan.FromMinutes(15)) duration = TimeSpan.FromMinutes(15);
+        var nextEnd = nextStart + duration;
+
+        var nextStartIso = nextStart.ToString("O");
+        var nextEndIso = nextEnd.ToString("O");
+        app["scheduledStart"] = nextStartIso;
+        app["scheduledEnd"] = nextEndIso;
+
+        if (!string.IsNullOrWhiteSpace(reason))
+        {
+            var existingNotes = app["notes"]?.GetValue<string>();
+            var entry = $"Rescheduled: {reason.Trim()}";
+            app["notes"] = string.IsNullOrWhiteSpace(existingNotes) ? entry : $"{existingNotes}\n{entry}";
+        }
+
+        var itemPayload = new List<object>();
+        if (app["items"] is JsonArray items)
+        {
+            foreach (var item in items.OfType<JsonObject>())
+            {
+                if (string.Equals(item["status"]?.GetValue<string>(), "CANCELLED", StringComparison.OrdinalIgnoreCase)) continue;
+                var itemId = item["id"]?.GetValue<string>();
+                var itemOldStart = DateTimeOffset.TryParse(item["scheduledStart"]?.GetValue<string>(), out var ps) ? ps.ToUniversalTime() : oldStart;
+                var itemOldEnd = DateTimeOffset.TryParse(item["scheduledEnd"]?.GetValue<string>(), out var pe) ? pe.ToUniversalTime() : oldEnd;
+                var itemNewStartIso = (itemOldStart + delta).ToString("O");
+                var itemNewEndIso = (itemOldEnd + delta).ToString("O");
+                item["scheduledStart"] = itemNewStartIso;
+                item["scheduledEnd"] = itemNewEndIso;
+
+                if (item["steps"] is JsonArray steps)
+                {
+                    foreach (var step in steps.OfType<JsonObject>())
+                    {
+                        if (DateTimeOffset.TryParse(step["scheduledStart"]?.GetValue<string>(), out var ss))
+                            step["scheduledStart"] = (ss.ToUniversalTime() + delta).ToString("O");
+                        if (DateTimeOffset.TryParse(step["scheduledEnd"]?.GetValue<string>(), out var se))
+                            step["scheduledEnd"] = (se.ToUniversalTime() + delta).ToString("O");
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(itemId))
+                {
+                    itemPayload.Add(new
+                    {
+                        id = itemId,
+                        scheduledStart = itemNewStartIso,
+                        scheduledEnd = itemNewEndIso,
+                    });
+                }
+            }
+        }
+
+        await SaveSpaSnapshotObjectAsync(snapshot);
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = $"spa-app-reschedule-{appointmentId}-{Guid.NewGuid():N}",
+            PropertyId = propertyId,
+            DeviceId = deviceId,
+            OperatorId = userId,
+            AggregateType = "SPA",
+            AggregateId = appointmentId,
+            EventType = "SPA_APPOINTMENT_RESCHEDULED",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                appointmentId,
+                scheduledStart = nextStartIso,
+                scheduledEnd = nextEndIso,
+                reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+                items = itemPayload,
+            }, SpaJsonOptions),
             Status = "PENDING"
         });
 
@@ -691,6 +868,16 @@ public partial class LocalRepository
 
         if (action == "START")
         {
+            var appStatus = (targetApp["status"]?.GetValue<string>() ?? "").ToUpperInvariant();
+            if (appStatus is not ("CHECKED_IN" or "IN_PROGRESS"))
+            {
+                var guestLabel = targetApp["customerName"]?.GetValue<string>() ?? "the guest";
+                throw new InvalidOperationException($"Reception must check in {guestLabel} before treatment can start (current status: {appStatus}).");
+            }
+            if (!IsAppointmentClearedForService(snapshot, targetApp))
+            {
+                throw new InvalidOperationException("Payment or an open hotel Room Folio is required before starting treatment. Reception must collect payment in Spa POS first.");
+            }
             targetSession["status"] = "IN_PROGRESS";
             targetSession["startedAt"] = now.ToString("O");
             targetItem["status"] = "IN_PROGRESS";

@@ -53,10 +53,16 @@ export async function authorizeSpaApi(options?: {
 
 export function handleSpaApiError(error: unknown, fallback = 'Operation failed') {
   const message = error instanceof Error ? error.message : fallback;
-  const status = message.includes('limit exceeded') || message.includes('Payment Required')
-    ? 402
-    : message.startsWith('Forbidden')
-      ? 403
-      : 400;
+  const explicitStatus =
+    error && typeof error === 'object' && 'statusCode' in error && typeof (error as { statusCode?: unknown }).statusCode === 'number'
+      ? (error as { statusCode: number }).statusCode
+      : null;
+  const status = explicitStatus ?? (
+    message.includes('limit exceeded') || message.includes('Payment Required')
+      ? 402
+      : message.startsWith('Forbidden')
+        ? 403
+        : 400
+  );
   return NextResponse.json({ error: message }, { status });
 }

@@ -317,7 +317,8 @@ export interface LodgeCoreDataProvider {
     searchCustomers(query: string, propertyId?: string | null): Promise<{ data: any; error: string | null }>;
     registerCustomer(data: any): Promise<{ data: any; error: string | null }>;
     createAppointment(data: any): Promise<{ data: any; error: string | null }>;
-    updateAppointmentStatus(appointmentId: string, action: 'CHECK_IN' | 'CANCEL' | 'NO_SHOW', reason?: string): Promise<{ data: any; error: string | null }>;
+    updateAppointmentStatus(appointmentId: string, action: 'CONFIRM' | 'CHECK_IN' | 'CANCEL' | 'NO_SHOW', reason?: string): Promise<{ data: any; error: string | null }>;
+    rescheduleAppointment(appointmentId: string, scheduledStart: string, reason?: string): Promise<{ data: any; error: string | null }>;
     transitionSession(sessionId: string, action: 'START' | 'PAUSE' | 'RESUME' | 'COMPLETE' | 'STEP_COMPLETE', payload?: { therapistNotes?: string; recommendedProductNote?: string }): Promise<{ data: any; error: string | null }>;
     updateRoomStatus(roomId: string, status: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE'): Promise<{ data: any; error: string | null }>;
     getInventory(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;

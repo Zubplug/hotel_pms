@@ -850,27 +850,29 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  aria-pressed={p.bookPayMode === "PAY_AT_SPA"}
-                  onClick={() => p.onBookPayModeChange("PAY_AT_SPA")}
-                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-                    p.bookPayMode === "PAY_AT_SPA"
-                      ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
-                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
-                  }`}
-                >
-                  Pay at spa
-                </button>
-                <button
-                  type="button"
                   aria-pressed={p.bookPayMode === "PAY_ONLINE"}
                   onClick={() => p.onBookPayModeChange("PAY_ONLINE")}
-                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                  className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
                     p.bookPayMode === "PAY_ONLINE"
                       ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
                       : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
                   }`}
                 >
-                  Pay online now
+                  <span className="text-xs font-semibold">Pay online now</span>
+                  <span className="text-[10px] font-normal opacity-80">Instant confirmation</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={p.bookPayMode === "PAY_AT_SPA"}
+                  onClick={() => p.onBookPayModeChange("PAY_AT_SPA")}
+                  className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
+                    p.bookPayMode === "PAY_AT_SPA"
+                      ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                  }`}
+                >
+                  <span className="text-xs font-semibold">Pay at spa</span>
+                  <span className="text-[10px] font-normal opacity-80">Pay on arrival</span>
                 </button>
               </div>
             </div>

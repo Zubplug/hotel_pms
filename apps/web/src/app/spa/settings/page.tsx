@@ -48,6 +48,7 @@ type SpaLocationItem = {
     HOTEL_ROOM?: number;
     HOME_SERVICE?: number;
     OFFICE_SERVICE?: number;
+    PRODUCT_DELIVERY?: number;
   } | null;
   enabledHubCategories?: SpaServiceHubKey[] | null;
   consultationTranscriptRetentionMonths?: number;
@@ -95,6 +96,7 @@ type BranchEditDraft = {
   HOTEL_ROOM: number;
   HOME_SERVICE: number;
   OFFICE_SERVICE: number;
+  PRODUCT_DELIVERY: number;
   consultationTranscriptRetentionMonths: number;
 };
 
@@ -151,6 +153,7 @@ export default function SpaSettingsPage() {
     HOTEL_ROOM: 0,
     HOME_SERVICE: 0,
     OFFICE_SERVICE: 0,
+    PRODUCT_DELIVERY: 0,
     consultationTranscriptRetentionMonths: 12,
   });
   const [savingBranch, setSavingBranch] = useState(false);
@@ -276,6 +279,7 @@ export default function SpaSettingsPage() {
       HOTEL_ROOM: Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0),
       HOME_SERVICE: Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0),
       OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
+      PRODUCT_DELIVERY: Number(loc.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0),
       consultationTranscriptRetentionMonths: Number(
         loc.consultationTranscriptRetentionMonths ?? 12,
       ),
@@ -364,6 +368,7 @@ export default function SpaSettingsPage() {
         HOTEL_ROOM: isHotelIntegrated ? Number(branchDraft.HOTEL_ROOM || 0) : 0,
         HOME_SERVICE: Number(branchDraft.HOME_SERVICE || 0),
         OFFICE_SERVICE: Number(branchDraft.OFFICE_SERVICE || 0),
+        PRODUCT_DELIVERY: Number(branchDraft.PRODUCT_DELIVERY || 0),
       },
       consultationTranscriptRetentionMonths: Math.round(months),
     });
@@ -1139,6 +1144,21 @@ export default function SpaSettingsPage() {
                     setBranchDraft((prev) => ({
                       ...prev,
                       OFFICE_SERVICE: Number(e.target.value),
+                    }))
+                  }
+                  className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-slate-400">Product Delivery Fee</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={branchDraft.PRODUCT_DELIVERY}
+                  onChange={(e) =>
+                    setBranchDraft((prev) => ({
+                      ...prev,
+                      PRODUCT_DELIVERY: Number(e.target.value),
                     }))
                   }
                   className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"

@@ -88,7 +88,9 @@ export function BookPageClient({
   const [intakeValues, setIntakeValues] = useState<Record<string, string>>({});
   const [consentSigned, setConsentSigned] = useState<Record<string, string>>({});
   const [patchTestDate, setPatchTestDate] = useState("");
-  const [bookPayMode, setBookPayMode] = useState<"PAY_AT_SPA" | "PAY_ONLINE">("PAY_AT_SPA");
+  const [bookPayMode, setBookPayMode] = useState<"PAY_AT_SPA" | "PAY_ONLINE">(
+    onlinePaymentAvailable ? "PAY_ONLINE" : "PAY_AT_SPA",
+  );
   const [useBookPoints, setUseBookPoints] = useState(false);
   const [requestedBookPoints, setRequestedBookPoints] = useState("");
   const [submitting, setSubmitting] = useState(false);

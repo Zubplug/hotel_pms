@@ -196,6 +196,9 @@ export default function SpaCalendarPage() {
   const [patchTestDraft, setPatchTestDraft] = useState('');
   const [intakeSaving, setIntakeSaving] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [rescheduleValue, setRescheduleValue] = useState('');
+  const [rescheduleReason, setRescheduleReason] = useState('');
 
   const loadSnapshot = useCallback(
     async (silent = false) => {
@@ -590,7 +593,7 @@ export default function SpaCalendarPage() {
     await loadSnapshot(true);
   }
 
-  async function handleAppointmentAction(appointmentId: string, action: 'CHECK_IN' | 'CANCEL' | 'NO_SHOW') {
+  async function handleAppointmentAction(appointmentId: string, action: 'CONFIRM' | 'CHECK_IN' | 'CANCEL' | 'NO_SHOW') {
     setActionBusy(true);
     const res = await provider.spa.updateAppointmentStatus(appointmentId, action);
     setActionBusy(false);
@@ -599,6 +602,34 @@ export default function SpaCalendarPage() {
       return;
     }
     toast.success(`Appointment ${action.replace('_', ' ').toLowerCase()} completed`);
+    await loadSnapshot(true);
+  }
+
+  async function handleRescheduleAppointment(appointmentId: string) {
+    if (!rescheduleValue) {
+      toast.error('Please pick a new date and time.');
+      return;
+    }
+    const nextDate = new Date(rescheduleValue);
+    if (Number.isNaN(nextDate.getTime())) {
+      toast.error('Invalid date and time.');
+      return;
+    }
+    setActionBusy(true);
+    const res = await provider.spa.rescheduleAppointment(
+      appointmentId,
+      nextDate.toISOString(),
+      rescheduleReason.trim() || undefined,
+    );
+    setActionBusy(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success('Appointment rescheduled');
+    setRescheduleOpen(false);
+    setRescheduleValue('');
+    setRescheduleReason('');
     await loadSnapshot(true);
   }
 
@@ -2386,32 +2417,116 @@ export default function SpaCalendarPage() {
             </div>
 
             <div className="space-y-2 border-t border-white/[0.07] p-4">
-              {(activeAppointment.status === 'BOOKED' || activeAppointment.status === 'CONFIRMED') && (
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => void handleAppointmentAction(activeAppointment.id, 'CHECK_IN')}
-                    className="col-span-3 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                  >
-                    Check In Customer
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => void handleAppointmentAction(activeAppointment.id, 'NO_SHOW')}
-                    className="rounded-xl border border-white/[0.11] py-2 text-xs text-slate-300 hover:bg-white/[0.07]"
-                  >
-                    No Show
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => void handleAppointmentAction(activeAppointment.id, 'CANCEL')}
-                    className="col-span-2 rounded-xl border border-rose-500/40 bg-rose-500/10 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
-                  >
-                    Cancel Appointment
-                  </button>
+              {(activeAppointment.status === 'PENDING' ||
+                activeAppointment.status === 'BOOKED' ||
+                activeAppointment.status === 'CONFIRMED') && (
+                <div className="space-y-2">
+                  {activeAppointment.status === 'PENDING' && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => void handleAppointmentAction(activeAppointment.id, 'CONFIRM')}
+                      className="w-full rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-2.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+                    >
+                      Confirm Booking (Awaiting Payment)
+                    </button>
+                  )}
+                  {(() => {
+                    const paymentState =
+                      activeAppointment.posOrder?.paymentStatus ||
+                      (activeAppointment.posOrder?.status === 'PAID' || activeAppointment.posOrder?.status === 'COMPLETED'
+                        ? 'PAID'
+                        : null);
+                    const cleared = paymentState === 'PAID' || Boolean(activeAppointment.reservationId);
+                    if (cleared) return null;
+                    return (
+                      <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-100">
+                        Payment or an open hotel Room Folio is required before check-in. Collect payment in <strong>Spa POS</strong> first.
+                      </div>
+                    );
+                  })()}
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => void handleAppointmentAction(activeAppointment.id, 'CHECK_IN')}
+                      className="col-span-3 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                    >
+                      Check In Customer
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        if (!rescheduleOpen) {
+                          const d = new Date(activeAppointment.scheduledStart);
+                          const pad = (n: number) => String(n).padStart(2, '0');
+                          setRescheduleValue(
+                            `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
+                          );
+                          setRescheduleReason('');
+                        }
+                        setRescheduleOpen((prev) => !prev);
+                      }}
+                      className="rounded-xl border border-cyan-400/35 bg-cyan-500/10 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                    >
+                      Reschedule
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => void handleAppointmentAction(activeAppointment.id, 'NO_SHOW')}
+                      className="rounded-xl border border-white/[0.11] py-2 text-xs text-slate-300 hover:bg-white/[0.07]"
+                    >
+                      No Show
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => void handleAppointmentAction(activeAppointment.id, 'CANCEL')}
+                      className="rounded-xl border border-rose-500/40 bg-rose-500/10 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+
+                  {rescheduleOpen && (
+                    <div className="space-y-2 rounded-xl border border-cyan-400/25 bg-cyan-500/[0.06] p-3">
+                      <label className="block text-[11px] font-medium text-cyan-100">
+                        New date &amp; time
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={rescheduleValue}
+                        onChange={(e) => setRescheduleValue(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-white/[0.12] bg-[#08111e] px-2.5 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        value={rescheduleReason}
+                        onChange={(e) => setRescheduleReason(e.target.value)}
+                        placeholder="Reason (optional, e.g. customer requested later time)"
+                        className="h-9 w-full rounded-lg border border-white/[0.12] bg-[#08111e] px-2.5 text-xs text-white placeholder:text-slate-500"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRescheduleOpen(false)}
+                          className="rounded-lg border border-white/[0.1] px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/[0.06]"
+                        >
+                          Close
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => void handleRescheduleAppointment(activeAppointment.id)}
+                          className="rounded-lg bg-cyan-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-50"
+                        >
+                          {actionBusy ? 'Saving…' : 'Confirm Reschedule'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

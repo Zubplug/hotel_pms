@@ -809,6 +809,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     createAppointment: async (data: any) => invokeDesktop('spa.createAppointment', { data: JSON.stringify(data) }),
     updateAppointmentStatus: async (appointmentId: string, action, reason?: string) =>
       invokeDesktop('spa.updateAppointmentStatus', { appointmentId, action, reason }),
+    rescheduleAppointment: async (appointmentId: string, scheduledStart: string, reason?: string) =>
+      invokeDesktop('spa.rescheduleAppointment', { appointmentId, scheduledStart, reason }),
     transitionSession: async (sessionId: string, action, payload) =>
       invokeDesktop('spa.transitionSession', { sessionId, action, payloadJson: JSON.stringify(payload ?? {}) }),
     updateRoomStatus: async (roomId: string, status) =>
