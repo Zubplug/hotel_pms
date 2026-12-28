@@ -333,7 +333,7 @@ export function SpaPortalShell({
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-2 pt-4 sm:px-6 sm:pt-6 lg:pb-8">
+      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-clip px-4 pb-2 pt-4 sm:px-6 sm:pt-6 lg:pb-8">
         {isRouteDisabled && activeHubKey ? (
           <CategoryUnavailable
             slug={slug}

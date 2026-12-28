@@ -630,8 +630,8 @@ export function ProductsPageClient({
               </div>
             </section>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-[1.25fr_0.95fr] lg:items-start">
-              <section className="spa-surface space-y-4 p-5 sm:p-6">
+            <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[1.25fr_0.95fr] lg:items-start">
+              <section className="spa-surface min-w-0 space-y-4 overflow-hidden p-4 sm:p-6">
                 <h2 className="spa-display text-2xl font-semibold text-[color:var(--ink)]">
                   Shopping bag ({cartCount})
                 </h2>
@@ -661,45 +661,49 @@ export function ProductsPageClient({
                     {cart.map((line) => (
                       <div
                         key={`${line.type}-${line.id}`}
-                        className="flex items-center gap-3.5 py-3.5 first:pt-0 last:pb-0"
+                        className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3.5"
                       >
-                        <img
-                          src={line.imageUrl || (line.type === "RETAIL" ? SPA_ASSETS.products : SPA_ASSETS.packages)}
-                          alt={line.name}
-                          className="h-16 w-16 shrink-0 rounded-2xl bg-[#f2ece1] object-cover"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--champagne)]">
-                            {line.type}
-                          </span>
-                          <div className="truncate text-sm font-bold text-[color:var(--ink)]">
-                            {line.name}
-                          </div>
-                          <div className="text-xs tabular-nums text-[color:var(--muted)]">
-                            {fmtNaira(line.unitPrice)} each
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <img
+                            src={line.imageUrl || (line.type === "RETAIL" ? SPA_ASSETS.products : SPA_ASSETS.packages)}
+                            alt={line.name}
+                            className="h-14 w-14 shrink-0 rounded-2xl bg-[#f2ece1] object-cover sm:h-16 sm:w-16"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--champagne)]">
+                              {line.type}
+                            </span>
+                            <div className="truncate text-sm font-bold text-[color:var(--ink)]">
+                              {line.name}
+                            </div>
+                            <div className="text-xs tabular-nums text-[color:var(--muted)]">
+                              {fmtNaira(line.unitPrice)} each
+                            </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => decCartLine(line.type, line.id)}
-                            className="spa-icon-button h-8 w-8"
-                            aria-label={`Decrease ${line.name}`}
-                          >
-                            <IconMinus className="h-3 w-3" />
-                          </button>
-                          <span className="w-5 text-center text-xs font-bold tabular-nums">
-                            {line.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => addToCart(line)}
-                            disabled={Boolean(line.maxQty && line.quantity >= line.maxQty)}
-                            className="spa-icon-button h-8 w-8 disabled:opacity-40"
-                            aria-label={`Increase ${line.name}`}
-                          >
-                            <IconPlus className="h-3 w-3" />
-                          </button>
+                        <div className="flex shrink-0 items-center justify-between gap-2 pl-[68px] sm:justify-end sm:pl-0">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => decCartLine(line.type, line.id)}
+                              className="spa-icon-button h-8 w-8"
+                              aria-label={`Decrease ${line.name}`}
+                            >
+                              <IconMinus className="h-3 w-3" />
+                            </button>
+                            <span className="w-6 text-center text-xs font-bold tabular-nums">
+                              {line.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => addToCart(line)}
+                              disabled={Boolean(line.maxQty && line.quantity >= line.maxQty)}
+                              className="spa-icon-button h-8 w-8 disabled:opacity-40"
+                              aria-label={`Increase ${line.name}`}
+                            >
+                              <IconPlus className="h-3 w-3" />
+                            </button>
+                          </div>
                           <button
                             type="button"
                             onClick={() => removeCartLine(line.type, line.id)}
@@ -715,7 +719,7 @@ export function ProductsPageClient({
                 )}
               </section>
 
-              <form onSubmit={handleCheckout} className="spa-surface space-y-4 p-5 sm:p-6">
+              <form onSubmit={handleCheckout} className="spa-surface min-w-0 space-y-4 overflow-hidden p-4 sm:p-6">
                 <h2 className="spa-display text-2xl font-semibold text-[color:var(--ink)]">
                   Checkout details
                 </h2>
