@@ -845,35 +845,14 @@ export function BookingFlowView(p: BookingFlowViewProps) {
           </div>
 
           {p.onlinePaymentAvailable && (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="spa-label">Payment method</div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  aria-pressed={p.bookPayMode === "PAY_ONLINE"}
-                  onClick={() => p.onBookPayModeChange("PAY_ONLINE")}
-                  className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
-                    p.bookPayMode === "PAY_ONLINE"
-                      ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
-                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
-                  }`}
-                >
-                  <span className="text-xs font-semibold">Pay online now</span>
-                  <span className="text-[10px] font-normal opacity-80">Instant confirmation</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={p.bookPayMode === "PAY_AT_SPA"}
-                  onClick={() => p.onBookPayModeChange("PAY_AT_SPA")}
-                  className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left transition ${
-                    p.bookPayMode === "PAY_AT_SPA"
-                      ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
-                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
-                  }`}
-                >
-                  <span className="text-xs font-semibold">Pay at spa</span>
-                  <span className="text-[10px] font-normal opacity-80">Pay on arrival</span>
-                </button>
+              <div className="flex items-center justify-between rounded-xl border border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] px-3.5 py-2.5 text-[color:var(--brand-text)]">
+                <div>
+                  <p className="text-xs font-semibold">Pay online now</p>
+                  <p className="text-[10px] opacity-80">Secure payment · Instant confirmation</p>
+                </div>
+                <IconShield className="h-4 w-4 shrink-0" />
               </div>
             </div>
           )}
