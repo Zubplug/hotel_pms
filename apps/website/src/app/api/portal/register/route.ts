@@ -6,13 +6,40 @@ import prisma from '@hotel-pms/db';
 import { sendPortalVerificationEmail } from '@/lib/email/send-portal-verification';
 import { resolvePortalOrigin } from '@/lib/email/lodgecore-sender';
 
-const schema = z.object({ firstName: z.string().trim().min(1).max(60), middleName: z.string().trim().max(60).optional().or(z.literal('')), lastName: z.string().trim().min(1).max(60), email: z.string().trim().email().max(254), organizationName: z.string().trim().min(2).max(160), propertyName: z.string().trim().min(2).max(160), productTrack: z.enum(['HOTEL', 'SPA']).optional().default('HOTEL'), address: z.string().trim().min(3).max(240), city: z.string().trim().min(2).max(100), state: z.string().trim().min(2).max(100), country: z.string().trim().min(2).max(100), phone: z.string().trim().min(7).max(30), website: z.string().trim().max(200).optional().or(z.literal('')), password: z.string().min(12).max(200), consent: z.literal(true) });
+const schema = z.object({
+  firstName: z.string().trim().min(1).max(60),
+  middleName: z.string().trim().max(60).optional().or(z.literal('')),
+  lastName: z.string().trim().min(1).max(60),
+  email: z.string().trim().email().max(254),
+  organizationName: z.string().trim().min(2).max(160),
+  propertyName: z.string().trim().min(2).max(160),
+  productTrack: z.enum(['HOTEL', 'SPA']).optional().default('HOTEL'),
+  spaOperatingMode: z.enum(['HYBRID', 'MOBILE_ONLY']).optional().default('HYBRID'),
+  address: z.string().trim().max(240).optional().or(z.literal('')),
+  city: z.string().trim().min(2).max(100),
+  state: z.string().trim().min(2).max(100),
+  country: z.string().trim().min(2).max(100),
+  phone: z.string().trim().min(7).max(30),
+  website: z.string().trim().max(200).optional().or(z.literal('')),
+  password: z.string().min(12).max(200),
+  consent: z.literal(true),
+}).superRefine((data, ctx) => {
+  const isMobileSpa = data.productTrack === 'SPA' && data.spaOperatingMode === 'MOBILE_ONLY';
+  if (!isMobileSpa && (!data.address || data.address.trim().length < 3)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['address'],
+      message: 'Street address is required.',
+    });
+  }
+});
+
 function slugify(value: string) { return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'customer'; }
 
 export async function POST(request: NextRequest) {
   try {
     const parsed = schema.safeParse(await request.json());
-    if (!parsed.success) return NextResponse.json({ error: 'Complete all fields and use a password with at least 12 characters.' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Complete all fields and use a password with at least 12 characters.' }, { status: 400 });
     const email = parsed.data.email.toLowerCase();
     if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return NextResponse.json({ error: 'An account already exists for this email. Sign in or use the demo request flow.' }, { status: 409 });
     const rawToken = randomBytes(32).toString('hex');
@@ -27,12 +54,14 @@ export async function POST(request: NextRequest) {
       const user = await tx.user.create({ data: { email, firstName: parsed.data.firstName, middleName: parsed.data.middleName || null, lastName: parsed.data.lastName, passwordHash, emailVerifiedAt: null } });
       await tx.organizationMembership.create({ data: { userId: user.id, organizationId: organization.id, role: 'OWNER', status: 'ACTIVE' } });
       const isSpaTrack = parsed.data.productTrack === 'SPA';
+      const isMobileSpa = isSpaTrack && parsed.data.spaOperatingMode === 'MOBILE_ONLY';
+      const resolvedAddress = parsed.data.address?.trim() || (isMobileSpa ? `Mobile Dispatch — ${parsed.data.city}, ${parsed.data.state}` : '');
       const property = await tx.property.create({ data: {
         organizationId: organization.id,
         name: parsed.data.propertyName,
         code: `${isSpaTrack ? 'SPA' : 'PROP'}-${randomUUID().slice(0, 8).toUpperCase()}`,
         propertyType: isSpaTrack ? 'STANDALONE_SPA' : 'HOTEL',
-        address: parsed.data.address,
+        address: resolvedAddress,
         city: parsed.data.city,
         state: parsed.data.state,
         country: parsed.data.country,
@@ -43,52 +72,84 @@ export async function POST(request: NextRequest) {
         supportedCurrencies: ['NGN'],
         businessDate: new Date(),
         auditStatus: 'OPEN',
-        settings: { onboarding: { needsCompletion: true, source: 'PORTAL_REGISTRATION', productTrack: parsed.data.productTrack } },
+        settings: {
+          onboarding: {
+            needsCompletion: true,
+            source: 'PORTAL_REGISTRATION',
+            productTrack: parsed.data.productTrack,
+            ...(isSpaTrack
+              ? {
+                  spaOperatingMode: isMobileSpa ? 'MOBILE_ONLY' : 'HYBRID',
+                  preferredPlanCode: isMobileSpa ? 'SPA_MOBILE_2026' : 'SPA_STARTER_2026',
+                }
+              : {}),
+          },
+        },
       }, select: { id: true, name: true } });
       await tx.implementationProject.create({
         data: {
           organizationId: organization.id,
-          name: `${isSpaTrack ? 'LodgeCore Spa' : 'LodgeCore'} implementation — ${property.name}`,
+          name: `${isMobileSpa ? 'LodgeCore Mobile Spa' : isSpaTrack ? 'LodgeCore Spa' : 'LodgeCore'} implementation — ${property.name}`,
           status: 'DISCOVERY',
-          metadata: { source: 'PORTAL_REGISTRATION', onboardingVersion: 1, productTrack: parsed.data.productTrack },
+          metadata: {
+            source: 'PORTAL_REGISTRATION',
+            onboardingVersion: 1,
+            productTrack: parsed.data.productTrack,
+            ...(isSpaTrack ? { spaOperatingMode: isMobileSpa ? 'MOBILE_ONLY' : 'HYBRID' } : {}),
+          },
           propertySetups: {
             create: {
               propertyId: property.id,
               status: 'PENDING',
-              checklist: isSpaTrack
+              checklist: isMobileSpa
                 ? {
-                    spaProfile: 'PENDING',
-                    servicesAndPricing: 'PENDING',
-                    therapistsAndRooms: 'PENDING',
-                    productsAndInventory: 'PENDING',
-                    staffAndRoles: 'PENDING',
-                    offlineDesktop: 'PENDING',
+                    mobileSpaProfile: 'PENDING',
+                    servicesAndCalloutPricing: 'PENDING',
+                    therapistsAndAvailability: 'PENDING',
+                    deliveryZonesAndTravelBuffers: 'PENDING',
+                    onlineBookingAndArrivalPin: 'PENDING',
                     goLiveReview: 'PENDING',
                   }
-                : {
-                    propertyProfile: 'PENDING',
-                    roomTypesAndRooms: 'PENDING',
-                    staffAndRoles: 'PENDING',
-                    outletsAndTerminals: 'PENDING',
-                    taxAndAccounting: 'PENDING',
-                    offlineDesktop: 'PENDING',
-                    goLiveReview: 'PENDING',
-                  },
+                : isSpaTrack
+                  ? {
+                      spaProfile: 'PENDING',
+                      servicesAndPricing: 'PENDING',
+                      therapistsAndRooms: 'PENDING',
+                      productsAndInventory: 'PENDING',
+                      staffAndRoles: 'PENDING',
+                      offlineDesktop: 'PENDING',
+                      goLiveReview: 'PENDING',
+                    }
+                  : {
+                      propertyProfile: 'PENDING',
+                      roomTypesAndRooms: 'PENDING',
+                      staffAndRoles: 'PENDING',
+                      outletsAndTerminals: 'PENDING',
+                      taxAndAccounting: 'PENDING',
+                      offlineDesktop: 'PENDING',
+                      goLiveReview: 'PENDING',
+                    },
             },
           },
           dataMigrations: { create: { type: 'STANDARD_IMPORT', status: 'PLANNED' } },
           trainings: {
-            create: isSpaTrack
+            create: isMobileSpa
               ? [
-                  { topic: 'Spa Reception, Calendar & Bookings', status: 'PLANNED' },
-                  { topic: 'Spa POS, Retail & Packages', status: 'PLANNED' },
-                  { topic: 'Therapist Sessions, Consumables & Reports', status: 'PLANNED' },
+                  { topic: 'Mobile Dispatch Zones, Travel Fees & Buffers', status: 'PLANNED' },
+                  { topic: 'Online Booking, Prepaid Checkout & Arrival PIN', status: 'PLANNED' },
+                  { topic: 'Therapist Dispatch Flow (En Route, Arrived & Complete)', status: 'PLANNED' },
                 ]
-              : [
-                  { topic: 'Front Desk and Reservations', status: 'PLANNED' },
-                  { topic: 'POS and Outlet Operations', status: 'PLANNED' },
-                  { topic: 'Night Audit and Financial Controls', status: 'PLANNED' },
-                ],
+              : isSpaTrack
+                ? [
+                    { topic: 'Spa Reception, Calendar & Bookings', status: 'PLANNED' },
+                    { topic: 'Spa POS, Retail & Packages', status: 'PLANNED' },
+                    { topic: 'Therapist Sessions, Consumables & Reports', status: 'PLANNED' },
+                  ]
+                : [
+                    { topic: 'Front Desk and Reservations', status: 'PLANNED' },
+                    { topic: 'POS and Outlet Operations', status: 'PLANNED' },
+                    { topic: 'Night Audit and Financial Controls', status: 'PLANNED' },
+                  ],
           },
         },
       });
