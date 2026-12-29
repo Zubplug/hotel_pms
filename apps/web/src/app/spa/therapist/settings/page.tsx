@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Bell, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { cn } from '@/lib/utils';
+import { MobilePayoutSettingsCard } from '@/components/spa/therapist/MobilePayoutSettingsCard';
 
 const PREF_KEY = 'lodgecore_therapist_ui_prefs_v1';
 
@@ -89,6 +90,8 @@ export default function SpaTherapistSettingsPage() {
           />
         </label>
       </section>
+
+      <MobilePayoutSettingsCard />
 
       <section className="rounded-2xl border border-white/[0.07] bg-[#0c1624] p-5 text-xs text-slate-400">
         <p className="flex items-center gap-2 font-semibold text-white">

@@ -206,6 +206,15 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
+        name: 'Mobile Dispatch & Payouts',
+        href: '/spa/mobile-dispatch',
+        icon: Wallet,
+        caps: ['spa.commissions.view', 'spa.commissions.approve', 'spa.therapists.manage'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_MOBILE_ONLY',
+        phaseReady: true,
+      },
+      {
         name: 'Shift Reviews',
         href: '/spa/shifts',
         icon: ClipboardCheck,

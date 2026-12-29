@@ -1,0 +1,723 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import {
+  CheckCircle2,
+  XCircle,
+  Send,
+  RefreshCw,
+  Users,
+  Wallet,
+  Coins,
+  Banknote,
+  AlertCircle,
+  Settings2,
+} from 'lucide-react';
+
+type ApplicationRow = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  specialties: string[];
+  country: string;
+  state: string | null;
+  requestedZoneIds: string[];
+  payoutSchedule: string;
+  status: string;
+  createdAt: string;
+};
+
+type PayoutRow = {
+  id: string;
+  schedule: string;
+  periodKey: string;
+  currency: string;
+  grossAmount: string | number;
+  netAmount: string | number;
+  bankName: string | null;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  status: string;
+  flwReference: string;
+  failureReason: string | null;
+  createdAt: string;
+  therapist: { id: string; displayName: string; payoutSchedule: string };
+  _count?: { commissions: number };
+};
+
+type CommissionRow = {
+  id: string;
+  therapistId: string;
+  therapistName: string;
+  therapistHasVerifiedBank: boolean;
+  therapistBankSummary: string | null;
+  serviceName: string;
+  commissionAmount: number;
+  eligibleRevenue: number;
+  status: string;
+  earnedAt: string;
+  paidAt: string | null;
+  payoutId: string | null;
+  disputeReason: string | null;
+  notes: string | null;
+};
+
+type CommissionSummary = {
+  pendingAmount: number;
+  pendingCount: number;
+  awaitingConfirmationAmount: number;
+  awaitingConfirmationCount: number;
+  releasedAmount: number;
+  releasedCount: number;
+  onHoldAmount: number;
+  onHoldCount: number;
+  paidAmount: number;
+  paidCount: number;
+};
+
+type ManualMethod = 'CASH' | 'BANK_TRANSFER' | 'MOBILE_MONEY' | 'CHEQUE' | 'OTHER';
+
+const EMPTY_SUMMARY: CommissionSummary = {
+  pendingAmount: 0,
+  pendingCount: 0,
+  awaitingConfirmationAmount: 0,
+  awaitingConfirmationCount: 0,
+  releasedAmount: 0,
+  releasedCount: 0,
+  onHoldAmount: 0,
+  onHoldCount: 0,
+  paidAmount: 0,
+  paidCount: 0,
+};
+
+const COMMISSION_STATUS_STYLE: Record<string, string> = {
+  ACCRUED: 'bg-amber-500/15 text-amber-200',
+  AWAITING_CLIENT_CONFIRMATION: 'bg-sky-500/15 text-sky-200',
+  RELEASED: 'bg-cyan-500/15 text-cyan-200',
+  APPROVED: 'bg-cyan-500/15 text-cyan-200',
+  ON_HOLD: 'bg-rose-500/15 text-rose-200',
+  PAID: 'bg-emerald-500/15 text-emerald-200',
+  VOIDED: 'bg-slate-500/15 text-slate-300',
+};
+
+const MANUAL_METHODS: { value: ManualMethod; label: string }[] = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer (Manual)' },
+  { value: 'MOBILE_MONEY', label: 'Mobile Money / Wallet' },
+  { value: 'CHEQUE', label: 'Cheque' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+export default function MobileDispatchAdminPage() {
+  const [tab, setTab] = useState<'applications' | 'commissions' | 'payouts'>('commissions');
+  const [isMobileOnly, setIsMobileOnly] = useState<boolean>(true);
+  const [payoutMode, setPayoutMode] = useState<'MANUAL' | 'AUTO'>('MANUAL');
+  const [applications, setApplications] = useState<ApplicationRow[]>([]);
+  const [payouts, setPayouts] = useState<PayoutRow[]>([]);
+  const [commissions, setCommissions] = useState<CommissionRow[]>([]);
+  const [summary, setSummary] = useState<CommissionSummary>(EMPTY_SUMMARY);
+  const [commissionFilter, setCommissionFilter] = useState<
+    'ALL' | 'UNPAID' | 'ACCRUED' | 'AWAITING_CLIENT_CONFIRMATION' | 'RELEASED' | 'ON_HOLD' | 'PAID'
+  >('UNPAID');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualMethod, setManualMethod] = useState<ManualMethod>('CASH');
+  const [manualRef, setManualRef] = useState('');
+  const [manualNotes, setManualNotes] = useState('');
+  const [submittingManual, setSubmittingManual] = useState(false);
+  const [updatingMode, setUpdatingMode] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [runningBatch, setRunningBatch] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [appRes, payRes] = await Promise.all([
+        fetch('/api/v1/spa/applications', { cache: 'no-store' }),
+        fetch('/api/v1/spa/payouts', { cache: 'no-store' }),
+      ]);
+      let mobileFlag = true;
+      if (payRes.ok) {
+        const json = await payRes.json();
+        mobileFlag = Boolean(json.isMobileOnly);
+        setIsMobileOnly(mobileFlag);
+        setPayoutMode(json.payoutMode === 'AUTO' ? 'AUTO' : 'MANUAL');
+        setPayouts(json.payouts ?? []);
+        setCommissions(json.commissions ?? []);
+        setSummary(json.summary ?? EMPTY_SUMMARY);
+      }
+      if (appRes.ok) {
+        const json = await appRes.json();
+        setApplications(json.applications ?? []);
+        if (typeof json.isMobileOnly === 'boolean' && !payRes.ok) {
+          setIsMobileOnly(json.isMobileOnly);
+        }
+      }
+      setSelectedIds([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const filteredCommissions = useMemo(() => {
+    if (commissionFilter === 'ALL') return commissions;
+    if (commissionFilter === 'UNPAID') {
+      return commissions.filter((c) => !['PAID', 'VOIDED'].includes(c.status));
+    }
+    if (commissionFilter === 'RELEASED') {
+      return commissions.filter((c) => c.status === 'RELEASED' || c.status === 'APPROVED');
+    }
+    return commissions.filter((c) => c.status === commissionFilter);
+  }, [commissions, commissionFilter]);
+
+  const fmt = (n: number | string) => `₦${Number(n || 0).toLocaleString('en-NG')}`;
+
+  async function togglePayoutMode(nextMode: 'MANUAL' | 'AUTO') {
+    if (nextMode === payoutMode) return;
+    setUpdatingMode(true);
+    try {
+      const res = await fetch('/api/v1/spa/payouts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payoutMode: nextMode }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not update payout mode');
+        return;
+      }
+      setPayoutMode(json.payoutMode === 'AUTO' ? 'AUTO' : 'MANUAL');
+      toast.success(
+        nextMode === 'AUTO'
+          ? 'Automatic Flutterwave payouts enabled'
+          : 'Switched to manual payout processing',
+      );
+    } finally {
+      setUpdatingMode(false);
+    }
+  }
+
+  async function reviewApplication(id: string, decision: 'APPROVE' | 'REJECT') {
+    const res = await fetch('/api/v1/spa/applications', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, decision }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(json.error || 'Could not update application');
+      return;
+    }
+    toast.success(decision === 'APPROVE' ? 'Specialist approved & added' : 'Application rejected');
+    await loadAll();
+  }
+
+  async function runPayouts(dryRun: boolean) {
+    setRunningBatch(true);
+    try {
+      const res = await fetch('/api/v1/spa/payouts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'RUN_BATCH', dryRun, minThreshold: 5000 }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not run payout batch');
+        return;
+      }
+      toast.success(
+        dryRun
+          ? `Dry run: ${json.payouts?.length ?? 0} therapist(s) eligible (${json.autoReleasedCount ?? 0} auto-released)`
+          : `Initiated ${json.initiatedCount ?? 0} payout(s), ${json.failedCount ?? 0} failed`,
+      );
+      await loadAll();
+    } finally {
+      setRunningBatch(false);
+    }
+  }
+
+  async function submitManualPayout(e: React.FormEvent) {
+    e.preventDefault();
+    if (selectedIds.length === 0) return;
+    setSubmittingManual(true);
+    try {
+      const res = await fetch('/api/v1/spa/payouts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'MANUAL_PAYOUT',
+          commissionIds: selectedIds,
+          paymentMethod: manualMethod,
+          reference: manualRef.trim() || null,
+          notes: manualNotes.trim() || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not process manual payout');
+        return;
+      }
+      toast.success(`Marked ${json.paidCount ?? selectedIds.length} commission(s) as paid`);
+      setManualModalOpen(false);
+      setManualRef('');
+      setManualNotes('');
+      await loadAll();
+    } finally {
+      setSubmittingManual(false);
+    }
+  }
+
+  function openManualForRow(row: CommissionRow) {
+    setSelectedIds([row.id]);
+    setManualMethod(row.therapistHasVerifiedBank ? 'BANK_TRANSFER' : 'CASH');
+    setManualModalOpen(true);
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  if (!loading && !isMobileOnly) {
+    return (
+      <div className="mx-auto max-w-3xl p-6 text-slate-100">
+        <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-6">
+          <h1 className="flex items-center gap-2 text-lg font-bold text-white">
+            <AlertCircle className="h-5 w-5 text-amber-300" />
+            Mobile Spa Only
+          </h1>
+          <p className="mt-2 text-sm text-amber-100/90">
+            Specialist applications, zone dispatch, and mobile commission payout batches are only available for Mobile Spa properties (<code>MOBILE_ONLY</code> mode).
+          </p>
+          <p className="mt-2 text-xs text-slate-300">
+            For standard or hotel spa commissions, visit <strong>Commissions</strong> in the sidebar.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 p-4 text-slate-100 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Mobile Spa Dispatch &amp; Payouts</h1>
+          <p className="text-xs text-slate-400">
+            Manage specialist applications, pending &amp; paid commissions, and manual or automatic Flutterwave payouts using this property&apos;s own payment keys.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadAll}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold hover:bg-white/10"
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </button>
+      </div>
+
+      {/* Payout Mode Toggle */}
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3">
+          <Settings2 className="mt-0.5 h-5 w-5 shrink-0 text-cyan-400" />
+          <div>
+            <div className="text-sm font-bold text-white">Commission Payout Mode</div>
+            <p className="text-xs text-slate-400">
+              {payoutMode === 'AUTO'
+                ? 'Auto mode sends released commissions via this property’s Flutterwave account. Therapists without verified bank accounts can still be paid manually.'
+                : 'Manual mode holds all payouts for admin review. Process cash, mobile money, or manual bank transfers from the Commissions tab.'}
+            </p>
+          </div>
+        </div>
+        <div className="inline-flex shrink-0 rounded-xl border border-white/10 bg-[#07101c] p-1">
+          <button
+            type="button"
+            disabled={updatingMode}
+            onClick={() => togglePayoutMode('MANUAL')}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              payoutMode === 'MANUAL' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Manual
+          </button>
+          <button
+            type="button"
+            disabled={updatingMode}
+            onClick={() => togglePayoutMode('AUTO')}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              payoutMode === 'AUTO' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Auto (Flutterwave)
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-2">
+        <button
+          type="button"
+          onClick={() => setTab('commissions')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
+            tab === 'commissions' ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
+          }`}
+        >
+          <Coins className="h-3.5 w-3.5" /> Commissions ({commissions.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('applications')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
+            tab === 'applications' ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
+          }`}
+        >
+          <Users className="h-3.5 w-3.5" /> Applications ({applications.filter((a) => a.status === 'PENDING').length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('payouts')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
+            tab === 'payouts' ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
+          }`}
+        >
+          <Wallet className="h-3.5 w-3.5" /> Payout History ({payouts.length})
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-slate-400">Loading…</p>
+      ) : tab === 'commissions' ? (
+        <div className="space-y-4">
+          {/* Summary KPI cards */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="rounded-2xl border border-white/10 bg-[#0b1727] p-3.5">
+              <div className="text-[11px] text-slate-400">Pending / Accrued</div>
+              <div className="mt-1 text-lg font-bold text-amber-300">{fmt(summary.pendingAmount)}</div>
+              <div className="text-[10px] text-slate-500">{summary.pendingCount} session(s)</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#0b1727] p-3.5">
+              <div className="text-[11px] text-slate-400">Awaiting Client</div>
+              <div className="mt-1 text-lg font-bold text-sky-300">{fmt(summary.awaitingConfirmationAmount)}</div>
+              <div className="text-[10px] text-slate-500">{summary.awaitingConfirmationCount} session(s)</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#0b1727] p-3.5">
+              <div className="text-[11px] text-slate-400">Released / Ready</div>
+              <div className="mt-1 text-lg font-bold text-cyan-300">{fmt(summary.releasedAmount)}</div>
+              <div className="text-[10px] text-slate-500">{summary.releasedCount} session(s)</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#0b1727] p-3.5">
+              <div className="text-[11px] text-slate-400">On Hold</div>
+              <div className="mt-1 text-lg font-bold text-rose-300">{fmt(summary.onHoldAmount)}</div>
+              <div className="text-[10px] text-slate-500">{summary.onHoldCount} session(s)</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#0b1727] p-3.5">
+              <div className="text-[11px] text-slate-400">Paid</div>
+              <div className="mt-1 text-lg font-bold text-emerald-300">{fmt(summary.paidAmount)}</div>
+              <div className="text-[10px] text-slate-500">{summary.paidCount} session(s)</div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['UNPAID', 'All Unpaid'],
+                  ['ACCRUED', 'Pending'],
+                  ['AWAITING_CLIENT_CONFIRMATION', 'Awaiting Client'],
+                  ['RELEASED', 'Released'],
+                  ['ON_HOLD', 'On Hold'],
+                  ['PAID', 'Paid'],
+                  ['ALL', 'All'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setCommissionFilter(value)}
+                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                    commissionFilter === value
+                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+              >
+                <Banknote className="h-3.5 w-3.5" /> Mark {selectedIds.length} Paid Manually
+              </button>
+            )}
+          </div>
+
+          {filteredCommissions.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+              No commissions match this filter.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {filteredCommissions.map((c) => {
+                const canManualPay =
+                  !c.payoutId &&
+                  ['ACCRUED', 'AWAITING_CLIENT_CONFIRMATION', 'RELEASED', 'APPROVED'].includes(c.status);
+                const selected = selectedIds.includes(c.id);
+                return (
+                  <div
+                    key={c.id}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex items-start gap-3">
+                      {canManualPay && (
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() => toggleSelect(c.id)}
+                          className="mt-1 h-4 w-4 accent-cyan-500"
+                        />
+                      )}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-white">{c.therapistName}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              COMMISSION_STATUS_STYLE[c.status] || 'bg-white/10 text-slate-200'
+                            }`}
+                          >
+                            {c.status.replace(/_/g, ' ')}
+                          </span>
+                          {!c.therapistHasVerifiedBank && (
+                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                              Manual payout only (no verified bank)
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-400">
+                          {c.serviceName} · Earned {new Date(c.earnedAt).toLocaleDateString()}
+                          {c.therapistBankSummary ? ` · ${c.therapistBankSummary}` : ''}
+                        </div>
+                        {c.notes && <div className="mt-0.5 text-[11px] text-slate-400">{c.notes}</div>}
+                        {c.disputeReason && (
+                          <div className="mt-0.5 text-[11px] text-rose-300">Dispute: {c.disputeReason}</div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+                      <div className="text-sm font-bold text-emerald-300">{fmt(c.commissionAmount)}</div>
+                      {canManualPay && (payoutMode === 'MANUAL' || !c.therapistHasVerifiedBank) && (
+                        <button
+                          type="button"
+                          onClick={() => openManualForRow(c)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20"
+                        >
+                          <Banknote className="h-3 w-3" /> Process Manually
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : tab === 'applications' ? (
+        <div className="space-y-3">
+          {applications.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+              No specialist applications yet. Share <code>/spa-book/&lt;your-slug&gt;/apply</code> so therapists and nail technicians can apply.
+            </p>
+          ) : (
+            applications.map((app) => (
+              <div
+                key={app.id}
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-white">{app.fullName}</span>
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
+                      {app.status}
+                    </span>
+                    <span className="rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
+                      {app.payoutSchedule}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {app.email} · {app.phone}
+                  </div>
+                  <div className="text-xs text-slate-300">
+                    {app.specialties.join(', ')} · {app.country}
+                    {app.state ? ` / ${app.state}` : ''}
+                    {app.requestedZoneIds.length > 0 ? ` · ${app.requestedZoneIds.length} zone(s)` : ''}
+                  </div>
+                </div>
+                {app.status === 'PENDING' && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => reviewApplication(app.id, 'APPROVE')}
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => reviewApplication(app.id, 'REJECT')}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={runningBatch}
+              onClick={() => runPayouts(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              Preview Eligible Auto Payouts (Dry Run)
+            </button>
+            <button
+              type="button"
+              disabled={runningBatch || payoutMode !== 'AUTO'}
+              onClick={() => runPayouts(false)}
+              title={
+                payoutMode !== 'AUTO'
+                  ? 'Enable Auto (Flutterwave) payout mode above to send automated transfers.'
+                  : undefined
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
+            >
+              <Send className="h-3.5 w-3.5" /> {runningBatch ? 'Processing…' : 'Send Auto Payout Batch'}
+            </button>
+          </div>
+
+          {payouts.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+              No commission payout records yet.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {payouts.map((p) => {
+                const isManual = p.flwReference.startsWith('manual:');
+                return (
+                  <div
+                    key={p.id}
+                    className="flex flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-white">{p.therapist.displayName}</span>
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
+                          {p.status}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            isManual ? 'bg-amber-500/15 text-amber-200' : 'bg-emerald-500/15 text-emerald-200'
+                          }`}
+                        >
+                          {isManual ? 'Manual' : 'Flutterwave Auto'}
+                        </span>
+                        <span className="text-[11px] text-slate-400">{p.periodKey}</span>
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {p.bankAccountName} · {p.bankName || 'Payment'}
+                        {p.bankAccountNumber !== 'MANUAL' ? ` (${p.bankAccountNumber.slice(-4)})` : ''} ·{' '}
+                        {p._count?.commissions ?? 0} session(s)
+                      </div>
+                      {p.failureReason && <div className="text-[11px] text-rose-300">{p.failureReason}</div>}
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-emerald-300">{fmt(p.netAmount)}</div>
+                      <div className="text-[10px] text-slate-500">{p.flwReference}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Manual Payout Modal */}
+      {manualModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <form
+            onSubmit={submitManualPayout}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-[#0d192c] p-5 shadow-2xl"
+          >
+            <div>
+              <h2 className="text-base font-bold text-white">Process Manual Payout</h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Mark {selectedIds.length} selected commission(s) as paid outside automated Flutterwave transfers.
+              </p>
+            </div>
+            <label className="block text-xs">
+              <span className="text-slate-300">Payment Method</span>
+              <select
+                value={manualMethod}
+                onChange={(e) => setManualMethod(e.target.value as ManualMethod)}
+                className="mt-1 h-10 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400"
+              >
+                {MANUAL_METHODS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs">
+              <span className="text-slate-300">Reference / Receipt # (optional)</span>
+              <input
+                value={manualRef}
+                onChange={(e) => setManualRef(e.target.value)}
+                placeholder="e.g. TRF-92831 or Cash Voucher #4"
+                className="mt-1 h-10 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+            <label className="block text-xs">
+              <span className="text-slate-300">Notes (optional)</span>
+              <textarea
+                rows={2}
+                value={manualNotes}
+                onChange={(e) => setManualNotes(e.target.value)}
+                placeholder="Optional note for audit trail"
+                className="mt-1 w-full rounded-xl border border-white/10 bg-[#07101c] p-3 text-xs text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingManual}
+                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              >
+                {submittingManual ? 'Saving…' : 'Confirm Paid'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

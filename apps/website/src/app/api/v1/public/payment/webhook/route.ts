@@ -567,15 +567,18 @@ async function handleFlutterwaveTransferWebhook(req: NextRequest, rawBody: strin
   const reference = String(data.reference || data.tx_ref || '').trim();
   if (!reference) return new NextResponse('OK', { status: 200 });
 
-  const [payroll, reach, reimbursement] = await Promise.all([
+  const [payroll, reach, reimbursement, spaPayout] = await Promise.all([
     prisma.payrollPayout.findUnique({ where: { providerReference: reference } }),
     prisma.referralPayout.findFirst({ where: { payoutReference: reference } }),
     prisma.expenseClaim.findFirst({ where: { paymentReference: reference, autoPaymentStatus: { in: ['PROCESSING', 'SUCCESSFUL'] } }, select: { id: true, propertyId: true, amount: true, currency: true, paymentReference: true } }),
+    reference.startsWith('spa_payout:')
+      ? prisma.spaCommissionPayout.findUnique({ where: { flwReference: reference }, select: { id: true, propertyId: true, netAmount: true, currency: true, status: true } })
+      : Promise.resolve(null),
   ]);
-  if (!payroll && !reach && !reimbursement) return new NextResponse('OK', { status: 200 });
-  if ([payroll, reach, reimbursement].filter(Boolean).length > 1) return new NextResponse('Conflicting payout reference', { status: 409 });
+  if (!payroll && !reach && !reimbursement && !spaPayout) return new NextResponse('OK', { status: 200 });
+  if ([payroll, reach, reimbursement, spaPayout].filter(Boolean).length > 1) return new NextResponse('Conflicting payout reference', { status: 409 });
 
-  const propertyId = payroll?.propertyId || reach?.propertyId || reimbursement!.propertyId;
+  const propertyId = payroll?.propertyId || reach?.propertyId || reimbursement?.propertyId || spaPayout!.propertyId;
   let credentials: { secretKey: string; webhookSecret: string } | null;
   try {
     credentials = await getPropertyFlutterwaveCredentials(propertyId, payroll || reimbursement ? 'PAYROLL' : undefined);
@@ -605,6 +608,33 @@ async function handleFlutterwaveTransferWebhook(req: NextRequest, rawBody: strin
 
   const status = transferStatus(transfer.status);
   const failureReason = status === 'FAILED' ? (transfer.complete_message || `Flutterwave status: ${transfer.status}`).slice(0, 500) : null;
+  if (spaPayout) {
+    if (status === 'SUCCESSFUL' && spaPayout.status !== 'PAID') {
+      const now = new Date();
+      await prisma.$transaction([
+        prisma.spaCommissionPayout.update({
+          where: { id: spaPayout.id },
+          data: { status: 'PAID', flwTransferId: transferId, paidAt: now, failureReason: null },
+        }),
+        prisma.spaCommission.updateMany({
+          where: { payoutId: spaPayout.id },
+          data: { status: 'PAID', paidAt: now },
+        }),
+      ]);
+    } else if (status === 'FAILED' && spaPayout.status !== 'PAID') {
+      await prisma.$transaction([
+        prisma.spaCommissionPayout.update({
+          where: { id: spaPayout.id },
+          data: { status: 'FAILED', failureReason },
+        }),
+        prisma.spaCommission.updateMany({
+          where: { payoutId: spaPayout.id },
+          data: { payoutId: null },
+        }),
+      ]);
+    }
+    return new NextResponse('OK', { status: 200 });
+  }
   if (reimbursement) {
     if (Math.abs(Number(transfer.amount) - Number(reimbursement.amount)) > 0.01 || String(transfer.currency).toUpperCase() !== reimbursement.currency.toUpperCase()) {
       return new NextResponse('Transfer amount or currency mismatch', { status: 409 });

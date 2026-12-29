@@ -726,6 +726,10 @@ export const SPA_MOBILE_TRAVEL_FEE_MODES = ['ALL_INCLUSIVE', 'FLAT', 'ZONE_BASED
 export const spaMobileTravelFeeModeSchema = z.enum(SPA_MOBILE_TRAVEL_FEE_MODES);
 export type SpaMobileTravelFeeMode = z.infer<typeof spaMobileTravelFeeModeSchema>;
 
+export const SPA_MOBILE_PAYOUT_MODES = ['MANUAL', 'AUTO'] as const;
+export const spaMobilePayoutModeSchema = z.enum(SPA_MOBILE_PAYOUT_MODES);
+export type SpaMobilePayoutMode = z.infer<typeof spaMobilePayoutModeSchema>;
+
 export const spaMobileDispatchConfigSchema = z.object({
   defaultTravelBufferMinutes: z.coerce.number().int().min(0).max(240).default(DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES),
   requireArrivalPin: z.boolean().default(false),
@@ -733,6 +737,7 @@ export const spaMobileDispatchConfigSchema = z.object({
   coverageMode: spaMobileCoverageModeSchema.default('ZONES'),
   travelFeeMode: spaMobileTravelFeeModeSchema.default('ALL_INCLUSIVE'),
   flatCalloutFee: z.coerce.number().min(0).default(0),
+  payoutMode: spaMobilePayoutModeSchema.default('MANUAL'),
 });
 
 export type SpaMobileDispatchConfig = z.infer<typeof spaMobileDispatchConfigSchema>;
@@ -744,6 +749,7 @@ const DEFAULT_MOBILE_DISPATCH_CONFIG: SpaMobileDispatchConfig = {
   coverageMode: 'ZONES',
   travelFeeMode: 'ALL_INCLUSIVE',
   flatCalloutFee: 0,
+  payoutMode: 'MANUAL',
 };
 
 /** Extracts the Spa location operating mode from SpaLocation.deliveryFeeConfig (default: HYBRID). */

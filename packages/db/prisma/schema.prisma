@@ -141,6 +141,8 @@ model Organization {
   spaCreditLedger         SpaCreditLedger[]
   spaCommissionRules      SpaCommissionRule[]
   spaCommissions          SpaCommission[]
+  spaTherapistApplications SpaTherapistApplication[]
+  spaCommissionPayouts     SpaCommissionPayout[]
   spaTherapistSchedules   SpaTherapistSchedule[]
   spaTherapistLeaves      SpaTherapistLeave[]
   spaVouchers             SpaVoucher[]
@@ -425,6 +427,8 @@ model Property {
   spaCreditLedger         SpaCreditLedger[]
   spaCommissionRules      SpaCommissionRule[]
   spaCommissions          SpaCommission[]
+  spaTherapistApplications SpaTherapistApplication[]
+  spaCommissionPayouts     SpaCommissionPayout[]
   spaTherapistSchedules   SpaTherapistSchedule[]
   spaTherapistLeaves      SpaTherapistLeave[]
   spaVouchers             SpaVoucher[]
@@ -11253,6 +11257,8 @@ model SpaLocation {
   therapistSchedules       SpaTherapistSchedule[]
   vouchers                 SpaVoucher[]
   resources                SpaResource[]
+  therapistApplications    SpaTherapistApplication[]
+  commissionPayouts        SpaCommissionPayout[]
 
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
@@ -11372,6 +11378,17 @@ model SpaTherapist {
   acceptingWalkIns         Boolean      @default(true)
   isActive                 Boolean      @default(true)
 
+  /// Mobile Spa zone assignment, payout cadence & Flutterwave bank account
+  assignedZoneIds          String[]     @default([])
+  serviceCountry           String?
+  serviceState             String?
+  payoutSchedule           String       @default("MONTHLY")
+  bankCode                 String?
+  bankName                 String?
+  bankAccountNumber        String?
+  bankAccountName          String?
+  bankVerifiedAt           DateTime?    @db.Timestamptz
+
   /// Consultation support
   isConsultant             Boolean      @default(false)
   consultationChannels     String[]     @default([])
@@ -11390,6 +11407,7 @@ model SpaTherapist {
   treatmentSessions SpaTreatmentSession[]
   commissionRules   SpaCommissionRule[]
   commissions       SpaCommission[]
+  commissionPayouts SpaCommissionPayout[]
   schedules         SpaTherapistSchedule[]
   leaves            SpaTherapistLeave[]
 
@@ -12246,7 +12264,7 @@ model SpaCommission {
 
   eligibleRevenue  Decimal   @db.Decimal(18, 4)
   commissionAmount Decimal   @db.Decimal(18, 4)
-  /// ACCRUED | APPROVED | PAID | REVERSED
+  /// ACCRUED | AWAITING_CLIENT_CONFIRMATION | RELEASED | APPROVED | ON_HOLD | PAID | REVERSED
   status           String    @default("ACCRUED")
   earnedAt         DateTime  @default(now()) @db.Timestamptz
   approvedBy       String?   @db.Uuid
@@ -12256,12 +12274,94 @@ model SpaCommission {
   notes            String?
   operationId      String?   @unique
 
+  /// Phase B & D: Client completion escrow & automated payout link
+  clientConfirmedAt       DateTime?            @db.Timestamptz
+  clientConfirmationToken String?              @unique
+  autoReleaseAt           DateTime?            @db.Timestamptz
+  disputedAt              DateTime?            @db.Timestamptz
+  disputeReason           String?
+  payoutId                String?              @db.Uuid
+  payout                  SpaCommissionPayout? @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
 
   @@unique([sessionId, therapistId])
   @@index([organizationId, propertyId, status])
   @@index([therapistId, earnedAt])
+}
+
+model SpaCommissionPayout {
+  id                String       @id @default(uuid()) @db.Uuid
+  organizationId    String       @db.Uuid
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId        String       @db.Uuid
+  property          Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId     String       @db.Uuid
+  spaLocation       SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+  therapistId       String       @db.Uuid
+  therapist         SpaTherapist @relation(fields: [therapistId], references: [id], onDelete: Cascade)
+
+  /// DAILY | WEEKLY | MONTHLY
+  schedule          String
+  periodKey         String
+  currency          String       @default("NGN")
+  grossAmount       Decimal      @db.Decimal(18, 4)
+  transferFee       Decimal      @default(0) @db.Decimal(18, 4)
+  netAmount         Decimal      @db.Decimal(18, 4)
+  bankCode          String
+  bankName          String?
+  bankAccountNumber String
+  bankAccountName   String
+  /// PENDING | PROCESSING | PAID | FAILED
+  status            String       @default("PENDING")
+  flwTransferId     String?
+  flwReference      String       @unique
+  failureReason     String?
+  processedAt       DateTime?    @db.Timestamptz
+  paidAt            DateTime?    @db.Timestamptz
+
+  commissions       SpaCommission[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, status])
+  @@index([therapistId, createdAt])
+}
+
+model SpaTherapistApplication {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @db.Uuid
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId         String       @db.Uuid
+  property           Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  spaLocationId      String       @db.Uuid
+  spaLocation        SpaLocation  @relation(fields: [spaLocationId], references: [id], onDelete: Cascade)
+
+  fullName           String
+  email              String
+  phone              String
+  specialties        String[]     @default([])
+  country            String       @default("Nigeria")
+  state              String?
+  requestedZoneIds   String[]     @default([])
+  bio                String?
+  certificationUrl   String?
+  /// DAILY | WEEKLY | MONTHLY
+  payoutSchedule     String       @default("WEEKLY")
+  /// PENDING | APPROVED | REJECTED
+  status             String       @default("PENDING")
+  reviewedBy         String?      @db.Uuid
+  reviewedAt         DateTime?    @db.Timestamptz
+  rejectionReason    String?
+  createdTherapistId String?      @db.Uuid
+
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([organizationId, propertyId, status])
+  @@index([spaLocationId, status])
 }
 
 // -----------------------------------------------------------------------------
