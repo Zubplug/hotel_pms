@@ -160,15 +160,13 @@ export function ProductsPageClient({
     const normalizedAddress = deliveryAddress.trim().toLowerCase();
     const matches = normalizedAddress
       ? deliveryZones.filter((candidate) => {
-          const kwHit = (candidate.matchKeywords ?? []).some((kw) => {
-            const clean = kw.trim().toLowerCase();
-            return clean.length > 0 && normalizedAddress.includes(clean);
-          });
-          const pcHit = (candidate.postalCodes ?? []).some((code) => {
-            const clean = code.trim().toLowerCase();
-            return clean.length > 0 && normalizedAddress.includes(clean);
-          });
-          return kwHit || pcHit;
+          const hit = (token: string) => {
+            const clean = token.trim().toLowerCase();
+            if (!clean) return false;
+            const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(normalizedAddress);
+          };
+          return (candidate.matchKeywords ?? []).some(hit) || (candidate.postalCodes ?? []).some(hit);
         })
       : [];
     if (selectedDeliveryZoneId) {

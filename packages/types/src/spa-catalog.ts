@@ -663,9 +663,17 @@ export function extractSpaDeliveryZones(config: unknown): SpaDeliveryZone[] {
   return out;
 }
 
+function matchesBoundaryToken(haystack: string, rawToken: string): boolean {
+  const clean = rawToken.trim().toLowerCase();
+  if (!clean) return false;
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(haystack);
+}
+
 /**
  * Matches a customer delivery address against configured Spa delivery zones using
- * the same deterministic postal-code / keyword matching as online food ordering.
+ * word-boundary postal-code / keyword matching so short names (e.g. "Niger", "Oman",
+ * "Mali") never collide with unrelated words (e.g. "Nigeria", "Romania", "Somalia").
  */
 export function matchSpaDeliveryZone(
   zones: SpaDeliveryZone[],
@@ -676,14 +684,12 @@ export function matchSpaDeliveryZone(
   const normalizedAddress = address.trim().toLowerCase();
   const matches = normalizedAddress
     ? activeZones.filter((candidate) => {
-        const keywordHit = (candidate.matchKeywords ?? []).some((kw) => {
-          const clean = kw.trim().toLowerCase();
-          return clean.length > 0 && normalizedAddress.includes(clean);
-        });
-        const postalHit = (candidate.postalCodes ?? []).some((code) => {
-          const clean = code.trim().toLowerCase();
-          return clean.length > 0 && normalizedAddress.includes(clean);
-        });
+        const keywordHit = (candidate.matchKeywords ?? []).some((kw) =>
+          matchesBoundaryToken(normalizedAddress, kw),
+        );
+        const postalHit = (candidate.postalCodes ?? []).some((code) =>
+          matchesBoundaryToken(normalizedAddress, code),
+        );
         return keywordHit || postalHit;
       })
     : [];
