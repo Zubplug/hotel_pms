@@ -623,6 +623,9 @@ export async function reviewSpaShift(
         data: {
           status: PosSessionStatus.OPEN,
           controlStatus: 'OPEN',
+          varianceStatus: null,
+          actualCash: null,
+          variance: null,
           approvalDecision: 'REJECTED',
           approvalNotes: notes,
           reviewStartedAt: null,
@@ -644,7 +647,12 @@ export async function reviewSpaShift(
           toStatus: 'OPEN',
           performedBy: input.actorId,
           reason: notes,
-          metadata: { expectedCash, actualCash, variance } as Prisma.InputJsonValue,
+          metadata: {
+            previousExpectedCash: expectedCash,
+            previousActualCash: actualCash,
+            previousVariance: variance,
+            previousVarianceStatus: shift.varianceStatus ?? null,
+          } as Prisma.InputJsonValue,
           idempotencyKey: `spa_audit_${crypto.randomUUID()}`,
         },
       });

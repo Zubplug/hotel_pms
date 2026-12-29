@@ -3453,7 +3453,17 @@ public partial class LocalRepository
         session.ReconciliationDecision = decision;
         session.ReconciliationNotes = notes;
         session.ControlStatus = decision == "REJECTED" ? "RETURNED" : decision;
-        session.VarianceStatus = decision == "APPROVED_WITH_VARIANCE" ? "ACCEPTED" : null;
+        session.VarianceStatus = decision == "APPROVED_WITH_VARIANCE"
+            ? "ACCEPTED"
+            : decision == "APPROVED" ? "BALANCED" : null;
+        if (decision == "REJECTED")
+        {
+            session.DeclaredCash = null;
+            session.Variance = null;
+            session.ClosedAt = null;
+            session.SubmittedAt = null;
+            session.SubmittedBy = null;
+        }
         session.ReviewStartedAt ??= reviewedAt;
         session.ReviewStartedBy ??= staffId;
         session.ApprovalDecision = decision;

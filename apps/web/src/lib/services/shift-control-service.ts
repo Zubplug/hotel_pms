@@ -361,6 +361,21 @@ export class ShiftControlService {
             }
           });
 
+    if (type === 'FRONT_DESK') {
+      const isBalanced = Math.abs(params.variance) <= 0.01;
+      await tx.reconciliationException.updateMany({
+        where: { frontdeskSessionId: shiftId, status: 'OPEN' },
+        data: {
+          status: isBalanced ? 'RESOLVED' : 'SUPERSEDED',
+          resolvedBy: ctx.userId,
+          resolvedAt: new Date(),
+          resolutionNotes: isBalanced
+            ? 'Shift resubmitted with zero variance.'
+            : 'Superseded by resubmitted shift count.',
+        },
+      });
+    }
+
     await this.audit(tx, {
       propertyId: params.propertyId,
       posSessionId: type === 'POS' ? shiftId : undefined,
@@ -435,6 +450,7 @@ export class ShiftControlService {
 
       const updateData = {
         controlStatus: 'APPROVED' as const,
+        varianceStatus: 'BALANCED',
         approvalDecision: 'APPROVED',
         approvedBy: ctx.userId,
         approvedAt: new Date(),
@@ -455,6 +471,15 @@ export class ShiftControlService {
         if (settlement) await tx.posSettlement.update({ where: { id: settlement.id }, data: { authorizerId: ctx.userId } });
       } else {
         updated = await tx.frontdeskSession.update({ where: { id: shiftId }, data: updateData });
+        await tx.reconciliationException.updateMany({
+          where: { frontdeskSessionId: shiftId, status: 'OPEN' },
+          data: {
+            status: 'RESOLVED',
+            resolvedBy: ctx.userId,
+            resolvedAt: new Date(),
+            resolutionNotes: 'Shift approved with zero variance.',
+          },
+        });
       }
 
       await this.audit(tx, {
@@ -654,6 +679,7 @@ export class ShiftControlService {
 
       const updateData = {
         controlStatus: 'RECONCILED' as const,
+        varianceStatus: 'BALANCED',
         approvalDecision: 'APPROVED', // Still an approval conceptually
         approvedBy: ctx.userId,
         approvedAt: new Date(),
@@ -807,6 +833,15 @@ export class ShiftControlService {
         });
       }
 
+      const previousExpectedCash = type === 'POS'
+        ? Number(shift.expectedCash ?? 0)
+        : Number(shift.systemExpectedCash ?? 0);
+      const previousDeclaredCash = type === 'POS'
+        ? (shift.actualCash != null ? Number(shift.actualCash) : null)
+        : (shift.declaredCash != null ? Number(shift.declaredCash) : null);
+      const previousVariance = shift.variance != null ? Number(shift.variance) : null;
+      const previousVarianceStatus = shift.varianceStatus ?? null;
+
       let updated;
       if (type === 'POS') {
         updated = await tx.posSession.update({
@@ -814,6 +849,9 @@ export class ShiftControlService {
           data: {
             status: PosSessionStatus.OPEN,
             controlStatus: 'OPEN',
+            varianceStatus: null,
+            actualCash: null,
+            variance: null,
             approvalDecision: 'REJECTED',
             approvalNotes: notes,
             reviewStartedAt: null,
@@ -836,6 +874,9 @@ export class ShiftControlService {
           data: {
             status: FrontdeskSessionStatus.OPEN,
             controlStatus: 'OPEN',
+            varianceStatus: null,
+            declaredCash: null,
+            variance: null,
             approvalDecision: 'REJECTED',
             approvalNotes: notes,
             closingAt: null,
@@ -849,6 +890,15 @@ export class ShiftControlService {
             cashHandoverId: null,
             handoverAt: null,
             depositedAt: null,
+          },
+        });
+        await tx.reconciliationException.updateMany({
+          where: { frontdeskSessionId: shiftId, status: 'OPEN' },
+          data: {
+            status: 'SUPERSEDED',
+            resolvedBy: ctx.userId,
+            resolvedAt: new Date(),
+            resolutionNotes: `Shift returned for correction: ${notes}`,
           },
         });
       }
@@ -866,6 +916,10 @@ export class ShiftControlService {
           notes,
           reopenedForOperationalCorrection: true,
           cancelledPendingHandover: Boolean(canReopenApproved && shift.cashHandoverId),
+          previousExpectedCash,
+          previousDeclaredCash,
+          previousVariance,
+          previousVarianceStatus,
         },
       });
 

@@ -98,15 +98,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (['APPROVED', 'APPROVED_WITH_VARIANCE', 'HANDOVER_PENDING', 'HANDED_OVER', 'DEPOSITED', 'RECONCILED'].includes(String(current.controlStatus))) {
       return errorResponse('CONFLICT', 'A financially controlled shift cannot be closed again', 409);
     }
-    const expected = Number(current.openingFloat || 0) + current.cashMovements.reduce((total, movement) => {
-      const amount = Number(movement.amount);
-      return ['PAYMENT', 'CASH_IN', 'CASH_TRANSFER_IN', 'ADJUSTMENT'].includes(movement.type) ? total + amount : ['REFUND', 'PAID_OUT', 'CASH_DROP', 'CASH_TRANSFER_OUT'].includes(movement.type) ? total - amount : total;
-    }, 0);
-    const variance = declared - expected;
     const closed = await prisma.$transaction(async tx => {
+      const activity = await ShiftControlService.getCashActivity(tx, 'FRONT_DESK', id);
+      const expected = activity.expectedCash;
+      const variance = declared - expected;
       // ShiftControlService.submitShift() is the single authoritative path for
       // OPEN → SUBMITTED and RETURNED → SUBMITTED transitions. It writes the
-      // shiftControlAudit record atomically inside this transaction.
+      // shiftControlAudit record atomically inside this transaction and resolves
+      // or supersedes any prior OPEN reconciliation exceptions.
       const updated = await ShiftControlService.submitShift(ctx, tx, 'FRONT_DESK', id, {
         declaredCash: declared,
         expectedCash: expected,
@@ -115,7 +114,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         propertyId: current.propertyId,
       });
       await tx.frontdeskSessionAudit.create({ data: { frontdeskSessionId: id, action: 'CLOSED', performedBy: staff.id, notes: `Declared ${declared}; expected ${expected}; variance ${variance}` } });
-      if (variance !== 0) {
+      if (Math.abs(variance) > 0.01) {
         const property = await tx.property.findUnique({ where: { id: current.propertyId }, select: { cashVarianceNightAuditTolerance: true } });
         const toleranceLimit = Number(property?.cashVarianceNightAuditTolerance ?? 5000);
         await tx.reconciliationException.create({ data: { propertyId: current.propertyId, frontdeskSessionId: id, type: variance > 0 ? 'CASH_OVER' : 'CASH_SHORT', severity: Math.abs(variance) > toleranceLimit ? 'HIGH' : 'MEDIUM', amount: Math.abs(variance), source: 'CASH_RECONCILIATION', reason: variance > 0 ? 'Cash overage' : 'Cash shortage' } });

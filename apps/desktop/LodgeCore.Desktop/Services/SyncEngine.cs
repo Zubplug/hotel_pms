@@ -1976,14 +1976,22 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                             "CLOSED" or "CLOSING" => "SUBMITTED",
                             _ => localSession.ControlStatus
                         };
-                    localSession.VarianceStatus = sessionEl.TryGetProperty("varianceStatus", out var varianceStatus) && varianceStatus.ValueKind != JsonValueKind.Null
-                        ? varianceStatus.GetString() : localSession.VarianceStatus;
+                    if (sessionEl.TryGetProperty("varianceStatus", out var varianceStatus))
+                        localSession.VarianceStatus = varianceStatus.ValueKind == JsonValueKind.Null ? null : varianceStatus.GetString();
 
                     if (sessionEl.TryGetProperty("businessDate", out var businessDate) && DateTime.TryParse(businessDate.GetString(), out var parsedBusinessDate)) localSession.BusinessDate = parsedBusinessDate;
                     if (sessionEl.TryGetProperty("openingFloat", out var openingFloat) && decimal.TryParse(openingFloat.ToString(), out var parsedOpeningFloat)) localSession.OpeningFloat = parsedOpeningFloat;
                     if (sessionEl.TryGetProperty("systemExpectedCash", out var expectedCash) && decimal.TryParse(expectedCash.ToString(), out var parsedExpectedCash)) localSession.SystemExpectedCash = parsedExpectedCash;
-                    if (sessionEl.TryGetProperty("declaredCash", out var declaredCash) && declaredCash.ValueKind != System.Text.Json.JsonValueKind.Null && decimal.TryParse(declaredCash.ToString(), out var parsedDeclaredCash)) localSession.DeclaredCash = parsedDeclaredCash;
-                    if (sessionEl.TryGetProperty("variance", out var variance) && variance.ValueKind != System.Text.Json.JsonValueKind.Null && decimal.TryParse(variance.ToString(), out var parsedVariance)) localSession.Variance = parsedVariance;
+                    if (sessionEl.TryGetProperty("declaredCash", out var declaredCash))
+                    {
+                        if (declaredCash.ValueKind == System.Text.Json.JsonValueKind.Null) localSession.DeclaredCash = null;
+                        else if (decimal.TryParse(declaredCash.ToString(), out var parsedDeclaredCash)) localSession.DeclaredCash = parsedDeclaredCash;
+                    }
+                    if (sessionEl.TryGetProperty("variance", out var variance))
+                    {
+                        if (variance.ValueKind == System.Text.Json.JsonValueKind.Null) localSession.Variance = null;
+                        else if (decimal.TryParse(variance.ToString(), out var parsedVariance)) localSession.Variance = parsedVariance;
+                    }
                     if (sessionEl.TryGetProperty("openedAt", out var openedAt) && DateTime.TryParse(openedAt.GetString(), out var parsedOpenedAt)) localSession.OpenedAt = parsedOpenedAt;
                     if (sessionEl.TryGetProperty("closingAt", out var closingAt) && closingAt.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(closingAt.GetString(), out var parsedClosingAt)) localSession.ClosingAt = parsedClosingAt;
                     if (sessionEl.TryGetProperty("closedAt", out var closedAt) && closedAt.ValueKind != System.Text.Json.JsonValueKind.Null && DateTime.TryParse(closedAt.GetString(), out var parsedClosedAt)) localSession.ClosedAt = parsedClosedAt;
@@ -3150,7 +3158,8 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                             "CLOSED" => "SUBMITTED",
                             _ => posSession.ControlStatus
                         };
-                    posSession.VarianceStatus = el.TryGetProperty("varianceStatus", out var vsStatus) && vsStatus.ValueKind != System.Text.Json.JsonValueKind.Null ? vsStatus.GetString() : posSession.VarianceStatus;
+                    if (el.TryGetProperty("varianceStatus", out var vsStatus))
+                        posSession.VarianceStatus = vsStatus.ValueKind == System.Text.Json.JsonValueKind.Null ? null : vsStatus.GetString();
                     posSession.BankingModel = el.TryGetProperty("bankingModel", out var bm) && bm.ValueKind != System.Text.Json.JsonValueKind.Null ? bm.GetString() ?? "CENTRAL_CASHIER" : "CENTRAL_CASHIER";
                     posSession.BankType = el.TryGetProperty("bankType", out var bt) && bt.ValueKind != System.Text.Json.JsonValueKind.Null ? bt.GetString() ?? "CENTRAL" : "CENTRAL";
                     posSession.PrimaryOperatorId = incomingPrimaryOperatorId ?? posSession.PrimaryOperatorId;
@@ -3167,8 +3176,16 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     posSession.CashIn = el.TryGetProperty("cashIn", out var ci) ? (ci.ValueKind == System.Text.Json.JsonValueKind.Number ? ci.GetDecimal() : 0m) : 0m;
                     posSession.CashOut = el.TryGetProperty("cashOut", out var co) ? (co.ValueKind == System.Text.Json.JsonValueKind.Number ? co.GetDecimal() : 0m) : 0m;
                     posSession.ExpectedCash = el.TryGetProperty("expectedCash", out var ec) ? (ec.ValueKind == System.Text.Json.JsonValueKind.Number ? ec.GetDecimal() : 0m) : 0m;
-                    if (el.TryGetProperty("actualCash", out var ac) && ac.ValueKind == System.Text.Json.JsonValueKind.Number) posSession.ActualCash = ac.GetDecimal();
-                    if (el.TryGetProperty("variance", out var va) && va.ValueKind == System.Text.Json.JsonValueKind.Number) posSession.Variance = va.GetDecimal();
+                    if (el.TryGetProperty("actualCash", out var ac))
+                    {
+                        if (ac.ValueKind == System.Text.Json.JsonValueKind.Null) posSession.ActualCash = null;
+                        else if (ac.ValueKind == System.Text.Json.JsonValueKind.Number) posSession.ActualCash = ac.GetDecimal();
+                    }
+                    if (el.TryGetProperty("variance", out var va))
+                    {
+                        if (va.ValueKind == System.Text.Json.JsonValueKind.Null) posSession.Variance = null;
+                        else if (va.ValueKind == System.Text.Json.JsonValueKind.Number) posSession.Variance = va.GetDecimal();
+                    }
                     
                     posSession.ApprovedBy = el.TryGetProperty("approvedBy", out var ap) && ap.ValueKind != System.Text.Json.JsonValueKind.Null ? ap.GetString() : null;
                     if (el.TryGetProperty("approvedAt", out var apa) && apa.ValueKind != System.Text.Json.JsonValueKind.Null) posSession.ApprovedAt = apa.GetDateTime();

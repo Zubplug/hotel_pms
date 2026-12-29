@@ -1613,6 +1613,18 @@ export async function POST(req: NextRequest) {
                 variance,
               },
             });
+            await tx.reconciliationException.updateMany({
+              where: { frontdeskSessionId: sessionId, status: "OPEN" },
+              data: {
+                status: Math.abs(variance) <= 0.01 ? "RESOLVED" : "SUPERSEDED",
+                resolvedBy: actorId,
+                resolvedAt: occurredAt ? new Date(occurredAt) : new Date(),
+                resolutionNotes:
+                  Math.abs(variance) <= 0.01
+                    ? "Offline shift resubmitted with zero variance."
+                    : "Superseded by offline shift resubmission.",
+              },
+            });
             await tx.frontdeskSessionAudit.create({
               data: {
                 frontdeskSessionId: sessionId,
@@ -1718,6 +1730,8 @@ export async function POST(req: NextRequest) {
               }
             }
 
+            const isApprovedZeroVariance = decision === "APPROVED";
+            const isRejected = decision === "REJECTED";
             await tx.frontdeskSession.update({
               where: { id: sessionId },
               data: {
@@ -1727,18 +1741,45 @@ export async function POST(req: NextRequest) {
                 varianceStatus:
                   decision === "APPROVED_WITH_VARIANCE"
                     ? "ACCEPTED"
-                    : current.varianceStatus,
+                    : isApprovedZeroVariance
+                      ? "BALANCED"
+                      : isRejected
+                        ? null
+                        : current.varianceStatus,
+                ...(isRejected
+                  ? {
+                      declaredCash: null,
+                      variance: null,
+                      closedAt: null,
+                      submittedAt: null,
+                      submittedBy: null,
+                    }
+                  : {}),
                 approvalDecision: decision,
                 approvalNotes: payload.notes || null,
-                approvedBy: decision === "REJECTED" ? null : actorId,
-                approvedAt:
-                  decision === "REJECTED"
-                    ? null
-                    : payload.reviewedAt
-                      ? new Date(payload.reviewedAt)
-                      : new Date(),
+                approvedBy: isRejected ? null : actorId,
+                approvedAt: isRejected
+                  ? null
+                  : payload.reviewedAt
+                    ? new Date(payload.reviewedAt)
+                    : new Date(),
               },
             });
+            if (isRejected || isApprovedZeroVariance) {
+              await tx.reconciliationException.updateMany({
+                where: { frontdeskSessionId: sessionId, status: "OPEN" },
+                data: {
+                  status: isRejected ? "SUPERSEDED" : "RESOLVED",
+                  resolvedBy: actorId,
+                  resolvedAt: payload.reviewedAt
+                    ? new Date(payload.reviewedAt)
+                    : new Date(),
+                  resolutionNotes: isRejected
+                    ? payload.notes || "Shift returned for correction."
+                    : "Shift approved with zero variance.",
+                },
+              });
+            }
             await tx.frontdeskSessionAudit.create({
               data: {
                 frontdeskSessionId: sessionId,
