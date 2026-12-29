@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
       const organization = await tx.organization.create({ data: { name: parsed.data.organizationName, slug } });
       const user = await tx.user.create({ data: { email, firstName: parsed.data.firstName, middleName: parsed.data.middleName || null, lastName: parsed.data.lastName, passwordHash, emailVerifiedAt: null } });
       await tx.organizationMembership.create({ data: { userId: user.id, organizationId: organization.id, role: 'OWNER', status: 'ACTIVE' } });
+      await tx.organization.update({ where: { id: organization.id }, data: { portalOwnerUserId: user.id } });
       const isSpaTrack = parsed.data.productTrack === 'SPA';
       const isMobileSpa = isSpaTrack && parsed.data.spaOperatingMode === 'MOBILE_ONLY';
       const coverageLabel =
