@@ -23,6 +23,7 @@ import {
   validateSpaIntakeAndConsents,
 } from "@hotel-pms/types";
 import { signConsultationRoomToken } from "@/lib/spa-consultation-auth";
+import { sendMobileArrivalPinNotifications } from "@/lib/notifications/mobile-pin-delivery";
 
 const BookSchema = z.object({
   locationCode: z.string().optional().nullable(),
@@ -633,6 +634,21 @@ export async function POST(
       }
     }
 
+    let pinDelivery: Awaited<ReturnType<typeof sendMobileArrivalPinNotifications>> | null = null;
+    if (result.arrivalPin) {
+      pinDelivery = await sendMobileArrivalPinNotifications({
+        spaName: location.name,
+        appointmentNumber: result.appointment.appointmentNumber,
+        serviceName: result.serviceName,
+        scheduledStartIso: result.appointment.scheduledStart.toISOString(),
+        deliveryAddress: body.deliveryAddress?.trim() || null,
+        customerName: body.customerName,
+        customerPhone: body.customerPhone,
+        customerEmail: body.customerEmail || null,
+        arrivalPin: result.arrivalPin,
+      });
+    }
+
     return NextResponse.json(
       {
         appointment: {
@@ -648,7 +664,7 @@ export async function POST(
         },
         consultationRoomId: result.consultationRoomId,
         consultationAccessToken,
-        ...(result.arrivalPin ? { arrivalPin: result.arrivalPin } : {}),
+        ...(result.arrivalPin ? { arrivalPin: result.arrivalPin, pinDelivery } : {}),
         confirmationIcs,
       },
       { status: 201 },
