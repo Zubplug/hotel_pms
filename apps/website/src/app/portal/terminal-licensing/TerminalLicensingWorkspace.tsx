@@ -783,7 +783,7 @@ export function TerminalLicensingWorkspace({
             </div>
             <div className="portal-empty-body">
               {rows.length === 0
-                ? "Add an active property with a PMS subscription before issuing desktop terminal enrollment keys."
+                ? "Add an active property with a PMS or Spa subscription before issuing desktop terminal enrollment keys."
                 : "Adjust your filter or search query to view other properties in your organization."}
             </div>
             {rows.length === 0 ? (

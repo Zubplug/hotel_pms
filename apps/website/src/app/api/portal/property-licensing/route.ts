@@ -78,7 +78,11 @@ export async function GET() {
       },
     });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load terminal licensing" }, { status: 401 });
+    const msg = error instanceof Error ? error.message : "Unable to load terminal licensing";
+    return NextResponse.json(
+      { error: msg },
+      { status: msg === "FORBIDDEN" ? 403 : 401 },
+    );
   }
 }
 
@@ -88,7 +92,15 @@ export async function POST(request: NextRequest) {
     if (!body.propertyId) return NextResponse.json({ error: "Property is required" }, { status: 400 });
     const property = await authorizedProperty(body.propertyId);
     const eligibility = await resolvePropertyLicense(property.id, property.organizationId);
-    if (!eligibility.eligible) return NextResponse.json({ error: `Property is not entitled to MODULE_PMS`, code: eligibility.reason }, { status: 402 });
+    if (!eligibility.eligible) {
+      return NextResponse.json(
+        {
+          error: "Property is not entitled to desktop enrollment (requires an active PMS or Spa subscription).",
+          code: eligibility.reason,
+        },
+        { status: 402 },
+      );
+    }
     const generated = createPropertyEnrollmentSecret();
     const license = await prisma.propertyLicenseEnrollment.upsert({
       where: { propertyId: property.id },
@@ -98,7 +110,8 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({ data: { license, enrollmentKey: generated.rawKey } }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to generate enrollment key" }, { status: 400 });
+    const msg = error instanceof Error ? error.message : "Unable to generate enrollment key";
+    return NextResponse.json({ error: msg }, { status: msg === "FORBIDDEN" ? 403 : 400 });
   }
 }
 
