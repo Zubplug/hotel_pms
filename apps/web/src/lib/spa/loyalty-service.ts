@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import prisma, {
   calculateSpaPointsEarned,
   calculateSpaPointsRedemption,
+  extractSpaLoyaltyRules,
   resolveLoyaltyTier,
   type Prisma,
 } from '@hotel-pms/db';
@@ -370,6 +371,13 @@ export async function awardSpaPointsInTx(
   if (program.earnOnPackages) eligibleNetPaid += Math.max(0, params.packageAmountPaid || 0);
   if (program.earnOnMemberships) eligibleNetPaid += Math.max(0, params.membershipAmountPaid || 0);
 
+  const loc = await tx.spaLocation.findFirst({
+    where: { organizationId: params.organizationId, propertyId: params.propertyId, isActive: true },
+    select: { deliveryFeeConfig: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  const extRules = extractSpaLoyaltyRules(loc?.deliveryFeeConfig);
+
   const earned = calculateSpaPointsEarned({
     eligibleNetPaid,
     lifetimePointsEarned: account.lifetimePointsEarned,
@@ -378,6 +386,9 @@ export async function awardSpaPointsInTx(
       earnCurrencyUnit: Number(program.earnCurrencyUnit),
       earnPointsPerUnit: Number(program.earnPointsPerUnit),
     },
+    minEarnSpend: extRules.minEarnSpend,
+    maxPointsPerOrder: extRules.maxPointsPerOrder,
+    itemRules: extRules.itemRules,
   });
 
   if (earned.pointsEarned <= 0) {

@@ -131,3 +131,38 @@ test('calculateSpaPointsEarned awards tier-scaled points strictly on eligible pa
   });
   assert.equal(zeroCash.pointsEarned, 0);
 });
+
+test('calculateSpaPointsEarned enforces minEarnSpend, per-item overrides, FEE exclusion, and order cap', () => {
+  const program = { isEnabled: true, earnCurrencyUnit: 1000, earnPointsPerUnit: 2 };
+
+  // ₦200 order below ₦5,000 minimum earns 0 points
+  const tinyOrder = calculateSpaPointsEarned({
+    eligibleNetPaid: 200,
+    lifetimePointsEarned: 0,
+    program,
+    minEarnSpend: 5000,
+  });
+  assert.equal(tinyOrder.pointsEarned, 0);
+
+  // Per-item rules: FIXED (40 * 2 = 80), MULTIPLIER (10k/1k*2*2 = 40), EXCLUDED (0), FEE (0)
+  const mixed = calculateSpaPointsEarned({
+    eligibleNetPaid: 45000,
+    lifetimePointsEarned: 0,
+    program,
+    minEarnSpend: 5000,
+    maxPointsPerOrder: 100,
+    itemRules: {
+      'svc-massage': { mode: 'FIXED', value: 40 },
+      'svc-vip': { mode: 'MULTIPLIER', value: 2 },
+      'prod-clearance': { mode: 'EXCLUDED' },
+    },
+    items: [
+      { id: 'svc-massage', kind: 'SERVICE', netPaid: 20000, quantity: 2 },
+      { id: 'svc-vip', kind: 'SERVICE', netPaid: 10000, quantity: 1 },
+      { id: 'prod-clearance', kind: 'RETAIL', netPaid: 15000, quantity: 1 },
+      { id: 'travel-fee', kind: 'FEE', netPaid: 8500, quantity: 1 },
+    ],
+  });
+  // 80 + 40 = 120 capped to 100
+  assert.equal(mixed.pointsEarned, 100);
+});

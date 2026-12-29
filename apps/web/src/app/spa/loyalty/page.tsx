@@ -23,6 +23,7 @@ import {
   SPA_LOYALTY_TIERS,
   type SpaLoyaltyProgramSummary,
 } from '@/lib/spa/pos-utils';
+import { LoyaltyRulesCard } from '@/components/spa/admin/LoyaltyRulesCard';
 
 type LoyaltyAccountRow = {
   id: string;
@@ -552,6 +553,8 @@ export default function SpaLoyaltyPage() {
           </div>
         </div>
       </div>
+
+      <LoyaltyRulesCard />
 
       {/* Customer Leaderboard + Ledger */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">

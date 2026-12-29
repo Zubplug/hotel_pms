@@ -122,7 +122,7 @@ export default function SpaPosShiftPage() {
                 e.preventDefault();
                 const ok = await runAction(
                   {
-                    action: 'OPEN',
+                    action: 'OPEN_SHIFT',
                     openingCash: Number(openingCash || 0),
                     notes: openNotes.trim() || undefined,
                   },
@@ -260,7 +260,9 @@ export default function SpaPosShiftPage() {
                   }
                   const ok = await runAction(
                     {
-                      action: moveDir,
+                      action: 'CASH_MOVEMENT',
+                      sessionId: active.id,
+                      direction: moveDir,
                       amount: amt,
                       reason: moveReason.trim(),
                     },
@@ -335,11 +337,16 @@ export default function SpaPosShiftPage() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  if (actualCash.trim() === '' || !Number.isFinite(Number(actualCash)) || Number(actualCash) < 0) {
+                    toast.error('Please enter the actual counted cash amount');
+                    return;
+                  }
                   const ok = await runAction(
                     {
-                      action: 'CLOSE',
-                      actualCash: parsedActual,
-                      notes: closeNotes.trim() || undefined,
+                      action: 'CLOSE_SHIFT',
+                      sessionId: active.id,
+                      actualCash: Number(actualCash),
+                      declarationNotes: closeNotes.trim() || undefined,
                     },
                     'Shift closed and reconciled',
                   );
