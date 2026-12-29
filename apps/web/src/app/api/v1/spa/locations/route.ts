@@ -24,7 +24,7 @@ const deliveryFeeConfigSchema = z
   .optional();
 
 const enabledHubCategoriesSchema = z.array(spaServiceHubKeySchema).nullable().optional();
-const deliveryZonesSchema = z.array(spaDeliveryZoneSchema).max(50).nullable().optional();
+const deliveryZonesSchema = z.array(spaDeliveryZoneSchema).max(200).nullable().optional();
 
 const createLocationSchema = z.object({
   propertyId: z.string().uuid().optional(),
