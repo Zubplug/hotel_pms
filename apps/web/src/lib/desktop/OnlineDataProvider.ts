@@ -23,6 +23,38 @@ async function apiFetchResult<T = any>(url: string, options: RequestInit = {}): 
   }
 }
 
+const SPA_READ_TTL_MS = 8_000;
+const spaReadCache = new Map<string, { ts: number; res: { data: any; error: string | null } }>();
+const spaReadInFlight = new Map<string, Promise<{ data: any; error: string | null }>>();
+
+function dedupedSpaRead<T = any>(
+  key: string,
+  loader: () => Promise<{ data: T; error: string | null }>,
+): Promise<{ data: T; error: string | null }> {
+  const cached = spaReadCache.get(key);
+  if (cached && Date.now() - cached.ts < SPA_READ_TTL_MS && !cached.res.error) {
+    return Promise.resolve(cached.res);
+  }
+  const existing = spaReadInFlight.get(key);
+  if (existing) return existing;
+  const promise = loader()
+    .then((res) => {
+      if (!res.error) {
+        spaReadCache.set(key, { ts: Date.now(), res });
+      }
+      return res;
+    })
+    .finally(() => {
+      spaReadInFlight.delete(key);
+    });
+  spaReadInFlight.set(key, promise);
+  return promise;
+}
+
+function invalidateSpaReadCache() {
+  spaReadCache.clear();
+}
+
 const SPA_BOOTSTRAP_TTL_MS = 5 * 60 * 1000;
 const spaBootstrapCache = new Map<string, { at: number; result: { data: any; error: string | null } }>();
 const spaBootstrapInFlight = new Map<string, Promise<{ data: any; error: string | null }>>();
@@ -858,34 +890,37 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
   },
   spa: {
     getSnapshot: async (params) => {
-      const bootRes = await getSpaBootstrap(params?.propertyId);
-      if (bootRes.error) return { data: null, error: bootRes.error };
-      const boot = bootRes.data;
-      const locId = params?.spaLocationId || boot.defaultLocationId;
-      const dateQs = params?.date ? `&date=${encodeURIComponent(params.date)}` : '';
-      const [svcRes, thRes, rmRes, resRes, appRes] = await Promise.all([
-        apiFetchResult(`/api/v1/spa/services?spaLocationId=${encodeURIComponent(locId)}`),
-        apiFetchResult(`/api/v1/spa/therapists?spaLocationId=${encodeURIComponent(locId)}`),
-        apiFetchResult(`/api/v1/spa/rooms?spaLocationId=${encodeURIComponent(locId)}`),
-        apiFetchResult(`/api/v1/spa/resources?spaLocationId=${encodeURIComponent(locId)}`),
-        apiFetchResult(`/api/v1/spa/appointments?spaLocationId=${encodeURIComponent(locId)}${dateQs}`),
-      ]);
-      return {
-        data: {
-          operatingMode: boot.operatingMode,
-          propertyId: boot.propertyId,
-          locations: boot.locations ?? [],
-          defaultLocationId: locId,
-          categories: svcRes.data?.categories ?? [],
-          services: svcRes.data?.services ?? [],
-          therapists: thRes.data?.therapists ?? [],
-          rooms: rmRes.data?.rooms ?? [],
-          resources: resRes.data?.resources ?? [],
-          equipment: rmRes.data?.equipment ?? [],
-          appointments: appRes.data?.appointments ?? [],
-        },
-        error: appRes.error || svcRes.error || thRes.error || rmRes.error || resRes.error || null,
-      };
+      const key = `snapshot:${params?.propertyId || ''}:${params?.spaLocationId || ''}:${params?.date || ''}`;
+      return dedupedSpaRead(key, async () => {
+        const bootRes = await getSpaBootstrap(params?.propertyId);
+        if (bootRes.error) return { data: null, error: bootRes.error };
+        const boot = bootRes.data;
+        const locId = params?.spaLocationId || boot.defaultLocationId;
+        const dateQs = params?.date ? `&date=${encodeURIComponent(params.date)}` : '';
+        const [svcRes, thRes, rmRes, resRes, appRes] = await Promise.all([
+          apiFetchResult(`/api/v1/spa/services?spaLocationId=${encodeURIComponent(locId)}`),
+          apiFetchResult(`/api/v1/spa/therapists?spaLocationId=${encodeURIComponent(locId)}`),
+          apiFetchResult(`/api/v1/spa/rooms?spaLocationId=${encodeURIComponent(locId)}`),
+          apiFetchResult(`/api/v1/spa/resources?spaLocationId=${encodeURIComponent(locId)}`),
+          apiFetchResult(`/api/v1/spa/appointments?spaLocationId=${encodeURIComponent(locId)}${dateQs}`),
+        ]);
+        return {
+          data: {
+            operatingMode: boot.operatingMode,
+            propertyId: boot.propertyId,
+            locations: boot.locations ?? [],
+            defaultLocationId: locId,
+            categories: svcRes.data?.categories ?? [],
+            services: svcRes.data?.services ?? [],
+            therapists: thRes.data?.therapists ?? [],
+            rooms: rmRes.data?.rooms ?? [],
+            resources: resRes.data?.resources ?? [],
+            equipment: rmRes.data?.equipment ?? [],
+            appointments: appRes.data?.appointments ?? [],
+          },
+          error: appRes.error || svcRes.error || thRes.error || rmRes.error || resRes.error || null,
+        };
+      });
     },
     searchCustomers: async (query: string, propertyId?: string | null) => {
       const qs = new URLSearchParams({ q: query });
@@ -893,27 +928,43 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       return apiFetchResult(`/api/v1/spa/guests?${qs.toString()}`);
     },
     registerCustomer: async (data: any) => apiFetchResult('/api/v1/spa/guests', { method: 'POST', body: JSON.stringify(data) }),
-    createAppointment: async (data: any) => apiFetchResult('/api/v1/spa/appointments', { method: 'POST', body: JSON.stringify(data) }),
-    updateAppointmentStatus: async (appointmentId: string, action, reason?: string) =>
-      apiFetchResult(`/api/v1/spa/appointments/${encodeURIComponent(appointmentId)}`, {
+    createAppointment: async (data: any) => {
+      const res = await apiFetchResult('/api/v1/spa/appointments', { method: 'POST', body: JSON.stringify(data) });
+      invalidateSpaReadCache();
+      return res;
+    },
+    updateAppointmentStatus: async (appointmentId: string, action, reason?: string) => {
+      const res = await apiFetchResult(`/api/v1/spa/appointments/${encodeURIComponent(appointmentId)}`, {
         method: 'PATCH',
         body: JSON.stringify({ action, reason }),
-      }),
-    rescheduleAppointment: async (appointmentId: string, scheduledStart: string, reason?: string) =>
-      apiFetchResult(`/api/v1/spa/appointments/${encodeURIComponent(appointmentId)}`, {
+      });
+      invalidateSpaReadCache();
+      return res;
+    },
+    rescheduleAppointment: async (appointmentId: string, scheduledStart: string, reason?: string) => {
+      const res = await apiFetchResult(`/api/v1/spa/appointments/${encodeURIComponent(appointmentId)}`, {
         method: 'PATCH',
         body: JSON.stringify({ action: 'RESCHEDULE', scheduledStart, reason }),
-      }),
-    transitionSession: async (sessionId: string, action, payload) =>
-      apiFetchResult(`/api/v1/spa/sessions/${encodeURIComponent(sessionId)}/transition`, {
+      });
+      invalidateSpaReadCache();
+      return res;
+    },
+    transitionSession: async (sessionId: string, action, payload) => {
+      const res = await apiFetchResult(`/api/v1/spa/sessions/${encodeURIComponent(sessionId)}/transition`, {
         method: 'POST',
         body: JSON.stringify({ action, ...payload }),
-      }),
-    updateRoomStatus: async (roomId: string, status) =>
-      apiFetchResult('/api/v1/spa/rooms', {
+      });
+      invalidateSpaReadCache();
+      return res;
+    },
+    updateRoomStatus: async (roomId: string, status) => {
+      const res = await apiFetchResult('/api/v1/spa/rooms', {
         method: 'PATCH',
         body: JSON.stringify({ kind: 'ROOM', id: roomId, status }),
-      }),
+      });
+      invalidateSpaReadCache();
+      return res;
+    },
     getInventory: async (params) => {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);
@@ -932,19 +983,30 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);
       if (params?.spaLocationId) qs.set('spaLocationId', params.spaLocationId);
-      return apiFetchResult(`/api/v1/spa/pos/workspace${qs.toString() ? `?${qs.toString()}` : ''}`);
+      const url = `/api/v1/spa/pos/workspace${qs.toString() ? `?${qs.toString()}` : ''}`;
+      return dedupedSpaRead(`pos-ws:${url}`, () => apiFetchResult(url));
     },
-    checkoutPosOrder: async (data: any) =>
-      apiFetchResult('/api/v1/spa/pos/checkout', { method: 'POST', body: JSON.stringify(data) }),
-    refundPosOrder: async (data: any) =>
-      apiFetchResult('/api/v1/spa/pos/refund', { method: 'POST', body: JSON.stringify(data) }),
+    checkoutPosOrder: async (data: any) => {
+      const res = await apiFetchResult('/api/v1/spa/pos/checkout', { method: 'POST', body: JSON.stringify(data) });
+      invalidateSpaReadCache();
+      return res;
+    },
+    refundPosOrder: async (data: any) => {
+      const res = await apiFetchResult('/api/v1/spa/pos/refund', { method: 'POST', body: JSON.stringify(data) });
+      invalidateSpaReadCache();
+      return res;
+    },
     getShiftOverview: async (params) => {
       const qs = new URLSearchParams();
       if (params?.spaLocationId) qs.set('spaLocationId', params.spaLocationId);
-      return apiFetchResult(`/api/v1/spa/pos/shifts${qs.toString() ? `?${qs.toString()}` : ''}`);
+      const url = `/api/v1/spa/pos/shifts${qs.toString() ? `?${qs.toString()}` : ''}`;
+      return dedupedSpaRead(`shifts:${url}`, () => apiFetchResult(url));
     },
-    manageShift: async (data: any) =>
-      apiFetchResult('/api/v1/spa/pos/shifts', { method: 'POST', body: JSON.stringify(data) }),
+    manageShift: async (data: any) => {
+      const res = await apiFetchResult('/api/v1/spa/pos/shifts', { method: 'POST', body: JSON.stringify(data) });
+      invalidateSpaReadCache();
+      return res;
+    },
     getMemberships: async (params) => {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);

@@ -136,6 +136,34 @@ export default function SpaTherapistsPage() {
   // Create Practitioner Modal
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [form, setForm] = useState(emptyPractitionerForm);
+  const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [linkableStaff, setLinkableStaff] = useState<
+    Array<{
+      id: string;
+      fullName: string;
+      email: string | null;
+      phone: string | null;
+      position: string | null;
+      department: string | null;
+      hasLogin: boolean;
+    }>
+  >([]);
+
+  useEffect(() => {
+    if (!createModalOpen) return;
+    let active = true;
+    fetch('/api/v1/spa/therapists/linkable-staff', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { staff: [] }))
+      .then((json) => {
+        if (active) setLinkableStaff(Array.isArray(json.staff) ? json.staff : []);
+      })
+      .catch(() => {
+        if (active) setLinkableStaff([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [createModalOpen]);
 
   // Shifts & Leave Modal
   const [scheduleTherapist, setScheduleTherapist] = useState<TherapistItem | null>(null);
@@ -253,6 +281,7 @@ export default function SpaTherapistsPage() {
       .filter(Boolean);
     const res = await provider.spa.mutateSetup('therapists', 'POST', {
       spaLocationId: locationId,
+      staffId: selectedStaffId || null,
       displayName: form.displayName.trim(),
       email: form.email.trim() || null,
       phone: form.phone.trim() || null,
@@ -279,8 +308,12 @@ export default function SpaTherapistsPage() {
       toast.error(res.error);
       return;
     }
-    const payload = res.data as { inviteSent?: boolean; inviteWarning?: string } | undefined;
-    if (payload?.inviteSent) {
+    const payload = res.data as
+      | { dualRoleLinked?: boolean; inviteSent?: boolean; inviteWarning?: string }
+      | undefined;
+    if (payload?.dualRoleLinked) {
+      toast.success('Dual-role linked! Keeps their existing role and adds Therapist Workspace.');
+    } else if (payload?.inviteSent) {
       toast.success('Practitioner added — welcome email sent to set login password');
     } else if (payload?.inviteWarning) {
       toast.warning(`Practitioner added, but invite email could not be sent: ${payload.inviteWarning}`);
@@ -289,6 +322,7 @@ export default function SpaTherapistsPage() {
     }
     setCreateModalOpen(false);
     setForm(emptyPractitionerForm());
+    setSelectedStaffId('');
     await loadData();
   }
 
@@ -811,6 +845,44 @@ export default function SpaTherapistsPage() {
             <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
               1. Basic Details
             </span>
+            {linkableStaff.length > 0 && (
+              <div className="rounded-xl border border-teal-500/25 bg-teal-500/[0.07] p-3">
+                <label className="mb-1 block text-xs font-semibold text-teal-200">
+                  Link Existing Staff (Dual Role — optional)
+                </label>
+                <select
+                  value={selectedStaffId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSelectedStaffId(id);
+                    const picked = linkableStaff.find((s) => s.id === id);
+                    if (picked) {
+                      setForm((prev) => ({
+                        ...prev,
+                        displayName: picked.fullName,
+                        email: picked.email || '',
+                        phone: picked.phone || '',
+                      }));
+                    }
+                  }}
+                  className="h-9 w-full rounded-xl border border-white/[0.12] bg-[#08111e] px-3 text-xs text-white outline-none focus:border-teal-400/60"
+                >
+                  <option value="">Create new therapist account</option>
+                  {linkableStaff.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.fullName}
+                      {s.position ? ` · ${s.position.replace(/_/g, ' ')}` : ''}
+                      {s.email ? ` (${s.email})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] leading-snug text-teal-100/80">
+                  {selectedStaffId
+                    ? 'Dual-role enabled: keeps their existing Receptionist / POS role and adds Therapist Workspace to their Switch Workspace menu (same login, no duplicate email).'
+                    : 'Already on staff as a Receptionist or Cashier? Pick them here instead of creating a second email.'}
+                </p>
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300">Full Name *</label>
               <input

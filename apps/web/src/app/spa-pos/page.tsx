@@ -83,7 +83,10 @@ function SpaPosCashierDashboardView() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const wsRes = await provider.spa.getPosWorkspace({});
+      const [wsRes, shiftRes] = await Promise.all([
+        provider.spa.getPosWorkspace({}),
+        provider.spa.getShiftOverview({}).catch(() => ({ data: null, error: null })),
+      ]);
       if (wsRes.error) {
         toast.error(wsRes.error);
       }
@@ -96,8 +99,9 @@ function SpaPosCashierDashboardView() {
       setRecentOrders(Array.isArray(ws.recentOrders) ? ws.recentOrders : []);
       setHeldCount(readHeldCartsCount(locId));
 
-      const shiftRes = await provider.spa.getShiftOverview({ spaLocationId: locId || null });
-      setActiveShift(shiftRes?.data?.activeShift ?? null);
+      if (shiftRes?.data && !shiftRes.error) {
+        setActiveShift(shiftRes.data.activeShift ?? null);
+      }
     } finally {
       setLoading(false);
     }

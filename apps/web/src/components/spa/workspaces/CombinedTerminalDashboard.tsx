@@ -89,6 +89,7 @@ export function CombinedTerminalDashboard() {
   const [rooms, setRooms] = useState<any[]>([]);
   const [recentOrders, setRecentOrders] = useState<RecentOrderRow[]>([]);
   const [activeShift, setActiveShift] = useState<ActiveShiftInfo | null>(null);
+  const [shiftLoaded, setShiftLoaded] = useState(false);
   const [heldCount, setHeldCount] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [walkInOpen, setWalkInOpen] = useState(false);
@@ -103,9 +104,12 @@ export function CombinedTerminalDashboard() {
     setLoading(true);
     try {
       const today = new Date().toISOString().slice(0, 10);
-      const [wsRes, snapRes] = await Promise.all([
+      const [wsRes, snapRes, shiftRes] = await Promise.all([
         provider.spa.getPosWorkspace({}).catch(() => ({ data: null, error: null })),
         provider.spa.getSnapshot({ date: today }).catch(() => ({ data: null, error: null })),
+        provider.spa
+          .getShiftOverview({})
+          .catch(() => ({ data: null, error: null })),
       ]);
 
       const ws = wsRes?.data ?? {};
@@ -122,10 +126,10 @@ export function CombinedTerminalDashboard() {
       setRooms(Array.isArray(snap.rooms) ? snap.rooms : []);
       setHeldCount(readHeldCartsCount(locId));
 
-      const shiftRes = await provider.spa
-        .getShiftOverview({ spaLocationId: locId || null })
-        .catch(() => ({ data: null, error: null }));
-      setActiveShift(shiftRes?.data?.activeShift ?? null);
+      if (shiftRes?.data && !shiftRes.error) {
+        setActiveShift(shiftRes.data.activeShift ?? null);
+        setShiftLoaded(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -268,13 +272,23 @@ export function CombinedTerminalDashboard() {
         badges={
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-              shiftOpen
-                ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+              !shiftLoaded
+                ? 'border-white/[0.12] bg-white/[0.05] text-slate-300'
+                : shiftOpen
+                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
             }`}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${shiftOpen ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-            {shiftOpen ? 'Shift Open' : 'Shift Closed'}
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                !shiftLoaded
+                  ? 'animate-pulse bg-slate-400'
+                  : shiftOpen
+                    ? 'bg-emerald-400'
+                    : 'bg-amber-400'
+              }`}
+            />
+            {!shiftLoaded ? 'Checking Shift…' : shiftOpen ? 'Shift Open' : 'Shift Closed'}
           </span>
         }
         actions={
@@ -296,32 +310,39 @@ export function CombinedTerminalDashboard() {
               <CalendarPlus className="h-4 w-4" />
               <span>New Booking</span>
             </button>
-            <Link
-              href={shiftOpen ? '/spa-pos/register' : '/spa-pos/shift'}
-              className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold shadow-lg transition sm:flex-none ${
-                shiftOpen
-                  ? 'bg-gradient-to-r from-emerald-400 to-teal-500 text-[#041410] hover:brightness-105'
-                  : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-              }`}
-            >
-              {shiftOpen ? (
-                <>
-                  <ScanBarcode className="h-4 w-4 shrink-0" />
-                  <span>Open Register</span>
-                </>
-              ) : (
-                <>
-                  <Wallet className="h-4 w-4 shrink-0" />
-                  <span>Open Shift</span>
-                </>
-              )}
-            </Link>
+            {!shiftLoaded ? (
+              <span className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-xs font-semibold text-slate-300 sm:flex-none">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin text-slate-400" />
+                <span>Checking Shift…</span>
+              </span>
+            ) : (
+              <Link
+                href={shiftOpen ? '/spa-pos/register' : '/spa-pos/shift'}
+                className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold shadow-lg transition sm:flex-none ${
+                  shiftOpen
+                    ? 'bg-gradient-to-r from-emerald-400 to-teal-500 text-[#041410] hover:brightness-105'
+                    : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                }`}
+              >
+                {shiftOpen ? (
+                  <>
+                    <ScanBarcode className="h-4 w-4 shrink-0" />
+                    <span>Open Register</span>
+                  </>
+                ) : (
+                  <>
+                    <Wallet className="h-4 w-4 shrink-0" />
+                    <span>Open Shift</span>
+                  </>
+                )}
+              </Link>
+            )}
           </div>
         }
       />
 
-      {/* Shift Control Notice when closed — reception tasks remain fully active */}
-      {!shiftOpen && (
+      {/* Shift Control Notice when confirmed closed — reception tasks remain fully active */}
+      {shiftLoaded && !shiftOpen && (
         <div className="flex flex-col gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/[0.09] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-amber-200">

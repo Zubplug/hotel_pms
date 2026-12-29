@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
       (session?.user as { isSuperAdmin?: boolean; isLodgeCoreAdmin?: boolean } | undefined)?.isLodgeCoreAdmin,
     );
 
-    if (normalizedEmail && !parsed.data.staffId) {
+    if (normalizedEmail || parsed.data.staffId) {
       await ensureSpaRolesAndPermissions(location.organizationId);
     }
 
@@ -144,19 +144,86 @@ export async function POST(request: NextRequest) {
       let linkedStaffId: string | null = parsed.data.staffId ?? null;
       let provisionedUserId: string | null = null;
       let provisionedEmployeeId: string | null = null;
+      let hadExistingUser = false;
 
-      if (normalizedEmail && !linkedStaffId && actorUserId) {
+      if (linkedStaffId && actorUserId) {
+        const targetStaff = await tx.staff.findFirst({
+          where: { id: linkedStaffId, organizationId: location.organizationId },
+          select: {
+            id: true,
+            organizationId: true,
+            userId: true,
+            email: true,
+            employeeId: true,
+            propertyAccess: true,
+            spaTherapist: { select: { id: true } },
+          },
+        });
+        if (!targetStaff) {
+          return { conflictError: 'Selected staff member was not found in this organization.' } as const;
+        }
+        if (targetStaff.spaTherapist) {
+          return { conflictError: 'This staff member is already linked to a therapist profile.' } as const;
+        }
+        hadExistingUser = Boolean(targetStaff.userId);
+        provisionedEmployeeId = targetStaff.employeeId;
+        const nextAccess = Array.isArray(targetStaff.propertyAccess)
+          ? Array.from(new Set([...targetStaff.propertyAccess, location.propertyId]))
+          : [location.propertyId];
+        await tx.staff.update({
+          where: { id: targetStaff.id },
+          data: { propertyAccess: nextAccess },
+        });
+        const staffEmail = (normalizedEmail || targetStaff.email || '').trim().toLowerCase();
+        if (staffEmail) {
+          const provisioned = await provisionStaffUserAccountAndRoleInTx(tx, {
+            staffId: targetStaff.id,
+            organizationId: location.organizationId,
+            propertyId: location.propertyId,
+            email: staffEmail,
+            existingStaffUserId: targetStaff.userId,
+            existingEmployeeId: targetStaff.employeeId,
+            password: null,
+            roleName: 'SPA_THERAPIST',
+            actorUserId,
+            actorRole,
+            actorIsSuperAdmin,
+            replacePropertyRoles: false, // Dual-role: preserve Receptionist / Front Desk / Cashier role!
+          });
+          provisionedUserId = provisioned.userId;
+        }
+        if (location.posOutletId) {
+          await syncStaffOutletAccessInTx(tx, {
+            staffId: targetStaff.id,
+            outletIds: [location.posOutletId],
+            assignedBy: actorUserId,
+          });
+        }
+      } else if (normalizedEmail && !linkedStaffId && actorUserId) {
         const existingStaff = await tx.staff.findFirst({
           where: {
             email: { equals: normalizedEmail, mode: 'insensitive' },
           },
-          select: { id: true, organizationId: true, userId: true, employeeId: true, posPinHash: true, propertyAccess: true },
+          select: {
+            id: true,
+            organizationId: true,
+            userId: true,
+            employeeId: true,
+            posPinHash: true,
+            propertyAccess: true,
+            spaTherapist: { select: { id: true } },
+          },
         });
 
         if (existingStaff && existingStaff.organizationId !== location.organizationId) {
           return {
             conflictError:
               'This email address is already registered to a staff account in another organization. Please use a unique email address for this practitioner.',
+          } as const;
+        }
+        if (existingStaff?.spaTherapist) {
+          return {
+            conflictError: 'This staff member is already linked to a therapist profile.',
           } as const;
         }
 
@@ -166,6 +233,7 @@ export async function POST(request: NextRequest) {
 
         if (existingStaff) {
           linkedStaffId = existingStaff.id;
+          hadExistingUser = Boolean(existingStaff.userId);
           provisionedEmployeeId = existingStaff.employeeId;
           const nextAccess = Array.isArray(existingStaff.propertyAccess)
             ? Array.from(new Set([...existingStaff.propertyAccess, location.propertyId]))
@@ -276,7 +344,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      return { therapist, provisionedUserId, provisionedEmployeeId };
+      return { therapist, provisionedUserId, provisionedEmployeeId, hadExistingUser };
     });
 
     if ('conflictError' in result) {
@@ -286,7 +354,7 @@ export async function POST(request: NextRequest) {
     let inviteResult: { inviteSent: boolean; inviteWarning?: string; inviteExpiresAt?: string } = {
       inviteSent: false,
     };
-    if (normalizedEmail && result.provisionedUserId) {
+    if (normalizedEmail && result.provisionedUserId && !result.hadExistingUser) {
       inviteResult = await issueSpaStaffSetPasswordInvite(request, {
         userId: result.provisionedUserId,
         email: normalizedEmail,
@@ -305,6 +373,7 @@ export async function POST(request: NextRequest) {
           ...result.therapist,
           consultantPhotoUrl: await signPublicCatalogUrl(result.therapist.consultantPhotoUrl),
         },
+        dualRoleLinked: Boolean(result.hadExistingUser),
         inviteSent: inviteResult.inviteSent,
         inviteWarning: inviteResult.inviteWarning,
         inviteExpiresAt: inviteResult.inviteExpiresAt,

@@ -148,7 +148,7 @@ export function SpaReceptionDeskShell({
     if (sessionStatus === 'authenticated' || isDesktopMode) {
       void loadPulse();
     }
-  }, [loadPulse, sessionStatus, isDesktopMode, pathname]);
+  }, [loadPulse, sessionStatus, isDesktopMode]);
 
   const handleLock = async () => {
     try {
