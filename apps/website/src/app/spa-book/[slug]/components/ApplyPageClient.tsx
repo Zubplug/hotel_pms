@@ -377,7 +377,7 @@ export function ApplyPageClient({
     }
   }
 
-  const backHref = spaPortalHref(slug, "", { location: locationCode });
+  const backHref = spaPortalHref(slug, "/apply", { location: locationCode });
 
   return (
     <SpaPortalShell

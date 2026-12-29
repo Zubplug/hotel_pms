@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { buildSpaPageMetadata, loadSpaPortalData } from "@/lib/spa-portal-data";
-import { ApplyPageClient } from "../components/ApplyPageClient";
+import { ApplyIntroClient } from "../components/ApplyIntroClient";
 import "../spa-portal.css";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function generateMetadata(props: {
     locationCode: location,
     sectionTitle: "Join Our Specialist Team",
     sectionDescription:
-      "Apply to join our mobile network of therapists, stylists, barbers, and beauty specialists.",
+      "Learn about commission, travel fee reimbursement, flexible payouts, and how to join our mobile specialist network.",
   });
 }
 
@@ -38,7 +38,7 @@ export default async function SpecialistApplyPage(props: {
   if (!data) notFound();
 
   return (
-    <ApplyPageClient
+    <ApplyIntroClient
       slug={data.slug}
       locationCode={data.spa.code}
       spa={data.spa}
