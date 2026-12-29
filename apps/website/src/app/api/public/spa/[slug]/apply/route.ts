@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { resolvePublicSpaTarget } from '@/lib/spa-booking';
+import { hasPublicMobileDispatch } from '@/lib/spa-mobile-entitlements';
 import { extractSpaDeliveryZones, extractSpaOperatingMode } from '@hotel-pms/types';
 
 const ApplySchema = z.object({
@@ -27,12 +28,13 @@ export async function GET(
     if (!target) {
       return NextResponse.json({ error: 'Spa location not found' }, { status: 404 });
     }
-    const { location, property } = target;
+    const { organization, location, property } = target;
     const zones = extractSpaDeliveryZones(location.deliveryFeeConfig).filter((z) => z.isActive !== false);
     const operatingMode = extractSpaOperatingMode(location.deliveryFeeConfig);
-    if (operatingMode !== 'MOBILE_ONLY') {
+    const allowed = await hasPublicMobileDispatch(organization.id, property.id);
+    if (!allowed) {
       return NextResponse.json(
-        { error: 'Specialist applications are only available for Mobile Spa properties.' },
+        { error: 'Specialist applications are only available for Mobile Spa or Mobile Dispatch Add-on properties.' },
         { status: 404 },
       );
     }
@@ -67,10 +69,10 @@ export async function POST(
       return NextResponse.json({ error: 'Spa location not found' }, { status: 404 });
     }
     const { organization, property, location } = target;
-    const operatingMode = extractSpaOperatingMode(location.deliveryFeeConfig);
-    if (operatingMode !== 'MOBILE_ONLY') {
+    const allowed = await hasPublicMobileDispatch(organization.id, property.id);
+    if (!allowed) {
       return NextResponse.json(
-        { error: 'Specialist applications are only available for Mobile Spa properties.' },
+        { error: 'Specialist applications are only available for Mobile Spa or Mobile Dispatch Add-on properties.' },
         { status: 403 },
       );
     }

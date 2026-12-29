@@ -3,7 +3,8 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
-import { extractSpaDeliveryZones, extractSpaOperatingMode } from '@hotel-pms/types';
+import { getMobileDispatchEntitlement } from '@/lib/spa/spa-access';
+import { extractSpaDeliveryZones } from '@hotel-pms/types';
 import {
   isTherapistAutoPayoutEligible,
   resolveTherapistPayoutMethod,
@@ -62,9 +63,8 @@ export async function GET(req: NextRequest) {
     if (!therapist) {
       return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
     }
-    const isMobileOnly =
-      extractSpaOperatingMode(therapist.spaLocation?.deliveryFeeConfig) === 'MOBILE_ONLY';
-    if (!isMobileOnly) {
+    const ent = await getMobileDispatchEntitlement(authRes.ctx.organizationId, authRes.ctx.propertyId);
+    if (!ent.hasMobileDispatch) {
       return NextResponse.json({ isMobileOnly: false });
     }
     const availableZones = extractSpaDeliveryZones(therapist.spaLocation?.deliveryFeeConfig).filter(
@@ -137,9 +137,10 @@ export async function PATCH(req: NextRequest) {
     if (!therapist) {
       return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
     }
-    if (extractSpaOperatingMode(therapist.spaLocation?.deliveryFeeConfig) !== 'MOBILE_ONLY') {
+    const ent = await getMobileDispatchEntitlement(authRes.ctx.organizationId, therapist.propertyId);
+    if (!ent.hasMobileDispatch) {
       return NextResponse.json(
-        { error: 'Mobile zones and payout settings are only available for Mobile Spa properties.' },
+        { error: 'Mobile zones and payout settings require the Mobile Spa plan or Mobile Dispatch Add-on.' },
         { status: 403 },
       );
     }

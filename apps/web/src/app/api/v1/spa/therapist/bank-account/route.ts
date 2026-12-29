@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
-import { extractSpaOperatingMode } from '@hotel-pms/types';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
+import { getMobileDispatchEntitlement } from '@/lib/spa/spa-access';
 import { resolveBankAccountWithFlutterwave } from '@/lib/spa/mobile-payout-service';
 
 const BankAccountSchema = z.object({
@@ -35,14 +35,15 @@ export async function POST(req: NextRequest) {
   try {
     const therapist = await prisma.spaTherapist.findFirst({
       where: { id: authRes.ctx.therapistId, organizationId: authRes.ctx.organizationId },
-      select: { id: true, spaLocation: { select: { deliveryFeeConfig: true } } },
+      select: { id: true, propertyId: true },
     });
     if (!therapist) {
       return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
     }
-    if (extractSpaOperatingMode(therapist.spaLocation?.deliveryFeeConfig) !== 'MOBILE_ONLY') {
+    const ent = await getMobileDispatchEntitlement(authRes.ctx.organizationId, therapist.propertyId);
+    if (!ent.hasMobileDispatch) {
       return NextResponse.json(
-        { error: 'Bank payout verification is only available for Mobile Spa properties.' },
+        { error: 'Bank payout verification requires the Mobile Spa plan or Mobile Dispatch Add-on.' },
         { status: 403 },
       );
     }

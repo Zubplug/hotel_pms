@@ -120,6 +120,28 @@ export const spaProducts: SpaCatalogProduct[] = [
     type: 'BASE',
     metadata: { ...spaMeta, family: 'MODULE', offlineCapable: false, operatingMode: 'MOBILE_ONLY' },
   },
+  {
+    code: 'MODULE_SPA_MOBILE_DISPATCH',
+    name: 'Mobile Dispatch & Specialist Marketplace',
+    type: 'BASE',
+    metadata: { ...spaMeta, family: 'MODULE', offlineCapable: false },
+  },
+  {
+    code: 'ADDON_SPA_MOBILE_DISPATCH',
+    name: 'Mobile Dispatch Add-on',
+    type: 'ADDON',
+    metadata: {
+      ...spaMeta,
+      family: 'SPA_ADDON',
+      unit: 'PROPERTY',
+      sellable: true,
+      offlineCapable: false,
+      requiresApproval: false,
+      includedModules: ['MODULE_SPA_MOBILE_DISPATCH'],
+      billingDescription:
+        'Add zone-matched mobile therapist dispatch, specialist applications, escrow confirmation, Flutterwave commission payouts, and live multi-currency FX to your existing physical or hotel spa without changing your operating mode.',
+    },
+  },
 
   // Hotel PMS + Spa add-ons (tier-matched to Hotel subscription)
   {
@@ -230,6 +252,10 @@ export const spaPrices: SpaCatalogPrice[] = [
   { productCode: 'ADDON_HOTEL_SPA_BUSINESS', interval: 'month', amount: 3000000, currency: 'ngn' },
   { productCode: 'ADDON_HOTEL_SPA_BUSINESS', interval: 'year', amount: 30000000, currency: 'ngn' },
   { productCode: 'ADDON_HOTEL_SPA_ENTERPRISE', interval: 'month', amount: 6000000, currency: 'ngn' },
+
+  // Mobile Dispatch Add-on for physical & hotel spas (₦12,000/mo · ₦120,000/yr = 2 months free)
+  { productCode: 'ADDON_SPA_MOBILE_DISPATCH', interval: 'month', amount: 1200000, currency: 'ngn' },
+  { productCode: 'ADDON_SPA_MOBILE_DISPATCH', interval: 'year', amount: 12000000, currency: 'ngn' },
 ];
 
 export const spaPlans: SpaCatalogPlan[] = [

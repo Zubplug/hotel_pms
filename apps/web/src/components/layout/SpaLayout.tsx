@@ -211,7 +211,7 @@ const SPA_NAV: NavSection[] = [
         icon: Wallet,
         caps: ['spa.commissions.view', 'spa.commissions.approve', 'spa.therapists.manage'],
         roles: [...MANAGER_ROLES],
-        requiresModule: 'MODULE_SPA_MOBILE_ONLY',
+        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
         phaseReady: true,
       },
       {

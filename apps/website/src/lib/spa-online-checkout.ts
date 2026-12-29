@@ -18,6 +18,7 @@ import {
   type SpaDeliveryMode,
 } from '@/lib/spa-booking';
 import { checkPackageEntitlement } from '@/lib/spa-entitlements';
+import { hasPublicMobileDispatch } from '@/lib/spa-mobile-entitlements';
 import { signConsultationRoomToken } from '@/lib/spa-consultation-auth';
 import {
   buildSpaStepTimeline,
@@ -655,9 +656,9 @@ export async function initializeSpaOnlineCheckout(params: {
   if (
     payableAmount > 0 &&
     gateway?.providerName === 'FLUTTERWAVE' &&
-    extractSpaOperatingMode(location.deliveryFeeConfig) === 'MOBILE_ONLY' &&
     mobileConfig.enableMultiCurrency &&
-    targetClientCurrency !== currency.toUpperCase()
+    targetClientCurrency !== currency.toUpperCase() &&
+    (await hasPublicMobileDispatch(organization.id, property.id))
   ) {
     const fx = await convertWithLiveFx({
       amount: payableAmount,

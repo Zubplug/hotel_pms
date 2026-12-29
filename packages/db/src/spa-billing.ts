@@ -6,6 +6,7 @@ export const SPA_MODULE_CODES = [
   'MODULE_SPA_ONLINE_BOOKING',
   'MODULE_SPA_MULTI_BRANCH',
   'MODULE_SPA_MOBILE_ONLY',
+  'MODULE_SPA_MOBILE_DISPATCH',
 ] as const;
 
 export const SPA_ADDON_CODES = [
@@ -13,6 +14,7 @@ export const SPA_ADDON_CODES = [
   'ADDON_HOTEL_SPA_PRO',
   'ADDON_HOTEL_SPA_BUSINESS',
   'ADDON_HOTEL_SPA_ENTERPRISE',
+  'ADDON_SPA_MOBILE_DISPATCH',
 ] as const;
 
 export const SPA_PLAN_CODES = [
@@ -25,7 +27,10 @@ export const SPA_PLAN_CODES = [
 
 export const SPA_ENTITLEMENT_CODES = [
   'MODULE_SPA_CORE',
-  ...SPA_ADDON_CODES,
+  'ADDON_HOTEL_SPA_STARTER',
+  'ADDON_HOTEL_SPA_PRO',
+  'ADDON_HOTEL_SPA_BUSINESS',
+  'ADDON_HOTEL_SPA_ENTERPRISE',
 ] as const;
 
 export type SpaModuleCode = (typeof SPA_MODULE_CODES)[number];
@@ -38,5 +43,6 @@ export function isSpaPlanCode(code: string | null | undefined): boolean {
 
 export function isSpaAddOnCode(code: string | null | undefined): boolean {
   if (!code) return false;
-  return code.toUpperCase().startsWith('ADDON_HOTEL_SPA_');
+  const normalized = code.toUpperCase();
+  return normalized.startsWith('ADDON_HOTEL_SPA_') || normalized === 'ADDON_SPA_MOBILE_DISPATCH';
 }

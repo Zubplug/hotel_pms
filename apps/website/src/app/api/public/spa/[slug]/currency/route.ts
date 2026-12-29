@@ -3,12 +3,12 @@ import {
   SPA_CURRENCY_META,
   SPA_SUPPORTED_CURRENCIES,
   extractSpaMobileDispatchConfig,
-  extractSpaOperatingMode,
   getLiveFxRates,
   resolveFlutterwaveCheckoutCurrency,
   type SpaCurrencyCode,
 } from '@hotel-pms/types';
 import { resolvePublicSpaTarget } from '@/lib/spa-booking';
+import { hasPublicMobileDispatch } from '@/lib/spa-mobile-entitlements';
 
 /**
  * Automatically detects the visitor's country from edge/proxy geo headers,
@@ -38,7 +38,7 @@ export async function GET(
     }
 
     const mobileConfig = extractSpaMobileDispatchConfig(target.location.deliveryFeeConfig);
-    const isMobileOnly = extractSpaOperatingMode(target.location.deliveryFeeConfig) === 'MOBILE_ONLY';
+    const hasDispatch = await hasPublicMobileDispatch(target.organization.id, target.property.id);
     const baseCurrency = mobileConfig.baseCurrency || 'NGN';
 
     const detectedCountry =
@@ -52,7 +52,7 @@ export async function GET(
     const normalizedCountry = detectedCountry ? detectedCountry.toUpperCase() : null;
     const requestedOverride = req.nextUrl.searchParams.get('currency')?.toUpperCase() || null;
 
-    if (!isMobileOnly || !mobileConfig.enableMultiCurrency) {
+    if (!hasDispatch || !mobileConfig.enableMultiCurrency) {
       return NextResponse.json({
         detectedCountry: normalizedCountry,
         enableMultiCurrency: false,

@@ -1,19 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
-import { extractSpaOperatingMode } from '@hotel-pms/types';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { getMobileDispatchEntitlement } from '@/lib/spa/spa-access';
 
 async function isMobileOnlyProperty(organizationId: string, propertyId: string | null) {
-  const locations = await prisma.spaLocation.findMany({
-    where: {
-      organizationId,
-      ...(propertyId ? { propertyId } : {}),
-      isActive: true,
-    },
-    select: { deliveryFeeConfig: true },
-  });
-  return locations.some((loc) => extractSpaOperatingMode(loc.deliveryFeeConfig) === 'MOBILE_ONLY');
+  const ent = await getMobileDispatchEntitlement(organizationId, propertyId);
+  return ent.hasMobileDispatch;
 }
 
 const ReviewSchema = z.object({

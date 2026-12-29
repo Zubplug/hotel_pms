@@ -90,6 +90,12 @@ async function getActiveSpaEntitlementCodes(
   return active;
 }
 
+const MOBILE_DISPATCH_ENTITLEMENT_CODES = [
+  'MODULE_SPA_MOBILE_DISPATCH',
+  'ADDON_SPA_MOBILE_DISPATCH',
+  'MODULE_SPA_MOBILE_ONLY',
+] as const;
+
 function capabilitySatisfiedByCodes(capability: SpaModuleCode, activeCodes: Set<string>): boolean {
   if (activeCodes.has(capability)) return true;
   if (capability === 'MODULE_SPA_CORE') {
@@ -101,7 +107,42 @@ function capabilitySatisfiedByCodes(capability: SpaModuleCode, activeCodes: Set<
   if (capability === 'MODULE_SPA_MULTI_BRANCH') {
     return HOTEL_SPA_MULTI_BRANCH_ADDONS.some((code) => activeCodes.has(code));
   }
+  if (capability === 'MODULE_SPA_MOBILE_DISPATCH') {
+    return MOBILE_DISPATCH_ENTITLEMENT_CODES.some((code) => activeCodes.has(code));
+  }
   return false;
+}
+
+/**
+ * Centralized mobile dispatch entitlement resolver.
+ * - `isMobileOnlyPlan`: true ONLY for the standalone Mobile Spa plan (locks property to MOBILE_ONLY).
+ * - `hasMobileDispatchAddon`: true when ADDON_SPA_MOBILE_DISPATCH / MODULE_SPA_MOBILE_DISPATCH is active.
+ * - `hasMobileDispatch`: true for either the standalone Mobile Spa plan or the Mobile Dispatch add-on.
+ * Purchasing or cancelling the add-on NEVER changes a property's operating mode.
+ */
+export async function getMobileDispatchEntitlement(
+  organizationId: string,
+  propertyId?: string | null,
+  db: typeof prisma = prisma,
+): Promise<{
+  isMobileOnlyPlan: boolean;
+  hasMobileDispatchAddon: boolean;
+  hasMobileDispatch: boolean;
+}> {
+  const active = await getActiveSpaEntitlementCodes(
+    organizationId,
+    propertyId,
+    MOBILE_DISPATCH_ENTITLEMENT_CODES,
+    db,
+  );
+  const isMobileOnlyPlan = active.has('MODULE_SPA_MOBILE_ONLY');
+  const hasMobileDispatchAddon =
+    active.has('ADDON_SPA_MOBILE_DISPATCH') || active.has('MODULE_SPA_MOBILE_DISPATCH');
+  return {
+    isMobileOnlyPlan,
+    hasMobileDispatchAddon,
+    hasMobileDispatch: isMobileOnlyPlan || hasMobileDispatchAddon,
+  };
 }
 
 /**
@@ -152,6 +193,9 @@ export async function hasSpaCapability(
   }
   if (capability === 'MODULE_SPA_MULTI_BRANCH') {
     for (const c of HOTEL_SPA_MULTI_BRANCH_ADDONS) candidateCodes.add(c);
+  }
+  if (capability === 'MODULE_SPA_MOBILE_DISPATCH') {
+    for (const c of MOBILE_DISPATCH_ENTITLEMENT_CODES) candidateCodes.add(c);
   }
   const active = await getActiveSpaEntitlementCodes(
     organizationId,

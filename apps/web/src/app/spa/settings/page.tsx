@@ -175,6 +175,7 @@ export default function SpaSettingsPage() {
   const [websiteOrigin, setWebsiteOrigin] = useState('https://lodgecore.zubplug.com.ng');
   const [propertyType, setPropertyType] = useState<string | null>(null);
   const [isMobileOnlyPlan, setIsMobileOnlyPlan] = useState(false);
+  const [hasMobileDispatch, setHasMobileDispatch] = useState(false);
   const [canMultiBranch, setCanMultiBranch] = useState(false);
   const [maxSpaLocations, setMaxSpaLocations] = useState<number | null>(null);
   const [activeLocationsCount, setActiveLocationsCount] = useState(0);
@@ -263,6 +264,7 @@ export default function SpaSettingsPage() {
       if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
       setPropertyType(json.propertyType ?? null);
       setIsMobileOnlyPlan(Boolean(json.isMobileOnlyPlan));
+      setHasMobileDispatch(Boolean(json.hasMobileDispatch ?? json.isMobileOnlyPlan));
       setCanMultiBranch(Boolean(json.canMultiBranch));
       setMaxSpaLocations(json.maxSpaLocations === undefined ? null : json.maxSpaLocations);
       setActiveLocationsCount(
@@ -467,9 +469,9 @@ export default function SpaSettingsPage() {
           isActive: true,
         })),
       onlinePaymentMode: branchDraft.onlinePaymentMode,
-      ...(isMobileOnlyPlan
+      ...(isMobileOnlyPlan ? { operatingMode: 'MOBILE_ONLY' as const } : {}),
+      ...(hasMobileDispatch
         ? {
-            operatingMode: 'MOBILE_ONLY' as const,
             mobileDispatch: {
               defaultTravelBufferMinutes: Math.max(0, Math.min(240, Math.round(Number(branchDraft.mobileDispatch.defaultTravelBufferMinutes) || 0))),
               requireArrivalPin: Boolean(branchDraft.mobileDispatch.requireArrivalPin),
@@ -1249,7 +1251,7 @@ export default function SpaSettingsPage() {
             </div>
           </div>
 
-          {isMobileOnlyPlan && (
+          {hasMobileDispatch && (
           <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1261,7 +1263,7 @@ export default function SpaSettingsPage() {
                 </p>
               </div>
               <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-200">
-                Mobile-Only Plan · Locked
+                {isMobileOnlyPlan ? 'Mobile-Only Plan · Locked' : 'Mobile Dispatch Add-on · Hybrid'}
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">

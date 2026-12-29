@@ -11,6 +11,7 @@ import {
   spaMobilePayoutModeSchema,
 } from '@hotel-pms/types';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
+import { getMobileDispatchEntitlement } from '@/lib/spa/spa-access';
 import {
   isTherapistAutoPayoutEligible,
   reconcileProcessingSpaPayouts,
@@ -45,6 +46,10 @@ const UpdatePayoutSettingsSchema = z.object({
 });
 
 async function getPrimaryMobileLocation(organizationId: string, propertyId: string | null) {
+  const entitlement = await getMobileDispatchEntitlement(organizationId, propertyId);
+  if (!entitlement.hasMobileDispatch) {
+    return { mobileLocation: null, isMobileOnly: false, hasMobileDispatch: false };
+  }
   const locations = await prisma.spaLocation.findMany({
     where: {
       organizationId,
@@ -54,12 +59,14 @@ async function getPrimaryMobileLocation(organizationId: string, propertyId: stri
     select: { id: true, name: true, deliveryFeeConfig: true },
     orderBy: [{ createdAt: 'asc' }],
   });
-  const mobileLocation = locations.find(
-    (loc) => extractSpaOperatingMode(loc.deliveryFeeConfig) === 'MOBILE_ONLY',
-  );
+  const mobileLocation =
+    locations.find((loc) => extractSpaOperatingMode(loc.deliveryFeeConfig) === 'MOBILE_ONLY') ??
+    locations[0] ??
+    null;
   return {
-    mobileLocation: mobileLocation ?? null,
+    mobileLocation,
     isMobileOnly: Boolean(mobileLocation),
+    hasMobileDispatch: Boolean(mobileLocation),
   };
 }
 

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { getEffectiveLimit, requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
-import { hasSpaCapability } from '@/lib/spa/spa-access';
+import { getMobileDispatchEntitlement, hasSpaCapability } from '@/lib/spa/spa-access';
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
@@ -122,9 +122,8 @@ export async function GET(request: NextRequest) {
     operatingMode: extractSpaOperatingMode(loc.deliveryFeeConfig),
     mobileDispatch: extractSpaMobileDispatchConfig(loc.deliveryFeeConfig),
   }));
-  const isMobileOnlyPlan = await hasSpaCapability(
+  const { isMobileOnlyPlan, hasMobileDispatch } = await getMobileDispatchEntitlement(
     ctx.organizationId,
-    'MODULE_SPA_MOBILE_ONLY',
     ctx.propertyId,
   );
   return NextResponse.json({
@@ -134,6 +133,7 @@ export async function GET(request: NextRequest) {
     websiteOrigin,
     propertyType: property?.propertyType ?? null,
     isMobileOnlyPlan,
+    hasMobileDispatch,
     canMultiBranch,
     maxSpaLocations,
     activeLocationsCount,
@@ -299,9 +299,8 @@ export async function PATCH(request: NextRequest) {
         existingConfig.onlinePaymentMode = parsed.data.onlinePaymentMode;
       }
       if (parsed.data.operatingMode !== undefined || parsed.data.mobileDispatch !== undefined) {
-        const isMobileOnlyPlan = await hasSpaCapability(
+        const { isMobileOnlyPlan, hasMobileDispatch } = await getMobileDispatchEntitlement(
           authResult.ctx.organizationId,
-          'MODULE_SPA_MOBILE_ONLY',
           existing.propertyId,
         );
         if (parsed.data.operatingMode !== undefined) {
@@ -320,9 +319,9 @@ export async function PATCH(request: NextRequest) {
           existingConfig.operatingMode = parsed.data.operatingMode;
         }
         if (parsed.data.mobileDispatch !== undefined) {
-          if (!isMobileOnlyPlan) {
+          if (!hasMobileDispatch) {
             return NextResponse.json(
-              { error: 'Mobile dispatch settings are only available on the Mobile Spa plan.' },
+              { error: 'Mobile dispatch settings require the Mobile Spa plan or Mobile Dispatch Add-on.' },
               { status: 403 },
             );
           }
