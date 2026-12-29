@@ -125,7 +125,6 @@ type PaymentInfo = {
 
 type BranchEditDraft = {
   defaultTurnaroundMinutes: number;
-  PRODUCT_DELIVERY: number;
   deliveryZones: Array<{
     id: string;
     name: string;
@@ -199,7 +198,6 @@ export default function SpaSettingsPage() {
   const [editingLoc, setEditingLoc] = useState<SpaLocationItem | null>(null);
   const [branchDraft, setBranchDraft] = useState<BranchEditDraft>({
     defaultTurnaroundMinutes: 15,
-    PRODUCT_DELIVERY: 0,
     deliveryZones: [],
     onlinePaymentMode: 'PAY_ONLINE',
     operatingMode: 'HYBRID',
@@ -344,7 +342,6 @@ export default function SpaSettingsPage() {
     setEditingLoc(loc);
     setBranchDraft({
       defaultTurnaroundMinutes: Number(loc.defaultTurnaroundMinutes ?? 15),
-      PRODUCT_DELIVERY: Number(loc.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0),
       deliveryZones: (loc.deliveryZones ?? []).map((z) => ({
         id: z.id,
         name: z.name,
@@ -446,9 +443,6 @@ export default function SpaSettingsPage() {
     const res = await provider.spa.mutateSetup('locations', 'PATCH', {
       id: editingLoc.id,
       defaultTurnaroundMinutes: Math.round(turnaround),
-      deliveryFeeConfig: {
-        PRODUCT_DELIVERY: Number(branchDraft.PRODUCT_DELIVERY || 0),
-      },
       deliveryZones: branchDraft.deliveryZones
         .filter((z) => z.name.trim().length >= 2)
         .map((z) => ({
@@ -468,7 +462,7 @@ export default function SpaSettingsPage() {
           postalCodes: [],
           isActive: true,
         })),
-      onlinePaymentMode: branchDraft.onlinePaymentMode,
+      onlinePaymentMode: isMobileOnlyPlan ? 'PAY_ONLINE' : branchDraft.onlinePaymentMode,
       ...(isMobileOnlyPlan ? { operatingMode: 'MOBILE_ONLY' as const } : {}),
       ...(hasMobileDispatch
         ? {
@@ -1211,44 +1205,55 @@ export default function SpaSettingsPage() {
           </div>
 
           <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
-            <div>
-              <h4 className="text-xs font-semibold text-white">
-                Online Checkout Payment Option
-              </h4>
-              <p className="text-[11px] text-slate-400">
-                Choose how customers can pay when booking treatments or buying products online.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-semibold text-white">
+                  Online Checkout Payment Option
+                </h4>
+                <p className="text-[11px] text-slate-400">
+                  {isMobileOnlyPlan
+                    ? 'Mobile-only spas require prepaid online checkout via your payment gateway.'
+                    : 'Choose how customers can pay when booking treatments or buying products online.'}
+                </p>
+              </div>
+              {isMobileOnlyPlan && (
+                <span className="rounded-full border border-teal-400/40 bg-teal-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-teal-200">
+                  Pay online only · Locked
+                </span>
+              )}
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {[
-                { value: 'PAY_ONLINE' as const, label: 'Pay online only', desc: 'Prepaid via gateway' },
-                { value: 'PAY_AT_SPA' as const, label: 'Pay at spa only', desc: 'Pay on arrival' },
-                { value: 'BOTH' as const, label: 'Both options', desc: 'Customer chooses' },
-              ].map((opt) => {
-                const active = branchDraft.onlinePaymentMode === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setBranchDraft((prev) => ({
-                        ...prev,
-                        onlinePaymentMode: opt.value,
-                      }))
-                    }
-                    className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                      active
-                        ? 'border-teal-400/60 bg-teal-500/15 text-teal-100'
-                        : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:border-white/[0.2]'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold">{opt.label}</div>
-                    <div className="text-[10px] opacity-75">{opt.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
+            {!isMobileOnlyPlan && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[
+                  { value: 'PAY_ONLINE' as const, label: 'Pay online only', desc: 'Prepaid via gateway' },
+                  { value: 'PAY_AT_SPA' as const, label: 'Pay at spa only', desc: 'Pay on arrival' },
+                  { value: 'BOTH' as const, label: 'Both options', desc: 'Customer chooses' },
+                ].map((opt) => {
+                  const active = branchDraft.onlinePaymentMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          onlinePaymentMode: opt.value,
+                        }))
+                      }
+                      className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                        active
+                          ? 'border-teal-400/60 bg-teal-500/15 text-teal-100'
+                          : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:border-white/[0.2]'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{opt.label}</div>
+                      <div className="text-[10px] opacity-75">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {hasMobileDispatch && (
@@ -1428,32 +1433,6 @@ export default function SpaSettingsPage() {
           </div>
           )}
 
-          <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
-            <div>
-              <h4 className="text-xs font-semibold text-white">
-                Product Delivery Fee (₦)
-              </h4>
-              <p className="text-[11px] text-slate-400">
-                Fallback flat fee used for retail product orders when no location zone matches. Home, Office &amp; Hotel Room treatment fees are configured individually on each service in <strong className="text-slate-300">Spa → Services</strong>.
-              </p>
-            </div>
-            <label className="block">
-              <span className="text-[11px] text-slate-400">Fallback Flat Delivery Fee</span>
-              <input
-                type="number"
-                min={0}
-                value={branchDraft.PRODUCT_DELIVERY}
-                onChange={(e) =>
-                  setBranchDraft((prev) => ({
-                    ...prev,
-                    PRODUCT_DELIVERY: Number(e.target.value),
-                  }))
-                }
-                className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
-              />
-            </label>
-          </div>
-
           <div className="rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -1461,7 +1440,7 @@ export default function SpaSettingsPage() {
                   Product Delivery Zones (Location-Based)
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Customers are automatically matched to a delivery fee from their address keywords (just like online food ordering). Leave empty to use the flat fallback fee above.
+                  Customers are automatically matched to a delivery fee from their address keywords (just like online food ordering). At least one zone is required for delivery checkout; there is no flat fallback fee.
                 </p>
               </div>
               <button

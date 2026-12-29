@@ -416,8 +416,11 @@ export async function initializeSpaOnlineCheckout(params: {
 
   const hasRetailItems =
     params.kind === 'STOREFRONT_CART' && linesToCharge.some((line) => line.kind === 'RETAIL');
+  const isMobileOnlyLocation = extractSpaOperatingMode(location.deliveryFeeConfig) === 'MOBILE_ONLY';
   const fulfillmentMode: 'PICKUP' | 'DELIVERY' =
-    hasRetailItems && params.fulfillmentMode === 'DELIVERY' ? 'DELIVERY' : 'PICKUP';
+    hasRetailItems && (isMobileOnlyLocation || params.fulfillmentMode === 'DELIVERY')
+      ? 'DELIVERY'
+      : 'PICKUP';
   const deliveryAddress =
     fulfillmentMode === 'DELIVERY' ? params.deliveryAddress?.trim() || '' : '';
   if (fulfillmentMode === 'DELIVERY' && deliveryAddress.length < 5) {
@@ -429,29 +432,25 @@ export async function initializeSpaOnlineCheckout(params: {
   let matchedDeliveryZoneName: string | null = null;
   let deliveryFee = 0;
   if (fulfillmentMode === 'DELIVERY') {
-    if (activeDeliveryZones.length > 0) {
-      const { zone, matches } = matchSpaDeliveryZone(
-        activeDeliveryZones,
-        deliveryAddress,
-        params.deliveryZoneId,
-      );
-      if (!zone) {
-        throw new Error(
-          matches.length > 1
-            ? 'More than one delivery area matches this address. Please select your delivery area.'
-            : 'We could not determine your delivery area from that address. Please select your delivery area.',
-        );
-      }
-      deliveryFee = Math.max(0, Number(zone.deliveryFee) || 0);
-      matchedDeliveryZoneName = zone.name;
-    } else {
-      deliveryFee = Math.max(
-        0,
-        Number(
-          (location.deliveryFeeConfig as Record<string, unknown> | null)?.PRODUCT_DELIVERY ?? 0,
-        ) || 0,
+    if (activeDeliveryZones.length === 0) {
+      throw new Error(
+        'Delivery zones are not configured for this Spa yet. Please contact the Spa to complete your order.',
       );
     }
+    const { zone, matches } = matchSpaDeliveryZone(
+      activeDeliveryZones,
+      deliveryAddress,
+      params.deliveryZoneId,
+    );
+    if (!zone) {
+      throw new Error(
+        matches.length > 1
+          ? 'More than one delivery area matches this address. Please select your delivery area.'
+          : 'We could not determine your delivery area from that address. Please select your delivery area.',
+      );
+    }
+    deliveryFee = Math.max(0, Number(zone.deliveryFee) || 0);
+    matchedDeliveryZoneName = zone.name;
   }
   if (fulfillmentMode === 'DELIVERY' && deliveryFee > 0) {
     linesToCharge.push({
@@ -472,7 +471,9 @@ export async function initializeSpaOnlineCheckout(params: {
     throw new Error('Checkout total must be greater than zero');
   }
 
-  const configuredPaymentMode = extractSpaOnlinePaymentMode(location.deliveryFeeConfig);
+  const configuredPaymentMode = isMobileOnlyLocation
+    ? 'PAY_ONLINE'
+    : extractSpaOnlinePaymentMode(location.deliveryFeeConfig);
   const requestedPaymentMode = params.paymentMode === 'PAY_AT_SPA' ? 'PAY_AT_SPA' : 'PAY_ONLINE';
   if (configuredPaymentMode === 'PAY_ONLINE' && requestedPaymentMode === 'PAY_AT_SPA') {
     throw new Error('This Spa requires online payment to complete checkout.');

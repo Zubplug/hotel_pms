@@ -296,6 +296,16 @@ export async function PATCH(request: NextRequest) {
         }
       }
       if (parsed.data.onlinePaymentMode !== undefined) {
+        const { isMobileOnlyPlan } = await getMobileDispatchEntitlement(
+          authResult.ctx.organizationId,
+          existing.propertyId,
+        );
+        if (isMobileOnlyPlan && parsed.data.onlinePaymentMode !== 'PAY_ONLINE') {
+          return NextResponse.json(
+            { error: 'Mobile-Only Spa properties only support Pay Online (prepaid) checkout.' },
+            { status: 403 },
+          );
+        }
         existingConfig.onlinePaymentMode = parsed.data.onlinePaymentMode;
       }
       if (parsed.data.operatingMode !== undefined || parsed.data.mobileDispatch !== undefined) {

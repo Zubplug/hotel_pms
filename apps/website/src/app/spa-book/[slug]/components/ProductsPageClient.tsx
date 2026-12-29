@@ -182,14 +182,14 @@ export function ProductsPageClient({
   }, [deliveryZones, hasDeliveryZones, deliveryAddress, selectedDeliveryZoneId]);
 
   const hasRetailInCart = cart.some((c) => c.type === "RETAIL");
+  const isMobileOnlySpa = spa?.operatingMode === "MOBILE_ONLY";
   const effectiveFulfillment: "PICKUP" | "DELIVERY" =
-    hasRetailInCart && fulfillmentMode === "DELIVERY" ? "DELIVERY" : "PICKUP";
-  const flatProductDeliveryFee = Math.max(0, Number(spa.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0) || 0);
-  const resolvedDeliveryFee = hasDeliveryZones
-    ? zoneMatch.zone
-      ? Math.max(0, Number(zoneMatch.zone.deliveryFee) || 0)
-      : null
-    : flatProductDeliveryFee;
+    hasRetailInCart && (isMobileOnlySpa || fulfillmentMode === "DELIVERY")
+      ? "DELIVERY"
+      : "PICKUP";
+  const resolvedDeliveryFee = zoneMatch.zone
+    ? Math.max(0, Number(zoneMatch.zone.deliveryFee) || 0)
+    : null;
   const appliedDeliveryFee = effectiveFulfillment === "DELIVERY" ? (resolvedDeliveryFee ?? 0) : 0;
   const orderGrossTotal = cartSubtotal + appliedDeliveryFee;
 
@@ -229,7 +229,13 @@ export function ProductsPageClient({
       setCheckoutError("Please enter a delivery address for product delivery.");
       return;
     }
-    if (effectiveFulfillment === "DELIVERY" && hasDeliveryZones && !zoneMatch.zone) {
+    if (effectiveFulfillment === "DELIVERY" && !hasDeliveryZones) {
+      setCheckoutError(
+        "Delivery zones are not configured for this Spa yet. Please contact the Spa to complete your order.",
+      );
+      return;
+    }
+    if (effectiveFulfillment === "DELIVERY" && !zoneMatch.zone) {
       setCheckoutError(
         zoneMatch.matches.length > 1
           ? "More than one delivery area matches this address. Please select your area."
@@ -842,7 +848,23 @@ export function ProductsPageClient({
 
                 {hasRetailInCart && (
                   <div className="space-y-2 border-t border-[color:var(--line)] pt-3">
-                    <div className="spa-label">Fulfillment option</div>
+                    <div className="spa-label">
+                      {isMobileOnlySpa ? "Delivery (mobile spa)" : "Fulfillment option"}
+                    </div>
+                    {isMobileOnlySpa ? (
+                      <div className="flex items-center justify-between rounded-xl border border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] px-3 py-2.5 text-[color:var(--brand-text)]">
+                        <span className="text-xs font-semibold">Delivery only</span>
+                        <span className="text-[10px] font-medium opacity-85">
+                          {!hasDeliveryZones
+                            ? "Zones not set"
+                            : !zoneMatch.zone
+                              ? "By location"
+                              : resolvedDeliveryFee && resolvedDeliveryFee > 0
+                                ? `+${fmtNaira(resolvedDeliveryFee)}`
+                                : "Free"}
+                        </span>
+                      </div>
+                    ) : (
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
@@ -869,14 +891,17 @@ export function ProductsPageClient({
                       >
                         <span className="text-xs font-semibold">Delivery</span>
                         <span className="text-[10px] font-normal opacity-80">
-                          {hasDeliveryZones && !zoneMatch.zone
-                            ? "By location"
-                            : resolvedDeliveryFee && resolvedDeliveryFee > 0
-                              ? `+${fmtNaira(resolvedDeliveryFee)}`
-                              : "Free"}
+                          {!hasDeliveryZones
+                            ? "Zones not set"
+                            : !zoneMatch.zone
+                              ? "By location"
+                              : resolvedDeliveryFee && resolvedDeliveryFee > 0
+                                ? `+${fmtNaira(resolvedDeliveryFee)}`
+                                : "Free"}
                         </span>
                       </button>
                     </div>
+                    )}
                     {effectiveFulfillment === "DELIVERY" && (
                       <div className="space-y-2">
                         <div>
@@ -896,7 +921,7 @@ export function ProductsPageClient({
                             className="spa-field min-h-[60px] py-2 text-xs"
                           />
                         </div>
-                        {hasDeliveryZones && (
+                        {hasDeliveryZones ? (
                           <div className="space-y-1.5">
                             {zoneMatch.zone && zoneMatch.autoMatched ? (
                               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b9dec9] bg-[#eef7f1] px-3 py-2 text-[11px] text-[#1a6847]">
@@ -937,6 +962,10 @@ export function ProductsPageClient({
                                 </select>
                               </div>
                             )}
+                          </div>
+                        ) : (
+                          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                            Delivery zones are not configured for this Spa yet. Please contact the Spa to complete a delivery order.
                           </div>
                         )}
                       </div>
