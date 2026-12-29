@@ -174,6 +174,7 @@ export default function SpaSettingsPage() {
   const [customDomain, setCustomDomain] = useState<string | null>(null);
   const [websiteOrigin, setWebsiteOrigin] = useState('https://lodgecore.zubplug.com.ng');
   const [propertyType, setPropertyType] = useState<string | null>(null);
+  const [isMobileOnlyPlan, setIsMobileOnlyPlan] = useState(false);
   const [canMultiBranch, setCanMultiBranch] = useState(false);
   const [maxSpaLocations, setMaxSpaLocations] = useState<number | null>(null);
   const [activeLocationsCount, setActiveLocationsCount] = useState(0);
@@ -261,6 +262,7 @@ export default function SpaSettingsPage() {
       setCustomDomain(json.customDomain ?? null);
       if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
       setPropertyType(json.propertyType ?? null);
+      setIsMobileOnlyPlan(Boolean(json.isMobileOnlyPlan));
       setCanMultiBranch(Boolean(json.canMultiBranch));
       setMaxSpaLocations(json.maxSpaLocations === undefined ? null : json.maxSpaLocations);
       setActiveLocationsCount(
@@ -465,15 +467,19 @@ export default function SpaSettingsPage() {
           isActive: true,
         })),
       onlinePaymentMode: branchDraft.onlinePaymentMode,
-      operatingMode: branchDraft.operatingMode,
-      mobileDispatch: {
-        defaultTravelBufferMinutes: Math.max(0, Math.min(240, Math.round(Number(branchDraft.mobileDispatch.defaultTravelBufferMinutes) || 0))),
-        requireArrivalPin: Boolean(branchDraft.mobileDispatch.requireArrivalPin),
-        emergencyDispatchContact: branchDraft.mobileDispatch.emergencyDispatchContact.trim() || null,
-        coverageMode: branchDraft.mobileDispatch.coverageMode,
-        travelFeeMode: branchDraft.mobileDispatch.travelFeeMode,
-        flatCalloutFee: Math.max(0, Number(branchDraft.mobileDispatch.flatCalloutFee) || 0),
-      },
+      ...(isMobileOnlyPlan
+        ? {
+            operatingMode: 'MOBILE_ONLY' as const,
+            mobileDispatch: {
+              defaultTravelBufferMinutes: Math.max(0, Math.min(240, Math.round(Number(branchDraft.mobileDispatch.defaultTravelBufferMinutes) || 0))),
+              requireArrivalPin: Boolean(branchDraft.mobileDispatch.requireArrivalPin),
+              emergencyDispatchContact: branchDraft.mobileDispatch.emergencyDispatchContact.trim() || null,
+              coverageMode: branchDraft.mobileDispatch.coverageMode,
+              travelFeeMode: branchDraft.mobileDispatch.travelFeeMode,
+              flatCalloutFee: Math.max(0, Number(branchDraft.mobileDispatch.flatCalloutFee) || 0),
+            },
+          }
+        : {}),
       consultationTranscriptRetentionMonths: Math.round(months),
     });
     setSavingBranch(false);
@@ -1243,44 +1249,20 @@ export default function SpaSettingsPage() {
             </div>
           </div>
 
+          {isMobileOnlyPlan && (
           <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
-            <div>
-              <h4 className="text-xs font-semibold text-white">
-                Operating Mode &amp; Mobile Dispatch
-              </h4>
-              <p className="text-[11px] text-slate-400">
-                Configure whether this location accepts walk-ins, mobile callouts, or operates strictly mobile-only (no rooms required).
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {[
-                { value: 'HYBRID' as const, label: 'Hybrid (Default)', desc: 'In-Spa & mobile callouts' },
-                { value: 'IN_SPA_ONLY' as const, label: 'In-Spa Only', desc: 'Walk-in rooms only' },
-                { value: 'MOBILE_ONLY' as const, label: 'Mobile Only', desc: 'Dispatch to client location' },
-              ].map((opt) => {
-                const active = branchDraft.operatingMode === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setBranchDraft((prev) => ({
-                        ...prev,
-                        operatingMode: opt.value,
-                      }))
-                    }
-                    className={`rounded-xl border px-3 py-2 text-left transition ${
-                      active
-                        ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
-                        : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:border-white/[0.2]'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold">{opt.label}</div>
-                    <div className="text-[10px] opacity-75">{opt.desc}</div>
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-semibold text-white">
+                  Mobile Spa Dispatch Settings
+                </h4>
+                <p className="text-[11px] text-slate-400">
+                  Configure travel buffer, arrival PIN verification, coverage reach, and travel fee model for mobile dispatch.
+                </p>
+              </div>
+              <span className="rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-200">
+                Mobile-Only Plan · Locked
+              </span>
             </div>
             <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
               <label className="block">
@@ -1442,6 +1424,7 @@ export default function SpaSettingsPage() {
               )}
             </div>
           </div>
+          )}
 
           <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
             <div>

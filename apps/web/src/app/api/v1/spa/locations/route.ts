@@ -122,12 +122,18 @@ export async function GET(request: NextRequest) {
     operatingMode: extractSpaOperatingMode(loc.deliveryFeeConfig),
     mobileDispatch: extractSpaMobileDispatchConfig(loc.deliveryFeeConfig),
   }));
+  const isMobileOnlyPlan = await hasSpaCapability(
+    ctx.organizationId,
+    'MODULE_SPA_MOBILE_ONLY',
+    ctx.propertyId,
+  );
   return NextResponse.json({
     locations: enrichedLocations,
     publicSlug,
     customDomain,
     websiteOrigin,
     propertyType: property?.propertyType ?? null,
+    isMobileOnlyPlan,
     canMultiBranch,
     maxSpaLocations,
     activeLocationsCount,
@@ -292,18 +298,36 @@ export async function PATCH(request: NextRequest) {
       if (parsed.data.onlinePaymentMode !== undefined) {
         existingConfig.onlinePaymentMode = parsed.data.onlinePaymentMode;
       }
-      if (parsed.data.operatingMode !== undefined) {
-        const isMobileOnlyPlan = await hasSpaCapability(authResult.ctx.organizationId, 'MODULE_SPA_MOBILE_ONLY', existing.propertyId);
-        if (isMobileOnlyPlan && parsed.data.operatingMode !== 'MOBILE_ONLY') {
-          return NextResponse.json(
-            { error: 'The Mobile Spa plan is locked to MOBILE_ONLY operating mode. Upgrade to a full Spa plan to enable in-spa treatment rooms.' },
-            { status: 403 },
-          );
+      if (parsed.data.operatingMode !== undefined || parsed.data.mobileDispatch !== undefined) {
+        const isMobileOnlyPlan = await hasSpaCapability(
+          authResult.ctx.organizationId,
+          'MODULE_SPA_MOBILE_ONLY',
+          existing.propertyId,
+        );
+        if (parsed.data.operatingMode !== undefined) {
+          if (isMobileOnlyPlan && parsed.data.operatingMode !== 'MOBILE_ONLY') {
+            return NextResponse.json(
+              { error: 'The Mobile Spa plan is locked to MOBILE_ONLY operating mode. Upgrade to a full Spa plan to enable in-spa treatment rooms.' },
+              { status: 403 },
+            );
+          }
+          if (!isMobileOnlyPlan && parsed.data.operatingMode === 'MOBILE_ONLY') {
+            return NextResponse.json(
+              { error: 'Mobile-Only operating mode is only available on the Mobile Spa plan.' },
+              { status: 403 },
+            );
+          }
+          existingConfig.operatingMode = parsed.data.operatingMode;
         }
-        existingConfig.operatingMode = parsed.data.operatingMode;
-      }
-      if (parsed.data.mobileDispatch !== undefined) {
-        existingConfig.mobileDispatch = parsed.data.mobileDispatch;
+        if (parsed.data.mobileDispatch !== undefined) {
+          if (!isMobileOnlyPlan) {
+            return NextResponse.json(
+              { error: 'Mobile dispatch settings are only available on the Mobile Spa plan.' },
+              { status: 403 },
+            );
+          }
+          existingConfig.mobileDispatch = parsed.data.mobileDispatch;
+        }
       }
       nextDeliveryFeeConfig = existingConfig;
     }
