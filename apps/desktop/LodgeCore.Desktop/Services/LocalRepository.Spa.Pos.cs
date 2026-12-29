@@ -779,7 +779,22 @@ public partial class LocalRepository
 
             var expectedCash = Math.Round(
                 session.OpeningCash + session.CashSales + session.CashIn - session.CashOut - session.CashRefunds, 2);
-            var actualCash = Math.Round(ReadDecimal(input["actualCash"], expectedCash), 2);
+            var cashTouched = session.OpeningCash > 0m || session.CashSales > 0m || session.CashIn > 0m || session.CashOut > 0m || session.CashRefunds > 0m;
+            var isCashless = !cashTouched && Math.Abs(expectedCash) < 0.005m;
+            var actualCashNode = input["actualCash"];
+            decimal actualCash;
+            if (actualCashNode == null || string.IsNullOrWhiteSpace(actualCashNode.ToString()))
+            {
+                if (!isCashless)
+                    throw new InvalidOperationException("Actual counted cash is required to close this shift because cash was handled.");
+                actualCash = 0m;
+            }
+            else
+            {
+                actualCash = Math.Round(ReadDecimal(actualCashNode, -1m), 2);
+                if (actualCash < 0m)
+                    throw new InvalidOperationException("Actual counted cash must be a non-negative amount.");
+            }
             var variance = Math.Round(actualCash - expectedCash, 2);
             var declarationNotes = input["declarationNotes"]?.GetValue<string>() ?? input["notes"]?.GetValue<string>();
             var opId = input["operationId"]?.GetValue<string>() ?? $"spa-shift-close-{session.Id}";

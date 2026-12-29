@@ -8,8 +8,10 @@ import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
   extractSpaDeliveryZones,
+  extractSpaOnlinePaymentMode,
   resolveDisplaySpaName,
   spaDeliveryZoneSchema,
+  spaOnlinePaymentModeSchema,
   spaServiceHubKeySchema,
 } from '@hotel-pms/types';
 
@@ -30,6 +32,7 @@ const createLocationSchema = z.object({
   deliveryFeeConfig: deliveryFeeConfigSchema,
   enabledHubCategories: enabledHubCategoriesSchema,
   deliveryZones: deliveryZonesSchema,
+  onlinePaymentMode: spaOnlinePaymentModeSchema.optional(),
 });
 
 const updateLocationSchema = z.object({
@@ -42,6 +45,7 @@ const updateLocationSchema = z.object({
   deliveryFeeConfig: deliveryFeeConfigSchema,
   enabledHubCategories: enabledHubCategoriesSchema,
   deliveryZones: deliveryZonesSchema,
+  onlinePaymentMode: spaOnlinePaymentModeSchema.optional(),
   consultationTranscriptRetentionMonths: z.coerce.number().int().min(0).max(120).optional(),
   isActive: z.boolean().optional(),
 });
@@ -248,7 +252,8 @@ export async function PATCH(request: NextRequest) {
     if (
       parsed.data.deliveryFeeConfig !== undefined ||
       parsed.data.enabledHubCategories !== undefined ||
-      parsed.data.deliveryZones !== undefined
+      parsed.data.deliveryZones !== undefined ||
+      parsed.data.onlinePaymentMode !== undefined
     ) {
       const existingConfig =
         existing.deliveryFeeConfig && typeof existing.deliveryFeeConfig === 'object' && !Array.isArray(existing.deliveryFeeConfig)
@@ -270,6 +275,9 @@ export async function PATCH(request: NextRequest) {
         } else {
           existingConfig.deliveryZones = parsed.data.deliveryZones;
         }
+      }
+      if (parsed.data.onlinePaymentMode !== undefined) {
+        existingConfig.onlinePaymentMode = parsed.data.onlinePaymentMode;
       }
       nextDeliveryFeeConfig = existingConfig;
     }
@@ -300,6 +308,7 @@ export async function PATCH(request: NextRequest) {
         deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
         enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
         deliveryZones: extractSpaDeliveryZones(location.deliveryFeeConfig),
+        onlinePaymentMode: extractSpaOnlinePaymentMode(location.deliveryFeeConfig),
       },
     });
   } catch (error) {

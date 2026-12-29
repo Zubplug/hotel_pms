@@ -23,6 +23,7 @@ import {
   buildSpaStepTimeline,
   computeSpaServiceSelectionPricing,
   extractSpaDeliveryZones,
+  extractSpaOnlinePaymentMode,
   matchSpaDeliveryZone,
   normalizeSpaServiceType,
   resolveSpaDepartment,
@@ -464,7 +465,15 @@ export async function initializeSpaOnlineCheckout(params: {
     throw new Error('Checkout total must be greater than zero');
   }
 
-  const paymentMode = params.paymentMode === 'PAY_AT_SPA' ? 'PAY_AT_SPA' : 'PAY_ONLINE';
+  const configuredPaymentMode = extractSpaOnlinePaymentMode(location.deliveryFeeConfig);
+  const requestedPaymentMode = params.paymentMode === 'PAY_AT_SPA' ? 'PAY_AT_SPA' : 'PAY_ONLINE';
+  if (configuredPaymentMode === 'PAY_ONLINE' && requestedPaymentMode === 'PAY_AT_SPA') {
+    throw new Error('This Spa requires online payment to complete checkout.');
+  }
+  if (configuredPaymentMode === 'PAY_AT_SPA' && requestedPaymentMode === 'PAY_ONLINE') {
+    throw new Error('This Spa currently accepts payment at the Spa only.');
+  }
+  const paymentMode = requestedPaymentMode;
   if (params.kind === 'STOREFRONT_CART' && paymentMode === 'PAY_AT_SPA') {
     const outletId = location.posOutletId;
     if (!outletId) {

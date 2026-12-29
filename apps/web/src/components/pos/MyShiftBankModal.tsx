@@ -97,17 +97,32 @@ export function MyShiftBankModal({
     }
   };
 
+  const expectedCash = Number(sessionDetails?.expectedCash || 0);
+  const cashTouched = Boolean(
+    sessionDetails?.cashTouched ||
+      Number(sessionDetails?.openingBalance ?? sessionDetails?.openingCash ?? 0) > 0 ||
+      Number(sessionDetails?.cashSales ?? 0) > 0 ||
+      Number(sessionDetails?.cashPaymentCount ?? 0) > 0 ||
+      Number(sessionDetails?.cashMovementCount ?? 0) > 0 ||
+      Number(sessionDetails?.cashIn ?? 0) > 0 ||
+      Number(sessionDetails?.cashPaidOut ?? 0) > 0 ||
+      Number(sessionDetails?.cashRefunds ?? 0) > 0,
+  );
+  const cashlessShift =
+    Boolean(sessionDetails) &&
+    (sessionDetails?.isCashlessShift === true || (!cashTouched && Math.abs(expectedCash) < 0.005));
+
   useEffect(() => {
-    if (sessionDetails && Number(sessionDetails.expectedCash || 0) === 0) {
+    if (sessionDetails && cashlessShift) {
       setActualCashStr('0');
+    } else if (sessionDetails && !cashlessShift) {
+      setActualCashStr((prev) => (prev === '0' ? '' : prev));
     }
-  }, [sessionDetails]);
+  }, [sessionDetails, cashlessShift]);
 
   const normalizedActualCash = actualCashStr.trim();
   const parsedActualCash = normalizedActualCash === '' ? null : Number(normalizedActualCash);
-  const actualCash = parsedActualCash ?? 0;
-  const expectedCash = Number(sessionDetails?.expectedCash || 0);
-  const cashlessShift = expectedCash === 0;
+  const actualCash = cashlessShift && parsedActualCash === null ? 0 : (parsedActualCash ?? 0);
   const cashAmountReady = cashlessShift || (parsedActualCash !== null && Number.isFinite(parsedActualCash) && parsedActualCash >= 0);
   const variance = actualCash - expectedCash;
   const hasPendingOrders = pendingOrders.length > 0;
@@ -121,7 +136,7 @@ export function MyShiftBankModal({
       return;
     }
     if (!normalizedActualCash && !cashlessShift) {
-      toast.error('Please enter the actual physical cash you are handing over. Enter 0 if no cash was held.');
+      toast.error('Please count and enter the physical cash in your drawer. Enter 0 if the drawer is empty.');
       return;
     }
     if (!cashlessShift && (parsedActualCash === null || !Number.isFinite(parsedActualCash) || parsedActualCash < 0)) {

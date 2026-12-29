@@ -105,12 +105,16 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       prisma.reservation.count({ where: { propertyId: current.propertyId, checkIn: current.businessDate, status: 'CONFIRMED', lateArrivalExpected: false } }),
       prisma.reservation.count({ where: { propertyId: current.propertyId, checkOut: current.businessDate, status: 'CHECKED_IN' } }),
     ]);
+    const cashPaymentRows = payments.filter(payment => payment.method === 'CASH');
+    const openingFloat = number(current.openingFloat);
+    const cashTouched = openingFloat > 0 || cashPaymentRows.length > 0 || current.cashMovements.length > 0;
+    const isCashlessShift = !cashTouched && Math.abs(expected) < 0.005;
     return successResponse({
       property,
-      session: { shiftReference: current.shiftReference, status: current.status, staffName: `${current.staff.firstName} ${current.staff.lastName}`.trim(), till: current.cashAccount.name, businessDate: current.businessDate, openingFloat: number(current.openingFloat), expectedCash: expected, declaredCash: current.declaredCash == null ? null : number(current.declaredCash), variance: current.variance == null ? (current.declaredCash == null ? null : number(current.declaredCash) - expected) : number(current.variance), openedAt: current.openedAt, closedAt: current.closedAt },
-      payments: { count: payments.length, cash, card, bankTransfer, other, total: cash + card + bankTransfer + other },
+      session: { shiftReference: current.shiftReference, status: current.status, staffName: `${current.staff.firstName} ${current.staff.lastName}`.trim(), till: current.cashAccount.name, businessDate: current.businessDate, openingFloat, expectedCash: expected, cashTouched, isCashlessShift, declaredCash: current.declaredCash == null ? null : number(current.declaredCash), variance: current.variance == null ? (current.declaredCash == null ? null : number(current.declaredCash) - expected) : number(current.variance), openedAt: current.openedAt, closedAt: current.closedAt },
+      payments: { count: payments.length, cashCount: cashPaymentRows.length, cash, card, bankTransfer, other, total: cash + card + bankTransfer + other },
       charges: { count: folioItems.length, room, laundry, other: otherCharges, total: room + laundry + otherCharges },
-      cash: { openingFloat: number(current.openingFloat), cashIn, cashDrops, paidOuts, transfersOut, refunds, expected, declared: current.declaredCash == null ? null : number(current.declaredCash), variance: current.variance == null ? (current.declaredCash == null ? null : number(current.declaredCash) - expected) : number(current.variance) },
+      cash: { openingFloat, cashIn, cashDrops, paidOuts, transfersOut, refunds, expected, cashTouched, isCashlessShift, cashPaymentCount: cashPaymentRows.length, cashMovementCount: current.cashMovements.length, declared: current.declaredCash == null ? null : number(current.declaredCash), variance: current.variance == null ? (current.declaredCash == null ? null : number(current.declaredCash) - expected) : number(current.variance) },
       exceptions: { pendingSync: 0, failedSync: 0, reconciliation: current.exceptions.length, pendingArrivals, pendingDepartures },
       rows,
     });

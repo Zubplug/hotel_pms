@@ -726,8 +726,22 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.OpenFrontdeskSessionAsync(parameters?["propertyId"]?.ToString() ?? "", parameters?["cashAccountId"]?.ToString() ?? "", parameters?["openingFloat"]?.GetValue<decimal>() ?? 0);
                     break;
                 case "frontdesk.session.close":
-                    responseData = await pmsInterop.CloseFrontdeskSessionAsync(parameters?["sessionId"]?.ToString() ?? "", parameters?["declaredCash"]?.GetValue<decimal>() ?? 0);
-                    break;
+                    {
+                        var declaredNode = parameters?["declaredCash"];
+                        if (declaredNode == null || string.IsNullOrWhiteSpace(declaredNode.ToString()))
+                        {
+                            responseData = JsonSerializer.Serialize(new { success = false, error = "Declared cash is required to close a Front Desk shift." });
+                            break;
+                        }
+                        var declaredVal = declaredNode.GetValue<decimal>();
+                        if (declaredVal < 0m)
+                        {
+                            responseData = JsonSerializer.Serialize(new { success = false, error = "Declared cash must be a non-negative amount." });
+                            break;
+                        }
+                        responseData = await pmsInterop.CloseFrontdeskSessionAsync(parameters?["sessionId"]?.ToString() ?? "", declaredVal);
+                        break;
+                    }
                 case "frontdesk.session.reconcile":
                     responseData = await pmsInterop.ReconcileFrontdeskSessionAsync(parameters?["sessionId"]?.ToString() ?? "", parameters?["decision"]?.ToString() ?? "", parameters?["notes"]?.ToString());
                     break;

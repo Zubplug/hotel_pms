@@ -82,8 +82,11 @@ export function ProductsPageClient({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
+  const paymentPolicy = spa.onlinePaymentMode || "PAY_ONLINE";
+  const allowOnlinePay = onlinePaymentAvailable && paymentPolicy !== "PAY_AT_SPA";
+  const allowSpaPay = paymentPolicy !== "PAY_ONLINE" || !onlinePaymentAvailable;
   const [paymentMode, setPaymentMode] = useState<"PAY_ONLINE" | "PAY_AT_SPA">(
-    onlinePaymentAvailable ? "PAY_ONLINE" : "PAY_AT_SPA",
+    allowOnlinePay ? "PAY_ONLINE" : "PAY_AT_SPA",
   );
   const [fulfillmentMode, setFulfillmentMode] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -940,9 +943,38 @@ export function ProductsPageClient({
                   </div>
                 )}
 
-                {onlinePaymentAvailable && (
-                  <div className="space-y-1.5 border-t border-[color:var(--line)] pt-3">
-                    <div className="spa-label">Payment method</div>
+                <div className="space-y-1.5 border-t border-[color:var(--line)] pt-3">
+                  <div className="spa-label">Payment method</div>
+                  {allowOnlinePay && allowSpaPay ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={paymentMode === "PAY_ONLINE"}
+                        onClick={() => setPaymentMode("PAY_ONLINE")}
+                        className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                          paymentMode === "PAY_ONLINE"
+                            ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                        }`}
+                      >
+                        <p className="text-xs font-semibold">Pay online now</p>
+                        <p className="text-[10px] opacity-80">Instant confirmation</p>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={paymentMode === "PAY_AT_SPA"}
+                        onClick={() => setPaymentMode("PAY_AT_SPA")}
+                        className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                          paymentMode === "PAY_AT_SPA"
+                            ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                        }`}
+                      >
+                        <p className="text-xs font-semibold">Pay at spa</p>
+                        <p className="text-[10px] opacity-80">Pay on arrival</p>
+                      </button>
+                    </div>
+                  ) : allowOnlinePay ? (
                     <div className="flex items-center justify-between rounded-xl border border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] px-3.5 py-2.5 text-[color:var(--brand-text)]">
                       <div>
                         <p className="text-xs font-semibold">Pay online now</p>
@@ -950,8 +982,15 @@ export function ProductsPageClient({
                       </div>
                       <IconShield className="h-4 w-4 shrink-0" />
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="flex items-center justify-between rounded-xl border border-[color:var(--line-strong)] bg-white px-3.5 py-2.5 text-[color:var(--ink)]">
+                      <div>
+                        <p className="text-xs font-semibold">Pay at spa</p>
+                        <p className="text-[10px] text-[color:var(--muted)]">Complete payment upon arrival</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <div className="space-y-1.5 border-t border-[color:var(--line)] pt-3 text-xs">
                   <div className="flex justify-between text-[color:var(--muted)]">

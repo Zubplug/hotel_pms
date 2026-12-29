@@ -5487,7 +5487,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 foreach (var localItem in localArray.OfType<System.Text.Json.Nodes.JsonObject>())
                 {
                     var key = localItem["idempotencyKey"]?.GetValue<string>();
-                    if (!string.IsNullOrWhiteSpace(key) && pendingKeySet.Contains(key) && !serverKeys.Contains(key))
+                    var isPending = !string.IsNullOrWhiteSpace(key) && (
+                        pendingKeySet.Contains(key) ||
+                        (key.StartsWith("dep_pay_", StringComparison.Ordinal) && pendingKeySet.Contains(key.Substring("dep_pay_".Length))));
+                    if (isPending && !serverKeys.Contains(key!))
                         serverArray.Add(localItem.DeepClone());
                 }
             }

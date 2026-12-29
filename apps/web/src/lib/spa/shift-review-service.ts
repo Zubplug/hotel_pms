@@ -505,7 +505,13 @@ export async function reviewSpaShift(
         );
       }
 
-      const isCashless = expectedCash === 0 && actualCash === 0;
+      const cashTouched =
+        Number(shift.openingCash) > 0 ||
+        Number(shift.cashSales) > 0 ||
+        Number(shift.cashRefunds) > 0 ||
+        Number(shift.cashIn) > 0 ||
+        Number(shift.cashOut) > 0;
+      const isCashless = !cashTouched && expectedCash === 0 && actualCash === 0;
       const nextControlStatus = isCashless ? 'RECONCILED' : 'APPROVED';
       const updated = await tx.posSession.update({
         where: { id: shift.id },

@@ -54,6 +54,7 @@ export type SpaInfo = {
     postalCodes?: string[];
     isActive?: boolean;
   }>;
+  onlinePaymentMode?: "PAY_ONLINE" | "PAY_AT_SPA" | "BOTH";
   enabledHubCategories?: SpaServiceHubKey[] | null;
   activeHubCategories?: SpaServiceHubKey[];
 };

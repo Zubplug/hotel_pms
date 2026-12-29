@@ -844,18 +844,71 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             />
           </div>
 
-          {p.onlinePaymentAvailable && (
-            <div className="space-y-1.5">
-              <div className="spa-label">Payment method</div>
-              <div className="flex items-center justify-between rounded-xl border border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] px-3.5 py-2.5 text-[color:var(--brand-text)]">
-                <div>
-                  <p className="text-xs font-semibold">Pay online now</p>
-                  <p className="text-[10px] opacity-80">Secure payment · Instant confirmation</p>
+          {(() => {
+            const policy = p.spa.onlinePaymentMode || 'PAY_ONLINE';
+            const canOnline = p.onlinePaymentAvailable && policy !== 'PAY_AT_SPA';
+            const canSpa = policy !== 'PAY_ONLINE' || !p.onlinePaymentAvailable;
+            if (canOnline && canSpa) {
+              return (
+                <div className="space-y-1.5">
+                  <div className="spa-label">Payment method</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={p.bookPayMode === "PAY_ONLINE"}
+                      onClick={() => p.onBookPayModeChange("PAY_ONLINE")}
+                      className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                        p.bookPayMode === "PAY_ONLINE"
+                          ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                          : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                      }`}
+                    >
+                      <p className="text-xs font-semibold">Pay online now</p>
+                      <p className="text-[10px] opacity-80">Instant confirmation</p>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={p.bookPayMode === "PAY_AT_SPA"}
+                      onClick={() => p.onBookPayModeChange("PAY_AT_SPA")}
+                      className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                        p.bookPayMode === "PAY_AT_SPA"
+                          ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
+                          : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                      }`}
+                    >
+                      <p className="text-xs font-semibold">Pay at spa</p>
+                      <p className="text-[10px] opacity-80">Pay on arrival</p>
+                    </button>
+                  </div>
                 </div>
-                <IconShield className="h-4 w-4 shrink-0" />
+              );
+            }
+            if (canOnline) {
+              return (
+                <div className="space-y-1.5">
+                  <div className="spa-label">Payment method</div>
+                  <div className="flex items-center justify-between rounded-xl border border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] px-3.5 py-2.5 text-[color:var(--brand-text)]">
+                    <div>
+                      <p className="text-xs font-semibold">Pay online now</p>
+                      <p className="text-[10px] opacity-80">Secure payment · Instant confirmation</p>
+                    </div>
+                    <IconShield className="h-4 w-4 shrink-0" />
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-1.5">
+                <div className="spa-label">Payment method</div>
+                <div className="flex items-center justify-between rounded-xl border border-[color:var(--line-strong)] bg-white px-3.5 py-2.5 text-[color:var(--ink)]">
+                  <div>
+                    <p className="text-xs font-semibold">Pay at spa</p>
+                    <p className="text-[10px] text-[color:var(--muted)]">Complete payment upon arrival</p>
+                  </div>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {p.bookPayMode === "PAY_ONLINE" && activeLoyalty?.isEnabled && p.portalData?.authenticated && walletBalance > 0 && (
             <div className="space-y-2 rounded-2xl border border-[color:var(--champagne-line)] bg-[color:var(--champagne-soft)] p-3.5 text-xs">

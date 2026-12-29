@@ -306,12 +306,33 @@ export default function FrontdeskCashierPage() {
     }
   };
 
+  const isCashlessSummary = (() => {
+    if (!summary) return false;
+    if (typeof (summary.cash as any)?.isCashlessShift === 'boolean') {
+      return (summary.cash as any).isCashlessShift;
+    }
+    const touched =
+      Boolean((summary.cash as any)?.cashTouched) ||
+      Number(summary.cash?.openingFloat || 0) > 0 ||
+      Number(summary.payments?.cash || 0) > 0 ||
+      Number((summary.payments as any)?.cashCount || 0) > 0 ||
+      Number(summary.cash?.cashIn || 0) > 0 ||
+      Number(summary.cash?.cashDrops || 0) > 0 ||
+      Number(summary.cash?.paidOuts || 0) > 0 ||
+      Number(summary.cash?.transfersOut || 0) > 0 ||
+      Number(summary.cash?.refunds || 0) > 0;
+    return !touched && Math.abs(Number(summary.cash?.expected || 0)) < 0.005;
+  })();
+
   const closeSession = () =>
     run(async () => {
+      if (!summary) {
+        throw new Error('Shift summary has not loaded yet. Please refresh before closing this shift.');
+      }
       const normalizedDeclaredCash = declaredCash.trim();
-      const cashlessShift = Number(summary?.cash.expected || 0) === 0;
+      const cashlessShift = isCashlessSummary;
       if (!normalizedDeclaredCash && !cashlessShift) {
-        throw new Error('Enter the physical cash counted before submitting the shift. Enter 0 if no cash was held.');
+        throw new Error('Count and enter the physical cash in your drawer before submitting. Enter 0 if the drawer is empty.');
       }
       const parsedDeclaredCash = cashlessShift && !normalizedDeclaredCash ? 0 : Number(normalizedDeclaredCash);
       if (!Number.isFinite(parsedDeclaredCash) || parsedDeclaredCash < 0) {
@@ -1572,22 +1593,22 @@ export default function FrontdeskCashierPage() {
                         Resolve failed synchronization events before closing and submitting this shift.
                       </FrontDeskModalCallout>
                     )}
-                    {summary.cash.expected === 0 && (
+                    {isCashlessSummary && (
                       <FrontDeskModalCallout
                         tone="success"
                         icon={<CheckCircle2 className="h-4 w-4 text-emerald-300" />}
                       >
-                        <strong className="text-white">Cashless Shift Detected:</strong> No physical cash expected in drawer.
+                        <strong className="text-white">Cashless Shift Confirmed:</strong> No cash float, payments, or movements were recorded during this shift.
                       </FrontDeskModalCallout>
                     )}
                     <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4 sm:flex-row sm:items-end sm:justify-between">
                       <div className="sm:w-72">
-                        {summary.cash.expected !== 0 && (
+                        {!isCashlessSummary && (
                           <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
                             Physical Cash Counted (NGN)
                           </label>
                         )}
-                        {summary.cash.expected !== 0 && <AmountInput
+                        {!isCashlessSummary && <AmountInput
                           value={declaredCash}
                           onValueChange={setDeclaredCash}
                           placeholder="0.00"
@@ -1597,7 +1618,7 @@ export default function FrontdeskCashierPage() {
                       <button
                         type="button"
                         disabled={
-                          busy || (summary.cash.expected !== 0 && !declaredCashReady) || !canSubmitShift || summary.exceptions.failedSync > 0
+                          busy || (!isCashlessSummary && !declaredCashReady) || !canSubmitShift || summary.exceptions.failedSync > 0
                         }
                         onClick={() => setShowCloseConfirm(true)}
                         className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E5C17B] px-6 text-xs font-bold text-[#09090B] shadow-[0_8px_24px_rgba(229,193,123,0.28)] transition hover:bg-[#F3DDA8] disabled:opacity-45"
@@ -1605,7 +1626,7 @@ export default function FrontdeskCashierPage() {
                         <LockKeyhole className="h-4 w-4" />
                         {effectiveControlStatus === 'RETURNED'
                           ? 'Correct & Resubmit Shift'
-                          : summary.cash.expected === 0
+                          : isCashlessSummary
                           ? 'Submit Cashless Shift'
                           : 'Close & Submit Shift'}
                       </button>

@@ -3037,6 +3037,8 @@ public partial class LocalRepository
         var totalPayments = cashPayments + cardPayments + bankTransfers + otherPayments;
         var totalCharges = roomCharges + laundryCharges + otherCharges;
         var expectedCash = session.OpeningFloat + cashPayments + cashIn - cashDrops - paidOuts - transfersOut - cashRefunds;
+        var cashTouched = session.OpeningFloat > 0m || cashPayments > 0m || movements.Count > 0;
+        var isCashlessShift = !cashTouched && Math.Abs(expectedCash) < 0.005m;
         return new
         {
             property = property == null ? null : new
@@ -3049,10 +3051,10 @@ public partial class LocalRepository
                 email = property.Email,
                 baseCurrency = property.Currency,
             },
-            session = new { session.Id, session.ShiftReference, session.PropertyId, session.BusinessDate, session.Status, session.OpeningFloat, expectedCash, session.DeclaredCash, session.Variance, session.OpenedAt, session.ClosedAt, staffName = staff == null ? "Unknown cashier" : $"{staff.FirstName} {staff.LastName}".Trim(), till = account?.Name ?? "Assigned till" },
+            session = new { session.Id, session.ShiftReference, session.PropertyId, session.BusinessDate, session.Status, session.OpeningFloat, expectedCash, cashTouched, isCashlessShift, session.DeclaredCash, session.Variance, session.OpenedAt, session.ClosedAt, staffName = staff == null ? "Unknown cashier" : $"{staff.FirstName} {staff.LastName}".Trim(), till = account?.Name ?? "Assigned till" },
             payments = new { count = paymentCount, cash = cashPayments, card = cardPayments, bankTransfer = bankTransfers, other = otherPayments, total = totalPayments },
             charges = new { count = chargeCount, room = roomCharges, laundry = laundryCharges, other = otherCharges, total = totalCharges },
-            cash = new { openingFloat = session.OpeningFloat, cashIn, cashDrops, paidOuts, transfersOut, refunds = cashRefunds, expected = expectedCash, declared = session.DeclaredCash, variance = session.Variance ?? (session.DeclaredCash.HasValue ? session.DeclaredCash.Value - expectedCash : (decimal?)null) },
+            cash = new { openingFloat = session.OpeningFloat, cashIn, cashDrops, paidOuts, transfersOut, refunds = cashRefunds, expected = expectedCash, cashTouched, isCashlessShift, cashMovementCount = movements.Count, declared = session.DeclaredCash, variance = session.Variance ?? (session.DeclaredCash.HasValue ? session.DeclaredCash.Value - expectedCash : (decimal?)null) },
             exceptions = new { pendingSync = await _dbContext.OutboxEvents.CountAsync(item => item.PropertyId == session.PropertyId && (item.Status == "PENDING" || item.Status == "FAILED" || item.Status == "CONFLICT") && item.CreatedAt >= session.OpenedAt), failedSync = await _dbContext.OutboxEvents.CountAsync(item => item.PropertyId == session.PropertyId && (item.Status == "FAILED" || item.Status == "CONFLICT") && item.CreatedAt >= session.OpenedAt), pendingArrivals, pendingDepartures },
             rows = rows.OrderByDescending(item => item["date"]).ToList()
         };
@@ -3352,8 +3354,45 @@ public partial class LocalRepository
         // RETURNED -> SUBMITTED transition.
         if (session.Status != "OPEN" && session.Status != "RETURNED" && session.ControlStatus != "RETURNED")
             throw new InvalidOperationException($"Session is already {session.Status}.");
-            var movements = await _dbContext.PosCashMovements.Where(item => item.FrontdeskSessionId == session.Id || (item.FrontdeskSessionId == null && item.PropertyId == session.PropertyId && item.CreatedAt >= session.OpenedAt && item.CreatedAt <= DateTime.UtcNow)).ToListAsync();
-        var expected = session.OpeningFloat + movements.Where(item => item.Type is "PAYMENT" or "CASH_TRANSFER_IN").Sum(item => item.Amount) - movements.Where(item => item.Type is "REFUND" or "PAID_OUT" or "CASH_DROP" or "CASH_TRANSFER_OUT").Sum(item => item.Amount);
+        var movements = await _dbContext.PosCashMovements.Where(item => item.FrontdeskSessionId == session.Id || (item.FrontdeskSessionId == null && item.PropertyId == session.PropertyId && item.CreatedAt >= session.OpenedAt && item.CreatedAt <= DateTime.UtcNow)).ToListAsync();
+        decimal cashPayments = 0m;
+        var sessionFolios = await _dbContext.Folios
+            .Where(item => item.PropertyId == session.PropertyId && !string.IsNullOrEmpty(item.TransactionsJson))
+            .Select(item => item.TransactionsJson)
+            .ToListAsync();
+        var windowEnd = DateTime.UtcNow;
+        foreach (var txJson in sessionFolios)
+        {
+            if (string.IsNullOrWhiteSpace(txJson)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(txJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) continue;
+                foreach (var el in doc.RootElement.EnumerateArray())
+                {
+                    var type = el.TryGetProperty("type", out var tProp) ? tProp.GetString() ?? "" : "";
+                    if (!type.Equals("PAYMENT", StringComparison.OrdinalIgnoreCase)) continue;
+                    var method = el.TryGetProperty("method", out var mProp) ? mProp.GetString() ?? "" : "";
+                    if (!method.Equals("CASH", StringComparison.OrdinalIgnoreCase)) continue;
+                    var txSessionId = el.TryGetProperty("frontdeskSessionId", out var sProp) ? sProp.GetString() : null;
+                    if (!string.IsNullOrWhiteSpace(txSessionId) && txSessionId != session.Id) continue;
+                    if (string.IsNullOrWhiteSpace(txSessionId))
+                    {
+                        var dateStr = el.TryGetProperty("createdAt", out var dProp) ? dProp.GetString() : el.TryGetProperty("date", out var d2Prop) ? d2Prop.GetString() : null;
+                        if (!DateTime.TryParse(dateStr, out var txAt)) continue;
+                        var txUtc = txAt.Kind == DateTimeKind.Utc ? txAt : txAt.ToUniversalTime();
+                        if (txUtc < session.OpenedAt || txUtc > windowEnd) continue;
+                    }
+                    if (el.TryGetProperty("amount", out var aProp) && decimal.TryParse(aProp.ToString(), out var amt))
+                        cashPayments += Math.Abs(amt);
+                }
+            }
+            catch { /* Ignore malformed folio JSON rows */ }
+        }
+        var movementPayments = movements.Where(item => item.Type is "PAYMENT").Sum(item => item.Amount);
+        var cashIn = movements.Where(item => item.Type is "CASH_IN" or "CASH_TRANSFER_IN").Sum(item => item.Amount);
+        var cashOut = movements.Where(item => item.Type is "REFUND" or "REFUND_CASH" or "PAID_OUT" or "CASH_DROP" or "CASH_TRANSFER_OUT").Sum(item => item.Amount);
+        var expected = session.OpeningFloat + Math.Max(cashPayments, movementPayments) + cashIn - cashOut;
         session.Status = "CLOSED"; session.ControlStatus = "SUBMITTED"; session.VarianceStatus = Math.Abs(declaredCash - expected) > 0.01m ? "OPEN" : null;
         session.DeclaredCash = declaredCash; session.SystemExpectedCash = expected; session.Variance = declaredCash - expected; session.ClosingAt = DateTime.UtcNow; session.ClosedAt = DateTime.UtcNow;
         session.SubmittedAt = session.ClosingAt; session.SubmittedBy = staffId; session.UpdatedAt = DateTime.UtcNow;

@@ -1506,7 +1506,7 @@ public partial class OfflinePMSInterop
                 checkOut = r.CheckOutDate,
                 createdAt = r.CreatedAt,
                 updatedAt = r.UpdatedAt,
-                businessDate = property?.BusinessDate,
+                businessDate = property?.BusinessDate.ToString("yyyy-MM-dd"),
                 noShowPolicy = property == null ? null : new {
                     cutoffTime = property.NoShowCutoffTime,
                     gracePeriodMinutes = property.NoShowGracePeriodMinutes,
@@ -3804,11 +3804,20 @@ public partial class OfflinePMSInterop
             string targetSession = await ResolvePosSessionIdAsync(sessionId, posCtx);
             var details = await _repo.GetSessionSettlementDetailsAsync(targetSession);
             var session = await _repo.GetSessionContextAsync(targetSession);
+            var cashTouched = details.OpeningFloat > 0m
+                || details.CashSales > 0m
+                || details.CashIn > 0m
+                || details.CashDrops > 0m
+                || details.PaidOuts > 0m
+                || details.TransfersOut > 0m
+                || details.CashRefunds > 0m;
             return JsonSerializer.Serialize(new { 
                 success = true, 
                 data = new {
                     session,
                     expectedCash = details.ExpectedCash,
+                    cashTouched,
+                    isCashlessShift = !cashTouched && Math.Abs(details.ExpectedCash) < 0.005m,
                     variance = details.Variance,
                     openingBalance = details.OpeningFloat,
                     cashSales = details.CashSales,

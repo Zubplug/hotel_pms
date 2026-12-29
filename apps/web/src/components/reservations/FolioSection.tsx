@@ -117,7 +117,15 @@ export function FolioSection({ reservation, readOnly = false, darkMode = false, 
     })),
   ].sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
-  const dateKey = (value: any) => value ? new Date(value).toISOString().slice(0, 10) : null;
+  const dateKey = (value: any) => {
+    if (!value) return null;
+    if (typeof value === 'string') {
+      const match = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
+      if (match) return match[1];
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+  };
   const currentBusinessDate = dateKey(reservation.property?.businessDate || reservation.businessDate || folio.property?.businessDate);
   const canCorrectAdvanceDeposit = (item: any, payment: any) => {
     if (item.type !== 'ADVANCE_DEPOSIT' || !payment || payment.status !== 'COMPLETED') return false;

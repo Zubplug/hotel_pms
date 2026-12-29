@@ -49,15 +49,12 @@ export function PosShiftModal({
       if (res.error) throw new Error(res.error);
       const json = (res.data || {}) as ShiftOverviewPayload;
       setData(json);
-      if (json.activeShift && actualCash === '') {
-        setActualCash(String(json.activeShift.expectedCash ?? 0));
-      }
     } catch (err: any) {
       toast.error(err?.message || 'Unable to load shift overview');
     } finally {
       setLoading(false);
     }
-  }, [provider, locationId, actualCash]);
+  }, [provider, locationId]);
 
   useEffect(() => {
     if (open) void load();
@@ -67,7 +64,21 @@ export function PosShiftModal({
 
   const active = data?.activeShift ?? null;
   const expectedCash = active?.expectedCash ?? 0;
-  const parsedActual = actualCash === '' ? expectedCash : Number(actualCash);
+  const cashTouched = Boolean(
+    active &&
+      (Number(active.openingCash || 0) > 0 ||
+        Number(active.cashSales || 0) > 0 ||
+        Number(active.cashIn || 0) > 0 ||
+        Number(active.cashOut || 0) > 0 ||
+        Number(active.cashRefunds || 0) > 0),
+  );
+  const isCashlessShift = Boolean(active) && !cashTouched && Math.abs(expectedCash) < 0.005;
+  const normalizedActualCash = actualCash.trim();
+  const parsedActualInput = normalizedActualCash === '' ? null : Number(normalizedActualCash);
+  const actualCashReady =
+    isCashlessShift ||
+    (parsedActualInput !== null && Number.isFinite(parsedActualInput) && parsedActualInput >= 0);
+  const parsedActual = isCashlessShift && parsedActualInput === null ? 0 : (parsedActualInput ?? 0);
   const liveVariance = Math.round((parsedActual - expectedCash) * 100) / 100;
 
   const postAction = async (payload: Record<string, any>, successMsg: string) => {
@@ -294,37 +305,47 @@ export function PosShiftModal({
               </div>
 
               <div className="rounded-2xl border border-white/[0.08] bg-[#060d17] p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-300">
-                      Actual Counted Cash in Drawer (₦)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      required
-                      value={actualCash}
-                      onChange={(e) => setActualCash(e.target.value)}
-                      className="w-full rounded-xl border border-white/15 bg-[#0c1726] px-3.5 py-2.5 text-lg font-bold text-white"
-                    />
+                {isCashlessShift ? (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+                    <strong className="text-white">Cashless Shift Confirmed:</strong> No cash float, cash sales, refunds, or drawer movements occurred during this shift.
                   </div>
-                  <div className="rounded-xl border border-white/[0.08] bg-[#0c1726] p-3">
-                    <div className="text-[10px] uppercase tracking-wider text-slate-400">Live Cash Variance</div>
-                    <div
-                      className={`mt-0.5 text-xl font-bold ${
-                        Math.abs(liveVariance) < 0.01
-                          ? 'text-emerald-300'
-                          : liveVariance > 0
-                            ? 'text-sky-300'
-                            : 'text-rose-300'
-                      }`}
-                    >
-                      {liveVariance > 0 ? '+' : ''}
-                      {formatNaira(liveVariance)}
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-300">
+                        Actual Counted Cash in Drawer (₦)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        required
+                        placeholder="Enter physical cash counted"
+                        value={actualCash}
+                        onChange={(e) => setActualCash(e.target.value)}
+                        className="w-full rounded-xl border border-white/15 bg-[#0c1726] px-3.5 py-2.5 text-lg font-bold text-white placeholder:text-sm placeholder:font-normal placeholder:text-slate-500"
+                      />
+                    </div>
+                    <div className="rounded-xl border border-white/[0.08] bg-[#0c1726] p-3">
+                      <div className="text-[10px] uppercase tracking-wider text-slate-400">Live Cash Variance</div>
+                      <div
+                        className={`mt-0.5 text-xl font-bold ${
+                          !actualCashReady
+                            ? 'text-slate-500'
+                            : Math.abs(liveVariance) < 0.01
+                              ? 'text-emerald-300'
+                              : liveVariance > 0
+                                ? 'text-sky-300'
+                                : 'text-rose-300'
+                        }`}
+                      >
+                        {!actualCashReady
+                          ? '—'
+                          : `${liveVariance > 0 ? '+' : ''}${formatNaira(liveVariance)}`}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 <div>
                   <label className="mb-1 block text-[11px] text-slate-400">Cashier Closing Declaration / Notes</label>
@@ -340,11 +361,11 @@ export function PosShiftModal({
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    disabled={busy}
+                    disabled={busy || !actualCashReady}
                     className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
                   >
                     <Lock className="h-4 w-4" />
-                    {busy ? 'Closing Shift…' : 'Submit & Close Shift'}
+                    {busy ? 'Closing Shift…' : isCashlessShift ? 'Submit Cashless Shift' : 'Submit & Close Shift'}
                   </button>
                 </div>
               </div>

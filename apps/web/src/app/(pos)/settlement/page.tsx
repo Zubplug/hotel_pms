@@ -17,6 +17,8 @@ export default function SettlementPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [expectedCash, setExpectedCash] = useState<number | null>(null);
+  const [cashTouched, setCashTouched] = useState<boolean>(true);
+  const [isCashlessFromServer, setIsCashlessFromServer] = useState<boolean>(false);
   
   const [actualCashStr, setActualCashStr] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,9 +36,24 @@ export default function SettlementPage() {
       try {
         const res = await provider.pos.getSessionSettlementDetails(sessionId);
         if (!res.error && res.data) {
-          setExpectedCash(res.data.expectedCash);
-          setShiftStatus(res.data.session?.status || 'OPEN');
-          setReportStatus(res.data.settlement?.status || res.data.session?.status || 'OPEN');
+          const d = res.data;
+          const touched = Boolean(
+            d.cashTouched ||
+              Number(d.openingBalance ?? d.session?.openingCash ?? 0) > 0 ||
+              Number(d.cashSales ?? 0) > 0 ||
+              Number(d.cashPaymentCount ?? 0) > 0 ||
+              Number(d.cashMovementCount ?? 0) > 0 ||
+              Number(d.cashIn ?? 0) > 0 ||
+              Number(d.cashDrops ?? 0) > 0 ||
+              Number(d.paidOuts ?? 0) > 0 ||
+              Number(d.transfersOut ?? 0) > 0 ||
+              Number(d.cashRefunds ?? 0) > 0,
+          );
+          setExpectedCash(Number(d.expectedCash ?? 0));
+          setCashTouched(touched);
+          setIsCashlessFromServer(d.isCashlessShift === true || (!touched && Math.abs(Number(d.expectedCash ?? 0)) < 0.005));
+          setShiftStatus(d.session?.status || 'OPEN');
+          setReportStatus(d.settlement?.status || d.session?.status || 'OPEN');
         } else {
           setError(res.error || 'Failed to fetch settlement details.');
         }
@@ -51,7 +68,7 @@ export default function SettlementPage() {
 
   const normalizedActualCash = actualCashStr.trim();
   const parsedActualCash = normalizedActualCash === '' ? null : Number(normalizedActualCash);
-  const cashlessShift = expectedCash === 0;
+  const cashlessShift = expectedCash !== null && isCashlessFromServer && !cashTouched && Math.abs(expectedCash) < 0.005;
   const actualCash = cashlessShift && parsedActualCash === null ? 0 : (parsedActualCash ?? 0);
   const variance = expectedCash !== null && parsedActualCash !== null ? actualCash - expectedCash : 0;
   const cashAmountReady = cashlessShift || (parsedActualCash !== null && Number.isFinite(parsedActualCash) && parsedActualCash >= 0);

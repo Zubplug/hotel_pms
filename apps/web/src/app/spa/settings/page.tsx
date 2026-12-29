@@ -60,6 +60,7 @@ type SpaLocationItem = {
     postalCodes?: string[];
     isActive?: boolean;
   }>;
+  onlinePaymentMode?: 'PAY_ONLINE' | 'PAY_AT_SPA' | 'BOTH';
   consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
   posOutlet: {
@@ -114,9 +115,6 @@ type PaymentInfo = {
 
 type BranchEditDraft = {
   defaultTurnaroundMinutes: number;
-  HOTEL_ROOM: number;
-  HOME_SERVICE: number;
-  OFFICE_SERVICE: number;
   PRODUCT_DELIVERY: number;
   deliveryZones: Array<{
     id: string;
@@ -125,6 +123,7 @@ type BranchEditDraft = {
     estimatedMinutes: string;
     matchKeywords: string;
   }>;
+  onlinePaymentMode: 'PAY_ONLINE' | 'PAY_AT_SPA' | 'BOTH';
   consultationTranscriptRetentionMonths: number;
 };
 
@@ -178,11 +177,9 @@ export default function SpaSettingsPage() {
   const [editingLoc, setEditingLoc] = useState<SpaLocationItem | null>(null);
   const [branchDraft, setBranchDraft] = useState<BranchEditDraft>({
     defaultTurnaroundMinutes: 15,
-    HOTEL_ROOM: 0,
-    HOME_SERVICE: 0,
-    OFFICE_SERVICE: 0,
     PRODUCT_DELIVERY: 0,
     deliveryZones: [],
+    onlinePaymentMode: 'PAY_ONLINE',
     consultationTranscriptRetentionMonths: 12,
   });
   const [savingBranch, setSavingBranch] = useState(false);
@@ -314,9 +311,6 @@ export default function SpaSettingsPage() {
     setEditingLoc(loc);
     setBranchDraft({
       defaultTurnaroundMinutes: Number(loc.defaultTurnaroundMinutes ?? 15),
-      HOTEL_ROOM: Number(loc.deliveryFeeConfig?.HOTEL_ROOM ?? 0),
-      HOME_SERVICE: Number(loc.deliveryFeeConfig?.HOME_SERVICE ?? 0),
-      OFFICE_SERVICE: Number(loc.deliveryFeeConfig?.OFFICE_SERVICE ?? 0),
       PRODUCT_DELIVERY: Number(loc.deliveryFeeConfig?.PRODUCT_DELIVERY ?? 0),
       deliveryZones: (loc.deliveryZones ?? []).map((z) => ({
         id: z.id,
@@ -325,6 +319,7 @@ export default function SpaSettingsPage() {
         estimatedMinutes: z.estimatedMinutes != null ? String(z.estimatedMinutes) : '',
         matchKeywords: (z.matchKeywords ?? []).join(', '),
       })),
+      onlinePaymentMode: loc.onlinePaymentMode || 'PAY_ONLINE',
       consultationTranscriptRetentionMonths: Number(
         loc.consultationTranscriptRetentionMonths ?? 12,
       ),
@@ -409,10 +404,6 @@ export default function SpaSettingsPage() {
       id: editingLoc.id,
       defaultTurnaroundMinutes: Math.round(turnaround),
       deliveryFeeConfig: {
-        IN_SPA: 0,
-        HOTEL_ROOM: isHotelIntegrated ? Number(branchDraft.HOTEL_ROOM || 0) : 0,
-        HOME_SERVICE: Number(branchDraft.HOME_SERVICE || 0),
-        OFFICE_SERVICE: Number(branchDraft.OFFICE_SERVICE || 0),
         PRODUCT_DELIVERY: Number(branchDraft.PRODUCT_DELIVERY || 0),
       },
       deliveryZones: branchDraft.deliveryZones
@@ -431,6 +422,7 @@ export default function SpaSettingsPage() {
           postalCodes: [],
           isActive: true,
         })),
+      onlinePaymentMode: branchDraft.onlinePaymentMode,
       consultationTranscriptRetentionMonths: Math.round(months),
     });
     setSavingBranch(false);
@@ -1162,80 +1154,68 @@ export default function SpaSettingsPage() {
           <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
             <div>
               <h4 className="text-xs font-semibold text-white">
-                Off-Site Callout Surcharges (₦)
+                Online Checkout Payment Option
               </h4>
               <p className="text-[11px] text-slate-400">
-                Extra fee applied automatically when customers book mobile or off-site visits.
+                Choose how customers can pay when booking treatments or buying products online.
               </p>
             </div>
-            <div
-              className={`grid grid-cols-1 gap-3 ${
-                isHotelIntegrated ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-              }`}
-            >
-              {isHotelIntegrated && (
-                <label className="block">
-                  <span className="text-[11px] text-slate-400">Hotel Room Service</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={branchDraft.HOTEL_ROOM}
-                    onChange={(e) =>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {[
+                { value: 'PAY_ONLINE' as const, label: 'Pay online only', desc: 'Prepaid via gateway' },
+                { value: 'PAY_AT_SPA' as const, label: 'Pay at spa only', desc: 'Pay on arrival' },
+                { value: 'BOTH' as const, label: 'Both options', desc: 'Customer chooses' },
+              ].map((opt) => {
+                const active = branchDraft.onlinePaymentMode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
                       setBranchDraft((prev) => ({
                         ...prev,
-                        HOTEL_ROOM: Number(e.target.value),
+                        onlinePaymentMode: opt.value,
                       }))
                     }
-                    className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
-                  />
-                </label>
-              )}
-              <label className="block">
-                <span className="text-[11px] text-slate-400">Home Service</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={branchDraft.HOME_SERVICE}
-                  onChange={(e) =>
-                    setBranchDraft((prev) => ({
-                      ...prev,
-                      HOME_SERVICE: Number(e.target.value),
-                    }))
-                  }
-                  className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[11px] text-slate-400">Office Service</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={branchDraft.OFFICE_SERVICE}
-                  onChange={(e) =>
-                    setBranchDraft((prev) => ({
-                      ...prev,
-                      OFFICE_SERVICE: Number(e.target.value),
-                    }))
-                  }
-                  className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[11px] text-slate-400">Fallback Flat Delivery Fee</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={branchDraft.PRODUCT_DELIVERY}
-                  onChange={(e) =>
-                    setBranchDraft((prev) => ({
-                      ...prev,
-                      PRODUCT_DELIVERY: Number(e.target.value),
-                    }))
-                  }
-                  className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
-                />
-              </label>
+                    className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                      active
+                        ? 'border-teal-400/60 bg-teal-500/15 text-teal-100'
+                        : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:border-white/[0.2]'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">{opt.label}</div>
+                    <div className="text-[10px] opacity-75">{opt.desc}</div>
+                  </button>
+                );
+              })}
             </div>
+          </div>
+
+          <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
+            <div>
+              <h4 className="text-xs font-semibold text-white">
+                Product Delivery Fee (₦)
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                Fallback flat fee used for retail product orders when no location zone matches. Home, Office &amp; Hotel Room treatment fees are configured individually on each service in <strong className="text-slate-300">Spa → Services</strong>.
+              </p>
+            </div>
+            <label className="block">
+              <span className="text-[11px] text-slate-400">Fallback Flat Delivery Fee</span>
+              <input
+                type="number"
+                min={0}
+                value={branchDraft.PRODUCT_DELIVERY}
+                onChange={(e) =>
+                  setBranchDraft((prev) => ({
+                    ...prev,
+                    PRODUCT_DELIVERY: Number(e.target.value),
+                  }))
+                }
+                className="mt-1 h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-teal-400/60"
+              />
+            </label>
           </div>
 
           <div className="rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5 space-y-3">

@@ -99,10 +99,11 @@ export class ShiftControlService {
       const closedAt = new Date();
       const closed = [] as Array<{ id: string; type: 'POS' | 'FRONT_DESK'; expectedCash: number }>;
       for (const session of posSessions) {
-        const expectedCash = await this.recalculateExpectedCash(tx, 'POS', session.id);
+        const activity = await this.getCashActivity(tx, 'POS', session.id);
+        const expectedCash = activity.expectedCash;
         const declaredCash = declaredCashByShift[session.id];
-        if (expectedCash > 0 && declaredCash === undefined) {
-          throw new ShiftControlError(`Declared cash is required for POS shift ${session.id}.`, 'DECLARED_CASH_REQUIRED', 400);
+        if (!activity.isTrulyCashless && declaredCash === undefined) {
+          throw new ShiftControlError(`Declared cash is required for POS shift ${session.id} because cash was handled during the shift.`, 'DECLARED_CASH_REQUIRED', 400);
         }
         if (declaredCash !== undefined && (!Number.isFinite(declaredCash) || declaredCash < 0)) {
           throw new ShiftControlError('Declared cash must be a valid non-negative amount.', 'INVALID_DECLARED_CASH', 400);
@@ -124,15 +125,16 @@ export class ShiftControlService {
           toStatus: 'SUBMITTED',
           performedBy: ctx.userId,
           reason: trimmedReason,
-          metadata: { expectedCash, declaredCash: declared, variance: declared - expectedCash, warning: 'Emergency submission only; review and approval remain required.' },
+          metadata: { expectedCash, declaredCash: declared, variance: declared - expectedCash, cashTouched: activity.cashTouched, warning: 'Emergency submission only; review and approval remain required.' },
         });
         closed.push({ id: session.id, type: 'POS', expectedCash });
       }
       for (const session of frontdeskSessions) {
-        const expectedCash = await this.recalculateExpectedCash(tx, 'FRONT_DESK', session.id);
+        const activity = await this.getCashActivity(tx, 'FRONT_DESK', session.id);
+        const expectedCash = activity.expectedCash;
         const declaredCash = declaredCashByShift[session.id];
-        if (expectedCash > 0 && declaredCash === undefined) {
-          throw new ShiftControlError(`Declared cash is required for Front Desk shift ${session.id}.`, 'DECLARED_CASH_REQUIRED', 400);
+        if (!activity.isTrulyCashless && declaredCash === undefined) {
+          throw new ShiftControlError(`Declared cash is required for Front Desk shift ${session.id} because cash was handled during the shift.`, 'DECLARED_CASH_REQUIRED', 400);
         }
         if (declaredCash !== undefined && (!Number.isFinite(declaredCash) || declaredCash < 0)) {
           throw new ShiftControlError('Declared cash must be a valid non-negative amount.', 'INVALID_DECLARED_CASH', 400);
@@ -154,7 +156,7 @@ export class ShiftControlService {
           toStatus: 'SUBMITTED',
           performedBy: ctx.userId,
           reason: trimmedReason,
-          metadata: { expectedCash, declaredCash: declared, variance: declared - expectedCash, warning: 'Emergency submission only; review and approval remain required.' },
+          metadata: { expectedCash, declaredCash: declared, variance: declared - expectedCash, cashTouched: activity.cashTouched, warning: 'Emergency submission only; review and approval remain required.' },
         });
         closed.push({ id: session.id, type: 'FRONT_DESK', expectedCash });
       }
@@ -182,11 +184,19 @@ export class ShiftControlService {
   }
 
   // ─── Recalculate Expected Cash ────────────────────────────────────────────
-  static async recalculateExpectedCash(
+  static async getCashActivity(
     tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
     type: 'POS' | 'FRONT_DESK',
     shiftId: string
-  ): Promise<number> {
+  ): Promise<{
+    expectedCash: number;
+    openingFloat: number;
+    cashPaymentsCount: number;
+    cashPaymentsTotal: number;
+    cashMovementsCount: number;
+    cashTouched: boolean;
+    isTrulyCashless: boolean;
+  }> {
     if (type === 'FRONT_DESK') {
       const shift = await tx.frontdeskSession.findUnique({
         where: { id: shiftId },
@@ -194,42 +204,77 @@ export class ShiftControlService {
       });
       if (!shift) throw new ShiftControlError('Shift not found', 'NOT_FOUND', 404);
 
-      const cashPayments = shift.payments
-        .filter((p: any) => p.method === 'CASH' && ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(p.status))
-        .reduce((sum: number, p: any) => sum + Number(p.amount), 0);
-
+      const cashPaymentRows = shift.payments.filter(
+        (p: any) => p.method === 'CASH' && ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(p.status)
+      );
+      const cashPaymentsTotal = cashPaymentRows.reduce((sum: number, p: any) => sum + Number(p.amount), 0);
       const movementTotal = (types: string[]) => shift.cashMovements
         .filter((m: any) => types.includes(m.type))
         .reduce((sum: number, m: any) => sum + Number(m.amount), 0);
-
-      return (
-        Number(shift.openingFloat ?? 0) +
-        cashPayments +
+      const openingFloat = Number(shift.openingFloat ?? 0);
+      const cashMovementsCount = shift.cashMovements.length;
+      const expectedCash =
+        openingFloat +
+        cashPaymentsTotal +
         movementTotal(['CASH_IN', 'CASH_TRANSFER_IN']) -
-        movementTotal(['REFUND', 'REFUND_CASH', 'PAID_OUT', 'CASH_DROP', 'CASH_TRANSFER_OUT'])
-      );
+        movementTotal(['REFUND', 'REFUND_CASH', 'PAID_OUT', 'CASH_DROP', 'CASH_TRANSFER_OUT']);
+      const cashTouched =
+        openingFloat > 0 ||
+        cashPaymentRows.length > 0 ||
+        cashMovementsCount > 0;
+      return {
+        expectedCash,
+        openingFloat,
+        cashPaymentsCount: cashPaymentRows.length,
+        cashPaymentsTotal,
+        cashMovementsCount,
+        cashTouched,
+        isTrulyCashless: !cashTouched && Math.abs(expectedCash) < 0.005,
+      };
     } else {
-      const shift = await tx.posSession.findUnique({ 
+      const shift = await tx.posSession.findUnique({
         where: { id: shiftId },
         include: { payments: true, cashMovements: true }
       });
       if (!shift) throw new ShiftControlError('Shift not found', 'NOT_FOUND', 404);
-      
-      const cashPayments = shift.payments
-        .filter((p: any) => p.method === 'CASH' && ['CONFIRMED', 'PAID'].includes(p.status))
-        .reduce((sum: number, p: any) => sum + Number(p.amount), 0);
 
+      const cashPaymentRows = shift.payments.filter(
+        (p: any) => p.method === 'CASH' && ['CONFIRMED', 'PAID'].includes(p.status)
+      );
+      const cashPaymentsTotal = cashPaymentRows.reduce((sum: number, p: any) => sum + Number(p.amount), 0);
       const movementTotal = (types: string[]) => shift.cashMovements
         .filter((m: any) => types.includes(m.type))
         .reduce((sum: number, m: any) => sum + Number(m.amount), 0);
-
-      return (
-        Number(shift.openingCash ?? 0) +
-        cashPayments +
+      const openingFloat = Number(shift.openingCash ?? 0);
+      const cashMovementsCount = shift.cashMovements.length;
+      const expectedCash =
+        openingFloat +
+        cashPaymentsTotal +
         movementTotal(['CASH_IN', 'CASH_TRANSFER_IN']) -
-        movementTotal(['REFUND', 'REFUND_CASH', 'PAID_OUT', 'CASH_DROP', 'CASH_TRANSFER_OUT'])
-      );
+        movementTotal(['REFUND', 'REFUND_CASH', 'PAID_OUT', 'CASH_DROP', 'CASH_TRANSFER_OUT']);
+      const cashTouched =
+        openingFloat > 0 ||
+        cashPaymentRows.length > 0 ||
+        cashMovementsCount > 0;
+      return {
+        expectedCash,
+        openingFloat,
+        cashPaymentsCount: cashPaymentRows.length,
+        cashPaymentsTotal,
+        cashMovementsCount,
+        cashTouched,
+        isTrulyCashless: !cashTouched && Math.abs(expectedCash) < 0.005,
+      };
     }
+  }
+
+  static async recalculateExpectedCash(
+    tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+    type: 'POS' | 'FRONT_DESK',
+    shiftId: string
+  ): Promise<number> {
+    const activity = await this.getCashActivity(tx, type, shiftId);
+    return activity.expectedCash;
   }
 
   // ─── submitShift ──────────────────────────────────────────────────────────
@@ -591,14 +636,17 @@ export class ShiftControlService {
       const shift = await this.validateAndGetShift(ctx, tx, type, shiftId);
       assertShiftTransition(shift.controlStatus, 'RECONCILED');
 
-      const expected = await this.recalculateExpectedCash(tx, type, shiftId);
+      const activity = await this.getCashActivity(tx, type, shiftId);
+      const expected = activity.expectedCash;
       const declared = type === 'POS' ? Number(shift.actualCash ?? 0) : Number(shift.declaredCash ?? 0);
       const variance = declared - expected;
 
-      // Strict enforcement of cashless rules
-      if (expected !== 0 || declared !== 0 || variance !== 0) {
+      // Strict Option A enforcement: no cash float, payments, or movements allowed on a cashless shift.
+      if (!activity.isTrulyCashless || expected !== 0 || declared !== 0 || variance !== 0) {
         throw new ShiftControlError(
-          'Shift is not genuinely cashless. Expected, declared, and variance must all be exactly 0.',
+          activity.cashTouched
+            ? 'Cash was handled during this shift (float, payment, drop, or movement). It cannot be closed as a cashless shift.'
+            : 'Shift is not genuinely cashless. Expected, declared, and variance must all be exactly 0.',
           'FORBIDDEN',
           403
         );

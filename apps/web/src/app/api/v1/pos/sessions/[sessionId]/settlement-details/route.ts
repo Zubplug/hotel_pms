@@ -37,8 +37,12 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     }, {});
 
     const cashSales = totalBy('CASH');
+    const cashPaymentCount = posSession.payments.filter(payment => payment.method === 'CASH').length;
+    const cashMovementCount = posSession.cashMovements.length;
     const cashRefunds = movementBy(['REFUND', 'REFUND_CASH']);
     const expectedCash = n(posSession.openingCash) + cashSales + movementBy(['CASH_IN', 'CASH_TRANSFER_IN']) - movementBy(['CASH_DROP', 'PAID_OUT', 'CASH_TRANSFER_OUT']) - cashRefunds;
+    const cashTouched = n(posSession.openingCash) > 0 || cashPaymentCount > 0 || cashMovementCount > 0;
+    const isCashlessShift = !cashTouched && Math.abs(expectedCash) < 0.005;
     const rows = posSession.payments.map(payment => {
       const order = posSession.orders.find(item => item.id === payment.orderId);
       return { id: payment.id, type: 'PAYMENT', date: payment.createdAt, orderId: payment.orderId, orderNumber: order?.orderNumber || null, method: payment.method, amount: n(payment.amount), currency: payment.currency, status: payment.status, operatorId: payment.processedById || posSession.openedBy, reference: payment.reference || payment.gatewayTransactionId || null };
@@ -47,6 +51,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ data: {
       session: posSession,
       expectedCash,
+      cashTouched,
+      isCashlessShift,
+      cashPaymentCount,
+      cashMovementCount,
       variance: posSession.variance == null ? null : n(posSession.variance),
       openingBalance: n(posSession.openingCash),
       cashSales,

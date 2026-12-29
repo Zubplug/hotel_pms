@@ -699,6 +699,18 @@ export function matchSpaDeliveryZone(
   return { zone: null, matches, autoMatched: false };
 }
 
+export const SPA_ONLINE_PAYMENT_MODES = ['PAY_ONLINE', 'PAY_AT_SPA', 'BOTH'] as const;
+export const spaOnlinePaymentModeSchema = z.enum(SPA_ONLINE_PAYMENT_MODES);
+export type SpaOnlinePaymentMode = z.infer<typeof spaOnlinePaymentModeSchema>;
+
+/** Extracts admin-configured online checkout payment policy from SpaLocation.deliveryFeeConfig (default: PAY_ONLINE). */
+export function extractSpaOnlinePaymentMode(config: unknown): SpaOnlinePaymentMode {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return 'PAY_ONLINE';
+  const raw = (config as Record<string, unknown>).onlinePaymentMode;
+  const parsed = spaOnlinePaymentModeSchema.safeParse(raw);
+  return parsed.success ? parsed.data : 'PAY_ONLINE';
+}
+
 /**
  * Computes the default SpaLocation / PosOutlet name for a property without
  * appending a redundant trailing "Spa" when the property name already mentions Spa.

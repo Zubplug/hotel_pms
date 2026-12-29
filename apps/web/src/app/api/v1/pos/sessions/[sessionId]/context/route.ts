@@ -46,11 +46,17 @@ export async function GET(
     const refunds = 0; // Refunds handled differently in POS phase 1
 
     const expectedCash = openingFloat + cashSales + cashIn - cashDrops - paidOuts - transfersOut - refunds;
+    const cashPaymentCount = payments.filter(p => p.method === 'CASH').length;
+    const cashMovementCount = movements.length;
+    const cashTouched = openingFloat > 0 || cashPaymentCount > 0 || cashMovementCount > 0;
+    const isCashlessShift = !cashTouched && Math.abs(expectedCash) < 0.005;
 
     return NextResponse.json({ 
       data: {
         ...session,
         cashSales,
+        cashPaymentCount,
+        cashMovementCount,
         cardSales,
         bankTransferSales,
         roomChargeSales,
@@ -59,6 +65,8 @@ export async function GET(
         totalSales,
         openingBalance: openingFloat,
         expectedCash,
+        cashTouched,
+        isCashlessShift,
         cashPaidOut: cashDrops + paidOuts + transfersOut,
         cashRefunds: refunds,
       } 
