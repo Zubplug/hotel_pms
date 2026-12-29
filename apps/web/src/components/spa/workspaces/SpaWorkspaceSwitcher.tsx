@@ -98,7 +98,7 @@ export function SpaWorkspaceSwitcher({
               Switch Workspace
             </p>
             <div className="space-y-1">
-              {displayWorkspaces.map((ws) => {
+              {workspaces.map((ws) => {
                 const Icon = WORKSPACE_ICON[ws.id];
                 const isActive = ws.id === current;
                 return (
