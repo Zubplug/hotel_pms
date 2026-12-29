@@ -806,16 +806,16 @@ export function HomeView({
             </h2>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {recommendedServices.map(({ service, reason }) => (
               <div
                 key={service.id}
-                className="spa-surface flex items-center gap-3.5 p-3 transition hover:border-[color:var(--brand-line)]"
+                className="spa-surface flex min-w-0 items-center gap-3 overflow-hidden p-3 transition hover:border-[color:var(--brand-line)] sm:gap-3.5"
               >
                 <button
                   type="button"
                   onClick={() => onOpenServiceDetail(service)}
-                  className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-[#efe8da]"
+                  className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#efe8da] sm:h-20 sm:w-20"
                 >
                   <img
                     src={service.imageUrl || getServiceFallbackImage(service)}
@@ -824,23 +824,23 @@ export function HomeView({
                     loading="lazy"
                   />
                 </button>
-                <div className="min-w-0 flex-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--champagne)]">
+                <div className="min-w-0 flex-1 overflow-hidden">
+                  <span className="block truncate text-[10px] font-bold uppercase tracking-wider text-[color:var(--champagne)]">
                     {reason}
                   </span>
-                  <button type="button" onClick={() => onOpenServiceDetail(service)} className="block w-full text-left">
+                  <button type="button" onClick={() => onOpenServiceDetail(service)} className="block w-full min-w-0 text-left">
                     <h3 className="truncate text-sm font-bold text-[color:var(--ink)]">{service.name}</h3>
                   </button>
                   <div className="mt-1 flex items-center gap-2 text-xs text-[color:var(--muted)]">
                     <span className="font-semibold tabular-nums text-[color:var(--ink)]">{fmtNaira(service.price)}</span>
                     <span>·</span>
-                    <span>{service.durationMinutes} min</span>
+                    <span className="shrink-0">{service.durationMinutes} min</span>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onBookService(service)}
-                  className="spa-button spa-button-soft spa-button-sm shrink-0 px-3.5"
+                  className="spa-button spa-button-soft spa-button-sm shrink-0 px-3"
                 >
                   Book
                 </button>
@@ -878,6 +878,29 @@ export function HomeView({
                 onSelect={(selected) => setActiveSpecialist(selected)}
               />
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* ── Join Our Mobile Specialist Team (MOBILE_ONLY) ────────────── */}
+      {spa.operatingMode === "MOBILE_ONLY" && (
+        <section className="spa-surface spa-rise flex flex-col gap-4 border-[color:var(--brand-line)] bg-[linear-gradient(135deg,#eef5f2_0%,#ffffff_100%)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="max-w-md">
+            <span className="spa-eyebrow text-[color:var(--brand-text)]">Careers &amp; Partners</span>
+            <h3 className="spa-display mt-1 text-2xl font-semibold text-[color:var(--ink)]">
+              Are you a therapist, stylist or barber?
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[color:var(--muted)]">
+              Choose your city zone, accept mobile bookings near you, and earn commission on every completed visit.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/spa-book/${encodeURIComponent(slug)}/apply`}
+              className="spa-button spa-button-brand spa-button-sm"
+            >
+              Apply as a Specialist <IconChevronRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         </section>
       )}

@@ -62,6 +62,7 @@ export type SpaInfo = {
   requireArrivalPin?: boolean;
   travelFeeMode?: "ALL_INCLUSIVE" | "FLAT" | "ZONE_BASED";
   flatCalloutFee?: number;
+  visitorCountry?: string | null;
   enabledHubCategories?: SpaServiceHubKey[] | null;
   activeHubCategories?: SpaServiceHubKey[];
 };

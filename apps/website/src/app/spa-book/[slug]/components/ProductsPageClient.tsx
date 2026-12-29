@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { filterZonesByVisitorCountry, type SpaDeliveryZone } from "@hotel-pms/types";
 import {
   SPA_ASSETS,
   computeOnlinePointsPreview,
@@ -149,10 +150,58 @@ export function ProductsPageClient({
     });
   }, [retailProducts, cat, inStockOnly, query]);
 
+  const [visitorCountry, setVisitorCountry] = useState<string | null>(
+    spa.visitorCountry ?? null,
+  );
+  const [showAllCountries, setShowAllCountries] = useState(false);
+
+  useEffect(() => {
+    if (spa.visitorCountry) {
+      setVisitorCountry(spa.visitorCountry);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/public/spa/${encodeURIComponent(slug)}/currency`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.detectedCountry) {
+          setVisitorCountry(String(data.detectedCountry));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, spa.visitorCountry]);
+
   const deliveryZones = useMemo(
     () => (spa.deliveryZones ?? []).filter((z) => z.isActive !== false && z.scope !== "THERAPIST_DISPATCH"),
     [spa.deliveryZones],
   );
+  const countryScopedZones = useMemo(
+    () =>
+      filterZonesByVisitorCountry(
+        deliveryZones.map((z) => ({
+          id: z.id,
+          name: z.name,
+          deliveryFee: Number(z.deliveryFee || 0),
+          estimatedMinutes: z.estimatedMinutes ?? null,
+          travelBufferMinutes: null,
+          matchKeywords: z.matchKeywords ?? [],
+          postalCodes: z.postalCodes ?? [],
+          isActive: z.isActive !== false,
+          scope: z.scope ?? "BOTH",
+          country: z.country ?? null,
+          city: z.city ?? null,
+        })) as SpaDeliveryZone[],
+        visitorCountry,
+      ),
+    [deliveryZones, visitorCountry],
+  );
+  const dropdownDeliveryZones =
+    !showAllCountries && countryScopedZones.isFiltered
+      ? countryScopedZones.zones
+      : deliveryZones;
   const hasDeliveryZones = deliveryZones.length > 0;
 
   const zoneMatch = useMemo(() => {
@@ -938,9 +987,26 @@ export function ProductsPageClient({
                             ) : null}
                             {(!zoneMatch.zone || !zoneMatch.autoMatched) && (
                               <div>
-                                <label className="spa-label" htmlFor="shop-delivery-zone">
-                                  Delivery area
-                                </label>
+                                <div className="flex items-center justify-between gap-2">
+                                  <label className="spa-label" htmlFor="shop-delivery-zone">
+                                    Delivery area
+                                    {!showAllCountries && countryScopedZones.matchedCountry
+                                      ? ` (${countryScopedZones.matchedCountry})`
+                                      : ""}
+                                  </label>
+                                  {countryScopedZones.isFiltered &&
+                                    deliveryZones.length > countryScopedZones.zones.length && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setShowAllCountries((v) => !v)}
+                                        className="text-[11px] font-semibold text-[color:var(--brand-text)] underline underline-offset-2"
+                                      >
+                                        {showAllCountries
+                                          ? `Only ${countryScopedZones.matchedCountry}`
+                                          : "Show all countries"}
+                                      </button>
+                                    )}
+                                </div>
                                 <select
                                   id="shop-delivery-zone"
                                   value={zoneMatch.zone?.id ?? selectedDeliveryZoneId}
@@ -953,7 +1019,7 @@ export function ProductsPageClient({
                                       ? "Multiple areas match — select your area"
                                       : "Select your delivery area"}
                                   </option>
-                                  {deliveryZones.map((z) => (
+                                  {dropdownDeliveryZones.map((z) => (
                                     <option key={z.id} value={z.id}>
                                       {z.name} — {Number(z.deliveryFee) > 0 ? fmtNaira(Number(z.deliveryFee)) : "Free"}
                                       {z.estimatedMinutes ? ` (~${z.estimatedMinutes} min)` : ""}

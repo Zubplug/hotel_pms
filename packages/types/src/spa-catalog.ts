@@ -681,6 +681,45 @@ export function extractTherapistDispatchZones(config: unknown): SpaDeliveryZone[
   return extractSpaDeliveryZones(config).filter((z) => z.scope !== 'PRODUCT_SHIPPING');
 }
 
+function normalizeCountryLabel(raw: string | null | undefined): string | null {
+  const clean = (raw ?? '').trim();
+  if (!clean) return null;
+  if (clean.length === 2) {
+    try {
+      const display = new Intl.DisplayNames(['en'], { type: 'region' }).of(clean.toUpperCase());
+      if (display) return display.trim().toLowerCase();
+    } catch {
+      // ignore invalid ISO-2 region codes
+    }
+  }
+  return clean.toLowerCase();
+}
+
+/**
+ * Filters delivery/dispatch zones to match the visitor's detected country
+ * (ISO-2 code like "NG"/"GB"/"US" or full name like "Nigeria").
+ * Safely returns all zones when country is unknown or has zero matching zones.
+ */
+export function filterZonesByVisitorCountry(
+  zones: SpaDeliveryZone[],
+  visitorCountry: string | null | undefined,
+): { zones: SpaDeliveryZone[]; matchedCountry: string | null; isFiltered: boolean } {
+  const target = normalizeCountryLabel(visitorCountry);
+  if (!target) {
+    return { zones, matchedCountry: null, isFiltered: false };
+  }
+  const filtered = zones.filter((z) => {
+    const zCountry = normalizeCountryLabel(z.country);
+    if (!zCountry) return false;
+    return zCountry === target || zCountry.includes(target) || target.includes(zCountry);
+  });
+  if (filtered.length === 0) {
+    return { zones, matchedCountry: null, isFiltered: false };
+  }
+  const displayCountry = filtered[0].country ?? visitorCountry ?? null;
+  return { zones: filtered, matchedCountry: displayCountry, isFiltered: true };
+}
+
 function matchesBoundaryToken(haystack: string, rawToken: string): boolean {
   const clean = rawToken.trim().toLowerCase();
   if (!clean) return false;

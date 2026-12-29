@@ -228,6 +228,13 @@ export async function GET(
       requireArrivalPin: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).requireArrivalPin,
       travelFeeMode: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).travelFeeMode,
       flatCalloutFee: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).flatCalloutFee,
+      visitorCountry:
+        req.nextUrl.searchParams.get("country")?.toUpperCase() ||
+        req.headers.get("x-vercel-ip-country")?.toUpperCase() ||
+        req.headers.get("cf-ipcountry")?.toUpperCase() ||
+        req.headers.get("x-country-code")?.toUpperCase() ||
+        req.headers.get("x-geo-country")?.toUpperCase() ||
+        null,
       enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
       organizationName: property.bookingSite?.siteName || organization.name,
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,

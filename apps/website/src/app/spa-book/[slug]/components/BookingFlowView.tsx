@@ -4,6 +4,7 @@ import React from "react";
 import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import {
   computeSpaServiceSelectionPricing,
+  filterZonesByVisitorCountry,
   matchSpaDeliveryZone,
   resolveSpaVariantUnitPrice,
   selectSpaConsentTemplatesForVariant,
@@ -171,6 +172,30 @@ export function BookingFlowView(p: BookingFlowViewProps) {
     ? p.deliveryMode
     : supportedDeliveryModes[0] ?? (isMobileOnly ? "HOME_SERVICE" : "IN_SPA");
 
+  const [visitorCountry, setVisitorCountry] = React.useState<string | null>(
+    p.spa.visitorCountry ?? null,
+  );
+  const [showAllCountries, setShowAllCountries] = React.useState(false);
+
+  React.useEffect(() => {
+    if (p.spa.visitorCountry) {
+      setVisitorCountry(p.spa.visitorCountry);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/public/spa/${encodeURIComponent(p.slug)}/currency`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.detectedCountry) {
+          setVisitorCountry(String(data.detectedCountry));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [p.slug, p.spa.visitorCountry]);
+
   const dispatchZones: SpaDeliveryZone[] = (p.spa.deliveryZones ?? [])
     .filter((z) => z.isActive !== false && z.scope !== "PRODUCT_SHIPPING")
     .map((z) => ({
@@ -186,6 +211,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
       country: z.country ?? null,
       city: z.city ?? null,
     }));
+  const countryScoped = filterZonesByVisitorCountry(dispatchZones, visitorCountry);
+  const dropdownDispatchZones =
+    !showAllCountries && countryScoped.isFiltered ? countryScoped.zones : dispatchZones;
   const hasDispatchZones = dispatchZones.length > 0;
   const travelFeeMode = p.spa.travelFeeMode ?? (isMobileOnly ? "ALL_INCLUSIVE" : "ZONE_BASED");
   const isOutsideCallout = effectiveDeliveryMode === "HOME_SERVICE" || effectiveDeliveryMode === "OFFICE_SERVICE";
@@ -568,9 +596,25 @@ export function BookingFlowView(p: BookingFlowViewProps) {
 
                     {(!zoneMatch.zone || !zoneMatch.autoMatched) && (
                       <div>
-                        <label className="spa-label" htmlFor="booking-service-zone">
-                          Service city / area
-                        </label>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="spa-label" htmlFor="booking-service-zone">
+                            Service city / area
+                            {!showAllCountries && countryScoped.matchedCountry
+                              ? ` (${countryScoped.matchedCountry})`
+                              : ""}
+                          </label>
+                          {countryScoped.isFiltered && dispatchZones.length > countryScoped.zones.length && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllCountries((v) => !v)}
+                              className="text-[11px] font-semibold text-[color:var(--brand-text)] underline underline-offset-2"
+                            >
+                              {showAllCountries
+                                ? `Only ${countryScoped.matchedCountry}`
+                                : "Show all countries"}
+                            </button>
+                          )}
+                        </div>
                         <select
                           id="booking-service-zone"
                           value={zoneMatch.zone?.id ?? p.selectedDeliveryZoneId}
@@ -583,7 +627,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                               ? "Multiple cities match — select your area"
                               : "Select your service city / area"}
                           </option>
-                          {dispatchZones.map((z) => (
+                          {dropdownDispatchZones.map((z) => (
                             <option key={z.id} value={z.id}>
                               {z.name}
                               {travelFeeMode === "ALL_INCLUSIVE"
