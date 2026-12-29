@@ -88,6 +88,7 @@ type RecentBooking = {
 
 type CommandCenterPayload = {
   operatingMode: 'STANDALONE' | 'HOTEL_INTEGRATED';
+  isMobileOnly?: boolean;
   propertyId: string;
   defaultLocationId: string;
   offlineSnapshot?: boolean;
@@ -540,7 +541,11 @@ export default function SpaManagerDashboardPage() {
         <SpaKpiCard
           label="Appointments Today"
           value={counts.appointmentsToday}
-          sublabel={`${statusBreakdown.walkIns} walk-in · ${counts.waitingGuests} waiting`}
+          sublabel={
+            data.isMobileOnly
+              ? `${counts.waitingGuests} awaiting dispatch · ${counts.activeTreatments} active`
+              : `${statusBreakdown.walkIns} walk-in · ${counts.waitingGuests} waiting`
+          }
           icon={CalendarClock}
           tone="sky"
           href="/spa/calendar"
@@ -568,7 +573,11 @@ export default function SpaManagerDashboardPage() {
         <SpaKpiCard
           label="Available Therapists"
           value={`${counts.availableTherapists}/${counts.availableTherapists + counts.workingTherapists}`}
-          sublabel={`${counts.roomUtilizationPct}% room utilization`}
+          sublabel={
+            data.isMobileOnly
+              ? `${counts.workingTherapists} on mobile dispatch`
+              : `${counts.roomUtilizationPct}% room utilization`
+          }
           icon={UserCheck}
           tone="sky"
           href="/spa/therapists"
@@ -622,7 +631,11 @@ export default function SpaManagerDashboardPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         <SpaSectionCard
           title="Today's Appointment Overview"
-          subtitle={`${counts.appointmentsToday} scheduled today · ${statusBreakdown.walkIns} walk-in`}
+          subtitle={
+            data.isMobileOnly
+              ? `${counts.appointmentsToday} scheduled today · ${counts.waitingGuests} awaiting dispatch`
+              : `${counts.appointmentsToday} scheduled today · ${statusBreakdown.walkIns} walk-in`
+          }
           icon={CalendarClock}
           action={
             <Link href="/spa/calendar" className="text-xs font-medium text-teal-300 hover:underline">

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
-import { resolveDisplaySpaName } from '@hotel-pms/types';
+import { extractSpaOperatingMode, resolveDisplaySpaName } from '@hotel-pms/types';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { getSpaOperatingMode } from '@/lib/spa/spa-access';
@@ -229,8 +229,14 @@ export async function GET(req: NextRequest) {
       if (String(a.source || '').toUpperCase() === 'WALK_IN') todayStatusCounts.walkIns += 1;
     }
 
+    const targetLocation = locations.find((l) => l.id === targetLocId) ?? locations[0];
+    const isMobileOnly = Boolean(
+      targetLocation && extractSpaOperatingMode(targetLocation.deliveryFeeConfig) === 'MOBILE_ONLY',
+    );
+
     return NextResponse.json({
       operatingMode,
+      isMobileOnly,
       propertyId: propId,
       defaultLocationId: targetLocId,
       locations: normalizedLocations,

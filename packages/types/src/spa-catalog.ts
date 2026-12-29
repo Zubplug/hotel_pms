@@ -1052,6 +1052,8 @@ export function formatSpaMoney(amount: number | string, currency: string = 'NGN'
 export const spaMobileDispatchConfigSchema = z.object({
   defaultTravelBufferMinutes: z.coerce.number().int().min(0).max(240).default(DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES),
   requireArrivalPin: z.boolean().default(false),
+  autoAssignEnabled: z.boolean().default(true),
+  autoAssignStrategy: z.enum(['LEAST_BUSY', 'HIGHEST_RATED']).default('LEAST_BUSY'),
   emergencyDispatchContact: z.string().trim().max(120).nullable().optional().default(null),
   coverageMode: spaMobileCoverageModeSchema.default('ZONES'),
   travelFeeMode: spaMobileTravelFeeModeSchema.default('ALL_INCLUSIVE'),
@@ -1071,6 +1073,8 @@ export type SpaMobileDispatchConfig = z.infer<typeof spaMobileDispatchConfigSche
 const DEFAULT_MOBILE_DISPATCH_CONFIG: SpaMobileDispatchConfig = {
   defaultTravelBufferMinutes: DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES,
   requireArrivalPin: false,
+  autoAssignEnabled: true,
+  autoAssignStrategy: 'LEAST_BUSY',
   emergencyDispatchContact: null,
   coverageMode: 'ZONES',
   travelFeeMode: 'ALL_INCLUSIVE',

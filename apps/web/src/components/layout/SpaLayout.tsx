@@ -289,6 +289,7 @@ export function SpaLayout({
   const [alerts, setAlerts] = useState<SpaOperationalAlert[]>([]);
   const [readAlertIds, setReadAlertIds] = useState<string[]>([]);
   const [resolvedMode, setResolvedMode] = useState<'STANDALONE' | 'HOTEL_INTEGRATED'>(operatingMode);
+  const [isMobileOnly, setIsMobileOnly] = useState(false);
   const [locationLabel, setLocationLabel] = useState<string>('');
 
   const pathname = usePathname() || '/spa';
@@ -798,6 +799,7 @@ export function SpaLayout({
             <SpaWorkspaceSwitcher
               current="admin"
               workspaces={resolveSpaWorkspaceAccess(session?.user as any).workspaces}
+              isMobileOnly={isMobileOnly}
               compact
             />
 

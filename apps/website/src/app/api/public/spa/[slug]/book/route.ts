@@ -291,6 +291,17 @@ export async function POST(
         start,
         bufferEnd,
         strictPreferred: true,
+        zoneTarget:
+          isMobileOnly || Boolean(zoneMatch.zone)
+            ? {
+                zoneId: zoneMatch.zone?.id ?? null,
+                country: zoneMatch.zone?.country ?? null,
+                state: zoneMatch.zone?.city ?? null,
+              }
+            : null,
+        autoAssign: isMobileOnly ? mobileDispatchConfig.autoAssignEnabled : true,
+        autoAssignStrategy: isMobileOnly ? mobileDispatchConfig.autoAssignStrategy : "LEAST_BUSY",
+        allowUnassignedMobileFallback: isMobileOnly,
       });
       const primaryTherapistId = therapistIds[0] ?? null;
 

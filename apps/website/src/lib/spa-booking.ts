@@ -550,6 +550,14 @@ export async function allocateOnlineAppointmentResourcesInTx(
     bufferEnd: Date;
     strictPreferred?: boolean;
     excludeAppointmentId?: string | null;
+    zoneTarget?: {
+      zoneId?: string | null;
+      country?: string | null;
+      state?: string | null;
+    } | null;
+    autoAssign?: boolean;
+    autoAssignStrategy?: "LEAST_BUSY" | "HIGHEST_RATED";
+    allowUnassignedMobileFallback?: boolean;
   },
 ): Promise<{
   therapistIds: string[];
@@ -614,6 +622,29 @@ export async function allocateOnlineAppointmentResourcesInTx(
     include: { qualifiedServices: { select: { serviceId: true } } },
   });
 
+  const matchesZone = (t: any): boolean => {
+    const target = params.zoneTarget;
+    if (!target || (!target.zoneId && !target.country && !target.state)) return true;
+    const assigned = Array.isArray(t.assignedZoneIds)
+      ? t.assignedZoneIds.filter((z: unknown) => typeof z === "string" && z.trim().length > 0)
+      : [];
+    if (assigned.length > 0) {
+      if (!target.zoneId) return false;
+      return assigned.includes(target.zoneId);
+    }
+    if (t.serviceCountry && target.country) {
+      if (String(t.serviceCountry).trim().toLowerCase() !== String(target.country).trim().toLowerCase()) {
+        return false;
+      }
+    }
+    if (t.serviceState && target.state) {
+      if (String(t.serviceState).trim().toLowerCase() !== String(target.state).trim().toLowerCase()) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   const isTherapistFree = (tid: string) =>
     !busyWindows.some(
       (w) =>
@@ -628,6 +659,13 @@ export async function allocateOnlineAppointmentResourcesInTx(
 
   for (const tid of requestedIds) {
     if (!tid) continue;
+    const candidate = allTherapists.find((t: any) => t.id === tid);
+    if (candidate && !matchesZone(candidate)) {
+      if (params.strictPreferred && !params.allowUnassignedMobileFallback) {
+        throw new Error("Selected specialist does not cover your selected zone");
+      }
+      continue;
+    }
     if (!isTherapistFree(tid)) {
       if (params.strictPreferred) throw new Error("Selected therapist is no longer free at that time");
       continue;
@@ -635,15 +673,25 @@ export async function allocateOnlineAppointmentResourcesInTx(
     pickedIds.push(tid);
   }
 
-  if (pickedIds.length < needed) {
+  const shouldAutoAssign = params.autoAssign !== false;
+  if (shouldAutoAssign && pickedIds.length < needed) {
+    const strategy = params.autoAssignStrategy ?? "LEAST_BUSY";
     const qualified = allTherapists
       .filter(
         (t: any) =>
           !pickedIds.includes(t.id) &&
+          matchesZone(t) &&
           (t.qualifiedServices.length === 0 || t.qualifiedServices.some((q: any) => q.serviceId === params.serviceId)) &&
           isTherapistFree(t.id),
       )
-      .sort((a: any, b: any) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0));
+      .sort((a: any, b: any) => {
+        const loadDiff = (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0);
+        const ratingDiff = Number(b.consultantRatingAvg ?? 0) - Number(a.consultantRatingAvg ?? 0);
+        if (strategy === "HIGHEST_RATED") {
+          return ratingDiff !== 0 ? ratingDiff : loadDiff;
+        }
+        return loadDiff !== 0 ? loadDiff : ratingDiff;
+      });
 
     for (const q of qualified) {
       if (pickedIds.length >= needed) break;
@@ -651,7 +699,7 @@ export async function allocateOnlineAppointmentResourcesInTx(
     }
   }
 
-  if (params.strictPreferred && pickedIds.length < needed) {
+  if (params.strictPreferred && pickedIds.length < needed && !params.allowUnassignedMobileFallback) {
     throw new Error(
       needed > 1
         ? `Only ${pickedIds.length} of ${needed} required therapists are available for this slot`

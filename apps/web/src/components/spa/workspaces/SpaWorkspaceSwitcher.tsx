@@ -32,18 +32,33 @@ export function SpaWorkspaceSwitcher({
   current,
   workspaces,
   compact = false,
+  isMobileOnly = false,
   className,
 }: {
   current: SpaWorkspaceId;
   workspaces: SpaWorkspaceOption[];
   compact?: boolean;
+  isMobileOnly?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
 
   if (workspaces.length <= 1) return null;
 
-  const active = workspaces.find((w) => w.id === current) ?? workspaces[0];
+  const displayWorkspaces = isMobileOnly
+    ? workspaces.map((ws) =>
+        ws.id === 'desk'
+          ? {
+              ...ws,
+              label: 'Dispatch Desk',
+              shortLabel: 'Dispatch',
+              description: 'Bookings, zone dispatch, live tracking & client care',
+            }
+          : ws,
+      )
+    : workspaces;
+
+  const active = displayWorkspaces.find((w) => w.id === current) ?? displayWorkspaces[0];
   const ActiveIcon = WORKSPACE_ICON[active.id];
 
   return (
@@ -83,7 +98,7 @@ export function SpaWorkspaceSwitcher({
               Switch Workspace
             </p>
             <div className="space-y-1">
-              {workspaces.map((ws) => {
+              {displayWorkspaces.map((ws) => {
                 const Icon = WORKSPACE_ICON[ws.id];
                 const isActive = ws.id === current;
                 return (
