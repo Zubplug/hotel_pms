@@ -1624,8 +1624,14 @@ export default function SpaSettingsPage() {
             const isPendingDns = Boolean(site?.customDomain && site?.verificationToken && !isVerified);
             const hasAddon = Boolean(domainInfo?.hasCustomDomainAddon);
             const billingUrl = `${websiteOrigin}/portal/subscription`;
+            const formatDomainMoney = (amountMinor: number, currency = 'NGN') =>
+              new Intl.NumberFormat('en-NG', {
+                style: 'currency',
+                currency: String(currency || 'NGN').toUpperCase(),
+                maximumFractionDigits: 0,
+              }).format(Number(amountMinor || 0) / 100);
             const priceLabel = domainInfo?.addonPrice
-              ? `${domainInfo.addonPrice.currency} ${Number(domainInfo.addonPrice.amount).toLocaleString()}/${domainInfo.addonPrice.interval}`
+              ? `${formatDomainMoney(domainInfo.addonPrice.amount, domainInfo.addonPrice.currency)}/${domainInfo.addonPrice.interval}`
               : null;
 
             const stage: 'LIVE' | 'DNS' | 'SAVE' | 'AWAITING_HQ' | 'PAY' | 'REQUEST' =
@@ -1815,7 +1821,7 @@ export default function SpaSettingsPage() {
                     </div>
                     <p className="text-slate-300">
                       Your request for <code className="text-white">{latestReq.domain}</code> is saved. Complete payment for the Custom Domain add-on in the{' '}
-                      <strong>Billing Portal</strong> ({priceLabel || `${latestReq.currency || 'NGN'} ${Number(latestReq.amount || 0).toLocaleString()}`}) to unlock DNS setup.
+                      <strong>Billing Portal</strong> ({priceLabel || formatDomainMoney(Number(latestReq.amount || 0), latestReq.currency || 'NGN')}) to unlock DNS setup.
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <a

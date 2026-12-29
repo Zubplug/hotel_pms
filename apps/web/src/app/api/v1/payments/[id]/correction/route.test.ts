@@ -85,6 +85,7 @@ function paymentWithOpenDeposit() {
     folio: {
       status: 'OPEN',
       credits: [{
+        id: 'credit-1',
         idempotencyKey: 'credit-key',
         amount: 100,
         remainingAmount: 100,
@@ -137,6 +138,7 @@ function transactionMock(journalLines: TestPaymentJournalLine[] = []) {
       findFirst: vi.fn().mockResolvedValue(null),
     },
     folio: { update: vi.fn().mockResolvedValue({}) },
+    folioCredit: { update: vi.fn().mockResolvedValue({}) },
     frontdeskSession: { findUnique: vi.fn().mockResolvedValue(null) },
     cashAccount: { update: vi.fn().mockResolvedValue({}) },
     posCashMovement: { create: vi.fn().mockResolvedValue({}) },

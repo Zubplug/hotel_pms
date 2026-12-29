@@ -282,7 +282,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           exchangeRate: payment.exchangeRate,
           status: 'COMPLETED',
           businessDate: payment.businessDate,
-          idempotencyKey: `PAYMENT_CORRECTION:${locked.id}`,
+          idempotencyKey: `dep_pay_corr_${locked.id}`,
           receiptNumber: `RCPT-${new Date().getFullYear()}-${randomUUID().slice(0, 6).toUpperCase()}`,
           receivedBy: session.user.id,
           frontdeskSessionId: payment.frontdeskSessionId,
@@ -294,13 +294,35 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
       // Without a source journal, Night Audit will post the corrected replacement for this business date.
       await tx.payment.update({ where: { id: payment.id }, data: { status: 'REVERSED', notes: `${payment.notes || ''}\nCorrected by ${locked.id}: ${locked.reason}`.trim() } });
-      // Payment corrections change the payment collection without changing
-      // the guest balance. Touch the folio so incremental desktop sync pulls
-      // the reversed original and corrected replacement payment.
+      // Update the linked advance deposit credit so the guest folio shows the
+      // corrected method/amount and links to the replacement payment instead of
+      // the reversed original.
+      const originalCredit = advanceDepositForPayment(payment);
       const amountDelta = Number(locked.correctedAmount) - Number(payment.amount);
+      if (originalCredit?.id) {
+        await tx.folioCredit.update({
+          where: { id: originalCredit.id },
+          data: {
+            method: locked.correctedMethod as any,
+            amount: locked.correctedAmount,
+            remainingAmount: locked.correctedAmount,
+            reference: locked.supportingReference || originalCredit.reference,
+            idempotencyKey: `corr_${locked.id}`,
+            notes: `${originalCredit.notes || ''}\nCorrected by ${locked.id}: ${payment.method} ${payment.amount} -> ${locked.correctedMethod} ${locked.correctedAmount}`.trim(),
+          },
+        });
+      }
+      // Touch the folio so incremental desktop sync pulls the reversed original,
+      // corrected replacement payment, and updated advance deposit credit.
       await tx.folio.update({
         where: { id: payment.folioId },
-        data: { totalPayments: { increment: amountDelta }, balance: { decrement: amountDelta }, updatedAt: new Date(), version: { increment: 1 } },
+        data: {
+          totalPayments: { increment: amountDelta },
+          availableCredit: { increment: amountDelta },
+          balance: { decrement: amountDelta },
+          updatedAt: new Date(),
+          version: { increment: 1 },
+        },
       });
 
       if (payment.frontdeskSessionId && (payment.method === 'CASH' || locked.correctedMethod === 'CASH')) {

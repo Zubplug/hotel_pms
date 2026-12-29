@@ -81,19 +81,12 @@ export async function backfillMissingSpaCodes(params: {
   const loc = await resolveLocationAndWarehouse(params.organizationId, params.propertyId, params.spaLocationId);
   const warehouseId = loc.warehouseId!;
 
-  return prisma.$transaction(async (tx) => {
-    const allPropertyCodes = await tx.stockItem.findMany({
+  const [allPropertyCodes, candidates] = await Promise.all([
+    prisma.stockItem.findMany({
       where: { propertyId: params.propertyId },
       select: { id: true, sku: true, barcode: true },
-    });
-    const usedSkus = new Set<string>();
-    const usedBarcodes = new Set<string>();
-    for (const row of allPropertyCodes) {
-      if (row.sku?.trim()) usedSkus.add(row.sku.trim().toUpperCase());
-      if (row.barcode?.trim()) usedBarcodes.add(row.barcode.trim());
-    }
-
-    const candidates = await tx.stockItem.findMany({
+    }),
+    prisma.stockItem.findMany({
       where: {
         propertyId: params.propertyId,
         warehouseId,
@@ -107,49 +100,81 @@ export async function backfillMissingSpaCodes(params: {
         },
       },
       orderBy: { createdAt: 'asc' },
-    });
+    }),
+  ]);
 
-    let updatedCount = 0;
-    for (const item of candidates) {
-      const retail = item.spaRetailProducts[0];
-      const existingSku = item.sku?.trim() || '';
-      const existingBarcode = item.barcode?.trim() || retail?.barcode?.trim() || '';
+  const usedSkus = new Set<string>();
+  const usedBarcodes = new Set<string>();
+  for (const row of allPropertyCodes) {
+    if (row.sku?.trim()) usedSkus.add(row.sku.trim().toUpperCase());
+    if (row.barcode?.trim()) usedBarcodes.add(row.barcode.trim());
+  }
 
-      const nextSku = existingSku || generateSpaSku(item.name, item.stockType, usedSkus);
-      const nextBarcode = existingBarcode || generateEan13Barcode(usedBarcodes, item.id);
+  // Pre-compute unique SKU/barcode assignments in memory first so database
+  // updates can run safely in small parallel batches without holding open a
+  // long-lived interactive transaction (which times out on large catalogs).
+  const pendingUpdates = candidates.map((item) => {
+    const retail = item.spaRetailProducts[0];
+    const existingSku = item.sku?.trim() || '';
+    const existingBarcode = item.barcode?.trim() || retail?.barcode?.trim() || '';
 
-      const changedStock = nextSku !== (item.sku ?? '') || nextBarcode !== (item.barcode ?? '');
-      if (changedStock) {
-        await tx.stockItem.update({
-          where: { id: item.id },
-          data: {
-            sku: nextSku,
-            barcode: nextBarcode,
-            ...(params.actorId ? { updatedBy: params.actorId } : {}),
-          },
-        });
-        updatedCount += 1;
-      }
+    const nextSku = existingSku || generateSpaSku(item.name, item.stockType, usedSkus);
+    const nextBarcode = existingBarcode || generateEan13Barcode(usedBarcodes, item.id);
 
-      usedSkus.add(nextSku.toUpperCase());
-      usedBarcodes.add(nextBarcode);
+    usedSkus.add(nextSku.toUpperCase());
+    usedBarcodes.add(nextBarcode);
 
-      for (const rp of item.spaRetailProducts) {
-        if (rp.barcode !== nextBarcode) {
-          await tx.spaRetailProduct.update({
-            where: { id: rp.id },
-            data: { barcode: nextBarcode },
-          });
-          await tx.posProduct.update({
-            where: { id: rp.posProductId },
-            data: { itemCode: nextBarcode },
-          });
-        }
-      }
-    }
-
-    return { updatedCount, scannedCount: candidates.length };
+    return { item, nextSku, nextBarcode };
   });
+
+  let updatedCount = 0;
+  const BATCH_SIZE = 10;
+  for (let i = 0; i < pendingUpdates.length; i += BATCH_SIZE) {
+    const chunk = pendingUpdates.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      chunk.map(async ({ item, nextSku, nextBarcode }) => {
+        const ops: any[] = [];
+        const changedStock = nextSku !== (item.sku ?? '') || nextBarcode !== (item.barcode ?? '');
+        if (changedStock) {
+          ops.push(
+            prisma.stockItem.update({
+              where: { id: item.id },
+              data: {
+                sku: nextSku,
+                barcode: nextBarcode,
+                ...(params.actorId ? { updatedBy: params.actorId } : {}),
+              },
+            }),
+          );
+        }
+
+        for (const rp of item.spaRetailProducts) {
+          if (rp.barcode !== nextBarcode) {
+            ops.push(
+              prisma.spaRetailProduct.update({
+                where: { id: rp.id },
+                data: { barcode: nextBarcode },
+              }),
+            );
+            ops.push(
+              prisma.posProduct.update({
+                where: { id: rp.posProductId },
+                data: { itemCode: nextBarcode },
+              }),
+            );
+          }
+        }
+
+        if (ops.length > 0) {
+          await prisma.$transaction(ops);
+        }
+        return changedStock ? 1 : 0;
+      }),
+    );
+    updatedCount += results.reduce<number>((sum, n) => sum + n, 0);
+  }
+
+  return { updatedCount, scannedCount: candidates.length };
 }
 
 export async function archiveSpaInventoryItem(params: {

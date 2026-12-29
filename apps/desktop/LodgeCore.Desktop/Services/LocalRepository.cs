@@ -2971,6 +2971,9 @@ public partial class LocalRepository
                         // Accumulate totals.
                         if (defaultKind == "PAYMENT")
                         {
+                            var payStatus = item.TryGetProperty("status", out var ps) ? ps.GetString() ?? "COMPLETED" : "COMPLETED";
+                            if (!payStatus.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase) && !payStatus.Equals("PARTIALLY_REFUNDED", StringComparison.OrdinalIgnoreCase))
+                                continue;
                             paymentCount++;
                             var method = item.TryGetProperty("method", out var mv) ? mv.GetString() ?? "" : "";
                             if (method.Equals("CASH", StringComparison.OrdinalIgnoreCase)) cashPayments += Math.Abs(amount);
@@ -3367,11 +3370,19 @@ public partial class LocalRepository
             try
             {
                 using var doc = JsonDocument.Parse(txJson);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array) continue;
-                foreach (var el in doc.RootElement.EnumerateArray())
+                var paymentsEl = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("payments", out var pArr) && pArr.ValueKind == JsonValueKind.Array
+                    ? pArr
+                    : (doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement : default);
+                if (paymentsEl.ValueKind != JsonValueKind.Array) continue;
+                foreach (var el in paymentsEl.EnumerateArray())
                 {
-                    var type = el.TryGetProperty("type", out var tProp) ? tProp.GetString() ?? "" : "";
-                    if (!type.Equals("PAYMENT", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (el.TryGetProperty("type", out var tProp))
+                    {
+                        var type = tProp.GetString() ?? "";
+                        if (!string.IsNullOrEmpty(type) && !type.Equals("PAYMENT", StringComparison.OrdinalIgnoreCase)) continue;
+                    }
+                    var status = el.TryGetProperty("status", out var stProp) ? stProp.GetString() ?? "COMPLETED" : "COMPLETED";
+                    if (!status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase) && !status.Equals("PARTIALLY_REFUNDED", StringComparison.OrdinalIgnoreCase)) continue;
                     var method = el.TryGetProperty("method", out var mProp) ? mProp.GetString() ?? "" : "";
                     if (!method.Equals("CASH", StringComparison.OrdinalIgnoreCase)) continue;
                     var txSessionId = el.TryGetProperty("frontdeskSessionId", out var sProp) ? sProp.GetString() : null;
