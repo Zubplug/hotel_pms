@@ -1133,28 +1133,32 @@ export function resolveMobileTravelFee(params: {
   return Math.max(0, Number(params.baseSurcharge || 0)) + Math.max(0, Number(params.zone?.deliveryFee || 0));
 }
 
+const WELLNESS_BRAND_WORD_RE =
+  /\b(spa|wellness|centre|center|clinic|studio|lounge|salon|sanctuary|aesthetics|therapy|barber|beauty|massage)\b/i;
+
 /**
  * Computes the default SpaLocation / PosOutlet name for a property without
- * appending a redundant trailing "Spa" when the property name already mentions Spa.
+ * appending a redundant trailing "Spa" when the property name already describes
+ * a spa, wellness centre, clinic, studio, salon, or beauty brand.
  */
 export function formatDefaultSpaLocationName(propertyName: string): string {
   const trimmed = propertyName.trim();
   if (!trimmed) return 'Main Spa';
-  return /\bspa\b/i.test(trimmed) ? trimmed : `${trimmed} Spa`;
+  return WELLNESS_BRAND_WORD_RE.test(trimmed) ? trimmed : `${trimmed} Spa`;
 }
 
 /** Computes the default Spa Warehouse name without duplicating "Spa". */
 export function formatDefaultSpaStoreName(propertyName: string): string {
   const trimmed = propertyName.trim();
   if (!trimmed) return 'Spa Store';
-  return /\bspa\b/i.test(trimmed) ? `${trimmed} Store` : `${trimmed} Spa Store`;
+  return WELLNESS_BRAND_WORD_RE.test(trimmed) ? `${trimmed} Store` : `${trimmed} Spa Store`;
 }
 
 /**
  * Normalizes a Spa location display name so legacy auto-generated names like
- * "Psyche Therapy Aesthetics Spa and Wellness Spa" render cleanly as
- * "Psyche Therapy Aesthetics Spa and Wellness", while preserving intentional
- * names like "Grand Horizon Hotel Spa" or custom branch names.
+ * "Psyche Therapy Aesthetics Spa and Wellness Spa" or
+ * "MIA Integrated Wellness Centre Spa" render cleanly without the redundant
+ * trailing "Spa", while preserving intentional names like "Grand Horizon Hotel Spa".
  */
 export function resolveDisplaySpaName(
   locationName: string | null | undefined,
@@ -1164,10 +1168,10 @@ export function resolveDisplaySpaName(
   const prop = (propertyName || '').trim();
   if (!loc) return prop || 'Spa & Wellness';
 
-  // Exact match for legacy `${propertyName} Spa` when propertyName already contains "Spa"
+  // Exact match for legacy `${propertyName} Spa` when propertyName already describes a wellness/spa brand
   if (
     prop &&
-    /\bspa\b/i.test(prop) &&
+    WELLNESS_BRAND_WORD_RE.test(prop) &&
     loc.toLowerCase() === `${prop.toLowerCase()} spa`
   ) {
     return prop;
@@ -1176,13 +1180,13 @@ export function resolveDisplaySpaName(
   // Collapse repeated trailing "Spa Spa" -> "Spa"
   const collapsed = loc.replace(/\s+Spa\s+Spa$/i, ' Spa').trim();
 
-  // If the name ends with a redundant trailing " Spa" and already contains "Spa" earlier
-  // (e.g. "Psyche Therapy Aesthetics Spa and Wellness Spa"), drop the trailing duplicate.
+  // If the name ends with a redundant trailing " Spa" and already contains a spa/wellness word
+  // earlier, drop the trailing duplicate.
   const withoutTrailingSpa = collapsed.replace(/\s+Spa$/i, '').trim();
   if (
     withoutTrailingSpa !== collapsed &&
     withoutTrailingSpa.length > 0 &&
-    /\bspa\b/i.test(withoutTrailingSpa)
+    WELLNESS_BRAND_WORD_RE.test(withoutTrailingSpa)
   ) {
     return withoutTrailingSpa;
   }
