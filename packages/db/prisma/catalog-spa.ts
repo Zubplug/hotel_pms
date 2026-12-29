@@ -53,6 +53,12 @@ export const spaProducts: SpaCatalogProduct[] = [
     metadata: { ...spaMeta, family: 'PLAN', spaTier: 'STARTER' },
   },
   {
+    code: 'PLAN_SPA_MOBILE_2026',
+    name: 'Mobile Spa subscription',
+    type: 'BASE',
+    metadata: { ...spaMeta, family: 'PLAN', spaTier: 'MOBILE', operatingMode: 'MOBILE_ONLY' },
+  },
+  {
     code: 'PLAN_SPA_PROFESSIONAL_2026',
     name: 'Spa Professional subscription',
     type: 'BASE',
@@ -107,6 +113,12 @@ export const spaProducts: SpaCatalogProduct[] = [
     name: 'Multi-Location Spa & Central Inventory',
     type: 'BASE',
     metadata: { ...spaMeta, family: 'MODULE', offlineCapable: true, requiresSpaTier: 'BUSINESS' },
+  },
+  {
+    code: 'MODULE_SPA_MOBILE_ONLY',
+    name: 'Mobile-Only Spa Dispatch Mode',
+    type: 'BASE',
+    metadata: { ...spaMeta, family: 'MODULE', offlineCapable: false, operatingMode: 'MOBILE_ONLY' },
   },
 
   // Hotel PMS + Spa add-ons (tier-matched to Hotel subscription)
@@ -202,6 +214,8 @@ export const spaPrices: SpaCatalogPrice[] = [
   // Standalone Spa Plans (kobo; annual = 10x monthly)
   { productCode: 'PLAN_SPA_STARTER_2026', interval: 'month', amount: 2000000, currency: 'ngn' },
   { productCode: 'PLAN_SPA_STARTER_2026', interval: 'year', amount: 20000000, currency: 'ngn' },
+  { productCode: 'PLAN_SPA_MOBILE_2026', interval: 'month', amount: 2500000, currency: 'ngn' },
+  { productCode: 'PLAN_SPA_MOBILE_2026', interval: 'year', amount: 25000000, currency: 'ngn' },
   { productCode: 'PLAN_SPA_PROFESSIONAL_2026', interval: 'month', amount: 3500000, currency: 'ngn' },
   { productCode: 'PLAN_SPA_PROFESSIONAL_2026', interval: 'year', amount: 35000000, currency: 'ngn' },
   { productCode: 'PLAN_SPA_BUSINESS_2026', interval: 'month', amount: 6500000, currency: 'ngn' },
@@ -241,10 +255,46 @@ export const spaPlans: SpaCatalogPlan[] = [
     ],
   },
   {
+    code: 'SPA_MOBILE_2026',
+    name: 'Mobile Spa',
+    description: 'For mobile-only home, office, and hotel-callout wellness businesses with no physical treatment rooms.',
+    displayOrder: 202,
+    metadata: {
+      ...spaMeta,
+      operatingMode: 'MOBILE_ONLY',
+      includedCore: [
+        'Online booking and storefront',
+        'Mobile therapist dispatch',
+        'Delivery zones and automatic travel fees',
+        'Therapist commissions',
+        'Client management',
+        'Appointment calendar',
+        'Mobile service reporting',
+        'Customer location and navigation',
+      ],
+      defaultTravelBufferMinutes: 45,
+      defaultOnlinePaymentMode: 'PAY_ONLINE',
+      maxSpaLocations: 1,
+      maxTherapists: 10,
+      maxTreatmentRooms: 0,
+      maxProperties: 1,
+      maxOutlets: 1,
+      maxTerminals: 1,
+      maxUsers: 15,
+    },
+    products: [
+      { code: 'PLAN_SPA_MOBILE_2026', quantity: 1, required: true },
+      { code: 'MODULE_SPA_CORE', quantity: 1, required: true },
+      { code: 'MODULE_SPA_ONLINE_BOOKING', quantity: 1, required: true },
+      { code: 'MODULE_SPA_COMMISSIONS', quantity: 1, required: true },
+      { code: 'MODULE_SPA_MOBILE_ONLY', quantity: 1, required: true },
+    ],
+  },
+  {
     code: 'SPA_PROFESSIONAL_2026',
     name: 'Spa Professional',
     description: 'For established spas & wellness centres (up to 10 therapists, 5 rooms, commissions, packages & consumables).',
-    displayOrder: 202,
+    displayOrder: 203,
     metadata: {
       ...spaMeta,
       includedCore: spaIncludedCore,
@@ -296,7 +346,7 @@ export const spaPlans: SpaCatalogPlan[] = [
     code: 'SPA_ENTERPRISE_2026',
     name: 'Spa Enterprise',
     description: 'Custom multi-branch spa chains with custom limits, APIs, and dedicated onboarding.',
-    displayOrder: 204,
+    displayOrder: 205,
     metadata: {
       ...spaMeta,
       includedCore: spaIncludedCore,

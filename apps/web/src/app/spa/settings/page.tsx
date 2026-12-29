@@ -56,11 +56,18 @@ type SpaLocationItem = {
     name: string;
     deliveryFee: number;
     estimatedMinutes?: number | null;
+    travelBufferMinutes?: number | null;
     matchKeywords: string[];
     postalCodes?: string[];
     isActive?: boolean;
   }>;
   onlinePaymentMode?: 'PAY_ONLINE' | 'PAY_AT_SPA' | 'BOTH';
+  operatingMode?: 'IN_SPA_ONLY' | 'HYBRID' | 'MOBILE_ONLY';
+  mobileDispatch?: {
+    defaultTravelBufferMinutes: number;
+    requireArrivalPin: boolean;
+    emergencyDispatchContact?: string | null;
+  };
   consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
   posOutlet: {
@@ -121,9 +128,16 @@ type BranchEditDraft = {
     name: string;
     deliveryFee: number;
     estimatedMinutes: string;
+    travelBufferMinutes: string;
     matchKeywords: string;
   }>;
   onlinePaymentMode: 'PAY_ONLINE' | 'PAY_AT_SPA' | 'BOTH';
+  operatingMode: 'IN_SPA_ONLY' | 'HYBRID' | 'MOBILE_ONLY';
+  mobileDispatch: {
+    defaultTravelBufferMinutes: number;
+    requireArrivalPin: boolean;
+    emergencyDispatchContact: string;
+  };
   consultationTranscriptRetentionMonths: number;
 };
 
@@ -180,6 +194,12 @@ export default function SpaSettingsPage() {
     PRODUCT_DELIVERY: 0,
     deliveryZones: [],
     onlinePaymentMode: 'PAY_ONLINE',
+    operatingMode: 'HYBRID',
+    mobileDispatch: {
+      defaultTravelBufferMinutes: 45,
+      requireArrivalPin: false,
+      emergencyDispatchContact: '',
+    },
     consultationTranscriptRetentionMonths: 12,
   });
   const [savingBranch, setSavingBranch] = useState(false);
@@ -317,9 +337,16 @@ export default function SpaSettingsPage() {
         name: z.name,
         deliveryFee: Number(z.deliveryFee ?? 0),
         estimatedMinutes: z.estimatedMinutes != null ? String(z.estimatedMinutes) : '',
+        travelBufferMinutes: z.travelBufferMinutes != null ? String(z.travelBufferMinutes) : '',
         matchKeywords: (z.matchKeywords ?? []).join(', '),
       })),
       onlinePaymentMode: loc.onlinePaymentMode || 'PAY_ONLINE',
+      operatingMode: loc.operatingMode || 'HYBRID',
+      mobileDispatch: {
+        defaultTravelBufferMinutes: Number(loc.mobileDispatch?.defaultTravelBufferMinutes ?? 45),
+        requireArrivalPin: Boolean(loc.mobileDispatch?.requireArrivalPin ?? false),
+        emergencyDispatchContact: loc.mobileDispatch?.emergencyDispatchContact || '',
+      },
       consultationTranscriptRetentionMonths: Number(
         loc.consultationTranscriptRetentionMonths ?? 12,
       ),
@@ -415,6 +442,9 @@ export default function SpaSettingsPage() {
           estimatedMinutes: z.estimatedMinutes.trim()
             ? Math.max(5, Math.round(Number(z.estimatedMinutes)))
             : null,
+          travelBufferMinutes: z.travelBufferMinutes.trim()
+            ? Math.max(0, Math.min(240, Math.round(Number(z.travelBufferMinutes))))
+            : null,
           matchKeywords: z.matchKeywords
             .split(',')
             .map((k) => k.trim())
@@ -423,6 +453,12 @@ export default function SpaSettingsPage() {
           isActive: true,
         })),
       onlinePaymentMode: branchDraft.onlinePaymentMode,
+      operatingMode: branchDraft.operatingMode,
+      mobileDispatch: {
+        defaultTravelBufferMinutes: Math.max(0, Math.min(240, Math.round(Number(branchDraft.mobileDispatch.defaultTravelBufferMinutes) || 0))),
+        requireArrivalPin: Boolean(branchDraft.mobileDispatch.requireArrivalPin),
+        emergencyDispatchContact: branchDraft.mobileDispatch.emergencyDispatchContact.trim() || null,
+      },
       consultationTranscriptRetentionMonths: Math.round(months),
     });
     setSavingBranch(false);
@@ -1192,6 +1228,108 @@ export default function SpaSettingsPage() {
             </div>
           </div>
 
+          <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
+            <div>
+              <h4 className="text-xs font-semibold text-white">
+                Operating Mode &amp; Mobile Dispatch
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                Configure whether this location accepts walk-ins, mobile callouts, or operates strictly mobile-only (no rooms required).
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {[
+                { value: 'HYBRID' as const, label: 'Hybrid (Default)', desc: 'In-Spa & mobile callouts' },
+                { value: 'IN_SPA_ONLY' as const, label: 'In-Spa Only', desc: 'Walk-in rooms only' },
+                { value: 'MOBILE_ONLY' as const, label: 'Mobile Only', desc: 'Dispatch to client location' },
+              ].map((opt) => {
+                const active = branchDraft.operatingMode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        operatingMode: opt.value,
+                      }))
+                    }
+                    className={`rounded-xl border px-3 py-2 text-left transition ${
+                      active
+                        ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
+                        : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:border-white/[0.2]'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">{opt.label}</div>
+                    <div className="text-[10px] opacity-75">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-[11px] text-slate-400">Default Travel Buffer (minutes)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={branchDraft.mobileDispatch.defaultTravelBufferMinutes}
+                  onChange={(e) =>
+                    setBranchDraft((prev) => ({
+                      ...prev,
+                      mobileDispatch: {
+                        ...prev.mobileDispatch,
+                        defaultTravelBufferMinutes: Number(e.target.value),
+                      },
+                    }))
+                  }
+                  className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-slate-400">Emergency Dispatch Contact</span>
+                <input
+                  type="text"
+                  placeholder="Phone or WhatsApp for therapists"
+                  value={branchDraft.mobileDispatch.emergencyDispatchContact}
+                  onChange={(e) =>
+                    setBranchDraft((prev) => ({
+                      ...prev,
+                      mobileDispatch: {
+                        ...prev.mobileDispatch,
+                        emergencyDispatchContact: e.target.value,
+                      },
+                    }))
+                  }
+                  className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                />
+              </label>
+            </div>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#08111e] px-3 py-2.5">
+              <div>
+                <div className="text-xs font-medium text-white">Require Customer Arrival PIN</div>
+                <div className="text-[10px] text-slate-400">
+                  Therapist must verify a 6-digit PIN from the customer before marking Arrived and starting treatment.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={branchDraft.mobileDispatch.requireArrivalPin}
+                onChange={(e) =>
+                  setBranchDraft((prev) => ({
+                    ...prev,
+                    mobileDispatch: {
+                      ...prev.mobileDispatch,
+                      requireArrivalPin: e.target.checked,
+                    },
+                  }))
+                }
+                className="h-4 w-4 accent-cyan-500"
+              />
+            </label>
+          </div>
+
           <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
             <div>
               <h4 className="text-xs font-semibold text-white">
@@ -1240,6 +1378,7 @@ export default function SpaSettingsPage() {
                         name: '',
                         deliveryFee: 0,
                         estimatedMinutes: '',
+                        travelBufferMinutes: '',
                         matchKeywords: '',
                       },
                     ],
@@ -1274,7 +1413,7 @@ export default function SpaSettingsPage() {
                           ),
                         }))
                       }
-                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-4"
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-3"
                     />
                     <input
                       type="number"
@@ -1304,7 +1443,24 @@ export default function SpaSettingsPage() {
                           ),
                         }))
                       }
-                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-3"
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:col-span-2"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={240}
+                      placeholder="Buffer (m)"
+                      title="Optional per-zone travel buffer override in minutes"
+                      value={zone.travelBufferMinutes}
+                      onChange={(e) =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          deliveryZones: prev.deliveryZones.map((item, i) =>
+                            i === idx ? { ...item, travelBufferMinutes: e.target.value } : item,
+                          ),
+                        }))
+                      }
+                      className="h-9 rounded-lg border border-white/[0.1] bg-[#0c1624] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60 sm:col-span-2"
                     />
                     <button
                       type="button"

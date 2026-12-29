@@ -8,10 +8,14 @@ import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
   extractSpaDeliveryZones,
+  extractSpaMobileDispatchConfig,
   extractSpaOnlinePaymentMode,
+  extractSpaOperatingMode,
   resolveDisplaySpaName,
   spaDeliveryZoneSchema,
+  spaMobileDispatchConfigSchema,
   spaOnlinePaymentModeSchema,
+  spaOperatingModeSchema,
   spaServiceHubKeySchema,
 } from '@hotel-pms/types';
 
@@ -33,6 +37,8 @@ const createLocationSchema = z.object({
   enabledHubCategories: enabledHubCategoriesSchema,
   deliveryZones: deliveryZonesSchema,
   onlinePaymentMode: spaOnlinePaymentModeSchema.optional(),
+  operatingMode: spaOperatingModeSchema.optional(),
+  mobileDispatch: spaMobileDispatchConfigSchema.optional(),
 });
 
 const updateLocationSchema = z.object({
@@ -46,6 +52,8 @@ const updateLocationSchema = z.object({
   enabledHubCategories: enabledHubCategoriesSchema,
   deliveryZones: deliveryZonesSchema,
   onlinePaymentMode: spaOnlinePaymentModeSchema.optional(),
+  operatingMode: spaOperatingModeSchema.optional(),
+  mobileDispatch: spaMobileDispatchConfigSchema.optional(),
   consultationTranscriptRetentionMonths: z.coerce.number().int().min(0).max(120).optional(),
   isActive: z.boolean().optional(),
 });
@@ -110,6 +118,9 @@ export async function GET(request: NextRequest) {
     deliveryFeeConfig: extractDeliveryFeeNumbers(loc.deliveryFeeConfig),
     enabledHubCategories: extractEnabledHubCategories(loc.deliveryFeeConfig),
     deliveryZones: extractSpaDeliveryZones(loc.deliveryFeeConfig),
+    onlinePaymentMode: extractSpaOnlinePaymentMode(loc.deliveryFeeConfig),
+    operatingMode: extractSpaOperatingMode(loc.deliveryFeeConfig),
+    mobileDispatch: extractSpaMobileDispatchConfig(loc.deliveryFeeConfig),
   }));
   return NextResponse.json({
     locations: enrichedLocations,
@@ -253,7 +264,9 @@ export async function PATCH(request: NextRequest) {
       parsed.data.deliveryFeeConfig !== undefined ||
       parsed.data.enabledHubCategories !== undefined ||
       parsed.data.deliveryZones !== undefined ||
-      parsed.data.onlinePaymentMode !== undefined
+      parsed.data.onlinePaymentMode !== undefined ||
+      parsed.data.operatingMode !== undefined ||
+      parsed.data.mobileDispatch !== undefined
     ) {
       const existingConfig =
         existing.deliveryFeeConfig && typeof existing.deliveryFeeConfig === 'object' && !Array.isArray(existing.deliveryFeeConfig)
@@ -278,6 +291,19 @@ export async function PATCH(request: NextRequest) {
       }
       if (parsed.data.onlinePaymentMode !== undefined) {
         existingConfig.onlinePaymentMode = parsed.data.onlinePaymentMode;
+      }
+      if (parsed.data.operatingMode !== undefined) {
+        const isMobileOnlyPlan = await hasSpaCapability(authResult.ctx.organizationId, 'MODULE_SPA_MOBILE_ONLY', existing.propertyId);
+        if (isMobileOnlyPlan && parsed.data.operatingMode !== 'MOBILE_ONLY') {
+          return NextResponse.json(
+            { error: 'The Mobile Spa plan is locked to MOBILE_ONLY operating mode. Upgrade to a full Spa plan to enable in-spa treatment rooms.' },
+            { status: 403 },
+          );
+        }
+        existingConfig.operatingMode = parsed.data.operatingMode;
+      }
+      if (parsed.data.mobileDispatch !== undefined) {
+        existingConfig.mobileDispatch = parsed.data.mobileDispatch;
       }
       nextDeliveryFeeConfig = existingConfig;
     }
@@ -309,6 +335,8 @@ export async function PATCH(request: NextRequest) {
         enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
         deliveryZones: extractSpaDeliveryZones(location.deliveryFeeConfig),
         onlinePaymentMode: extractSpaOnlinePaymentMode(location.deliveryFeeConfig),
+        operatingMode: extractSpaOperatingMode(location.deliveryFeeConfig),
+        mobileDispatch: extractSpaMobileDispatchConfig(location.deliveryFeeConfig),
       },
     });
   } catch (error) {

@@ -640,6 +640,7 @@ export const spaDeliveryZoneSchema = z.object({
   name: z.string().trim().min(2).max(100),
   deliveryFee: z.coerce.number().min(0),
   estimatedMinutes: z.coerce.number().int().min(5).max(1440).nullable().optional(),
+  travelBufferMinutes: z.coerce.number().int().min(0).max(240).nullable().optional(),
   matchKeywords: z.array(z.string().trim().min(2).max(80)).max(30).default([]),
   postalCodes: z.array(z.string().trim().min(2).max(24)).max(20).optional().default([]),
   isActive: z.boolean().optional().default(true),
@@ -709,6 +710,56 @@ export function extractSpaOnlinePaymentMode(config: unknown): SpaOnlinePaymentMo
   const raw = (config as Record<string, unknown>).onlinePaymentMode;
   const parsed = spaOnlinePaymentModeSchema.safeParse(raw);
   return parsed.success ? parsed.data : 'PAY_ONLINE';
+}
+
+export const SPA_OPERATING_MODES = ['IN_SPA_ONLY', 'HYBRID', 'MOBILE_ONLY'] as const;
+export const spaOperatingModeSchema = z.enum(SPA_OPERATING_MODES);
+export type SpaOperatingModeType = z.infer<typeof spaOperatingModeSchema>;
+
+export const DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES = 45;
+
+export const spaMobileDispatchConfigSchema = z.object({
+  defaultTravelBufferMinutes: z.coerce.number().int().min(0).max(240).default(DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES),
+  requireArrivalPin: z.boolean().default(false),
+  emergencyDispatchContact: z.string().trim().max(120).nullable().optional().default(null),
+});
+
+export type SpaMobileDispatchConfig = z.infer<typeof spaMobileDispatchConfigSchema>;
+
+/** Extracts the Spa location operating mode from SpaLocation.deliveryFeeConfig (default: HYBRID). */
+export function extractSpaOperatingMode(config: unknown): SpaOperatingModeType {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return 'HYBRID';
+  const raw = (config as Record<string, unknown>).operatingMode;
+  const parsed = spaOperatingModeSchema.safeParse(raw);
+  return parsed.success ? parsed.data : 'HYBRID';
+}
+
+/** Extracts mobile dispatch settings (travel buffer, optional arrival PIN, emergency contact). */
+export function extractSpaMobileDispatchConfig(config: unknown): SpaMobileDispatchConfig {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return {
+      defaultTravelBufferMinutes: DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES,
+      requireArrivalPin: false,
+      emergencyDispatchContact: null,
+    };
+  }
+  const raw = (config as Record<string, unknown>).mobileDispatch;
+  const parsed = spaMobileDispatchConfigSchema.safeParse(raw && typeof raw === 'object' ? raw : {});
+  return parsed.success
+    ? parsed.data
+    : {
+        defaultTravelBufferMinutes: DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES,
+        requireArrivalPin: false,
+        emergencyDispatchContact: null,
+      };
+}
+
+/** Resolves effective travel buffer minutes using per-zone override when set, else defaultTravelBufferMinutes (45m). */
+export function resolveTravelBufferMinutes(config: unknown, zone?: Pick<SpaDeliveryZone, 'travelBufferMinutes'> | null): number {
+  if (zone && typeof zone.travelBufferMinutes === 'number' && Number.isFinite(zone.travelBufferMinutes) && zone.travelBufferMinutes >= 0) {
+    return zone.travelBufferMinutes;
+  }
+  return extractSpaMobileDispatchConfig(config).defaultTravelBufferMinutes;
 }
 
 /**

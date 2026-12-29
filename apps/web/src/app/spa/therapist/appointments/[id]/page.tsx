@@ -29,6 +29,7 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { MobileDispatchCard } from '@/components/spa/therapist/MobileDispatchCard';
 
 type ActionType = 'CONFIRM_ASSIGNMENT' | 'MARK_READY' | 'REPORT_ISSUE' | 'REQUEST_REASSIGNMENT';
 
@@ -275,6 +276,8 @@ export default function SpaTherapistAppointmentDetailPage() {
           <RefreshCw className="h-3.5 w-3.5" /> Refresh
         </button>
       </div>
+
+      <MobileDispatchCard appointmentId={detail.id} />
 
       {/* Summary Banner */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#0c1624] p-5 sm:p-6">

@@ -2,13 +2,25 @@ import prisma, { Prisma } from '@hotel-pms/db';
 import { deductSpaSessionConsumablesInTx } from '@/lib/spa/inventory-service';
 import { accrueSpaSessionCommissionInTx } from '@/lib/spa/commission-service';
 import { resolveDeliverySurcharge, type DeliveryFeeConfigMap } from '@/lib/spa/phase2-types';
+import crypto from 'crypto';
 import {
   buildSpaStepTimeline,
+  extractSpaDeliveryZones,
+  extractSpaMobileDispatchConfig,
+  extractSpaOperatingMode,
+  matchSpaDeliveryZone,
   resolveSpaVariantUnitPrice,
+  resolveTravelBufferMinutes,
   selectSpaResourceRequirements,
   selectSpaStepsForSelection,
   type SpaStepTimelineEntry,
 } from '@hotel-pms/types';
+import {
+  generateArrivalPin,
+  hashArrivalPin,
+  parseAppointmentDispatchNotes,
+  serializeAppointmentDispatchNotes,
+} from '@/lib/spa/mobile-dispatch';
 
 export type BookingWindow = {
   startsAt: Date;
@@ -39,6 +51,8 @@ export type CreateAppointmentInput = {
   customerType?: 'HOTEL_GUEST' | 'EXTERNAL';
   deliveryMode?: 'IN_SPA' | 'HOTEL_ROOM' | 'HOME_SERVICE' | 'OFFICE_SERVICE';
   deliveryAddress?: string | null;
+  deliveryZoneId?: string | null;
+  landmark?: string | null;
   deliveryFee?: number | null;
   guestId?: string | null;
   reservationId?: string | null;
@@ -234,9 +248,44 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
       | 'HOME_SERVICE'
       | 'OFFICE_SERVICE';
     const deliveryAddress = input.deliveryAddress?.trim() || null;
+    const landmark = input.landmark?.trim() || null;
+    const operatingMode = extractSpaOperatingMode(location.deliveryFeeConfig);
+    const isMobileOnly = operatingMode === 'MOBILE_ONLY';
+    const mobileDispatchConfig = extractSpaMobileDispatchConfig(location.deliveryFeeConfig);
+
+    if (isMobileOnly && deliveryMode === 'IN_SPA') {
+      throw new Error('This Mobile Spa only supports off-site dispatch (Home Service, Office Service, or Hotel Room).');
+    }
     if ((deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE') && !deliveryAddress) {
       throw new Error('Delivery address is required for Home Service and Office Service appointments');
     }
+    if (isMobileOnly) {
+      if (!resolvedCustomerPhone?.trim()) {
+        throw new Error('Customer phone number is required for Mobile Spa bookings.');
+      }
+      if (!deliveryAddress) {
+        throw new Error('Customer address is required for Mobile Spa bookings.');
+      }
+      if (!landmark) {
+        throw new Error('A landmark is required for Mobile Spa bookings so therapists can locate the client.');
+      }
+    }
+
+    const configuredZones = extractSpaDeliveryZones(location.deliveryFeeConfig);
+    const activeZones = configuredZones.filter((z) => z.isActive !== false);
+    const zoneMatch =
+      deliveryMode !== 'IN_SPA' && deliveryAddress && activeZones.length > 0
+        ? matchSpaDeliveryZone(activeZones, deliveryAddress, input.deliveryZoneId)
+        : { zone: null, matches: [], autoMatched: false };
+
+    if (isMobileOnly && activeZones.length > 0 && !zoneMatch.zone) {
+      throw new Error('This address is outside the configured Mobile Spa service coverage zones.');
+    }
+
+    const travelBufferMinutes =
+      isMobileOnly || (deliveryMode !== 'IN_SPA' && zoneMatch.zone)
+        ? resolveTravelBufferMinutes(location.deliveryFeeConfig, zoneMatch.zone)
+        : 0;
 
     const firstService = serviceMap.get(input.items[0].spaServiceId);
     const computedDeliveryFee =
@@ -246,7 +295,7 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
             deliveryMode,
             serviceSurcharges: (firstService?.deliverySurcharges as DeliveryFeeConfigMap | null) ?? null,
             locationFeeConfig: (location.deliveryFeeConfig as DeliveryFeeConfigMap | null) ?? null,
-          });
+          }) + (zoneMatch.zone ? Number(zoneMatch.zone.deliveryFee || 0) : 0);
 
     const preparedItems: Array<{
       id?: string;
@@ -628,10 +677,32 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
 
     const overallStart = preparedItems[0].scheduledStart;
     const overallEnd = preparedItems[preparedItems.length - 1].scheduledEnd;
+    const appointmentId = input.id || crypto.randomUUID();
+    const shouldAttachDispatch = isMobileOnly || (deliveryMode !== 'IN_SPA' && Boolean(zoneMatch.zone));
+    const generatedArrivalPin =
+      shouldAttachDispatch && mobileDispatchConfig.requireArrivalPin ? generateArrivalPin() : null;
+    const persistedNotes = shouldAttachDispatch
+      ? serializeAppointmentDispatchNotes(input.notes, {
+          stage: 'SCHEDULED',
+          zoneId: zoneMatch.zone?.id ?? null,
+          zoneName: zoneMatch.zone?.name ?? null,
+          landmark,
+          travelBufferMinutes,
+          enRouteAt: null,
+          enRouteBy: null,
+          arrivedAt: null,
+          arrivedBy: null,
+          requireArrivalPin: Boolean(mobileDispatchConfig.requireArrivalPin),
+          pinHash: generatedArrivalPin ? hashArrivalPin(generatedArrivalPin, appointmentId) : null,
+          pinVerifiedAt: null,
+          pinVerifiedBy: null,
+          emergencyDispatchContact: mobileDispatchConfig.emergencyDispatchContact ?? null,
+        })
+      : input.notes?.trim() || null;
 
     const appointment = await tx.spaAppointment.create({
       data: {
-        ...(input.id ? { id: input.id } : {}),
+        id: appointmentId,
         organizationId: input.organizationId,
         propertyId: input.propertyId,
         spaLocationId: location.id,
@@ -652,7 +723,7 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         scheduledStart: overallStart,
         scheduledEnd: overallEnd,
         status: 'CONFIRMED',
-        notes: input.notes?.trim() || null,
+        notes: persistedNotes,
         operationId: input.operationId ?? null,
         deviceId: input.deviceId ?? null,
         createdBy: input.createdBy ?? null,
@@ -1126,11 +1197,13 @@ export async function transitionSpaTreatmentSession(params: {
                 customerName: true,
                 posOrderId: true,
                 reservationId: true,
+                deliveryMode: true,
+                notes: true,
               },
             },
           },
         },
-        spaLocation: { select: { warehouseId: true } },
+        spaLocation: { select: { warehouseId: true, deliveryFeeConfig: true } },
       },
     });
     if (!session) throw new Error('Treatment session not found');
@@ -1152,6 +1225,20 @@ export async function transitionSpaTreatmentSession(params: {
       }
       const parentApp = session.appointmentItem?.appointment;
       if (parentApp) {
+        const locationMode = extractSpaOperatingMode(session.spaLocation?.deliveryFeeConfig);
+        if (locationMode === 'MOBILE_ONLY') {
+          const { dispatch } = parseAppointmentDispatchNotes(parentApp.notes);
+          if (!dispatch || dispatch.stage !== 'ARRIVED') {
+            throw new Error(
+              'Mobile dispatch requires marking En Route and Arrived at the client location before starting treatment.',
+            );
+          }
+          if (dispatch.requireArrivalPin && !dispatch.pinVerifiedAt) {
+            throw new Error(
+              'Arrival PIN must be verified with the customer before starting this mobile treatment.',
+            );
+          }
+        }
         // Option A — Strict Prepaid: even prepaid online bookings stay locked
         // until Reception checks the guest in.
         if (!['CHECKED_IN', 'IN_PROGRESS'].includes(parentApp.status)) {

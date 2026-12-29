@@ -55,6 +55,8 @@ export type SpaInfo = {
     isActive?: boolean;
   }>;
   onlinePaymentMode?: "PAY_ONLINE" | "PAY_AT_SPA" | "BOTH";
+  operatingMode?: "IN_SPA_ONLY" | "HYBRID" | "MOBILE_ONLY";
+  requireArrivalPin?: boolean;
   enabledHubCategories?: SpaServiceHubKey[] | null;
   activeHubCategories?: SpaServiceHubKey[];
 };

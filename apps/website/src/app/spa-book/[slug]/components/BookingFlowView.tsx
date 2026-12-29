@@ -153,14 +153,17 @@ export function BookingFlowView(p: BookingFlowViewProps) {
     })),
   });
 
+  const isMobileOnly = p.spa.operatingMode === "MOBILE_ONLY";
   const supportsHotelGuests = p.spa.propertyType !== "STANDALONE_SPA";
-  const supportedDeliveryModes: DeliveryMode[] = (selectedService?.supportedDeliveryModes ?? ["IN_SPA"]).filter(
+  const supportedDeliveryModes: DeliveryMode[] = (selectedService?.supportedDeliveryModes ?? (isMobileOnly ? ["HOME_SERVICE"] : ["IN_SPA"])).filter(
     (m): m is DeliveryMode =>
-      m in DELIVERY_MODE_META && (supportsHotelGuests || m !== "HOTEL_ROOM"),
+      m in DELIVERY_MODE_META &&
+      (supportsHotelGuests || m !== "HOTEL_ROOM") &&
+      (!isMobileOnly || m !== "IN_SPA"),
   );
   const effectiveDeliveryMode: DeliveryMode = supportedDeliveryModes.includes(p.deliveryMode)
     ? p.deliveryMode
-    : supportedDeliveryModes[0] ?? "IN_SPA";
+    : supportedDeliveryModes[0] ?? (isMobileOnly ? "HOME_SERVICE" : "IN_SPA");
 
   const feeForMode = (mode: DeliveryMode) => {
     if (mode === "IN_SPA") return 0;
@@ -472,15 +475,23 @@ export function BookingFlowView(p: BookingFlowViewProps) {
 
             {(effectiveDeliveryMode === "HOME_SERVICE" || effectiveDeliveryMode === "OFFICE_SERVICE") && (
               <div>
-                <label className="spa-label" htmlFor="delivery-addr">Callout address</label>
+                <label className="spa-label" htmlFor="delivery-addr">
+                  {isMobileOnly ? "Callout address & landmark (required)" : "Callout address"}
+                </label>
                 <input
                   id="delivery-addr"
                   required
                   value={p.deliveryAddress}
                   onChange={(e) => p.onDeliveryAddressChange(e.target.value)}
-                  placeholder="Street address, estate or office suite"
+                  placeholder="Street address, estate or office suite, and closest landmark"
                   className="spa-field min-w-0"
                 />
+                {isMobileOnly && (
+                  <p className="mt-1 text-[11px] text-[color:var(--muted)]">
+                    Include a clear area name (for travel fee matching) and nearest landmark so your therapist can locate you easily.
+                    {p.spa.requireArrivalPin ? " You will receive a 6-digit arrival PIN after booking to verify your therapist." : ""}
+                  </p>
+                )}
               </div>
             )}
 
