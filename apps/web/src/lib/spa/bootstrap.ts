@@ -1,5 +1,6 @@
 import prisma from '@hotel-pms/db';
 import { formatDefaultSpaLocationName, formatDefaultSpaStoreName } from '@hotel-pms/types';
+import { hasSpaCapability } from '@/lib/spa/spa-access';
 
 const DEFAULT_CATEGORIES = ['Massages', 'Facials', 'Body Treatments'] as const;
 
@@ -69,6 +70,7 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
       select: { id: true, name: true, isActive: true },
     });
 
+    const isMobileOnlyPlan = await hasSpaCapability(organizationId, 'MODULE_SPA_MOBILE_ONLY', propertyId);
     const location = await tx.spaLocation.create({
       data: {
         organizationId,
@@ -79,13 +81,27 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
         code: 'SPA-MAIN',
         timezone: property.timezone || 'Africa/Lagos',
         operatingHours: DEFAULT_OPERATING_HOURS,
-        deliveryFeeConfig: {
-          IN_SPA: 0,
-          HOTEL_ROOM: 0,
-          HOME_SERVICE: 0,
-          OFFICE_SERVICE: 0,
-        },
-        defaultTurnaroundMinutes: 15,
+        deliveryFeeConfig: isMobileOnlyPlan
+          ? {
+              IN_SPA: 0,
+              HOTEL_ROOM: 0,
+              HOME_SERVICE: 0,
+              OFFICE_SERVICE: 0,
+              operatingMode: 'MOBILE_ONLY',
+              onlinePaymentMode: 'PAY_ONLINE',
+              mobileDispatch: {
+                defaultTravelBufferMinutes: 45,
+                requireArrivalPin: false,
+                emergencyDispatchContact: null,
+              },
+            }
+          : {
+              IN_SPA: 0,
+              HOTEL_ROOM: 0,
+              HOME_SERVICE: 0,
+              OFFICE_SERVICE: 0,
+            },
+        defaultTurnaroundMinutes: isMobileOnlyPlan ? 45 : 15,
         isActive: true,
       },
       include: {

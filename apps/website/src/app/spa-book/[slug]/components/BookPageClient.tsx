@@ -102,6 +102,7 @@ export function BookPageClient({
     confirmationIcs: string;
     consultationRoomId?: string | null;
     consultationAccessToken?: string | null;
+    arrivalPin?: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -321,6 +322,7 @@ export function BookPageClient({
         confirmationIcs: json.confirmationIcs,
         consultationRoomId: json.consultationRoomId ?? json.appointment?.consultationRoomId ?? null,
         consultationAccessToken: json.consultationAccessToken ?? json.appointment?.consultationAccessToken ?? null,
+        arrivalPin: json.arrivalPin ?? json.appointment?.arrivalPin ?? null,
       });
       void refreshPortal();
     } catch (err) {

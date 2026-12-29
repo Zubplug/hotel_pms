@@ -109,6 +109,7 @@ type BookingFlowViewProps = {
     confirmationIcs: string;
     consultationRoomId?: string | null;
     consultationAccessToken?: string | null;
+    arrivalPin?: string | null;
   } | null;
   onResetConfirmed: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -211,6 +212,19 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             </strong>
             .
           </p>
+          {p.confirmed.arrivalPin && (
+            <div className="mx-auto mt-5 max-w-xs rounded-2xl border border-[#e5cfa4]/40 bg-white/10 p-4 text-center">
+              <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#e5cfa4]">
+                Therapist Arrival PIN
+              </div>
+              <div className="mt-1 font-mono text-3xl font-bold tracking-[0.28em] text-white">
+                {p.confirmed.arrivalPin}
+              </div>
+              <p className="mt-1.5 text-[11px] leading-snug text-white/75">
+                Share this 6-digit PIN with your therapist only after they arrive at your location.
+              </p>
+            </div>
+          )}
         </div>
         <div className="space-y-3 p-5 text-center sm:p-8">
           <div className="flex flex-wrap justify-center gap-2.5">

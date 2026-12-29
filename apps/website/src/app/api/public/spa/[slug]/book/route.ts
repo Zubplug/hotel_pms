@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { z } from "zod";
 import prisma from "@hotel-pms/db";
 import {
@@ -10,7 +11,12 @@ import {
 } from "@/lib/spa-booking";
 import {
   buildSpaStepTimeline,
+  extractSpaDeliveryZones,
+  extractSpaMobileDispatchConfig,
+  extractSpaOperatingMode,
+  matchSpaDeliveryZone,
   resolveSpaVariantUnitPrice,
+  resolveTravelBufferMinutes,
   selectSpaConsentTemplatesForVariant,
   selectSpaFormFieldsForVariant,
   selectSpaStepsForSelection,
@@ -29,6 +35,8 @@ const BookSchema = z.object({
   equipmentId: z.string().uuid().optional().nullable(),
   deliveryMode: z.enum(["IN_SPA", "HOTEL_ROOM", "HOME_SERVICE", "OFFICE_SERVICE"]).default("IN_SPA"),
   deliveryAddress: z.string().trim().max(300).optional().nullable(),
+  deliveryZoneId: z.string().trim().max(64).optional().nullable(),
+  landmark: z.string().trim().max(200).optional().nullable(),
   scheduledStartIso: z.string().datetime(),
   customerType: z.enum(["EXTERNAL", "HOTEL_GUEST"]).default("EXTERNAL"),
   customerName: z.string().trim().min(2).max(120),
@@ -121,20 +129,40 @@ export async function POST(
       });
       if (!service) throw new Error("Selected treatment is no longer active");
 
-      const deliveryMode = (body.deliveryMode || "IN_SPA") as SpaDeliveryMode;
+      const operatingMode = extractSpaOperatingMode(location.deliveryFeeConfig);
+      const isMobileOnly = operatingMode === "MOBILE_ONLY";
+      const mobileDispatchConfig = extractSpaMobileDispatchConfig(location.deliveryFeeConfig);
+
+      const deliveryMode = (body.deliveryMode || (isMobileOnly ? "HOME_SERVICE" : "IN_SPA")) as SpaDeliveryMode;
+      if (isMobileOnly && deliveryMode === "IN_SPA") {
+        throw new Error("This Mobile Spa only supports off-site dispatch (Home Service, Office Service, or Hotel Room).");
+      }
       const supportedModes =
         Array.isArray(service.supportedDeliveryModes) && service.supportedDeliveryModes.length > 0
           ? service.supportedDeliveryModes
-          : ["IN_SPA"];
+          : isMobileOnly ? ["HOME_SERVICE"] : ["IN_SPA"];
       if (!supportedModes.includes(deliveryMode)) {
         throw new Error(`${service.name} does not support ${deliveryMode.replace(/_/g, " ").toLowerCase()}`);
       }
       if (property.propertyType === "STANDALONE_SPA" && deliveryMode === "HOTEL_ROOM") {
         throw new Error("Hotel room delivery is not available for standalone spas");
       }
-      if ((deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE") && !body.deliveryAddress?.trim()) {
-        throw new Error("Please enter a street address for home or office callout service");
+      const deliveryAddress = body.deliveryAddress?.trim() || "";
+      if ((deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE" || isMobileOnly) && !deliveryAddress) {
+        throw new Error("Please enter a street address and nearest landmark for home or office callout service");
       }
+      const configuredZones = extractSpaDeliveryZones(location.deliveryFeeConfig).filter((z) => z.isActive !== false);
+      const zoneMatch =
+        deliveryMode !== "IN_SPA" && deliveryAddress && configuredZones.length > 0
+          ? matchSpaDeliveryZone(configuredZones, deliveryAddress, body.deliveryZoneId)
+          : { zone: null, matches: [], autoMatched: false };
+      if (isMobileOnly && configuredZones.length > 0 && !zoneMatch.zone) {
+        throw new Error("This address is outside the configured Mobile Spa service coverage zones.");
+      }
+      const travelBufferMinutes =
+        isMobileOnly || (deliveryMode !== "IN_SPA" && zoneMatch.zone)
+          ? resolveTravelBufferMinutes(location.deliveryFeeConfig, zoneMatch.zone)
+          : 0;
 
       const selectedEquipment = body.equipmentId
         ? await tx.spaEquipment.findFirst({
@@ -180,11 +208,12 @@ export async function POST(
         return link.addon;
       });
 
-      const deliveryFee = resolvePublicDeliverySurcharge({
-        deliveryMode,
-        locationFeeConfig: location.deliveryFeeConfig,
-        serviceSurcharges: service.deliverySurcharges,
-      });
+      const deliveryFee =
+        resolvePublicDeliverySurcharge({
+          deliveryMode,
+          locationFeeConfig: location.deliveryFeeConfig,
+          serviceSurcharges: service.deliverySurcharges,
+        }) + (zoneMatch.zone ? Number(zoneMatch.zone.deliveryFee || 0) : 0);
       const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
 
       const basePrice = resolveSpaVariantUnitPrice(Number(service.price), variant ? Number(variant.price) : null);
@@ -213,9 +242,10 @@ export async function POST(
       const finalDurationMinutes =
         (hasExplicitSteps ? explicitStepMinutes : Number(variant?.durationMinutes ?? service.durationMinutes ?? 60)) + addonDuration;
       const durationMs = finalDurationMinutes * 60_000;
-      const turnaround =
+      const baseTurnaround =
         Math.max(Number(variant?.bufferMinutes ?? service.bufferMinutes ?? 0), location.defaultTurnaroundMinutes) +
         addonBuffer;
+      const turnaround = travelBufferMinutes > 0 ? Math.max(baseTurnaround, travelBufferMinutes) : baseTurnaround;
       const end = new Date(start.getTime() + durationMs);
       const bufferEnd = new Date(end.getTime() + turnaround * 60_000);
       const addonsSnapshot = addons.map((addon) => ({
@@ -287,9 +317,43 @@ export async function POST(
 
       const appointmentNumber = makeAppointmentNumber(start);
       const isHotelGuest = property.propertyType !== "STANDALONE_SPA" && body.customerType === "HOTEL_GUEST";
+      const appointmentId = crypto.randomUUID();
+      const shouldAttachDispatch = isMobileOnly || (deliveryMode !== "IN_SPA" && Boolean(zoneMatch.zone));
+      const arrivalPin =
+        shouldAttachDispatch && mobileDispatchConfig.requireArrivalPin
+          ? String(crypto.randomInt(100000, 1000000))
+          : null;
+      const pinHash = arrivalPin
+        ? crypto.createHash("sha256").update(`${appointmentId}:${arrivalPin}`).digest("hex")
+        : null;
+      const baseNotes = body.notes?.trim() || "";
+      const persistedNotes = shouldAttachDispatch
+        ? [
+            baseNotes,
+            `[[MOBILE_DISPATCH:${JSON.stringify({
+              stage: "SCHEDULED",
+              zoneId: zoneMatch.zone?.id ?? null,
+              zoneName: zoneMatch.zone?.name ?? null,
+              landmark: body.landmark?.trim() || null,
+              travelBufferMinutes,
+              enRouteAt: null,
+              enRouteBy: null,
+              arrivedAt: null,
+              arrivedBy: null,
+              requireArrivalPin: Boolean(mobileDispatchConfig.requireArrivalPin),
+              pinHash,
+              pinVerifiedAt: null,
+              pinVerifiedBy: null,
+              emergencyDispatchContact: mobileDispatchConfig.emergencyDispatchContact ?? null,
+            })}]]`,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : body.notes || null;
 
       const appointment = await tx.spaAppointment.create({
         data: {
+          id: appointmentId,
           organizationId: organization.id,
           propertyId: property.id,
           spaLocationId: location.id,
@@ -297,7 +361,7 @@ export async function POST(
           source: "ONLINE",
           customerType: isHotelGuest ? "HOTEL_GUEST" : "EXTERNAL",
           deliveryMode,
-          deliveryAddress: body.deliveryAddress?.trim() || null,
+          deliveryAddress: deliveryAddress || null,
           deliveryFee,
           guestId: guest.id,
           roomNumberSnapshot: isHotelGuest && body.roomNumber ? body.roomNumber : null,
@@ -307,7 +371,7 @@ export async function POST(
           status: "PENDING",
           scheduledStart: start,
           scheduledEnd: end,
-          notes: body.notes || null,
+          notes: persistedNotes,
           catalogueSnapshotVersion: 1,
           serviceSummarySnapshot: {
             spaServiceId: service.id,
@@ -547,7 +611,7 @@ export async function POST(
         });
       }
 
-      return { appointment, serviceName: service.name, consultationRoomId };
+      return { appointment, serviceName: service.name, consultationRoomId, arrivalPin };
     });
 
     const confirmationIcs = buildAppointmentIcs({
@@ -580,9 +644,11 @@ export async function POST(
           status: result.appointment.status,
           consultationRoomId: result.consultationRoomId,
           consultationAccessToken,
+          ...(result.arrivalPin ? { arrivalPin: result.arrivalPin } : {}),
         },
         consultationRoomId: result.consultationRoomId,
         consultationAccessToken,
+        ...(result.arrivalPin ? { arrivalPin: result.arrivalPin } : {}),
         confirmationIcs,
       },
       { status: 201 },
