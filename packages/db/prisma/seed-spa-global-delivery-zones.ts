@@ -35,7 +35,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-abuja-metro',
     name: 'Abuja (FCT Metro)',
-    deliveryFee: 2500,
+    deliveryFee: 8500,
     estimatedMinutes: 120,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -53,7 +53,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-lagos-island',
     name: 'Lagos Island (VI, Ikoyi, Lekki, Ajah)',
-    deliveryFee: 4500,
+    deliveryFee: 11000,
     estimatedMinutes: 180,
     travelBufferMinutes: 60,
     scope: 'BOTH',
@@ -70,7 +70,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-lagos-mainland',
     name: 'Lagos Mainland (Ikeja, Yaba, Surulere)',
-    deliveryFee: 4500,
+    deliveryFee: 9500,
     estimatedMinutes: 180,
     travelBufferMinutes: 60,
     scope: 'BOTH',
@@ -87,7 +87,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-port-harcourt',
     name: 'Port Harcourt (Rivers)',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -100,7 +100,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-ibadan',
     name: 'Ibadan (Oyo)',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -113,7 +113,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-enugu',
     name: 'Enugu Metro',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -126,7 +126,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-kano',
     name: 'Kano Metro',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -139,7 +139,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-kaduna',
     name: 'Kaduna Metro',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -152,7 +152,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-benin-city',
     name: 'Benin City (Edo)',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -165,7 +165,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-uyo',
     name: 'Uyo (Akwa Ibom)',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -178,7 +178,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ng-owerri',
     name: 'Owerri (Imo)',
-    deliveryFee: 6500,
+    deliveryFee: 8000,
     estimatedMinutes: 1440,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -282,7 +282,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'uk-london',
     name: 'London, UK',
-    deliveryFee: 42000,
+    deliveryFee: 55000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -295,7 +295,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'uk-manchester',
     name: 'Manchester, UK',
-    deliveryFee: 42000,
+    deliveryFee: 48000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -308,7 +308,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'uk-birmingham',
     name: 'Birmingham, UK',
-    deliveryFee: 42000,
+    deliveryFee: 48000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -321,7 +321,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'us-nyc',
     name: 'New York City Metro, USA',
-    deliveryFee: 52000,
+    deliveryFee: 68000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -334,7 +334,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'us-houston',
     name: 'Houston, TX, USA',
-    deliveryFee: 52000,
+    deliveryFee: 58000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -347,7 +347,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'us-atlanta',
     name: 'Atlanta, GA, USA',
-    deliveryFee: 52000,
+    deliveryFee: 58000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -360,7 +360,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'us-dallas',
     name: 'Dallas–Fort Worth, TX, USA',
-    deliveryFee: 52000,
+    deliveryFee: 58000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -373,7 +373,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'us-la',
     name: 'Los Angeles, CA, USA',
-    deliveryFee: 52000,
+    deliveryFee: 68000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -386,7 +386,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ca-toronto',
     name: 'Toronto (GTA), Canada',
-    deliveryFee: 52000,
+    deliveryFee: 58000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
@@ -399,7 +399,7 @@ export const GLOBAL_SPA_DELIVERY_ZONES: SpaDeliveryZone[] = [
   {
     id: 'ca-vancouver',
     name: 'Vancouver, Canada',
-    deliveryFee: 52000,
+    deliveryFee: 58000,
     estimatedMinutes: null,
     travelBufferMinutes: 45,
     scope: 'BOTH',
