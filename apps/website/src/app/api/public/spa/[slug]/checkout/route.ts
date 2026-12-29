@@ -16,6 +16,7 @@ const CheckoutSchema = z.object({
   fulfillmentMode: z.enum(["PICKUP", "DELIVERY"]).optional().default("PICKUP"),
   deliveryAddress: z.string().trim().max(300).optional().nullable(),
   deliveryZoneId: z.string().trim().max(64).optional().nullable(),
+  currency: z.string().trim().min(3).max(3).optional().nullable(),
   items: z
     .array(
       z.object({
@@ -77,6 +78,12 @@ export async function POST(
 
   try {
     const origin = resolveBookingOrigin(req.headers, process.env.NEXT_PUBLIC_BOOKING_URL);
+    const detectedCountry =
+      req.headers.get("x-vercel-ip-country") ||
+      req.headers.get("cf-ipcountry") ||
+      req.headers.get("x-country-code") ||
+      req.headers.get("x-geo-country") ||
+      null;
     const initialized = await initializeSpaOnlineCheckout({
       slug,
       origin,
@@ -91,6 +98,8 @@ export async function POST(
       fulfillmentMode: body.fulfillmentMode,
       deliveryAddress: body.deliveryAddress ?? null,
       deliveryZoneId: body.deliveryZoneId ?? null,
+      customerCurrency: body.currency ? body.currency.toUpperCase() : null,
+      detectedCountry,
       resolveSessionEmail: (orgId, propId) => readCustomerSessionFromRequest(req, orgId, propId)?.email ?? null,
       items: body.items,
       appointment: body.appointment,

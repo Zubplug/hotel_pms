@@ -730,6 +730,256 @@ export const SPA_MOBILE_PAYOUT_MODES = ['MANUAL', 'AUTO'] as const;
 export const spaMobilePayoutModeSchema = z.enum(SPA_MOBILE_PAYOUT_MODES);
 export type SpaMobilePayoutMode = z.infer<typeof spaMobilePayoutModeSchema>;
 
+export const SPA_SUPPORTED_CURRENCIES = [
+  'NGN', 'GHS', 'KES', 'ZAR', 'UGX', 'TZS', 'RWF', 'XOF', 'XAF',
+  'EGP', 'MAD', 'ZMW', 'MWK', 'SLL', 'ETB',
+  'USD', 'GBP', 'EUR', 'CAD', 'AUD', 'AED', 'JPY', 'INR', 'CNY', 'CHF', 'BRL', 'MXN',
+] as const;
+export const spaCurrencyCodeSchema = z.enum(SPA_SUPPORTED_CURRENCIES);
+export type SpaCurrencyCode = z.infer<typeof spaCurrencyCodeSchema>;
+
+/** Currencies supported for Flutterwave automated transfers/payouts. */
+export const FLW_PAYOUT_CURRENCIES: readonly SpaCurrencyCode[] = [
+  'NGN', 'GHS', 'KES', 'ZAR', 'UGX', 'TZS', 'RWF', 'XOF', 'XAF',
+  'USD', 'GBP', 'EUR',
+];
+
+export const SPA_CURRENCY_META: Record<SpaCurrencyCode, { symbol: string; name: string; countries: string[] }> = {
+  NGN: { symbol: '₦', name: 'Nigerian Naira', countries: ['NG', 'NIGERIA'] },
+  GHS: { symbol: 'GH₵', name: 'Ghanaian Cedi', countries: ['GH', 'GHANA'] },
+  KES: { symbol: 'KSh', name: 'Kenyan Shilling', countries: ['KE', 'KENYA'] },
+  ZAR: { symbol: 'R', name: 'South African Rand', countries: ['ZA', 'SOUTH AFRICA'] },
+  UGX: { symbol: 'USh', name: 'Ugandan Shilling', countries: ['UG', 'UGANDA'] },
+  TZS: { symbol: 'TSh', name: 'Tanzanian Shilling', countries: ['TZ', 'TANZANIA'] },
+  RWF: { symbol: 'RF', name: 'Rwandan Franc', countries: ['RW', 'RWANDA'] },
+  XOF: {
+    symbol: 'CFA',
+    name: 'West African CFA Franc',
+    countries: ['SN', 'SENEGAL', 'CI', 'IVORY COAST', "COTE D'IVOIRE", 'BJ', 'BENIN', 'TG', 'TOGO', 'BF', 'BURKINA FASO', 'ML', 'MALI', 'NE', 'NIGER', 'GW', 'GUINEA-BISSAU'],
+  },
+  XAF: {
+    symbol: 'FCFA',
+    name: 'Central African CFA Franc',
+    countries: ['CM', 'CAMEROON', 'GA', 'GABON', 'CG', 'CONGO', 'TD', 'CHAD', 'CF', 'GQ'],
+  },
+  EGP: { symbol: 'E£', name: 'Egyptian Pound', countries: ['EG', 'EGYPT'] },
+  MAD: { symbol: 'DH', name: 'Moroccan Dirham', countries: ['MA', 'MOROCCO'] },
+  ZMW: { symbol: 'ZK', name: 'Zambian Kwacha', countries: ['ZM', 'ZAMBIA'] },
+  MWK: { symbol: 'MK', name: 'Malawian Kwacha', countries: ['MW', 'MALAWI'] },
+  SLL: { symbol: 'Le', name: 'Sierra Leonean Leone', countries: ['SL', 'SIERRA LEONE'] },
+  ETB: { symbol: 'Br', name: 'Ethiopian Birr', countries: ['ET', 'ETHIOPIA'] },
+  USD: { symbol: '$', name: 'US Dollar', countries: ['US', 'USA', 'UNITED STATES', 'UNITED STATES OF AMERICA'] },
+  GBP: { symbol: '£', name: 'British Pound', countries: ['GB', 'UK', 'UNITED KINGDOM', 'GREAT BRITAIN'] },
+  EUR: {
+    symbol: '€',
+    name: 'Euro',
+    countries: [
+      'EU', 'DE', 'GERMANY', 'FR', 'FRANCE', 'ES', 'SPAIN', 'IT', 'ITALY', 'NL', 'NETHERLANDS',
+      'IE', 'IRELAND', 'PT', 'PORTUGAL', 'BE', 'BELGIUM', 'AT', 'AUSTRIA', 'FI', 'FINLAND', 'GR', 'GREECE',
+    ],
+  },
+  CAD: { symbol: 'CA$', name: 'Canadian Dollar', countries: ['CA', 'CANADA'] },
+  AUD: { symbol: 'A$', name: 'Australian Dollar', countries: ['AU', 'AUSTRALIA'] },
+  AED: { symbol: 'AED ', name: 'UAE Dirham', countries: ['AE', 'UAE', 'UNITED ARAB EMIRATES'] },
+  JPY: { symbol: '¥', name: 'Japanese Yen', countries: ['JP', 'JAPAN'] },
+  INR: { symbol: '₹', name: 'Indian Rupee', countries: ['IN', 'INDIA'] },
+  CNY: { symbol: '¥', name: 'Chinese Yuan', countries: ['CN', 'CHINA'] },
+  CHF: { symbol: 'CHF ', name: 'Swiss Franc', countries: ['CH', 'SWITZERLAND'] },
+  BRL: { symbol: 'R$', name: 'Brazilian Real', countries: ['BR', 'BRAZIL'] },
+  MXN: { symbol: 'MX$', name: 'Mexican Peso', countries: ['MX', 'MEXICO'] },
+};
+
+/** Detects supported currency from an ISO-2 country code (e.g. from geo headers) or full country name. */
+export function detectCurrencyFromCountry(
+  countryOrIso?: string | null,
+  fallback: SpaCurrencyCode = 'NGN',
+): SpaCurrencyCode {
+  const normalized = String(countryOrIso || '').trim().toUpperCase();
+  if (!normalized) return fallback;
+  for (const code of SPA_SUPPORTED_CURRENCIES) {
+    if (SPA_CURRENCY_META[code].countries.includes(normalized)) {
+      return code;
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Resolves the currency to send to Flutterwave checkout:
+ * - If the requested currency or detected country maps to a Flutterwave-supported currency, use it.
+ * - If a visitor's country/currency is present but NOT supported by Flutterwave, fall back to USD.
+ * - If neither country nor currency is present, fall back to the property's baseCurrency.
+ */
+export function resolveFlutterwaveCheckoutCurrency(params: {
+  requestedCurrency?: string | null;
+  detectedCountry?: string | null;
+  baseCurrency?: string | null;
+}): SpaCurrencyCode {
+  const base = String(params.baseCurrency || 'NGN').trim().toUpperCase();
+  const baseCode: SpaCurrencyCode = SPA_SUPPORTED_CURRENCIES.includes(base as SpaCurrencyCode)
+    ? (base as SpaCurrencyCode)
+    : 'NGN';
+
+  const reqCur = String(params.requestedCurrency || '').trim().toUpperCase();
+  if (reqCur) {
+    return SPA_SUPPORTED_CURRENCIES.includes(reqCur as SpaCurrencyCode)
+      ? (reqCur as SpaCurrencyCode)
+      : 'USD';
+  }
+
+  const country = String(params.detectedCountry || '').trim().toUpperCase();
+  if (country) {
+    for (const code of SPA_SUPPORTED_CURRENCIES) {
+      if (SPA_CURRENCY_META[code].countries.includes(country)) {
+        return code;
+      }
+    }
+    return 'USD';
+  }
+
+  return baseCode;
+}
+
+const FX_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const liveFxCache = new Map<string, { fetchedAt: number; rates: Record<string, number> }>();
+
+/**
+ * Fetches live exchange rates from the free, keyless ExchangeRate-API open endpoint
+ * (`https://open.er-api.com/v6/latest/{BASE}`), where `rates[CODE]` = how many units of `CODE` equal 1 `BASE`.
+ * Cached in-memory for 1 hour with graceful fallback to stale cache on network errors.
+ */
+export async function getLiveFxRates(baseCurrency: string = 'NGN'): Promise<{
+  rates: Record<string, number>;
+  source: 'LIVE_API' | 'CACHE' | 'UNAVAILABLE';
+}> {
+  const base = baseCurrency.toUpperCase();
+  const cached = liveFxCache.get(base);
+  const now = Date.now();
+  if (cached && now - cached.fetchedAt < FX_CACHE_TTL_MS) {
+    return { rates: cached.rates, source: 'CACHE' };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(base)}`, {
+      signal: controller.signal,
+      cache: 'no-store',
+    }).finally(() => clearTimeout(timer));
+    const json = (await res.json().catch(() => null)) as {
+      result?: string;
+      rates?: Record<string, number>;
+    } | null;
+    if (res.ok && json?.result === 'success' && json.rates && typeof json.rates === 'object') {
+      liveFxCache.set(base, { fetchedAt: now, rates: json.rates });
+      return { rates: json.rates, source: 'LIVE_API' };
+    }
+  } catch {
+    // Fall back to stale cache if available
+  }
+
+  if (cached) return { rates: cached.rates, source: 'CACHE' };
+  return { rates: {}, source: 'UNAVAILABLE' };
+}
+
+/**
+ * Converts an amount from `baseCurrency` (or any currency) using live ExchangeRate-API rates
+ * where `rates[CODE]` = units of `CODE` per 1 `baseCurrency`.
+ */
+export async function convertWithLiveFx(params: {
+  amount: number;
+  fromCurrency: string;
+  toCurrency: string;
+  baseCurrency?: string;
+}): Promise<{
+  amount: number;
+  currency: string;
+  rate: number;
+  converted: boolean;
+  source: 'IDENTITY' | 'LIVE_API' | 'CACHE' | 'UNAVAILABLE';
+}> {
+  const from = params.fromCurrency.toUpperCase();
+  const to = params.toCurrency.toUpperCase();
+  const base = (params.baseCurrency || from).toUpperCase();
+  if (from === to) {
+    return {
+      amount: Math.round(params.amount * 100) / 100,
+      currency: to,
+      rate: 1,
+      converted: true,
+      source: 'IDENTITY',
+    };
+  }
+  const { rates, source } = await getLiveFxRates(base);
+  const fromRate = from === base ? 1 : Number(rates[from]);
+  const toRate = to === base ? 1 : Number(rates[to]);
+  if (!Number.isFinite(fromRate) || fromRate <= 0 || !Number.isFinite(toRate) || toRate <= 0) {
+    return {
+      amount: Math.round(params.amount * 100) / 100,
+      currency: from,
+      rate: 1,
+      converted: false,
+      source: 'UNAVAILABLE',
+    };
+  }
+  const effectiveRate = toRate / fromRate;
+  const convertedAmount = Math.round(params.amount * effectiveRate * 100) / 100;
+  return {
+    amount: convertedAmount,
+    currency: to,
+    rate: effectiveRate,
+    converted: true,
+    source,
+  };
+}
+
+/**
+ * Converts an amount using explicit FX rates where `fxRates[CODE]` equals the
+ * value of 1 unit of `CODE` in `baseCurrency` (e.g. `baseCurrency = 'NGN'`, `fxRates = { USD: 1600 }`).
+ */
+export function convertCurrencyAmount(params: {
+  amount: number;
+  fromCurrency: string;
+  toCurrency: string;
+  baseCurrency: string;
+  fxRates?: Record<string, number> | null;
+}): { amount: number; currency: string; converted: boolean } {
+  const from = params.fromCurrency.toUpperCase();
+  const to = params.toCurrency.toUpperCase();
+  const base = params.baseCurrency.toUpperCase();
+  if (from === to) {
+    return { amount: Math.round(params.amount * 100) / 100, currency: to, converted: true };
+  }
+  const rates = params.fxRates ?? {};
+  const rateOf = (code: string): number | null => {
+    if (code === base) return 1;
+    const val = Number(rates[code]);
+    return Number.isFinite(val) && val > 0 ? val : null;
+  };
+  const fromRate = rateOf(from);
+  const toRate = rateOf(to);
+  if (!fromRate || !toRate) {
+    return { amount: Math.round(params.amount * 100) / 100, currency: from, converted: false };
+  }
+  const inBase = params.amount * fromRate;
+  const out = Math.round((inBase / toRate) * 100) / 100;
+  return { amount: out, currency: to, converted: true };
+}
+
+/** Formats a monetary value with the proper currency symbol and locale grouping. */
+export function formatSpaMoney(amount: number | string, currency: string = 'NGN'): string {
+  const num = Number(amount || 0);
+  const code = currency.toUpperCase() as SpaCurrencyCode;
+  const meta = SPA_CURRENCY_META[code];
+  const noDecimals = ['NGN', 'JPY', 'UGX', 'TZS', 'RWF', 'XOF', 'XAF'].includes(code);
+  const decimals = noDecimals ? 0 : 2;
+  const formatted = num.toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  return `${meta?.symbol ?? `${code} `}${formatted}`;
+}
+
 export const spaMobileDispatchConfigSchema = z.object({
   defaultTravelBufferMinutes: z.coerce.number().int().min(0).max(240).default(DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES),
   requireArrivalPin: z.boolean().default(false),
@@ -738,6 +988,13 @@ export const spaMobileDispatchConfigSchema = z.object({
   travelFeeMode: spaMobileTravelFeeModeSchema.default('ALL_INCLUSIVE'),
   flatCalloutFee: z.coerce.number().min(0).default(0),
   payoutMode: spaMobilePayoutModeSchema.default('MANUAL'),
+  minPayoutAmount: z.coerce.number().min(0).default(5000),
+  maxAutoPayoutAmount: z.coerce.number().min(0).default(250000),
+  dailyAutoPayoutCap: z.coerce.number().min(0).default(1000000),
+  bankChangeCooldownHours: z.coerce.number().int().min(0).max(168).default(24),
+  enableMultiCurrency: z.boolean().default(false),
+  baseCurrency: spaCurrencyCodeSchema.default('NGN'),
+  fxRates: z.record(z.string(), z.coerce.number().positive()).default({}),
 });
 
 export type SpaMobileDispatchConfig = z.infer<typeof spaMobileDispatchConfigSchema>;
@@ -750,6 +1007,13 @@ const DEFAULT_MOBILE_DISPATCH_CONFIG: SpaMobileDispatchConfig = {
   travelFeeMode: 'ALL_INCLUSIVE',
   flatCalloutFee: 0,
   payoutMode: 'MANUAL',
+  minPayoutAmount: 5000,
+  maxAutoPayoutAmount: 250000,
+  dailyAutoPayoutCap: 1000000,
+  bankChangeCooldownHours: 24,
+  enableMultiCurrency: false,
+  baseCurrency: 'NGN',
+  fxRates: {},
 };
 
 /** Extracts the Spa location operating mode from SpaLocation.deliveryFeeConfig (default: HYBRID). */

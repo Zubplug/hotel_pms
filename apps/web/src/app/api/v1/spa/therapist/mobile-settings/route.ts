@@ -3,13 +3,26 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
-import { extractSpaDeliveryZones } from '@hotel-pms/types';
+import { extractSpaDeliveryZones, extractSpaOperatingMode } from '@hotel-pms/types';
+import {
+  isTherapistAutoPayoutEligible,
+  resolveTherapistPayoutMethod,
+} from '@/lib/spa/mobile-payout-service';
 
 const UpdateMobileSettingsSchema = z.object({
   assignedZoneIds: z.array(z.string().trim().min(1).max(64)).max(50).optional(),
   serviceCountry: z.string().trim().min(2).max(80).nullable().optional(),
   serviceState: z.string().trim().min(2).max(80).nullable().optional(),
   payoutSchedule: z.enum(['DAILY', 'WEEKLY', 'MONTHLY']).optional(),
+  // Optional non-bank payout method update (Bank Transfer uses /bank-account verification)
+  manualPayoutMethod: z
+    .object({
+      method: z.enum(['MOBILE_MONEY', 'CRYPTO', 'CASH', 'OTHER']),
+      providerOrNetwork: z.string().trim().min(1).max(80).optional().nullable(),
+      destination: z.string().trim().min(1).max(160).optional().nullable(),
+      accountLabel: z.string().trim().min(1).max(120).optional().nullable(),
+    })
+    .optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -49,20 +62,34 @@ export async function GET(req: NextRequest) {
     if (!therapist) {
       return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
     }
+    const isMobileOnly =
+      extractSpaOperatingMode(therapist.spaLocation?.deliveryFeeConfig) === 'MOBILE_ONLY';
+    if (!isMobileOnly) {
+      return NextResponse.json({ isMobileOnly: false });
+    }
     const availableZones = extractSpaDeliveryZones(therapist.spaLocation?.deliveryFeeConfig).filter(
       (z) => z.isActive !== false,
     );
+    const payoutMethod = resolveTherapistPayoutMethod(therapist.bankCode);
+    const autoPayoutEligible = isTherapistAutoPayoutEligible(therapist);
+    const maskedDestination = therapist.bankAccountNumber
+      ? payoutMethod === 'BANK_TRANSFER'
+        ? `****${therapist.bankAccountNumber.slice(-4)}`
+        : therapist.bankAccountNumber
+      : null;
+
     return NextResponse.json({
+      isMobileOnly: true,
       assignedZoneIds: therapist.assignedZoneIds,
       serviceCountry: therapist.serviceCountry,
       serviceState: therapist.serviceState,
       payoutSchedule: therapist.payoutSchedule,
+      payoutMethod,
+      autoPayoutEligible,
       bank: {
         bankCode: therapist.bankCode,
         bankName: therapist.bankName,
-        bankAccountNumber: therapist.bankAccountNumber
-          ? `****${therapist.bankAccountNumber.slice(-4)}`
-          : null,
+        bankAccountNumber: maskedDestination,
         bankAccountName: therapist.bankAccountName,
         verified: Boolean(therapist.bankVerifiedAt),
         verifiedAt: therapist.bankVerifiedAt,
@@ -102,11 +129,19 @@ export async function PATCH(req: NextRequest) {
       },
       select: {
         id: true,
+        propertyId: true,
+        displayName: true,
         spaLocation: { select: { deliveryFeeConfig: true } },
       },
     });
     if (!therapist) {
       return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
+    }
+    if (extractSpaOperatingMode(therapist.spaLocation?.deliveryFeeConfig) !== 'MOBILE_ONLY') {
+      return NextResponse.json(
+        { error: 'Mobile zones and payout settings are only available for Mobile Spa properties.' },
+        { status: 403 },
+      );
     }
 
     let sanitizedZones = body.assignedZoneIds;
@@ -123,24 +158,81 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    const updated = await prisma.spaTherapist.update({
-      where: { id: therapist.id },
-      data: {
-        ...(sanitizedZones !== undefined ? { assignedZoneIds: sanitizedZones } : {}),
-        ...(body.serviceCountry !== undefined ? { serviceCountry: body.serviceCountry } : {}),
-        ...(body.serviceState !== undefined ? { serviceState: body.serviceState } : {}),
-        ...(body.payoutSchedule !== undefined ? { payoutSchedule: body.payoutSchedule } : {}),
-      },
-      select: {
-        id: true,
-        assignedZoneIds: true,
-        serviceCountry: true,
-        serviceState: true,
-        payoutSchedule: true,
-      },
+    const manualUpdate = body.manualPayoutMethod
+      ? {
+          bankCode: body.manualPayoutMethod.method,
+          bankName:
+            body.manualPayoutMethod.providerOrNetwork?.trim() ||
+            body.manualPayoutMethod.method.replace(/_/g, ' '),
+          bankAccountNumber:
+            body.manualPayoutMethod.method === 'CASH'
+              ? 'CASH'
+              : body.manualPayoutMethod.destination?.trim() || 'MANUAL',
+          bankAccountName:
+            body.manualPayoutMethod.accountLabel?.trim() || therapist.displayName,
+          // Non-bank methods are NEVER eligible for Flutterwave automatic transfers.
+          bankVerifiedAt: null,
+        }
+      : {};
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.spaTherapist.update({
+        where: { id: therapist.id },
+        data: {
+          ...(sanitizedZones !== undefined ? { assignedZoneIds: sanitizedZones } : {}),
+          ...(body.serviceCountry !== undefined ? { serviceCountry: body.serviceCountry } : {}),
+          ...(body.serviceState !== undefined ? { serviceState: body.serviceState } : {}),
+          ...(body.payoutSchedule !== undefined ? { payoutSchedule: body.payoutSchedule } : {}),
+          ...manualUpdate,
+        },
+        select: {
+          id: true,
+          assignedZoneIds: true,
+          serviceCountry: true,
+          serviceState: true,
+          payoutSchedule: true,
+          bankCode: true,
+          bankName: true,
+          bankAccountNumber: true,
+          bankAccountName: true,
+          bankVerifiedAt: true,
+        },
+      });
+
+      if (body.manualPayoutMethod) {
+        await tx.auditLog.create({
+          data: {
+            organizationId: authRes.ctx.organizationId,
+            propertyId: therapist.propertyId,
+            userId: authRes.ctx.userId,
+            requestId: `spa_pm_${therapist.id}_${Date.now()}`,
+            action: 'SPA_THERAPIST_PAYOUT_METHOD_UPDATED',
+            resource: 'SpaTherapist',
+            resourceId: therapist.id,
+            newValue: {
+              method: body.manualPayoutMethod.method,
+              providerOrNetwork: body.manualPayoutMethod.providerOrNetwork || null,
+            },
+          },
+        });
+      }
+      return row;
     });
 
-    return NextResponse.json({ settings: updated });
+    const payoutMethod = resolveTherapistPayoutMethod(updated.bankCode);
+    return NextResponse.json({
+      settings: updated,
+      payoutMethod,
+      autoPayoutEligible: isTherapistAutoPayoutEligible(updated),
+      bank: {
+        bankCode: updated.bankCode,
+        bankName: updated.bankName,
+        bankAccountNumber: updated.bankAccountNumber,
+        bankAccountName: updated.bankAccountName,
+        verified: Boolean(updated.bankVerifiedAt),
+        verifiedAt: updated.bankVerifiedAt,
+      },
+    });
   } catch (error) {
     return handleSpaApiError(error, 'Unable to update mobile settings');
   }

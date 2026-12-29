@@ -13,6 +13,7 @@ import {
   type SpaInfo,
 } from "./types";
 import { SpaPortalShell } from "./SpaPortalShell";
+import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import { useSpaCart } from "./useSpaCart";
 import { useSpaPortalSession } from "./useSpaPortalSession";
 import {
@@ -1021,6 +1022,9 @@ export function ProductsPageClient({
                     <span>Total payable</span>
                     <span className="tabular-nums">{fmtNaira(netPayable)}</span>
                   </div>
+                  {paymentMode !== "PAY_AT_SPA" && (
+                    <CurrencyEstimateNote slug={slug} baseAmount={netPayable} />
+                  )}
                 </div>
 
                 {checkoutError && (

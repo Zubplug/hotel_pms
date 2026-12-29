@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import {
+  convertCurrencyAmount,
+  detectCurrencyFromCountry,
+  formatSpaMoney,
+  resolveFlutterwaveCheckoutCurrency,
+} from '@hotel-pms/types';
 import { filterTherapistsByZone, therapistMatchesServiceZone } from './mobile-zone-matching';
-import { buildPayoutPeriodKey } from './mobile-payout-service';
+import {
+  buildPayoutPeriodKey,
+  isTherapistAutoPayoutEligible,
+  isWithinBankChangeCooldown,
+  resolveTherapistPayoutMethod,
+} from './mobile-payout-service';
 
 describe('Mobile Spa zone matching & payout period keys', () => {
   it('restricts specialists with assignedZoneIds strictly to matching zones', () => {
@@ -32,5 +43,79 @@ describe('Mobile Spa zone matching & payout period keys', () => {
     expect(buildPayoutPeriodKey('DAILY', date)).toBe('daily:2026-12-29');
     expect(buildPayoutPeriodKey('MONTHLY', date)).toBe('monthly:2026-12');
     expect(buildPayoutPeriodKey('WEEKLY', date)).toMatch(/^weekly:2026-W\d{2}$/);
+  });
+
+  it('restricts auto payouts strictly to Flutterwave-verified bank transfers', () => {
+    expect(resolveTherapistPayoutMethod('058')).toBe('BANK_TRANSFER');
+    expect(resolveTherapistPayoutMethod('CRYPTO')).toBe('CRYPTO');
+    expect(resolveTherapistPayoutMethod('MOBILE_MONEY')).toBe('MOBILE_MONEY');
+    expect(resolveTherapistPayoutMethod('CASH')).toBe('CASH');
+
+    expect(
+      isTherapistAutoPayoutEligible({
+        bankCode: '058',
+        bankAccountNumber: '0123456789',
+        bankAccountName: 'Ada Lovelace',
+        bankVerifiedAt: new Date(),
+      }),
+    ).toBe(true);
+    expect(
+      isTherapistAutoPayoutEligible({
+        bankCode: 'CRYPTO',
+        bankAccountNumber: 'T1234567890',
+        bankAccountName: 'USDT TRC20',
+        bankVerifiedAt: new Date(),
+      }),
+    ).toBe(false);
+    expect(
+      isTherapistAutoPayoutEligible({
+        bankCode: '058',
+        bankAccountNumber: '0123456789',
+        bankAccountName: 'Ada Lovelace',
+        bankVerifiedAt: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('enforces bank-change cooldown window', () => {
+    const now = new Date('2026-12-29T12:00:00Z');
+    expect(isWithinBankChangeCooldown('2026-12-29T06:00:00Z', 24, now)).toBe(true);
+    expect(isWithinBankChangeCooldown('2026-12-27T06:00:00Z', 24, now)).toBe(false);
+    expect(isWithinBankChangeCooldown('2026-12-29T11:55:00Z', 0, now)).toBe(false);
+  });
+
+  it('detects visitor currency and converts strictly using configured FX rates', () => {
+    expect(detectCurrencyFromCountry('NG', 'USD')).toBe('NGN');
+    expect(detectCurrencyFromCountry('Ghana', 'NGN')).toBe('GHS');
+    expect(detectCurrencyFromCountry('GB', 'NGN')).toBe('GBP');
+    expect(detectCurrencyFromCountry('ZZ', 'NGN')).toBe('NGN');
+
+    const usd = convertCurrencyAmount({
+      amount: 16000,
+      fromCurrency: 'NGN',
+      toCurrency: 'USD',
+      baseCurrency: 'NGN',
+      fxRates: { USD: 1600 },
+    });
+    expect(usd).toEqual({ amount: 10, currency: 'USD', converted: true });
+
+    const missing = convertCurrencyAmount({
+      amount: 16000,
+      fromCurrency: 'NGN',
+      toCurrency: 'GBP',
+      baseCurrency: 'NGN',
+      fxRates: { USD: 1600 },
+    });
+    expect(missing.converted).toBe(false);
+    expect(missing.currency).toBe('NGN');
+
+    expect(formatSpaMoney(15000, 'NGN')).toBe('₦15,000');
+    expect(formatSpaMoney(10, 'USD')).toBe('$10.00');
+
+    expect(resolveFlutterwaveCheckoutCurrency({ detectedCountry: 'NG', baseCurrency: 'NGN' })).toBe('NGN');
+    expect(resolveFlutterwaveCheckoutCurrency({ detectedCountry: 'GH', baseCurrency: 'NGN' })).toBe('GHS');
+    expect(resolveFlutterwaveCheckoutCurrency({ detectedCountry: 'ZZ', baseCurrency: 'NGN' })).toBe('USD');
+    expect(resolveFlutterwaveCheckoutCurrency({ requestedCurrency: 'ARS', baseCurrency: 'NGN' })).toBe('USD');
+    expect(resolveFlutterwaveCheckoutCurrency({ baseCurrency: 'NGN' })).toBe('NGN');
   });
 });

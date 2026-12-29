@@ -572,7 +572,7 @@ async function handleFlutterwaveTransferWebhook(req: NextRequest, rawBody: strin
     prisma.referralPayout.findFirst({ where: { payoutReference: reference } }),
     prisma.expenseClaim.findFirst({ where: { paymentReference: reference, autoPaymentStatus: { in: ['PROCESSING', 'SUCCESSFUL'] } }, select: { id: true, propertyId: true, amount: true, currency: true, paymentReference: true } }),
     reference.startsWith('spa_payout:')
-      ? prisma.spaCommissionPayout.findUnique({ where: { flwReference: reference }, select: { id: true, propertyId: true, netAmount: true, currency: true, status: true } })
+      ? prisma.spaCommissionPayout.findUnique({ where: { flwReference: reference }, select: { id: true, organizationId: true, propertyId: true, netAmount: true, currency: true, status: true } })
       : Promise.resolve(null),
   ]);
   if (!payroll && !reach && !reimbursement && !spaPayout) return new NextResponse('OK', { status: 200 });
@@ -609,29 +609,59 @@ async function handleFlutterwaveTransferWebhook(req: NextRequest, rawBody: strin
   const status = transferStatus(transfer.status);
   const failureReason = status === 'FAILED' ? (transfer.complete_message || `Flutterwave status: ${transfer.status}`).slice(0, 500) : null;
   if (spaPayout) {
+    if (
+      Math.abs(Number(transfer.amount) - Number(spaPayout.netAmount)) > 0.01 ||
+      String(transfer.currency || '').toUpperCase() !== spaPayout.currency.toUpperCase()
+    ) {
+      return new NextResponse('Transfer amount or currency mismatch', { status: 409 });
+    }
     if (status === 'SUCCESSFUL' && spaPayout.status !== 'PAID') {
       const now = new Date();
-      await prisma.$transaction([
-        prisma.spaCommissionPayout.update({
-          where: { id: spaPayout.id },
+      await prisma.$transaction(async (tx) => {
+        const locked = await tx.spaCommissionPayout.updateMany({
+          where: { id: spaPayout.id, status: { not: 'PAID' } },
           data: { status: 'PAID', flwTransferId: transferId, paidAt: now, failureReason: null },
-        }),
-        prisma.spaCommission.updateMany({
+        });
+        if (locked.count === 0) return;
+        await tx.spaCommission.updateMany({
           where: { payoutId: spaPayout.id },
           data: { status: 'PAID', paidAt: now },
-        }),
-      ]);
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId: spaPayout.organizationId,
+            propertyId: spaPayout.propertyId,
+            requestId: `flw_wh_${transferId || spaPayout.id}`,
+            action: 'SPA_PAYOUT_WEBHOOK_PAID',
+            resource: 'SpaCommissionPayout',
+            resourceId: spaPayout.id,
+            newValue: { flwReference: reference, flwTransferId: transferId, amount: Number(transfer.amount), currency: transfer.currency },
+          },
+        });
+      });
     } else if (status === 'FAILED' && spaPayout.status !== 'PAID') {
-      await prisma.$transaction([
-        prisma.spaCommissionPayout.update({
-          where: { id: spaPayout.id },
+      await prisma.$transaction(async (tx) => {
+        const locked = await tx.spaCommissionPayout.updateMany({
+          where: { id: spaPayout.id, status: { not: 'PAID' } },
           data: { status: 'FAILED', failureReason },
-        }),
-        prisma.spaCommission.updateMany({
+        });
+        if (locked.count === 0) return;
+        await tx.spaCommission.updateMany({
           where: { payoutId: spaPayout.id },
           data: { payoutId: null },
-        }),
-      ]);
+        });
+        await tx.auditLog.create({
+          data: {
+            organizationId: spaPayout.organizationId,
+            propertyId: spaPayout.propertyId,
+            requestId: `flw_wh_${transferId || spaPayout.id}`,
+            action: 'SPA_PAYOUT_WEBHOOK_FAILED',
+            resource: 'SpaCommissionPayout',
+            resourceId: spaPayout.id,
+            newValue: { flwReference: reference, flwTransferId: transferId, failureReason },
+          },
+        });
+      });
     }
     return new NextResponse('OK', { status: 200 });
   }

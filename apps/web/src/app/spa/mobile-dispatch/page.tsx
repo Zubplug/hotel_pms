@@ -51,6 +51,9 @@ type CommissionRow = {
   id: string;
   therapistId: string;
   therapistName: string;
+  therapistPayoutMethod?: string;
+  therapistPayoutCurrency?: string;
+  convertedEstimate?: number | null;
   therapistHasVerifiedBank: boolean;
   therapistBankSummary: string | null;
   serviceName: string;
@@ -64,6 +67,25 @@ type CommissionRow = {
   notes: string | null;
 };
 
+type RiskControls = {
+  minPayoutAmount: number;
+  maxAutoPayoutAmount: number;
+  dailyAutoPayoutCap: number;
+  bankChangeCooldownHours: number;
+};
+
+type CurrencySettings = {
+  enableMultiCurrency: boolean;
+  baseCurrency: string;
+  fxSource?: string;
+};
+
+const ALL_FLW_CURRENCIES = [
+  'NGN', 'GHS', 'KES', 'ZAR', 'UGX', 'TZS', 'RWF', 'XOF', 'XAF',
+  'EGP', 'MAD', 'ZMW', 'MWK', 'SLL', 'ETB',
+  'USD', 'GBP', 'EUR', 'CAD', 'AUD', 'AED', 'JPY', 'INR', 'CNY', 'CHF', 'BRL', 'MXN',
+];
+
 type CommissionSummary = {
   pendingAmount: number;
   pendingCount: number;
@@ -75,9 +97,10 @@ type CommissionSummary = {
   onHoldCount: number;
   paidAmount: number;
   paidCount: number;
+  processingPayoutsCount?: number;
 };
 
-type ManualMethod = 'CASH' | 'BANK_TRANSFER' | 'MOBILE_MONEY' | 'CHEQUE' | 'OTHER';
+type ManualMethod = 'CASH' | 'BANK_TRANSFER' | 'MOBILE_MONEY' | 'CRYPTO' | 'CHEQUE' | 'OTHER';
 
 const EMPTY_SUMMARY: CommissionSummary = {
   pendingAmount: 0,
@@ -90,6 +113,7 @@ const EMPTY_SUMMARY: CommissionSummary = {
   onHoldCount: 0,
   paidAmount: 0,
   paidCount: 0,
+  processingPayoutsCount: 0,
 };
 
 const COMMISSION_STATUS_STYLE: Record<string, string> = {
@@ -106,6 +130,7 @@ const MANUAL_METHODS: { value: ManualMethod; label: string }[] = [
   { value: 'CASH', label: 'Cash' },
   { value: 'BANK_TRANSFER', label: 'Bank Transfer (Manual)' },
   { value: 'MOBILE_MONEY', label: 'Mobile Money / Wallet' },
+  { value: 'CRYPTO', label: 'Crypto Wallet (Manual)' },
   { value: 'CHEQUE', label: 'Cheque' },
   { value: 'OTHER', label: 'Other' },
 ];
@@ -114,6 +139,17 @@ export default function MobileDispatchAdminPage() {
   const [tab, setTab] = useState<'applications' | 'commissions' | 'payouts'>('commissions');
   const [isMobileOnly, setIsMobileOnly] = useState<boolean>(true);
   const [payoutMode, setPayoutMode] = useState<'MANUAL' | 'AUTO'>('MANUAL');
+  const [riskControls, setRiskControls] = useState<RiskControls>({
+    minPayoutAmount: 5000,
+    maxAutoPayoutAmount: 250000,
+    dailyAutoPayoutCap: 1000000,
+    bankChangeCooldownHours: 24,
+  });
+  const [currencySettings, setCurrencySettings] = useState<CurrencySettings>({
+    enableMultiCurrency: false,
+    baseCurrency: 'NGN',
+  });
+  const [savingCurrency, setSavingCurrency] = useState(false);
   const [applications, setApplications] = useState<ApplicationRow[]>([]);
   const [payouts, setPayouts] = useState<PayoutRow[]>([]);
   const [commissions, setCommissions] = useState<CommissionRow[]>([]);
@@ -128,6 +164,8 @@ export default function MobileDispatchAdminPage() {
   const [manualNotes, setManualNotes] = useState('');
   const [submittingManual, setSubmittingManual] = useState(false);
   const [updatingMode, setUpdatingMode] = useState(false);
+  const [savingRisk, setSavingRisk] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [loading, setLoading] = useState(true);
   const [runningBatch, setRunningBatch] = useState(false);
 
@@ -144,6 +182,8 @@ export default function MobileDispatchAdminPage() {
         mobileFlag = Boolean(json.isMobileOnly);
         setIsMobileOnly(mobileFlag);
         setPayoutMode(json.payoutMode === 'AUTO' ? 'AUTO' : 'MANUAL');
+        if (json.riskControls) setRiskControls(json.riskControls);
+        if (json.currencySettings) setCurrencySettings(json.currencySettings);
         setPayouts(json.payouts ?? []);
         setCommissions(json.commissions ?? []);
         setSummary(json.summary ?? EMPTY_SUMMARY);
@@ -233,12 +273,79 @@ export default function MobileDispatchAdminPage() {
       }
       toast.success(
         dryRun
-          ? `Dry run: ${json.payouts?.length ?? 0} therapist(s) eligible (${json.autoReleasedCount ?? 0} auto-released)`
-          : `Initiated ${json.initiatedCount ?? 0} payout(s), ${json.failedCount ?? 0} failed`,
+          ? `Dry run: ${json.payouts?.length ?? 0} eligible · ${json.skippedRiskControl ?? 0} held by risk controls`
+          : `Initiated ${json.initiatedCount ?? 0} · Failed ${json.failedCount ?? 0} · Held ${json.skippedRiskControl ?? 0}`,
       );
       await loadAll();
     } finally {
       setRunningBatch(false);
+    }
+  }
+
+  async function saveRiskControls(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingRisk(true);
+    try {
+      const res = await fetch('/api/v1/spa/payouts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(riskControls),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not save risk controls');
+        return;
+      }
+      if (json.riskControls) setRiskControls(json.riskControls);
+      toast.success('Payout limits & cooldown saved');
+    } finally {
+      setSavingRisk(false);
+    }
+  }
+
+  async function saveCurrencySettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingCurrency(true);
+    try {
+      const res = await fetch('/api/v1/spa/payouts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enableMultiCurrency: currencySettings.enableMultiCurrency,
+          baseCurrency: currencySettings.baseCurrency,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not save currency settings');
+        return;
+      }
+      if (json.currencySettings) setCurrencySettings(json.currencySettings);
+      toast.success('Multi-currency settings saved');
+    } finally {
+      setSavingCurrency(false);
+    }
+  }
+
+  async function reconcilePayouts() {
+    setReconciling(true);
+    try {
+      const res = await fetch('/api/v1/spa/payouts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'RECONCILE' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not reconcile transfers');
+        return;
+      }
+      toast.success(
+        `Checked ${json.checked ?? 0}: ${json.settledPaid ?? 0} paid, ${json.settledFailed ?? 0} failed, ${json.stillProcessing ?? 0} pending`,
+      );
+      await loadAll();
+    } finally {
+      setReconciling(false);
     }
   }
 
@@ -495,9 +602,18 @@ export default function MobileDispatchAdminPage() {
                           </span>
                           {!c.therapistHasVerifiedBank && (
                             <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                              Manual payout only (no verified bank)
+                              Manual only ({(c.therapistPayoutMethod || 'UNVERIFIED').replace(/_/g, ' ')})
                             </span>
                           )}
+                          {c.therapistPayoutCurrency &&
+                            c.therapistPayoutCurrency !== currencySettings.baseCurrency && (
+                              <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
+                                Pays in {c.therapistPayoutCurrency}
+                                {typeof c.convertedEstimate === 'number'
+                                  ? ` (≈ ${c.convertedEstimate.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+                                  : ''}
+                              </span>
+                            )}
                         </div>
                         <div className="mt-0.5 text-xs text-slate-400">
                           {c.serviceName} · Earned {new Date(c.earnedAt).toLocaleDateString()}
@@ -604,7 +720,132 @@ export default function MobileDispatchAdminPage() {
             >
               <Send className="h-3.5 w-3.5" /> {runningBatch ? 'Processing…' : 'Send Auto Payout Batch'}
             </button>
+            <button
+              type="button"
+              disabled={reconciling}
+              onClick={reconcilePayouts}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${reconciling ? 'animate-spin' : ''}`} />
+              Reconcile Processing ({summary.processingPayoutsCount ?? 0})
+            </button>
           </div>
+
+          <form
+            onSubmit={saveRiskControls}
+            className="grid gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:grid-cols-5 sm:items-end"
+          >
+            <label className="block text-[11px]">
+              <span className="text-slate-400">Min Payout (₦)</span>
+              <input
+                type="number"
+                min={0}
+                value={riskControls.minPayoutAmount}
+                onChange={(e) =>
+                  setRiskControls((prev) => ({ ...prev, minPayoutAmount: Number(e.target.value) || 0 }))
+                }
+                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+            <label className="block text-[11px]">
+              <span className="text-slate-400">Max Single Auto (₦)</span>
+              <input
+                type="number"
+                min={0}
+                value={riskControls.maxAutoPayoutAmount}
+                onChange={(e) =>
+                  setRiskControls((prev) => ({ ...prev, maxAutoPayoutAmount: Number(e.target.value) || 0 }))
+                }
+                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+            <label className="block text-[11px]">
+              <span className="text-slate-400">Daily Auto Cap (₦)</span>
+              <input
+                type="number"
+                min={0}
+                value={riskControls.dailyAutoPayoutCap}
+                onChange={(e) =>
+                  setRiskControls((prev) => ({ ...prev, dailyAutoPayoutCap: Number(e.target.value) || 0 }))
+                }
+                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+            <label className="block text-[11px]">
+              <span className="text-slate-400">Bank Change Hold (hrs)</span>
+              <input
+                type="number"
+                min={0}
+                max={168}
+                value={riskControls.bankChangeCooldownHours}
+                onChange={(e) =>
+                  setRiskControls((prev) => ({ ...prev, bankChangeCooldownHours: Number(e.target.value) || 0 }))
+                }
+                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={savingRisk}
+              className="h-9 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+            >
+              {savingRisk ? 'Saving…' : 'Save Risk Limits'}
+            </button>
+          </form>
+
+          <form
+            onSubmit={saveCurrencySettings}
+            className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
+          >
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-white">Multi-Currency (Auto Live FX)</span>
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                  ExchangeRate-API · Auto-cached
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Automatically detects visitor country currency and passes it to Flutterwave at checkout and on therapist payouts (all Flutterwave currencies supported — no manual FX setup needed).
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={currencySettings.enableMultiCurrency}
+                  onChange={(e) =>
+                    setCurrencySettings((prev) => ({
+                      ...prev,
+                      enableMultiCurrency: e.target.checked,
+                    }))
+                  }
+                  className="h-4 w-4 accent-cyan-500"
+                />
+                Enabled
+              </label>
+              <select
+                value={currencySettings.baseCurrency}
+                onChange={(e) =>
+                  setCurrencySettings((prev) => ({ ...prev, baseCurrency: e.target.value }))
+                }
+                aria-label="Base currency"
+                className="h-9 rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+              >
+                {ALL_FLW_CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    Base: {code}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={savingCurrency}
+                className="h-9 rounded-xl bg-indigo-500 px-4 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-50"
+              >
+                {savingCurrency ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </form>
 
           {payouts.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">

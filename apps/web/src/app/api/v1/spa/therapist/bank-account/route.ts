@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
+import { extractSpaOperatingMode } from '@hotel-pms/types';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
 import { resolveBankAccountWithFlutterwave } from '@/lib/spa/mobile-payout-service';
@@ -32,6 +33,19 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const therapist = await prisma.spaTherapist.findFirst({
+      where: { id: authRes.ctx.therapistId, organizationId: authRes.ctx.organizationId },
+      select: { id: true, spaLocation: { select: { deliveryFeeConfig: true } } },
+    });
+    if (!therapist) {
+      return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
+    }
+    if (extractSpaOperatingMode(therapist.spaLocation?.deliveryFeeConfig) !== 'MOBILE_ONLY') {
+      return NextResponse.json(
+        { error: 'Bank payout verification is only available for Mobile Spa properties.' },
+        { status: 403 },
+      );
+    }
     const resolved = await resolveBankAccountWithFlutterwave({
       propertyId: authRes.ctx.propertyId,
       accountNumber: body.accountNumber,
@@ -44,26 +58,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const updated = await prisma.spaTherapist.update({
-      where: { id: authRes.ctx.therapistId },
-      data: {
-        bankCode: body.bankCode,
-        bankName: body.bankName || null,
-        bankAccountNumber: body.accountNumber,
-        bankAccountName: resolved.accountName,
-        bankVerifiedAt: new Date(),
-      },
-      select: {
-        id: true,
-        bankCode: true,
-        bankName: true,
-        bankAccountNumber: true,
-        bankAccountName: true,
-        bankVerifiedAt: true,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.spaTherapist.update({
+        where: { id: authRes.ctx.therapistId! },
+        data: {
+          bankCode: body.bankCode,
+          bankName: body.bankName || null,
+          bankAccountNumber: body.accountNumber,
+          bankAccountName: resolved.accountName,
+          bankVerifiedAt: new Date(),
+        },
+        select: {
+          id: true,
+          bankCode: true,
+          bankName: true,
+          bankAccountNumber: true,
+          bankAccountName: true,
+          bankVerifiedAt: true,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId: authRes.ctx.organizationId,
+          propertyId: authRes.ctx.propertyId,
+          userId: authRes.ctx.userId,
+          requestId: `spa_bank_${row.id}_${Date.now()}`,
+          action: 'SPA_THERAPIST_BANK_VERIFIED',
+          resource: 'SpaTherapist',
+          resourceId: row.id,
+          newValue: {
+            bankCode: body.bankCode,
+            bankName: body.bankName || null,
+            accountLast4: body.accountNumber.slice(-4),
+            bankAccountName: resolved.accountName,
+          },
+        },
+      });
+      return row;
     });
 
     return NextResponse.json({
+      payoutMethod: 'BANK_TRANSFER',
+      autoPayoutEligible: true,
       bank: {
         ...updated,
         bankAccountNumber: updated.bankAccountNumber

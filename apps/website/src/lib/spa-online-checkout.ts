@@ -22,10 +22,14 @@ import { signConsultationRoomToken } from '@/lib/spa-consultation-auth';
 import {
   buildSpaStepTimeline,
   computeSpaServiceSelectionPricing,
+  convertWithLiveFx,
   extractSpaDeliveryZones,
+  extractSpaMobileDispatchConfig,
   extractSpaOnlinePaymentMode,
+  extractSpaOperatingMode,
   matchSpaDeliveryZone,
   normalizeSpaServiceType,
+  resolveFlutterwaveCheckoutCurrency,
   resolveSpaDepartment,
   selectSpaConsentTemplatesForVariant,
   selectSpaFormFieldsForVariant,
@@ -182,6 +186,8 @@ export async function initializeSpaOnlineCheckout(params: {
   fulfillmentMode?: 'PICKUP' | 'DELIVERY';
   deliveryAddress?: string | null;
   deliveryZoneId?: string | null;
+  customerCurrency?: string | null;
+  detectedCountry?: string | null;
   resolveSessionEmail?: (organizationId: string, propertyId: string) => string | null;
   items?: SpaCheckoutCartItemInput[];
   appointment?: {
@@ -634,6 +640,39 @@ export async function initializeSpaOnlineCheckout(params: {
   }
 
   const currency = property.baseCurrency || 'NGN';
+  const mobileConfig = extractSpaMobileDispatchConfig(location.deliveryFeeConfig);
+  const targetClientCurrency = resolveFlutterwaveCheckoutCurrency({
+    requestedCurrency: params.customerCurrency,
+    detectedCountry: params.detectedCountry,
+    baseCurrency: currency,
+  });
+
+  let chargeCurrency = currency;
+  let chargeAmount = payableAmount;
+  let fxRateUsed = 1;
+  let fxSourceUsed: string = 'IDENTITY';
+
+  if (
+    payableAmount > 0 &&
+    gateway?.providerName === 'FLUTTERWAVE' &&
+    extractSpaOperatingMode(location.deliveryFeeConfig) === 'MOBILE_ONLY' &&
+    mobileConfig.enableMultiCurrency &&
+    targetClientCurrency !== currency.toUpperCase()
+  ) {
+    const fx = await convertWithLiveFx({
+      amount: payableAmount,
+      fromCurrency: currency,
+      toCurrency: targetClientCurrency,
+      baseCurrency: currency,
+    });
+    if (fx.converted) {
+      chargeCurrency = fx.currency;
+      chargeAmount = fx.amount;
+      fxRateUsed = fx.rate;
+      fxSourceUsed = fx.source;
+    }
+  }
+
   const providerRef = `SPAONL-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
   const idempotencyKey = `spa_online_${property.id}_${providerRef}`;
 
@@ -653,6 +692,13 @@ export async function initializeSpaOnlineCheckout(params: {
     customerPhone: params.customerPhone.trim(),
     customerEmail: (sessionEmail || params.customerEmail).trim().toLowerCase(),
     grossAmount: summary.totalAmount,
+    baseCurrency: currency,
+    baseAmount: payableAmount,
+    chargedCurrency: chargeCurrency,
+    chargedAmount: chargeAmount,
+    fxRate: fxRateUsed,
+    fxSource: fxSourceUsed,
+    detectedCountry: params.detectedCountry || null,
     loyaltyDiscountAmount,
     redeemPoints: redeemedPoints,
     loyaltyGuestId,
@@ -697,8 +743,8 @@ export async function initializeSpaOnlineCheckout(params: {
       propertyId: property.id,
       provider: gateway!.providerName,
       providerRef,
-      amount: payableAmount,
-      currency,
+      amount: chargeAmount,
+      currency: chargeCurrency,
       status: 'PENDING',
       idempotencyKey,
       metadata: metadataPayload as any,
@@ -709,8 +755,8 @@ export async function initializeSpaOnlineCheckout(params: {
   try {
     const callbackUrl = `${params.origin.replace(/\/$/, '')}/spa-book/${encodeURIComponent(params.slug)}?location=${encodeURIComponent(location.code)}&paymentRef=${encodeURIComponent(providerRef)}`;
     const initialized = await gateway!.provider.initializeTransaction({
-      amount: payableAmount,
-      currency,
+      amount: chargeAmount,
+      currency: chargeCurrency,
       email: params.customerEmail.trim(),
       customerName: params.customerName.trim(),
       customerPhone: params.customerPhone.trim(),
@@ -722,8 +768,8 @@ export async function initializeSpaOnlineCheckout(params: {
       provider: gateway!.providerName,
       providerRef: initialized.providerRef || providerRef,
       authorizationUrl: initialized.authorizationUrl,
-      amount: payableAmount,
-      currency,
+      amount: chargeAmount,
+      currency: chargeCurrency,
     };
   } catch (err) {
     await prisma.bookingPaymentTransaction.update({

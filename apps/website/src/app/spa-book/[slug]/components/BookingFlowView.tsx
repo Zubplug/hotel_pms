@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import {
   computeSpaServiceSelectionPricing,
   resolveSpaVariantUnitPrice,
@@ -804,6 +805,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 <span>Total</span>
                 <span className="shrink-0 tabular-nums">{fmtNaira(netPayable)}</span>
               </div>
+              <CurrencyEstimateNote slug={p.slug} baseAmount={netPayable} />
             </div>
           )}
 
