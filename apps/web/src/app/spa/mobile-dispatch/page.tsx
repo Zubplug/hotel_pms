@@ -13,7 +13,17 @@ import {
   Banknote,
   AlertCircle,
   Settings2,
+  Camera,
 } from 'lucide-react';
+
+type PhotoApprovalRow = {
+  therapistId: string;
+  displayName: string;
+  email: string | null;
+  approvedPhotos: string[];
+  pendingPhotos: string[];
+  pendingSubmittedAt: string | null;
+};
 
 type ApplicationRow = {
   id: string;
@@ -136,7 +146,10 @@ const MANUAL_METHODS: { value: ManualMethod; label: string }[] = [
 ];
 
 export default function MobileDispatchAdminPage() {
-  const [tab, setTab] = useState<'applications' | 'commissions' | 'payouts'>('commissions');
+  const [tab, setTab] = useState<'applications' | 'commissions' | 'payouts' | 'photos'>('commissions');
+  const [photoApprovals, setPhotoApprovals] = useState<PhotoApprovalRow[]>([]);
+  const [reviewingPhotoId, setReviewingPhotoId] = useState<string | null>(null);
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [isMobileOnly, setIsMobileOnly] = useState<boolean>(true);
   const [payoutMode, setPayoutMode] = useState<'MANUAL' | 'AUTO'>('MANUAL');
   const [riskControls, setRiskControls] = useState<RiskControls>({
@@ -172,9 +185,10 @@ export default function MobileDispatchAdminPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [appRes, payRes] = await Promise.all([
+      const [appRes, payRes, photoRes] = await Promise.all([
         fetch('/api/v1/spa/applications', { cache: 'no-store' }),
         fetch('/api/v1/spa/payouts', { cache: 'no-store' }),
+        fetch('/api/v1/spa/mobile-dispatch/photo-approvals', { cache: 'no-store' }),
       ]);
       let mobileFlag = true;
       if (payRes.ok) {
@@ -194,6 +208,10 @@ export default function MobileDispatchAdminPage() {
         if (typeof json.isMobileOnly === 'boolean' && !payRes.ok) {
           setIsMobileOnly(json.isMobileOnly);
         }
+      }
+      if (photoRes.ok) {
+        const json = await photoRes.json();
+        setPhotoApprovals(json.requests ?? []);
       }
       setSelectedIds([]);
     } finally {
@@ -256,6 +274,40 @@ export default function MobileDispatchAdminPage() {
     }
     toast.success(decision === 'APPROVE' ? 'Specialist approved & added' : 'Application rejected');
     await loadAll();
+  }
+
+  async function reviewPhotos(therapistId: string, decision: 'APPROVE' | 'REJECT') {
+    setReviewingPhotoId(therapistId);
+    try {
+      const reason = rejectReasons[therapistId]?.trim() || undefined;
+      const res = await fetch('/api/v1/spa/mobile-dispatch/photo-approvals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          therapistId,
+          decision,
+          ...(decision === 'REJECT' && reason ? { reason } : {}),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not review photos');
+        return;
+      }
+      toast.success(
+        decision === 'APPROVE'
+          ? 'Photos approved and published to the online portal'
+          : 'Photo update rejected',
+      );
+      setRejectReasons((prev) => {
+        const next = { ...prev };
+        delete next[therapistId];
+        return next;
+      });
+      await loadAll();
+    } finally {
+      setReviewingPhotoId(null);
+    }
   }
 
   async function runPayouts(dryRun: boolean) {
@@ -485,6 +537,15 @@ export default function MobileDispatchAdminPage() {
         </button>
         <button
           type="button"
+          onClick={() => setTab('photos')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
+            tab === 'photos' ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
+          }`}
+        >
+          <Camera className="h-3.5 w-3.5" /> Photo Approvals ({photoApprovals.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setTab('payouts')}
           className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
             tab === 'payouts' ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
@@ -694,6 +755,126 @@ export default function MobileDispatchAdminPage() {
                 )}
               </div>
             ))
+          )}
+        </div>
+      ) : tab === 'photos' ? (
+        <div className="space-y-4">
+          {photoApprovals.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+              No pending therapist photo updates right now. Any photo uploads or changes submitted by therapists will appear here for review.
+            </p>
+          ) : (
+            photoApprovals.map((req) => {
+              const busy = reviewingPhotoId === req.therapistId;
+              return (
+                <div
+                  key={req.therapistId}
+                  className="space-y-4 rounded-2xl border border-white/10 bg-[#0b1727] p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-white">{req.displayName}</div>
+                      <div className="text-xs text-slate-400">
+                        {req.email || 'No email'} · Submitted{' '}
+                        {req.pendingSubmittedAt
+                          ? new Date(req.pendingSubmittedAt).toLocaleString()
+                          : 'recently'}
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-200">
+                      {req.pendingPhotos.length} new photo(s) pending
+                    </span>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2 rounded-xl border border-white/5 bg-[#07101c] p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                        Current Live Photos ({req.approvedPhotos.length})
+                      </div>
+                      {req.approvedPhotos.length === 0 ? (
+                        <p className="text-xs text-slate-500">No live photos yet.</p>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                          {req.approvedPhotos.map((url, idx) => (
+                            <a
+                              key={`live-${req.therapistId}-${idx}`}
+                              href={url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block overflow-hidden rounded-lg border border-white/10"
+                            >
+                              <img
+                                src={url}
+                                alt={`${req.displayName} live ${idx + 1}`}
+                                className="aspect-[4/5] w-full object-cover object-top"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2 rounded-xl border border-cyan-500/20 bg-[#07101c] p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-cyan-300">
+                        Submitted Photos ({req.pendingPhotos.length})
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                        {req.pendingPhotos.map((url, idx) => (
+                          <a
+                            key={`pending-${req.therapistId}-${idx}`}
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="relative block overflow-hidden rounded-lg border border-cyan-400/30"
+                          >
+                            <img
+                              src={url}
+                              alt={`${req.displayName} pending ${idx + 1}`}
+                              className="aspect-[4/5] w-full object-cover object-top"
+                            />
+                            {idx === 0 && (
+                              <span className="absolute left-1 top-1 rounded bg-cyan-500 px-1 text-[8px] font-bold uppercase text-slate-950">
+                                Cover
+                              </span>
+                            )}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <input
+                      type="text"
+                      value={rejectReasons[req.therapistId] ?? ''}
+                      onChange={(e) =>
+                        setRejectReasons((prev) => ({ ...prev, [req.therapistId]: e.target.value }))
+                      }
+                      placeholder="Optional rejection reason (shown to therapist)"
+                      className="h-9 flex-1 rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => reviewPhotos(req.therapistId, 'APPROVE')}
+                        className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Publish
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => reviewPhotos(req.therapistId, 'REJECT')}
+                        className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                      >
+                        <XCircle className="h-3.5 w-3.5" /> Reject
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       ) : (

@@ -5,6 +5,7 @@ import { Bell, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { cn } from '@/lib/utils';
 import { MobilePayoutSettingsCard } from '@/components/spa/therapist/MobilePayoutSettingsCard';
+import { TherapistPhotosCard } from '@/components/spa/therapist/TherapistPhotosCard';
 
 const PREF_KEY = 'lodgecore_therapist_ui_prefs_v1';
 
@@ -90,6 +91,8 @@ export default function SpaTherapistSettingsPage() {
           />
         </label>
       </section>
+
+      <TherapistPhotosCard />
 
       <MobilePayoutSettingsCard />
 

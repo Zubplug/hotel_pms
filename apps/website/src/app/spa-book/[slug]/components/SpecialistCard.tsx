@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   extractTherapistExperience,
   fmtNaira,
@@ -125,14 +125,49 @@ export function SpecialistProfileModal({
   consultationsOnly?: boolean;
   accent?: "spa" | "salon" | "barber" | "beauty";
 }) {
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+
+  const galleryPhotos = therapist
+    ? (
+        therapist.photos && therapist.photos.length > 0
+          ? therapist.photos
+          : therapist.consultantPhotoUrl
+            ? [therapist.consultantPhotoUrl]
+            : []
+      ).slice(0, 5)
+    : [];
+
+  useEffect(() => {
+    setActivePhotoIdx(0);
+    if (carouselRef.current) {
+      carouselRef.current.scrollTo({ left: 0, behavior: "auto" });
+    }
+  }, [therapist?.id]);
+
+  const goToPhoto = (nextIdx: number) => {
+    if (galleryPhotos.length === 0) return;
+    const bounded = (nextIdx + galleryPhotos.length) % galleryPhotos.length;
+    setActivePhotoIdx(bounded);
+    const el = carouselRef.current;
+    if (el) {
+      el.scrollTo({ left: bounded * el.clientWidth, behavior: "smooth" });
+    }
+  };
+
   useEffect(() => {
     if (!therapist) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (galleryPhotos.length > 1 && e.key === "ArrowRight") {
+        goToPhoto(activePhotoIdx + 1);
+      } else if (galleryPhotos.length > 1 && e.key === "ArrowLeft") {
+        goToPhoto(activePhotoIdx - 1);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [therapist, onClose]);
+  }, [therapist, onClose, activePhotoIdx, galleryPhotos.length]);
 
   if (!therapist) return null;
 
@@ -148,6 +183,7 @@ export function SpecialistProfileModal({
   const hasRating =
     therapist.consultantRatingAvg != null && (therapist.consultantRatingCount ?? 0) > 0;
   const isDark = accent === "barber";
+  const safePhotoIdx = activePhotoIdx < galleryPhotos.length ? activePhotoIdx : 0;
 
   return (
     <div
@@ -255,6 +291,99 @@ export function SpecialistProfileModal({
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+          {galleryPhotos.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[color:var(--muted)]">
+                  Photos ({galleryPhotos.length})
+                </h3>
+                {galleryPhotos.length > 1 && (
+                  <span className="text-[11px] text-[color:var(--muted)]">
+                    {safePhotoIdx + 1} / {galleryPhotos.length}
+                  </span>
+                )}
+              </div>
+              <div className="relative">
+                <div
+                  ref={carouselRef}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    if (!el.clientWidth) return;
+                    const idx = Math.round(el.scrollLeft / el.clientWidth);
+                    if (idx !== activePhotoIdx && idx >= 0 && idx < galleryPhotos.length) {
+                      setActivePhotoIdx(idx);
+                    }
+                  }}
+                  className="flex aspect-[4/3] w-full snap-x snap-mandatory overflow-x-auto scroll-smooth rounded-2xl border border-[color:var(--line)] bg-[#f4efe4] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  {galleryPhotos.map((url, idx) => (
+                    <div key={`slide-${url}-${idx}`} className="h-full w-full shrink-0 snap-center">
+                      <img
+                        src={url}
+                        alt={`${therapist.displayName} photo ${idx + 1}`}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </div>
+                  ))}
+                </div>
+                {galleryPhotos.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => goToPhoto(safePhotoIdx - 1)}
+                      aria-label="Previous photo"
+                      className="absolute left-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/75"
+                    >
+                      <IconChevronRight className="h-4 w-4 rotate-180" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => goToPhoto(safePhotoIdx + 1)}
+                      aria-label="Next photo"
+                      className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/75"
+                    >
+                      <IconChevronRight className="h-4 w-4" />
+                    </button>
+                    <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center gap-1.5">
+                      {galleryPhotos.map((_, idx) => (
+                        <span
+                          key={`dot-${idx}`}
+                          className={`h-1.5 rounded-full transition-all ${
+                            idx === safePhotoIdx ? "w-4 bg-white" : "w-1.5 bg-white/55"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+              {galleryPhotos.length > 1 && (
+                <div className="grid grid-cols-5 gap-2">
+                  {galleryPhotos.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() => goToPhoto(idx)}
+                      className={`relative aspect-square overflow-hidden rounded-xl border-2 transition ${
+                        idx === safePhotoIdx
+                          ? isDark
+                            ? "border-[#cfa668]"
+                            : "border-[color:var(--brand-deep)]"
+                          : "border-transparent opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={url}
+                        alt={`${therapist.displayName} thumbnail ${idx + 1}`}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {summary && (
             <div className="space-y-1.5">
               <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[color:var(--muted)]">
@@ -509,6 +638,11 @@ export function FeaturedSpecialistCard({
             </span>
           )}
         </div>
+        {(therapist.photos?.length ?? 0) > 1 && (
+          <span className="absolute bottom-2.5 left-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            {therapist.photos!.length} photos
+          </span>
+        )}
         {hasRating && (
           <span className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-bold text-[#7a5617] shadow-sm">
             <IconStar className="h-3 w-3 text-[#c89b46]" />

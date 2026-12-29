@@ -3,6 +3,10 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { getMobileDispatchEntitlement } from '@/lib/spa/spa-access';
+import {
+  extractApplicationKyc,
+  serializeTherapistPhotoMeta,
+} from '@hotel-pms/types';
 
 async function isMobileOnlyProperty(organizationId: string, propertyId: string | null) {
   const ent = await getMobileDispatchEntitlement(organizationId, propertyId);
@@ -97,6 +101,17 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ application: rejected });
     }
 
+    const { cleanBio, kyc } = extractApplicationKyc(application.bio);
+    const approvedPhotos = (kyc?.photos ?? []).slice(0, 5);
+    const therapistBio =
+      approvedPhotos.length > 0
+        ? serializeTherapistPhotoMeta(cleanBio, {
+            approved: approvedPhotos,
+            pending: null,
+            pendingSubmittedAt: null,
+          })
+        : cleanBio || null;
+
     const result = await prisma.$transaction(async (tx) => {
       const therapist = await tx.spaTherapist.create({
         data: {
@@ -106,7 +121,8 @@ export async function PATCH(req: NextRequest) {
           displayName: application.fullName,
           email: application.email,
           phone: application.phone,
-          bio: application.bio,
+          bio: therapistBio,
+          consultantPhotoUrl: approvedPhotos[0] ?? null,
           specialties: application.specialties,
           compensationType: 'COMMISSION_ONLY',
           defaultCommissionPercent: body.defaultCommissionPercent ?? 50,

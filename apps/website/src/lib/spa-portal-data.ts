@@ -11,6 +11,7 @@ import {
   extractSpaOnlinePaymentMode,
   extractSpaOperatingMode,
   extractSpaMobileDispatchConfig,
+  extractTherapistPhotoMeta,
   resolveDisplaySpaName,
   resolveSpaDepartment,
   resolveSpaVariantUnitPrice,
@@ -405,26 +406,34 @@ export async function loadSpaPortalData(
     })),
     services: mappedServices,
     therapists: await Promise.all(
-      therapists.map(async (t) => ({
-        id: t.id,
-        displayName: t.displayName,
-        specialties: t.specialties,
-        bio: t.bio,
-        acceptingWalkIns: Boolean(t.acceptingWalkIns),
-        isConsultant: Boolean(t.isConsultant),
-        consultationChannels: t.consultationChannels ?? [],
-        languages: t.languages ?? [],
-        consultantBio: t.consultantBio ?? null,
-        consultantPhotoUrl: await signPublicCatalogUrl(t.consultantPhotoUrl),
-        consultantRatingAvg: t.consultantRatingAvg != null ? Number(t.consultantRatingAvg) : null,
-        consultantRatingCount: t.consultantRatingCount ?? 0,
-        qualifiedServiceIds: (t.qualifiedServices ?? []).map((q) => q.serviceId),
-        workingDays: (t.schedules ?? []).map((sch) => ({
-          dayOfWeek: sch.dayOfWeek,
-          startTime: sch.startTime,
-          endTime: sch.endTime,
-        })),
-      })),
+      therapists.map(async (t) => {
+        const { cleanBio, meta } = extractTherapistPhotoMeta(t.bio, t.consultantPhotoUrl);
+        const signedPhotos = (
+          await Promise.all(meta.approved.slice(0, 5).map((u) => signPublicCatalogUrl(u)))
+        ).filter((u): u is string => Boolean(u));
+        const primaryPhoto = (await signPublicCatalogUrl(t.consultantPhotoUrl)) || signedPhotos[0] || null;
+        return {
+          id: t.id,
+          displayName: t.displayName,
+          specialties: t.specialties,
+          bio: cleanBio || null,
+          acceptingWalkIns: Boolean(t.acceptingWalkIns),
+          isConsultant: Boolean(t.isConsultant),
+          consultationChannels: t.consultationChannels ?? [],
+          languages: t.languages ?? [],
+          consultantBio: t.consultantBio ?? null,
+          consultantPhotoUrl: primaryPhoto,
+          photos: signedPhotos.length > 0 ? signedPhotos : primaryPhoto ? [primaryPhoto] : [],
+          consultantRatingAvg: t.consultantRatingAvg != null ? Number(t.consultantRatingAvg) : null,
+          consultantRatingCount: t.consultantRatingCount ?? 0,
+          qualifiedServiceIds: (t.qualifiedServices ?? []).map((q) => q.serviceId),
+          workingDays: (t.schedules ?? []).map((sch) => ({
+            dayOfWeek: sch.dayOfWeek,
+            startTime: sch.startTime,
+            endTime: sch.endTime,
+          })),
+        };
+      }),
     ),
     equipment: equipment.map((eq) => ({
       id: eq.id,

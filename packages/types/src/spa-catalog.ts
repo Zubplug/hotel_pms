@@ -1183,3 +1183,132 @@ export function resolveDisplaySpaName(
 
   return collapsed;
 }
+
+export type ApplicationKycMeta = {
+  firstName?: string | null;
+  middleName?: string | null;
+  lastName?: string | null;
+  phoneCountryCode?: string | null;
+  idDocumentType?: string | null;
+  idDocumentUrl?: string | null;
+  idNumber?: string | null;
+  photos: string[];
+  portfolioUrl?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  residentialAddress?: string | null;
+  countryVerificationField?: string | null;
+  countryVerificationValue?: string | null;
+  backgroundConsent?: boolean;
+};
+
+const APPLICATION_KYC_RE = /\[\[APPLICATION_KYC:(\{[\s\S]*?\})\]\]/;
+const THERAPIST_PHOTOS_RE = /\[\[THERAPIST_PHOTOS:(\{[\s\S]*?\})\]\]/;
+
+/** Extracts structured KYC fields and strips the internal marker from applicant bio. */
+export function extractApplicationKyc(bio: string | null | undefined): {
+  cleanBio: string;
+  kyc: ApplicationKycMeta | null;
+} {
+  const raw = bio || '';
+  const match = raw.match(APPLICATION_KYC_RE);
+  const cleanBio = raw.replace(APPLICATION_KYC_RE, '').replace(THERAPIST_PHOTOS_RE, '').trim();
+  if (!match) return { cleanBio, kyc: null };
+  try {
+    const parsed = JSON.parse(match[1]) as Record<string, unknown>;
+    const photos = Array.isArray(parsed.photos)
+      ? parsed.photos.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 5)
+      : [];
+    return {
+      cleanBio,
+      kyc: {
+        firstName: typeof parsed.firstName === 'string' ? parsed.firstName : null,
+        middleName: typeof parsed.middleName === 'string' ? parsed.middleName : null,
+        lastName: typeof parsed.lastName === 'string' ? parsed.lastName : null,
+        phoneCountryCode: typeof parsed.phoneCountryCode === 'string' ? parsed.phoneCountryCode : null,
+        idDocumentType: typeof parsed.idDocumentType === 'string' ? parsed.idDocumentType : null,
+        idDocumentUrl: typeof parsed.idDocumentUrl === 'string' ? parsed.idDocumentUrl : null,
+        idNumber: typeof parsed.idNumber === 'string' ? parsed.idNumber : null,
+        photos,
+        portfolioUrl: typeof parsed.portfolioUrl === 'string' ? parsed.portfolioUrl : null,
+        emergencyContactName: typeof parsed.emergencyContactName === 'string' ? parsed.emergencyContactName : null,
+        emergencyContactPhone: typeof parsed.emergencyContactPhone === 'string' ? parsed.emergencyContactPhone : null,
+        residentialAddress: typeof parsed.residentialAddress === 'string' ? parsed.residentialAddress : null,
+        countryVerificationField: typeof parsed.countryVerificationField === 'string' ? parsed.countryVerificationField : null,
+        countryVerificationValue: typeof parsed.countryVerificationValue === 'string' ? parsed.countryVerificationValue : null,
+        backgroundConsent: Boolean(parsed.backgroundConsent),
+      },
+    };
+  } catch {
+    return { cleanBio, kyc: null };
+  }
+}
+
+export type TherapistPhotoMeta = {
+  /** Admin-approved photos visible to clients (max 5). */
+  approved: string[];
+  /** Submitted photo set awaiting admin approval (never shown publicly). */
+  pending: string[] | null;
+  pendingSubmittedAt: string | null;
+  pendingRejectedReason?: string | null;
+};
+
+/** Extracts therapist approved/pending photo gallery metadata and returns clean human bio. */
+export function extractTherapistPhotoMeta(
+  bio: string | null | undefined,
+  fallbackPrimaryUrl?: string | null,
+): { cleanBio: string; meta: TherapistPhotoMeta } {
+  const raw = bio || '';
+  const match = raw.match(THERAPIST_PHOTOS_RE);
+  const cleanBio = raw.replace(THERAPIST_PHOTOS_RE, '').replace(APPLICATION_KYC_RE, '').trim();
+  if (match) {
+    try {
+      const parsed = JSON.parse(match[1]) as Record<string, unknown>;
+      const approved = Array.isArray(parsed.approved)
+        ? parsed.approved.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 5)
+        : [];
+      const pending = Array.isArray(parsed.pending)
+        ? parsed.pending.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 5)
+        : null;
+      return {
+        cleanBio,
+        meta: {
+          approved: approved.length > 0 ? approved : fallbackPrimaryUrl ? [fallbackPrimaryUrl] : [],
+          pending,
+          pendingSubmittedAt:
+            typeof parsed.pendingSubmittedAt === 'string' ? parsed.pendingSubmittedAt : null,
+          pendingRejectedReason:
+            typeof parsed.pendingRejectedReason === 'string' ? parsed.pendingRejectedReason : null,
+        },
+      };
+    } catch {
+      // fall through to default
+    }
+  }
+  return {
+    cleanBio,
+    meta: {
+      approved: fallbackPrimaryUrl ? [fallbackPrimaryUrl] : [],
+      pending: null,
+      pendingSubmittedAt: null,
+      pendingRejectedReason: null,
+    },
+  };
+}
+
+/** Encodes therapist photo gallery metadata inside bio while preserving clean bio text. */
+export function serializeTherapistPhotoMeta(
+  cleanBio: string | null | undefined,
+  meta: TherapistPhotoMeta,
+): string {
+  const clean = (cleanBio || '').replace(THERAPIST_PHOTOS_RE, '').replace(APPLICATION_KYC_RE, '').trim();
+  const payload: TherapistPhotoMeta = {
+    approved: meta.approved.filter(Boolean).slice(0, 5),
+    pending: meta.pending ? meta.pending.filter(Boolean).slice(0, 5) : null,
+    pendingSubmittedAt: meta.pendingSubmittedAt ?? null,
+    pendingRejectedReason: meta.pendingRejectedReason ?? null,
+  };
+  const tag = `[[THERAPIST_PHOTOS:${JSON.stringify(payload)}]]`;
+  return clean ? `${clean}\n\n${tag}` : tag;
+}
+

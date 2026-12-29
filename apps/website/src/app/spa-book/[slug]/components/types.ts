@@ -179,6 +179,7 @@ export type TherapistItem = {
   languages?: string[];
   consultantBio?: string | null;
   consultantPhotoUrl?: string | null;
+  photos?: string[];
   consultantRatingAvg?: number | null;
   consultantRatingCount?: number;
   qualifiedServiceIds?: string[];
