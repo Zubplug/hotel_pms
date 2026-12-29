@@ -39,6 +39,8 @@ const BookSchema = z.object({
   deliveryAddress: z.string().trim().max(300).optional().nullable(),
   deliveryZoneId: z.string().trim().max(64).optional().nullable(),
   landmark: z.string().trim().max(200).optional().nullable(),
+  guestCount: z.coerce.number().int().min(1).max(6).default(1),
+  groupMode: z.enum(["SEQUENTIAL", "PARALLEL"]).default("SEQUENTIAL"),
   scheduledStartIso: z.string().datetime(),
   customerType: z.enum(["EXTERNAL", "HOTEL_GUEST"]).default("EXTERNAL"),
   customerName: z.string().trim().min(2).max(120),
@@ -247,8 +249,13 @@ export async function POST(
         0,
       );
       const hasExplicitSteps = explicitStepMinutes > 0;
-      const finalDurationMinutes =
+      const guestCount = service.isConsultation ? 1 : Math.min(6, Math.max(1, body.guestCount ?? 1));
+      const groupMode: "SEQUENTIAL" | "PARALLEL" =
+        guestCount > 1 && body.groupMode === "PARALLEL" ? "PARALLEL" : "SEQUENTIAL";
+      const singleDurationMinutes =
         (hasExplicitSteps ? explicitStepMinutes : Number(variant?.durationMinutes ?? service.durationMinutes ?? 60)) + addonDuration;
+      const finalDurationMinutes =
+        groupMode === "SEQUENTIAL" ? singleDurationMinutes * guestCount : singleDurationMinutes;
       const durationMs = finalDurationMinutes * 60_000;
       const baseTurnaround =
         Math.max(Number(variant?.bufferMinutes ?? service.bufferMinutes ?? 0), location.defaultTurnaroundMinutes) +
@@ -274,13 +281,18 @@ export async function POST(
         }
       }
 
+      const requiredTherapistsForGroup =
+        groupMode === "PARALLEL"
+          ? Math.max(service.requiredTherapists || 1, guestCount)
+          : service.requiredTherapists || 1;
+
       const { therapistIds, chosenRoomId, chosenResourceId } = await allocateOnlineAppointmentResourcesInTx(tx, {
         spaLocationId: location.id,
         serviceId: service.id,
         variantId: variant?.id ?? null,
         addonIds: requestedAddonIds,
         requiresRoomType: service.requiresRoomType,
-        requiredTherapists: service.requiredTherapists || 1,
+        requiredTherapists: requiredTherapistsForGroup,
         defaultTurnaroundMinutes: location.defaultTurnaroundMinutes,
         serviceBufferMinutes: service.bufferMinutes,
         deliveryMode,
@@ -346,6 +358,10 @@ export async function POST(
         ? crypto.createHash("sha256").update(`${appointmentId}:${arrivalPin}`).digest("hex")
         : null;
       const baseNotes = body.notes?.trim() || "";
+      const effectiveDeliveryFee =
+        groupMode === "PARALLEL" && deliveryFee > 0
+          ? deliveryFee * Math.max(1, therapistIds.length || guestCount)
+          : deliveryFee;
       const persistedNotes = shouldAttachDispatch
         ? [
             baseNotes,
@@ -355,6 +371,8 @@ export async function POST(
               zoneName: zoneMatch.zone?.name ?? null,
               landmark: body.landmark?.trim() || null,
               travelBufferMinutes,
+              guestCount,
+              groupMode,
               enRouteAt: null,
               enRouteBy: null,
               arrivedAt: null,
@@ -381,7 +399,7 @@ export async function POST(
           customerType: isHotelGuest ? "HOTEL_GUEST" : "EXTERNAL",
           deliveryMode,
           deliveryAddress: deliveryAddress || null,
-          deliveryFee,
+          deliveryFee: effectiveDeliveryFee,
           guestId: guest.id,
           roomNumberSnapshot: isHotelGuest && body.roomNumber ? body.roomNumber : null,
           customerName: body.customerName,
@@ -394,7 +412,7 @@ export async function POST(
           catalogueSnapshotVersion: 1,
           serviceSummarySnapshot: {
             spaServiceId: service.id,
-            serviceName: service.name,
+            serviceName: guestCount > 1 ? `${service.name} (${guestCount} people)` : service.name,
             serviceCode: service.code,
             department: service.department || "SPA",
             serviceType: service.serviceType || service.treatmentType || "OTHER",
@@ -403,6 +421,9 @@ export async function POST(
             variantCode: variant?.code ?? null,
             addons: addonsSnapshot,
             durationMinutes: finalDurationMinutes,
+            singleDurationMinutes,
+            guestCount,
+            groupMode,
             bufferMinutes: turnaround,
             serviceBasePrice: basePrice,
             addonsTotal,
@@ -467,6 +488,56 @@ export async function POST(
             resourceId: step.holdsResource ? chosenResourceId : null,
           })),
         });
+      }
+
+      if (guestCount > 1) {
+        const singleMs = singleDurationMinutes * 60_000;
+        for (let idx = 1; idx < guestCount; idx++) {
+          const itemStart =
+            groupMode === "SEQUENTIAL" ? new Date(start.getTime() + idx * singleMs) : start;
+          const itemEnd = new Date(itemStart.getTime() + singleMs);
+          const itemTherapistId =
+            groupMode === "PARALLEL"
+              ? (therapistIds[idx] ?? primaryTherapistId)
+              : primaryTherapistId;
+          const extraItem = await tx.spaAppointmentItem.create({
+            data: {
+              appointmentId: appointment.id,
+              spaServiceId: service.id,
+              variantId: variant?.id ?? null,
+              therapistId: itemTherapistId,
+              roomId: chosenRoomId,
+              resourceId: chosenResourceId,
+              equipmentId: null,
+              equipmentFee: 0,
+              scheduledStart: itemStart,
+              scheduledEnd: itemEnd,
+              durationMinutes: singleDurationMinutes,
+              bufferMinutes: idx === guestCount - 1 ? turnaround : 0,
+              unitPrice,
+              taxRate: serviceTaxRate,
+              serviceNameSnapshot: `${service.name} (Guest ${idx + 1})`,
+              serviceCodeSnapshot: service.code,
+              departmentSnapshot: service.department || "SPA",
+              serviceTypeSnapshot: service.serviceType || service.treatmentType || "OTHER",
+              variantNameSnapshot: variant?.name ?? null,
+              variantCodeSnapshot: variant?.code ?? null,
+              addonsSnapshot,
+              serviceBasePrice: basePrice,
+              addonsTotal,
+              taxTreatmentSnapshot: service.taxTreatment,
+              status: "PENDING",
+            },
+          });
+          if (itemTherapistId) {
+            await tx.spaAppointmentItemTherapist.create({
+              data: {
+                appointmentItemId: extraItem.id,
+                therapistId: itemTherapistId,
+              },
+            });
+          }
+        }
       }
 
       const intakeRows = [...(body.intakes ?? [])];

@@ -37,6 +37,8 @@ const CheckoutSchema = z.object({
       equipmentId: z.string().uuid().optional().nullable(),
       deliveryMode: z.enum(["IN_SPA", "HOTEL_ROOM", "HOME_SERVICE", "OFFICE_SERVICE"]).optional(),
       deliveryAddress: z.string().trim().max(300).optional().nullable(),
+      guestCount: z.coerce.number().int().min(1).max(6).optional().default(1),
+      groupMode: z.enum(["SEQUENTIAL", "PARALLEL"]).optional().default("SEQUENTIAL"),
       scheduledStartIso: z.string().datetime(),
       customerType: z.enum(["EXTERNAL", "HOTEL_GUEST"]).optional(),
       roomNumber: z.string().trim().max(24).optional().nullable(),

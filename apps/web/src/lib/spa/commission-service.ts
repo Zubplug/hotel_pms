@@ -28,6 +28,8 @@ export async function accrueSpaSessionCommissionInTx(
     serviceType?: string | null;
     appointmentItemId?: string | null;
     servicePrice: number;
+    deliveryFee?: number | null;
+    travelFeePassThroughPercent?: number | null;
     taxRate?: number;
     taxTreatment?: string;
     actorId?: string | null;
@@ -142,12 +144,20 @@ export async function accrueSpaSessionCommissionInTx(
     if (!bestRule) continue;
 
     const allocatedGrossPrice = Math.round(params.servicePrice * assignee.share * 100) / 100;
-    const { eligibleRevenue, commissionAmount } = computeCommissionAmount({
+    const { eligibleRevenue, commissionAmount: baseCommissionAmount } = computeCommissionAmount({
       grossServicePrice: allocatedGrossPrice,
       taxRate: params.taxRate,
       taxTreatment: params.taxTreatment,
       rule: bestRule,
     });
+
+    const rawDeliveryFee = Math.max(0, Number(params.deliveryFee ?? 0));
+    const passThroughPct = Math.min(100, Math.max(0, Number(params.travelFeePassThroughPercent ?? 100)));
+    const travelReimbursement =
+      rawDeliveryFee > 0 && passThroughPct > 0
+        ? Math.round(rawDeliveryFee * (passThroughPct / 100) * assignee.share * 100) / 100
+        : 0;
+    const commissionAmount = Math.round((baseCommissionAmount + travelReimbursement) * 100) / 100;
 
     if (commissionAmount <= 0) continue;
 
@@ -173,14 +183,20 @@ export async function accrueSpaSessionCommissionInTx(
         propertyId: params.propertyId,
         entryDate: businessDate,
         reference: `SPA-COMM-${params.sessionId.slice(0, 6)}-${assignee.therapistId.slice(0, 4)}`,
-        description: `Spa Therapist Commission Accrual (${th?.displayName || 'Therapist'} • ${bestRule.name})`,
+        description:
+          travelReimbursement > 0
+            ? `Spa Therapist Commission + Travel Fee (${th?.displayName || 'Therapist'} • ${bestRule.name} + ${passThroughPct}% travel)`
+            : `Spa Therapist Commission Accrual (${th?.displayName || 'Therapist'} • ${bestRule.name})`,
         sourceModule: 'HR',
         lines: [
           {
             accountId: expenseId,
             debit: commissionAmount,
             credit: 0,
-            description: `Therapist commission expense (6150)`,
+            description:
+              travelReimbursement > 0
+                ? `Therapist commission expense (6150) incl. travel reimbursement`
+                : `Therapist commission expense (6150)`,
             sourceType: 'SPA_COMMISSION',
             sourceId: params.sessionId,
             outletId: loc?.posOutletId ?? undefined,
@@ -220,9 +236,15 @@ export async function accrueSpaSessionCommissionInTx(
         status: 'ACCRUED',
         journalEntryId: journal?.id ?? null,
         notes:
-          normalizedAssignments.length > 1
-            ? `Split (${Math.round(assignee.share * 100)}%) via "${bestRule.name}"`
-            : `Auto-accrued via rule "${bestRule.name}"`,
+          travelReimbursement > 0
+            ? `${
+                normalizedAssignments.length > 1
+                  ? `Split (${Math.round(assignee.share * 100)}%) via "${bestRule.name}"`
+                  : `Auto-accrued via rule "${bestRule.name}"`
+              } · Service ₦${baseCommissionAmount.toLocaleString('en-NG')} + Travel ₦${travelReimbursement.toLocaleString('en-NG')} (${passThroughPct}%)`
+            : normalizedAssignments.length > 1
+              ? `Split (${Math.round(assignee.share * 100)}%) via "${bestRule.name}"`
+              : `Auto-accrued via rule "${bestRule.name}"`,
         operationId: `spa-comm-${params.sessionId}-${assignee.therapistId}`,
       },
     });

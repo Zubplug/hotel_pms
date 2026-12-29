@@ -1206,6 +1206,7 @@ export async function transitionSpaTreatmentSession(params: {
                 posOrderId: true,
                 reservationId: true,
                 deliveryMode: true,
+                deliveryFee: true,
                 notes: true,
               },
             },
@@ -1454,10 +1455,16 @@ export async function transitionSpaTreatmentSession(params: {
             : [];
 
       if (!commissionCalculatedAt && assignedPractitioners.length > 0) {
+        const appt = session.appointmentItem.appointment;
+        const mobileConfig = extractSpaMobileDispatchConfig(session.spaLocation?.deliveryFeeConfig);
+        const mobileDeliveryFee =
+          appt.deliveryMode && appt.deliveryMode !== 'IN_SPA'
+            ? Number(appt.deliveryFee ?? 0)
+            : 0;
         await accrueSpaSessionCommissionInTx(tx, {
           sessionId: session.id,
           organizationId: session.organizationId,
-          propertyId: session.appointmentItem.appointment.propertyId,
+          propertyId: appt.propertyId,
           spaLocationId: session.spaLocationId,
           therapistId: session.therapistId,
           practitioners: assignedPractitioners,
@@ -1469,6 +1476,8 @@ export async function transitionSpaTreatmentSession(params: {
           serviceType: session.appointmentItem.serviceTypeSnapshot ?? null,
           appointmentItemId: session.appointmentItemId,
           servicePrice: Number(session.appointmentItem.unitPrice ?? session.appointmentItem.service.price ?? 0),
+          deliveryFee: mobileDeliveryFee,
+          travelFeePassThroughPercent: mobileConfig.travelFeePassThroughPercent,
           taxRate: Number(session.appointmentItem.taxRate ?? session.appointmentItem.service.taxRate ?? 0),
           taxTreatment: session.appointmentItem.service.taxTreatment,
         });

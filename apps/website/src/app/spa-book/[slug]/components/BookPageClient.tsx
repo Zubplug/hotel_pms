@@ -74,6 +74,8 @@ export function BookPageClient({
   );
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [selectedDeliveryZoneId, setSelectedDeliveryZoneId] = useState("");
+  const [guestCount, setGuestCount] = useState(1);
+  const [groupMode, setGroupMode] = useState<"SEQUENTIAL" | "PARALLEL">("SEQUENTIAL");
   const [selectedEquipmentId, setSelectedEquipmentId] = useState("");
   const [preferredTherapistId, setPreferredTherapistId] = useState(initialTherapistId ?? "");
   const [consultationChannel, setConsultationChannel] = useState<"CHAT" | "VOICE" | "VIDEO">("CHAT");
@@ -261,6 +263,8 @@ export function BookPageClient({
                 deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
                   ? selectedDeliveryZoneId || null
                   : null,
+              guestCount: selectedService.isConsultation ? 1 : guestCount,
+              groupMode: selectedService.isConsultation ? "SEQUENTIAL" : groupMode,
               scheduledStartIso: chosenSlot.startIso,
               customerType: effectiveCustomerType,
               roomNumber: effectiveCustomerType === "HOTEL_GUEST" ? roomNumber : null,
@@ -311,6 +315,8 @@ export function BookPageClient({
             deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
               ? selectedDeliveryZoneId || null
               : null,
+          guestCount: selectedService.isConsultation ? 1 : guestCount,
+          groupMode: selectedService.isConsultation ? "SEQUENTIAL" : groupMode,
           scheduledStartIso: chosenSlot.startIso,
           customerType: effectiveCustomerType,
           customerName,
@@ -414,6 +420,10 @@ export function BookPageClient({
         }}
         selectedDeliveryZoneId={selectedDeliveryZoneId}
         onDeliveryZoneIdChange={setSelectedDeliveryZoneId}
+        guestCount={guestCount}
+        onGuestCountChange={setGuestCount}
+        groupMode={groupMode}
+        onGroupModeChange={setGroupMode}
         selectedEquipmentId={selectedEquipmentId}
         onEquipmentChange={setSelectedEquipmentId}
         preferredTherapistId={preferredTherapistId}

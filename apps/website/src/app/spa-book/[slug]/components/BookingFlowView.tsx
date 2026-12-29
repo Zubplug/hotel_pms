@@ -66,6 +66,10 @@ type BookingFlowViewProps = {
   onDeliveryAddressChange: (v: string) => void;
   selectedDeliveryZoneId: string;
   onDeliveryZoneIdChange: (id: string) => void;
+  guestCount?: number;
+  onGuestCountChange?: (count: number) => void;
+  groupMode?: "SEQUENTIAL" | "PARALLEL";
+  onGroupModeChange?: (mode: "SEQUENTIAL" | "PARALLEL") => void;
   selectedEquipmentId: string;
   onEquipmentChange: (id: string) => void;
   preferredTherapistId: string;
@@ -241,10 +245,16 @@ export function BookingFlowView(p: BookingFlowViewProps) {
   };
 
   const deliverySurcharge = feeForMode(effectiveDeliveryMode);
+  const effectiveGuestCount = selectedService?.isConsultation ? 1 : Math.min(6, Math.max(1, p.guestCount ?? 1));
+  const effectiveGroupMode: "SEQUENTIAL" | "PARALLEL" =
+    effectiveGuestCount > 1 && p.groupMode === "PARALLEL" ? "PARALLEL" : "SEQUENTIAL";
+  const effectiveTravelFee =
+    effectiveGroupMode === "PARALLEL" ? deliverySurcharge * effectiveGuestCount : deliverySurcharge;
   const selectedEquipment = p.equipment.find((eq) => eq.id === p.selectedEquipmentId) ?? null;
   const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
-  const totalAmount = pricing.unitPrice + deliverySurcharge + equipmentFee;
-  const totalDuration = pricing.durationMinutes || selectedService?.durationMinutes || 0;
+  const singleDuration = pricing.durationMinutes || selectedService?.durationMinutes || 0;
+  const totalAmount = pricing.unitPrice * effectiveGuestCount + effectiveTravelFee + equipmentFee;
+  const totalDuration = effectiveGroupMode === "SEQUENTIAL" ? singleDuration * effectiveGuestCount : singleDuration;
 
   const activeLoyalty = p.portalData?.loyalty?.program ?? p.loyaltyProgram;
   const walletBalance = p.portalData?.authenticated ? Number(p.portalData.loyalty?.account?.pointsBalance ?? 0) : 0;
@@ -516,6 +526,79 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {/* Group / party size (1–6 people) */}
+            {!selectedService?.isConsultation && p.onGuestCountChange && (
+              <div className="min-w-0 rounded-2xl border border-[color:var(--line)] bg-[color:var(--bg)] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-[color:var(--ink)]">How many people?</div>
+                    <div className="text-[11px] text-[color:var(--muted)]">
+                      Book 1–6 people at the same address in one order
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--line)] bg-white p-1">
+                    <button
+                      type="button"
+                      onClick={() => p.onGuestCountChange!(Math.max(1, effectiveGuestCount - 1))}
+                      disabled={effectiveGuestCount <= 1}
+                      aria-label="Decrease number of people"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-[color:var(--ink)] transition hover:bg-[color:var(--champagne-soft)] disabled:opacity-35"
+                    >
+                      −
+                    </button>
+                    <span className="min-w-[24px] text-center text-sm font-bold tabular-nums text-[color:var(--ink)]">
+                      {effectiveGuestCount}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => p.onGuestCountChange!(Math.min(6, effectiveGuestCount + 1))}
+                      disabled={effectiveGuestCount >= 6}
+                      aria-label="Increase number of people"
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-[color:var(--ink)] transition hover:bg-[color:var(--champagne-soft)] disabled:opacity-35"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                {effectiveGuestCount > 1 && p.onGroupModeChange && (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => p.onGroupModeChange!("SEQUENTIAL")}
+                      className={`rounded-xl border px-3 py-2 text-left transition ${
+                        effectiveGroupMode === "SEQUENTIAL"
+                          ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)]"
+                          : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-[color:var(--ink)]">
+                        1 specialist back-to-back
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[color:var(--muted)]">
+                        {singleDuration * effectiveGuestCount} min total · 1× travel fee
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => p.onGroupModeChange!("PARALLEL")}
+                      className={`rounded-xl border px-3 py-2 text-left transition ${
+                        effectiveGroupMode === "PARALLEL"
+                          ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)]"
+                          : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-[color:var(--ink)]">
+                        {effectiveGuestCount} specialists at once
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-[color:var(--muted)]">
+                        {singleDuration} min total · {effectiveGuestCount}× travel fee
+                      </div>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

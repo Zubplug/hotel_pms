@@ -303,13 +303,17 @@ export async function initializeSpaOnlineCheckout(params: {
       throw new Error('Please enter a destination address for home or office callout service');
     }
 
+    const guestCount = Math.min(6, Math.max(1, Math.floor(Number((appointmentInput as any).guestCount) || 1)));
+    const groupMode: 'SEQUENTIAL' | 'PARALLEL' =
+      guestCount > 1 && (appointmentInput as any).groupMode === 'PARALLEL' ? 'PARALLEL' : 'SEQUENTIAL';
+
     linesToCharge.push({
       kind: 'TREATMENT',
       id: service.id,
       posProductId: service.posProductId,
-      label: selectedVariant ? `${service.name} — ${selectedVariant.name}` : service.name,
+      label: `${selectedVariant ? `${service.name} — ${selectedVariant.name}` : service.name}${guestCount > 1 ? ` (${guestCount} people)` : ''}`,
       unitPrice: pricing.unitPrice,
-      quantity: 1,
+      quantity: guestCount,
       variantId: selectedVariant?.id ?? null,
       variantName: selectedVariant?.name ?? null,
       serviceCode: service.code ?? null,
@@ -352,12 +356,16 @@ export async function initializeSpaOnlineCheckout(params: {
       serviceSurcharges: service.deliverySurcharges,
     });
     if (deliveryFee > 0) {
+      const travelTrips = groupMode === 'PARALLEL' ? guestCount : 1;
       linesToCharge.push({
         kind: 'FEE',
         id: `delivery-${deliveryMode}`,
-        label: `Delivery / Callout Surcharge (${deliveryMode.replace(/_/g, ' ')})`,
+        label:
+          travelTrips > 1
+            ? `Delivery / Callout Surcharge (${deliveryMode.replace(/_/g, ' ')}) × ${travelTrips} specialists`
+            : `Delivery / Callout Surcharge (${deliveryMode.replace(/_/g, ' ')})`,
         unitPrice: deliveryFee,
-        quantity: 1,
+        quantity: travelTrips,
       });
     }
   } else {
