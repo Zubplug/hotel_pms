@@ -25,14 +25,14 @@ export async function resolvePropertyLicense(propertyId: string, organizationId:
   const entitlement = await prisma.entitlement.findFirst({
     where: {
       organizationId,
-      propertyId,
+      OR: [{ propertyId }, { propertyId: null }],
       productCode: { in: [...DESKTOP_ELIGIBLE_PRODUCTS] },
       status: "ACTIVE",
       startsAt: { lte: new Date() },
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
     },
     select: { productCode: true, expiresAt: true },
-    orderBy: [{ expiresAt: "desc" }],
+    orderBy: [{ propertyId: "desc" }, { expiresAt: "desc" }],
   });
   if (!entitlement) {
     return {
