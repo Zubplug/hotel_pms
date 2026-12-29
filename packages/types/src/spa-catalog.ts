@@ -635,6 +635,10 @@ export function extractDeliveryFeeNumbers(config: unknown): Record<string, numbe
   return out;
 }
 
+export const SPA_DELIVERY_ZONE_SCOPES = ['BOTH', 'PRODUCT_SHIPPING', 'THERAPIST_DISPATCH'] as const;
+export const spaDeliveryZoneScopeSchema = z.enum(SPA_DELIVERY_ZONE_SCOPES);
+export type SpaDeliveryZoneScope = z.infer<typeof spaDeliveryZoneScopeSchema>;
+
 export const spaDeliveryZoneSchema = z.object({
   id: z.string().trim().min(1).max(64),
   name: z.string().trim().min(2).max(100),
@@ -644,6 +648,10 @@ export const spaDeliveryZoneSchema = z.object({
   matchKeywords: z.array(z.string().trim().min(2).max(80)).max(30).default([]),
   postalCodes: z.array(z.string().trim().min(2).max(24)).max(20).optional().default([]),
   isActive: z.boolean().optional().default(true),
+  /** Controls whether this zone is for courier product shipping, reachable city therapist dispatch, or both. */
+  scope: spaDeliveryZoneScopeSchema.optional().default('BOTH'),
+  country: z.string().trim().min(2).max(80).nullable().optional(),
+  city: z.string().trim().min(2).max(80).nullable().optional(),
 });
 
 export type SpaDeliveryZone = z.infer<typeof spaDeliveryZoneSchema>;
@@ -663,6 +671,16 @@ export function extractSpaDeliveryZones(config: unknown): SpaDeliveryZone[] {
   return out;
 }
 
+/** Zones valid for retail product courier shipping (city metros + regional/country tiers). */
+export function extractProductDeliveryZones(config: unknown): SpaDeliveryZone[] {
+  return extractSpaDeliveryZones(config).filter((z) => z.scope !== 'THERAPIST_DISPATCH');
+}
+
+/** Zones valid for human therapist physical dispatch (strictly city/metro level — never whole continents/regions). */
+export function extractTherapistDispatchZones(config: unknown): SpaDeliveryZone[] {
+  return extractSpaDeliveryZones(config).filter((z) => z.scope !== 'PRODUCT_SHIPPING');
+}
+
 function matchesBoundaryToken(haystack: string, rawToken: string): boolean {
   const clean = rawToken.trim().toLowerCase();
   if (!clean) return false;
@@ -674,6 +692,8 @@ function matchesBoundaryToken(haystack: string, rawToken: string): boolean {
  * Matches a customer delivery address against configured Spa delivery zones using
  * word-boundary postal-code / keyword matching so short names (e.g. "Niger", "Oman",
  * "Mali") never collide with unrelated words (e.g. "Nigeria", "Romania", "Somalia").
+ * When both a specific city/metro zone and a broader PRODUCT_SHIPPING tier match,
+ * the specific city zone wins automatically.
  */
 export function matchSpaDeliveryZone(
   zones: SpaDeliveryZone[],
@@ -682,7 +702,7 @@ export function matchSpaDeliveryZone(
 ): { zone: SpaDeliveryZone | null; matches: SpaDeliveryZone[]; autoMatched: boolean } {
   const activeZones = zones.filter((z) => z.isActive !== false);
   const normalizedAddress = address.trim().toLowerCase();
-  const matches = normalizedAddress
+  const rawMatches = normalizedAddress
     ? activeZones.filter((candidate) => {
         const keywordHit = (candidate.matchKeywords ?? []).some((kw) =>
           matchesBoundaryToken(normalizedAddress, kw),
@@ -693,6 +713,10 @@ export function matchSpaDeliveryZone(
         return keywordHit || postalHit;
       })
     : [];
+
+  // Prefer specific city/metro zones over broad PRODUCT_SHIPPING regional fallback tiers.
+  const specificMatches = rawMatches.filter((z) => z.scope !== 'PRODUCT_SHIPPING');
+  const matches = specificMatches.length > 0 ? specificMatches : rawMatches;
 
   if (selectedZoneId) {
     const picked = activeZones.find((z) => z.id === selectedZoneId) ?? null;

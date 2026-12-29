@@ -5,7 +5,7 @@ import { resolveDeliverySurcharge, type DeliveryFeeConfigMap } from '@/lib/spa/p
 import crypto from 'crypto';
 import {
   buildSpaStepTimeline,
-  extractSpaDeliveryZones,
+  extractTherapistDispatchZones,
   extractSpaMobileDispatchConfig,
   extractSpaOperatingMode,
   matchSpaDeliveryZone,
@@ -272,7 +272,7 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
       }
     }
 
-    const configuredZones = extractSpaDeliveryZones(location.deliveryFeeConfig);
+    const configuredZones = extractTherapistDispatchZones(location.deliveryFeeConfig);
     const activeZones = configuredZones.filter((z) => z.isActive !== false);
     const zoneMatch =
       deliveryMode !== 'IN_SPA' && deliveryAddress && activeZones.length > 0

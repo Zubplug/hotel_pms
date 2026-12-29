@@ -4,7 +4,7 @@ import prisma from '@hotel-pms/db';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
 import { getMobileDispatchEntitlement } from '@/lib/spa/spa-access';
-import { extractSpaDeliveryZones } from '@hotel-pms/types';
+import { extractTherapistDispatchZones } from '@hotel-pms/types';
 import {
   isTherapistAutoPayoutEligible,
   resolveTherapistPayoutMethod,
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
     if (!ent.hasMobileDispatch) {
       return NextResponse.json({ isMobileOnly: false });
     }
-    const availableZones = extractSpaDeliveryZones(therapist.spaLocation?.deliveryFeeConfig).filter(
+    const availableZones = extractTherapistDispatchZones(therapist.spaLocation?.deliveryFeeConfig).filter(
       (z) => z.isActive !== false,
     );
     const payoutMethod = resolveTherapistPayoutMethod(therapist.bankCode);
@@ -148,7 +148,7 @@ export async function PATCH(req: NextRequest) {
     let sanitizedZones = body.assignedZoneIds;
     if (sanitizedZones !== undefined) {
       const validIds = new Set(
-        extractSpaDeliveryZones(therapist.spaLocation?.deliveryFeeConfig)
+        extractTherapistDispatchZones(therapist.spaLocation?.deliveryFeeConfig)
           .filter((z) => z.isActive !== false)
           .map((z) => z.id),
       );

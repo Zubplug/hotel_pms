@@ -3,7 +3,7 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { resolvePublicSpaTarget } from '@/lib/spa-booking';
 import { hasPublicMobileDispatch } from '@/lib/spa-mobile-entitlements';
-import { extractSpaDeliveryZones, extractSpaOperatingMode } from '@hotel-pms/types';
+import { extractTherapistDispatchZones, extractSpaOperatingMode } from '@hotel-pms/types';
 
 const ApplySchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -29,7 +29,7 @@ export async function GET(
       return NextResponse.json({ error: 'Spa location not found' }, { status: 404 });
     }
     const { organization, location, property } = target;
-    const zones = extractSpaDeliveryZones(location.deliveryFeeConfig).filter((z) => z.isActive !== false);
+    const zones = extractTherapistDispatchZones(location.deliveryFeeConfig).filter((z) => z.isActive !== false);
     const operatingMode = extractSpaOperatingMode(location.deliveryFeeConfig);
     const allowed = await hasPublicMobileDispatch(organization.id, property.id);
     if (!allowed) {

@@ -24,7 +24,7 @@ import {
   buildSpaStepTimeline,
   computeSpaServiceSelectionPricing,
   convertWithLiveFx,
-  extractSpaDeliveryZones,
+  extractProductDeliveryZones,
   extractSpaMobileDispatchConfig,
   extractSpaOnlinePaymentMode,
   extractSpaOperatingMode,
@@ -426,7 +426,7 @@ export async function initializeSpaOnlineCheckout(params: {
   if (fulfillmentMode === 'DELIVERY' && deliveryAddress.length < 5) {
     throw new Error('Please enter a delivery address for product delivery.');
   }
-  const activeDeliveryZones = extractSpaDeliveryZones(location.deliveryFeeConfig).filter(
+  const activeDeliveryZones = extractProductDeliveryZones(location.deliveryFeeConfig).filter(
     (z) => z.isActive !== false,
   );
   let matchedDeliveryZoneName: string | null = null;

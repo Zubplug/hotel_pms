@@ -53,6 +53,9 @@ export type SpaInfo = {
     matchKeywords: string[];
     postalCodes?: string[];
     isActive?: boolean;
+    scope?: "BOTH" | "PRODUCT_SHIPPING" | "THERAPIST_DISPATCH";
+    country?: string | null;
+    city?: string | null;
   }>;
   onlinePaymentMode?: "PAY_ONLINE" | "PAY_AT_SPA" | "BOTH";
   operatingMode?: "IN_SPA_ONLY" | "HYBRID" | "MOBILE_ONLY";

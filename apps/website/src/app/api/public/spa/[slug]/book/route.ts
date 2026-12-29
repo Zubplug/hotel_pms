@@ -11,7 +11,7 @@ import {
 } from "@/lib/spa-booking";
 import {
   buildSpaStepTimeline,
-  extractSpaDeliveryZones,
+  extractTherapistDispatchZones,
   extractSpaMobileDispatchConfig,
   extractSpaOperatingMode,
   matchSpaDeliveryZone,
@@ -153,7 +153,7 @@ export async function POST(
       if ((deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE" || isMobileOnly) && !deliveryAddress) {
         throw new Error("Please enter a street address and nearest landmark for home or office callout service");
       }
-      const configuredZones = extractSpaDeliveryZones(location.deliveryFeeConfig).filter((z) => z.isActive !== false);
+      const configuredZones = extractTherapistDispatchZones(location.deliveryFeeConfig).filter((z) => z.isActive !== false);
       const zoneMatch =
         deliveryMode !== "IN_SPA" && deliveryAddress && configuredZones.length > 0
           ? matchSpaDeliveryZone(configuredZones, deliveryAddress, body.deliveryZoneId)

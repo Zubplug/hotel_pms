@@ -150,7 +150,7 @@ export function ProductsPageClient({
   }, [retailProducts, cat, inStockOnly, query]);
 
   const deliveryZones = useMemo(
-    () => (spa.deliveryZones ?? []).filter((z) => z.isActive !== false),
+    () => (spa.deliveryZones ?? []).filter((z) => z.isActive !== false && z.scope !== "THERAPIST_DISPATCH"),
     [spa.deliveryZones],
   );
   const hasDeliveryZones = deliveryZones.length > 0;
@@ -158,7 +158,7 @@ export function ProductsPageClient({
   const zoneMatch = useMemo(() => {
     if (!hasDeliveryZones) return { zone: null, matches: [], autoMatched: false };
     const normalizedAddress = deliveryAddress.trim().toLowerCase();
-    const matches = normalizedAddress
+    const rawMatches = normalizedAddress
       ? deliveryZones.filter((candidate) => {
           const hit = (token: string) => {
             const clean = token.trim().toLowerCase();
@@ -169,6 +169,8 @@ export function ProductsPageClient({
           return (candidate.matchKeywords ?? []).some(hit) || (candidate.postalCodes ?? []).some(hit);
         })
       : [];
+    const specificMatches = rawMatches.filter((z) => z.scope !== "PRODUCT_SHIPPING");
+    const matches = specificMatches.length > 0 ? specificMatches : rawMatches;
     if (selectedDeliveryZoneId) {
       const picked = deliveryZones.find((z) => z.id === selectedDeliveryZoneId) ?? null;
       if (picked) return { zone: picked, matches, autoMatched: false };
