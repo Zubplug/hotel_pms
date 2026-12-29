@@ -9,6 +9,7 @@ import {
   extractSpaMobileDispatchConfig,
   extractSpaOperatingMode,
   matchSpaDeliveryZone,
+  resolveMobileTravelFee,
   resolveSpaVariantUnitPrice,
   resolveTravelBufferMinutes,
   selectSpaResourceRequirements,
@@ -278,7 +279,7 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         ? matchSpaDeliveryZone(activeZones, deliveryAddress, input.deliveryZoneId)
         : { zone: null, matches: [], autoMatched: false };
 
-    if (isMobileOnly && activeZones.length > 0 && !zoneMatch.zone) {
+    if (isMobileOnly && mobileDispatchConfig.coverageMode === 'ZONES' && activeZones.length > 0 && !zoneMatch.zone) {
       throw new Error('This address is outside the configured Mobile Spa service coverage zones.');
     }
 
@@ -288,14 +289,21 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
         : 0;
 
     const firstService = serviceMap.get(input.items[0].spaServiceId);
+    const baseDeliverySurcharge = resolveDeliverySurcharge({
+      deliveryMode,
+      serviceSurcharges: (firstService?.deliverySurcharges as DeliveryFeeConfigMap | null) ?? null,
+      locationFeeConfig: (location.deliveryFeeConfig as DeliveryFeeConfigMap | null) ?? null,
+    });
     const computedDeliveryFee =
       input.deliveryFee !== undefined && input.deliveryFee !== null
         ? Math.max(0, Number(input.deliveryFee))
-        : resolveDeliverySurcharge({
-            deliveryMode,
-            serviceSurcharges: (firstService?.deliverySurcharges as DeliveryFeeConfigMap | null) ?? null,
-            locationFeeConfig: (location.deliveryFeeConfig as DeliveryFeeConfigMap | null) ?? null,
-          }) + (zoneMatch.zone ? Number(zoneMatch.zone.deliveryFee || 0) : 0);
+        : isMobileOnly
+          ? resolveMobileTravelFee({
+              config: location.deliveryFeeConfig,
+              zone: zoneMatch.zone,
+              baseSurcharge: baseDeliverySurcharge,
+            })
+          : baseDeliverySurcharge + (zoneMatch.zone ? Number(zoneMatch.zone.deliveryFee || 0) : 0);
 
     const preparedItems: Array<{
       id?: string;

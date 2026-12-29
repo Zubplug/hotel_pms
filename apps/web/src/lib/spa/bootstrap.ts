@@ -31,7 +31,7 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
 
   const property = await prisma.property.findUniqueOrThrow({
     where: { id: propertyId },
-    select: { id: true, name: true, timezone: true },
+    select: { id: true, name: true, timezone: true, settings: true },
   });
 
   return prisma.$transaction(async (tx) => {
@@ -71,6 +71,16 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
     });
 
     const isMobileOnlyPlan = await hasSpaCapability(organizationId, 'MODULE_SPA_MOBILE_ONLY', propertyId);
+    const onboardingSettings =
+      property && typeof (property as any).settings?.onboarding === 'object'
+        ? (property as any).settings.onboarding
+        : null;
+    const defaultCoverageMode =
+      onboardingSettings?.mobileCoverageMode === 'NATIONWIDE' ||
+      onboardingSettings?.mobileCoverageMode === 'INTERNATIONAL'
+        ? onboardingSettings.mobileCoverageMode
+        : 'ZONES';
+
     const location = await tx.spaLocation.create({
       data: {
         organizationId,
@@ -93,6 +103,9 @@ export async function ensureDefaultSpaLocation(organizationId: string, propertyI
                 defaultTravelBufferMinutes: 45,
                 requireArrivalPin: false,
                 emergencyDispatchContact: null,
+                coverageMode: defaultCoverageMode,
+                travelFeeMode: 'ALL_INCLUSIVE',
+                flatCalloutFee: 0,
               },
             }
           : {

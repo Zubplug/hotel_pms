@@ -15,6 +15,7 @@ import {
   extractSpaMobileDispatchConfig,
   extractSpaOperatingMode,
   matchSpaDeliveryZone,
+  resolveMobileTravelFee,
   resolveSpaVariantUnitPrice,
   resolveTravelBufferMinutes,
   selectSpaConsentTemplatesForVariant,
@@ -157,7 +158,7 @@ export async function POST(
         deliveryMode !== "IN_SPA" && deliveryAddress && configuredZones.length > 0
           ? matchSpaDeliveryZone(configuredZones, deliveryAddress, body.deliveryZoneId)
           : { zone: null, matches: [], autoMatched: false };
-      if (isMobileOnly && configuredZones.length > 0 && !zoneMatch.zone) {
+      if (isMobileOnly && mobileDispatchConfig.coverageMode === "ZONES" && configuredZones.length > 0 && !zoneMatch.zone) {
         throw new Error("This address is outside the configured Mobile Spa service coverage zones.");
       }
       const travelBufferMinutes =
@@ -209,12 +210,18 @@ export async function POST(
         return link.addon;
       });
 
-      const deliveryFee =
-        resolvePublicDeliverySurcharge({
-          deliveryMode,
-          locationFeeConfig: location.deliveryFeeConfig,
-          serviceSurcharges: service.deliverySurcharges,
-        }) + (zoneMatch.zone ? Number(zoneMatch.zone.deliveryFee || 0) : 0);
+      const baseDeliverySurcharge = resolvePublicDeliverySurcharge({
+        deliveryMode,
+        locationFeeConfig: location.deliveryFeeConfig,
+        serviceSurcharges: service.deliverySurcharges,
+      });
+      const deliveryFee = isMobileOnly
+        ? resolveMobileTravelFee({
+            config: location.deliveryFeeConfig,
+            zone: zoneMatch.zone,
+            baseSurcharge: baseDeliverySurcharge,
+          })
+        : baseDeliverySurcharge + (zoneMatch.zone ? Number(zoneMatch.zone.deliveryFee || 0) : 0);
       const equipmentFee = selectedEquipment ? Number(selectedEquipment.extraFee || 0) : 0;
 
       const basePrice = resolveSpaVariantUnitPrice(Number(service.price), variant ? Number(variant.price) : null);

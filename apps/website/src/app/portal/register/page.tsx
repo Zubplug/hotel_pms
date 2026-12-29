@@ -8,8 +8,10 @@ export default function PortalRegisterPage() {
   const [message, setMessage] = useState('');
   const [productTrack, setProductTrack] = useState<'HOTEL' | 'SPA'>('HOTEL');
   const [spaOperatingMode, setSpaOperatingMode] = useState<'HYBRID' | 'MOBILE_ONLY'>('HYBRID');
+  const [mobileCoverageMode, setMobileCoverageMode] = useState<'ZONES' | 'NATIONWIDE' | 'INTERNATIONAL'>('ZONES');
 
   const isMobileSpa = productTrack === 'SPA' && spaOperatingMode === 'MOBILE_ONLY';
+  const showCityState = !isMobileSpa || mobileCoverageMode === 'ZONES';
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -46,9 +48,10 @@ export default function PortalRegisterPage() {
         propertyName: values.get('propertyName'),
         productTrack,
         spaOperatingMode: productTrack === 'SPA' ? spaOperatingMode : 'HYBRID',
-        address: values.get('address'),
-        city: values.get('city'),
-        state: values.get('state'),
+        mobileCoverageMode: isMobileSpa ? mobileCoverageMode : 'ZONES',
+        address: values.get('address') || '',
+        city: values.get('city') || '',
+        state: values.get('state') || '',
         country: values.get('country'),
         phone: values.get('phone'),
         website: values.get('website'),
@@ -264,36 +267,78 @@ export default function PortalRegisterPage() {
               />
             </label>
 
-            <label className="form-group" style={{ minWidth: 0 }}>
-              <span className="form-label">
-                {isMobileSpa ? (
-                  <>
-                    Base / dispatch address <small style={{ color: 'var(--text-muted)' }}>(optional)</small>
-                  </>
-                ) : (
-                  'Street address'
-                )}
-              </span>
-              <input
-                className="form-input"
-                style={{ width: '100%', boxSizing: 'border-box' }}
-                name="address"
-                required={!isMobileSpa}
-                placeholder={isMobileSpa ? 'Not shown to clients as a walk-in location' : '12 Marina Road'}
-                autoComplete="street-address"
-              />
-            </label>
+            {isMobileSpa && (
+              <div>
+                <span className="form-label" style={{ display: 'block', marginBottom: 6 }}>
+                  Where do you serve clients?
+                </span>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: 6,
+                    padding: 4,
+                    borderRadius: 10,
+                    border: '1px solid var(--border)',
+                    background: 'rgba(255,255,255,.015)',
+                  }}
+                >
+                  {[
+                    { value: 'ZONES' as const, label: 'One city' },
+                    { value: 'NATIONWIDE' as const, label: 'Nationwide' },
+                    { value: 'INTERNATIONAL' as const, label: 'All countries' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setMobileCoverageMode(opt.value)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: 8,
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        background: mobileCoverageMode === opt.value ? 'rgba(0,212,232,.16)' : 'transparent',
+                        color: mobileCoverageMode === opt.value ? 'var(--accent)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <span style={{ display: 'block', marginTop: 5, fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                  No physical office address needed. Travel fees default to <strong>All-Inclusive</strong> and can be switched anytime in Settings.
+                </span>
+              </div>
+            )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+            {!isMobileSpa && (
               <label className="form-group" style={{ minWidth: 0 }}>
-                <span className="form-label">City</span>
-                <input className="form-input" style={{ width: '100%', boxSizing: 'border-box' }} name="city" required placeholder="Lagos" autoComplete="address-level2" />
+                <span className="form-label">Street address</span>
+                <input
+                  className="form-input"
+                  style={{ width: '100%', boxSizing: 'border-box' }}
+                  name="address"
+                  required
+                  placeholder="12 Marina Road"
+                  autoComplete="street-address"
+                />
               </label>
-              <label className="form-group" style={{ minWidth: 0 }}>
-                <span className="form-label">State</span>
-                <input className="form-input" style={{ width: '100%', boxSizing: 'border-box' }} name="state" required placeholder="Lagos" autoComplete="address-level1" />
-              </label>
-            </div>
+            )}
+
+            {showCityState && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+                <label className="form-group" style={{ minWidth: 0 }}>
+                  <span className="form-label">City</span>
+                  <input className="form-input" style={{ width: '100%', boxSizing: 'border-box' }} name="city" required placeholder="Lagos" autoComplete="address-level2" />
+                </label>
+                <label className="form-group" style={{ minWidth: 0 }}>
+                  <span className="form-label">State</span>
+                  <input className="form-input" style={{ width: '100%', boxSizing: 'border-box' }} name="state" required placeholder="Lagos" autoComplete="address-level1" />
+                </label>
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
               <label className="form-group" style={{ minWidth: 0 }}>

@@ -718,13 +718,33 @@ export type SpaOperatingModeType = z.infer<typeof spaOperatingModeSchema>;
 
 export const DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES = 45;
 
+export const SPA_MOBILE_COVERAGE_MODES = ['ZONES', 'NATIONWIDE', 'INTERNATIONAL'] as const;
+export const spaMobileCoverageModeSchema = z.enum(SPA_MOBILE_COVERAGE_MODES);
+export type SpaMobileCoverageMode = z.infer<typeof spaMobileCoverageModeSchema>;
+
+export const SPA_MOBILE_TRAVEL_FEE_MODES = ['ALL_INCLUSIVE', 'FLAT', 'ZONE_BASED'] as const;
+export const spaMobileTravelFeeModeSchema = z.enum(SPA_MOBILE_TRAVEL_FEE_MODES);
+export type SpaMobileTravelFeeMode = z.infer<typeof spaMobileTravelFeeModeSchema>;
+
 export const spaMobileDispatchConfigSchema = z.object({
   defaultTravelBufferMinutes: z.coerce.number().int().min(0).max(240).default(DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES),
   requireArrivalPin: z.boolean().default(false),
   emergencyDispatchContact: z.string().trim().max(120).nullable().optional().default(null),
+  coverageMode: spaMobileCoverageModeSchema.default('ZONES'),
+  travelFeeMode: spaMobileTravelFeeModeSchema.default('ALL_INCLUSIVE'),
+  flatCalloutFee: z.coerce.number().min(0).default(0),
 });
 
 export type SpaMobileDispatchConfig = z.infer<typeof spaMobileDispatchConfigSchema>;
+
+const DEFAULT_MOBILE_DISPATCH_CONFIG: SpaMobileDispatchConfig = {
+  defaultTravelBufferMinutes: DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES,
+  requireArrivalPin: false,
+  emergencyDispatchContact: null,
+  coverageMode: 'ZONES',
+  travelFeeMode: 'ALL_INCLUSIVE',
+  flatCalloutFee: 0,
+};
 
 /** Extracts the Spa location operating mode from SpaLocation.deliveryFeeConfig (default: HYBRID). */
 export function extractSpaOperatingMode(config: unknown): SpaOperatingModeType {
@@ -734,24 +754,14 @@ export function extractSpaOperatingMode(config: unknown): SpaOperatingModeType {
   return parsed.success ? parsed.data : 'HYBRID';
 }
 
-/** Extracts mobile dispatch settings (travel buffer, optional arrival PIN, emergency contact). */
+/** Extracts mobile dispatch settings (travel buffer, optional arrival PIN, emergency contact, coverage & travel fee modes). */
 export function extractSpaMobileDispatchConfig(config: unknown): SpaMobileDispatchConfig {
   if (!config || typeof config !== 'object' || Array.isArray(config)) {
-    return {
-      defaultTravelBufferMinutes: DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES,
-      requireArrivalPin: false,
-      emergencyDispatchContact: null,
-    };
+    return { ...DEFAULT_MOBILE_DISPATCH_CONFIG };
   }
   const raw = (config as Record<string, unknown>).mobileDispatch;
   const parsed = spaMobileDispatchConfigSchema.safeParse(raw && typeof raw === 'object' ? raw : {});
-  return parsed.success
-    ? parsed.data
-    : {
-        defaultTravelBufferMinutes: DEFAULT_MOBILE_TRAVEL_BUFFER_MINUTES,
-        requireArrivalPin: false,
-        emergencyDispatchContact: null,
-      };
+  return parsed.success ? parsed.data : { ...DEFAULT_MOBILE_DISPATCH_CONFIG };
 }
 
 /** Resolves effective travel buffer minutes using per-zone override when set, else defaultTravelBufferMinutes (45m). */
@@ -760,6 +770,22 @@ export function resolveTravelBufferMinutes(config: unknown, zone?: Pick<SpaDeliv
     return zone.travelBufferMinutes;
   }
   return extractSpaMobileDispatchConfig(config).defaultTravelBufferMinutes;
+}
+
+/** Resolves the mobile treatment travel/callout fee according to the admin's selected Travel Fee Model. */
+export function resolveMobileTravelFee(params: {
+  config: unknown;
+  zone?: Pick<SpaDeliveryZone, 'deliveryFee'> | null;
+  baseSurcharge?: number;
+}): number {
+  const mobileConfig = extractSpaMobileDispatchConfig(params.config);
+  if (mobileConfig.travelFeeMode === 'ALL_INCLUSIVE') {
+    return 0;
+  }
+  if (mobileConfig.travelFeeMode === 'FLAT') {
+    return Math.max(0, Number(mobileConfig.flatCalloutFee || 0));
+  }
+  return Math.max(0, Number(params.baseSurcharge || 0)) + Math.max(0, Number(params.zone?.deliveryFee || 0));
 }
 
 /**

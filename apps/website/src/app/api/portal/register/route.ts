@@ -15,9 +15,10 @@ const schema = z.object({
   propertyName: z.string().trim().min(2).max(160),
   productTrack: z.enum(['HOTEL', 'SPA']).optional().default('HOTEL'),
   spaOperatingMode: z.enum(['HYBRID', 'MOBILE_ONLY']).optional().default('HYBRID'),
+  mobileCoverageMode: z.enum(['ZONES', 'NATIONWIDE', 'INTERNATIONAL']).optional().default('ZONES'),
   address: z.string().trim().max(240).optional().or(z.literal('')),
-  city: z.string().trim().min(2).max(100),
-  state: z.string().trim().min(2).max(100),
+  city: z.string().trim().max(100).optional().or(z.literal('')),
+  state: z.string().trim().max(100).optional().or(z.literal('')),
   country: z.string().trim().min(2).max(100),
   phone: z.string().trim().min(7).max(30),
   website: z.string().trim().max(200).optional().or(z.literal('')),
@@ -30,6 +31,21 @@ const schema = z.object({
       code: z.ZodIssueCode.custom,
       path: ['address'],
       message: 'Street address is required.',
+    });
+  }
+  const needsCityState = !isMobileSpa || data.mobileCoverageMode === 'ZONES';
+  if (needsCityState && (!data.city || data.city.trim().length < 2)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['city'],
+      message: 'City is required.',
+    });
+  }
+  if (needsCityState && (!data.state || data.state.trim().length < 2)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['state'],
+      message: 'State is required.',
     });
   }
 });
@@ -55,15 +71,23 @@ export async function POST(request: NextRequest) {
       await tx.organizationMembership.create({ data: { userId: user.id, organizationId: organization.id, role: 'OWNER', status: 'ACTIVE' } });
       const isSpaTrack = parsed.data.productTrack === 'SPA';
       const isMobileSpa = isSpaTrack && parsed.data.spaOperatingMode === 'MOBILE_ONLY';
-      const resolvedAddress = parsed.data.address?.trim() || (isMobileSpa ? `Mobile Dispatch — ${parsed.data.city}, ${parsed.data.state}` : '');
+      const coverageLabel =
+        parsed.data.mobileCoverageMode === 'INTERNATIONAL'
+          ? 'Global Mobile Dispatch'
+          : parsed.data.mobileCoverageMode === 'NATIONWIDE'
+            ? `Nationwide — ${parsed.data.country}`
+            : `Mobile Dispatch — ${parsed.data.city || parsed.data.country}`;
+      const resolvedAddress = parsed.data.address?.trim() || (isMobileSpa ? coverageLabel : '');
+      const resolvedCity = parsed.data.city?.trim() || (isMobileSpa ? (parsed.data.mobileCoverageMode === 'INTERNATIONAL' ? 'Global' : 'Nationwide') : '');
+      const resolvedState = parsed.data.state?.trim() || (isMobileSpa ? (parsed.data.mobileCoverageMode === 'INTERNATIONAL' ? 'All Countries' : 'All States') : '');
       const property = await tx.property.create({ data: {
         organizationId: organization.id,
         name: parsed.data.propertyName,
         code: `${isSpaTrack ? 'SPA' : 'PROP'}-${randomUUID().slice(0, 8).toUpperCase()}`,
         propertyType: isSpaTrack ? 'STANDALONE_SPA' : 'HOTEL',
         address: resolvedAddress,
-        city: parsed.data.city,
-        state: parsed.data.state,
+        city: resolvedCity,
+        state: resolvedState,
         country: parsed.data.country,
         phone: parsed.data.phone,
         email,
@@ -81,6 +105,7 @@ export async function POST(request: NextRequest) {
               ? {
                   spaOperatingMode: isMobileSpa ? 'MOBILE_ONLY' : 'HYBRID',
                   preferredPlanCode: isMobileSpa ? 'SPA_MOBILE_2026' : 'SPA_STARTER_2026',
+                  ...(isMobileSpa ? { mobileCoverageMode: parsed.data.mobileCoverageMode } : {}),
                 }
               : {}),
           },

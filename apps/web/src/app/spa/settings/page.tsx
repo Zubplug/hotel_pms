@@ -67,6 +67,9 @@ type SpaLocationItem = {
     defaultTravelBufferMinutes: number;
     requireArrivalPin: boolean;
     emergencyDispatchContact?: string | null;
+    coverageMode?: 'ZONES' | 'NATIONWIDE' | 'INTERNATIONAL';
+    travelFeeMode?: 'ALL_INCLUSIVE' | 'FLAT' | 'ZONE_BASED';
+    flatCalloutFee?: number;
   };
   consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
@@ -137,6 +140,9 @@ type BranchEditDraft = {
     defaultTravelBufferMinutes: number;
     requireArrivalPin: boolean;
     emergencyDispatchContact: string;
+    coverageMode: 'ZONES' | 'NATIONWIDE' | 'INTERNATIONAL';
+    travelFeeMode: 'ALL_INCLUSIVE' | 'FLAT' | 'ZONE_BASED';
+    flatCalloutFee: number;
   };
   consultationTranscriptRetentionMonths: number;
 };
@@ -199,6 +205,9 @@ export default function SpaSettingsPage() {
       defaultTravelBufferMinutes: 45,
       requireArrivalPin: false,
       emergencyDispatchContact: '',
+      coverageMode: 'ZONES',
+      travelFeeMode: 'ALL_INCLUSIVE',
+      flatCalloutFee: 0,
     },
     consultationTranscriptRetentionMonths: 12,
   });
@@ -346,6 +355,9 @@ export default function SpaSettingsPage() {
         defaultTravelBufferMinutes: Number(loc.mobileDispatch?.defaultTravelBufferMinutes ?? 45),
         requireArrivalPin: Boolean(loc.mobileDispatch?.requireArrivalPin ?? false),
         emergencyDispatchContact: loc.mobileDispatch?.emergencyDispatchContact || '',
+        coverageMode: loc.mobileDispatch?.coverageMode || 'ZONES',
+        travelFeeMode: loc.mobileDispatch?.travelFeeMode || 'ALL_INCLUSIVE',
+        flatCalloutFee: Number(loc.mobileDispatch?.flatCalloutFee ?? 0),
       },
       consultationTranscriptRetentionMonths: Number(
         loc.consultationTranscriptRetentionMonths ?? 12,
@@ -458,6 +470,9 @@ export default function SpaSettingsPage() {
         defaultTravelBufferMinutes: Math.max(0, Math.min(240, Math.round(Number(branchDraft.mobileDispatch.defaultTravelBufferMinutes) || 0))),
         requireArrivalPin: Boolean(branchDraft.mobileDispatch.requireArrivalPin),
         emergencyDispatchContact: branchDraft.mobileDispatch.emergencyDispatchContact.trim() || null,
+        coverageMode: branchDraft.mobileDispatch.coverageMode,
+        travelFeeMode: branchDraft.mobileDispatch.travelFeeMode,
+        flatCalloutFee: Math.max(0, Number(branchDraft.mobileDispatch.flatCalloutFee) || 0),
       },
       consultationTranscriptRetentionMonths: Math.round(months),
     });
@@ -1328,6 +1343,104 @@ export default function SpaSettingsPage() {
                 className="h-4 w-4 accent-cyan-500"
               />
             </label>
+
+            <div className="space-y-2 border-t border-white/[0.08] pt-3">
+              <div>
+                <div className="text-xs font-medium text-white">Service Coverage Reach</div>
+                <div className="text-[10px] text-slate-400">
+                  Choose whether bookings are restricted to configured zones or accepted nationwide / worldwide.
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[
+                  { value: 'ZONES' as const, label: 'Specific Zones', desc: 'Block out-of-area addresses' },
+                  { value: 'NATIONWIDE' as const, label: 'Nationwide', desc: 'Any address in country' },
+                  { value: 'INTERNATIONAL' as const, label: 'All Countries', desc: 'Accept worldwide bookings' },
+                ].map((opt) => {
+                  const active = branchDraft.mobileDispatch.coverageMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          mobileDispatch: { ...prev.mobileDispatch, coverageMode: opt.value },
+                        }))
+                      }
+                      className={`rounded-xl border px-3 py-2 text-left transition ${
+                        active
+                          ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
+                          : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:border-white/[0.2]'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{opt.label}</div>
+                      <div className="text-[10px] opacity-75">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-white/[0.08] pt-3">
+              <div>
+                <div className="text-xs font-medium text-white">Treatment Travel Fee Model</div>
+                <div className="text-[10px] text-slate-400">
+                  Keep transport baked into your treatment prices (All-Inclusive) or charge a flat / zone-based callout fee.
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[
+                  { value: 'ALL_INCLUSIVE' as const, label: 'All-Inclusive', desc: 'Travel: Included (₦0 extra)' },
+                  { value: 'FLAT' as const, label: 'Flat Callout Fee', desc: 'One fixed fee per visit' },
+                  { value: 'ZONE_BASED' as const, label: 'Zone-Based Fee', desc: 'Uses area/zone fees below' },
+                ].map((opt) => {
+                  const active = branchDraft.mobileDispatch.travelFeeMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setBranchDraft((prev) => ({
+                          ...prev,
+                          mobileDispatch: { ...prev.mobileDispatch, travelFeeMode: opt.value },
+                        }))
+                      }
+                      className={`rounded-xl border px-3 py-2 text-left transition ${
+                        active
+                          ? 'border-teal-400/60 bg-teal-500/15 text-teal-100'
+                          : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:border-white/[0.2]'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{opt.label}</div>
+                      <div className="text-[10px] opacity-75">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              {branchDraft.mobileDispatch.travelFeeMode === 'FLAT' && (
+                <label className="block pt-1">
+                  <span className="text-[11px] text-slate-400">Flat Callout Fee (₦)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={branchDraft.mobileDispatch.flatCalloutFee}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          flatCalloutFee: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-teal-400/60 sm:max-w-xs"
+                  />
+                </label>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0c1624] p-3.5">
