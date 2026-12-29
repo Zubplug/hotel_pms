@@ -25,6 +25,31 @@ type PhotoApprovalRow = {
   pendingSubmittedAt: string | null;
 };
 
+type ZoneOption = {
+  id: string;
+  name: string;
+  country?: string | null;
+  city?: string | null;
+};
+
+type ApplicationKyc = {
+  firstName?: string | null;
+  middleName?: string | null;
+  lastName?: string | null;
+  phoneCountryCode?: string | null;
+  idDocumentType?: string | null;
+  idDocumentUrl?: string | null;
+  idNumber?: string | null;
+  photos?: string[];
+  portfolioUrl?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  residentialAddress?: string | null;
+  countryVerificationField?: string | null;
+  countryVerificationValue?: string | null;
+  backgroundConsent?: boolean;
+};
+
 type ApplicationRow = {
   id: string;
   fullName: string;
@@ -36,6 +61,10 @@ type ApplicationRow = {
   requestedZoneIds: string[];
   payoutSchedule: string;
   status: string;
+  bio?: string | null;
+  certificationUrl?: string | null;
+  rejectionReason?: string | null;
+  kyc?: ApplicationKyc | null;
   createdAt: string;
 };
 
@@ -164,6 +193,12 @@ export default function MobileDispatchAdminPage() {
   });
   const [savingCurrency, setSavingCurrency] = useState(false);
   const [applications, setApplications] = useState<ApplicationRow[]>([]);
+  const [availableZones, setAvailableZones] = useState<ZoneOption[]>([]);
+  const [expandedAppId, setExpandedAppId] = useState<string | null>(null);
+  const [reviewingAppId, setReviewingAppId] = useState<string | null>(null);
+  const [appCommissionMap, setAppCommissionMap] = useState<Record<string, string>>({});
+  const [appZonesMap, setAppZonesMap] = useState<Record<string, string[]>>({});
+  const [appRejectReasonMap, setAppRejectReasonMap] = useState<Record<string, string>>({});
   const [payouts, setPayouts] = useState<PayoutRow[]>([]);
   const [commissions, setCommissions] = useState<CommissionRow[]>([]);
   const [summary, setSummary] = useState<CommissionSummary>(EMPTY_SUMMARY);
@@ -205,6 +240,7 @@ export default function MobileDispatchAdminPage() {
       if (appRes.ok) {
         const json = await appRes.json();
         setApplications(json.applications ?? []);
+        setAvailableZones(json.availableZones ?? []);
         if (typeof json.isMobileOnly === 'boolean' && !payRes.ok) {
           setIsMobileOnly(json.isMobileOnly);
         }
@@ -261,19 +297,55 @@ export default function MobileDispatchAdminPage() {
     }
   }
 
-  async function reviewApplication(id: string, decision: 'APPROVE' | 'REJECT') {
-    const res = await fetch('/api/v1/spa/applications', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, decision }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      toast.error(json.error || 'Could not update application');
-      return;
+  async function reviewApplication(app: ApplicationRow, decision: 'APPROVE' | 'REJECT') {
+    setReviewingAppId(app.id);
+    try {
+      const commissionRaw = appCommissionMap[app.id];
+      const commissionPct =
+        commissionRaw !== undefined && commissionRaw.trim() !== ''
+          ? Math.min(100, Math.max(0, Number(commissionRaw)))
+          : undefined;
+      const assignedZoneIds = appZonesMap[app.id] ?? app.requestedZoneIds;
+      const rejectionReason = appRejectReasonMap[app.id]?.trim() || undefined;
+      const res = await fetch('/api/v1/spa/applications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: app.id,
+          decision,
+          ...(decision === 'APPROVE'
+            ? {
+                assignedZoneIds,
+                ...(commissionPct !== undefined && Number.isFinite(commissionPct)
+                  ? { defaultCommissionPercent: commissionPct }
+                  : {}),
+              }
+            : { ...(rejectionReason ? { rejectionReason } : {}) }),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not update application');
+        return;
+      }
+      if (decision === 'APPROVE') {
+        if (json.inviteSent) {
+          toast.success('Specialist approved! Login & password setup email sent.');
+        } else if (json.inviteWarning) {
+          toast.success(`Specialist approved & account created. (${json.inviteWarning})`);
+        } else {
+          toast.success('Specialist approved & added with login account');
+        }
+      } else {
+        toast.success(
+          json.emailSent ? 'Application rejected & applicant notified' : 'Application rejected',
+        );
+      }
+      setExpandedAppId(null);
+      await loadAll();
+    } finally {
+      setReviewingAppId(null);
     }
-    toast.success(decision === 'APPROVE' ? 'Specialist approved & added' : 'Application rejected');
-    await loadAll();
   }
 
   async function reviewPhotos(therapistId: string, decision: 'APPROVE' | 'REJECT') {
@@ -708,53 +780,295 @@ export default function MobileDispatchAdminPage() {
         <div className="space-y-3">
           {applications.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
-              No specialist applications yet. Share <code>/spa-book/&lt;your-slug&gt;/apply</code> so therapists and nail technicians can apply.
+              No specialist applications yet. Share <code>/spa-book/&lt;your-slug&gt;/apply</code> so therapists, barbers, and nail technicians can apply.
             </p>
           ) : (
-            applications.map((app) => (
-              <div
-                key={app.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-white">{app.fullName}</span>
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
-                      {app.status}
-                    </span>
-                    <span className="rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
-                      {app.payoutSchedule}
-                    </span>
+            applications.map((app) => {
+              const isExpanded = expandedAppId === app.id;
+              const isBusy = reviewingAppId === app.id;
+              const photos = app.kyc?.photos ?? [];
+              const selectedZones = appZonesMap[app.id] ?? app.requestedZoneIds;
+              const commissionVal = appCommissionMap[app.id] ?? '50';
+              const toggleAppZone = (zoneId: string) => {
+                setAppZonesMap((prev) => {
+                  const cur = prev[app.id] ?? app.requestedZoneIds;
+                  const next = cur.includes(zoneId)
+                    ? cur.filter((z) => z !== zoneId)
+                    : [...cur, zoneId];
+                  return { ...prev, [app.id]: next };
+                });
+              };
+
+              return (
+                <div
+                  key={app.id}
+                  className="space-y-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4"
+                >
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-white">{app.fullName}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            app.status === 'APPROVED'
+                              ? 'bg-emerald-500/15 text-emerald-200'
+                              : app.status === 'REJECTED'
+                                ? 'bg-rose-500/15 text-rose-200'
+                                : 'bg-white/10 text-cyan-200'
+                          }`}
+                        >
+                          {app.status}
+                        </span>
+                        <span className="rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
+                          {app.payoutSchedule}
+                        </span>
+                        {photos.length > 0 && (
+                          <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-300">
+                            {photos.length} photo(s)
+                          </span>
+                        )}
+                        {app.kyc?.idDocumentUrl && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                            ID Uploaded
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {app.email} · {app.phone}
+                      </div>
+                      <div className="text-xs text-slate-300">
+                        {app.specialties.join(', ')} · {app.country}
+                        {app.state ? ` / ${app.state}` : ''}
+                        {app.requestedZoneIds.length > 0 ? ` · ${app.requestedZoneIds.length} zone(s)` : ''}
+                      </div>
+                      {app.status === 'REJECTED' && app.rejectionReason && (
+                        <div className="text-[11px] text-rose-300">Reason: {app.rejectionReason}</div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedAppId(isExpanded ? null : app.id)}
+                        className="rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10"
+                      >
+                        {isExpanded ? 'Hide KYC Details' : 'Review KYC & Docs'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-400">
-                    {app.email} · {app.phone}
-                  </div>
-                  <div className="text-xs text-slate-300">
-                    {app.specialties.join(', ')} · {app.country}
-                    {app.state ? ` / ${app.state}` : ''}
-                    {app.requestedZoneIds.length > 0 ? ` · ${app.requestedZoneIds.length} zone(s)` : ''}
-                  </div>
+
+                  {isExpanded && (
+                    <div className="space-y-4 border-t border-white/10 pt-4 text-xs">
+                      {/* Uploaded Photos */}
+                      {photos.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                            Profile Photos ({photos.length})
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                            {photos.map((url, idx) => (
+                              <a
+                                key={`${app.id}-photo-${idx}`}
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="relative block overflow-hidden rounded-xl border border-white/10 bg-[#07101c]"
+                              >
+                                <img
+                                  src={url}
+                                  alt={`${app.fullName} photo ${idx + 1}`}
+                                  className="aspect-[4/5] w-full object-cover object-top"
+                                />
+                                {idx === 0 && (
+                                  <span className="absolute left-1 top-1 rounded bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold uppercase text-slate-950">
+                                    Cover
+                                  </span>
+                                )}
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* KYC & Verification Info */}
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5 rounded-xl border border-white/10 bg-[#07101c] p-3">
+                          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Identity &amp; Documents
+                          </div>
+                          <div>
+                            <span className="text-slate-400">ID Type:</span>{' '}
+                            <span className="text-white">{app.kyc?.idDocumentType || 'Not provided'}</span>
+                          </div>
+                          {app.kyc?.idNumber && (
+                            <div>
+                              <span className="text-slate-400">ID Number:</span>{' '}
+                              <span className="font-mono text-white">{app.kyc.idNumber}</span>
+                            </div>
+                          )}
+                          {app.kyc?.countryVerificationField && (
+                            <div>
+                              <span className="text-slate-400">{app.kyc.countryVerificationField}:</span>{' '}
+                              <span className="font-mono text-white">
+                                {app.kyc.countryVerificationValue || '—'}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex flex-wrap gap-2 pt-1.5">
+                            {app.kyc?.idDocumentUrl && (
+                              <a
+                                href={app.kyc.idDocumentUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/30"
+                              >
+                                View Gov ID (5m signed link)
+                              </a>
+                            )}
+                            {app.certificationUrl && (
+                              <a
+                                href={app.certificationUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-lg bg-teal-500/20 px-2.5 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/30"
+                              >
+                                View Certification / Portfolio
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 rounded-xl border border-white/10 bg-[#07101c] p-3">
+                          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                            Safety &amp; Background
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Emergency Contact:</span>{' '}
+                            <span className="text-white">
+                              {app.kyc?.emergencyContactName || '—'}
+                              {app.kyc?.emergencyContactPhone ? ` (${app.kyc.emergencyContactPhone})` : ''}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Residential Address:</span>{' '}
+                            <span className="text-white">{app.kyc?.residentialAddress || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Background Consent:</span>{' '}
+                            <span className={app.kyc?.backgroundConsent ? 'text-emerald-300 font-semibold' : 'text-amber-300'}>
+                              {app.kyc?.backgroundConsent ? 'Confirmed' : 'Not confirmed'}
+                            </span>
+                          </div>
+                          {app.bio && (
+                            <div className="pt-1 text-slate-300">
+                              <span className="text-slate-400">Bio:</span> {app.bio}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Pre-Approval Controls (PENDING only) */}
+                      {app.status === 'PENDING' && (
+                        <div className="space-y-3 rounded-xl border border-cyan-500/20 bg-[#07101c] p-3.5">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="block">
+                              <span className="text-[11px] font-semibold text-slate-300">
+                                Default Service Commission (%)
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step={1}
+                                value={commissionVal}
+                                onChange={(e) =>
+                                  setAppCommissionMap((prev) => ({
+                                    ...prev,
+                                    [app.id]: e.target.value,
+                                  }))
+                                }
+                                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#0b1727] px-3 text-xs text-white outline-none focus:border-cyan-400"
+                              />
+                              <span className="mt-0.5 block text-[10px] text-slate-500">
+                                Travel zone fees are passed through separately per property setting.
+                              </span>
+                            </label>
+                            <label className="block">
+                              <span className="text-[11px] font-semibold text-slate-300">
+                                Rejection Reason (optional, emailed on reject)
+                              </span>
+                              <input
+                                type="text"
+                                value={appRejectReasonMap[app.id] ?? ''}
+                                onChange={(e) =>
+                                  setAppRejectReasonMap((prev) => ({
+                                    ...prev,
+                                    [app.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="e.g. Blurry ID photo — please reapply with a clearer scan"
+                                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#0b1727] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
+                              />
+                            </label>
+                          </div>
+
+                          {availableZones.length > 0 && (
+                            <div className="space-y-1.5">
+                              <span className="text-[11px] font-semibold text-slate-300">
+                                Assigned Service Zones ({selectedZones.length} selected)
+                              </span>
+                              <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+                                {availableZones.map((zone) => {
+                                  const active = selectedZones.includes(zone.id);
+                                  return (
+                                    <button
+                                      key={`${app.id}-z-${zone.id}`}
+                                      type="button"
+                                      onClick={() => toggleAppZone(zone.id)}
+                                      className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
+                                        active
+                                          ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                                          : 'border-white/10 bg-white/5 text-slate-400 hover:text-white'
+                                      }`}
+                                    >
+                                      {zone.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                            <span className="text-[11px] text-slate-400">
+                              Approving automatically creates a therapist login &amp; sends a secure set-password invite link.
+                            </span>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => reviewApplication(app, 'APPROVE')}
+                                className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                {isBusy ? 'Processing…' : 'Approve & Send Login Invite'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => reviewApplication(app, 'REJECT')}
+                                className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                              >
+                                <XCircle className="h-3.5 w-3.5" /> Reject
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {app.status === 'PENDING' && (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => reviewApplication(app.id, 'APPROVE')}
-                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => reviewApplication(app.id, 'REJECT')}
-                      className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
-                    >
-                      <XCircle className="h-3.5 w-3.5" /> Reject
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : tab === 'photos' ? (

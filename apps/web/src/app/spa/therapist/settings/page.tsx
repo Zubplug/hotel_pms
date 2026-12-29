@@ -6,6 +6,7 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { cn } from '@/lib/utils';
 import { MobilePayoutSettingsCard } from '@/components/spa/therapist/MobilePayoutSettingsCard';
 import { TherapistPhotosCard } from '@/components/spa/therapist/TherapistPhotosCard';
+import { TherapistServicesCard } from '@/components/spa/therapist/TherapistServicesCard';
 
 const PREF_KEY = 'lodgecore_therapist_ui_prefs_v1';
 
@@ -93,6 +94,8 @@ export default function SpaTherapistSettingsPage() {
       </section>
 
       <TherapistPhotosCard />
+
+      <TherapistServicesCard />
 
       <MobilePayoutSettingsCard />
 

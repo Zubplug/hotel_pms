@@ -237,6 +237,37 @@ export async function POST(
       },
     });
 
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.LODGECORE_FROM_EMAIL;
+    if (apiKey && from) {
+      const esc = (v: string) =>
+        v.replace(/[&<>'"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[c] || c);
+      const html = `<div style="margin:0;padding:24px 12px;background:#f4f5f7;font-family:Inter,Arial,sans-serif;line-height:1.6;color:#172033">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden">
+    <div style="background:#08111e;padding:22px 26px;border-bottom:2px solid #d894a3">
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#d894a3">${esc(location.name)}</div>
+      <h1 style="margin:6px 0 0;font-size:18px;font-weight:700;color:#ffffff">Application Received</h1>
+    </div>
+    <div style="padding:24px 26px;font-size:14px;color:#334155">
+      <p style="margin:0 0 12px">Hello <strong>${esc(resolvedFullName)}</strong>,</p>
+      <p style="margin:0 0 12px">Thank you for applying to join <strong>${esc(location.name)}</strong> as a mobile specialist. Our team is reviewing your documents and profile photos.</p>
+      <p style="margin:0 0 12px">Once approved, we will email you a secure link to set your password and access your specialist dashboard.</p>
+      <p style="margin:14px 0 0;font-size:12px;color:#64748b">Reference ID: <code>${esc(application.id)}</code></p>
+    </div>
+  </div>
+</div>`;
+      fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from,
+          to: [body.email.toLowerCase()],
+          subject: `Application received — ${location.name}`,
+          html,
+        }),
+      }).catch(() => {});
+    }
+
     return NextResponse.json({ application }, { status: 201 });
   } catch {
     return NextResponse.json(
