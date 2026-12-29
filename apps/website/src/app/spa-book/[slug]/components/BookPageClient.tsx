@@ -69,8 +69,11 @@ export function BookPageClient({
   );
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(initialVariantId ?? null);
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>(initialAddonIds);
-  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("IN_SPA");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(
+    spa.operatingMode === "MOBILE_ONLY" ? "HOME_SERVICE" : "IN_SPA",
+  );
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [selectedDeliveryZoneId, setSelectedDeliveryZoneId] = useState("");
   const [selectedEquipmentId, setSelectedEquipmentId] = useState("");
   const [preferredTherapistId, setPreferredTherapistId] = useState(initialTherapistId ?? "");
   const [consultationChannel, setConsultationChannel] = useState<"CHAT" | "VOICE" | "VIDEO">("CHAT");
@@ -254,6 +257,10 @@ export function BookPageClient({
                 deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
                   ? deliveryAddress.trim()
                   : null,
+              deliveryZoneId:
+                deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
+                  ? selectedDeliveryZoneId || null
+                  : null,
               scheduledStartIso: chosenSlot.startIso,
               customerType: effectiveCustomerType,
               roomNumber: effectiveCustomerType === "HOTEL_GUEST" ? roomNumber : null,
@@ -299,6 +306,10 @@ export function BookPageClient({
           deliveryAddress:
             deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
               ? deliveryAddress.trim()
+              : null,
+          deliveryZoneId:
+            deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
+              ? selectedDeliveryZoneId || null
               : null,
           scheduledStartIso: chosenSlot.startIso,
           customerType: effectiveCustomerType,
@@ -397,7 +408,12 @@ export function BookPageClient({
         deliveryMode={deliveryMode}
         onDeliveryModeChange={setDeliveryMode}
         deliveryAddress={deliveryAddress}
-        onDeliveryAddressChange={setDeliveryAddress}
+        onDeliveryAddressChange={(v) => {
+          setDeliveryAddress(v);
+          if (selectedDeliveryZoneId) setSelectedDeliveryZoneId("");
+        }}
+        selectedDeliveryZoneId={selectedDeliveryZoneId}
+        onDeliveryZoneIdChange={setSelectedDeliveryZoneId}
         selectedEquipmentId={selectedEquipmentId}
         onEquipmentChange={setSelectedEquipmentId}
         preferredTherapistId={preferredTherapistId}

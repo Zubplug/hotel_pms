@@ -4,9 +4,11 @@ import React from "react";
 import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import {
   computeSpaServiceSelectionPricing,
+  matchSpaDeliveryZone,
   resolveSpaVariantUnitPrice,
   selectSpaConsentTemplatesForVariant,
   selectSpaFormFieldsForVariant,
+  type SpaDeliveryZone,
 } from "@hotel-pms/types";
 import {
   DELIVERY_MODE_META,
@@ -61,6 +63,8 @@ type BookingFlowViewProps = {
   onDeliveryModeChange: (m: DeliveryMode) => void;
   deliveryAddress: string;
   onDeliveryAddressChange: (v: string) => void;
+  selectedDeliveryZoneId: string;
+  onDeliveryZoneIdChange: (id: string) => void;
   selectedEquipmentId: string;
   onEquipmentChange: (id: string) => void;
   preferredTherapistId: string;
@@ -167,9 +171,41 @@ export function BookingFlowView(p: BookingFlowViewProps) {
     ? p.deliveryMode
     : supportedDeliveryModes[0] ?? (isMobileOnly ? "HOME_SERVICE" : "IN_SPA");
 
+  const dispatchZones: SpaDeliveryZone[] = (p.spa.deliveryZones ?? [])
+    .filter((z) => z.isActive !== false && z.scope !== "PRODUCT_SHIPPING")
+    .map((z) => ({
+      id: z.id,
+      name: z.name,
+      deliveryFee: Number(z.deliveryFee || 0),
+      estimatedMinutes: z.estimatedMinutes ?? null,
+      travelBufferMinutes: null,
+      matchKeywords: z.matchKeywords ?? [],
+      postalCodes: z.postalCodes ?? [],
+      isActive: z.isActive !== false,
+      scope: z.scope ?? "BOTH",
+      country: z.country ?? null,
+      city: z.city ?? null,
+    }));
+  const hasDispatchZones = dispatchZones.length > 0;
+  const travelFeeMode = p.spa.travelFeeMode ?? (isMobileOnly ? "ALL_INCLUSIVE" : "ZONE_BASED");
+  const isOutsideCallout = effectiveDeliveryMode === "HOME_SERVICE" || effectiveDeliveryMode === "OFFICE_SERVICE";
+  const zoneMatch =
+    isOutsideCallout && hasDispatchZones
+      ? matchSpaDeliveryZone(dispatchZones, p.deliveryAddress, p.selectedDeliveryZoneId || null)
+      : { zone: null, matches: [] as SpaDeliveryZone[], autoMatched: false };
+
   const feeForMode = (mode: DeliveryMode) => {
     if (mode === "IN_SPA") return 0;
     const svcO = selectedService?.deliverySurcharges?.[mode];
+    const baseSurcharge = svcO != null && Number.isFinite(Number(svcO)) ? Number(svcO) : 0;
+    if (isMobileOnly) {
+      if (travelFeeMode === "ALL_INCLUSIVE") return 0;
+      if (travelFeeMode === "FLAT") return Math.max(0, Number(p.spa.flatCalloutFee || 0));
+      if (mode === effectiveDeliveryMode && zoneMatch.zone) {
+        return baseSurcharge + Math.max(0, Number(zoneMatch.zone.deliveryFee || 0));
+      }
+      return baseSurcharge;
+    }
     if (svcO != null && Number.isFinite(Number(svcO))) return Number(svcO);
     const locF = p.spa.deliveryFeeConfig?.[mode];
     if (locF != null && Number.isFinite(Number(locF))) return Number(locF);
@@ -478,34 +514,89 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                   })}
                 </select>
                 <p className="mt-1.5 text-[11px] leading-snug text-[color:var(--muted)]">
-                  {DELIVERY_MODE_META[effectiveDeliveryMode].desc}
+                  {DELIVERY_MODE_META[effectiveDeliveryMode].desc}.
                   {effectiveDeliveryMode !== "IN_SPA"
                     ? deliverySurcharge > 0
                       ? ` A callout fee of ${fmtNaira(deliverySurcharge)} applies for outside-spa service.`
-                      : " Outside-spa service may cost an extra callout fee."
+                      : travelFeeMode === "ALL_INCLUSIVE" && isMobileOnly
+                        ? " Travel fee is included in the treatment price."
+                        : " Enter your city or area below to match your travel fee."
                     : ""}
                 </p>
               </div>
             )}
 
             {(effectiveDeliveryMode === "HOME_SERVICE" || effectiveDeliveryMode === "OFFICE_SERVICE") && (
-              <div>
-                <label className="spa-label" htmlFor="delivery-addr">
-                  {isMobileOnly ? "Callout address & landmark (required)" : "Callout address"}
-                </label>
-                <input
-                  id="delivery-addr"
-                  required
-                  value={p.deliveryAddress}
-                  onChange={(e) => p.onDeliveryAddressChange(e.target.value)}
-                  placeholder="Street address, estate or office suite, and closest landmark"
-                  className="spa-field min-w-0"
-                />
-                {isMobileOnly && (
-                  <p className="mt-1 text-[11px] text-[color:var(--muted)]">
-                    Include a clear area name (for travel fee matching) and nearest landmark so your therapist can locate you easily.
-                    {p.spa.requireArrivalPin ? " You will receive a 6-digit arrival PIN after booking to verify your therapist." : ""}
-                  </p>
+              <div className="space-y-2">
+                <div>
+                  <label className="spa-label" htmlFor="delivery-addr">
+                    {isMobileOnly ? "Callout address & landmark (required)" : "Callout address"}
+                  </label>
+                  <input
+                    id="delivery-addr"
+                    required
+                    value={p.deliveryAddress}
+                    onChange={(e) => p.onDeliveryAddressChange(e.target.value)}
+                    placeholder="Street address, estate or office suite, and closest landmark"
+                    className="spa-field min-w-0"
+                  />
+                  {isMobileOnly && (
+                    <p className="mt-1 text-[11px] text-[color:var(--muted)]">
+                      Include a clear area name (for travel fee matching) and nearest landmark so your therapist can locate you easily.
+                      {p.spa.requireArrivalPin ? " You will receive a 6-digit arrival PIN after booking to verify your therapist." : ""}
+                    </p>
+                  )}
+                </div>
+
+                {hasDispatchZones && (
+                  <div className="space-y-1.5">
+                    {zoneMatch.zone && zoneMatch.autoMatched ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#b9dec9] bg-[#eef7f1] px-3 py-2 text-[11px] text-[#1a6847]">
+                        <span className="font-semibold">
+                          Auto-matched: {zoneMatch.zone.name}
+                          {zoneMatch.zone.estimatedMinutes ? ` · ~${zoneMatch.zone.estimatedMinutes} min` : ""}
+                        </span>
+                        <span className="font-bold tabular-nums">
+                          {travelFeeMode === "ALL_INCLUSIVE"
+                            ? "Included"
+                            : deliverySurcharge > 0
+                              ? `+${fmtNaira(deliverySurcharge)}`
+                              : "Free"}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {(!zoneMatch.zone || !zoneMatch.autoMatched) && (
+                      <div>
+                        <label className="spa-label" htmlFor="booking-service-zone">
+                          Service city / area
+                        </label>
+                        <select
+                          id="booking-service-zone"
+                          value={zoneMatch.zone?.id ?? p.selectedDeliveryZoneId}
+                          onChange={(e) => p.onDeliveryZoneIdChange(e.target.value)}
+                          className="spa-field text-xs"
+                          required={isMobileOnly}
+                        >
+                          <option value="">
+                            {zoneMatch.matches.length > 1
+                              ? "Multiple cities match — select your area"
+                              : "Select your service city / area"}
+                          </option>
+                          {dispatchZones.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {z.name}
+                              {travelFeeMode === "ALL_INCLUSIVE"
+                                ? " — Included"
+                                : Number(z.deliveryFee) > 0
+                                  ? ` — +${fmtNaira(Number(z.deliveryFee))}`
+                                  : " — Free"}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}

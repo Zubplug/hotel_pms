@@ -130,6 +130,7 @@ export function SpaBookingClient(props: {
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("IN_SPA");
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [selectedDeliveryZoneId, setSelectedDeliveryZoneId] = useState("");
   const [selectedEquipmentId, setSelectedEquipmentId] = useState("");
   const [preferredTherapistId, setPreferredTherapistId] = useState("");
   const [consultationChannel, setConsultationChannel] = useState<"CHAT" | "VOICE" | "VIDEO">("CHAT");
@@ -520,6 +521,10 @@ export function SpaBookingClient(props: {
                 deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
                   ? deliveryAddress.trim()
                   : null,
+              deliveryZoneId:
+                deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
+                  ? selectedDeliveryZoneId || null
+                  : null,
               scheduledStartIso: chosenSlot.startIso,
               customerType: effectiveCustomerType,
               roomNumber: effectiveCustomerType === "HOTEL_GUEST" ? roomNumber : null,
@@ -561,6 +566,10 @@ export function SpaBookingClient(props: {
           deliveryAddress:
             deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
               ? deliveryAddress.trim()
+              : null,
+          deliveryZoneId:
+            deliveryMode === "HOME_SERVICE" || deliveryMode === "OFFICE_SERVICE"
+              ? selectedDeliveryZoneId || null
               : null,
           scheduledStartIso: chosenSlot.startIso,
           customerType: effectiveCustomerType,
@@ -1173,7 +1182,12 @@ export function SpaBookingClient(props: {
             deliveryMode={deliveryMode}
             onDeliveryModeChange={setDeliveryMode}
             deliveryAddress={deliveryAddress}
-            onDeliveryAddressChange={setDeliveryAddress}
+            onDeliveryAddressChange={(v) => {
+              setDeliveryAddress(v);
+              if (selectedDeliveryZoneId) setSelectedDeliveryZoneId("");
+            }}
+            selectedDeliveryZoneId={selectedDeliveryZoneId}
+            onDeliveryZoneIdChange={setSelectedDeliveryZoneId}
             selectedEquipmentId={selectedEquipmentId}
             onEquipmentChange={setSelectedEquipmentId}
             preferredTherapistId={preferredTherapistId}

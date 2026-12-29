@@ -393,6 +393,8 @@ export async function loadSpaPortalData(
       onlinePaymentMode: extractSpaOnlinePaymentMode(location.deliveryFeeConfig),
       operatingMode: extractSpaOperatingMode(location.deliveryFeeConfig),
       requireArrivalPin: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).requireArrivalPin,
+      travelFeeMode: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).travelFeeMode,
+      flatCalloutFee: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).flatCalloutFee,
       enabledHubCategories: configuredHubCategories,
       activeHubCategories,
     },

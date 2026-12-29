@@ -60,6 +60,8 @@ export type SpaInfo = {
   onlinePaymentMode?: "PAY_ONLINE" | "PAY_AT_SPA" | "BOTH";
   operatingMode?: "IN_SPA_ONLY" | "HYBRID" | "MOBILE_ONLY";
   requireArrivalPin?: boolean;
+  travelFeeMode?: "ALL_INCLUSIVE" | "FLAT" | "ZONE_BASED";
+  flatCalloutFee?: number;
   enabledHubCategories?: SpaServiceHubKey[] | null;
   activeHubCategories?: SpaServiceHubKey[];
 };

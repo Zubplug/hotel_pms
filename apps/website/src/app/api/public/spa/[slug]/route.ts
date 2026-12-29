@@ -226,6 +226,8 @@ export async function GET(
       onlinePaymentMode: extractSpaOnlinePaymentMode(location.deliveryFeeConfig),
       operatingMode: extractSpaOperatingMode(location.deliveryFeeConfig),
       requireArrivalPin: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).requireArrivalPin,
+      travelFeeMode: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).travelFeeMode,
+      flatCalloutFee: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).flatCalloutFee,
       enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
       organizationName: property.bookingSite?.siteName || organization.name,
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,
