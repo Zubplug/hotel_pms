@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import prisma from "@hotel-pms/db";
 import { signPublicCatalogUrl } from "@hotel-pms/storage";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
@@ -396,6 +397,21 @@ export async function loadSpaPortalData(
       requireArrivalPin: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).requireArrivalPin,
       travelFeeMode: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).travelFeeMode,
       flatCalloutFee: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).flatCalloutFee,
+      visitorCountry: await (async () => {
+        try {
+          const h = await headers();
+          return (
+            h.get("x-vercel-ip-country")?.toUpperCase() ||
+            h.get("cf-ipcountry")?.toUpperCase() ||
+            h.get("x-country-code")?.toUpperCase() ||
+            h.get("x-geo-country")?.toUpperCase() ||
+            property.country ||
+            null
+          );
+        } catch {
+          return property.country || null;
+        }
+      })(),
       enabledHubCategories: configuredHubCategories,
       activeHubCategories,
     },

@@ -153,7 +153,6 @@ export function ProductsPageClient({
   const [visitorCountry, setVisitorCountry] = useState<string | null>(
     spa.visitorCountry ?? null,
   );
-  const [showAllCountries, setShowAllCountries] = useState(false);
 
   useEffect(() => {
     if (spa.visitorCountry) {
@@ -174,34 +173,60 @@ export function ProductsPageClient({
     };
   }, [slug, spa.visitorCountry]);
 
+  const [selectedCountry, setSelectedCountry] = useState<string>("");
+  const userPickedCountryRef = React.useRef(false);
+
   const deliveryZones = useMemo(
     () => (spa.deliveryZones ?? []).filter((z) => z.isActive !== false && z.scope !== "THERAPIST_DISPATCH"),
     [spa.deliveryZones],
   );
+  const normalizedDeliveryZones = useMemo(
+    () =>
+      deliveryZones.map((z) => ({
+        id: z.id,
+        name: z.name,
+        deliveryFee: Number(z.deliveryFee || 0),
+        estimatedMinutes: z.estimatedMinutes ?? null,
+        travelBufferMinutes: null,
+        matchKeywords: z.matchKeywords ?? [],
+        postalCodes: z.postalCodes ?? [],
+        isActive: z.isActive !== false,
+        scope: z.scope ?? "BOTH",
+        country: z.country ?? null,
+        city: z.city ?? null,
+      })) as SpaDeliveryZone[],
+    [deliveryZones],
+  );
+  const availableCountries = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const z of normalizedDeliveryZones) {
+      const c = (z.country ?? "").trim();
+      if (c && !map.has(c.toLowerCase())) map.set(c.toLowerCase(), c);
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [normalizedDeliveryZones]);
+
+  useEffect(() => {
+    if (userPickedCountryRef.current || availableCountries.length === 0) return;
+    const match = filterZonesByVisitorCountry(normalizedDeliveryZones, visitorCountry);
+    if (match.isFiltered && match.matchedCountry) {
+      setSelectedCountry(match.matchedCountry);
+    } else if (!selectedCountry) {
+      setSelectedCountry(availableCountries[0]);
+    }
+  }, [visitorCountry, availableCountries, normalizedDeliveryZones, selectedCountry]);
+
   const countryScopedZones = useMemo(
     () =>
       filterZonesByVisitorCountry(
-        deliveryZones.map((z) => ({
-          id: z.id,
-          name: z.name,
-          deliveryFee: Number(z.deliveryFee || 0),
-          estimatedMinutes: z.estimatedMinutes ?? null,
-          travelBufferMinutes: null,
-          matchKeywords: z.matchKeywords ?? [],
-          postalCodes: z.postalCodes ?? [],
-          isActive: z.isActive !== false,
-          scope: z.scope ?? "BOTH",
-          country: z.country ?? null,
-          city: z.city ?? null,
-        })) as SpaDeliveryZone[],
-        visitorCountry,
+        normalizedDeliveryZones,
+        selectedCountry || visitorCountry,
       ),
-    [deliveryZones, visitorCountry],
+    [normalizedDeliveryZones, selectedCountry, visitorCountry],
   );
-  const dropdownDeliveryZones =
-    !showAllCountries && countryScopedZones.isFiltered
-      ? countryScopedZones.zones
-      : deliveryZones;
+  const dropdownDeliveryZones = countryScopedZones.isFiltered
+    ? countryScopedZones.zones
+    : deliveryZones;
   const hasDeliveryZones = deliveryZones.length > 0;
 
   const zoneMatch = useMemo(() => {
@@ -986,46 +1011,57 @@ export function ProductsPageClient({
                               </div>
                             ) : null}
                             {(!zoneMatch.zone || !zoneMatch.autoMatched) && (
-                              <div>
-                                <div className="flex items-center justify-between gap-2">
+                              <div className="space-y-2.5">
+                                {availableCountries.length > 1 && (
+                                  <div>
+                                    <label className="spa-label" htmlFor="shop-delivery-country">
+                                      Country
+                                    </label>
+                                    <select
+                                      id="shop-delivery-country"
+                                      value={selectedCountry || countryScopedZones.matchedCountry || availableCountries[0]}
+                                      onChange={(e) => {
+                                        userPickedCountryRef.current = true;
+                                        setSelectedCountry(e.target.value);
+                                        setSelectedDeliveryZoneId("");
+                                      }}
+                                      className="spa-field text-xs"
+                                    >
+                                      {availableCountries.map((countryName) => (
+                                        <option key={countryName} value={countryName}>
+                                          {countryName}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
+                                <div>
                                   <label className="spa-label" htmlFor="shop-delivery-zone">
                                     Delivery area
-                                    {!showAllCountries && countryScopedZones.matchedCountry
+                                    {countryScopedZones.matchedCountry
                                       ? ` (${countryScopedZones.matchedCountry})`
                                       : ""}
                                   </label>
-                                  {countryScopedZones.isFiltered &&
-                                    deliveryZones.length > countryScopedZones.zones.length && (
-                                      <button
-                                        type="button"
-                                        onClick={() => setShowAllCountries((v) => !v)}
-                                        className="text-[11px] font-semibold text-[color:var(--brand-text)] underline underline-offset-2"
-                                      >
-                                        {showAllCountries
-                                          ? `Only ${countryScopedZones.matchedCountry}`
-                                          : "Show all countries"}
-                                      </button>
-                                    )}
-                                </div>
-                                <select
-                                  id="shop-delivery-zone"
-                                  value={zoneMatch.zone?.id ?? selectedDeliveryZoneId}
-                                  onChange={(e) => setSelectedDeliveryZoneId(e.target.value)}
-                                  className="spa-field text-xs"
-                                  required
-                                >
-                                  <option value="">
-                                    {zoneMatch.matches.length > 1
-                                      ? "Multiple areas match — select your area"
-                                      : "Select your delivery area"}
-                                  </option>
-                                  {dropdownDeliveryZones.map((z) => (
-                                    <option key={z.id} value={z.id}>
-                                      {z.name} — {Number(z.deliveryFee) > 0 ? fmtNaira(Number(z.deliveryFee)) : "Free"}
-                                      {z.estimatedMinutes ? ` (~${z.estimatedMinutes} min)` : ""}
+                                  <select
+                                    id="shop-delivery-zone"
+                                    value={zoneMatch.zone?.id ?? selectedDeliveryZoneId}
+                                    onChange={(e) => setSelectedDeliveryZoneId(e.target.value)}
+                                    className="spa-field text-xs"
+                                    required
+                                  >
+                                    <option value="">
+                                      {zoneMatch.matches.length > 1
+                                        ? "Multiple areas match — select your area"
+                                        : "Select your delivery area"}
                                     </option>
-                                  ))}
-                                </select>
+                                    {dropdownDeliveryZones.map((z) => (
+                                      <option key={z.id} value={z.id}>
+                                        {z.name} — {Number(z.deliveryFee) > 0 ? fmtNaira(Number(z.deliveryFee)) : "Free"}
+                                        {z.estimatedMinutes ? ` (~${z.estimatedMinutes} min)` : ""}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
                               </div>
                             )}
                           </div>

@@ -179,7 +179,8 @@ export function BookingFlowView(p: BookingFlowViewProps) {
   const [visitorCountry, setVisitorCountry] = React.useState<string | null>(
     p.spa.visitorCountry ?? null,
   );
-  const [showAllCountries, setShowAllCountries] = React.useState(false);
+  const [selectedCountry, setSelectedCountry] = React.useState<string>("");
+  const userPickedCountryRef = React.useRef(false);
 
   React.useEffect(() => {
     if (p.spa.visitorCountry) {
@@ -215,9 +216,31 @@ export function BookingFlowView(p: BookingFlowViewProps) {
       country: z.country ?? null,
       city: z.city ?? null,
     }));
-  const countryScoped = filterZonesByVisitorCountry(dispatchZones, visitorCountry);
-  const dropdownDispatchZones =
-    !showAllCountries && countryScoped.isFiltered ? countryScoped.zones : dispatchZones;
+
+  const availableCountries = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const z of dispatchZones) {
+      const c = (z.country ?? "").trim();
+      if (c && !map.has(c.toLowerCase())) map.set(c.toLowerCase(), c);
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [dispatchZones]);
+
+  React.useEffect(() => {
+    if (userPickedCountryRef.current || availableCountries.length === 0) return;
+    const match = filterZonesByVisitorCountry(dispatchZones, visitorCountry);
+    if (match.isFiltered && match.matchedCountry) {
+      setSelectedCountry(match.matchedCountry);
+    } else if (!selectedCountry) {
+      setSelectedCountry(availableCountries[0]);
+    }
+  }, [visitorCountry, availableCountries]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const countryScoped = filterZonesByVisitorCountry(
+    dispatchZones,
+    selectedCountry || visitorCountry,
+  );
+  const dropdownDispatchZones = countryScoped.isFiltered ? countryScoped.zones : dispatchZones;
   const hasDispatchZones = dispatchZones.length > 0;
   const travelFeeMode = p.spa.travelFeeMode ?? (isMobileOnly ? "ALL_INCLUSIVE" : "ZONE_BASED");
   const isOutsideCallout = effectiveDeliveryMode === "HOME_SERVICE" || effectiveDeliveryMode === "OFFICE_SERVICE";
@@ -678,49 +701,61 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                     ) : null}
 
                     {(!zoneMatch.zone || !zoneMatch.autoMatched) && (
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
+                      <div className="space-y-2.5">
+                        {availableCountries.length > 1 && (
+                          <div>
+                            <label className="spa-label" htmlFor="booking-service-country">
+                              Country
+                            </label>
+                            <select
+                              id="booking-service-country"
+                              value={selectedCountry || countryScoped.matchedCountry || availableCountries[0]}
+                              onChange={(e) => {
+                                userPickedCountryRef.current = true;
+                                setSelectedCountry(e.target.value);
+                                p.onDeliveryZoneIdChange("");
+                              }}
+                              className="spa-field text-xs"
+                            >
+                              {availableCountries.map((countryName) => (
+                                <option key={countryName} value={countryName}>
+                                  {countryName}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        <div>
                           <label className="spa-label" htmlFor="booking-service-zone">
                             Service city / area
-                            {!showAllCountries && countryScoped.matchedCountry
+                            {countryScoped.matchedCountry
                               ? ` (${countryScoped.matchedCountry})`
                               : ""}
                           </label>
-                          {countryScoped.isFiltered && dispatchZones.length > countryScoped.zones.length && (
-                            <button
-                              type="button"
-                              onClick={() => setShowAllCountries((v) => !v)}
-                              className="text-[11px] font-semibold text-[color:var(--brand-text)] underline underline-offset-2"
-                            >
-                              {showAllCountries
-                                ? `Only ${countryScoped.matchedCountry}`
-                                : "Show all countries"}
-                            </button>
-                          )}
-                        </div>
-                        <select
-                          id="booking-service-zone"
-                          value={zoneMatch.zone?.id ?? p.selectedDeliveryZoneId}
-                          onChange={(e) => p.onDeliveryZoneIdChange(e.target.value)}
-                          className="spa-field text-xs"
-                          required={isMobileOnly}
-                        >
-                          <option value="">
-                            {zoneMatch.matches.length > 1
-                              ? "Multiple cities match — select your area"
-                              : "Select your service city / area"}
-                          </option>
-                          {dropdownDispatchZones.map((z) => (
-                            <option key={z.id} value={z.id}>
-                              {z.name}
-                              {travelFeeMode === "ALL_INCLUSIVE"
-                                ? " — Included"
-                                : Number(z.deliveryFee) > 0
-                                  ? ` — +${fmtNaira(Number(z.deliveryFee))}`
-                                  : " — Free"}
+                          <select
+                            id="booking-service-zone"
+                            value={zoneMatch.zone?.id ?? p.selectedDeliveryZoneId}
+                            onChange={(e) => p.onDeliveryZoneIdChange(e.target.value)}
+                            className="spa-field text-xs"
+                            required={isMobileOnly}
+                          >
+                            <option value="">
+                              {zoneMatch.matches.length > 1
+                                ? "Multiple cities match — select your area"
+                                : "Select your service city / area"}
                             </option>
-                          ))}
-                        </select>
+                            {dropdownDispatchZones.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {z.name}
+                                {travelFeeMode === "ALL_INCLUSIVE"
+                                  ? " — Included"
+                                  : Number(z.deliveryFee) > 0
+                                    ? ` — +${fmtNaira(Number(z.deliveryFee))}`
+                                    : " — Free"}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                     )}
                   </div>
