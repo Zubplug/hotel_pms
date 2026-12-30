@@ -985,7 +985,7 @@ export default function SubscriptionWorkspace({ data, plans, addOns, discounts, 
       ═══════════════════════════════════════════════════ */}
       {activeTab === "catalogue" && (
         <div className="sub-tab-panel">
-          <div id="catalogue"><SubscriptionCatalogue plans={plans} addOns={addOns} discounts={discounts} properties={checkoutProperties} activeAddonCodes={activeAddonCodes} activeAddonPropertyIds={activeAddonPropertyIds} currentPlanCode={data.subscription?.planCode ?? null} hasActiveBaseSubscription={hasActiveBaseSubscription} trialEligible={trialEligible} /></div>
+          <div id="catalogue"><SubscriptionCatalogue plans={plans} addOns={addOns} discounts={discounts} properties={checkoutProperties} activeAddonCodes={activeAddonCodes} activeAddonPropertyIds={activeAddonPropertyIds} currentPlanCode={data.subscription?.planCode ?? null} isTrialing={data.subscription?.status === "TRIALING"} hasActiveBaseSubscription={hasActiveBaseSubscription} trialEligible={trialEligible} /></div>
         </div>
       )}
     </div>

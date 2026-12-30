@@ -658,6 +658,7 @@ function PlanCard({
   onStartTrial,
   onDetails,
   currentPlanCode,
+  isTrialing = false,
   isHighestPlan,
   trialEligible,
   discount,
@@ -669,6 +670,7 @@ function PlanCard({
   onStartTrial: (planCode: string) => void;
   onDetails: () => void;
   currentPlanCode: string | null;
+  isTrialing?: boolean;
   isHighestPlan: boolean;
   trialEligible: boolean;
   discount?: BillingDiscount;
@@ -690,9 +692,9 @@ function PlanCard({
   const currentRank = currentPlanCode ? planRank(currentPlanCode) : 0;
   const thisRank = planRank(plan.code);
   const isCurrent = Boolean(currentPlanCode && plan.code.toUpperCase() === currentPlanCode.toUpperCase());
-  const isLowerPlan = Boolean(currentRank && thisRank && thisRank < currentRank);
+  const isLowerPlan = !isTrialing && Boolean(currentRank && thisRank && thisRank < currentRank);
   const isUpgrade = Boolean(currentRank && thisRank > currentRank);
-  const planLocked = isCurrent || isLowerPlan;
+  const planLocked = !isTrialing && (isCurrent || isLowerPlan);
 
   return (
     <div className={`sub-plan-card${isPopular ? " sub-plan-card--popular" : ""}${isCurrent ? " sub-plan-card--current" : ""}${isLowerPlan ? " sub-plan-card--disabled" : ""}`} style={{
@@ -705,7 +707,7 @@ function PlanCard({
       )}
       {(isCurrent || isLowerPlan) && (
         <div className={`sub-plan-state-badge${isCurrent ? " sub-plan-state-badge--current" : ""}`}>
-          {isCurrent ? "Current plan" : "Lower tier"}
+          {isCurrent ? (isTrialing ? "Active trial" : "Current plan") : "Lower tier"}
         </div>
       )}
 
@@ -798,7 +800,7 @@ function PlanCard({
             disabled={busy !== null || (!trialEligible && !complete) || planLocked}
             onClick={() => trialEligible ? onStartTrial(plan.code) : onCheckout(`plan-${plan.id}`, prices.map(p => p.id), plan.id)}
           >
-            {busy === `plan-${plan.id}` ? (trialEligible ? "Starting trial…" : "Opening checkout…") : trialEligible ? "Start 7-day trial" : !complete ? "Price not available" : isCurrent ? "Current plan" : isLowerPlan ? "Unavailable" : isUpgrade ? (isHighestPlan ? "Upgrade →" : "Update plan →") : "Subscribe →"}
+            {busy === `plan-${plan.id}` ? (trialEligible ? "Starting trial…" : "Opening checkout…") : trialEligible ? "Start 7-day trial" : !complete ? "Price not available" : isCurrent ? (isTrialing ? "Subscribe now →" : "Current plan") : isLowerPlan ? "Unavailable" : isUpgrade ? (isHighestPlan ? "Upgrade →" : "Update plan →") : "Subscribe →"}
           </button>
         )}
       </div>
@@ -1005,6 +1007,7 @@ export default function SubscriptionCatalogue({
   activeAddonCodes,
   activeAddonPropertyIds,
   currentPlanCode,
+  isTrialing = false,
   hasActiveBaseSubscription,
   trialEligible,
 }: {
@@ -1015,6 +1018,7 @@ export default function SubscriptionCatalogue({
   activeAddonCodes: string[];
   activeAddonPropertyIds: Record<string, string[]>;
   currentPlanCode: string | null;
+  isTrialing?: boolean;
   hasActiveBaseSubscription: boolean;
   trialEligible: boolean;
 }) {
@@ -1198,6 +1202,7 @@ export default function SubscriptionCatalogue({
             onStartTrial={startTrial}
             onDetails={() => setDetails({ kind: "plan", value: plan })}
             currentPlanCode={currentPlanCode}
+            isTrialing={isTrialing}
             isHighestPlan={planRank(plan.code) === Math.max(...plans.map(candidate => planRank(candidate.code)))}
             trialEligible={trialEligible}
             discount={discounts.find(discount => discount.planId === plan.id)}
