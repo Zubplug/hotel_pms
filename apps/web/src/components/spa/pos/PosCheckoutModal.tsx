@@ -7,6 +7,7 @@ import {
   Building2,
   CheckCircle2,
   CreditCard,
+  Gift,
   Landmark,
   Plus,
   Smartphone,
@@ -43,6 +44,9 @@ export function PosCheckoutModal({
   loyaltyPointsUsed = 0,
   loyaltyDiscount = 0,
   voucherCode,
+  appliedGiftCard = null,
+  onApplyGiftCard,
+  onRemoveGiftCard,
   payments,
   onPaymentsChange,
   allowPartial,
@@ -75,6 +79,9 @@ export function PosCheckoutModal({
   loyaltyPointsUsed?: number;
   loyaltyDiscount?: number;
   voucherCode?: string | null;
+  appliedGiftCard?: { code: string; appliedAmount: number; remainingBalance: number; currency?: string } | null;
+  onApplyGiftCard?: (code: string) => Promise<void> | void;
+  onRemoveGiftCard?: () => void;
   payments: SplitPaymentLeg[];
   onPaymentsChange: (next: SplitPaymentLeg[]) => void;
   allowPartial: boolean;
@@ -86,16 +93,21 @@ export function PosCheckoutModal({
   onConfirm: () => void;
   isDesktopMode?: boolean;
 }) {
+  const [giftCardInput, setGiftCardInput] = React.useState('');
+  const [checkingGiftCard, setCheckingGiftCard] = React.useState(false);
+
   const paidTotal = useMemo(
     () => Math.round(payments.reduce((s, p) => s + (Number(p.amount) || 0), 0) * 100) / 100,
     [payments],
   );
-  const balanceDue = Math.round(Math.max(0, summary.netTotal - paidTotal) * 100) / 100;
-  const overpaid = Math.round(Math.max(0, paidTotal - summary.netTotal) * 100) / 100;
+  const giftCardDiscount = appliedGiftCard ? Number(appliedGiftCard.appliedAmount || 0) : 0;
+  const effectiveDue = Math.round(Math.max(0, summary.netTotal - giftCardDiscount) * 100) / 100;
+  const balanceDue = Math.round(Math.max(0, effectiveDue - paidTotal) * 100) / 100;
+  const overpaid = Math.round(Math.max(0, paidTotal - effectiveDue) * 100) / 100;
 
   if (!open) return null;
 
-  const isZeroDue = summary.netTotal <= 0;
+  const isZeroDue = effectiveDue <= 0;
   const missingFolioForRoomCharge =
     payments.some((p) => p.method === 'ROOM_CHARGE') && (!folioId || operatingMode !== 'HOTEL_INTEGRATED');
   const canConfirm =
@@ -107,7 +119,7 @@ export function PosCheckoutModal({
   const availableMethods = METHOD_META.filter((m) => !m.hotelOnly || operatingMode === 'HOTEL_INTEGRATED');
 
   const applyQuickSingleTender = (method: SplitPaymentLeg['method']) => {
-    onPaymentsChange([{ method, amount: summary.netTotal, reference: null }]);
+    onPaymentsChange([{ method, amount: effectiveDue, reference: null }]);
   };
 
   return (
@@ -232,10 +244,76 @@ export function PosCheckoutModal({
 
           {/* Right: Tender Builder */}
           <div className="lg:col-span-7 p-5 space-y-4">
+            {onApplyGiftCard && (
+              <div className="rounded-2xl border border-[#d4a853]/30 bg-[#d4a853]/[0.06] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#f0d290]">
+                    <Gift className="h-3.5 w-3.5" />
+                    Redeem E-Gift Card
+                  </span>
+                  {appliedGiftCard && onRemoveGiftCard && (
+                    <button
+                      type="button"
+                      onClick={onRemoveGiftCard}
+                      className="text-[11px] font-semibold text-rose-300 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+
+                {appliedGiftCard ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-emerald-200">{appliedGiftCard.code}</span>
+                      <span className="ml-2 text-emerald-100/80">
+                        Remaining after sale: {formatNaira(Math.max(0, appliedGiftCard.remainingBalance - appliedGiftCard.appliedAmount))}
+                      </span>
+                    </div>
+                    <strong className="shrink-0 font-bold text-emerald-300 tabular-nums">
+                      -{formatNaira(appliedGiftCard.appliedAmount)}
+                    </strong>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const clean = giftCardInput.trim().toUpperCase();
+                      if (!clean) return;
+                      setCheckingGiftCard(true);
+                      try {
+                        await onApplyGiftCard(clean);
+                        setGiftCardInput('');
+                      } finally {
+                        setCheckingGiftCard(false);
+                      }
+                    }}
+                    className="flex flex-col gap-2 sm:flex-row"
+                  >
+                    <input
+                      value={giftCardInput}
+                      onChange={(e) => setGiftCardInput(e.target.value.toUpperCase())}
+                      placeholder="GIFT-XXXXXX-XXXX"
+                      className="h-10 flex-1 rounded-xl border border-white/10 bg-[#07101c] px-3 font-mono text-xs uppercase text-white placeholder:text-slate-500 focus:border-[#d4a853]/60 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={checkingGiftCard || !giftCardInput.trim()}
+                      className="h-10 shrink-0 rounded-xl bg-[#d4a853] px-4 text-xs font-bold text-slate-950 transition hover:bg-[#e5c176] disabled:opacity-45"
+                    >
+                      {checkingGiftCard ? 'Checking…' : 'Apply Card'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
             {isZeroDue ? (
               <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5 text-center space-y-1">
                 <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-300" />
-                <div className="text-sm font-bold text-emerald-200">Fully Covered by Discounts / Loyalty Points</div>
+                <div className="text-sm font-bold text-emerald-200">
+                  {appliedGiftCard ? 'Fully Covered by E-Gift Card' : 'Fully Covered by Discounts / Loyalty Points'}
+                </div>
                 <p className="text-xs text-emerald-200/80">No additional cash or card tender required.</p>
               </div>
             ) : (

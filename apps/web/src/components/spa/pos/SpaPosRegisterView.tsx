@@ -153,6 +153,7 @@ export default function SpaPosPage() {
   const [brandFilter, setBrandFilter] = useState('ALL');
   const [apptStatusFilter, setApptStatusFilter] = useState<'ALL' | 'CHECKED_IN' | 'IN_PROGRESS' | 'COMPLETED'>('ALL');
   const [orderFilter, setOrderFilter] = useState<'ALL' | 'UNPAID' | 'PAID' | 'VOIDED'>('ALL');
+  const [productCategoryFilter, setProductCategoryFilter] = useState<string>('ALL');
   const [barcodeInput, setBarcodeInput] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
@@ -166,10 +167,17 @@ export default function SpaPosPage() {
   const [linkedAppointmentId, setLinkedAppointmentId] = useState<string | null>(null);
   const [recommendedNotes, setRecommendedNotes] = useState<string[]>([]);
 
-  // Vouchers
+  // Vouchers & E-Gift Cards
   const [vouchers, setVouchers] = useState<PromoVoucherRow[]>([]);
   const [voucherInput, setVoucherInput] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; name: string; discountAmount: number } | null>(null);
+  const [appliedGiftCard, setAppliedGiftCard] = useState<{
+    code: string;
+    spaLocationId: string;
+    remainingBalance: number;
+    appliedAmount: number;
+    currency?: string;
+  } | null>(null);
   const [voucherModalOpen, setVoucherModalOpen] = useState(false);
   const [voucherSaving, setVoucherSaving] = useState(false);
   const [voucherForm, setVoucherForm] = useState({
@@ -690,6 +698,7 @@ export default function SpaPosPage() {
     setTipAmount(0);
     setOrderNotes('');
     setAppliedVoucher(null);
+    setAppliedGiftCard(null);
     setVoucherInput('');
     setLinkedAppointmentId(null);
     setGuestId(null);
@@ -910,6 +919,54 @@ export default function SpaPosPage() {
     toast.success(`Applied ${code} (-${formatNaira(discount)})`);
   }
 
+  async function handleApplyGiftCard(rawCode: string) {
+    const code = rawCode.trim().toUpperCase();
+    if (!code) {
+      toast.error('Enter an E-Gift Card code to apply.');
+      return;
+    }
+    const res = await provider.spa.getGiftCards();
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    const list: any[] = Array.isArray(res.data)
+      ? res.data
+      : Array.isArray(res.data?.items)
+        ? res.data.items
+        : Array.isArray(res.data?.cards)
+          ? res.data.cards
+          : [];
+    const match = list.find((c) => String(c.code || '').trim().toUpperCase() === code);
+    if (!match) {
+      toast.error(`Gift card "${code}" was not found.`);
+      return;
+    }
+    const status = String(match.status || '').toUpperCase();
+    const balance = Number(match.remainingBalance ?? match.balance ?? match.amount ?? 0);
+    if (status === 'REDEEMED' || status === 'VOIDED' || status === 'CANCELLED' || balance <= 0) {
+      toast.error(`Gift card "${code}" has no remaining balance (${status || 'EMPTY'}).`);
+      return;
+    }
+    if (summary.netTotal <= 0) {
+      toast.error('Add items or load a bill before applying a gift card.');
+      return;
+    }
+    const appliedAmount = Math.min(balance, summary.netTotal);
+    setAppliedGiftCard({
+      code,
+      spaLocationId: String(match.spaLocationId || locationId || ''),
+      remainingBalance: balance,
+      appliedAmount,
+      currency: match.currency || 'NGN',
+    });
+    const remainingDue = Math.max(0, Math.round((summary.netTotal - appliedAmount) * 100) / 100);
+    if (payments.length === 1) {
+      setPayments([{ ...payments[0], amount: remainingDue }]);
+    }
+    toast.success(`Applied ${code} (-${formatNaira(appliedAmount)})`);
+  }
+
   async function handleConfirmCheckout() {
     if (cart.length === 0) return;
     if (!activeShift) {
@@ -937,6 +994,13 @@ export default function SpaPosPage() {
     const pointsToRedeem =
       useLoyaltyPoints && loyaltyPreview && loyaltyPreview.pointsUsed > 0 ? loyaltyPreview.pointsUsed : undefined;
 
+    const giftCardDiscount = appliedGiftCard ? Math.min(appliedGiftCard.appliedAmount, summary.netTotal) : 0;
+    const effectiveNetTotal = Math.max(0, Math.round((summary.netTotal - giftCardDiscount) * 100) / 100);
+    const giftCardNote = appliedGiftCard
+      ? `E-Gift Card: ${appliedGiftCard.code} (-${formatNaira(giftCardDiscount)})`
+      : '';
+    const mergedNotes = [orderNotes.trim(), giftCardNote].filter(Boolean).join(' | ');
+
     const payload = {
       spaLocationId: locationId || undefined,
       appointmentId: linkedAppointmentId,
@@ -947,25 +1011,41 @@ export default function SpaPosPage() {
       roomId,
       folioId,
       roomNumber: roomNumber.trim() || null,
-      discountAmount: manualOrVoucherDiscount,
+      discountAmount: manualOrVoucherDiscount + giftCardDiscount,
       tipAmount: isDesktopMode ? undefined : tipAmount,
       allowPartial: isDesktopMode ? undefined : allowPartial,
       voucherCode: appliedVoucher?.code || null,
       redeemPoints: pointsToRedeem,
-      notes: orderNotes.trim() || null,
+      notes: mergedNotes || null,
       items: cart.map(({ key: _k, ...item }) => item),
-      payments: summary.netTotal <= 0 ? [] : payments,
+      payments: effectiveNetTotal <= 0 ? [] : payments,
     };
 
     const res = await provider.spa.checkoutPosOrder(payload);
-    setCheckingOut(false);
-
     if (res.error) {
+      setCheckingOut(false);
       toast.error(res.error);
       return;
     }
 
+    if (appliedGiftCard && giftCardDiscount > 0) {
+      const redeemRes = await provider.spa.redeemGiftCard({
+        spaLocationId: appliedGiftCard.spaLocationId || locationId || undefined,
+        code: appliedGiftCard.code,
+        amount: giftCardDiscount,
+        ref: res.data?.order?.orderNumber || linkedAppointmentId || null,
+      });
+      if (redeemRes.error) {
+        toast.warning(`Order saved, but gift card balance update needs review: ${redeemRes.error}`);
+      }
+    }
+
+    setCheckingOut(false);
     void loadShiftBadge(locationId);
+
+    if (linkedAppointmentId) {
+      setAppointments((prev) => prev.filter((a) => a.id !== linkedAppointmentId));
+    }
 
     toast.success(
       isDesktopMode
@@ -1154,6 +1234,38 @@ export default function SpaPosPage() {
     });
   }, [services, section, categoryFilter, search]);
 
+  const deriveProductCategory = (r: PosRetailRow): string => {
+    const raw = `${r.posProduct?.name || ''} ${r.stockItem?.name || ''} ${r.brand || ''} ${r.variantLabel || ''}`.toLowerCase();
+    if (/serum|oil|elixir|argan|jojoba|essential/.test(raw)) return 'Oils & Serums';
+    if (/perfume|fragrance|cologne|eau de|mist|scent|oud|parfum|body spray/.test(raw)) return 'Perfume & Fragrance';
+    if (/shampoo|conditioner|hair|scalp|braid|pomade|edge|beard|loc/.test(raw)) return 'Haircare';
+    if (/cream|lotion|cleanser|toner|face|facial|mask|spf|sunscreen|moistur|retinol|vitamin c|glycolic|exfoliat|acne|lip|eye/.test(raw)) {
+      return 'Skincare & Face';
+    }
+    if (/body|wash|scrub|butter|soap|bath|gel|salt|sponge|loofah|deodorant/.test(raw)) return 'Body & Bath';
+    if (/makeup|brush|nail|polish|wax|razor|trimmer|comb|clipper|lash|brow|towel/.test(raw)) return 'Grooming & Beauty';
+    return 'Wellness & Other';
+  };
+
+  const productCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    retailProducts.forEach((r) => {
+      const cat = deriveProductCategory(r);
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    });
+    const order = [
+      'Skincare & Face',
+      'Body & Bath',
+      'Oils & Serums',
+      'Perfume & Fragrance',
+      'Haircare',
+      'Grooming & Beauty',
+      'Wellness & Other',
+    ];
+    const items = order.filter((c) => counts.has(c)).map((c) => ({ label: c, count: counts.get(c) ?? 0 }));
+    return [{ label: 'ALL', count: retailProducts.length }, ...items];
+  }, [retailProducts]);
+
   const productBrands = useMemo(() => {
     const brands = new Set<string>();
     retailProducts.forEach((r) => {
@@ -1165,13 +1277,14 @@ export default function SpaPosPage() {
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return retailProducts.filter((r) => {
+      if (productCategoryFilter !== 'ALL' && deriveProductCategory(r) !== productCategoryFilter) return false;
       if (brandFilter !== 'ALL' && (r.brand?.trim() || '') !== brandFilter) return false;
       if (!q) return true;
       return `${r.posProduct?.name || ''} ${r.posProduct?.itemCode || ''} ${r.stockItem?.name || ''} ${r.brand || ''} ${r.variantLabel || ''} ${r.barcode || ''}`
         .toLowerCase()
         .includes(q);
     });
-  }, [retailProducts, brandFilter, search]);
+  }, [retailProducts, productCategoryFilter, brandFilter, search]);
 
   const filteredAppointments = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1241,22 +1354,25 @@ export default function SpaPosPage() {
     return entries.sort((a, b) => b.count - a.count).slice(0, 6);
   }, [recentOrders, services, retailProducts]);
 
+  const awaitingPaymentCount = useMemo(
+    () =>
+      appointments.filter((a) => {
+        const ps = String((a as any).paymentStatus || '').toUpperCase();
+        return ps !== 'PAID' && !Boolean((a as any).posOrderId);
+      }).length,
+    [appointments],
+  );
+
   const navItems: Array<{ key: DiscoverySection; label: string; icon: React.FC<{ className?: string }>; count?: number }> = [
-    { key: 'ALL', label: 'All Items', icon: LayoutGrid, count: services.length + retailProducts.length },
-    ...(spaCount > 0 ? [{ key: 'SPA' as const, label: 'Spa Treatments', icon: Sparkles, count: spaCount }] : []),
-    ...(salonCount > 0 ? [{ key: 'SALON' as const, label: 'Salon & Beauty', icon: Scissors, count: salonCount }] : []),
-    ...(barberCount > 0 ? [{ key: 'BARBER' as const, label: 'Barber', icon: Scissors, count: barberCount }] : []),
-    ...(nailsCount > 0 ? [{ key: 'NAILS' as const, label: 'Beauty & Maint.', icon: Sparkles, count: nailsCount }] : []),
-    ...(consultCount > 0 ? [{ key: 'CONSULTATIONS' as const, label: 'Consultations', icon: UserCheck, count: consultCount }] : []),
     { key: 'PRODUCTS', label: 'Products', icon: Package, count: retailProducts.length },
+    { key: 'APPOINTMENTS', label: 'Awaiting Payment', icon: CalendarCheck2, count: awaitingPaymentCount },
     ...(packages.length > 0 ? [{ key: 'PACKAGES' as const, label: 'Packages', icon: ShoppingBag, count: packages.length }] : []),
     ...(membershipPlans.length > 0 ? [{ key: 'MEMBERSHIPS' as const, label: 'Memberships', icon: Crown, count: membershipPlans.length }] : []),
-    { key: 'APPOINTMENTS', label: 'Appointments', icon: CalendarCheck2, count: appointments.length },
     { key: 'ORDERS', label: 'Orders & Unpaid', icon: RotateCcw, count: recentOrders.length },
     { key: 'DASHBOARD', label: 'Dashboard', icon: BarChart3 },
   ];
 
-  const isServiceSection = ['ALL', 'SPA', 'SALON', 'BARBER', 'NAILS', 'CONSULTATIONS'].includes(section);
+  const isServiceSection = false;
 
   const cartCount = useMemo(() => cart.reduce((s, c) => s + c.quantity, 0), [cart]);
 
@@ -1414,6 +1530,35 @@ export default function SpaPosPage() {
                       {cat === 'ALL' ? 'All Categories' : cat}
                     </button>
                   ))}
+                </div>
+              )}
+
+              {(section === 'PRODUCTS' || section === 'ALL') && productCategories.length > 1 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {productCategories.map(({ label, count }) => {
+                    const active = productCategoryFilter === label;
+                    return (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => setProductCategoryFilter(label)}
+                        className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
+                          active
+                            ? 'border-teal-400/60 bg-teal-500/20 text-teal-100 shadow-[0_0_0_1px_rgba(45,212,191,0.2)]'
+                            : 'border-white/10 bg-[#060d17] text-slate-400 hover:border-white/20 hover:text-white'
+                        }`}
+                      >
+                        <span>{label === 'ALL' ? 'All Products' : label}</span>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] ${
+                            active ? 'bg-teal-400/25 text-teal-100' : 'bg-white/[0.06] text-slate-400'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -1751,6 +1896,10 @@ export default function SpaPosPage() {
                       }),
                     ),
                   );
+                  const isConsult = app.items.some((it) => {
+                    const n = `${it.serviceNameSnapshot || ''} ${it.service?.name || ''}`.toLowerCase();
+                    return Boolean((it.service as any)?.isConsultation) || n.includes('consult');
+                  });
                   return (
                     <div
                       key={app.id}
@@ -1763,6 +1912,15 @@ export default function SpaPosPage() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-white">{app.customerName}</span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                              isConsult
+                                ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
+                                : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'
+                            }`}
+                          >
+                            {isConsult ? 'Consultation' : 'Appointment'}
+                          </span>
                           <span className="rounded-full border border-teal-400/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
                             {app.status}
                           </span>
@@ -1952,7 +2110,7 @@ export default function SpaPosPage() {
           <div className="max-h-[300px] space-y-1.5 overflow-y-auto pr-0.5">
             {cart.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/[0.08] bg-[#07101c]/60 px-3 py-10 text-center text-xs text-slate-500">
-                Tap any treatment, salon service, barber cut, or product to start a bill.
+                Scan or tap a retail product, or load an appointment awaiting payment.
               </div>
             ) : (
               cart.map((item) => (
@@ -2269,6 +2427,14 @@ export default function SpaPosPage() {
         loyaltyPointsUsed={loyaltyPreview?.pointsUsed ?? 0}
         loyaltyDiscount={loyaltyPreview?.discountAmount ?? 0}
         voucherCode={appliedVoucher?.code ?? null}
+        appliedGiftCard={appliedGiftCard}
+        onApplyGiftCard={handleApplyGiftCard}
+        onRemoveGiftCard={() => {
+          setAppliedGiftCard(null);
+          if (payments.length === 1) {
+            setPayments([{ ...payments[0], amount: summary.netTotal }]);
+          }
+        }}
         payments={payments}
         onPaymentsChange={setPayments}
         allowPartial={allowPartial}

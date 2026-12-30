@@ -62,11 +62,16 @@ export function PosReceiptModal({
 
   if (!order) return null;
 
-  const brandName = property?.name ? `${property.name} · Spa` : 'LodgeCore Spa & Wellness';
+  const effectivePropertyName = property?.name || locationName || 'LodgeCore Spa & Wellness';
+  const effectiveOutletName = locationName || effectivePropertyName;
+  const brandName = property?.name ? `${property.name}` : effectivePropertyName;
   const contactLine = [property?.address, property?.city, property?.phone].filter(Boolean).join(' · ');
-  const cashierName = order.serverStaff
-    ? `${order.serverStaff.firstName} ${order.serverStaff.lastName}`.trim()
-    : 'Spa Cashier';
+  const cashierName =
+    (order.serverStaff
+      ? `${order.serverStaff.firstName} ${order.serverStaff.lastName}`.trim()
+      : '') ||
+    (session?.user?.name ? String(session.user.name).trim() : '') ||
+    'Spa Cashier';
   const total = Number(order.total || 0);
   const subtotal = Number(order.subtotal ?? total);
   const discount = Number(order.discount ?? 0);
@@ -127,7 +132,11 @@ export function PosReceiptModal({
       try {
         const payload = toReceiptPrintData({
           ...order,
-          outletName: brandName,
+          outletName: effectiveOutletName,
+          propertyName: effectivePropertyName,
+          propertyAddress: contactLine || undefined,
+          serverName: cashierName,
+          tipAmount,
         });
         for (let i = 0; i < hw.copies; i += 1) {
           await HardwareBridge.printReceipt({

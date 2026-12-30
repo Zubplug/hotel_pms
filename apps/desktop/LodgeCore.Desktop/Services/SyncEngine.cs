@@ -5849,7 +5849,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         var pending = await dbContext.OutboxEvents
             .Where(e => e.AggregateType == "SPA" && (e.Status == "PENDING" || e.Status == "FAILED"))
             .OrderBy(e => e.CreatedAt)
-            .Take(25)
+            .Take(5)
             .ToListAsync(stoppingToken);
 
         if (!pending.Any()) return;
@@ -5898,7 +5898,7 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             });
 
             using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-            requestTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            requestTimeout.CancelAfter(TimeSpan.FromSeconds(90));
             var response = await _httpClient.SendAsync(request, requestTimeout.Token);
             if (!response.IsSuccessStatusCode)
             {

@@ -75,6 +75,14 @@ export async function POST(req: NextRequest) {
 
       try {
         if (eventType === 'SPA_APPOINTMENT_CREATED') {
+          let resolvedGuestId: string | null = payload.guestId ?? null;
+          if (resolvedGuestId) {
+            const exists = await prisma.guest.findFirst({
+              where: { id: resolvedGuestId },
+              select: { id: true },
+            });
+            if (!exists) resolvedGuestId = null;
+          }
           await createSpaAppointment({
             id: payload.id,
             organizationId: property.organizationId,
@@ -85,7 +93,7 @@ export async function POST(req: NextRequest) {
             deliveryMode: payload.deliveryMode ?? 'IN_SPA',
             deliveryAddress: payload.deliveryAddress ?? null,
             deliveryFee: payload.deliveryFee ?? null,
-            guestId: payload.guestId ?? null,
+            guestId: resolvedGuestId,
             reservationId: payload.reservationId ?? null,
             roomNumber: payload.roomNumber ?? null,
             customerName: payload.customerName,

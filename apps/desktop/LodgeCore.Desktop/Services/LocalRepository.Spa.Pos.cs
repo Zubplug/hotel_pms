@@ -54,10 +54,29 @@ public partial class LocalRepository
             }
         }
 
+        var resolvedPropertyId = propertyId ?? snapshot["propertyId"]?.GetValue<string>() ?? "";
+        var localProp = !string.IsNullOrWhiteSpace(resolvedPropertyId)
+            ? await _dbContext.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == resolvedPropertyId)
+            : await _dbContext.Properties.AsNoTracking().FirstOrDefaultAsync();
+        JsonNode? propertyObj = localProp != null
+            ? new JsonObject
+            {
+                ["id"] = localProp.Id,
+                ["name"] = localProp.Name,
+                ["address"] = localProp.Address,
+                ["city"] = localProp.City,
+                ["state"] = localProp.State,
+                ["phone"] = localProp.Phone,
+                ["email"] = localProp.Email,
+                ["currency"] = string.IsNullOrWhiteSpace(localProp.Currency) ? "NGN" : localProp.Currency
+            }
+            : snapshot["property"]?.DeepClone();
+
         return new JsonObject
         {
             ["operatingMode"] = operatingMode,
-            ["propertyId"] = propertyId ?? snapshot["propertyId"]?.GetValue<string>() ?? "",
+            ["propertyId"] = resolvedPropertyId,
+            ["property"] = propertyObj,
             ["location"] = targetLoc?.DeepClone(),
             ["services"] = (snapshot["services"] as JsonArray)?.DeepClone() ?? new JsonArray(),
             ["retailProducts"] = (snapshot["retailProducts"] as JsonArray)?.DeepClone() ?? new JsonArray(),

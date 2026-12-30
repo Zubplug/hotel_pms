@@ -1075,7 +1075,7 @@ export async function checkoutSpaOrder(input: {
         pointsBalance: loyaltyAward?.balanceAfter ?? loyaltyRedemption?.balanceAfter ?? null,
       },
     };
-  });
+  }, { maxWait: 15000, timeout: 60000 });
 }
 
 export async function settleSpaOrderBalance(input: {
