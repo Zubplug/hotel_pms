@@ -5,13 +5,16 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Bell,
   Building2,
   CalendarDays,
+  Camera,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Coins,
   CreditCard,
   DoorOpen,
   Flower2,
@@ -194,6 +197,65 @@ const SPA_NAV: NavSection[] = [
     ],
   },
   {
+    section: 'Mobile Spa Ops',
+    items: [
+      {
+        name: 'Ops Overview',
+        href: '/spa/mobile-dispatch',
+        icon: LayoutDashboard,
+        caps: ['spa.commissions.view', 'spa.commissions.approve', 'spa.therapists.manage'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
+        phaseReady: true,
+      },
+      {
+        name: 'Applications',
+        href: '/spa/mobile-dispatch/applications',
+        icon: UserCheck,
+        caps: ['spa.therapists.manage', 'spa.commissions.approve'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
+        phaseReady: true,
+      },
+      {
+        name: 'Photo Approvals',
+        href: '/spa/mobile-dispatch/photo-approvals',
+        icon: Camera,
+        caps: ['spa.therapists.manage', 'spa.commissions.approve'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
+        phaseReady: true,
+      },
+      {
+        name: 'Commissions Queue',
+        href: '/spa/mobile-dispatch/commissions',
+        icon: Coins,
+        caps: ['spa.commissions.view', 'spa.commissions.approve'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
+        phaseReady: true,
+      },
+      {
+        name: 'Payouts & Limits',
+        href: '/spa/mobile-dispatch/payouts',
+        icon: Wallet,
+        caps: ['spa.commissions.view', 'spa.commissions.approve'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
+        phaseReady: true,
+      },
+      {
+        name: 'Safety & Inquiries',
+        href: '/spa/mobile-dispatch/alerts',
+        icon: AlertTriangle,
+        caps: ['spa.commissions.view', 'spa.therapists.manage', 'spa.settings.manage'],
+        roles: [...MANAGER_ROLES],
+        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
+        phaseReady: true,
+      },
+    ],
+  },
+  {
     section: 'Finance & Admin',
     items: [
       {
@@ -203,15 +265,6 @@ const SPA_NAV: NavSection[] = [
         caps: ['spa.commissions.view', 'spa.commissions.approve'],
         roles: [...MANAGER_ROLES],
         requiresModule: 'MODULE_SPA_COMMISSIONS',
-        phaseReady: true,
-      },
-      {
-        name: 'Mobile Dispatch & Payouts',
-        href: '/spa/mobile-dispatch',
-        icon: Wallet,
-        caps: ['spa.commissions.view', 'spa.commissions.approve', 'spa.therapists.manage'],
-        roles: [...MANAGER_ROLES],
-        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
         phaseReady: true,
       },
       {
@@ -509,7 +562,7 @@ export function SpaLayout({
   );
 
   function isActive(href: string) {
-    if (href === '/spa') return pathname === '/spa';
+    if (href === '/spa' || href === '/spa/mobile-dispatch') return pathname === href;
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
