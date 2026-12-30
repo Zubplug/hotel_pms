@@ -187,6 +187,14 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
+        name: 'E-Gift Cards',
+        href: '/spa/gift-cards',
+        icon: CreditCard,
+        caps: ['spa.pos.operate', 'spa.appointments.manage', 'spa.settings.manage'],
+        roles: [...MANAGER_ROLES, 'SPA_FRONT_DESK', 'SPA_RECEPTIONIST', 'SPA_CASHIER'],
+        phaseReady: true,
+      },
+      {
         name: 'Rewards & Loyalty',
         href: '/spa/loyalty',
         icon: Gift,
