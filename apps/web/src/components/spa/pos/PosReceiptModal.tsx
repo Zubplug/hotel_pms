@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CalendarPlus, Check, Copy, Download, Printer, Share2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { HardwareBridge, toReceiptPrintData } from '@/lib/desktop/HardwareBridge';
+import { loadTerminalHardwareConfig } from '@/lib/spa/terminal-hardware';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
@@ -110,18 +111,27 @@ export function PosReceiptModal({
   };
 
   const handlePrint = async () => {
+    const hw = loadTerminalHardwareConfig().printer;
     if (isDesktopMode && HardwareBridge.isAvailable()) {
       try {
-        await HardwareBridge.printReceipt(
-          toReceiptPrintData({
-            ...order,
-            outletName: brandName,
-          }),
-        );
-        if ((order.payments ?? []).some((p) => p.method === 'CASH')) {
+        const payload = toReceiptPrintData({
+          ...order,
+          outletName: brandName,
+        });
+        for (let i = 0; i < hw.copies; i += 1) {
+          await HardwareBridge.printReceipt({
+            ...payload,
+            isStaffCopy: i > 0 ? true : payload.isStaffCopy,
+          });
+        }
+        if (hw.autoOpenDrawer && (order.payments ?? []).some((p) => p.method === 'CASH')) {
           await HardwareBridge.openCashDrawer().catch(() => {});
         }
-        toast.success('Sent receipt to thermal printer');
+        toast.success(
+          hw.copies > 1
+            ? `Sent ${hw.copies} copies to thermal printer (${hw.paperWidth})`
+            : `Sent receipt to thermal printer (${hw.paperWidth})`,
+        );
         return;
       } catch {
         // Fallback to standard browser print
@@ -146,6 +156,8 @@ export function PosReceiptModal({
     window.open(`https://wa.me/?text=${encoded}`, '_blank', 'noopener,noreferrer');
   };
 
+  const paperWidthMm = loadTerminalHardwareConfig().printer.paperWidth;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
       <style>{`
@@ -156,7 +168,7 @@ export function PosReceiptModal({
             position: fixed !important;
             left: 0 !important;
             top: 0 !important;
-            width: 80mm !important;
+            width: ${paperWidthMm} !important;
             background: #ffffff !important;
             color: #000000 !important;
             box-shadow: none !important;

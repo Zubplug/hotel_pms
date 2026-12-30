@@ -379,4 +379,32 @@ public partial class OfflinePMSInterop
             return JsonSerializer.Serialize(new { success = false, error = ex.InnerException?.Message ?? ex.Message }, _jsonOptions);
         }
     }
+
+    public async Task<string> SpaGetGiftCardsAsync()
+    {
+        try
+        {
+            var ctx = await GetSpaContextAsync();
+            var data = await _repo.GetSpaGiftCardsAsync(ctx.PropertyId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.InnerException?.Message ?? ex.Message }, _jsonOptions);
+        }
+    }
+
+    public async Task<string> SpaRedeemGiftCardAsync(string dataJson)
+    {
+        try
+        {
+            var ctx = await GetSpaContextAsync();
+            var data = await _repo.RedeemSpaGiftCardAsync(dataJson, ctx.PropertyId, ctx.UserId, ctx.DeviceId);
+            return JsonSerializer.Serialize(new { success = true, data }, _jsonOptions);
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.InnerException?.Message ?? ex.Message }, _jsonOptions);
+        }
+    }
 }

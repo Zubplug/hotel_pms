@@ -35,6 +35,7 @@ import { toast } from 'sonner';
 import { computeSpaServiceSelectionPricing } from '@hotel-pms/types';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { useBarcodeScanner } from '@/lib/spa/useBarcodeScanner';
 import {
   formatNaira,
   formatTimeShort,
@@ -286,6 +287,22 @@ export default function SpaPosPage() {
     if (['SUPER_ADMIN', 'HOTEL_MANAGER', 'DIRECTOR', 'SPA_MANAGER', 'ADMIN'].includes(role)) return true;
     if (perms.includes('spa.pos.refund')) return true;
     return perms.length === 0; // Let backend enforce if session payload doesn't include perms array
+  }, [session]);
+
+  // Strict fail-closed check: receptionists/cashiers may apply existing promos, not create them.
+  const canManagePromos = useMemo(() => {
+    const role = String(session?.user?.role || '').toUpperCase();
+    const isAdminFlag = Boolean(
+      (session?.user as any)?.isSuperAdmin || (session?.user as any)?.isLodgeCoreAdmin,
+    );
+    const perms: string[] = Array.isArray((session?.user as any)?.permissions)
+      ? (session?.user as any).permissions
+      : [];
+    if (isAdminFlag) return true;
+    if (['SUPER_ADMIN', 'HOTEL_MANAGER', 'DIRECTOR', 'SPA_MANAGER', 'ADMIN', 'OWNER'].includes(role)) {
+      return true;
+    }
+    return perms.includes('spa.promos.manage') || perms.includes('spa.pos.manage');
   }, [session]);
 
   const loadShiftBadge = useCallback(async (locId?: string) => {
@@ -771,6 +788,32 @@ export default function SpaPosPage() {
     return true;
   }
 
+  // Global physical barcode scanner listener (works 100% offline with any USB/Bluetooth HID scanner).
+  useBarcodeScanner({
+    onScan: (rawCode) => {
+      const code = rawCode.trim();
+      const lower = code.toLowerCase();
+      if (!code) return;
+      const match = retailProducts.find(
+        (r) =>
+          (r.barcode || '').toLowerCase() === lower ||
+          (r.posProduct?.itemCode || '').toLowerCase() === lower,
+      );
+      if (match) {
+        addRetailToCart(match);
+        setBarcodeInput('');
+        toast.success(`Scanned & added ${match.posProduct?.name || 'product'}`);
+        return;
+      }
+      if (code.toUpperCase().startsWith('GIFT-')) {
+        setBarcodeInput(code.toUpperCase());
+        toast.info(`Gift card detected: ${code.toUpperCase()} — redeem under Gift Cards.`);
+        return;
+      }
+      toast.error(`No retail item matched barcode "${code}"`);
+    },
+  });
+
   // Keyboard shortcuts for desktop POS counters (F2 Search, F4 Hold, F8 Cart/Checkout, F9 Barcode)
   const shortcutStateRef = useRef({
     cartLength: 0,
@@ -1216,59 +1259,54 @@ export default function SpaPosPage() {
   const cartCount = useMemo(() => cart.reduce((s, c) => s + c.quantity, 0), [cart]);
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] w-full min-w-0 max-w-full space-y-3 overflow-x-hidden pb-24 text-slate-100 lg:pb-6">
-      {/* Top Operational Header Bar */}
-      <header className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] px-3.5 py-3 sm:px-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d894a3]/30 bg-gradient-to-br from-[#d894a3]/20 to-[#d4a853]/15 text-[#f0c0ca]">
-            <CreditCard className="h-5 w-5" />
+    <div className="min-h-[calc(100vh-4rem)] w-full min-w-0 max-w-full space-y-2.5 overflow-x-hidden pb-24 text-slate-100 lg:pb-6">
+      {/* Compact Command Bar (never duplicates the shell header or clips on 1024-1280px screens) */}
+      <header className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#0b1523]/95 px-3 py-2.5 backdrop-blur-sm">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-[#07101c] px-2.5 py-1.5 text-[11px]">
+            <span className="text-slate-400">Today</span>
+            <strong className="font-bold text-[#e5c176] tabular-nums">{formatNaira(metrics.todaySales)}</strong>
+            <span className="hidden text-slate-500 sm:inline">· {metrics.transactionCount} sale{metrics.transactionCount === 1 ? '' : 's'}</span>
+            {metrics.unpaidCount > 0 && (
+              <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                {metrics.unpaidCount} unpaid
+              </span>
+            )}
           </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <h1 className="truncate text-base font-bold tracking-tight text-white md:text-lg">LodgeCore Spa POS</h1>
-              {locationName && (
-                <span className="truncate rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-slate-300">
-                  {locationName}
-                </span>
-              )}
-              {isDesktopMode && (
-                <span className="rounded-full border border-teal-500/40 bg-teal-500/15 px-2.5 py-0.5 text-[10px] font-bold text-teal-300">
-                  Offline-First
-                </span>
-              )}
-            </div>
-            <p className="truncate text-[11px] text-slate-400">
-              Today: <strong className="text-[#e5c176] tabular-nums">{formatNaira(metrics.todaySales)}</strong> · {metrics.transactionCount} sale(s)
-              {metrics.unpaidCount > 0 && (
-                <span className="text-amber-300"> · {metrics.unpaidCount} unpaid</span>
-              )}
-            </p>
-          </div>
+          {isDesktopMode && (
+            <span className="hidden items-center gap-1 rounded-full border border-teal-500/35 bg-teal-500/12 px-2 py-0.5 text-[10px] font-bold text-teal-300 sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+              Offline
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <form onSubmit={handleBarcodeScan} className="relative hidden md:block">
-            <Barcode className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#d894a3]" />
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+          <form onSubmit={handleBarcodeScan} className="relative hidden sm:block">
+            <Barcode className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#d894a3]" />
             <input
               ref={barcodeInputRef}
               value={barcodeInput}
               onChange={(e) => setBarcodeInput(e.target.value)}
-              placeholder="Scan barcode (F9)…"
-              className="w-40 rounded-xl border border-white/10 bg-[#08111e] py-1.5 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-[#d894a3]/50 focus:outline-none lg:w-44"
+              placeholder="Scan barcode…"
+              className="h-9 w-36 rounded-xl border border-white/10 bg-[#07101c] pl-8 pr-8 text-xs text-white placeholder:text-slate-500 focus:border-[#d894a3]/55 focus:outline-none md:w-44"
             />
+            <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-white/10 bg-white/[0.05] px-1 py-0.5 font-mono text-[9px] text-slate-400">
+              F9
+            </kbd>
           </form>
 
           <button
             type="button"
             onClick={() => setShiftModalOpen(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition sm:px-3 sm:text-xs ${
+            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-[11px] font-semibold transition sm:text-xs ${
               activeShift
                 ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20'
                 : 'border-amber-400/35 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20'
             }`}
           >
             <Wallet className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">
+            <span className="whitespace-nowrap">
               {activeShift ? `Shift · ${formatNaira(activeShift.expectedCash)}` : 'Open Shift'}
             </span>
           </button>
@@ -1276,15 +1314,16 @@ export default function SpaPosPage() {
           <button
             type="button"
             onClick={() => setVoucherModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 px-2.5 py-2 text-[11px] font-semibold text-[#f0d290] hover:bg-[#d4a853]/20 sm:px-3 sm:text-xs"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/10 px-3 text-[11px] font-semibold text-[#f0d290] transition hover:bg-[#d4a853]/20 sm:text-xs"
           >
-            <Tag className="h-3.5 w-3.5 shrink-0" /> Promos
+            <Tag className="h-3.5 w-3.5 shrink-0" />
+            <span>Promos</span>
           </button>
 
           <button
             type="button"
             onClick={() => setCartReviewOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d894a3]/45 bg-[#d894a3]/15 px-3 py-2 text-[11px] font-bold text-[#f0c0ca] transition hover:bg-[#d894a3]/25 sm:text-xs"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#d894a3]/45 bg-[#d894a3]/15 px-3 text-[11px] font-bold text-[#f0c0ca] transition hover:bg-[#d894a3]/25 lg:hidden"
           >
             <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
             <span>Cart</span>
@@ -1296,7 +1335,7 @@ export default function SpaPosPage() {
           <button
             type="button"
             onClick={() => void loadWorkspace(true)}
-            className="rounded-xl border border-white/10 bg-white/[0.04] p-2 text-slate-300 hover:bg-white/[0.08]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
             title="Refresh POS"
             aria-label="Refresh POS"
           >
@@ -1305,51 +1344,49 @@ export default function SpaPosPage() {
         </div>
       </header>
 
-      {/* Main 3-Section Commercial POS Layout */}
-      <div className="grid grid-cols-1 min-w-0 items-start gap-3 lg:grid-cols-12">
-        {/* LEFT SECTION: Discovery Navigation Rail */}
-        <aside className="flex min-w-0 gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624] p-2 lg:col-span-2 lg:flex-col lg:overflow-visible">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  setSection(item.key);
-                  setCategoryFilter('ALL');
-                }}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition lg:py-2.5 ${
-                  active
-                    ? 'bg-gradient-to-r from-[#d894a3] to-[#c47a8b] text-[#15080d] shadow-md'
-                    : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      {/* Main 2-Column World-Class POS Layout (Catalog Fluid + Fixed Right Cart) */}
+      <div className="grid grid-cols-1 min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_336px] xl:grid-cols-[minmax(0,1fr)_372px]">
+        {/* LEFT/CENTER: Horizontal Tabs + Search + Dense Touch Catalog Grid */}
+        <main className="min-w-0 space-y-2.5">
+          {/* Sleek Horizontal Category Strip */}
+          <div className="flex min-w-0 gap-1.5 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0b1523] p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setSection(item.key);
+                    setCategoryFilter('ALL');
+                  }}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-semibold transition sm:text-xs ${
+                    active
+                      ? 'bg-gradient-to-r from-[#e2a4b2] to-[#c97e90] text-[#14070c] shadow-sm'
+                      : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                  }`}
+                >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
-                  {item.label}
-                </span>
-                {item.count !== undefined && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                      active ? 'bg-[#15080d]/20 text-[#15080d]' : 'bg-white/10 text-slate-400'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </aside>
+                  <span className="whitespace-nowrap">{item.label}</span>
+                  {item.count !== undefined && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
+                        active ? 'bg-[#14070c]/20 text-[#14070c]' : 'bg-white/[0.08] text-slate-400'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
 
-        {/* CENTER SECTION: Selection Grid / Appointments / Orders / Dashboard */}
-        <main className="min-w-0 space-y-3 lg:col-span-7">
           {section !== 'DASHBOARD' && (
-            <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.08] bg-[#0c1726] p-3">
+            <div className="flex flex-col gap-2 rounded-2xl border border-white/[0.07] bg-[#0b1523] p-2.5">
               <div className="relative">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
                   ref={searchInputRef}
                   value={search}
@@ -1361,18 +1398,12 @@ export default function SpaPosPage() {
                       }
                     }
                   }}
-                  placeholder="Search services, products, barcodes, clients, or receipt #… (F2)"
-                  className="w-full rounded-xl border border-white/10 bg-[#060d17] py-2 pl-9 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none"
+                  placeholder="Search treatments, products, barcodes, clients, or receipt #…"
+                  className="h-10 w-full rounded-xl border border-white/10 bg-[#060d17] pl-9 pr-14 text-xs text-white placeholder:text-slate-500 focus:border-teal-400/50 focus:outline-none sm:text-[13px]"
                 />
-              </div>
-              <div className="hidden items-center justify-between gap-2 text-[10px] text-slate-500 lg:flex">
-                <span className="inline-flex flex-wrap items-center gap-2">
-                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F2</kbd> Search</span>
-                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F4</kbd> Hold Cart</span>
-                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F8</kbd> Checkout</span>
-                  <span><kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-slate-300">F9</kbd> Barcode</span>
-                </span>
-                <span>Press Enter on exact SKU/barcode to auto-add</span>
+                <kbd className="pointer-events-none hidden absolute right-3 top-1/2 -translate-y-1/2 rounded border border-white/10 bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-slate-400 sm:inline">
+                  F2
+                </kbd>
               </div>
 
               {isServiceSection && serviceCategories.length > 2 && (
@@ -1867,24 +1898,24 @@ export default function SpaPosPage() {
           )}
         </main>
 
-        {/* RIGHT SECTION (Desktop): Clean Compact Cart Summary Rail */}
-        <aside className="hidden min-w-0 flex-col space-y-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 shadow-xl lg:sticky lg:top-4 lg:col-span-3 lg:flex">
+        {/* RIGHT SECTION (Desktop): Fixed-Width Sticky Cart Panel */}
+        <aside className="hidden min-w-0 flex-col space-y-3 rounded-2xl border border-white/[0.08] bg-[#0b1523] p-4 shadow-2xl lg:sticky lg:top-3 lg:flex">
           {/* Cart Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#d894a3]/15 text-[#f0c0ca]">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#d894a3]/15 text-[#f0c0ca]">
                 <ShoppingBag className="h-4 w-4" />
               </span>
               <div className="min-w-0">
                 <h2 className="flex items-center gap-1.5 text-sm font-bold text-white">
-                  <span>Cart</span>
+                  <span>Current Bill</span>
                   {cartCount > 0 && (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d894a3] px-1 text-[10px] font-bold text-[#15080d] tabular-nums">
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e2a4b2] px-1.5 text-[10px] font-bold text-[#14070c] tabular-nums">
                       {cartCount}
                     </span>
                   )}
                 </h2>
-                <p className="truncate text-[10px] text-slate-400">
+                <p className="truncate text-[11px] text-slate-400">
                   {cartCount === 0 ? 'Empty bill' : `${cart.length} line item${cart.length === 1 ? '' : 's'}`}
                 </p>
               </div>
@@ -1892,7 +1923,7 @@ export default function SpaPosPage() {
             <button
               type="button"
               onClick={() => setHeldOpen(true)}
-              className="shrink-0 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/[0.08]"
+              className="shrink-0 rounded-xl border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/[0.09]"
             >
               Held ({heldOrders.length})
             </button>
@@ -1902,38 +1933,40 @@ export default function SpaPosPage() {
           <button
             type="button"
             onClick={() => setCartReviewOpen(true)}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#08111e] px-3 py-2.5 text-left transition hover:border-[#d894a3]/40"
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#07101c] px-3 py-2.5 text-left transition hover:border-[#d894a3]/45"
           >
-            <div className="flex min-w-0 items-center gap-2">
-              <User className="h-3.5 w-3.5 shrink-0 text-[#d894a3]" />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <User className="h-4 w-4 shrink-0 text-[#d894a3]" />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-xs font-semibold text-white">{customerName}</span>
                   {selectedGuestMeta?.isVip && (
-                    <span className="shrink-0 rounded bg-[#d4a853]/20 px-1 py-0.5 text-[8px] font-bold text-[#f0d290]">
+                    <span className="shrink-0 rounded bg-[#d4a853]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#f0d290]">
                       VIP
                     </span>
                   )}
                 </div>
-                <p className="truncate text-[10px] text-slate-400">
+                <p className="truncate text-[11px] text-slate-400">
                   {folioId && roomNumber ? `Hotel Room ${roomNumber}` : customerPhone || 'Tap to link guest / folio'}
                 </p>
               </div>
             </div>
-            <span className="shrink-0 text-[10px] font-semibold text-[#f0c0ca]">Edit</span>
+            <span className="shrink-0 rounded-lg bg-[#d894a3]/10 px-2 py-1 text-[10px] font-semibold text-[#f0c0ca]">
+              Edit
+            </span>
           </button>
 
           {/* Compact Line Items Preview */}
-          <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="max-h-[300px] space-y-1.5 overflow-y-auto pr-0.5">
             {cart.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/[0.08] bg-[#08111e]/60 px-3 py-8 text-center text-[11px] text-slate-500">
+              <div className="rounded-xl border border-dashed border-white/[0.08] bg-[#07101c]/60 px-3 py-10 text-center text-xs text-slate-500">
                 Tap any treatment, salon service, barber cut, or product to start a bill.
               </div>
             ) : (
               cart.map((item) => (
                 <div
                   key={item.key}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#08111e] px-2.5 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#07101c] px-3 py-2.5 text-xs"
                 >
                   <button
                     type="button"
@@ -1941,9 +1974,11 @@ export default function SpaPosPage() {
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="truncate font-semibold text-white">{item.name}</div>
-                    <div className="truncate text-[10px] text-slate-400">
-                      {item.quantity}× {formatNaira(item.unitPrice)}
-                      {item.specialistName ? ` · ${item.specialistName}` : ''}
+                    <div className="mt-0.5 truncate text-[11px] text-[#e5c176] tabular-nums">
+                      {formatNaira(item.unitPrice * item.quantity)}
+                      {item.specialistName ? (
+                        <span className="text-slate-400"> · {item.specialistName}</span>
+                      ) : null}
                     </div>
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
@@ -1957,10 +1992,13 @@ export default function SpaPosPage() {
                         )
                       }
                       aria-label="Decrease quantity"
-                      className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.09] text-slate-300 hover:bg-white/[0.08]"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.03] text-slate-200 hover:bg-white/[0.1]"
                     >
-                      <Minus className="h-2.5 w-2.5" />
+                      <Minus className="h-3 w-3" />
                     </button>
+                    <span className="w-5 text-center text-xs font-bold text-white tabular-nums">
+                      {item.quantity}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
@@ -1969,9 +2007,9 @@ export default function SpaPosPage() {
                         )
                       }
                       aria-label="Increase quantity"
-                      className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.09] text-slate-300 hover:bg-white/[0.08]"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.03] text-slate-200 hover:bg-white/[0.1]"
                     >
-                      <Plus className="h-2.5 w-2.5" />
+                      <Plus className="h-3 w-3" />
                     </button>
                   </div>
                 </div>
@@ -2533,96 +2571,102 @@ export default function SpaPosPage() {
               </button>
             </div>
 
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setVoucherSaving(true);
-                const res = await provider.spa.createVoucher({
-                  spaLocationId: locationId || null,
-                  code: voucherForm.code.trim().toUpperCase(),
-                  name: voucherForm.name.trim(),
-                  discountType: voucherForm.discountType,
-                  value: Number(voucherForm.value),
-                  minSpend: voucherForm.minSpend ? Number(voucherForm.minSpend) : null,
-                  maxUses: voucherForm.maxUses ? Number(voucherForm.maxUses) : null,
-                  expiresAt: voucherForm.expiresAt ? new Date(`${voucherForm.expiresAt}T23:59:59Z`).toISOString() : null,
-                });
-                setVoucherSaving(false);
-                if (res.error) {
-                  toast.error(res.error);
-                  return;
-                }
-                toast.success(`Promo code ${res.data?.voucher?.code || voucherForm.code} created`);
-                setVoucherForm({ code: '', name: '', discountType: 'PERCENTAGE', value: 10, minSpend: '', maxUses: '', expiresAt: '' });
-                await loadWorkspace(true);
-              }}
-              className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.08] bg-[#060d17] p-3.5 sm:grid-cols-3"
-            >
-              <input
-                required
-                placeholder="Code (RELAX15)"
-                value={voucherForm.code}
-                onChange={(e) => setVoucherForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
-                className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 font-mono uppercase text-white"
-              />
-              <input
-                required
-                placeholder="Campaign Name"
-                value={voucherForm.name}
-                onChange={(e) => setVoucherForm((f) => ({ ...f, name: e.target.value }))}
-                className="sm:col-span-2 rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
-              />
-              <SpaSelect
-                size="sm"
-                value={voucherForm.discountType}
-                onValueChange={(val) =>
-                  setVoucherForm((f) => ({ ...f, discountType: val as 'PERCENTAGE' | 'FIXED_AMOUNT' }))
-                }
-                options={[
-                  { value: 'PERCENTAGE', label: 'Percentage (%)' },
-                  { value: 'FIXED_AMOUNT', label: 'Fixed Naira (₦)' },
-                ]}
-                searchable={false}
-                aria-label="Voucher discount type"
-              />
-              <input
-                type="number"
-                min={1}
-                required
-                value={voucherForm.value}
-                onChange={(e) => setVoucherForm((f) => ({ ...f, value: Number(e.target.value) }))}
-                className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
-              />
-              <input
-                type="number"
-                min={0}
-                placeholder="Min Spend (opt)"
-                value={voucherForm.minSpend}
-                onChange={(e) => setVoucherForm((f) => ({ ...f, minSpend: e.target.value }))}
-                className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
-              />
-              <input
-                type="number"
-                min={1}
-                placeholder="Max Uses (opt)"
-                value={voucherForm.maxUses}
-                onChange={(e) => setVoucherForm((f) => ({ ...f, maxUses: e.target.value }))}
-                className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
-              />
-              <input
-                type="date"
-                value={voucherForm.expiresAt}
-                onChange={(e) => setVoucherForm((f) => ({ ...f, expiresAt: e.target.value }))}
-                className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
-              />
-              <button
-                type="submit"
-                disabled={voucherSaving}
-                className="rounded-lg bg-[#d4a853] px-3 py-1.5 font-bold text-slate-950 hover:bg-[#e5c176] disabled:opacity-50"
+            {canManagePromos && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!canManagePromos) {
+                    toast.error('Only a Spa Manager or Admin can create promo codes.');
+                    return;
+                  }
+                  setVoucherSaving(true);
+                  const res = await provider.spa.createVoucher({
+                    spaLocationId: locationId || null,
+                    code: voucherForm.code.trim().toUpperCase(),
+                    name: voucherForm.name.trim(),
+                    discountType: voucherForm.discountType,
+                    value: Number(voucherForm.value),
+                    minSpend: voucherForm.minSpend ? Number(voucherForm.minSpend) : null,
+                    maxUses: voucherForm.maxUses ? Number(voucherForm.maxUses) : null,
+                    expiresAt: voucherForm.expiresAt ? new Date(`${voucherForm.expiresAt}T23:59:59Z`).toISOString() : null,
+                  });
+                  setVoucherSaving(false);
+                  if (res.error) {
+                    toast.error(res.error);
+                    return;
+                  }
+                  toast.success(`Promo code ${res.data?.voucher?.code || voucherForm.code} created`);
+                  setVoucherForm({ code: '', name: '', discountType: 'PERCENTAGE', value: 10, minSpend: '', maxUses: '', expiresAt: '' });
+                  await loadWorkspace(true);
+                }}
+                className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.08] bg-[#060d17] p-3.5 sm:grid-cols-3"
               >
-                {voucherSaving ? 'Saving…' : '+ Create Promo'}
-              </button>
-            </form>
+                <input
+                  required
+                  placeholder="Code (RELAX15)"
+                  value={voucherForm.code}
+                  onChange={(e) => setVoucherForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                  className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 font-mono uppercase text-white"
+                />
+                <input
+                  required
+                  placeholder="Campaign Name"
+                  value={voucherForm.name}
+                  onChange={(e) => setVoucherForm((f) => ({ ...f, name: e.target.value }))}
+                  className="sm:col-span-2 rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
+                />
+                <SpaSelect
+                  size="sm"
+                  value={voucherForm.discountType}
+                  onValueChange={(val) =>
+                    setVoucherForm((f) => ({ ...f, discountType: val as 'PERCENTAGE' | 'FIXED_AMOUNT' }))
+                  }
+                  options={[
+                    { value: 'PERCENTAGE', label: 'Percentage (%)' },
+                    { value: 'FIXED_AMOUNT', label: 'Fixed Naira (₦)' },
+                  ]}
+                  searchable={false}
+                  aria-label="Voucher discount type"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={voucherForm.value}
+                  onChange={(e) => setVoucherForm((f) => ({ ...f, value: Number(e.target.value) }))}
+                  className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="Min Spend (opt)"
+                  value={voucherForm.minSpend}
+                  onChange={(e) => setVoucherForm((f) => ({ ...f, minSpend: e.target.value }))}
+                  className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Max Uses (opt)"
+                  value={voucherForm.maxUses}
+                  onChange={(e) => setVoucherForm((f) => ({ ...f, maxUses: e.target.value }))}
+                  className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
+                />
+                <input
+                  type="date"
+                  value={voucherForm.expiresAt}
+                  onChange={(e) => setVoucherForm((f) => ({ ...f, expiresAt: e.target.value }))}
+                  className="rounded-lg border border-white/10 bg-[#0c1726] px-2.5 py-1.5 text-white"
+                />
+                <button
+                  type="submit"
+                  disabled={voucherSaving}
+                  className="rounded-lg bg-[#d4a853] px-3 py-1.5 font-bold text-slate-950 hover:bg-[#e5c176] disabled:opacity-50"
+                >
+                  {voucherSaving ? 'Saving…' : '+ Create Promo'}
+                </button>
+              </form>
+            )}
 
             <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
               {vouchers.length === 0 ? (
@@ -2657,20 +2701,26 @@ export default function SpaPosPage() {
                           Apply
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const res = await provider.spa.toggleVoucher({ id: v.id, isActive: !v.isActive });
-                          if (res.error) {
-                            toast.error(res.error);
-                            return;
-                          }
-                          await loadWorkspace(true);
-                        }}
-                        className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10"
-                      >
-                        {v.isActive ? 'Pause' : 'Enable'}
-                      </button>
+                      {canManagePromos ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await provider.spa.toggleVoucher({ id: v.id, isActive: !v.isActive });
+                            if (res.error) {
+                              toast.error(res.error);
+                              return;
+                            }
+                            await loadWorkspace(true);
+                          }}
+                          className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10"
+                        >
+                          {v.isActive ? 'Pause' : 'Enable'}
+                        </button>
+                      ) : !v.isActive ? (
+                        <span className="rounded-lg border border-white/10 px-2 py-1 text-[10px] font-semibold uppercase text-slate-500">
+                          Paused
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                 ))

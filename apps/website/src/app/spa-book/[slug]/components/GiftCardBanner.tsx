@@ -24,7 +24,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
               <p className="spa-eyebrow inline-flex items-center gap-1 text-[color:var(--champagne)]">
                 <IconSparkle className="h-3 w-3" /> {t("giftCardsEyebrow")}
               </p>
-              <p className="mt-0.5 truncate text-sm font-semibold text-[color:var(--ink)]">
+              <p className="mt-0.5 break-words text-sm font-semibold leading-snug text-[color:var(--ink)]">
                 {t("giftCardsTitle")} — {spaName}
               </p>
               <p className="line-clamp-2 text-[11px] text-[color:var(--muted)]">{t("giftCardsDesc")}</p>

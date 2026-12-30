@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Save, Search, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 
 type ItemRule = {
   mode: 'FIXED' | 'MULTIPLIER' | 'EXCLUDED';
@@ -18,6 +19,7 @@ type CatalogItem = {
 };
 
 export function LoyaltyRulesCard() {
+  const { isDesktopMode } = useLodgeCoreProvider();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [minEarnSpend, setMinEarnSpend] = useState('5000');
@@ -29,6 +31,10 @@ export function LoyaltyRulesCard() {
   const [filterKind, setFilterKind] = useState<'ALL' | 'SERVICE' | 'RETAIL' | 'OVERRIDES'>('ALL');
 
   async function load() {
+    if (isDesktopMode) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch('/api/v1/spa/loyalty/rules', { cache: 'no-store' });

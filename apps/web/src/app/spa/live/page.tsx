@@ -21,6 +21,7 @@ import { usePathname } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
 import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
 import {
   computeSessionElapsedSeconds,
@@ -64,6 +65,7 @@ export default function SpaLiveOperationsPage() {
     return resolveSpaWorkspaceAccess(session?.user as any).canAccessPos;
   }, [pathname, session?.user]);
   const [snapshot, setSnapshot] = useState<SpaSnapshotPayload | null>(null);
+  const { isAdminShell, calendarHref, consultationsHref } = useSpaShellRoutes();
   const [liveConsults, setLiveConsults] = useState<LiveConsultRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -79,21 +81,23 @@ export default function SpaLiveOperationsPage() {
       } else if (res.data) {
         setSnapshot(res.data as SpaSnapshotPayload);
       }
-      try {
-        const cRes = await provider.spa.mutateSetup('consultations', 'GET');
-        if (!cRes.error && cRes.data) {
-          setLiveConsults(
-            ((cRes.data.rooms || []) as LiveConsultRow[]).filter(
-              (r) => r.status === 'WAITING' || r.status === 'ACTIVE',
-            ),
-          );
+      if (!isDesktop) {
+        try {
+          const cRes = await provider.spa.mutateSetup('consultations', 'GET');
+          if (!cRes.error && cRes.data) {
+            setLiveConsults(
+              ((cRes.data.rooms || []) as LiveConsultRow[]).filter(
+                (r) => r.status === 'WAITING' || r.status === 'ACTIVE',
+              ),
+            );
+          }
+        } catch {
+          // non-fatal
         }
-      } catch {
-        // non-fatal
       }
       if (!silent) setLoading(false);
     },
-    [provider, todayStr],
+    [provider, todayStr, isDesktop],
   );
 
   useEffect(() => {
@@ -175,13 +179,13 @@ export default function SpaLiveOperationsPage() {
         actions={
           <>
             <Link
-              href="/spa/consultations"
+              href={consultationsHref}
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20 sm:text-sm"
             >
               <Video className="h-3.5 w-3.5" />
               Consultations{liveConsults.length > 0 ? ` (${liveConsults.length})` : ''}
             </Link>
-            <Link href="/spa/calendar" className={spaSecondaryBtnClass}>
+            <Link href={calendarHref} className={spaSecondaryBtnClass}>
               Open Calendar
             </Link>
             <button type="button" onClick={() => void loadSnapshot()} className={spaPrimaryBtnClass}>
@@ -201,7 +205,7 @@ export default function SpaLiveOperationsPage() {
           sublabel="Ready for seating"
           icon={DoorOpen}
           tone="sky"
-          href="/spa/rooms"
+          href={isAdminShell ? '/spa/rooms' : undefined}
         />
         <SpaKpiCard
           label="Pending Settlement"
@@ -219,7 +223,7 @@ export default function SpaLiveOperationsPage() {
               <Video className="h-4 w-4" />
               Active &amp; Waiting Virtual Consultations ({liveConsults.length})
             </h2>
-            <Link href="/spa/consultations" className="text-xs font-medium text-amber-200 hover:underline">
+            <Link href={consultationsHref} className="text-xs font-medium text-amber-200 hover:underline">
               Manage all →
             </Link>
           </div>
@@ -249,7 +253,7 @@ export default function SpaLiveOperationsPage() {
                   </div>
                 </div>
                 <Link
-                  href={`/spa/consultations/${c.id}/room`}
+                  href={isAdminShell ? `/spa/consultations/${c.id}/room` : consultationsHref}
                   className="shrink-0 rounded-lg bg-[#d894a3] px-2.5 py-1 text-[11px] font-semibold text-[#15080d] transition hover:brightness-105"
                 >
                   Open

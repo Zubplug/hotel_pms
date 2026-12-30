@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { HardwareBridge } from '@/lib/desktop/HardwareBridge';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import {
   SpaEmptyState,
@@ -81,6 +82,46 @@ export default function SpaPosShiftPage() {
 
   const breakdownEntries = Object.entries(data?.breakdown ?? {}).sort((a, b) => b[1] - a[1]);
 
+  const handlePrintXReading = async () => {
+    if (isDesktopMode && HardwareBridge.isAvailable()) {
+      try {
+        const cashSales = Number(data?.breakdown?.CASH ?? 0);
+        const cardSales = Number(data?.breakdown?.CARD ?? data?.breakdown?.POS ?? 0);
+        const bankTransferSales = Number(data?.breakdown?.TRANSFER ?? data?.breakdown?.BANK_TRANSFER ?? 0);
+        const roomCharges = Number(data?.breakdown?.ROOM_CHARGE ?? 0);
+        const grossSales = Object.values(data?.breakdown ?? {}).reduce((s, v) => s + Number(v || 0), 0);
+
+        await HardwareBridge.printShiftReport({
+          staffName: active?.cashierName ?? 'Spa Cashier',
+          ordersCount: 0,
+          grossSales,
+          netSales: grossSales,
+          cashSales,
+          cardSales,
+          bankTransferSales,
+          roomCharges,
+          totalDiscounts: 0,
+          currency: 'NGN',
+          printedAt: new Date().toISOString(),
+          shiftReference: active?.businessDate ?? null,
+          expectedCash: active?.expectedCash ?? 0,
+          declaredCash: actualCash === '' ? null : parsedActual,
+          variance: active ? variance : null,
+          reportTitle: active ? 'SPA X-READING (OPEN SHIFT)' : 'SPA SHIFT SUMMARY',
+          paymentSummary: breakdownEntries.map(([method, amount]) => ({
+            method,
+            amount,
+          })),
+        });
+        toast.success('Sent X-Reading slip to thermal printer');
+        return;
+      } catch {
+        // Fallback to browser print
+      }
+    }
+    window.print();
+  };
+
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden">
       <SpaPageHeader
@@ -100,7 +141,7 @@ export default function SpaPosShiftPage() {
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => void handlePrintXReading()}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#d4a853]/30 bg-[#d4a853]/10 px-3.5 text-xs font-semibold text-[#e5c177] hover:bg-[#d4a853]/20 print:hidden"
             >
               <Printer className="h-3.5 w-3.5" />

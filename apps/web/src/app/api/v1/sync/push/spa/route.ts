@@ -503,6 +503,67 @@ export async function POST(req: NextRequest) {
             actorId: String(fallbackActor),
           });
           results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_GIFT_CARD_REDEEM') {
+          const spaLocationId = String(payload.spaLocationId || rawEvent.aggregateId || '').trim();
+          const targetCode = String(payload.code || '').trim().toUpperCase();
+          const requestedAmount = Math.max(0, Number(payload.amount ?? 0));
+          const redeemRef = String(payload.ref || operationId || eventId).trim();
+          const redeemedAt = typeof payload.redeemedAt === 'string' && payload.redeemedAt
+            ? payload.redeemedAt
+            : new Date().toISOString();
+
+          if (!spaLocationId || !targetCode || requestedAmount <= 0) {
+            results.push({ eventId, status: 'FAILED', error: 'Invalid gift card redemption payload' });
+          } else {
+            await prisma.$transaction(async (tx) => {
+              const loc = await tx.spaLocation.findFirst({
+                where: { id: spaLocationId, propertyId, organizationId: property.organizationId },
+                select: { id: true, deliveryFeeConfig: true },
+              });
+              if (!loc) throw new Error('Spa location not found');
+              const obj =
+                loc.deliveryFeeConfig && typeof loc.deliveryFeeConfig === 'object' && !Array.isArray(loc.deliveryFeeConfig)
+                  ? { ...(loc.deliveryFeeConfig as Record<string, unknown>) }
+                  : {};
+              const rawCards = Array.isArray(obj.giftCards) ? [...obj.giftCards] : [];
+              const idx = rawCards.findIndex(
+                (item: any) =>
+                  item && typeof item === 'object' && String(item.code || '').trim().toUpperCase() === targetCode,
+              );
+              if (idx < 0) throw new Error(`Gift card ${targetCode} not found`);
+
+              const existing = { ...(rawCards[idx] as Record<string, any>) };
+              const redemptions = Array.isArray(existing.redemptions) ? [...existing.redemptions] : [];
+              if (redemptions.some((r: any) => String(r?.ref || '') === redeemRef)) {
+                return;
+              }
+              const currentBalance = Math.max(0, Number(existing.remainingBalance ?? existing.amount ?? 0));
+              const applied = Math.min(currentBalance, Math.round(requestedAmount * 100) / 100);
+              const remaining = Math.max(0, Math.round((currentBalance - applied) * 100) / 100);
+              existing.remainingBalance = remaining;
+              existing.status = remaining <= 0.01 ? 'REDEEMED' : existing.status;
+              existing.redemptions = [...redemptions, { amount: applied, ref: redeemRef, redeemedAt }];
+              rawCards[idx] = existing;
+
+              await tx.spaLocation.update({
+                where: { id: loc.id },
+                data: { deliveryFeeConfig: { ...obj, giftCards: rawCards } as any },
+              });
+              await tx.auditLog.create({
+                data: {
+                  organizationId: property.organizationId,
+                  propertyId,
+                  userId: rawEvent.operatorId || payload.actorId || undefined,
+                  action: 'SPA_GIFT_CARD_OFFLINE_REDEEMED',
+                  resource: 'SPA_LOCATION',
+                  resourceId: loc.id,
+                  requestId: operationId || eventId,
+                  newValue: { code: targetCode, applied, remaining, ref: redeemRef, deviceId },
+                },
+              });
+            });
+            results.push({ eventId, status: 'APPLIED' });
+          }
         } else {
           results.push({ eventId, status: 'FAILED', error: `Unsupported Spa sync event: ${eventType}` });
         }

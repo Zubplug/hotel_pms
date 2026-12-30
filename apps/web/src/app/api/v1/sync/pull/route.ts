@@ -1165,17 +1165,34 @@ export async function GET(req: NextRequest) {
     ]);
 
     const spaOutletIds = spaLocations.map((l) => l.posOutletId).filter((o): o is string => Boolean(o));
-    const spaRecentOrders = spaOutletIds.length
-      ? await prisma.posOrder.findMany({
-          where: { propertyId, outletId: { in: spaOutletIds } },
-          include: {
-            items: { select: { id: true, productName: true, quantity: true, unitPrice: true, total: true } },
-            payments: { select: { id: true, method: true, amount: true, status: true, paidAt: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 30,
-        })
-      : [];
+    const [spaRecentOrders, spaOpenSessions] = await Promise.all([
+      spaOutletIds.length
+        ? prisma.posOrder.findMany({
+            where: { propertyId, outletId: { in: spaOutletIds } },
+            include: {
+              items: { select: { id: true, productName: true, quantity: true, unitPrice: true, total: true } },
+              payments: { select: { id: true, method: true, amount: true, status: true, paidAt: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 30,
+          })
+        : Promise.resolve([]),
+      spaOutletIds.length
+        ? prisma.posSession.findMany({
+            where: { outletId: { in: spaOutletIds }, status: 'OPEN' },
+            include: { cashMovements: true },
+            orderBy: { openedAt: 'desc' },
+          })
+        : Promise.resolve([]),
+    ]);
+    const finalPosSessionsById = new Map<string, any>();
+    for (const s of finalPosSessions as any[]) {
+      if (s?.id) finalPosSessionsById.set(String(s.id), s);
+    }
+    for (const s of spaOpenSessions) {
+      finalPosSessionsById.set(s.id, s);
+    }
+    const mergedPosSessions = Array.from(finalPosSessionsById.values());
     const spaWarehouseIds = spaLocations.map((l) => l.warehouseId).filter((w): w is string => Boolean(w));
     const [
       spaStockItems,
@@ -1341,7 +1358,7 @@ export async function GET(req: NextRequest) {
       recipes: finalRecipes,
       posFloorPlans: finalFloorPlans,
       posTables:  finalTables,
-      posSessions: finalPosSessions,
+      posSessions: mergedPosSessions,
       posOrders: finalPosOrders,
       poolSnapshot: {
         businessDate: property.businessDate,

@@ -847,6 +847,10 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       invokeDesktop('spa.updateLoyaltyProgram', { data: JSON.stringify(data) }),
     adjustLoyaltyPoints: async (data: any) =>
       invokeDesktop('spa.adjustLoyaltyPoints', { data: JSON.stringify(data) }),
+    getGiftCards: async () =>
+      invokeDesktop('spa.getGiftCards', {}),
+    redeemGiftCard: async (data) =>
+      invokeDesktop('spa.redeemGiftCard', { data: JSON.stringify(data) }),
     sendAppointmentReminder: async () => ({
       data: null,
       error: 'Reminder dispatch requires the web portal or an online connection.',

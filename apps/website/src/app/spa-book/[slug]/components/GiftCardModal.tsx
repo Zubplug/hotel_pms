@@ -282,7 +282,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                     <div className="relative z-10 flex min-h-[168px] flex-col justify-between gap-4 sm:min-h-[200px]">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate text-[10px] font-semibold uppercase tracking-[0.22em] text-[#dfc48b]">
+                          <p className="break-words text-[10px] font-semibold uppercase leading-snug tracking-[0.18em] text-[#dfc48b]">
                             {spaName}
                           </p>
                           <p className="mt-0.5 text-[11px] font-medium text-white/75">

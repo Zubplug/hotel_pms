@@ -16,6 +16,7 @@ import {
   MessageCircle,
   Receipt,
   ScanBarcode,
+  Settings,
   Users,
   Wallet,
   X,
@@ -81,6 +82,14 @@ const CASHIER_NAV_ITEMS: PosNavItem[] = [
     shortLabel: 'Clients',
     href: '/spa-pos/customers',
     icon: Users,
+    group: 'cashier',
+  },
+  {
+    id: 'settings',
+    label: 'Hardware & Printer',
+    shortLabel: 'Hardware',
+    href: '/spa-pos/settings',
+    icon: Settings,
     group: 'cashier',
   },
 ];
@@ -149,6 +158,14 @@ const COMBINED_NAV_ITEMS: PosNavItem[] = [
     shortLabel: 'Shift',
     href: '/spa-pos/shift',
     icon: Wallet,
+    group: 'cashier',
+  },
+  {
+    id: 'settings',
+    label: 'Hardware & Printer',
+    shortLabel: 'Hardware',
+    href: '/spa-pos/settings',
+    icon: Settings,
     group: 'cashier',
   },
 ];

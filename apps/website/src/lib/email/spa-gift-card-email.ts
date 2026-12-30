@@ -60,7 +60,15 @@ export type GiftCardEmailPayload = {
  * SVG E-Gift Card attachment with zero native binary dependencies.
  */
 export function buildGiftCardSvg(input: GiftCardEmailPayload): string {
-  const spaName = esc(input.spaName.toUpperCase().slice(0, 42));
+  const spaName = esc(input.spaName.toUpperCase());
+  const spaNameLines = wrapTextLines(input.spaName.toUpperCase(), 44, 2);
+  const spaNameSvg = spaNameLines
+    .map((line, idx) => {
+      const y = spaNameLines.length === 1 ? 122 : 108 + idx * 24;
+      const fontSize = spaNameLines.length === 1 ? 16 : 14;
+      return `<text x="600" y="${y}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${fontSize}" letter-spacing="6" fill="#dfc38a">${esc(line)}</text>`;
+    })
+    .join('\n  ');
   const amountLabel = esc(formatMoney(input.amount, input.currency));
   const code = esc(input.code.toUpperCase());
   const recipient = esc(input.recipientName.slice(0, 38));
@@ -108,7 +116,7 @@ export function buildGiftCardSvg(input: GiftCardEmailPayload): string {
   <polygon points="600,664 612,676 600,688 588,676" fill="#e6cfa0"/>
 
   <!-- Top Branding -->
-  <text x="600" y="122" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="16" letter-spacing="8" fill="#dfc38a">${spaName}</text>
+  ${spaNameSvg}
   <line x1="470" y1="146" x2="730" y2="146" stroke="url(#gold)" stroke-width="1" opacity="0.6"/>
   <text x="600" y="182" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="24" letter-spacing="6" fill="#ffffff" opacity="0.9">DIGITAL E-GIFT CARD</text>
 

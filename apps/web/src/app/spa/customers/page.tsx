@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Building2, CalendarPlus, Search, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
 import {
   SpaEmptyState,
   SpaKpiCard,
@@ -39,6 +40,7 @@ type InHouseGuestRow = {
 
 export default function SpaCustomersPage() {
   const { provider, isDesktopMode: isDesktop } = useLodgeCoreProvider();
+  const { calendarHref } = useSpaShellRoutes();
   const [query, setQuery] = useState('');
   const [operatingMode, setOperatingMode] = useState<'STANDALONE' | 'HOTEL_INTEGRATED'>('STANDALONE');
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
@@ -160,7 +162,7 @@ export default function SpaCustomersPage() {
                   <div className="text-[11px] text-sky-300">Room {g.roomNumber}</div>
                 </div>
                 <Link
-                  href={`/spa/calendar?customerType=HOTEL_GUEST&guestId=${encodeURIComponent(g.guestId)}&reservationId=${encodeURIComponent(g.reservationId)}&roomNumber=${encodeURIComponent(g.roomNumber)}&customerName=${encodeURIComponent(g.customerName)}`}
+                  href={`${calendarHref}?customerType=HOTEL_GUEST&guestId=${encodeURIComponent(g.guestId)}&reservationId=${encodeURIComponent(g.reservationId)}&roomNumber=${encodeURIComponent(g.roomNumber)}&customerName=${encodeURIComponent(g.customerName)}`}
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-400/30 bg-teal-500/15 px-2.5 py-1 text-[11px] font-semibold text-teal-200 transition hover:bg-teal-500/25"
                 >
                   <CalendarPlus className="h-3.5 w-3.5" /> Book
@@ -239,7 +241,7 @@ export default function SpaCustomersPage() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Link
-                          href={`/spa/calendar?customerType=EXTERNAL&guestId=${encodeURIComponent(c.id)}&customerName=${encodeURIComponent(fullName)}&customerPhone=${encodeURIComponent(c.phone || '')}`}
+                          href={`${calendarHref}?customerType=EXTERNAL&guestId=${encodeURIComponent(c.id)}&customerName=${encodeURIComponent(fullName)}&customerPhone=${encodeURIComponent(c.phone || '')}`}
                           className="inline-flex items-center gap-1 rounded-lg border border-teal-400/30 bg-teal-500/10 px-3 py-1.5 text-[11px] font-semibold text-teal-200 transition hover:bg-teal-500/20"
                         >
                           <CalendarPlus className="h-3.5 w-3.5" /> Book Slot

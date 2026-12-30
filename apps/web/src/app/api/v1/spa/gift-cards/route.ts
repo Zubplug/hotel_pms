@@ -30,7 +30,9 @@ type SpaGiftCardRecord = {
 const PatchSchema = z.object({
   spaLocationId: z.string().min(1),
   code: z.string().trim().min(3).max(60),
-  action: z.enum(['ACTIVATE', 'VOID']),
+  action: z.enum(['ACTIVATE', 'VOID', 'REDEEM']),
+  amount: z.coerce.number().positive().max(5000000).optional(),
+  ref: z.string().trim().max(120).optional().nullable(),
 });
 
 function asObj(raw: unknown): Record<string, unknown> {
@@ -162,19 +164,44 @@ export async function PATCH(req: NextRequest) {
 
     const existing = cards[idx];
     const nowIso = new Date().toISOString();
-    const updated: SpaGiftCardRecord =
-      parsed.data.action === 'ACTIVATE'
-        ? {
-            ...existing,
-            status: 'ACTIVE',
-            remainingBalance: Number(existing.remainingBalance ?? existing.amount ?? 0),
-            activatedAt: existing.activatedAt || nowIso,
-          }
-        : {
-            ...existing,
-            status: 'VOIDED',
-            remainingBalance: 0,
-          };
+    let updated: SpaGiftCardRecord;
+    let appliedAmount = 0;
+
+    if (parsed.data.action === 'ACTIVATE') {
+      updated = {
+        ...existing,
+        status: 'ACTIVE',
+        remainingBalance: Number(existing.remainingBalance ?? existing.amount ?? 0),
+        activatedAt: existing.activatedAt || nowIso,
+      };
+    } else if (parsed.data.action === 'REDEEM') {
+      if (existing.status !== 'ACTIVE' || Number(existing.remainingBalance ?? existing.amount ?? 0) <= 0) {
+        return NextResponse.json(
+          { error: 'Only active gift cards with a positive balance can be redeemed.' },
+          { status: 409 },
+        );
+      }
+      const currentBal = Math.max(0, Number(existing.remainingBalance ?? existing.amount ?? 0));
+      const requested = parsed.data.amount ? Number(parsed.data.amount) : currentBal;
+      appliedAmount = Math.min(currentBal, Math.round(requested * 100) / 100);
+      const remaining = Math.max(0, Math.round((currentBal - appliedAmount) * 100) / 100);
+      const redeemRef = parsed.data.ref?.trim() || `DESK-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      updated = {
+        ...existing,
+        remainingBalance: remaining,
+        status: remaining <= 0.01 ? 'REDEEMED' : 'ACTIVE',
+        redemptions: [
+          ...(existing.redemptions ?? []),
+          { amount: appliedAmount, ref: redeemRef, redeemedAt: nowIso },
+        ],
+      };
+    } else {
+      updated = {
+        ...existing,
+        status: 'VOIDED',
+        remainingBalance: 0,
+      };
+    }
 
     cards[idx] = updated;
     const nextConfig = { ...obj, giftCards: cards };
@@ -198,13 +225,14 @@ export async function PATCH(req: NextRequest) {
             action: parsed.data.action,
             status: updated.status,
             amount: updated.amount,
+            appliedAmount,
             remainingBalance: updated.remainingBalance,
           },
         },
       }),
     ]);
 
-    return NextResponse.json({ ok: true, giftCard: updated });
+    return NextResponse.json({ ok: true, appliedAmount, giftCard: updated });
   } catch (err) {
     return handleSpaApiError(err, 'Failed to update E-Gift Card');
   }

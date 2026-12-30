@@ -5,10 +5,14 @@ import { toast } from 'sonner';
 import {
   CheckCircle2,
   CreditCard,
+  Gift,
   RefreshCw,
   Search,
+  WifiOff,
+  X,
   XCircle,
 } from 'lucide-react';
+import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 
 type GiftCardRow = {
   code: string;
@@ -72,6 +76,7 @@ function fmtMoney(amount: number, currency = 'NGN'): string {
 }
 
 export default function SpaGiftCardsAdminPage() {
+  const { provider, isDesktopMode } = useLodgeCoreProvider();
   const [cards, setCards] = useState<GiftCardRow[]>([]);
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [filter, setFilter] = useState<'ALL' | GiftCardRow['status']>('ALL');
@@ -79,25 +84,42 @@ export default function SpaGiftCardsAdminPage() {
   const [loading, setLoading] = useState(true);
   const [busyCode, setBusyCode] = useState<string | null>(null);
 
+  // Walk-In Redemption Modal state
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [redeemTarget, setRedeemTarget] = useState<GiftCardRow | null>(null);
+  const [redeemCode, setRedeemCode] = useState('');
+  const [redeemAmount, setRedeemAmount] = useState('');
+  const [redeemRef, setRedeemRef] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+
   const loadCards = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/spa/gift-cards', { cache: 'no-store' });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(json.error || 'Could not load E-Gift Cards');
+      const res = await provider.spa.getGiftCards();
+      if (res.error) {
+        toast.error(res.error || 'Could not load E-Gift Cards');
         return;
       }
-      setCards(json.giftCards ?? []);
-      setSummary(json.summary ?? EMPTY_SUMMARY);
+      const data = res.data ?? {};
+      setCards(data.giftCards ?? []);
+      setSummary(data.summary ?? EMPTY_SUMMARY);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [provider]);
 
   useEffect(() => {
     void loadCards();
   }, [loadCards]);
+
+  useEffect(() => {
+    if (!redeemOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRedeemOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [redeemOpen]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -114,7 +136,61 @@ export default function SpaGiftCardsAdminPage() {
     });
   }, [cards, filter, query]);
 
+  function openRedeemModal(card?: GiftCardRow) {
+    setRedeemTarget(card ?? null);
+    setRedeemCode(card?.code ?? '');
+    setRedeemAmount(card ? String(card.remainingBalance) : '');
+    setRedeemRef('');
+    setRedeemOpen(true);
+  }
+
+  async function submitRedeem(e: React.FormEvent) {
+    e.preventDefault();
+    const code = redeemCode.trim().toUpperCase();
+    if (!code) {
+      toast.error('Enter the gift card code.');
+      return;
+    }
+    const parsedAmount = redeemAmount.trim() ? Number(redeemAmount) : undefined;
+    if (parsedAmount !== undefined && (!Number.isFinite(parsedAmount) || parsedAmount <= 0)) {
+      toast.error('Enter a valid amount to redeem.');
+      return;
+    }
+    setRedeeming(true);
+    try {
+      const res = await provider.spa.redeemGiftCard({
+        spaLocationId: redeemTarget?.spaLocationId,
+        code,
+        amount: parsedAmount,
+        ref: redeemRef.trim() || null,
+      });
+      if (res.error) {
+        toast.error(res.error || 'Could not redeem gift card');
+        return;
+      }
+      const applied = Number(res.data?.appliedAmount ?? parsedAmount ?? 0);
+      const remaining = Number(res.data?.remainingBalance ?? res.data?.giftCard?.remainingBalance ?? 0);
+      toast.success(
+        isDesktopMode
+          ? `Redeemed ${fmtMoney(applied)} offline · Remaining: ${fmtMoney(remaining)} (will sync automatically)`
+          : `Redeemed ${fmtMoney(applied)} · Remaining: ${fmtMoney(remaining)}`,
+      );
+      setRedeemOpen(false);
+      setRedeemTarget(null);
+      setRedeemCode('');
+      setRedeemAmount('');
+      setRedeemRef('');
+      await loadCards();
+    } finally {
+      setRedeeming(false);
+    }
+  }
+
   async function updateCard(card: GiftCardRow, action: 'ACTIVATE' | 'VOID') {
+    if (isDesktopMode) {
+      toast.error('Activating or voiding gift cards requires an online connection.');
+      return;
+    }
     if (
       action === 'VOID' &&
       !window.confirm(`Void E-Gift Card ${card.code}? Its remaining balance will be set to 0.`)
@@ -152,21 +228,37 @@ export default function SpaGiftCardsAdminPage() {
     <div className="mx-auto max-w-6xl space-y-5 p-4 text-slate-100 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-white">
-            <CreditCard className="h-5 w-5 text-amber-300" />
-            E-Gift Cards
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="flex items-center gap-2 text-2xl font-bold text-white">
+              <CreditCard className="h-5 w-5 text-amber-300" />
+              E-Gift Cards
+            </h1>
+            {isDesktopMode && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-200">
+                <WifiOff className="h-3 w-3" /> Offline-Ready
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-400">
-            Manage digital gift cards sold on your online portal — works for Hotel PMS Spa, Standalone Spa, and Mobile Spa.
+            Manage and redeem walk-in or online gift cards — works for Hotel PMS Spa, Standalone Spa, Mobile Spa, and Offline Desktop.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadCards}
-          className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold hover:bg-white/10 sm:min-h-[36px] sm:w-auto"
-        >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
-        </button>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+          <button
+            type="button"
+            onClick={() => openRedeemModal()}
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-300 sm:min-h-[36px]"
+          >
+            <Gift className="h-3.5 w-3.5" /> Redeem Code
+          </button>
+          <button
+            type="button"
+            onClick={loadCards}
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold hover:bg-white/10 sm:min-h-[36px]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </button>
+        </div>
       </div>
 
       {/* KPI Strip */}
@@ -285,8 +377,18 @@ export default function SpaGiftCardsAdminPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex w-full gap-2 sm:w-auto">
-                    {gc.status === 'PENDING_PAYMENT' && (
+                  <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                    {gc.status === 'ACTIVE' && gc.remainingBalance > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openRedeemModal(gc)}
+                        className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl bg-amber-400 px-3 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50 sm:h-8 sm:min-h-0 sm:flex-none"
+                      >
+                        <Gift className="h-3.5 w-3.5" /> Redeem
+                      </button>
+                    )}
+                    {gc.status === 'PENDING_PAYMENT' && !isDesktopMode && (
                       <button
                         type="button"
                         disabled={busy}
@@ -296,7 +398,7 @@ export default function SpaGiftCardsAdminPage() {
                         <CheckCircle2 className="h-3.5 w-3.5" /> Mark Paid
                       </button>
                     )}
-                    {(gc.status === 'ACTIVE' || gc.status === 'PENDING_PAYMENT') && (
+                    {(gc.status === 'ACTIVE' || gc.status === 'PENDING_PAYMENT') && !isDesktopMode && (
                       <button
                         type="button"
                         disabled={busy}
@@ -311,6 +413,107 @@ export default function SpaGiftCardsAdminPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Walk-In Redemption Modal (Bottom Sheet on Mobile) */}
+      {redeemOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setRedeemOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Redeem E-Gift Card"
+        >
+          <form
+            onSubmit={submitRedeem}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[92dvh] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-t-3xl border border-white/10 bg-[#0d192c] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:pb-5"
+          >
+            <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                  <Gift className="h-4 w-4 text-amber-300" />
+                  Redeem Walk-In E-Gift Card
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {isDesktopMode
+                    ? 'Deducts locally right away and syncs to the cloud automatically when online.'
+                    : 'Deduct full or partial balance for a walk-in treatment, massage, barber, or retail bill.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRedeemOpen(false)}
+                aria-label="Close modal"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {redeemTarget && (
+              <div className="rounded-xl border border-amber-400/30 bg-[#121614] p-3 text-xs text-amber-100">
+                <div className="font-mono font-bold text-amber-300">{redeemTarget.code}</div>
+                <div className="mt-0.5 text-[11px] text-slate-300">
+                  {redeemTarget.recipientName} · Available:{' '}
+                  <strong>{fmtMoney(redeemTarget.remainingBalance, redeemTarget.currency)}</strong>
+                </div>
+              </div>
+            )}
+
+            <label className="block text-xs">
+              <span className="text-slate-300">Gift Card Code</span>
+              <input
+                required
+                value={redeemCode}
+                onChange={(e) => setRedeemCode(e.target.value.toUpperCase())}
+                placeholder="GIFT-XXXXXX-XXXX"
+                className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 font-mono text-xs uppercase tracking-wider text-white outline-none focus:border-amber-400 sm:h-10"
+              />
+            </label>
+
+            <label className="block text-xs">
+              <span className="text-slate-300">Amount to Deduct (blank = full balance)</span>
+              <input
+                type="number"
+                min={1}
+                step="0.01"
+                value={redeemAmount}
+                onChange={(e) => setRedeemAmount(e.target.value)}
+                placeholder="e.g. 25000"
+                className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-amber-400 sm:h-10"
+              />
+            </label>
+
+            <label className="block text-xs">
+              <span className="text-slate-300">Receipt / Appointment # (optional)</span>
+              <input
+                value={redeemRef}
+                onChange={(e) => setRedeemRef(e.target.value)}
+                placeholder="e.g. SPA-20261230-1234"
+                className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-amber-400 sm:h-10"
+              />
+            </label>
+
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setRedeemOpen(false)}
+                className="min-h-[42px] w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 sm:min-h-0 sm:w-auto"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={redeeming}
+                className="min-h-[42px] w-full rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50 sm:min-h-0 sm:w-auto"
+              >
+                {redeeming ? 'Redeeming…' : 'Confirm Redemption'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

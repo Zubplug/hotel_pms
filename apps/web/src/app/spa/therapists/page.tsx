@@ -120,7 +120,7 @@ function emptyPractitionerForm() {
 }
 
 export default function SpaTherapistsPage() {
-  const { provider } = useLodgeCoreProvider();
+  const { provider, isDesktopMode } = useLodgeCoreProvider();
   const [locationId, setLocationId] = useState('');
   const [therapists, setTherapists] = useState<TherapistItem[]>([]);
   const [services, setServices] = useState<ServiceOption[]>([]);
@@ -150,7 +150,7 @@ export default function SpaTherapistsPage() {
   >([]);
 
   useEffect(() => {
-    if (!createModalOpen) return;
+    if (!createModalOpen || isDesktopMode) return;
     let active = true;
     fetch('/api/v1/spa/therapists/linkable-staff', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { staff: [] }))
@@ -163,7 +163,7 @@ export default function SpaTherapistsPage() {
     return () => {
       active = false;
     };
-  }, [createModalOpen]);
+  }, [createModalOpen, isDesktopMode]);
 
   // Shifts & Leave Modal
   const [scheduleTherapist, setScheduleTherapist] = useState<TherapistItem | null>(null);

@@ -934,6 +934,13 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.SpaAdjustLoyaltyPointsAsync(
                         parameters?["data"]?.ToString() ?? "{}");
                     break;
+                case "spa.getGiftCards":
+                    responseData = await pmsInterop.SpaGetGiftCardsAsync();
+                    break;
+                case "spa.redeemGiftCard":
+                    responseData = await pmsInterop.SpaRedeemGiftCardAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
                 case "pos.splitCheck":
                     var itemIdsNode = parameters?["itemIds"] as JsonArray;
                     var itemIdsList = itemIdsNode?.Select(x => x?.ToString() ?? "").Where(x => !string.IsNullOrEmpty(x)).ToList() ?? new List<string>();

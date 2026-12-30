@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
 import {
   Calendar,
   CheckCircle2,
@@ -96,7 +97,8 @@ function ChannelIcon({ channel, className = 'h-3.5 w-3.5' }: { channel: string; 
 }
 
 export default function SpaConsultationsPage() {
-  const { provider } = useLodgeCoreProvider();
+  const { provider, isDesktopMode } = useLodgeCoreProvider();
+  const { isAdminShell, calendarHref, consultationsHref } = useSpaShellRoutes();
   const [tab, setTab] = useState<TabKey>('live');
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
@@ -114,6 +116,81 @@ export default function SpaConsultationsPage() {
       if (!silent) setLoading(true);
       else setRefreshing(true);
       try {
+        if (isDesktopMode) {
+          const snapRes = await provider.spa.getSnapshot({});
+          const snap = (snapRes?.data ?? {}) as { appointments?: any[]; therapists?: any[]; services?: any[] };
+          const serviceMap = new Map<string, any>();
+          for (const s of snap.services ?? []) {
+            if (s?.id) serviceMap.set(String(s.id), s);
+          }
+          const therapistMap = new Map<string, any>();
+          for (const t of snap.therapists ?? []) {
+            if (t?.id) therapistMap.set(String(t.id), t);
+          }
+
+          const mappedRooms: RoomRow[] = [];
+          for (const appt of snap.appointments ?? []) {
+            const items = Array.isArray(appt.items) ? appt.items : [];
+            const hasConsultService = items.some((it: any) => {
+              const svc = serviceMap.get(String(it.spaServiceId || it.service?.id || ''));
+              return Boolean(it.service?.isConsultation || svc?.isConsultation);
+            });
+            const channel = String(appt.consultationChannel || '').toUpperCase();
+            if (!channel && !hasConsultService) continue;
+            const resolvedChannel = channel || 'CHAT';
+            if (channelFilter !== 'ALL' && resolvedChannel !== channelFilter) continue;
+
+            const primaryItem = items[0] ?? {};
+            const therapistId = primaryItem.therapistId || primaryItem.therapist?.id || '';
+            const therapist = primaryItem.therapist || therapistMap.get(String(therapistId)) || null;
+            const apptStatus = String(appt.status || 'SCHEDULED').toUpperCase();
+            const roomStatus =
+              apptStatus === 'COMPLETED'
+                ? 'ENDED'
+                : apptStatus === 'IN_PROGRESS'
+                  ? 'LIVE'
+                  : apptStatus === 'CANCELLED'
+                    ? 'CANCELLED'
+                    : apptStatus === 'NO_SHOW'
+                      ? 'NO_SHOW'
+                      : 'SCHEDULED';
+
+            mappedRooms.push({
+              id: String(appt.consultationRoomId || appt.id),
+              status: roomStatus,
+              channel: resolvedChannel,
+              consultationTier: null,
+              scheduledStart: String(appt.scheduledStart || new Date().toISOString()),
+              scheduledEnd: String(appt.scheduledEnd || appt.scheduledStart || new Date().toISOString()),
+              consultant: therapist
+                ? {
+                    id: String(therapist.id || therapistId),
+                    displayName: String(therapist.displayName || therapist.name || 'Specialist'),
+                    consultantPhotoUrl: therapist.consultantPhotoUrl ?? null,
+                  }
+                : null,
+              appointment: {
+                id: String(appt.id),
+                appointmentNumber: String(appt.appointmentNumber || ''),
+                customerName: String(appt.customerName || 'Guest'),
+                customerPhone: appt.customerPhone ?? null,
+                customerEmail: appt.customerEmail ?? null,
+                status: apptStatus,
+                items: items.map((it: any) => ({
+                  id: String(it.id || ''),
+                  serviceNameSnapshot: it.serviceNameSnapshot ?? it.service?.name ?? null,
+                  service: it.service ? { name: String(it.service.name || '') } : null,
+                })),
+              },
+            });
+          }
+
+          setRooms(mappedRooms);
+          setRequests([]);
+          setIsStaffManager(false);
+          return;
+        }
+
         const qs = new URLSearchParams();
         if (channelFilter !== 'ALL') qs.set('channel', channelFilter);
         const rRes = await provider.spa.mutateSetup(`consultations${qs.toString() ? `?${qs.toString()}` : ''}`, 'GET');
@@ -138,7 +215,7 @@ export default function SpaConsultationsPage() {
         setRefreshing(false);
       }
     },
-    [provider, channelFilter],
+    [provider, isDesktopMode, channelFilter],
   );
 
   useEffect(() => {
@@ -187,6 +264,10 @@ export default function SpaConsultationsPage() {
   );
 
   const handleMarkNoShow = async (room: RoomRow) => {
+    if (isDesktopMode) {
+      toast.error('Online connection required to mark a consultation room as No-Show.');
+      return;
+    }
     const name = room.appointment?.customerName || 'this client';
     if (!window.confirm(`Mark ${name}'s consultation as No-Show? This will also update the appointment.`)) return;
     setMarkingNoShowId(room.id);
@@ -203,6 +284,10 @@ export default function SpaConsultationsPage() {
   };
 
   const handleRequestStatus = async (reqRow: RequestRow, status: 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED') => {
+    if (isDesktopMode) {
+      toast.error('Online connection required to update data requests.');
+      return;
+    }
     setUpdatingReqId(reqRow.id);
     try {
       const res = await provider.spa.mutateSetup('consultations/requests', 'PATCH', { id: reqRow.id, status });
@@ -217,6 +302,10 @@ export default function SpaConsultationsPage() {
   };
 
   const runJob = async (job: 'no-show' | 'purge') => {
+    if (isDesktopMode) {
+      toast.error('Online connection required to run consultation background jobs.');
+      return;
+    }
     const label = job === 'no-show' ? 'no-show sweep' : 'transcript retention purge';
     if (!window.confirm(`Run the ${label} for your property now?`)) return;
     setRunningJob(job);
@@ -434,7 +523,7 @@ export default function SpaConsultationsPage() {
 
                 <div className="flex shrink-0 flex-wrap gap-2 lg:w-44 lg:flex-col">
                   <Link
-                    href="/spa/calendar"
+                    href={calendarHref}
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-400/30 bg-teal-500/15 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/25"
                   >
                     <Calendar className="h-3.5 w-3.5" />
@@ -557,19 +646,26 @@ export default function SpaConsultationsPage() {
                       {markingNoShowId === r.id ? 'Marking…' : 'Mark No-Show'}
                     </button>
                   )}
-                  <Link
-                    href={`/spa/consultations/${r.id}/room`}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                      isJoinable
-                        ? r.status === 'WAITING'
-                          ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
-                          : 'bg-teal-400 text-[#041b17] hover:bg-teal-300'
-                        : 'border border-white/[0.12] bg-white/[0.05] text-slate-200 hover:bg-white/[0.09]'
-                    }`}
-                  >
-                    <ChannelIcon channel={r.channel} className="h-3.5 w-3.5" />
-                    {isJoinable ? 'Join Room' : 'View Record'}
-                  </Link>
+                  {isAdminShell ? (
+                    <Link
+                      href={`/spa/consultations/${r.id}/room`}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                        isJoinable
+                          ? r.status === 'WAITING'
+                            ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                            : 'bg-teal-400 text-[#041b17] hover:bg-teal-300'
+                          : 'border border-white/[0.12] bg-white/[0.05] text-slate-200 hover:bg-white/[0.09]'
+                      }`}
+                    >
+                      <ChannelIcon channel={r.channel} className="h-3.5 w-3.5" />
+                      {isJoinable ? 'Join Room' : 'View Record'}
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-[11px] font-medium text-slate-400">
+                      <ChannelIcon channel={r.channel} className="h-3.5 w-3.5" />
+                      Online Room
+                    </span>
+                  )}
                 </div>
               </div>
             );

@@ -342,6 +342,8 @@ export interface LodgeCoreDataProvider {
     getLoyalty(params?: { propertyId?: string | null; guestId?: string | null }): Promise<{ data: any; error: string | null }>;
     updateLoyaltyProgram(data: any): Promise<{ data: any; error: string | null }>;
     adjustLoyaltyPoints(data: any): Promise<{ data: any; error: string | null }>;
+    getGiftCards(): Promise<{ data: any; error: string | null }>;
+    redeemGiftCard(data: { spaLocationId?: string; code: string; amount?: number; ref?: string | null }): Promise<{ data: any; error: string | null }>;
     sendAppointmentReminder(appointmentId: string): Promise<{ data: any; error: string | null }>;
     evaluateVoucher(params: { code: string; grossAmount: number }): Promise<{ data: any; error: string | null }>;
     createVoucher(data: any): Promise<{ data: any; error: string | null }>;

@@ -14,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { formatNaira } from '@/lib/spa/phase2-types';
+import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
 import type { ActiveShiftInfo, PosMetrics } from './types';
 
 export function PosDashboardPanel({
@@ -29,6 +30,7 @@ export function PosDashboardPanel({
   onOpenShift: () => void;
   onGoToOrders: () => void;
 }) {
+  const { isAdminShell } = useSpaShellRoutes();
   const breakdownEntries = Object.entries(metrics.paymentMethodBreakdown || {}).sort(
     (a, b) => b[1] - a[1],
   );
@@ -41,12 +43,14 @@ export function PosDashboardPanel({
           <h2 className="text-lg font-bold text-white">Today&apos;s Spa POS Overview</h2>
           <p className="text-xs text-slate-400">Live figures calculated directly from authorized Spa orders.</p>
         </div>
-        <Link
-          href="/spa/reports"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-teal-400/35 bg-teal-500/10 px-3.5 py-2 text-xs font-semibold text-teal-200 hover:bg-teal-500/20"
-        >
-          <BarChart3 className="h-3.5 w-3.5" /> Full Analytics &amp; Reports
-        </Link>
+        {isAdminShell && (
+          <Link
+            href="/spa/reports"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-400/35 bg-teal-500/10 px-3.5 py-2 text-xs font-semibold text-teal-200 hover:bg-teal-500/20"
+          >
+            <BarChart3 className="h-3.5 w-3.5" /> Full Analytics &amp; Reports
+          </Link>
+        )}
       </div>
 
       {/* KPI Cards */}

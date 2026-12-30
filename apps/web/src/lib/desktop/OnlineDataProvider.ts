@@ -1017,6 +1017,10 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       apiFetchResult('/api/v1/spa/memberships', { method: 'POST', body: JSON.stringify(data) }),
     redeemCredit: async (data: any) =>
       apiFetchResult('/api/v1/spa/memberships/redeem', { method: 'POST', body: JSON.stringify(data) }),
+    getGiftCards: async () =>
+      apiFetchResult('/api/v1/spa/gift-cards'),
+    redeemGiftCard: async (data) =>
+      apiFetchResult('/api/v1/spa/gift-cards', { method: 'PATCH', body: JSON.stringify({ action: 'REDEEM', ...data }) }),
     getCommissions: async (params) => {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);

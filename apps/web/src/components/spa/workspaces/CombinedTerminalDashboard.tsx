@@ -128,9 +128,11 @@ export function CombinedTerminalDashboard() {
 
       if (shiftRes?.data && !shiftRes.error) {
         setActiveShift(shiftRes.data.activeShift ?? null);
-        setShiftLoaded(true);
+      } else {
+        setActiveShift(null);
       }
     } finally {
+      setShiftLoaded(true);
       setLoading(false);
     }
   }, [provider.spa]);

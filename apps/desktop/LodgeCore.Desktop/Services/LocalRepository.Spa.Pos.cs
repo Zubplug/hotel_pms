@@ -562,10 +562,14 @@ public partial class LocalRepository
         }
 
         var auditTrail = new JsonArray();
-        var spaShiftEventTypes = new[] { "SPA_SHIFT_OPENED", "SPA_SHIFT_CASH_MOVEMENT", "SPA_SHIFT_CLOSED" };
         var shiftEvents = await _dbContext.OutboxEvents
             .AsNoTracking()
-            .Where(e => e.PropertyId == propertyId && e.AggregateType == "SPA" && spaShiftEventTypes.Contains(e.EventType))
+            .Where(e =>
+                e.PropertyId == propertyId &&
+                e.AggregateType == "SPA" &&
+                (e.EventType == "SPA_SHIFT_OPENED" ||
+                 e.EventType == "SPA_SHIFT_CASH_MOVEMENT" ||
+                 e.EventType == "SPA_SHIFT_CLOSED"))
             .OrderByDescending(e => e.CreatedAt)
             .Take(30)
             .ToListAsync();

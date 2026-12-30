@@ -27,6 +27,7 @@ import {
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
 import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
 import {
   SPA_DEPARTMENT_LABELS,
@@ -101,6 +102,7 @@ export default function SpaCalendarPage() {
   const pathname = usePathname() || '/spa/calendar';
   const { data: session } = useLodgeCoreSession();
   const { provider, isDesktopMode: isDesktop } = useLodgeCoreProvider();
+  const { isAdminShell, consultationsHref } = useSpaShellRoutes();
   const showPosHandoff = useMemo(() => {
     if (!pathname.startsWith('/spa-desk') && !pathname.startsWith('/spa-pos')) return false;
     return resolveSpaWorkspaceAccess(session?.user as any).canAccessPos;
@@ -1010,7 +1012,7 @@ export default function SpaCalendarPage() {
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                           {app.consultationRoom?.id && (
                             <Link
-                              href={`/spa/consultations/${encodeURIComponent(app.consultationRoom.id)}/room`}
+                              href={isAdminShell ? `/spa/consultations/${encodeURIComponent(app.consultationRoom.id)}/room` : consultationsHref}
                               className="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
                             >
                               <Video className="h-3 w-3" />
@@ -1048,19 +1050,23 @@ export default function SpaCalendarPage() {
           {columns.length === 0 ? (
             <div className="col-span-full space-y-3 rounded-2xl border border-dashed border-white/[0.11] p-10 text-center text-sm text-slate-400">
               <p>
-                Set up your branch services (Spa, Salon, Barber, Nails, Beauty &amp; Maintenance, Consultations), specialists, and rooms/stations before scheduling slots.
+                {isAdminShell
+                  ? 'Set up your branch services (Spa, Salon, Barber, Nails, Beauty & Maintenance, Consultations), specialists, and rooms/stations before scheduling slots.'
+                  : 'No specialists or stations are synced for this branch yet.'}
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-                <Link href="/spa/services" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-[#f0c0ca] hover:bg-white/[0.07]">
-                  Manage Services
-                </Link>
-                <Link href="/spa/therapists" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-teal-300 hover:bg-white/[0.07]">
-                  Manage Specialists
-                </Link>
-                <Link href="/spa/rooms" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-slate-200 hover:bg-white/[0.07]">
-                  Rooms &amp; Stations
-                </Link>
-              </div>
+              {isAdminShell && (
+                <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                  <Link href="/spa/services" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-[#f0c0ca] hover:bg-white/[0.07]">
+                    Manage Services
+                  </Link>
+                  <Link href="/spa/therapists" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-teal-300 hover:bg-white/[0.07]">
+                    Manage Specialists
+                  </Link>
+                  <Link href="/spa/rooms" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-slate-200 hover:bg-white/[0.07]">
+                    Rooms &amp; Stations
+                  </Link>
+                </div>
+              )}
             </div>
           ) : (
             columns.map((col) => (
@@ -1526,13 +1532,15 @@ export default function SpaCalendarPage() {
                     <p className="text-[11px] leading-relaxed text-slate-300">
                       Add Spa treatments, Salon, Barber, Nails, Beauty, or Consultation services in the catalogue before creating appointments.
                     </p>
-                    <Link
-                      href="/spa/services"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-3.5 py-2 text-[11px] font-semibold text-[#15080d] hover:brightness-105"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Treatments in Catalogue
-                    </Link>
+                    {isAdminShell && (
+                      <Link
+                        href="/spa/services"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-3.5 py-2 text-[11px] font-semibold text-[#15080d] hover:brightness-105"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Treatments in Catalogue
+                      </Link>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -2190,7 +2198,7 @@ export default function SpaCalendarPage() {
 
               {activeAppointment.consultationRoom?.id && (
                 <Link
-                  href={`/spa/consultations/${encodeURIComponent(activeAppointment.consultationRoom.id)}/room`}
+                  href={isAdminShell ? `/spa/consultations/${encodeURIComponent(activeAppointment.consultationRoom.id)}/room` : consultationsHref}
                   className="flex items-center justify-between rounded-xl border border-sky-400/35 bg-sky-500/10 px-3.5 py-2.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20"
                 >
                   <span className="inline-flex items-center gap-2">
