@@ -5858,6 +5858,12 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         var token = await GetActiveTokenAsync();
         if (identity == null || string.IsNullOrEmpty(token))
         {
+            await QueueSpaSyncSupportTicketAsync(
+                dbContext,
+                identity,
+                pending,
+                "No device credential token available; Spa synchronization could not start.",
+                stoppingToken);
             return;
         }
 
@@ -5896,18 +5902,25 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
             var response = await _httpClient.SendAsync(request, requestTimeout.Token);
             if (!response.IsSuccessStatusCode)
             {
+                var statusError = $"HTTP {(int)response.StatusCode}";
                 foreach (var evt in pending)
                 {
                     evt.Status = evt.AttemptCount >= 5 ? "DEAD_LETTER" : "FAILED";
-                    evt.LastError = $"HTTP {(int)response.StatusCode}";
+                    evt.LastError = statusError;
                     evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(Math.Min(300, 15 * evt.AttemptCount));
                 }
                 await dbContext.SaveChangesAsync(stoppingToken);
+                var escalated = pending.Where(e => e.Status == "DEAD_LETTER").ToList();
+                if (escalated.Count > 0)
+                {
+                    await QueueSpaSyncSupportTicketAsync(dbContext, identity, escalated, statusError, stoppingToken);
+                }
                 return;
             }
 
             var rawBody = await response.Content.ReadAsStringAsync(stoppingToken);
             using var doc = JsonDocument.Parse(rawBody);
+            var ticketCandidates = new List<LocalOutboxEvent>();
             if (doc.RootElement.TryGetProperty("results", out var resultsEl) && resultsEl.ValueKind == JsonValueKind.Array)
             {
                 foreach (var res in resultsEl.EnumerateArray())
@@ -5930,27 +5943,95 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                         evt.Status = "CONFLICT";
                         evt.LastError = err;
                         evt.NextAttemptAt = null;
+                        ticketCandidates.Add(evt);
                     }
                     else
                     {
                         evt.Status = evt.AttemptCount >= 5 ? "DEAD_LETTER" : "FAILED";
                         evt.LastError = err;
                         evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(Math.Min(300, 15 * evt.AttemptCount));
+                        if (evt.Status == "DEAD_LETTER")
+                        {
+                            ticketCandidates.Add(evt);
+                        }
                     }
                 }
             }
             await dbContext.SaveChangesAsync(stoppingToken);
+            if (ticketCandidates.Count > 0)
+            {
+                await QueueSpaSyncSupportTicketAsync(
+                    dbContext,
+                    identity,
+                    ticketCandidates,
+                    "One or more Spa offline sync events encountered a conflict or exceeded maximum retries.",
+                    stoppingToken);
+            }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "[PUSH-SPA] Network or serialization failure while syncing Spa outbox.");
             foreach (var evt in pending)
             {
-                evt.Status = "FAILED";
+                evt.Status = evt.AttemptCount >= 5 ? "DEAD_LETTER" : "FAILED";
                 evt.LastError = ex.Message;
-                evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(30);
+                evt.NextAttemptAt = DateTime.UtcNow.AddSeconds(Math.Min(300, 30 * evt.AttemptCount));
             }
             await dbContext.SaveChangesAsync(stoppingToken);
+            var escalated = pending.Where(e => e.Status == "DEAD_LETTER").ToList();
+            if (escalated.Count > 0)
+            {
+                await QueueSpaSyncSupportTicketAsync(dbContext, identity, escalated, ex.Message, stoppingToken);
+            }
         }
+    }
+
+    private static async Task QueueSpaSyncSupportTicketAsync(
+        LocalDbContext dbContext,
+        SyncIdentity? identity,
+        IEnumerable<LocalOutboxEvent> failedEvents,
+        string error,
+        CancellationToken stoppingToken)
+    {
+        if (identity == null) return;
+        var events = failedEvents.Take(20).ToList();
+        if (events.Count == 0) return;
+
+        var detailedError = string.Join(
+            "\n",
+            new[] { error }
+                .Concat(events.Select(evt => evt.LastError).Where(message => !string.IsNullOrWhiteSpace(message)))
+                .Distinct());
+
+        var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|SPA|{string.Join(',', events.Select(evt => evt.Id).OrderBy(id => id, StringComparer.Ordinal))}";
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
+        var idempotencyKey = $"SUPPORT_SYNC_ERROR:SPA:{digest}";
+        if (await dbContext.SyncEvents.AnyAsync(evt => evt.OperationId == idempotencyKey, stoppingToken)) return;
+
+        var first = events[0];
+        dbContext.SyncEvents.Add(new LocalSyncEvent
+        {
+            OperationId = idempotencyKey,
+            SequenceNumber = (await dbContext.SyncEvents.MaxAsync(evt => (long?)evt.SequenceNumber, stoppingToken) ?? 0) + 1,
+            TerminalId = identity.TerminalId ?? identity.DeviceId,
+            EntityType = "SUPPORT",
+            EntityId = identity.PropertyId,
+            OperationType = "SUPPORT_SYNC_ERROR",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                failedEventType = first.EventType,
+                failedAggregateType = first.AggregateType,
+                failedAggregateId = first.AggregateId,
+                error = detailedError.Length > 4000 ? detailedError[..4000] : detailedError,
+                attemptCount = first.AttemptCount,
+                occurredAt = first.CreatedAt,
+                eventCount = events.Count,
+                eventIds = events.Select(evt => evt.Id).ToArray(),
+            }),
+            PayloadHash = digest,
+            Status = "PENDING",
+            CreatedAt = DateTime.UtcNow,
+        });
+        await dbContext.SaveChangesAsync(stoppingToken);
     }
 }

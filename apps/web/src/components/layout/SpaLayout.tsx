@@ -53,7 +53,10 @@ import {
   type SpaOperationalAlert,
 } from '@/components/spa/admin/SpaNotificationDrawer';
 import { SpaWorkspaceSwitcher } from '@/components/spa/workspaces/SpaWorkspaceSwitcher';
-import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
+import {
+  resolveSpaDesktopPostLoginRoute,
+  resolveSpaWorkspaceAccess,
+} from '@/lib/spa/workspace-access';
 import { cn } from '@/lib/utils';
 
 type NavItem = {
@@ -379,12 +382,62 @@ export function SpaLayout({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const desktopFrontlineRedirect = useMemo(() => {
+    if (!isDesktopMode || sessionStatus !== 'authenticated') return null;
+    const sessionUser = session?.user as
+      | {
+          role?: string | null;
+          capabilities?: string[] | null;
+          isSuperAdmin?: boolean;
+          isLodgeCoreAdmin?: boolean;
+        }
+      | undefined;
+    const roleUpper = String(sessionUser?.role || '').toUpperCase();
+    const isAdminFlag = Boolean(sessionUser?.isSuperAdmin || sessionUser?.isLodgeCoreAdmin);
+    if (isAdminFlag) return null;
+
+    const access = resolveSpaWorkspaceAccess(sessionUser);
+    const isFrontlineOnlyRole = [
+      'RECEPTIONIST',
+      'CASHIER',
+      'POS_CASHIER',
+      'SPA_RECEPTIONIST',
+      'SPA_CASHIER',
+    ].includes(roleUpper);
+
+    if (!isFrontlineOnlyRole && access.canAccessAdmin) return null;
+
+    const base = resolveSpaDesktopPostLoginRoute({
+      role: sessionUser?.role,
+      capabilities: sessionUser?.capabilities,
+      terminalWorkspace: 'spa-pos',
+    });
+
+    if (pathname.startsWith('/spa/calendar')) {
+      return base.workspaceId === 'spa-reception' ? '/spa-desk/calendar' : '/spa-pos/appointments';
+    }
+    if (pathname.startsWith('/spa/live')) {
+      return base.workspaceId === 'spa-reception' ? '/spa-desk/live' : '/spa-pos/live';
+    }
+    if (pathname.startsWith('/spa/consultations')) {
+      return base.workspaceId === 'spa-reception' ? '/spa-desk/consultations' : '/spa-pos/consultations';
+    }
+    if (pathname.startsWith('/spa/customers')) {
+      return base.workspaceId === 'spa-reception' ? '/spa-desk/customers' : '/spa-pos/customers';
+    }
+    return base.href;
+  }, [isDesktopMode, sessionStatus, session?.user, pathname]);
+
   useEffect(() => {
     if (isDesktopMode && sessionStatus === 'unauthenticated') {
       const next = pathname.startsWith('/spa') ? `?next=${encodeURIComponent(pathname)}` : '';
       router.push(`/desktop/workspaces/spa-pos${next}`);
+      return;
     }
-  }, [isDesktopMode, sessionStatus, pathname, router]);
+    if (desktopFrontlineRedirect) {
+      router.replace(desktopFrontlineRedirect);
+    }
+  }, [isDesktopMode, sessionStatus, pathname, router, desktopFrontlineRedirect]);
 
   // Fetch live alerts & branch name gently for notification centre & header
   const loadHeaderPulse = useCallback(async () => {
@@ -586,6 +639,14 @@ export function SpaLayout({
 
   if (pathname === '/spa/therapist' || pathname.startsWith('/spa/therapist/')) {
     return <>{children}</>;
+  }
+
+  if (desktopFrontlineRedirect) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#060d17] text-xs text-slate-400">
+        Opening your Spa terminal workspace…
+      </div>
+    );
   }
 
   return (

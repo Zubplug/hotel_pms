@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   Award,
@@ -32,6 +32,7 @@ import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
+import { resolveSpaDesktopPostLoginRoute } from '@/lib/spa/workspace-access';
 import { cn } from '@/lib/utils';
 
 type TherapistNavItem = {
@@ -106,9 +107,47 @@ export function SpaTherapistShell({
   acceptingWalkIns = true,
 }: SpaTherapistShellProps) {
   const pathname = usePathname() || '/spa/therapist';
+  const router = useRouter();
   const logout = useLogout();
-  const { data: session } = useLodgeCoreSession();
+  const { data: session, status: sessionStatus } = useLodgeCoreSession();
   const { isOnline, isDesktopMode } = useLodgeCoreProvider();
+
+  const desktopFrontlineRedirect = useMemo(() => {
+    if (!isDesktopMode || sessionStatus !== 'authenticated') return null;
+    const sessionUser = session?.user as
+      | {
+          role?: string | null;
+          capabilities?: string[] | null;
+          isSuperAdmin?: boolean;
+          isLodgeCoreAdmin?: boolean;
+        }
+      | undefined;
+    const roleUpper = String(sessionUser?.role || '').toUpperCase();
+    const isAdminFlag = Boolean(sessionUser?.isSuperAdmin || sessionUser?.isLodgeCoreAdmin);
+    if (isAdminFlag) return null;
+
+    const isFrontlineOnlyRole = [
+      'RECEPTIONIST',
+      'CASHIER',
+      'POS_CASHIER',
+      'SPA_RECEPTIONIST',
+      'SPA_CASHIER',
+    ].includes(roleUpper);
+
+    if (!isFrontlineOnlyRole) return null;
+
+    return resolveSpaDesktopPostLoginRoute({
+      role: sessionUser?.role,
+      capabilities: sessionUser?.capabilities,
+      terminalWorkspace: 'spa-pos',
+    }).href;
+  }, [isDesktopMode, sessionStatus, session?.user]);
+
+  useEffect(() => {
+    if (desktopFrontlineRedirect) {
+      router.replace(desktopFrontlineRedirect);
+    }
+  }, [desktopFrontlineRedirect, router]);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -165,6 +204,14 @@ export function SpaTherapistShell({
     () => new Date().toLocaleDateString('en-NG', { weekday: 'short', month: 'short', day: 'numeric' }),
     [],
   );
+
+  if (desktopFrontlineRedirect) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#060d17] text-xs text-slate-400">
+        Opening your Spa terminal workspace…
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-dvh overflow-hidden bg-[#070e18] font-sans text-slate-100">

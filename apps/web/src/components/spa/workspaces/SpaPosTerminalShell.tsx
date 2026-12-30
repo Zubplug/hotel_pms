@@ -342,7 +342,7 @@ export function SpaPosTerminalShell({
             <span>{shiftOpen === null ? 'Shift' : shiftOpen ? 'Shift Open' : 'Shift Closed'}</span>
           </Link>
 
-          <div className="hidden xl:block">
+          <div className="hidden sm:block">
             <WorkspaceSyncPill workspaceId="spa-pos" compact />
           </div>
 
