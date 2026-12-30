@@ -82,7 +82,7 @@ export function GiftCardSuccessModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -90,7 +90,7 @@ export function GiftCardSuccessModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[94vh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[color:var(--champagne-line)] bg-[color:var(--surface)] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.7)] sm:rounded-3xl"
+        className="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[color:var(--champagne-line)] bg-[color:var(--surface)] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.7)] sm:max-h-[92vh] sm:rounded-3xl"
       >
         {/* Header */}
         <div className="shrink-0 border-b border-[color:var(--line)] px-5 pb-3 pt-2.5 sm:px-6 sm:py-4">
@@ -116,7 +116,7 @@ export function GiftCardSuccessModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
+        <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
           {/* Bespoke Obsidian & Champagne Gold Card */}
           <div className="relative overflow-hidden rounded-2xl border border-[#d4b679]/55 bg-[linear-gradient(140deg,#1c211f_0%,#0f1210_58%,#1a1610_100%)] p-5 text-[#f7f0e1] shadow-[0_24px_48px_-20px_rgba(0,0,0,0.65)] sm:p-6">
             <div

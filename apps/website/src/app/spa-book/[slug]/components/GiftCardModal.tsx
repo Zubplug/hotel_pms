@@ -113,7 +113,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
       onClick={resetAndClose}
       role="dialog"
       aria-modal="true"
@@ -121,7 +121,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[28px] border border-[color:var(--champagne-line)] bg-[color:var(--surface)] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.65)] sm:rounded-3xl"
+        className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[28px] border border-[color:var(--champagne-line)] bg-[color:var(--surface)] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.65)] sm:max-h-[92vh] sm:rounded-3xl"
       >
         {/* Mobile grab handle + Header */}
         <div className="shrink-0 border-b border-[color:var(--line)] bg-[color:var(--surface)] px-5 pb-3 pt-2.5 sm:px-6 sm:py-4">
@@ -145,7 +145,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto overscroll-contain">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
           {issuedCode ? (
             <div className="mx-auto max-w-lg space-y-5 p-6 text-center sm:p-10">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
@@ -261,9 +261,9 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
               )}
             </div>
           ) : (
-            <form id="spa-gift-card-form" onSubmit={goToPreview} className="grid lg:grid-cols-[0.92fr_1.08fr]">
+            <form id="spa-gift-card-form" onSubmit={goToPreview} className="grid grid-cols-1 lg:grid-cols-[0.92fr_1.08fr]">
               {/* Left Column: Live Digital Obsidian & Gold Card Preview */}
-              <div className="border-b border-[color:var(--line)] bg-[color:var(--canvas-warm)] p-4 sm:p-6 lg:border-b-0 lg:border-r">
+              <div className="min-w-0 border-b border-[color:var(--line)] bg-[color:var(--canvas-warm)] p-4 sm:p-6 lg:border-b-0 lg:border-r">
                 <div className="lg:sticky lg:top-6">
                   <p className="mb-2.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--muted)]">
                     Live Card Preview
@@ -330,9 +330,9 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
               </div>
 
               {/* Right Column: Clean 3-Step Form */}
-              <div className="space-y-5 p-4 sm:p-6">
+              <div className="min-w-0 space-y-5 p-4 sm:p-6">
                 {/* Step 1: Value */}
-                <div className="space-y-2.5">
+                <div className="min-w-0 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[color:var(--ink)]">1. Choose Value</span>
                     <span className="text-[10px] text-[color:var(--muted)]">Min ₦5,000</span>
@@ -348,7 +348,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                             setAmount(val);
                             setCustomAmount("");
                           }}
-                          className={`min-h-[42px] rounded-xl border px-2 py-2 text-xs font-semibold tabular-nums transition ${
+                          className={`min-h-[42px] w-full rounded-xl border px-2 py-2 text-xs font-semibold tabular-nums transition ${
                             active
                               ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-[color:var(--surface)] shadow-sm"
                               : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--champagne)]"
@@ -367,14 +367,14 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}
                     placeholder="Or enter a custom amount (₦)"
-                    className="spa-field min-h-[42px] text-xs"
+                    className="spa-field min-h-[42px] w-full min-w-0 text-xs"
                   />
                 </div>
 
                 {/* Step 2: Occasion */}
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <span className="text-xs font-bold text-[color:var(--ink)]">2. Select Occasion</span>
-                  <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                  <div className="flex flex-wrap gap-1.5">
                     {OCCASIONS.map((occ) => {
                       const active = occ.id === occasionId;
                       return (
@@ -382,7 +382,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                           key={occ.id}
                           type="button"
                           onClick={() => setOccasionId(occ.id)}
-                          className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
+                          className={`min-h-[36px] rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
                             active
                               ? "border-[color:var(--champagne)] bg-[color:var(--champagne)]/15 text-[color:var(--ink)]"
                               : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--ink)]"
@@ -396,16 +396,16 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                 </div>
 
                 {/* Step 3: Recipient & Sender */}
-                <div className="space-y-2.5">
+                <div className="min-w-0 space-y-2.5">
                   <span className="text-xs font-bold text-[color:var(--ink)]">3. Recipient &amp; Your Details</span>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <input
                       required
                       type="text"
                       placeholder={t("recipientName")}
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
-                      className="spa-field min-h-[42px] text-xs"
+                      className="spa-field min-h-[42px] w-full min-w-0 text-xs"
                     />
                     <input
                       required
@@ -413,7 +413,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                       placeholder={t("recipientEmail")}
                       value={recipientEmail}
                       onChange={(e) => setRecipientEmail(e.target.value)}
-                      className="spa-field min-h-[42px] text-xs"
+                      className="spa-field min-h-[42px] w-full min-w-0 text-xs"
                     />
                     <input
                       required
@@ -421,7 +421,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                       placeholder={t("yourName")}
                       value={senderName}
                       onChange={(e) => setSenderName(e.target.value)}
-                      className="spa-field min-h-[42px] text-xs"
+                      className="spa-field min-h-[42px] w-full min-w-0 text-xs"
                     />
                     <input
                       required
@@ -429,7 +429,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                       placeholder={t("yourEmail")}
                       value={senderEmail}
                       onChange={(e) => setSenderEmail(e.target.value)}
-                      className="spa-field min-h-[42px] text-xs"
+                      className="spa-field min-h-[42px] w-full min-w-0 text-xs"
                     />
                   </div>
                   <textarea
@@ -438,7 +438,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                     placeholder={t("giftNoteOptional")}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    className="spa-field text-xs"
+                    className="spa-field w-full min-w-0 text-xs"
                   />
                 </div>
 

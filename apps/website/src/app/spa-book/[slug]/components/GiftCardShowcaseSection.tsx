@@ -27,9 +27,9 @@ export function GiftCardShowcaseSection({
         aria-labelledby="gift-card-showcase-heading"
         className="spa-surface spa-rise overflow-hidden border-[color:var(--champagne-line)] p-0"
       >
-        <div className="grid items-stretch lg:grid-cols-[1.08fr_0.92fr]">
+        <div className="grid grid-cols-1 items-stretch lg:grid-cols-[1.08fr_0.92fr]">
           {/* Editorial Artwork */}
-          <div className="relative min-h-[210px] overflow-hidden bg-[#1a1815] sm:min-h-[270px] lg:min-h-[300px]">
+          <div className="relative min-h-[210px] min-w-0 overflow-hidden bg-[#1a1815] sm:min-h-[270px] lg:min-h-[300px]">
             <img
               src="/images/spa-egift-card-hero.jpg"
               alt={`${spaName} Digital E-Gift Card`}
@@ -47,7 +47,7 @@ export function GiftCardShowcaseSection({
           </div>
 
           {/* Copy & CTA */}
-          <div className="flex flex-col justify-center gap-4 p-5 sm:p-7 lg:p-8">
+          <div className="flex min-w-0 flex-col justify-center gap-4 p-5 sm:p-7 lg:p-8">
             <div className="space-y-1.5">
               <span className="spa-eyebrow text-[color:var(--champagne)]">
                 {t("giftCardsEyebrow")} · Worldwide
