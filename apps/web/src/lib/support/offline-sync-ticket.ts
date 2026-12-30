@@ -9,7 +9,7 @@ export async function createOfflineSyncTicket(db: any, input: {
   propertyId: string;
   deviceId?: string | null;
   operatorId?: string | null;
-  channel: 'FRONTDESK' | 'POS';
+  channel: 'FRONTDESK' | 'POS' | 'SPA';
   idempotencyKey: string;
   eventType: string;
   aggregateType: string;
@@ -78,7 +78,7 @@ export async function createOfflineSyncTicket(db: any, input: {
 export async function resolveOfflineSyncTicket(db: any, input: {
   organizationId: string;
   propertyId: string;
-  channel: 'FRONTDESK' | 'POS';
+  channel: 'FRONTDESK' | 'POS' | 'SPA';
   eventId?: string | null;
   eventType: string;
   aggregateType: string;

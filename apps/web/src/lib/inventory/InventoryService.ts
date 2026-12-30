@@ -93,6 +93,16 @@ export class InventoryService {
       if (item.product?.inventoryMode === 'STOCK') {
         const ingredients = item.product.recipe?.versions?.[0]?.ingredients || [];
         if (!ingredients.length) {
+          const spaRetail = item.productId
+            ? await tx.spaRetailProduct.findFirst({
+                where: { posProductId: item.productId },
+                select: { stockItemId: true },
+              })
+            : null;
+          if (spaRetail?.stockItemId) {
+            addRequirement(spaRetail.stockItemId, Number(item.quantity), false);
+            continue;
+          }
           throw new Error(`Item ${item.productName} requires an active Recipe because its inventoryMode is STOCK. No recipe found.`);
         }
         for (const recipe of ingredients) {

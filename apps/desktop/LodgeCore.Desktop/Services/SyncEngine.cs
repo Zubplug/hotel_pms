@@ -1606,7 +1606,62 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                     spaMeta = new LodgeCore.Desktop.Data.Entities.LocalSyncMetadata { Id = "singleton", SchemaVersion = "1.0" };
                     dbContext.SyncMetadata.Add(spaMeta);
                 }
-                spaMeta.SpaSnapshotJson = spaSnapshot.GetRawText();
+
+                try
+                {
+                    var incomingObj = System.Text.Json.Nodes.JsonNode.Parse(spaSnapshot.GetRawText())?.AsObject();
+                    if (incomingObj != null && !string.IsNullOrWhiteSpace(spaMeta.SpaSnapshotJson))
+                    {
+                        var existingObj = System.Text.Json.Nodes.JsonNode.Parse(spaMeta.SpaSnapshotJson)?.AsObject();
+                        var existingOrders = existingObj?["recentOrders"] as System.Text.Json.Nodes.JsonArray;
+                        var incomingOrders = incomingObj["recentOrders"] as System.Text.Json.Nodes.JsonArray ?? new System.Text.Json.Nodes.JsonArray();
+                        if (existingOrders != null && existingOrders.Count > 0)
+                        {
+                            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            foreach (var o in incomingOrders.OfType<System.Text.Json.Nodes.JsonObject>())
+                            {
+                                var id = o["id"]?.GetValue<string>();
+                                if (!string.IsNullOrWhiteSpace(id)) seenIds.Add(id);
+                            }
+
+                            var unsyncedIds = await dbContext.OutboxEvents
+                                .AsNoTracking()
+                                .Where(e => e.PropertyId == propertyId && e.AggregateType == "SPA" && e.EventType == "SPA_POS_CHECKOUT" && e.Status != "SYNCED")
+                                .Select(e => e.AggregateId)
+                                .ToListAsync(stoppingToken);
+                            var unsyncedSet = new HashSet<string>(unsyncedIds.Where(x => !string.IsNullOrWhiteSpace(x))!, StringComparer.OrdinalIgnoreCase);
+
+                            var preserved = new List<System.Text.Json.Nodes.JsonObject>();
+                            foreach (var o in existingOrders.OfType<System.Text.Json.Nodes.JsonObject>())
+                            {
+                                var id = o["id"]?.GetValue<string>();
+                                if (string.IsNullOrWhiteSpace(id) || seenIds.Contains(id)) continue;
+                                if (unsyncedSet.Contains(id) || id.StartsWith("spa-pos-", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    preserved.Add(o.DeepClone().AsObject());
+                                    seenIds.Add(id);
+                                }
+                            }
+                            if (preserved.Count > 0)
+                            {
+                                for (var i = preserved.Count - 1; i >= 0; i--)
+                                {
+                                    incomingOrders.Insert(0, preserved[i]);
+                                }
+                                incomingObj["recentOrders"] = incomingOrders;
+                            }
+                        }
+                        spaMeta.SpaSnapshotJson = incomingObj.ToJsonString(new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+                    }
+                    else
+                    {
+                        spaMeta.SpaSnapshotJson = spaSnapshot.GetRawText();
+                    }
+                }
+                catch
+                {
+                    spaMeta.SpaSnapshotJson = spaSnapshot.GetRawText();
+                }
             }
 
             if (root.TryGetProperty("cashAccounts", out var cashAccountsArray) && cashAccountsArray.ValueKind == System.Text.Json.JsonValueKind.Array)
@@ -5847,7 +5902,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         }
 
         var pending = await dbContext.OutboxEvents
-            .Where(e => e.AggregateType == "SPA" && (e.Status == "PENDING" || e.Status == "FAILED"))
+            .Where(e =>
+                (e.AggregateType == "SPA" ||
+                 (e.AggregateType == "SUPPORT" && e.EventType == "SUPPORT_SYNC_ERROR" && e.IdempotencyKey.StartsWith("SUPPORT_SYNC_ERROR:SPA:"))) &&
+                (e.Status == "PENDING" || e.Status == "FAILED"))
             .OrderBy(e => e.CreatedAt)
             .Take(5)
             .ToListAsync(stoppingToken);
@@ -5994,7 +6052,10 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         CancellationToken stoppingToken)
     {
         if (identity == null) return;
-        var events = failedEvents.Take(20).ToList();
+        var events = failedEvents
+            .Where(evt => evt.EventType != "SUPPORT_SYNC_ERROR")
+            .Take(20)
+            .ToList();
         if (events.Count == 0) return;
 
         var detailedError = string.Join(
@@ -6006,17 +6067,18 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
         var seed = $"{identity.PropertyId}|{identity.TerminalId ?? identity.DeviceId}|SPA|{string.Join(',', events.Select(evt => evt.Id).OrderBy(id => id, StringComparer.Ordinal))}";
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed))).ToLowerInvariant();
         var idempotencyKey = $"SUPPORT_SYNC_ERROR:SPA:{digest}";
-        if (await dbContext.SyncEvents.AnyAsync(evt => evt.OperationId == idempotencyKey, stoppingToken)) return;
+        if (await dbContext.OutboxEvents.AnyAsync(evt => evt.IdempotencyKey == idempotencyKey, stoppingToken)) return;
 
         var first = events[0];
-        dbContext.SyncEvents.Add(new LocalSyncEvent
+        dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
-            OperationId = idempotencyKey,
-            SequenceNumber = (await dbContext.SyncEvents.MaxAsync(evt => (long?)evt.SequenceNumber, stoppingToken) ?? 0) + 1,
-            TerminalId = identity.TerminalId ?? identity.DeviceId,
-            EntityType = "SUPPORT",
-            EntityId = identity.PropertyId,
-            OperationType = "SUPPORT_SYNC_ERROR",
+            IdempotencyKey = idempotencyKey,
+            PropertyId = identity.PropertyId,
+            DeviceId = identity.TerminalId ?? identity.DeviceId,
+            OperatorId = first.OperatorId,
+            AggregateType = "SUPPORT",
+            AggregateId = identity.PropertyId,
+            EventType = "SUPPORT_SYNC_ERROR",
             PayloadJson = JsonSerializer.Serialize(new
             {
                 failedEventType = first.EventType,
@@ -6028,7 +6090,6 @@ Push HTTP Status:  {_lastPushHttpStatus?.ToString() ?? "Never"}
                 eventCount = events.Count,
                 eventIds = events.Select(evt => evt.Id).ToArray(),
             }),
-            PayloadHash = digest,
             Status = "PENDING",
             CreatedAt = DateTime.UtcNow,
         });

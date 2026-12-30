@@ -72,6 +72,8 @@ public partial class LocalRepository
             }
             : snapshot["property"]?.DeepClone();
 
+        var mergedRecentOrders = await MergeLocalOutboxOrdersAsync(snapshot, resolvedPropertyId);
+
         return new JsonObject
         {
             ["operatingMode"] = operatingMode,
@@ -82,10 +84,129 @@ public partial class LocalRepository
             ["retailProducts"] = (snapshot["retailProducts"] as JsonArray)?.DeepClone() ?? new JsonArray(),
             ["appointments"] = unpaidApps,
             ["openSessions"] = new JsonArray(),
-            ["recentOrders"] = (snapshot["recentOrders"] as JsonArray)?.DeepClone() ?? new JsonArray(),
+            ["recentOrders"] = mergedRecentOrders,
             ["vouchers"] = (snapshot["vouchers"] as JsonArray)?.DeepClone() ?? new JsonArray(),
             ["loyaltyProgram"] = GetNormalizedSpaLoyaltyProgram(snapshot, propertyId)
         };
+    }
+
+    private async Task<JsonArray> MergeLocalOutboxOrdersAsync(JsonObject snapshot, string? propertyId)
+    {
+        var merged = new List<JsonObject>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenOrderNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (snapshot["recentOrders"] is JsonArray existing)
+        {
+            foreach (var o in existing.OfType<JsonObject>())
+            {
+                var copy = o.DeepClone().AsObject();
+                merged.Add(copy);
+                var id = copy["id"]?.GetValue<string>();
+                if (!string.IsNullOrWhiteSpace(id)) seenIds.Add(id);
+                var num = copy["orderNumber"]?.GetValue<string>();
+                if (!string.IsNullOrWhiteSpace(num)) seenOrderNumbers.Add(num);
+            }
+        }
+
+        var outboxEvents = await _dbContext.OutboxEvents
+            .AsNoTracking()
+            .Where(e =>
+                (string.IsNullOrWhiteSpace(propertyId) || e.PropertyId == propertyId) &&
+                e.AggregateType == "SPA" &&
+                e.EventType == "SPA_POS_CHECKOUT")
+            .OrderByDescending(e => e.CreatedAt)
+            .Take(200)
+            .ToListAsync();
+
+        foreach (var ev in outboxEvents)
+        {
+            if (string.IsNullOrWhiteSpace(ev.PayloadJson)) continue;
+            try
+            {
+                var p = JsonNode.Parse(ev.PayloadJson)?.AsObject();
+                if (p == null) continue;
+                var id = p["id"]?.GetValue<string>() ?? ev.AggregateId;
+                var orderNumber = p["orderNumber"]?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(orderNumber))
+                {
+                    var shortTag = (id ?? ev.Id).Replace("-", "");
+                    if (shortTag.Length > 8) shortTag = shortTag.Substring(0, 8);
+                    orderNumber = $"SPA-OFF-{shortTag.ToUpperInvariant()}";
+                }
+
+                if ((!string.IsNullOrWhiteSpace(id) && seenIds.Contains(id)) ||
+                    seenOrderNumbers.Contains(orderNumber))
+                {
+                    continue;
+                }
+
+                var itemsArr = new JsonArray();
+                decimal computedSubtotal = 0m;
+                if (p["items"] is JsonArray rawItems)
+                {
+                    foreach (var it in rawItems.OfType<JsonObject>())
+                    {
+                        var qty = ReadDecimal(it["quantity"], 1m);
+                        var unitPrice = ReadDecimal(it["unitPrice"]);
+                        var lineTotal = qty * unitPrice;
+                        computedSubtotal += lineTotal;
+                        itemsArr.Add(new JsonObject
+                        {
+                            ["id"] = Guid.NewGuid().ToString(),
+                            ["productName"] = it["name"]?.DeepClone() ?? it["productName"]?.DeepClone() ?? "Item",
+                            ["quantity"] = qty,
+                            ["unitPrice"] = unitPrice,
+                            ["total"] = lineTotal
+                        });
+                    }
+                }
+
+                var subtotal = p["subtotal"] != null ? ReadDecimal(p["subtotal"]) : computedSubtotal;
+                var discount = p["discount"] != null ? ReadDecimal(p["discount"]) : ReadDecimal(p["discountAmount"]);
+                var total = p["total"] != null ? ReadDecimal(p["total"]) : Math.Max(0m, subtotal - discount);
+                var payments = (p["payments"] as JsonArray)?.DeepClone() as JsonArray ?? new JsonArray();
+                decimal paidSum = 0m;
+                foreach (var leg in payments.OfType<JsonObject>())
+                {
+                    paidSum += ReadDecimal(leg["amount"]);
+                }
+                var paymentStatus = p["paymentStatus"]?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(paymentStatus))
+                {
+                    paymentStatus = total <= 0m || paidSum + 0.5m >= total ? "PAID" : (paidSum > 0m ? "PARTIALLY_PAID" : "UNPAID");
+                }
+
+                var reconstructed = new JsonObject
+                {
+                    ["id"] = id ?? ev.Id,
+                    ["orderNumber"] = orderNumber,
+                    ["sessionId"] = p["sessionId"]?.DeepClone(),
+                    ["displayName"] = p["displayName"]?.DeepClone() ?? p["customerName"]?.DeepClone() ?? "Walk-In Guest",
+                    ["status"] = p["status"]?.GetValue<string>() ?? "CLOSED",
+                    ["paymentStatus"] = paymentStatus,
+                    ["subtotal"] = subtotal,
+                    ["discount"] = discount,
+                    ["total"] = total,
+                    ["createdAt"] = p["createdAt"]?.GetValue<string>() ?? ev.CreatedAt.ToString("O"),
+                    ["items"] = itemsArr,
+                    ["payments"] = payments,
+                    ["syncStatus"] = ev.Status
+                };
+
+                merged.Add(reconstructed);
+                if (!string.IsNullOrWhiteSpace(id)) seenIds.Add(id);
+                seenOrderNumbers.Add(orderNumber);
+            }
+            catch { }
+        }
+
+        var sorted = new JsonArray();
+        foreach (var o in merged.OrderByDescending(x => x["createdAt"]?.GetValue<string>() ?? ""))
+        {
+            sorted.Add(o);
+        }
+        return sorted;
     }
 
     public async Task<JsonObject> CheckoutSpaPosOrderAsync(string dataJson, string propertyId, string userId, string deviceId)
@@ -370,6 +491,14 @@ public partial class LocalRepository
 
         var opId = input["operationId"]?.GetValue<string>() ?? $"spa-pos-{orderId}";
         input["id"] = orderId;
+        input["orderNumber"] = orderNumber;
+        input["displayName"] = orderObj["displayName"]?.DeepClone();
+        input["status"] = "CLOSED";
+        input["paymentStatus"] = "PAID";
+        input["subtotal"] = subtotal;
+        input["discount"] = discount;
+        input["total"] = netTotal;
+        input["createdAt"] = orderObj["createdAt"]?.DeepClone();
         input["operationId"] = opId;
         input["actorId"] = userId;
         if (openShift != null && string.IsNullOrWhiteSpace(input["sessionId"]?.GetValue<string>()))
@@ -564,19 +693,30 @@ public partial class LocalRepository
         int voidCount = 0;
         int outstandingCount = 0;
         int transactionCount = 0;
+        decimal cashSalesFromOrders = 0m;
         decimal cardSales = 0m;
         decimal transferSales = 0m;
         decimal roomChargeSales = 0m;
 
-        if (snapshot["recentOrders"] is JsonArray orders)
+        var orders = await MergeLocalOutboxOrdersAsync(snapshot, propertyId);
+        foreach (var o in orders.OfType<JsonObject>())
         {
-            foreach (var o in orders.OfType<JsonObject>())
+            var st = (o["status"]?.GetValue<string>() ?? "").ToUpperInvariant();
+            var ps = (o["paymentStatus"]?.GetValue<string>() ?? "").ToUpperInvariant();
+            if (st == "VOIDED") { voidCount++; continue; }
+            if (ps == "UNPAID" || ps == "PARTIALLY_PAID") outstandingCount++;
+            if (active != null)
             {
-                var st = (o["status"]?.GetValue<string>() ?? "").ToUpperInvariant();
-                var ps = (o["paymentStatus"]?.GetValue<string>() ?? "").ToUpperInvariant();
-                if (st == "VOIDED") { voidCount++; continue; }
-                if (ps == "UNPAID" || ps == "PARTIALLY_PAID") outstandingCount++;
-                if (active != null && string.Equals(o["sessionId"]?.GetValue<string>(), active.Id, StringComparison.OrdinalIgnoreCase))
+                var orderSessionId = o["sessionId"]?.GetValue<string>();
+                var matchesSession = string.Equals(orderSessionId, active.Id, StringComparison.OrdinalIgnoreCase);
+                if (!matchesSession && string.IsNullOrWhiteSpace(orderSessionId))
+                {
+                    if (DateTime.TryParse(o["createdAt"]?.GetValue<string>(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var createdUtc))
+                    {
+                        matchesSession = createdUtc.ToUniversalTime() >= active.OpenedAt.ToUniversalTime().AddMinutes(-1);
+                    }
+                }
+                if (matchesSession)
                 {
                     transactionCount++;
                     if (o["payments"] is JsonArray pLegs)
@@ -587,7 +727,8 @@ public partial class LocalRepository
                             var amt = ReadDecimal(leg["amount"]);
                             var cur = breakdown[m] != null ? ReadDecimal(breakdown[m]) : 0m;
                             breakdown[m] = cur + amt;
-                            if (m == "CARD" || m == "POS") cardSales += amt;
+                            if (m == "CASH") cashSalesFromOrders += amt;
+                            else if (m == "CARD" || m == "POS") cardSales += amt;
                             else if (m == "BANK_TRANSFER" || m == "TRANSFER") transferSales += amt;
                             else if (m == "ROOM_CHARGE") roomChargeSales += amt;
                         }
@@ -599,8 +740,9 @@ public partial class LocalRepository
         JsonObject? activeNode = null;
         if (active != null)
         {
+            var effectiveCashSales = Math.Max(active.CashSales, cashSalesFromOrders);
             var expected = Math.Round(
-                active.OpeningCash + active.CashSales + active.CashIn - active.CashOut - active.CashRefunds, 2);
+                active.OpeningCash + effectiveCashSales + active.CashIn - active.CashOut - active.CashRefunds, 2);
             var movements = new JsonArray();
             foreach (var mv in active.CashMovements.OrderByDescending(m => m.CreatedAt))
             {
@@ -618,17 +760,19 @@ public partial class LocalRepository
             {
                 ["id"] = active.Id,
                 ["status"] = active.Status,
+                ["businessDate"] = active.OpenedAt.ToLocalTime().ToString("yyyy-MM-dd"),
                 ["cashierName"] = ResolveName(active),
                 ["openedAt"] = active.OpenedAt.ToString("O"),
                 ["openingCash"] = active.OpeningCash,
-                ["cashSales"] = active.CashSales,
+                ["cashSales"] = effectiveCashSales,
                 ["cardSales"] = cardSales,
                 ["transferSales"] = transferSales,
                 ["roomChargeSales"] = roomChargeSales,
-                ["totalSales"] = active.CashSales + cardSales + transferSales + roomChargeSales,
+                ["totalSales"] = effectiveCashSales + cardSales + transferSales + roomChargeSales,
                 ["transactionCount"] = transactionCount,
                 ["cashIn"] = active.CashIn,
                 ["cashOut"] = active.CashOut,
+                ["cashRefunds"] = active.CashRefunds,
                 ["refundTotal"] = active.CashRefunds,
                 ["expectedCash"] = expected,
                 ["movements"] = movements

@@ -497,20 +497,31 @@ export async function checkoutSpaOrder(input: {
             include: { addon: true },
           })
         : [];
-      const addons = requestedAddonIds.map((addonId) => {
-        const link = addonLinks.find((l) => l.addonId === addonId);
-        if (!link) throw new Error(`Selected add-on is not available for ${service.name}`);
-        return link.addon;
-      });
+      const addons = requestedAddonIds
+        .map((addonId) => {
+          const link = addonLinks.find((l) => l.addonId === addonId);
+          if (!link) {
+            if (input.allowHistoricalInactiveService) return null;
+            throw new Error(`Selected add-on is not available for ${service.name}`);
+          }
+          return link.addon;
+        })
+        .filter((a): a is NonNullable<typeof a> => a !== null);
 
       const basePrice = resolveSpaVariantUnitPrice(Number(service.price), variant ? Number(variant.price) : null);
       const addonsTotal = addons.reduce((sum, addon) => sum + Number(addon.price), 0);
-      const unitPrice = Math.round((basePrice + addonsTotal + Number.EPSILON) * 100) / 100;
-      if (Math.abs(unitPrice - Number(line.unitPrice)) > 0.01) {
+      const catalogUnitPrice = Math.round((basePrice + addonsTotal + Number.EPSILON) * 100) / 100;
+      const submittedUnitPrice = Number(line.unitPrice);
+      const hasPriceMismatch = Math.abs(catalogUnitPrice - submittedUnitPrice) > 0.01;
+      if (hasPriceMismatch && !input.allowHistoricalInactiveService) {
         throw new Error(
-          `SPA_PRICE_MISMATCH: ${service.name} must be billed at ${unitPrice} but the cart sent ${Number(line.unitPrice)}. Refresh the cart and try again.`,
+          `SPA_PRICE_MISMATCH: ${service.name} must be billed at ${catalogUnitPrice} but the cart sent ${submittedUnitPrice}. Refresh the cart and try again.`,
         );
       }
+      const unitPrice =
+        input.allowHistoricalInactiveService && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
+          ? Math.round((submittedUnitPrice + Number.EPSILON) * 100) / 100
+          : catalogUnitPrice;
 
       pricedItems.push({
         ...line,

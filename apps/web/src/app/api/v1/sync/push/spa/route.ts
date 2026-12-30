@@ -23,6 +23,7 @@ import {
   sellSpaMembership,
   sellSpaPackage,
 } from '@/lib/spa/membership-service';
+import { createOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
 
 type SpaOutboxPayload = {
   id?: string;
@@ -573,6 +574,25 @@ export async function POST(req: NextRequest) {
             });
             results.push({ eventId, status: 'APPLIED' });
           }
+        } else if (eventType === 'SUPPORT_SYNC_ERROR') {
+          const failedEventType = String(payload.failedEventType || 'UNKNOWN');
+          const failedAggregateType = String(payload.failedAggregateType || 'SPA');
+          const failedAggregateId = String(payload.failedAggregateId || rawEvent.aggregateId || propertyId);
+          await createOfflineSyncTicket(prisma, {
+            organizationId: property.organizationId,
+            propertyId,
+            deviceId: deviceId || undefined,
+            operatorId: rawEvent.operatorId || payload.actorId || undefined,
+            channel: 'SPA',
+            idempotencyKey: operationId || eventId,
+            eventType: failedEventType,
+            aggregateType: failedAggregateType,
+            aggregateId: failedAggregateId,
+            error: String(payload.error || 'Unknown offline Spa synchronization error'),
+            attemptCount: Number(payload.attemptCount || 0),
+            occurredAt: payload.occurredAt || new Date().toISOString(),
+          });
+          results.push({ eventId, status: 'APPLIED' });
         } else {
           results.push({ eventId, status: 'FAILED', error: `Unsupported Spa sync event: ${eventType}` });
         }

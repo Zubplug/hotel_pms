@@ -97,7 +97,7 @@ export default function SpaPosShiftPage() {
       try {
         await HardwareBridge.printShiftReport({
           staffName: active?.cashierName ?? 'Spa Cashier',
-          ordersCount: 0,
+          ordersCount: (active as any)?.transactionCount ?? 0,
           grossSales,
           netSales: grossSales,
           cashSales,
