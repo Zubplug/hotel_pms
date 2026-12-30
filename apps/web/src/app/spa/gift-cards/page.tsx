@@ -253,13 +253,6 @@ export default function SpaGiftCardsAdminPage() {
           >
             <Gift className="h-3.5 w-3.5" /> Redeem Code
           </button>
-          <button
-            type="button"
-            onClick={loadCards}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold hover:bg-white/10 sm:min-h-[36px]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
         </div>
       </div>
 

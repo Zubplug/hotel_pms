@@ -122,14 +122,6 @@ export function PosShiftModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void load()}
-              className="rounded-lg border border-white/10 p-2 text-slate-300 hover:bg-white/10"
-              title="Refresh shift"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
               onClick={onClose}
               className="rounded-lg border border-white/10 p-2 text-slate-300 hover:bg-white/10"
             >

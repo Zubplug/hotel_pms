@@ -194,10 +194,6 @@ export default function SpaReportsPage() {
               <option value={90}>Last 90 Days</option>
               <option value={365}>Last 365 Days</option>
             </select>
-            <button onClick={loadReport} disabled={loading} className={spaSecondaryBtnClass}>
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
             <button onClick={handleExportCsv} disabled={!report} className={spaPrimaryBtnClass}>
               <Download className="h-3.5 w-3.5" />
               Export CSV

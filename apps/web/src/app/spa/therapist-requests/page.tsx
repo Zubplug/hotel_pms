@@ -121,11 +121,6 @@ export default function SpaAdminTherapistRequestsPage() {
         eyebrow="Practitioner Oversight"
         title="Therapist Requests & Alerts"
         description="Review pending time-off requests, practitioner incident reports, and reassignment/issue alerts from the Therapist workspace."
-        actions={
-          <button type="button" onClick={() => void load()} className={spaSecondaryBtnClass}>
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
-        }
       />
 
       {/* Tabs */}

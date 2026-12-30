@@ -835,15 +835,6 @@ export default function SpaCalendarPage() {
 
           <button
             type="button"
-            onClick={() => void loadSnapshot()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.07]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </button>
-
-          <button
-            type="button"
             onClick={() => openNewBookingDrawer()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] hover:brightness-105"
           >

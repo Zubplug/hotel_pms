@@ -41,10 +41,20 @@ const normalizeEvent = (event: RawEvent, source: QueueEvent['source']): QueueEve
   };
 };
 
-export function SyncCenterPanel({ onClose, allowPosStaff = false }: { onClose?: () => void; allowPosStaff?: boolean }) {
+export function SyncCenterPanel({
+  onClose,
+  allowPosStaff = false,
+  theme = 'light',
+}: {
+  onClose?: () => void;
+  allowPosStaff?: boolean;
+  theme?: 'light' | 'spa';
+}) {
   const { data: session } = useLodgeCoreSession();
   const { provider, isOnline } = useLodgeCoreProvider();
   const [busy, setBusy] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'CONFLICT' | 'DEAD_LETTER' | 'SYNCED'>('ALL');
+  const isSpaTheme = theme === 'spa';
   const role = (session?.user as unknown as { role?: string } | undefined)?.role;
   const normalizedRole = String(role || '').toUpperCase();
   const isAuthorized = allowPosStaff || [
@@ -124,7 +134,244 @@ export function SyncCenterPanel({ onClose, allowPosStaff = false }: { onClose?: 
     }
   };
 
-  if (session && !isAuthorized) return <div className="p-8 text-center text-red-600">You do not have permission to view sync operations.</div>;
+  if (session && !isAuthorized) {
+    return (
+      <div className={isSpaTheme ? 'mx-auto max-w-xl rounded-2xl border border-rose-400/25 bg-rose-500/10 p-8 text-center text-sm font-medium text-rose-200' : 'p-8 text-center text-red-600'}>
+        You do not have permission to view sync operations.
+      </div>
+    );
+  }
+
+  const filteredEvents = events.filter((event) => {
+    if (statusFilter === 'ALL') return true;
+    if (statusFilter === 'PENDING') return ['PENDING', 'PROCESSING', 'FAILED'].includes(event.status);
+    if (statusFilter === 'CONFLICT') return event.status === 'CONFLICT';
+    if (statusFilter === 'DEAD_LETTER') return ['DEAD_LETTER', 'RETRY_EXHAUSTED'].includes(event.status);
+    return event.status === 'SYNCED';
+  });
+
+  if (isSpaTheme) {
+    const filterTabs: Array<{ id: typeof statusFilter; label: string; count: number; tone: string }> = [
+      { id: 'ALL', label: 'All Events', count: events.length, tone: 'text-white' },
+      { id: 'PENDING', label: 'Pending / Failed', count: pending.length, tone: 'text-amber-300' },
+      { id: 'CONFLICT', label: 'Conflicts', count: conflicts.length, tone: 'text-orange-300' },
+      { id: 'DEAD_LETTER', label: 'Dead Letters', count: deadLetters.length, tone: 'text-rose-300' },
+      { id: 'SYNCED', label: 'Synced', count: synced.length, tone: 'text-emerald-300' },
+    ];
+
+    return (
+      <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden pb-10 text-slate-100">
+        {/* Header */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#0b1523] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex h-8 items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.04] px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back
+                </button>
+              )}
+              <span className="rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                Offline-First Queue
+              </span>
+            </div>
+            <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+              Spa Sync Center
+            </h1>
+            <p className="text-xs text-slate-400 sm:text-sm">
+              Monitor local Spa, POS, and Front Desk uploads, inspect sync errors, and retry failed events.
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={retryDeadLetters}
+              disabled={busy || !deadLetters.length}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Retry Dead Letters ({deadLetters.length})
+            </button>
+            <button
+              type="button"
+              onClick={forceSync}
+              disabled={busy || !isOnline}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 px-4 text-xs font-bold text-[#041410] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+              {busy ? 'Syncing…' : isOnline ? 'Sync Now' : 'Offline'}
+            </button>
+          </div>
+        </div>
+
+        {/* Engine Health Strip */}
+        {data?.health && (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0b1523] px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <span className="inline-flex items-center gap-2 font-semibold text-slate-200">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    data.health.network === 'ONLINE'
+                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+                      : 'bg-amber-400'
+                  }`}
+                />
+                Engine:{' '}
+                <span className={data.health.network === 'ONLINE' ? 'text-emerald-300' : 'text-amber-300'}>
+                  {data.health.network || 'UNKNOWN'}
+                </span>
+              </span>
+              <span className="text-slate-400">
+                Last attempt:{' '}
+                <strong className="text-slate-200">
+                  {data.health.lastPushAttemptAt
+                    ? new Date(data.health.lastPushAttemptAt).toLocaleString()
+                    : 'Never'}
+                </strong>
+              </span>
+              <span className="text-slate-400">
+                Batch: <strong className="tabular-nums text-slate-200">{data.health.lastPushBatchSize ?? 0}</strong>
+              </span>
+              <span className="text-slate-400">
+                HTTP: <strong className="tabular-nums text-slate-200">{data.health.lastPushHttpStatus ?? '—'}</strong>
+              </span>
+            </div>
+            {data.health.lastPushEndpoint && (
+              <p className="mt-1.5 truncate font-mono text-[10px] text-slate-500">
+                {data.health.lastPushEndpoint}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* KPI / Filter Cards */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {filterTabs.map((t) => {
+            const active = statusFilter === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setStatusFilter(t.id)}
+                className={`rounded-2xl border p-3.5 text-left transition ${
+                  active
+                    ? 'border-[#d4a853]/55 bg-[#121f31] ring-1 ring-[#d4a853]/25'
+                    : 'border-white/[0.07] bg-[#0b1523] hover:border-white/[0.16]'
+                }`}
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {t.label}
+                </p>
+                <p className={`mt-1 text-2xl font-black tabular-nums ${t.tone}`}>
+                  {t.count}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Event Queue List */}
+        {filteredEvents.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#0b1523]/70 p-12 text-center">
+            <CheckCircle2 className="mx-auto mb-3 h-7 w-7 text-emerald-400" />
+            <p className="text-sm font-semibold text-white">
+              {events.length === 0 ? 'No local sync events found' : 'No events match this filter'}
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              Offline checkouts, gift card redemptions, and shift actions appear here automatically.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1523]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5 sm:px-5">
+              <h2 className="text-sm font-bold text-white">
+                Local Push Events ({filteredEvents.length})
+              </h2>
+              <span className="text-[11px] text-slate-400">Auto-refreshes every 5 seconds</span>
+            </div>
+
+            <div className="divide-y divide-white/[0.06]">
+              {filteredEvents.map((event) => {
+                const isSpaEvent = event.aggregate.toUpperCase().startsWith('SPA');
+                const badgeLabel = isSpaEvent ? 'SPA' : event.source;
+                const badgeClass = isSpaEvent
+                  ? 'border-[#d894a3]/35 bg-[#d894a3]/15 text-[#f4c6d0]'
+                  : event.source === 'POS'
+                    ? 'border-indigo-400/35 bg-indigo-500/15 text-indigo-200'
+                    : 'border-sky-400/35 bg-sky-500/15 text-sky-200';
+                const statusClass =
+                  event.status === 'SYNCED'
+                    ? 'border-emerald-400/30 bg-emerald-500/12 text-emerald-300'
+                    : event.status === 'CONFLICT'
+                      ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                      : event.status === 'FAILED' || deadLetters.some((item) => item.id === event.id)
+                        ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
+                        : 'border-sky-400/30 bg-sky-500/12 text-sky-200';
+
+                return (
+                  <div
+                    key={`${event.source}-${event.id}`}
+                    className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-start sm:px-5"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${badgeClass}`}>
+                          {badgeLabel}
+                        </span>
+                        <span className="text-xs font-bold text-white sm:text-sm">{event.type}</span>
+                        <span className="truncate font-mono text-[11px] text-slate-400">
+                          {event.aggregate}
+                        </span>
+                      </div>
+                      <p className="truncate font-mono text-[10px] text-slate-500">ID: {event.id}</p>
+                      {event.notice && (
+                        <p className="break-words rounded-xl border border-sky-400/25 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                          {event.notice}
+                        </p>
+                      )}
+                      {event.error && (
+                        <p className="break-words rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                          {event.error}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusClass}`}>
+                        {event.status === 'SYNCED' ? (
+                          <CheckCircle2 className="h-3 w-3" />
+                        ) : event.status === 'CONFLICT' ? (
+                          <AlertTriangle className="h-3 w-3" />
+                        ) : event.status === 'FAILED' || deadLetters.some((item) => item.id === event.id) ? (
+                          <XCircle className="h-3 w-3" />
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
+                        {event.status}
+                      </span>
+                      <div className="text-[11px] text-slate-400 sm:text-right">
+                        <span>Attempts: <strong className="tabular-nums text-slate-200">{event.attempts}</strong></span>
+                        {event.createdAt && (
+                          <span className="ml-2 sm:ml-0 sm:block text-[10px] text-slate-500">
+                            {new Date(event.createdAt).toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 p-6 md:p-8 pb-24">

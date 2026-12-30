@@ -221,15 +221,6 @@ export default function SpaReceptionDashboardPage() {
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <button
               type="button"
-              onClick={() => void loadSnapshot()}
-              disabled={loading}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09] disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
-            <button
-              type="button"
               onClick={() => openBookingModal('WALK_IN')}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#d894a3]/35 bg-[#d894a3]/10 px-3.5 text-xs font-semibold text-[#f1c7d0] transition hover:bg-[#d894a3]/20"
             >

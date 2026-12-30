@@ -402,6 +402,7 @@ export async function checkoutSpaOrder(input: {
   operationId: string;
   deviceId?: string | null;
   requireOpenShift?: boolean;
+  allowHistoricalInactiveService?: boolean;
 }) {
   if (!input.items.length) throw new Error('Cart cannot be empty');
 
@@ -448,7 +449,7 @@ export async function checkoutSpaOrder(input: {
         itemSnapshots.push(null);
         continue;
       }
-      const service = await tx.spaService.findFirst({
+      let service = await tx.spaService.findFirst({
         where: {
           id: line.spaServiceId,
           organizationId: input.organizationId,
@@ -457,16 +458,30 @@ export async function checkoutSpaOrder(input: {
           isActive: true,
         },
       });
+      if (!service && input.allowHistoricalInactiveService) {
+        service = await tx.spaService.findFirst({
+          where: {
+            id: line.spaServiceId,
+            organizationId: input.organizationId,
+            propertyId: input.propertyId,
+          },
+        });
+      }
       if (!service) throw new Error('Selected Spa service is inactive or does not belong to this location');
 
-      const variant = line.variantId
+      let variant = line.variantId
         ? await tx.spaServiceVariant.findFirst({
             where: { id: line.variantId, spaServiceId: service.id, isActive: true },
           })
         : await tx.spaServiceVariant.findFirst({
             where: { spaServiceId: service.id, isDefault: true, isActive: true },
           });
-      if (line.variantId && !variant) {
+      if (!variant && line.variantId && input.allowHistoricalInactiveService) {
+        variant = await tx.spaServiceVariant.findFirst({
+          where: { id: line.variantId, spaServiceId: service.id },
+        });
+      }
+      if (line.variantId && !variant && !input.allowHistoricalInactiveService) {
         throw new Error(`Selected variant is not available for ${service.name}`);
       }
 

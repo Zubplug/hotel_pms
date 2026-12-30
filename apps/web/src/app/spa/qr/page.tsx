@@ -334,13 +334,6 @@ export default function SpaQrMenuPage() {
               placeholder="Custom zone"
               className="h-10 w-36 rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-xs font-medium text-white placeholder:text-slate-500"
             />
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.09]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </button>
             {selectedIds.size === 0 ? (
               <button
                 type="button"

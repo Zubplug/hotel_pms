@@ -998,13 +998,6 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               </button>
             </>
           )}
-          <button
-            type="button"
-            onClick={loadAll}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold transition hover:bg-white/10 sm:min-h-[36px]"
-          >
-            <RefreshCw className="h-3.5 w-3.5 shrink-0" /> Refresh
-          </button>
         </div>
       </div>
 

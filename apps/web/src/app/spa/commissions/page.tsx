@@ -265,10 +265,6 @@ export default function SpaCommissionsPage() {
         description="Automatically accrued from eligible service revenue upon session completion and bridged into Nigerian Payroll."
         actions={
           <>
-            <button onClick={loadData} disabled={loading} className={spaSecondaryBtnClass}>
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
             {canManage && (
               <button onClick={() => setRuleModalOpen(true)} className={spaPrimaryBtnClass}>
                 <Plus className="h-3.5 w-3.5" />

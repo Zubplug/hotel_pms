@@ -258,15 +258,6 @@ export default function SpaPosOrdersPage() {
         description="Collect unpaid balances, manage held carts, reprint receipts, and process authorized refunds or voids."
         actions={
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadOrders()}
-              disabled={loading}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 hover:bg-white/[0.09]"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
             <Link
               href="/spa-pos/register"
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-[#041410]"

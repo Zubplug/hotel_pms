@@ -441,14 +441,6 @@ export default function SpaManagerDashboardPage() {
                 ))}
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => void loadCommandCenter()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#0c1624] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06] hover:text-white transition"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
           </>
         }
       />

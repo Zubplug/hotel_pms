@@ -708,15 +708,6 @@ export default function SpaInventoryPage() {
                 Export CSV
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => void loadInventory()}
-              disabled={loading}
-              className={spaSecondaryBtnClass}
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
             <button type="button" onClick={openCreateItem} className={spaPrimaryBtnClass}>
               <Plus className="h-4 w-4" />
               Add Product / Supply

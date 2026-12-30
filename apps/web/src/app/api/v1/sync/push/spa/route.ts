@@ -360,6 +360,7 @@ export async function POST(req: NextRequest) {
             operationId,
             deviceId,
             requireOpenShift: false,
+            allowHistoricalInactiveService: true,
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_POS_REFUND') {

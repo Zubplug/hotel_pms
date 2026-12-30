@@ -188,10 +188,6 @@ export default function SpaLiveOperationsPage() {
             <Link href={calendarHref} className={spaSecondaryBtnClass}>
               Open Calendar
             </Link>
-            <button type="button" onClick={() => void loadSnapshot()} className={spaPrimaryBtnClass}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh Floor
-            </button>
           </>
         }
       />

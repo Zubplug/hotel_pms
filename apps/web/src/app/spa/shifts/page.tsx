@@ -257,17 +257,6 @@ export default function SpaShiftsReviewPage() {
         eyebrow="Finance & Cash Control"
         title="Shift Reviews & Approval"
         description="Review closed Spa POS cashier shifts, verify cash drawer counts and payment totals, acknowledge variances, return shifts for correction, or mark cash banked."
-        actions={
-          <button
-            type="button"
-            onClick={() => void loadShifts()}
-            disabled={loading}
-            className={spaSecondaryBtnClass}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        }
       />
 
       {/* Summary KPIs */}

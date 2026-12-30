@@ -1333,16 +1333,6 @@ export default function SpaPosPage() {
               {cartCount}
             </span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => void loadWorkspace(true)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
-            title="Refresh POS"
-            aria-label="Refresh POS"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </button>
         </div>
       </header>
 

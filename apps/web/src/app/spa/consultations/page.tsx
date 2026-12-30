@@ -382,10 +382,6 @@ export default function SpaConsultationsPage() {
                 </button>
               </>
             )}
-            <button onClick={() => loadAll(true)} disabled={refreshing} className={spaSecondaryBtnClass}>
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
           </>
         }
       />

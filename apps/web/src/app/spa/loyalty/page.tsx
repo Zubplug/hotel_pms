@@ -261,13 +261,6 @@ export default function SpaLoyaltyPage() {
           >
             <Plus className="h-3.5 w-3.5" /> Adjust / Gift Points
           </button>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.07]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
         </div>
       </div>
 
