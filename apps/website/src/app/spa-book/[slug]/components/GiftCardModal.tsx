@@ -31,6 +31,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
   const [senderName, setSenderName] = useState("");
   const [senderEmail, setSenderEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [step, setStep] = useState<"EDIT" | "PREVIEW">("EDIT");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issuedCode, setIssuedCode] = useState<string | null>(null);
@@ -54,10 +55,20 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
 
   if (!open) return null;
 
-  async function submit(e: React.FormEvent) {
+  function goToPreview(e: React.FormEvent) {
     e.preventDefault();
     if (effectiveAmount < 5000) {
       setError("Minimum gift card value is ₦5,000.");
+      return;
+    }
+    setError(null);
+    setStep("PREVIEW");
+  }
+
+  async function submit() {
+    if (effectiveAmount < 5000) {
+      setError("Minimum gift card value is ₦5,000.");
+      setStep("EDIT");
       return;
     }
     setBusy(true);
@@ -96,6 +107,7 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
   function resetAndClose() {
     setIssuedCode(null);
     setError(null);
+    setStep("EDIT");
     onClose();
   }
 
@@ -166,8 +178,90 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
                 {t("close")}
               </button>
             </div>
+          ) : step === "PREVIEW" ? (
+            <div className="mx-auto max-w-xl space-y-5 p-4 sm:p-7">
+              <div className="text-center">
+                <span className="spa-eyebrow text-[color:var(--champagne)]">
+                  Step 2 of 2 · Pre-Payment Preview
+                </span>
+                <h3 className="spa-display mt-1 text-xl font-semibold text-[color:var(--ink)] sm:text-2xl">
+                  Review your E-Gift Card before paying
+                </h3>
+                <p className="mt-1 text-xs text-[color:var(--muted)]">
+                  This exact design (with your unique redemption code) will be emailed and attached for instant sharing after payment.
+                </p>
+              </div>
+
+              {/* Exact Obsidian & Champagne Gold Preview */}
+              <div className="relative overflow-hidden rounded-2xl border border-[#d4b679]/55 bg-[linear-gradient(140deg,#1c211f_0%,#0f1210_58%,#1a1610_100%)] p-5 text-[#f7f0e1] shadow-[0_24px_48px_-20px_rgba(0,0,0,0.65)] sm:p-7">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-2.5 rounded-xl border border-[#d4b679]/25"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none -right-12 -top-12 absolute h-36 w-36 rounded-full bg-[#d4b679]/12 blur-2xl"
+                />
+                <div className="relative z-10 flex flex-col items-center gap-3 text-center">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#dfc48b]">
+                    {spaName}
+                  </p>
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-white/75">
+                    {selectedOccasion.label} · Digital E-Gift Card
+                  </p>
+                  <p className="spa-display my-1 text-4xl font-semibold text-[#f7e5be] sm:text-5xl">
+                    ₦{effectiveAmount.toLocaleString()}
+                  </p>
+                  <p className="max-w-md text-xs italic text-white/85">
+                    “{message.trim() || selectedOccasion.subtitle}”
+                  </p>
+                  <div className="mt-1 w-full max-w-xs rounded-xl border border-dashed border-[#d8bc82]/70 bg-white/5 px-4 py-2.5">
+                    <span className="block text-[9px] font-semibold uppercase tracking-[0.22em] text-[#d8bc82]">
+                      Redemption Code (Generated on Payment)
+                    </span>
+                    <span className="mt-0.5 block font-mono text-base font-bold tracking-widest text-white/85 sm:text-lg">
+                      GIFT-••••••-••••
+                    </span>
+                  </div>
+                  <div className="mt-2 flex w-full items-center justify-between border-t border-white/10 pt-2.5 text-[11px] text-white/80">
+                    <div className="min-w-0 text-left">
+                      <span className="block text-[9px] uppercase tracking-widest text-[#d8bc82]">For</span>
+                      <span className="block truncate font-semibold text-white">{recipientName.trim()}</span>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <span className="block text-[9px] uppercase tracking-widest text-[#d8bc82]">From</span>
+                      <span className="block truncate font-semibold text-white">{senderName.trim()}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Delivery Confirmation Summary */}
+              <div className="space-y-2 rounded-2xl border border-[color:var(--line)] bg-[color:var(--canvas-warm)] p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[color:var(--muted)]">Recipient Email</span>
+                  <span className="font-semibold text-[color:var(--ink)]">{recipientEmail.trim()}</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[color:var(--muted)]">Your Receipt Email</span>
+                  <span className="font-semibold text-[color:var(--ink)]">{senderEmail.trim()}</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--line)] pt-2">
+                  <span className="font-semibold text-[color:var(--ink)]">Total Payable</span>
+                  <span className="text-sm font-bold tabular-nums text-[color:var(--ink)]">
+                    ₦{effectiveAmount.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {error && (
+                <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] font-medium text-rose-500">
+                  {error}
+                </p>
+              )}
+            </div>
           ) : (
-            <form id="spa-gift-card-form" onSubmit={submit} className="grid lg:grid-cols-[0.92fr_1.08fr]">
+            <form id="spa-gift-card-form" onSubmit={goToPreview} className="grid lg:grid-cols-[0.92fr_1.08fr]">
               {/* Left Column: Live Digital Obsidian & Gold Card Preview */}
               <div className="border-b border-[color:var(--line)] bg-[color:var(--canvas-warm)] p-4 sm:p-6 lg:border-b-0 lg:border-r">
                 <div className="lg:sticky lg:top-6">
@@ -365,17 +459,39 @@ export function GiftCardModal({ open, onClose, slug, spaName }: GiftCardModalPro
         {/* Sticky Bottom CTA (always reachable on mobile thumbs) */}
         {!issuedCode && (
           <div className="shrink-0 border-t border-[color:var(--line)] bg-[color:var(--surface)] px-4 py-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-3.5">
-            <button
-              type="submit"
-              form="spa-gift-card-form"
-              disabled={busy || effectiveAmount < 5000}
-              className="spa-button spa-button-ink min-h-[46px] w-full text-xs font-bold tracking-wide disabled:opacity-50"
-            >
-              <IconGift className="h-4 w-4" />
-              {busy
-                ? t("creatingGiftCard")
-                : `${t("requestGiftCard")} · ₦${effectiveAmount > 0 ? effectiveAmount.toLocaleString() : "0"}`}
-            </button>
+            {step === "EDIT" ? (
+              <button
+                type="submit"
+                form="spa-gift-card-form"
+                disabled={effectiveAmount < 5000}
+                className="spa-button spa-button-ink min-h-[46px] w-full text-xs font-bold tracking-wide disabled:opacity-50"
+              >
+                <IconSparkle className="h-4 w-4" />
+                Preview Card &amp; Continue →
+              </button>
+            ) : (
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setStep("EDIT")}
+                  className="spa-button spa-button-outline min-h-[44px] w-full text-xs font-semibold sm:w-auto sm:px-5"
+                >
+                  ← Edit Details
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || effectiveAmount < 5000}
+                  onClick={() => void submit()}
+                  className="spa-button spa-button-ink min-h-[46px] flex-1 text-xs font-bold tracking-wide disabled:opacity-50"
+                >
+                  <IconGift className="h-4 w-4" />
+                  {busy
+                    ? t("creatingGiftCard")
+                    : `Confirm & Pay · ₦${effectiveAmount > 0 ? effectiveAmount.toLocaleString() : "0"}`}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

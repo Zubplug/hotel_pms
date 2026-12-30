@@ -16,6 +16,7 @@ import {
 import { SpaPortalShell } from "./SpaPortalShell";
 import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import { GiftCardBanner } from "./GiftCardBanner";
+import { GiftCardSuccessModal, type VerifiedGiftCardData } from "./GiftCardSuccessModal";
 import { useSpaLocale } from "./SpaLocaleProvider";
 import { useSpaCart } from "./useSpaCart";
 import { useSpaPortalSession } from "./useSpaPortalSession";
@@ -291,7 +292,7 @@ export function ProductsPageClient({
   const [appliedGiftCard, setAppliedGiftCard] = useState<{ code: string; remainingBalance: number } | null>(null);
   const [giftCardError, setGiftCardError] = useState<string | null>(null);
   const [checkingGiftCard, setCheckingGiftCard] = useState(false);
-  const [verifiedGiftCard, setVerifiedGiftCard] = useState<{ code: string; amount: number; recipientEmail?: string } | null>(null);
+  const [verifiedGiftCard, setVerifiedGiftCard] = useState<VerifiedGiftCardData | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -306,7 +307,17 @@ export function ProductsPageClient({
           setVerifiedGiftCard({
             code: String(json.code),
             amount: Number(json.amount || 0),
+            currency: json.currency ? String(json.currency) : "NGN",
+            spaName: json.spaName ? String(json.spaName) : spa.name,
+            recipientName: json.recipientName ? String(json.recipientName) : undefined,
             recipientEmail: json.recipientEmail ? String(json.recipientEmail) : undefined,
+            senderName: json.senderName ? String(json.senderName) : undefined,
+            senderEmail: json.senderEmail ? String(json.senderEmail) : undefined,
+            message: json.message ? String(json.message) : null,
+            reference: json.reference ? String(json.reference) : ref,
+            redeemUrl: json.redeemUrl ? String(json.redeemUrl) : undefined,
+            cardDownloadUrl: json.cardDownloadUrl ? String(json.cardDownloadUrl) : undefined,
+            emailsSent: Boolean(json.emailsSent),
           });
         }
       })
@@ -507,11 +518,11 @@ export function ProductsPageClient({
         {/* ── SHOP VIEW ────────────────────────────────────────────── */}
         {view === "SHOP" && (
           <div className="space-y-6">
-            {verifiedGiftCard && (
-              <div className="rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-xs text-[color:var(--ink)]">
-                <strong>E-Gift Card Activated!</strong> Code: <code>{verifiedGiftCard.code}</code> ({fmtNaira(verifiedGiftCard.amount)}){verifiedGiftCard.recipientEmail ? ` for ${verifiedGiftCard.recipientEmail}` : ""}. It is now ready to redeem at checkout.
-              </div>
-            )}
+            <GiftCardSuccessModal
+              card={verifiedGiftCard}
+              fallbackSpaName={spa.name}
+              onClose={() => setVerifiedGiftCard(null)}
+            />
             <GiftCardBanner slug={slug} spaName={spa.name} />
             {/* Search */}
             <div className="relative">

@@ -1,14 +1,22 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
+import { resolveBookingOrigin } from '@/lib/booking-engine/request-origin';
 import { resolveSpaGatewayProvider } from '@/lib/spa-online-checkout';
 import { activateGiftCardInConfig } from '@/lib/spa-gift-cards';
+import { sendGiftCardEmails } from '@/lib/email/spa-gift-card-email';
 
 /**
  * GET /api/public/spa/[slug]/gift-cards/verify?reference=...
- * Verifies payment with Flutterwave/Paystack and idempotently activates the E-Gift Card.
+ * Verifies payment with Flutterwave/Paystack, idempotently activates the E-Gift Card,
+ * sends bespoke luxury HTML emails with the attached SVG card design to both recipient
+ * and sender, and returns full card details for the post-payment showcase modal.
  */
-export async function GET(req: NextRequest) {
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ slug: string }> },
+) {
+  const { slug } = await context.params;
   const reference = req.nextUrl.searchParams.get('reference')?.trim();
   if (!reference) {
     return NextResponse.json({ error: 'Missing payment reference' }, { status: 400 });
@@ -26,15 +34,38 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Reference does not belong to an E-Gift Card purchase' }, { status: 400 });
     }
 
+    const origin = resolveBookingOrigin(req.headers, process.env.NEXT_PUBLIC_BOOKING_URL).replace(/\/$/, '');
+    const locInfo = await prisma.spaLocation.findUnique({
+      where: { id: meta.spaLocationId },
+      select: {
+        id: true,
+        code: true,
+        property: { select: { name: true } },
+        organization: { select: { name: true } },
+      },
+    });
+    const spaName = locInfo?.property?.name || locInfo?.organization?.name || 'Spa Sanctuary';
+    const locQuery = locInfo?.code ? `?location=${encodeURIComponent(locInfo.code)}` : '';
+    const redeemUrl = `${origin}/spa-book/${encodeURIComponent(slug)}/products${locQuery}`;
+    const cardDownloadUrl = `/api/public/spa/${encodeURIComponent(slug)}/gift-cards/card?reference=${encodeURIComponent(reference)}&download=1`;
+
     if (bpt.status === 'SUCCESS' && meta.fulfilled === true) {
       return NextResponse.json({
         ok: true,
         alreadyProcessed: true,
-        code: meta.code,
+        code: String(meta.code),
         amount: Number(bpt.amount),
         currency: bpt.currency,
-        recipientName: meta.recipientName,
-        recipientEmail: meta.recipientEmail,
+        spaName,
+        recipientName: meta.recipientName ? String(meta.recipientName) : '',
+        recipientEmail: meta.recipientEmail ? String(meta.recipientEmail) : '',
+        senderName: meta.senderName ? String(meta.senderName) : '',
+        senderEmail: meta.senderEmail ? String(meta.senderEmail) : '',
+        message: meta.message ? String(meta.message) : null,
+        reference,
+        redeemUrl,
+        cardDownloadUrl,
+        emailsSent: Boolean(meta.emailsSent),
       });
     }
 
@@ -98,14 +129,57 @@ export async function GET(req: NextRequest) {
       return card;
     });
 
+    // Send luxury HTML + attached SVG card design to both recipient and sender (non-blocking)
+    let emailsSent = false;
+    try {
+      const emailResult = await sendGiftCardEmails({
+        spaName,
+        code: String(activatedCard?.code ?? meta.code),
+        amount: Number(bpt.amount),
+        currency: bpt.currency || 'NGN',
+        recipientName: String(meta.recipientName || 'Someone Special'),
+        recipientEmail: String(meta.recipientEmail || ''),
+        senderName: String(meta.senderName || 'A Loved One'),
+        senderEmail: String(meta.senderEmail || ''),
+        message: meta.message ? String(meta.message) : null,
+        redeemUrl,
+      });
+      emailsSent = emailResult.recipientSent || emailResult.senderSent;
+      if (emailsSent) {
+        await prisma.bookingPaymentTransaction.update({
+          where: { id: bpt.id },
+          data: {
+            metadata: {
+              ...meta,
+              fulfilled: true,
+              emailsSent: true,
+              recipientEmailSent: emailResult.recipientSent,
+              senderEmailSent: emailResult.senderSent,
+              activatedAt: new Date().toISOString(),
+            } as any,
+          },
+        });
+      }
+    } catch (emailErr) {
+      console.error('[SPA Gift Card Verify Email]', emailErr);
+    }
+
     return NextResponse.json({
       ok: true,
       alreadyProcessed: false,
-      code: activatedCard?.code ?? meta.code,
+      code: String(activatedCard?.code ?? meta.code),
       amount: Number(bpt.amount),
       currency: bpt.currency,
-      recipientName: meta.recipientName,
-      recipientEmail: meta.recipientEmail,
+      spaName,
+      recipientName: meta.recipientName ? String(meta.recipientName) : '',
+      recipientEmail: meta.recipientEmail ? String(meta.recipientEmail) : '',
+      senderName: meta.senderName ? String(meta.senderName) : '',
+      senderEmail: meta.senderEmail ? String(meta.senderEmail) : '',
+      message: meta.message ? String(meta.message) : null,
+      reference,
+      redeemUrl,
+      cardDownloadUrl,
+      emailsSent,
     });
   } catch (err) {
     console.error('[SPA Gift Card Verify GET]', err);
