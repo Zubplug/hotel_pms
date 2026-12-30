@@ -200,7 +200,7 @@ const SPA_NAV: NavSection[] = [
     section: 'Mobile Spa Ops',
     items: [
       {
-        name: 'Ops Overview',
+        name: 'Ops Hub',
         href: '/spa/mobile-dispatch',
         icon: LayoutDashboard,
         caps: ['spa.commissions.view', 'spa.commissions.approve', 'spa.therapists.manage'],
@@ -218,27 +218,9 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
-        name: 'Photo Approvals',
-        href: '/spa/mobile-dispatch/photo-approvals',
-        icon: Camera,
-        caps: ['spa.therapists.manage', 'spa.commissions.approve'],
-        roles: [...MANAGER_ROLES],
-        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
-        phaseReady: true,
-      },
-      {
-        name: 'Commissions Queue',
+        name: 'Commissions & Payouts',
         href: '/spa/mobile-dispatch/commissions',
         icon: Coins,
-        caps: ['spa.commissions.view', 'spa.commissions.approve'],
-        roles: [...MANAGER_ROLES],
-        requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',
-        phaseReady: true,
-      },
-      {
-        name: 'Payouts & Limits',
-        href: '/spa/mobile-dispatch/payouts',
-        icon: Wallet,
         caps: ['spa.commissions.view', 'spa.commissions.approve'],
         roles: [...MANAGER_ROLES],
         requiresModule: 'MODULE_SPA_MOBILE_DISPATCH',

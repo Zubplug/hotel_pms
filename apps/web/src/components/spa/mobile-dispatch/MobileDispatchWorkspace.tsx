@@ -17,6 +17,8 @@ import {
   AlertCircle,
   Settings2,
   Camera,
+  History,
+  X,
 } from 'lucide-react';
 
 type PhotoApprovalRow = {
@@ -187,8 +189,8 @@ export type MobileDispatchMode =
 
 const PAGE_META: Record<MobileDispatchMode, { title: string; subtitle: string }> = {
   overview: {
-    title: 'Mobile Spa Operations',
-    subtitle: 'Executive hub for specialist onboarding, gallery approvals, commissions, payouts, safety alerts, and inquiries.',
+    title: 'Mobile Spa Ops Hub',
+    subtitle: 'Executive hub for specialist onboarding, gallery moderation, commissions, payout limits, safety alerts, and inquiries.',
   },
   applications: {
     title: 'Specialist Applications',
@@ -199,8 +201,8 @@ const PAGE_META: Record<MobileDispatchMode, { title: string; subtitle: string }>
     subtitle: 'Moderate specialist profile gallery updates before they go live on the public booking portal.',
   },
   commissions: {
-    title: 'Commissions Queue',
-    subtitle: 'Track accrued, client-confirmed, released, and paid commissions; run manual payouts or Flutterwave batches.',
+    title: 'Commissions & Payouts',
+    subtitle: 'Track accrued, client-confirmed, released, and paid commissions; manage limits, currency FX, and payout history.',
   },
   payouts: {
     title: 'Payouts, Limits & Currency',
@@ -251,6 +253,9 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
   >('UNPAID');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [limitsModalOpen, setLimitsModalOpen] = useState(false);
+  const [photoDrawerOpen, setPhotoDrawerOpen] = useState(false);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [manualMethod, setManualMethod] = useState<ManualMethod>('CASH');
   const [manualRef, setManualRef] = useState('');
   const [manualNotes, setManualNotes] = useState('');
@@ -260,6 +265,21 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
   const [reconciling, setReconciling] = useState(false);
   const [loading, setLoading] = useState(true);
   const [runningBatch, setRunningBatch] = useState(false);
+
+  useEffect(() => {
+    const anyOpen = manualModalOpen || limitsModalOpen || photoDrawerOpen || historyDrawerOpen;
+    if (!anyOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setManualModalOpen(false);
+        setLimitsModalOpen(false);
+        setPhotoDrawerOpen(false);
+        setHistoryDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [manualModalOpen, limitsModalOpen, photoDrawerOpen, historyDrawerOpen]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -589,6 +609,339 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
   const pendingAppsCount = applications.filter((a) => a.status === 'PENDING').length;
   const totalAlertsCount = sosAlerts.length + eventInquiries.length + giftCardRequests.length;
 
+  const renderPhotoApprovalsContent = () =>
+    photoApprovals.length === 0 ? (
+      <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+        No pending therapist photo updates right now. Any photo uploads or changes submitted by therapists will appear here for review.
+      </p>
+    ) : (
+      <div className="space-y-4">
+        {photoApprovals.map((req) => {
+          const busy = reviewingPhotoId === req.therapistId;
+          return (
+            <div
+              key={req.therapistId}
+              className="space-y-4 rounded-2xl border border-white/10 bg-[#0b1727] p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-bold text-white">{req.displayName}</div>
+                  <div className="text-xs text-slate-400">
+                    {req.email || 'No email'} · Submitted{' '}
+                    {req.pendingSubmittedAt
+                      ? new Date(req.pendingSubmittedAt).toLocaleString()
+                      : 'recently'}
+                  </div>
+                </div>
+                <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-200">
+                  {req.pendingPhotos.length} new photo(s) pending
+                </span>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2 rounded-xl border border-white/5 bg-[#07101c] p-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Current Live Photos ({req.approvedPhotos.length})
+                  </div>
+                  {req.approvedPhotos.length === 0 ? (
+                    <p className="text-xs text-slate-500">No live photos yet.</p>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                      {req.approvedPhotos.map((url, idx) => (
+                        <a
+                          key={`live-${req.therapistId}-${idx}`}
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block overflow-hidden rounded-lg border border-white/10"
+                        >
+                          <img
+                            src={url}
+                            alt={`${req.displayName} live ${idx + 1}`}
+                            className="aspect-[4/5] w-full object-cover object-top"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-cyan-500/20 bg-[#07101c] p-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-cyan-300">
+                    Submitted Photos ({req.pendingPhotos.length})
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {req.pendingPhotos.map((url, idx) => (
+                      <a
+                        key={`pending-${req.therapistId}-${idx}`}
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="relative block overflow-hidden rounded-lg border border-cyan-400/30"
+                      >
+                        <img
+                          src={url}
+                          alt={`${req.displayName} pending ${idx + 1}`}
+                          className="aspect-[4/5] w-full object-cover object-top"
+                        />
+                        {idx === 0 && (
+                          <span className="absolute left-1 top-1 rounded bg-cyan-500 px-1 text-[8px] font-bold uppercase text-slate-950">
+                            Cover
+                          </span>
+                        )}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <input
+                  type="text"
+                  value={rejectReasons[req.therapistId] ?? ''}
+                  onChange={(e) =>
+                    setRejectReasons((prev) => ({ ...prev, [req.therapistId]: e.target.value }))
+                  }
+                  placeholder="Optional rejection reason (shown to therapist)"
+                  className="h-9 flex-1 rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => reviewPhotos(req.therapistId, 'APPROVE')}
+                    className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Publish
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => reviewPhotos(req.therapistId, 'REJECT')}
+                    className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" /> Reject
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+
+  const renderLimitsAndCurrencyContent = () => (
+    <div className="space-y-4">
+      <form
+        onSubmit={saveRiskControls}
+        className="space-y-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold text-white">Payout Risk Limits &amp; Cooldown</div>
+          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+            Applies to Auto &amp; Batch Payouts
+          </span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="block text-[11px]">
+            <span className="text-slate-400">Min Payout (₦)</span>
+            <input
+              type="number"
+              min={0}
+              value={riskControls.minPayoutAmount}
+              onChange={(e) =>
+                setRiskControls((prev) => ({ ...prev, minPayoutAmount: Number(e.target.value) || 0 }))
+              }
+              className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+            />
+          </label>
+          <label className="block text-[11px]">
+            <span className="text-slate-400">Max Single Auto (₦)</span>
+            <input
+              type="number"
+              min={0}
+              value={riskControls.maxAutoPayoutAmount}
+              onChange={(e) =>
+                setRiskControls((prev) => ({ ...prev, maxAutoPayoutAmount: Number(e.target.value) || 0 }))
+              }
+              className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+            />
+          </label>
+          <label className="block text-[11px]">
+            <span className="text-slate-400">Daily Auto Cap (₦)</span>
+            <input
+              type="number"
+              min={0}
+              value={riskControls.dailyAutoPayoutCap}
+              onChange={(e) =>
+                setRiskControls((prev) => ({ ...prev, dailyAutoPayoutCap: Number(e.target.value) || 0 }))
+              }
+              className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+            />
+          </label>
+          <label className="block text-[11px]">
+            <span className="text-slate-400">Bank Change Hold (hrs)</span>
+            <input
+              type="number"
+              min={0}
+              max={168}
+              value={riskControls.bankChangeCooldownHours}
+              onChange={(e) =>
+                setRiskControls((prev) => ({ ...prev, bankChangeCooldownHours: Number(e.target.value) || 0 }))
+              }
+              className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+            />
+          </label>
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={savingRisk}
+            className="h-9 rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+          >
+            {savingRisk ? 'Saving…' : 'Save Risk Limits'}
+          </button>
+        </div>
+      </form>
+
+      <form
+        onSubmit={saveCurrencySettings}
+        className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
+      >
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-white">Multi-Currency (Auto Live FX)</span>
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+              ExchangeRate-API · Auto-cached
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Automatically detects visitor country currency and passes it to Flutterwave at checkout and on therapist payouts (all Flutterwave currencies supported — no manual FX setup needed).
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={currencySettings.enableMultiCurrency}
+              onChange={(e) =>
+                setCurrencySettings((prev) => ({
+                  ...prev,
+                  enableMultiCurrency: e.target.checked,
+                }))
+              }
+              className="h-4 w-4 accent-cyan-500"
+            />
+            Enabled
+          </label>
+          <select
+            value={currencySettings.baseCurrency}
+            onChange={(e) =>
+              setCurrencySettings((prev) => ({ ...prev, baseCurrency: e.target.value }))
+            }
+            aria-label="Base currency"
+            className="h-9 rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+          >
+            {ALL_FLW_CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                Base: {code}
+              </option>
+            ))}
+          </select>
+          <button
+            type="submit"
+            disabled={savingCurrency}
+            className="h-9 rounded-xl bg-indigo-500 px-4 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-50"
+          >
+            {savingCurrency ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+
+  const renderPayoutHistoryContent = () => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={runningBatch}
+          onClick={() => runPayouts(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+        >
+          Preview Eligible (Dry Run)
+        </button>
+        <button
+          type="button"
+          disabled={runningBatch || payoutMode !== 'AUTO'}
+          onClick={() => runPayouts(false)}
+          title={
+            payoutMode !== 'AUTO'
+              ? 'Enable Auto (Flutterwave) payout mode above to send automated transfers.'
+              : undefined
+          }
+          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
+        >
+          <Send className="h-3.5 w-3.5" /> {runningBatch ? 'Processing…' : 'Send Auto Batch'}
+        </button>
+        <button
+          type="button"
+          disabled={reconciling}
+          onClick={reconcilePayouts}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${reconciling ? 'animate-spin' : ''}`} />
+          Reconcile ({summary.processingPayoutsCount ?? 0})
+        </button>
+      </div>
+
+      {payouts.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
+          No commission payout records yet.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {payouts.map((p) => {
+            const isManual = p.flwReference.startsWith('manual:');
+            return (
+              <div
+                key={p.id}
+                className="flex flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-white">{p.therapist.displayName}</span>
+                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
+                      {p.status}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        isManual ? 'bg-amber-500/15 text-amber-200' : 'bg-emerald-500/15 text-emerald-200'
+                      }`}
+                    >
+                      {isManual ? 'Manual' : 'Flutterwave Auto'}
+                    </span>
+                    <span className="text-[11px] text-slate-400">{p.periodKey}</span>
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {p.bankAccountName} · {p.bankName || 'Payment'}
+                    {p.bankAccountNumber !== 'MANUAL' ? ` (${p.bankAccountNumber.slice(-4)})` : ''} ·{' '}
+                    {p._count?.commissions ?? 0} session(s)
+                  </div>
+                  {p.failureReason && <div className="text-[11px] text-rose-300">{p.failureReason}</div>}
+                </div>
+                <div className="text-right">
+                  <div className="text-sm font-bold text-emerald-300">{fmt(p.netAmount)}</div>
+                  <div className="text-[10px] text-slate-500">{p.flwReference}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 text-slate-100 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -604,13 +957,55 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           <h1 className="text-2xl font-bold text-white">{meta.title}</h1>
           <p className="text-xs text-slate-400">{meta.subtitle}</p>
         </div>
-        <button
-          type="button"
-          onClick={loadAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold hover:bg-white/10"
-        >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {(mode === 'overview' || mode === 'applications') && (
+            <button
+              type="button"
+              onClick={() => setPhotoDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/20"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              Photo Approvals
+              {photoApprovals.length > 0 && (
+                <span className="ml-0.5 rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {photoApprovals.length}
+                </span>
+              )}
+            </button>
+          )}
+          {(mode === 'overview' || mode === 'commissions') && (
+            <>
+              <button
+                type="button"
+                onClick={() => setLimitsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                Limits &amp; Currency
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistoryDrawerOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+              >
+                <History className="h-3.5 w-3.5" />
+                Payout History
+                {payouts.length > 0 && (
+                  <span className="ml-0.5 rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-100">
+                    {payouts.length}
+                  </span>
+                )}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={loadAll}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold transition hover:bg-white/10"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </button>
+        </div>
       </div>
 
       {recentSosCount > 0 && mode !== 'alerts' && (
@@ -639,7 +1034,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               <p className="text-xs text-slate-400">
                 {payoutMode === 'AUTO'
                   ? 'Auto mode sends released commissions via this property’s Flutterwave account. Therapists without verified bank accounts can still be paid manually.'
-                  : 'Manual mode holds all payouts for admin review. Process cash, mobile money, or manual bank transfers from the Commissions Queue.'}
+                  : 'Manual mode holds all payouts for admin review. Process cash, mobile money, or manual bank transfers from Commissions & Payouts.'}
               </p>
             </div>
           </div>
@@ -691,16 +1086,17 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                   Review KYC docs, Gov IDs, zones, and commission rates to onboard new specialists.
                 </p>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 group-hover:translate-x-0.5 transition">
+              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 transition group-hover:translate-x-0.5">
                 Review Applications <ArrowRight className="h-3.5 w-3.5" />
               </div>
             </Link>
 
-            <Link
-              href="/spa/mobile-dispatch/photo-approvals"
-              className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0b1727] p-5 transition hover:border-cyan-400/50 hover:bg-[#0f1f34]"
+            <button
+              type="button"
+              onClick={() => setPhotoDrawerOpen(true)}
+              className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0b1727] p-5 text-left transition hover:border-indigo-400/50 hover:bg-[#0f1f34]"
             >
-              <div className="space-y-2">
+              <div className="w-full space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
                     <Camera className="h-5 w-5" />
@@ -711,17 +1107,17 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 </div>
                 <h2 className="text-base font-bold text-white">Photo Approvals</h2>
                 <p className="text-xs text-slate-400">
-                  Moderate specialist profile gallery updates before they publish on your booking portal.
+                  Moderate specialist profile gallery updates in a quick slide-over drawer before publishing.
                 </p>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 group-hover:translate-x-0.5 transition">
-                Moderate Photos <ArrowRight className="h-3.5 w-3.5" />
+              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-300 transition group-hover:translate-x-0.5">
+                Open Review Drawer <ArrowRight className="h-3.5 w-3.5" />
               </div>
-            </Link>
+            </button>
 
             <Link
               href="/spa/mobile-dispatch/commissions"
-              className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0b1727] p-5 transition hover:border-cyan-400/50 hover:bg-[#0f1f34]"
+              className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0b1727] p-5 transition hover:border-emerald-400/50 hover:bg-[#0f1f34]"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -732,20 +1128,17 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                     {fmt(summary.releasedAmount)} Ready
                   </span>
                 </div>
-                <h2 className="text-base font-bold text-white">Commissions Queue</h2>
+                <h2 className="text-base font-bold text-white">Commissions &amp; Payouts</h2>
                 <p className="text-xs text-slate-400">
                   Pending: {fmt(summary.pendingAmount)} · Paid: {fmt(summary.paidAmount)}. Run manual or Flutterwave payouts.
                 </p>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 group-hover:translate-x-0.5 transition">
+              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 transition group-hover:translate-x-0.5">
                 Open Queue <ArrowRight className="h-3.5 w-3.5" />
               </div>
             </Link>
 
-            <Link
-              href="/spa/mobile-dispatch/payouts"
-              className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0b1727] p-5 transition hover:border-cyan-400/50 hover:bg-[#0f1f34]"
-            >
+            <div className="group flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0b1727] p-5 transition hover:border-amber-400/40 hover:bg-[#0f1f34]">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300">
@@ -755,15 +1148,29 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                     Min {fmt(riskControls.minPayoutAmount)}
                   </span>
                 </div>
-                <h2 className="text-base font-bold text-white">Payouts, Limits &amp; Currency</h2>
+                <h2 className="text-base font-bold text-white">Limits, FX &amp; History</h2>
                 <p className="text-xs text-slate-400">
                   Max Auto {fmt(riskControls.maxAutoPayoutAmount)} · Daily Cap {fmt(riskControls.dailyAutoPayoutCap)} · {riskControls.bankChangeCooldownHours}h hold · {payouts.length} payout(s).
                 </p>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 group-hover:translate-x-0.5 transition">
-                Manage Limits &amp; History <ArrowRight className="h-3.5 w-3.5" />
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setLimitsModalOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 transition hover:text-amber-200"
+                >
+                  Configure Limits <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <span className="text-white/20">·</span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryDrawerOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 transition hover:text-cyan-200"
+                >
+                  <History className="h-3.5 w-3.5" /> History ({payouts.length})
+                </button>
               </div>
-            </Link>
+            </div>
 
             <Link
               href="/spa/mobile-dispatch/alerts"
@@ -787,7 +1194,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                   {sosAlerts.length} SOS safety alert(s) · {eventInquiries.length} event &amp; corporate quote(s) · {giftCardRequests.length} e-gift card order(s).
                 </p>
               </div>
-              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 group-hover:translate-x-0.5 transition">
+              <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-cyan-300 transition group-hover:translate-x-0.5">
                 Open Inbox <ArrowRight className="h-3.5 w-3.5" />
               </div>
             </Link>
@@ -1238,322 +1645,13 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           )}
         </div>
       ) : tab === 'photos' ? (
+        renderPhotoApprovalsContent()
+      ) : tab === 'payouts' ? (
         <div className="space-y-4">
-          {photoApprovals.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
-              No pending therapist photo updates right now. Any photo uploads or changes submitted by therapists will appear here for review.
-            </p>
-          ) : (
-            photoApprovals.map((req) => {
-              const busy = reviewingPhotoId === req.therapistId;
-              return (
-                <div
-                  key={req.therapistId}
-                  className="space-y-4 rounded-2xl border border-white/10 bg-[#0b1727] p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-bold text-white">{req.displayName}</div>
-                      <div className="text-xs text-slate-400">
-                        {req.email || 'No email'} · Submitted{' '}
-                        {req.pendingSubmittedAt
-                          ? new Date(req.pendingSubmittedAt).toLocaleString()
-                          : 'recently'}
-                      </div>
-                    </div>
-                    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-200">
-                      {req.pendingPhotos.length} new photo(s) pending
-                    </span>
-                  </div>
-
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-2 rounded-xl border border-white/5 bg-[#07101c] p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                        Current Live Photos ({req.approvedPhotos.length})
-                      </div>
-                      {req.approvedPhotos.length === 0 ? (
-                        <p className="text-xs text-slate-500">No live photos yet.</p>
-                      ) : (
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                          {req.approvedPhotos.map((url, idx) => (
-                            <a
-                              key={`live-${req.therapistId}-${idx}`}
-                              href={url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="block overflow-hidden rounded-lg border border-white/10"
-                            >
-                              <img
-                                src={url}
-                                alt={`${req.displayName} live ${idx + 1}`}
-                                className="aspect-[4/5] w-full object-cover object-top"
-                              />
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-2 rounded-xl border border-cyan-500/20 bg-[#07101c] p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-cyan-300">
-                        Submitted Photos ({req.pendingPhotos.length})
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                        {req.pendingPhotos.map((url, idx) => (
-                          <a
-                            key={`pending-${req.therapistId}-${idx}`}
-                            href={url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="relative block overflow-hidden rounded-lg border border-cyan-400/30"
-                          >
-                            <img
-                              src={url}
-                              alt={`${req.displayName} pending ${idx + 1}`}
-                              className="aspect-[4/5] w-full object-cover object-top"
-                            />
-                            {idx === 0 && (
-                              <span className="absolute left-1 top-1 rounded bg-cyan-500 px-1 text-[8px] font-bold uppercase text-slate-950">
-                                Cover
-                              </span>
-                            )}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <input
-                      type="text"
-                      value={rejectReasons[req.therapistId] ?? ''}
-                      onChange={(e) =>
-                        setRejectReasons((prev) => ({ ...prev, [req.therapistId]: e.target.value }))
-                      }
-                      placeholder="Optional rejection reason (shown to therapist)"
-                      className="h-9 flex-1 rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => reviewPhotos(req.therapistId, 'APPROVE')}
-                        className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Publish
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => reviewPhotos(req.therapistId, 'REJECT')}
-                        className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
-                      >
-                        <XCircle className="h-3.5 w-3.5" /> Reject
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
+          {renderLimitsAndCurrencyContent()}
+          {renderPayoutHistoryContent()}
         </div>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={runningBatch}
-              onClick={() => runPayouts(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
-            >
-              Preview Eligible Auto Payouts (Dry Run)
-            </button>
-            <button
-              type="button"
-              disabled={runningBatch || payoutMode !== 'AUTO'}
-              onClick={() => runPayouts(false)}
-              title={
-                payoutMode !== 'AUTO'
-                  ? 'Enable Auto (Flutterwave) payout mode above to send automated transfers.'
-                  : undefined
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
-            >
-              <Send className="h-3.5 w-3.5" /> {runningBatch ? 'Processing…' : 'Send Auto Payout Batch'}
-            </button>
-            <button
-              type="button"
-              disabled={reconciling}
-              onClick={reconcilePayouts}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${reconciling ? 'animate-spin' : ''}`} />
-              Reconcile Processing ({summary.processingPayoutsCount ?? 0})
-            </button>
-          </div>
-
-          <form
-            onSubmit={saveRiskControls}
-            className="grid gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:grid-cols-5 sm:items-end"
-          >
-            <label className="block text-[11px]">
-              <span className="text-slate-400">Min Payout (₦)</span>
-              <input
-                type="number"
-                min={0}
-                value={riskControls.minPayoutAmount}
-                onChange={(e) =>
-                  setRiskControls((prev) => ({ ...prev, minPayoutAmount: Number(e.target.value) || 0 }))
-                }
-                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
-              />
-            </label>
-            <label className="block text-[11px]">
-              <span className="text-slate-400">Max Single Auto (₦)</span>
-              <input
-                type="number"
-                min={0}
-                value={riskControls.maxAutoPayoutAmount}
-                onChange={(e) =>
-                  setRiskControls((prev) => ({ ...prev, maxAutoPayoutAmount: Number(e.target.value) || 0 }))
-                }
-                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
-              />
-            </label>
-            <label className="block text-[11px]">
-              <span className="text-slate-400">Daily Auto Cap (₦)</span>
-              <input
-                type="number"
-                min={0}
-                value={riskControls.dailyAutoPayoutCap}
-                onChange={(e) =>
-                  setRiskControls((prev) => ({ ...prev, dailyAutoPayoutCap: Number(e.target.value) || 0 }))
-                }
-                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
-              />
-            </label>
-            <label className="block text-[11px]">
-              <span className="text-slate-400">Bank Change Hold (hrs)</span>
-              <input
-                type="number"
-                min={0}
-                max={168}
-                value={riskControls.bankChangeCooldownHours}
-                onChange={(e) =>
-                  setRiskControls((prev) => ({ ...prev, bankChangeCooldownHours: Number(e.target.value) || 0 }))
-                }
-                className="mt-1 h-9 w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={savingRisk}
-              className="h-9 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
-            >
-              {savingRisk ? 'Saving…' : 'Save Risk Limits'}
-            </button>
-          </form>
-
-          <form
-            onSubmit={saveCurrencySettings}
-            className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
-          >
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-white">Multi-Currency (Auto Live FX)</span>
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                  ExchangeRate-API · Auto-cached
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Automatically detects visitor country currency and passes it to Flutterwave at checkout and on therapist payouts (all Flutterwave currencies supported — no manual FX setup needed).
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={currencySettings.enableMultiCurrency}
-                  onChange={(e) =>
-                    setCurrencySettings((prev) => ({
-                      ...prev,
-                      enableMultiCurrency: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 accent-cyan-500"
-                />
-                Enabled
-              </label>
-              <select
-                value={currencySettings.baseCurrency}
-                onChange={(e) =>
-                  setCurrencySettings((prev) => ({ ...prev, baseCurrency: e.target.value }))
-                }
-                aria-label="Base currency"
-                className="h-9 rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
-              >
-                {ALL_FLW_CURRENCIES.map((code) => (
-                  <option key={code} value={code}>
-                    Base: {code}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                disabled={savingCurrency}
-                className="h-9 rounded-xl bg-indigo-500 px-4 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-50"
-              >
-                {savingCurrency ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-          </form>
-
-          {payouts.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-slate-400">
-              No commission payout records yet.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {payouts.map((p) => {
-                const isManual = p.flwReference.startsWith('manual:');
-                return (
-                  <div
-                    key={p.id}
-                    className="flex flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-[#0b1727] p-4 sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-white">{p.therapist.displayName}</span>
-                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
-                          {p.status}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            isManual ? 'bg-amber-500/15 text-amber-200' : 'bg-emerald-500/15 text-emerald-200'
-                          }`}
-                        >
-                          {isManual ? 'Manual' : 'Flutterwave Auto'}
-                        </span>
-                        <span className="text-[11px] text-slate-400">{p.periodKey}</span>
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {p.bankAccountName} · {p.bankName || 'Payment'}
-                        {p.bankAccountNumber !== 'MANUAL' ? ` (${p.bankAccountNumber.slice(-4)})` : ''} ·{' '}
-                        {p._count?.commissions ?? 0} session(s)
-                      </div>
-                      {p.failureReason && <div className="text-[11px] text-rose-300">{p.failureReason}</div>}
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm font-bold text-emerald-300">{fmt(p.netAmount)}</div>
-                      <div className="text-[10px] text-slate-500">{p.flwReference}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      ) : null}
 
       {!loading && tab === 'alerts' && (
         <div className="space-y-6">
@@ -1674,16 +1772,33 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
 
       {/* Manual Payout Modal */}
       {manualModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setManualModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Process Manual Payout"
+        >
           <form
             onSubmit={submitManualPayout}
+            onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-[#0d192c] p-5 shadow-2xl"
           >
-            <div>
-              <h2 className="text-base font-bold text-white">Process Manual Payout</h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Mark {selectedIds.length} selected commission(s) as paid outside automated Flutterwave transfers.
-              </p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-white">Process Manual Payout</h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Mark {selectedIds.length} selected commission(s) as paid outside automated Flutterwave transfers.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(false)}
+                aria-label="Close modal"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
             <label className="block text-xs">
               <span className="text-slate-300">Payment Method</span>
@@ -1735,6 +1850,132 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Limits & Currency Centered Modal */}
+      {limitsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          onClick={() => setLimitsModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Payout Limits & Currency"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-[#0d192c] p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                  <Settings2 className="h-4 w-4 text-amber-300" />
+                  Payout Limits &amp; Currency
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Configure minimum payout thresholds, auto-payout caps, bank-change holds, and live multi-currency FX.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLimitsModalOpen(false)}
+                aria-label="Close modal"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {renderLimitsAndCurrencyContent()}
+            <div className="flex justify-end border-t border-white/10 pt-3">
+              <button
+                type="button"
+                onClick={() => setLimitsModalOpen(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Photo Approvals Slide-Over Drawer */}
+      {photoDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+          onClick={() => setPhotoDrawerOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo Approvals"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-3xl flex-col border-l border-white/10 bg-[#0d192c] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                  <Camera className="h-4 w-4 text-indigo-300" />
+                  Photo Approvals
+                  <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[11px] font-bold text-indigo-200">
+                    {photoApprovals.length} Waiting
+                  </span>
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Compare current live photos against new submissions before publishing to your booking portal.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoDrawerOpen(false)}
+                aria-label="Close drawer"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5">{renderPhotoApprovalsContent()}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Payout History Slide-Over Drawer */}
+      {historyDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+          onClick={() => setHistoryDrawerOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Payout History"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-2xl flex-col border-l border-white/10 bg-[#0d192c] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                  <History className="h-4 w-4 text-cyan-300" />
+                  Payout History &amp; Batches
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-200">
+                    {payouts.length}
+                  </span>
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Preview eligible auto payouts, trigger Flutterwave batches, reconcile processing transfers, and audit paid records.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryDrawerOpen(false)}
+                aria-label="Close drawer"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5">{renderPayoutHistoryContent()}</div>
+          </div>
         </div>
       )}
     </div>
