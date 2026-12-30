@@ -240,8 +240,8 @@ export function TreatmentsPageClient({
                       onClick={() => setDurationFilter(opt.k as typeof durationFilter)}
                       className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
                         durationFilter === opt.k
-                          ? "bg-[color:var(--ink)] text-white"
-                          : "border border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                          ? "bg-[color:var(--ink)] text-[color:var(--surface)]"
+                          : "border border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink-2)]"
                       }`}
                     >
                       {opt.l}
@@ -264,8 +264,8 @@ export function TreatmentsPageClient({
                       onClick={() => setPriceFilter(opt.k as typeof priceFilter)}
                       className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
                         priceFilter === opt.k
-                          ? "bg-[color:var(--ink)] text-white"
-                          : "border border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                          ? "bg-[color:var(--ink)] text-[color:var(--surface)]"
+                          : "border border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink-2)]"
                       }`}
                     >
                       {opt.l}

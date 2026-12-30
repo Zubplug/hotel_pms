@@ -387,8 +387,8 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               <span
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 shadow-sm ring-1 sm:px-3 sm:py-1.5 ${
                   isActive
-                    ? "bg-[color:var(--ink)] text-white ring-[color:var(--ink)]"
-                    : "bg-white text-[color:var(--ink-2)] ring-[color:var(--line)]"
+                    ? "bg-[color:var(--ink)] text-[color:var(--surface)] ring-[color:var(--ink)]"
+                    : "bg-[color:var(--surface)] text-[color:var(--ink-2)] ring-[color:var(--line-strong)]"
                 }`}
               >
                 <span
@@ -396,7 +396,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                     step.done
                       ? "bg-[color:var(--brand-deep)] text-white"
                       : isActive
-                        ? "bg-white/20 text-white"
+                        ? "bg-[color:var(--surface)]/20 text-[color:var(--surface)]"
                         : "bg-[color:var(--canvas-warm)] text-[color:var(--ink-2)]"
                   }`}
                 >
@@ -445,7 +445,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             )}
 
             {selectedService && (
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#f5f0e7] px-3.5 py-2.5 text-xs">
+              <div className="spa-surface-soft flex flex-wrap items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs">
                 <span className="font-bold tabular-nums text-[color:var(--ink)]">{fmtNaira(pricing.unitPrice)}</span>
                 <span className="text-[color:var(--line-strong)]">•</span>
                 <span className="inline-flex items-center gap-1 text-[color:var(--ink-2)]">
@@ -565,7 +565,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       Book 1–6 people at the same address in one order
                     </div>
                   </div>
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--line)] bg-white p-1">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--line-strong)] bg-[color:var(--canvas-warm)] p-1">
                     <button
                       type="button"
                       onClick={() => p.onGuestCountChange!(Math.max(1, effectiveGuestCount - 1))}
@@ -597,7 +597,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       className={`rounded-xl border px-3 py-2 text-left transition ${
                         effectiveGroupMode === "SEQUENTIAL"
                           ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)]"
-                          : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                          : "border-[color:var(--line)] bg-[color:var(--surface)] hover:border-[color:var(--champagne)]"
                       }`}
                     >
                       <div className="text-xs font-bold text-[color:var(--ink)]">
@@ -613,7 +613,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       className={`rounded-xl border px-3 py-2 text-left transition ${
                         effectiveGroupMode === "PARALLEL"
                           ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)]"
-                          : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                          : "border-[color:var(--line)] bg-[color:var(--surface)] hover:border-[color:var(--champagne)]"
                       }`}
                     >
                       <div className="text-xs font-bold text-[color:var(--ink)]">
@@ -778,7 +778,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                     className={`flex min-w-[180px] shrink-0 items-center gap-2.5 rounded-2xl border p-2.5 text-left transition sm:min-w-0 ${
                       !p.preferredTherapistId
                         ? "border-[color:var(--brand)] bg-[color:var(--brand-soft)] ring-1 ring-[color:var(--brand)]/25"
-                        : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                        : "border-[color:var(--line)] bg-[color:var(--surface)] hover:border-[color:var(--champagne)]"
                     }`}
                   >
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[color:var(--champagne-soft)] text-xs font-bold text-[#7c5c22]">
@@ -808,7 +808,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         className={`flex min-w-[215px] shrink-0 items-center gap-2.5 rounded-2xl border p-2.5 text-left transition sm:min-w-0 ${
                           active
                             ? "border-[color:var(--brand)] bg-[color:var(--brand-soft)] ring-1 ring-[color:var(--brand)]/25"
-                            : "border-[color:var(--line)] bg-white hover:border-[color:var(--champagne)]"
+                            : "border-[color:var(--line)] bg-[color:var(--surface)] hover:border-[color:var(--champagne)]"
                         }`}
                       >
                         <SpecialistAvatar therapist={t} size="sm" accent="spa" />
@@ -896,8 +896,8 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                     onClick={() => p.onDateChange(ds)}
                     className={`flex min-w-[58px] shrink-0 flex-col items-center rounded-2xl border px-2.5 py-2 text-center transition ${
                       active
-                        ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white shadow-sm"
-                        : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
+                        ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-[color:var(--surface)] shadow-sm"
+                        : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
                     }`}
                   >
                     <span className="text-[10px] font-semibold uppercase tracking-wide opacity-75">{chip.weekday}</span>
@@ -934,7 +934,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         className={`min-w-0 rounded-2xl border px-2 py-2.5 text-center transition ${
                           selected
                             ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-deep)] text-white shadow-sm"
-                            : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
+                            : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
                         }`}
                       >
                         <div className="text-xs font-bold tabular-nums">{slot.label}</div>
@@ -1077,7 +1077,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                   className={`min-w-0 rounded-xl border px-2.5 py-2.5 text-[11px] font-semibold leading-snug transition sm:px-3 sm:text-xs ${
                     p.customerType === t
                       ? "border-[color:var(--ink)] bg-[color:var(--ink)] text-white"
-                      : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                      : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink-2)]"
                   }`}
                 >
                   {t === "EXTERNAL" ? "Walk-in / Day guest" : "In-house hotel guest"}
@@ -1144,7 +1144,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       className={`rounded-xl border px-3 py-2.5 text-left transition ${
                         p.bookPayMode === "PAY_ONLINE"
                           ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
-                          : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                          : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink-2)]"
                       }`}
                     >
                       <p className="text-xs font-semibold">Pay online now</p>
@@ -1157,7 +1157,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       className={`rounded-xl border px-3 py-2.5 text-left transition ${
                         p.bookPayMode === "PAY_AT_SPA"
                           ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-soft)] text-[color:var(--brand-text)]"
-                          : "border-[color:var(--line-strong)] bg-white text-[color:var(--ink-2)]"
+                          : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink-2)]"
                       }`}
                     >
                       <p className="text-xs font-semibold">Pay at spa</p>
@@ -1184,7 +1184,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             return (
               <div className="space-y-1.5">
                 <div className="spa-label">Payment method</div>
-                <div className="flex items-center justify-between rounded-xl border border-[color:var(--line-strong)] bg-white px-3.5 py-2.5 text-[color:var(--ink)]">
+                <div className="flex items-center justify-between rounded-xl border border-[color:var(--line-strong)] bg-[color:var(--surface)] px-3.5 py-2.5 text-[color:var(--ink)]">
                   <div>
                     <p className="text-xs font-semibold">Pay at spa</p>
                     <p className="text-[10px] text-[color:var(--muted)]">Complete payment upon arrival</p>
