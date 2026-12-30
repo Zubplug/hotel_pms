@@ -422,6 +422,24 @@ export async function loadSpaPortalData(
           await Promise.all(meta.approved.slice(0, 5).map((u) => signPublicCatalogUrl(u)))
         ).filter((u): u is string => Boolean(u));
         const primaryPhoto = (await signPublicCatalogUrl(t.consultantPhotoUrl)) || signedPhotos[0] || null;
+        const badges: string[] = [];
+        const rawBio = t.bio || '';
+        const hasVerifiedPhotos = signedPhotos.length > 0 || Boolean(primaryPhoto);
+        if (hasVerifiedPhotos || /APPLICATION_KYC/.test(rawBio)) {
+          badges.push('ID Verified');
+        }
+        if ((t.qualifiedServices ?? []).length > 0 || /certif/i.test(rawBio)) {
+          badges.push('Certified');
+        }
+        if (
+          (t.specialties ?? []).some((s) => /bridal|makeup|mua|glam|wedding/i.test(s)) ||
+          /bridal|makeup|glam/i.test(rawBio)
+        ) {
+          badges.push('Bridal Specialist');
+        }
+        if (extractSpaOperatingMode(location.deliveryFeeConfig) === 'MOBILE_ONLY') {
+          badges.push('Mobile Ready');
+        }
         return {
           id: t.id,
           displayName: t.displayName,
@@ -434,6 +452,7 @@ export async function loadSpaPortalData(
           consultantBio: t.consultantBio ?? null,
           consultantPhotoUrl: primaryPhoto,
           photos: signedPhotos.length > 0 ? signedPhotos : primaryPhoto ? [primaryPhoto] : [],
+          verificationBadges: badges,
           consultantRatingAvg: t.consultantRatingAvg != null ? Number(t.consultantRatingAvg) : null,
           consultantRatingCount: t.consultantRatingCount ?? 0,
           qualifiedServiceIds: (t.qualifiedServices ?? []).map((q) => q.serviceId),

@@ -274,6 +274,22 @@ export function SpecialistProfileModal({
                 </span>
               )}
             </div>
+            {therapist.verificationBadges && therapist.verificationBadges.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {therapist.verificationBadges.map((badge) => (
+                  <span
+                    key={badge}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      isDark
+                        ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                        : "border-emerald-300/80 bg-emerald-50 text-emerald-800"
+                    }`}
+                  >
+                    ✓ {badge}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <button
             type="button"

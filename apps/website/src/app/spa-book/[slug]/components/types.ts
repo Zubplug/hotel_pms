@@ -180,6 +180,7 @@ export type TherapistItem = {
   consultantBio?: string | null;
   consultantPhotoUrl?: string | null;
   photos?: string[];
+  verificationBadges?: string[];
   consultantRatingAvg?: number | null;
   consultantRatingCount?: number;
   qualifiedServiceIds?: string[];

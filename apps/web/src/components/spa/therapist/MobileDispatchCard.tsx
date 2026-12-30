@@ -189,12 +189,69 @@ export function MobileDispatchCard({ appointmentId }: { appointmentId: string })
         </div>
       )}
 
-      {info.emergencyDispatchContact && (
-        <div className="flex items-center gap-2 rounded-lg border border-rose-500/20 bg-rose-500/5 px-2.5 py-1.5 text-[11px] text-rose-200">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-          <span>Emergency dispatch contact: <strong>{info.emergencyDispatchContact}</strong></span>
+      <div className="space-y-2 rounded-xl border border-rose-500/25 bg-rose-500/5 p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[11px] text-rose-200">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+            <span>
+              {info.emergencyDispatchContact ? (
+                <>
+                  Emergency dispatch: <strong>{info.emergencyDispatchContact}</strong>
+                </>
+              ) : (
+                'Safety check-in & SOS dispatch alert'
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const res = await fetch('/api/v1/spa/therapist/sos', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    appointmentId: info.appointmentId,
+                    appointmentNumber: info.appointmentNumber,
+                    address: info.deliveryAddress,
+                  }),
+                });
+                if (!res.ok) throw new Error('Unable to send SOS alert');
+                toast.error('SOS alert logged & sent to dispatch team!', { duration: 6000 });
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : 'Unable to send SOS alert');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-500 disabled:opacity-50"
+          >
+            <AlertTriangle className="h-3 w-3" /> 1-Tap SOS
+          </button>
         </div>
-      )}
+        {info.emergencyDispatchContact && (
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`tel:${info.emergencyDispatchContact.replace(/[^\d+]/g, '')}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/10 px-2.5 py-1 text-[10px] font-semibold text-rose-100 hover:bg-rose-500/20"
+            >
+              <Phone className="h-3 w-3" /> Call Dispatch
+            </a>
+            <a
+              href={`https://wa.me/${info.emergencyDispatchContact.replace(/\D/g, '')}?text=${encodeURIComponent(
+                `SAFETY CHECK-IN (${info.appointmentNumber}) — Address: ${info.deliveryAddress || 'N/A'}`,
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/20"
+            >
+              WhatsApp Dispatch
+            </a>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

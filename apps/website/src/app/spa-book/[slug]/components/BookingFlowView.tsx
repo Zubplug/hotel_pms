@@ -2,6 +2,7 @@
 
 import React from "react";
 import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
+import { EventInquiryCard } from "./EventInquiryCard";
 import {
   computeSpaServiceSelectionPricing,
   filterZonesByVisitorCountry,
@@ -627,6 +628,8 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 )}
               </div>
             )}
+
+            {!selectedService?.isConsultation && <EventInquiryCard slug={p.slug} />}
 
             {/* Service delivery type */}
             {supportedDeliveryModes.length > 0 && (
