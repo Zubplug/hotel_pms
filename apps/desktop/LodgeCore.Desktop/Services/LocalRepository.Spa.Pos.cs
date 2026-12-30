@@ -21,13 +21,34 @@ public partial class LocalRepository
             ? "STANDALONE"
             : "HOTEL_INTEGRATED";
 
+        var checkedOutAppointmentIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var localCheckoutEvents = await _dbContext.OutboxEvents
+            .Where(e => e.PropertyId == propertyId && e.AggregateType == "SPA" && e.EventType == "SPA_POS_CHECKOUT")
+            .Select(e => e.PayloadJson)
+            .ToListAsync();
+        foreach (var raw in localCheckoutEvents)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            try
+            {
+                var node = JsonNode.Parse(raw);
+                var aid = node?["appointmentId"]?.GetValue<string>();
+                if (!string.IsNullOrWhiteSpace(aid)) checkedOutAppointmentIds.Add(aid);
+            }
+            catch { }
+        }
+
         var unpaidApps = new JsonArray();
         if (snapshot["appointments"] is JsonArray apps)
         {
             foreach (var app in apps.OfType<JsonObject>())
             {
-                var st = app["status"]?.GetValue<string>() ?? "";
+                var st = (app["status"]?.GetValue<string>() ?? "").ToUpperInvariant();
                 if (st is "CANCELLED" or "NO_SHOW") continue;
+                var ps = (app["paymentStatus"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                if (ps == "PAID") continue;
+                var appId = app["id"]?.GetValue<string>() ?? "";
+                if (!string.IsNullOrWhiteSpace(appId) && checkedOutAppointmentIds.Contains(appId)) continue;
                 if (app["posOrderId"] != null && !string.IsNullOrWhiteSpace(app["posOrderId"]?.GetValue<string>())) continue;
                 unpaidApps.Add(app.DeepClone());
             }
@@ -251,7 +272,41 @@ public partial class LocalRepository
         if (!string.IsNullOrWhiteSpace(appointmentId) && snapshot["appointments"] is JsonArray apps)
         {
             var matchedApp = apps.OfType<JsonObject>().FirstOrDefault(a => a["id"]?.GetValue<string>() == appointmentId);
-            if (matchedApp != null) matchedApp["posOrderId"] = orderId;
+            if (matchedApp != null)
+            {
+                var existingOrderId = matchedApp["posOrderId"]?.GetValue<string>();
+                var existingPaymentStatus = (matchedApp["paymentStatus"]?.GetValue<string>() ?? "").ToUpperInvariant();
+                if (!string.IsNullOrWhiteSpace(existingOrderId) || existingPaymentStatus == "PAID")
+                {
+                    throw new InvalidOperationException("This appointment has already been checked out offline. Check Orders or Sync Center before taking another payment.");
+                }
+            }
+
+            var existingOutboxPayloads = await _dbContext.OutboxEvents
+                .Where(e => e.PropertyId == propertyId && e.AggregateType == "SPA" && e.EventType == "SPA_POS_CHECKOUT")
+                .Select(e => e.PayloadJson)
+                .ToListAsync();
+            foreach (var raw in existingOutboxPayloads)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                try
+                {
+                    var aid = JsonNode.Parse(raw)?["appointmentId"]?.GetValue<string>();
+                    if (string.Equals(aid, appointmentId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException("This appointment already has a saved offline checkout in Sync Center. Do not cash it out again.");
+                    }
+                }
+                catch (InvalidOperationException) { throw; }
+                catch { }
+            }
+
+            if (matchedApp != null)
+            {
+                matchedApp["posOrderId"] = orderId;
+                matchedApp["paymentStatus"] = "PAID";
+                matchedApp["paidAt"] = DateTime.UtcNow.ToString("O");
+            }
         }
 
         var spaLocationId = input["spaLocationId"]?.GetValue<string>();

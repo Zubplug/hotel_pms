@@ -15,6 +15,7 @@ import {
   Menu,
   MessageCircle,
   Receipt,
+  RefreshCw,
   ScanBarcode,
   Settings,
   Users,
@@ -92,6 +93,14 @@ const CASHIER_NAV_ITEMS: PosNavItem[] = [
     icon: Settings,
     group: 'cashier',
   },
+  {
+    id: 'sync',
+    label: 'Sync Center',
+    shortLabel: 'Sync',
+    href: '/spa-pos/sync',
+    icon: RefreshCw,
+    group: 'cashier',
+  },
 ];
 
 const COMBINED_NAV_ITEMS: PosNavItem[] = [
@@ -166,6 +175,14 @@ const COMBINED_NAV_ITEMS: PosNavItem[] = [
     shortLabel: 'Hardware',
     href: '/spa-pos/settings',
     icon: Settings,
+    group: 'cashier',
+  },
+  {
+    id: 'sync',
+    label: 'Sync Center',
+    shortLabel: 'Sync',
+    href: '/spa-pos/sync',
+    icon: RefreshCw,
     group: 'cashier',
   },
 ];

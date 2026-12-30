@@ -198,15 +198,28 @@ export function WorkspaceSyncPill({
             </div>
 
             {isDesktopMode && (
-              <button
-                type="button"
-                onClick={() => void handleForceSync()}
-                disabled={!isOnline || syncingNow}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/[0.12] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
-                {syncingNow ? 'Synchronizing…' : isOnline ? 'Sync Now' : 'Waiting for Internet'}
-              </button>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => void handleForceSync()}
+                  disabled={!isOnline || syncingNow}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/[0.12] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
+                  {syncingNow ? 'Synchronizing…' : isOnline ? 'Sync Now' : 'Waiting for Internet'}
+                </button>
+                <a
+                  href={
+                    workspaceId === 'spa-pos' || workspaceId === 'spa-reception'
+                      ? '/spa-pos/sync'
+                      : '/frontdesk/sync'
+                  }
+                  onClick={() => setOpen(false)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-teal-400/30 bg-teal-500/10 px-3 py-2 text-xs font-semibold text-teal-200 transition hover:bg-teal-500/20"
+                >
+                  Open Full Sync Center
+                </a>
+              </div>
             )}
           </div>
         </>

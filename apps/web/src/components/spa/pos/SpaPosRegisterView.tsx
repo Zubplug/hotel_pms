@@ -1176,6 +1176,8 @@ export default function SpaPosPage() {
   const filteredAppointments = useMemo(() => {
     const q = search.trim().toLowerCase();
     return appointments.filter((a) => {
+      const ps = String((a as any).paymentStatus || '').toUpperCase();
+      if (ps === 'PAID' || Boolean((a as any).posOrderId)) return false;
       if (apptStatusFilter !== 'ALL' && a.status !== apptStatusFilter) return false;
       if (!q) return true;
       return `${a.customerName} ${a.appointmentNumber || ''} ${a.customerPhone || ''}`.toLowerCase().includes(q);
