@@ -588,6 +588,35 @@ export default function MobileDispatchAdminPage() {
         </div>
       </div>
 
+      {/* Quick Payout Limits Summary (always visible without switching tabs) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#07101c] px-4 py-2.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-300">
+          <span>
+            Min Payout:{' '}
+            <strong className="text-white">{fmt(riskControls.minPayoutAmount)}</strong>
+          </span>
+          <span>
+            Max Single Auto:{' '}
+            <strong className="text-white">{fmt(riskControls.maxAutoPayoutAmount)}</strong>
+          </span>
+          <span>
+            Daily Auto Cap:{' '}
+            <strong className="text-white">{fmt(riskControls.dailyAutoPayoutCap)}</strong>
+          </span>
+          <span>
+            Bank Change Hold:{' '}
+            <strong className="text-white">{riskControls.bankChangeCooldownHours}h</strong>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setTab('payouts')}
+          className="font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+        >
+          Edit limits &amp; currency →
+        </button>
+      </div>
+
       <div className="flex flex-wrap gap-2 border-b border-white/10 pb-2">
         <button
           type="button"
@@ -623,7 +652,7 @@ export default function MobileDispatchAdminPage() {
             tab === 'payouts' ? 'bg-cyan-500 text-slate-950' : 'bg-white/5 text-slate-300'
           }`}
         >
-          <Wallet className="h-3.5 w-3.5" /> Payout History ({payouts.length})
+          <Wallet className="h-3.5 w-3.5" /> Payouts &amp; Limits ({payouts.length})
         </button>
       </div>
 

@@ -70,6 +70,14 @@ type SpaLocationItem = {
     coverageMode?: 'ZONES' | 'NATIONWIDE' | 'INTERNATIONAL';
     travelFeeMode?: 'ALL_INCLUSIVE' | 'FLAT' | 'ZONE_BASED';
     flatCalloutFee?: number;
+    travelFeePassThroughPercent?: number;
+    autoAssignEnabled?: boolean;
+    autoAssignStrategy?: 'LEAST_BUSY' | 'HIGHEST_RATED';
+    payoutMode?: 'MANUAL' | 'AUTO';
+    minPayoutAmount?: number;
+    maxAutoPayoutAmount?: number;
+    dailyAutoPayoutCap?: number;
+    bankChangeCooldownHours?: number;
   };
   consultationTranscriptRetentionMonths?: number;
   isActive: boolean;
@@ -142,6 +150,14 @@ type BranchEditDraft = {
     coverageMode: 'ZONES' | 'NATIONWIDE' | 'INTERNATIONAL';
     travelFeeMode: 'ALL_INCLUSIVE' | 'FLAT' | 'ZONE_BASED';
     flatCalloutFee: number;
+    travelFeePassThroughPercent: number;
+    autoAssignEnabled: boolean;
+    autoAssignStrategy: 'LEAST_BUSY' | 'HIGHEST_RATED';
+    payoutMode: 'MANUAL' | 'AUTO';
+    minPayoutAmount: number;
+    maxAutoPayoutAmount: number;
+    dailyAutoPayoutCap: number;
+    bankChangeCooldownHours: number;
   };
   consultationTranscriptRetentionMonths: number;
 };
@@ -208,6 +224,14 @@ export default function SpaSettingsPage() {
       coverageMode: 'ZONES',
       travelFeeMode: 'ALL_INCLUSIVE',
       flatCalloutFee: 0,
+      travelFeePassThroughPercent: 100,
+      autoAssignEnabled: true,
+      autoAssignStrategy: 'LEAST_BUSY',
+      payoutMode: 'MANUAL',
+      minPayoutAmount: 5000,
+      maxAutoPayoutAmount: 250000,
+      dailyAutoPayoutCap: 1000000,
+      bankChangeCooldownHours: 24,
     },
     consultationTranscriptRetentionMonths: 12,
   });
@@ -359,6 +383,14 @@ export default function SpaSettingsPage() {
         coverageMode: loc.mobileDispatch?.coverageMode || 'ZONES',
         travelFeeMode: loc.mobileDispatch?.travelFeeMode || 'ALL_INCLUSIVE',
         flatCalloutFee: Number(loc.mobileDispatch?.flatCalloutFee ?? 0),
+        travelFeePassThroughPercent: Number(loc.mobileDispatch?.travelFeePassThroughPercent ?? 100),
+        autoAssignEnabled: loc.mobileDispatch?.autoAssignEnabled !== false,
+        autoAssignStrategy: loc.mobileDispatch?.autoAssignStrategy || 'LEAST_BUSY',
+        payoutMode: loc.mobileDispatch?.payoutMode || 'MANUAL',
+        minPayoutAmount: Number(loc.mobileDispatch?.minPayoutAmount ?? 5000),
+        maxAutoPayoutAmount: Number(loc.mobileDispatch?.maxAutoPayoutAmount ?? 250000),
+        dailyAutoPayoutCap: Number(loc.mobileDispatch?.dailyAutoPayoutCap ?? 1000000),
+        bankChangeCooldownHours: Number(loc.mobileDispatch?.bankChangeCooldownHours ?? 24),
       },
       consultationTranscriptRetentionMonths: Number(
         loc.consultationTranscriptRetentionMonths ?? 12,
@@ -473,6 +505,14 @@ export default function SpaSettingsPage() {
               coverageMode: branchDraft.mobileDispatch.coverageMode,
               travelFeeMode: branchDraft.mobileDispatch.travelFeeMode,
               flatCalloutFee: Math.max(0, Number(branchDraft.mobileDispatch.flatCalloutFee) || 0),
+              travelFeePassThroughPercent: Math.max(0, Math.min(100, Math.round(Number(branchDraft.mobileDispatch.travelFeePassThroughPercent) || 0))),
+              autoAssignEnabled: Boolean(branchDraft.mobileDispatch.autoAssignEnabled),
+              autoAssignStrategy: branchDraft.mobileDispatch.autoAssignStrategy,
+              payoutMode: branchDraft.mobileDispatch.payoutMode,
+              minPayoutAmount: Math.max(0, Number(branchDraft.mobileDispatch.minPayoutAmount) || 0),
+              maxAutoPayoutAmount: Math.max(0, Number(branchDraft.mobileDispatch.maxAutoPayoutAmount) || 0),
+              dailyAutoPayoutCap: Math.max(0, Number(branchDraft.mobileDispatch.dailyAutoPayoutCap) || 0),
+              bankChangeCooldownHours: Math.max(0, Math.min(168, Math.round(Number(branchDraft.mobileDispatch.bankChangeCooldownHours) || 0))),
             },
           }
         : {}),
@@ -1429,6 +1469,188 @@ export default function SpaSettingsPage() {
                   />
                 </label>
               )}
+            </div>
+
+            <div className="space-y-3 border-t border-white/[0.08] pt-3">
+              <div>
+                <div className="text-xs font-medium text-white">Auto-Assign &amp; Travel Pass-Through</div>
+                <div className="text-[10px] text-slate-400">
+                  Automatically assign eligible zone specialists on paid bookings and control what share of the travel fee goes to the specialist.
+                </div>
+              </div>
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#08111e] px-3 py-2.5">
+                <div>
+                  <div className="text-xs font-medium text-white">Enable Auto-Assign Specialists</div>
+                  <div className="text-[10px] text-slate-400">
+                    Automatically match paid mobile bookings to an approved specialist in the client&apos;s zone.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={branchDraft.mobileDispatch.autoAssignEnabled}
+                  onChange={(e) =>
+                    setBranchDraft((prev) => ({
+                      ...prev,
+                      mobileDispatch: {
+                        ...prev.mobileDispatch,
+                        autoAssignEnabled: e.target.checked,
+                      },
+                    }))
+                  }
+                  className="h-4 w-4 accent-cyan-500"
+                />
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Auto-Assign Strategy</span>
+                  <select
+                    value={branchDraft.mobileDispatch.autoAssignStrategy}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          autoAssignStrategy: e.target.value as 'LEAST_BUSY' | 'HIGHEST_RATED',
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                  >
+                    <option value="LEAST_BUSY">Least Busy (Balance workload)</option>
+                    <option value="HIGHEST_RATED">Highest Rated</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Travel Fee Pass-Through (%)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={branchDraft.mobileDispatch.travelFeePassThroughPercent}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          travelFeePassThroughPercent: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-white/[0.08] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-medium text-white">Specialist Payout &amp; Risk Limits</div>
+                  <div className="text-[10px] text-slate-400">
+                    Controls minimum payout threshold, automated Flutterwave payout caps, and bank-change security hold.
+                  </div>
+                </div>
+                <a
+                  href="/spa/mobile-dispatch"
+                  className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
+                >
+                  Open Dispatch &amp; Payouts →
+                </a>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Payout Mode</span>
+                  <select
+                    value={branchDraft.mobileDispatch.payoutMode}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          payoutMode: e.target.value as 'MANUAL' | 'AUTO',
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                  >
+                    <option value="MANUAL">Manual (Admin Review)</option>
+                    <option value="AUTO">Auto (Flutterwave)</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Minimum Payout (₦)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={branchDraft.mobileDispatch.minPayoutAmount}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          minPayoutAmount: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Max Single Auto (₦)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={branchDraft.mobileDispatch.maxAutoPayoutAmount}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          maxAutoPayoutAmount: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Daily Auto Cap (₦)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={branchDraft.mobileDispatch.dailyAutoPayoutCap}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          dailyAutoPayoutCap: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-slate-400">Bank Change Hold (hrs)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={168}
+                    value={branchDraft.mobileDispatch.bankChangeCooldownHours}
+                    onChange={(e) =>
+                      setBranchDraft((prev) => ({
+                        ...prev,
+                        mobileDispatch: {
+                          ...prev.mobileDispatch,
+                          bankChangeCooldownHours: Number(e.target.value),
+                        },
+                      }))
+                    }
+                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
+                  />
+                </label>
+              </div>
             </div>
           </div>
           )}

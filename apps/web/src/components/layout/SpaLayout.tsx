@@ -347,8 +347,12 @@ export function SpaLayout({
   const loadHeaderPulse = useCallback(async () => {
     const res = await provider.spa.getCommandCenter().catch(() => ({ data: null, error: null }));
     if (!res.data) return;
-    if (res.data.operatingMode) {
-      setResolvedMode(res.data.operatingMode);
+    if (res.data.operatingMode || (res.data as { isMobileOnly?: boolean }).isMobileOnly !== undefined) {
+      if (res.data.operatingMode) setResolvedMode(res.data.operatingMode);
+      setIsMobileOnly(
+        Boolean((res.data as { isMobileOnly?: boolean }).isMobileOnly) ||
+          res.data.operatingMode === 'MOBILE_ONLY',
+      );
       setModeResolved(true);
     }
     if (res.data.locations?.[0]?.name) setLocationLabel(res.data.locations[0].name);
@@ -465,8 +469,14 @@ export function SpaLayout({
     return SPA_NAV.map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        if (!isDesktopMode && item.requiresModule && enabledModules.length > 0 && !enabledModules.includes(item.requiresModule)) {
-          return false;
+        if (!isDesktopMode && item.requiresModule && enabledModules.length > 0) {
+          const hasRequiredModule =
+            enabledModules.includes(item.requiresModule) ||
+            (item.requiresModule === 'MODULE_SPA_MOBILE_DISPATCH' &&
+              (isMobileOnly ||
+                enabledModules.includes('MODULE_SPA_MOBILE_ONLY') ||
+                enabledModules.includes('ADDON_SPA_MOBILE_DISPATCH')));
+          if (!hasRequiredModule) return false;
         }
         if (isPrivileged || !role) return true;
         const matchesRole = Boolean(item.roles?.includes(role));
@@ -474,7 +484,7 @@ export function SpaLayout({
         return matchesRole || matchesCap;
       }),
     })).filter((group) => group.items.length > 0);
-  }, [isDesktopMode, enabledModules, isPrivileged, role, capabilities]);
+  }, [isDesktopMode, enabledModules, isMobileOnly, isPrivileged, role, capabilities]);
 
   const flatSearchItems: SpaCommandNavItem[] = useMemo(
     () =>

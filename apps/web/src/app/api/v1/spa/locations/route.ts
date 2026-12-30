@@ -53,7 +53,7 @@ const updateLocationSchema = z.object({
   deliveryZones: deliveryZonesSchema,
   onlinePaymentMode: spaOnlinePaymentModeSchema.optional(),
   operatingMode: spaOperatingModeSchema.optional(),
-  mobileDispatch: spaMobileDispatchConfigSchema.optional(),
+  mobileDispatch: spaMobileDispatchConfigSchema.partial().optional(),
   consultationTranscriptRetentionMonths: z.coerce.number().int().min(0).max(120).optional(),
   isActive: z.boolean().optional(),
 });
@@ -335,7 +335,11 @@ export async function PATCH(request: NextRequest) {
               { status: 403 },
             );
           }
-          existingConfig.mobileDispatch = parsed.data.mobileDispatch;
+          const existingMobile = extractSpaMobileDispatchConfig(existingConfig);
+          existingConfig.mobileDispatch = {
+            ...existingMobile,
+            ...parsed.data.mobileDispatch,
+          };
         }
       }
       nextDeliveryFeeConfig = existingConfig;
