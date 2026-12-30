@@ -112,7 +112,11 @@ export function PosReceiptModal({
 
   const handlePrint = async () => {
     const hw = loadTerminalHardwareConfig().printer;
-    if (isDesktopMode && HardwareBridge.isAvailable()) {
+    if (isDesktopMode) {
+      if (!HardwareBridge.isAvailable()) {
+        toast.error('Terminal thermal printer bridge is unavailable. Check Hardware Settings.');
+        return;
+      }
       try {
         const payload = toReceiptPrintData({
           ...order,
@@ -132,10 +136,10 @@ export function PosReceiptModal({
             ? `Sent ${hw.copies} copies to thermal printer (${hw.paperWidth})`
             : `Sent receipt to thermal printer (${hw.paperWidth})`,
         );
-        return;
-      } catch {
-        // Fallback to standard browser print
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to print receipt on terminal thermal printer');
       }
+      return;
     }
     window.print();
   };
@@ -365,21 +369,23 @@ export function PosReceiptModal({
               </div>
             );
           })()}
-          <div className="grid grid-cols-2 gap-2">
+          <div className={isDesktopMode ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-2'}>
             <button
               type="button"
               onClick={() => void handlePrint()}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-teal-400"
             >
-              <Printer className="h-3.5 w-3.5" /> Print / Thermal
+              <Printer className="h-3.5 w-3.5" /> {isDesktopMode ? 'Print Receipt' : 'Print / Thermal'}
             </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
-            >
-              <Download className="h-3.5 w-3.5" /> Save PDF
-            </button>
+            {!isDesktopMode && (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <Download className="h-3.5 w-3.5" /> Save PDF
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-3 gap-2">
             <button

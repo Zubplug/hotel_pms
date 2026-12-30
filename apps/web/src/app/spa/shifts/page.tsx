@@ -10,6 +10,7 @@ import {
   History,
   Landmark,
   Loader2,
+  Printer,
   RefreshCw,
   RotateCcw,
   Search,
@@ -18,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { printSpaShiftZReading } from '@/lib/spa/terminal-print';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import {
   SpaEmptyState,
@@ -136,6 +139,7 @@ function formatDateTime(value?: string | null) {
 }
 
 export default function SpaShiftsReviewPage() {
+  const { isDesktopMode } = useLodgeCoreProvider();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [canApprove, setCanApprove] = useState(false);
@@ -605,6 +609,45 @@ export default function SpaShiftsReviewPage() {
                   )}
                 </div>
               )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void printSpaShiftZReading(
+                      {
+                        id: selectedShift.id,
+                        cashierName: selectedShift.cashierName,
+                        businessDate: selectedShift.businessDate,
+                        status: selectedShift.controlStatus || selectedShift.status,
+                        ordersCount: selectedShift.orderCount,
+                        grossSales: selectedShift.totalSales,
+                        netSales: Math.max(0, selectedShift.totalSales - selectedShift.totalRefunds),
+                        cashSales: selectedShift.cashSales,
+                        cardSales: Number(selectedShift.paymentBreakdown?.CARD ?? selectedShift.paymentBreakdown?.POS ?? 0),
+                        bankTransferSales: Number(selectedShift.paymentBreakdown?.TRANSFER ?? selectedShift.paymentBreakdown?.BANK_TRANSFER ?? 0),
+                        roomCharges: Number(selectedShift.paymentBreakdown?.ROOM_CHARGE ?? 0),
+                        expectedCash: selectedShift.expectedCash,
+                        actualCash: selectedShift.actualCash,
+                        variance: selectedShift.variance,
+                        paymentSummary: Object.entries(selectedShift.paymentBreakdown ?? {}).map(
+                          ([method, amount]) => ({ method, amount }),
+                        ),
+                      },
+                      {
+                        isDesktopMode,
+                        reportTitle: isApproved
+                          ? 'SPA Z-READING (MANAGER APPROVED)'
+                          : 'SPA Z-READING / SHIFT SUMMARY',
+                      },
+                    )
+                  }
+                  className={spaSecondaryBtnClass}
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print Z-Reading Slip
+                </button>
+              </div>
 
               {/* Manager Approval Actions */}
               {canApprove && (isPending || isApproved) && (

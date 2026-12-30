@@ -152,6 +152,20 @@ export default function SpaPosHardwareSettingsPage() {
   const handleTestPrint = async () => {
     setTestingPrint(true);
     try {
+      if (isDesktopMode) {
+        if (!hasHardwareBridge) {
+          toast.error('Terminal thermal printer bridge is unavailable on this desktop session.');
+          return;
+        }
+        await HardwareBridge.testPrinter({
+          name: config.printer.printerName || 'Default Thermal Printer',
+          paperWidth: config.printer.paperWidth,
+          copies: config.printer.copies,
+          footer: config.printer.receiptFooter,
+        });
+        toast.success('Test slip sent to thermal printer');
+        return;
+      }
       if (hasHardwareBridge) {
         await HardwareBridge.testPrinter({
           name: config.printer.printerName || 'Default Thermal Printer',

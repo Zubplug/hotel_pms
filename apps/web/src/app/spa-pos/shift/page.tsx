@@ -83,14 +83,18 @@ export default function SpaPosShiftPage() {
   const breakdownEntries = Object.entries(data?.breakdown ?? {}).sort((a, b) => b[1] - a[1]);
 
   const handlePrintXReading = async () => {
-    if (isDesktopMode && HardwareBridge.isAvailable()) {
-      try {
-        const cashSales = Number(data?.breakdown?.CASH ?? 0);
-        const cardSales = Number(data?.breakdown?.CARD ?? data?.breakdown?.POS ?? 0);
-        const bankTransferSales = Number(data?.breakdown?.TRANSFER ?? data?.breakdown?.BANK_TRANSFER ?? 0);
-        const roomCharges = Number(data?.breakdown?.ROOM_CHARGE ?? 0);
-        const grossSales = Object.values(data?.breakdown ?? {}).reduce((s, v) => s + Number(v || 0), 0);
+    const cashSales = Number(data?.breakdown?.CASH ?? 0);
+    const cardSales = Number(data?.breakdown?.CARD ?? data?.breakdown?.POS ?? 0);
+    const bankTransferSales = Number(data?.breakdown?.TRANSFER ?? data?.breakdown?.BANK_TRANSFER ?? 0);
+    const roomCharges = Number(data?.breakdown?.ROOM_CHARGE ?? 0);
+    const grossSales = Object.values(data?.breakdown ?? {}).reduce((s, v) => s + Number(v || 0), 0);
 
+    if (isDesktopMode) {
+      if (!HardwareBridge.isAvailable()) {
+        toast.error('Terminal thermal printer bridge is unavailable. Check Hardware Settings.');
+        return;
+      }
+      try {
         await HardwareBridge.printShiftReport({
           staffName: active?.cashierName ?? 'Spa Cashier',
           ordersCount: 0,
@@ -114,10 +118,10 @@ export default function SpaPosShiftPage() {
           })),
         });
         toast.success('Sent X-Reading slip to thermal printer');
-        return;
-      } catch {
-        // Fallback to browser print
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to print X-Reading on terminal thermal printer');
       }
+      return;
     }
     window.print();
   };

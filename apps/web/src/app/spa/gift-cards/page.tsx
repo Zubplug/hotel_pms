@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   Gift,
+  Printer,
   RefreshCw,
   Search,
   WifiOff,
@@ -13,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { printSpaGiftCardVoucher } from '@/lib/spa/terminal-print';
 
 type GiftCardRow = {
   code: string;
@@ -398,6 +400,16 @@ export default function SpaGiftCardsAdminPage() {
                         <CheckCircle2 className="h-3.5 w-3.5" /> Mark Paid
                       </button>
                     )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void printSpaGiftCardVoucher(gc, { isDesktopMode })
+                      }
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.05] px-3 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] disabled:opacity-50 sm:h-8 sm:min-h-0"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Print Voucher
+                    </button>
                     {(gc.status === 'ACTIVE' || gc.status === 'PENDING_PAYMENT') && !isDesktopMode && (
                       <button
                         type="button"

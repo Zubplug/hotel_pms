@@ -16,6 +16,7 @@ import {
   DoorOpen,
   Play,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   Sparkles,
@@ -27,6 +28,7 @@ import {
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { printSpaAppointmentSlip } from '@/lib/spa/terminal-print';
 import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
 import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
 import {
@@ -1028,6 +1030,20 @@ export default function SpaCalendarPage() {
                               Check In
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void printSpaAppointmentSlip(app as any, {
+                                isDesktopMode: isDesktop,
+                                branchName: snapshot?.locations?.find((l) => l.id === selectedLocationId)?.name ?? null,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/[0.1]"
+                            title="Print Booking Slip"
+                          >
+                            <Printer className="h-3 w-3" />
+                            Slip
+                          </button>
                           {showPosHandoff && (
                             <Link
                               href={`/spa-pos/register?appointmentId=${encodeURIComponent(app.id)}`}
@@ -2208,6 +2224,22 @@ export default function SpaCalendarPage() {
                   <span className="text-[10px] uppercase text-sky-300">{activeAppointment.consultationRoom.status || 'SCHEDULED'}</span>
                 </Link>
               )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void printSpaAppointmentSlip(activeAppointment as any, {
+                      isDesktopMode: isDesktop,
+                      branchName: snapshot?.locations?.find((l) => l.id === selectedLocationId)?.name ?? null,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4a853]/35 bg-[#d4a853]/12 px-3 py-2 text-xs font-semibold text-[#f0d290] hover:bg-[#d4a853]/20"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print Booking Slip
+                </button>
+              </div>
 
               <div className="space-y-2.5">
                 <div className="text-[11px] font-semibold uppercase text-slate-400">Booked Treatments &amp; Sessions</div>
