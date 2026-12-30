@@ -41,9 +41,11 @@ export default function SpaPosHardwareSettingsPage() {
   const [dirty, setDirty] = useState(false);
 
   const [detectedPrinters, setDetectedPrinters] = useState<DetectedPrinter[]>([]);
+  const [savedPrinterId, setSavedPrinterId] = useState<string | null>(null);
   const [detectingPrinters, setDetectingPrinters] = useState(false);
   const [testingPrint, setTestingPrint] = useState(false);
   const [openingDrawer, setOpeningDrawer] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const [lastScan, setLastScan] = useState<BarcodeScanMeta | null>(null);
   const [scanHistory, setScanHistory] = useState<BarcodeScanMeta[]>([]);
@@ -54,64 +56,131 @@ export default function SpaPosHardwareSettingsPage() {
 
   const hasHardwareBridge = typeof window !== 'undefined' && HardwareBridge.isAvailable();
 
-  const handleDetectPrinters = useCallback(async () => {
-    if (!hasHardwareBridge) {
-      toast.info('Connect from LodgeCore Desktop on Windows to auto-detect thermal printers.');
-      return;
-    }
-    setDetectingPrinters(true);
-    try {
-      let names: DetectedPrinter[] = [];
-      try {
-        const res = await HardwareBridge.getAvailablePrinters();
-        const raw = Array.isArray(res) ? res : Array.isArray((res as any)?.printers) ? (res as any).printers : [];
-        names = raw
-          .map((item: any) =>
-            typeof item === 'string'
-              ? { name: item }
-              : item?.name || item?.Name
-                ? { name: String(item.name ?? item.Name), isDefault: Boolean(item.isDefault ?? item.IsDefault) }
-                : null,
-          )
-          .filter(Boolean) as DetectedPrinter[];
-      } catch {
-        // Fallback to saved printer list
-      }
+  const buildLocalPrinterConfig = useCallback(
+    (cfg: TerminalHardwareConfig) => {
+      const printerName = cfg.printer.printerName.trim();
+      const isSerial = /^COM\d+$/i.test(printerName);
+      return {
+        ...(savedPrinterId ? { Id: savedPrinterId } : {}),
+        Name: printerName || 'Spa Receipt Printer',
+        PrinterRole: 'RECEIPT',
+        ConnectionType: isSerial ? 'SERIAL' : 'WINDOWS',
+        IpAddress: '',
+        Port: 9100,
+        DevicePath: printerName,
+        BaudRate: 9600,
+        PaperWidth: cfg.printer.paperWidth === '58mm' ? 32 : 48,
+        IsActive: true,
+        OpenCashDrawer: cfg.printer.autoOpenDrawer,
+      };
+    },
+    [savedPrinterId],
+  );
 
-      if (names.length === 0) {
-        const res = await invokeDesktop('hardware.getPrinters');
-        const raw = Array.isArray(res) ? res : Array.isArray((res as any)?.printers) ? (res as any).printers : [];
-        names = raw
-          .map((item: any) =>
-            typeof item === 'string'
-              ? { name: item }
-              : item?.name || item?.Name
-                ? { name: String(item.name ?? item.Name), isDefault: Boolean(item.isDefault ?? item.IsDefault) }
-                : null,
-          )
-          .filter(Boolean) as DetectedPrinter[];
-      }
-
-      setDetectedPrinters(names);
-      if (names.length > 0) {
-        toast.success(`Detected ${names.length} printer${names.length === 1 ? '' : 's'} on this terminal`);
-        if (!config.printer.printerName) {
-          const preferred = names.find((p) => p.isDefault) ?? names[0];
-          setConfig((prev) => ({
-            ...prev,
-            printer: { ...prev.printer, printerName: preferred.name },
-          }));
-          setDirty(true);
+  const handleDetectPrinters = useCallback(
+    async (silent = false) => {
+      if (!hasHardwareBridge) {
+        if (!silent) {
+          toast.info('Connect from LodgeCore Desktop on Windows to auto-detect thermal printers.');
         }
-      } else {
-        toast.warning('No printers detected yet. You can type your Windows printer name manually.');
+        return;
       }
-    } catch (err: any) {
-      toast.error(err?.message || 'Unable to query terminal printers');
-    } finally {
-      setDetectingPrinters(false);
+      setDetectingPrinters(true);
+      try {
+        const seen = new Set<string>();
+        const found: DetectedPrinter[] = [];
+
+        const pushPrinter = (name: string, isDefault = false) => {
+          const trimmed = name.trim();
+          if (!trimmed) return;
+          const key = trimmed.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+          found.push({ name: trimmed, isDefault });
+        };
+
+        // 1. Read saved SQLite printers (same source as FrontDesk & PMS POS)
+        try {
+          const savedRes = await invokeDesktop('hardware.getPrinters');
+          const savedList = Array.isArray(savedRes?.data) ? savedRes.data : [];
+          const receiptSaved =
+            savedList.find((p: any) => String(p?.printerRole ?? p?.PrinterRole ?? '').toUpperCase() === 'RECEIPT') ??
+            savedList[0];
+          if (receiptSaved) {
+            const existingId = receiptSaved.id ?? receiptSaved.Id ?? null;
+            if (existingId) setSavedPrinterId(String(existingId));
+            const savedTarget = String(receiptSaved.devicePath ?? receiptSaved.DevicePath ?? receiptSaved.name ?? receiptSaved.Name ?? '').trim();
+            if (savedTarget) {
+              pushPrinter(savedTarget, true);
+              setConfig((prev) =>
+                prev.printer.printerName
+                  ? prev
+                  : { ...prev, printer: { ...prev.printer, printerName: savedTarget } },
+              );
+            }
+          }
+          for (const item of savedList) {
+            const n = String(item?.devicePath ?? item?.DevicePath ?? item?.name ?? item?.Name ?? '').trim();
+            if (n) pushPrinter(n);
+          }
+        } catch {
+          // continue to hardware discovery
+        }
+
+        // 2. Discover installed Windows printers & COM ports (returns { success, data: string[] })
+        const res = await HardwareBridge.getAvailablePrinters();
+        const raw = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res)
+            ? res
+            : Array.isArray((res as any)?.printers)
+              ? (res as any).printers
+              : [];
+
+        for (const item of raw) {
+          if (typeof item === 'string') {
+            pushPrinter(item);
+          } else if (item?.devicePath || item?.DevicePath || item?.name || item?.Name) {
+            pushPrinter(
+              String(item.devicePath ?? item.DevicePath ?? item.name ?? item.Name),
+              Boolean(item.isDefault ?? item.IsDefault),
+            );
+          }
+        }
+
+        setDetectedPrinters(found);
+        if (found.length > 0) {
+          if (!silent) {
+            toast.success(`Detected ${found.length} printer${found.length === 1 ? '' : 's'} on this terminal`);
+          }
+          setConfig((prev) => {
+            if (prev.printer.printerName) return prev;
+            const preferred = found.find((p) => p.isDefault) ?? found[0];
+            return {
+              ...prev,
+              printer: { ...prev.printer, printerName: preferred.name },
+            };
+          });
+        } else if (!silent) {
+          toast.warning('No printers detected yet. You can type your Windows printer name manually.');
+        }
+      } catch (err: any) {
+        if (!silent) {
+          toast.error(err?.message || 'Unable to query terminal printers');
+        }
+      } finally {
+        setDetectingPrinters(false);
+      }
+    },
+    [hasHardwareBridge],
+  );
+
+  // Auto-discover installed printers on Desktop when opening Hardware settings
+  useEffect(() => {
+    if (hasHardwareBridge) {
+      void handleDetectPrinters(true);
     }
-  }, [hasHardwareBridge, config.printer.printerName]);
+  }, [hasHardwareBridge, handleDetectPrinters]);
 
   const updatePrinter = <K extends keyof TerminalHardwareConfig['printer']>(
     key: K,
@@ -135,11 +204,33 @@ export default function SpaPosHardwareSettingsPage() {
     setDirty(true);
   };
 
-  const handleSave = () => {
-    const saved = saveTerminalHardwareConfig(config);
-    setConfig(saved);
-    setDirty(false);
-    toast.success('Terminal hardware settings saved locally (100% offline)');
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const saved = saveTerminalHardwareConfig(config);
+      setConfig(saved);
+      if (hasHardwareBridge && saved.printer.printerName) {
+        const res = await invokeDesktop('hardware.savePrinter', {
+          config: JSON.stringify(buildLocalPrinterConfig(saved)),
+        });
+        if (!res?.success) {
+          toast.error(res?.error || 'Saved locally, but could not register printer with Desktop service');
+          return;
+        }
+        const savedId = res?.data?.id ?? res?.data?.Id ?? null;
+        if (savedId) setSavedPrinterId(String(savedId));
+      }
+      setDirty(false);
+      toast.success(
+        hasHardwareBridge && saved.printer.printerName
+          ? 'Printer registered with Desktop & hardware settings saved offline'
+          : 'Terminal hardware settings saved locally (100% offline)',
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save terminal hardware settings');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleReset = () => {
@@ -152,27 +243,26 @@ export default function SpaPosHardwareSettingsPage() {
   const handleTestPrint = async () => {
     setTestingPrint(true);
     try {
+      const printerPayload = buildLocalPrinterConfig(config);
       if (isDesktopMode) {
         if (!hasHardwareBridge) {
           toast.error('Terminal thermal printer bridge is unavailable on this desktop session.');
           return;
         }
-        await HardwareBridge.testPrinter({
-          name: config.printer.printerName || 'Default Thermal Printer',
-          paperWidth: config.printer.paperWidth,
-          copies: config.printer.copies,
-          footer: config.printer.receiptFooter,
-        });
+        const res = await HardwareBridge.testPrinter(printerPayload);
+        if (res && res.success === false) {
+          toast.error(res.error || res.message || 'Test print failed — verify printer name and cable');
+          return;
+        }
         toast.success('Test slip sent to thermal printer');
         return;
       }
       if (hasHardwareBridge) {
-        await HardwareBridge.testPrinter({
-          name: config.printer.printerName || 'Default Thermal Printer',
-          paperWidth: config.printer.paperWidth,
-          copies: config.printer.copies,
-          footer: config.printer.receiptFooter,
-        });
+        const res = await HardwareBridge.testPrinter(printerPayload);
+        if (res && res.success === false) {
+          toast.error(res.error || res.message || 'Test print failed — verify printer name and cable');
+          return;
+        }
         toast.success('Test slip sent to thermal printer');
       } else {
         toast.info('Desktop printer bridge not active here — opening browser print preview.');
@@ -233,16 +323,17 @@ export default function SpaPosHardwareSettingsPage() {
             </button>
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => void handleSave()}
+              disabled={saving}
               className={cn(
-                'inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-bold transition',
+                'inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-bold transition disabled:opacity-50',
                 dirty
                   ? 'bg-gradient-to-r from-emerald-400 to-teal-500 text-[#041410] hover:brightness-105'
                   : 'border border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25',
               )}
             >
               <Save className="h-3.5 w-3.5" />
-              {dirty ? 'Save Changes' : 'Saved'}
+              {saving ? 'Saving…' : dirty ? 'Save Changes' : 'Saved'}
             </button>
           </div>
         }
@@ -270,7 +361,7 @@ export default function SpaPosHardwareSettingsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => void handleDetectPrinters()}
+                onClick={() => void handleDetectPrinters(false)}
                 disabled={detectingPrinters}
                 className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.1] disabled:opacity-50"
               >
