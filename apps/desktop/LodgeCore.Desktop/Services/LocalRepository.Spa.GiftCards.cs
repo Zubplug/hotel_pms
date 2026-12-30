@@ -185,15 +185,17 @@ public partial class LocalRepository
         _dbContext.OutboxEvents.Add(new LocalOutboxEvent
         {
             Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = operationId,
             PropertyId = propertyId,
-            AggregateType = "SPA_GIFT_CARD",
+            OperatorId = userId,
+            AggregateType = "SPA",
             AggregateId = spaLocationId,
             EventType = "SPA_GIFT_CARD_REDEEM",
-            OperationId = operationId,
+            OccurredAt = DateTime.UtcNow,
             PayloadJson = eventPayload.ToJsonString(SpaJsonOptions),
             Status = "PENDING",
-            RetryCount = 0,
-            CreatedAtUtc = DateTime.UtcNow
+            AttemptCount = 0,
+            CreatedAt = DateTime.UtcNow
         });
 
         await _dbContext.SaveChangesAsync();
