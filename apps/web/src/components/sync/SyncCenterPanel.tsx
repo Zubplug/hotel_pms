@@ -47,7 +47,27 @@ export function SyncCenterPanel({ onClose, allowPosStaff = false }: { onClose?: 
   const [busy, setBusy] = useState(false);
   const role = (session?.user as unknown as { role?: string } | undefined)?.role;
   const normalizedRole = String(role || '').toUpperCase();
-  const isAuthorized = allowPosStaff || ['ADMIN', 'MANAGER', 'SYSTEM_ADMIN', 'RECEPTIONIST', 'FRONT_DESK', 'FRONT_DESK_MANAGER', 'CASHIER', 'GENERAL_CASHIER', 'WAITER', 'POS', 'POS_OPERATOR'].includes(normalizedRole);
+  const isAuthorized = allowPosStaff || [
+    'ADMIN',
+    'SUPER_ADMIN',
+    'OWNER',
+    'DIRECTOR',
+    'HOTEL_MANAGER',
+    'MANAGER',
+    'SYSTEM_ADMIN',
+    'RECEPTIONIST',
+    'FRONT_DESK',
+    'FRONT_DESK_MANAGER',
+    'CASHIER',
+    'POS_CASHIER',
+    'GENERAL_CASHIER',
+    'WAITER',
+    'POS',
+    'POS_OPERATOR',
+    'SPA_RECEPTIONIST',
+    'SPA_CASHIER',
+    'SPA_MANAGER',
+  ].includes(normalizedRole);
 
   const { data, refetch } = useQuery({
     queryKey: ['desktop', 'sync-queues'],

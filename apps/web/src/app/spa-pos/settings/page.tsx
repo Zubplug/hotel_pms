@@ -60,14 +60,16 @@ export default function SpaPosHardwareSettingsPage() {
     (cfg: TerminalHardwareConfig) => {
       const printerName = cfg.printer.printerName.trim();
       const isSerial = /^COM\d+$/i.test(printerName);
+      const ipMatch = printerName.match(/^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?$/);
+      const isNetwork = Boolean(ipMatch);
       return {
         ...(savedPrinterId ? { Id: savedPrinterId } : {}),
         Name: printerName || 'Spa Receipt Printer',
         PrinterRole: 'RECEIPT',
-        ConnectionType: isSerial ? 'SERIAL' : 'WINDOWS',
-        IpAddress: '',
-        Port: 9100,
-        DevicePath: printerName,
+        ConnectionType: isSerial ? 'SERIAL' : isNetwork ? 'NETWORK' : 'USB',
+        IpAddress: ipMatch ? ipMatch[1] : '',
+        Port: ipMatch?.[2] ? Number(ipMatch[2]) : 9100,
+        DevicePath: isNetwork ? null : printerName,
         BaudRate: 9600,
         PaperWidth: cfg.printer.paperWidth === '58mm' ? 32 : 48,
         IsActive: true,
@@ -402,50 +404,56 @@ export default function SpaPosHardwareSettingsPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
                 <label className="mb-1.5 block text-xs font-medium text-slate-300">
                   Paper Width
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  {(['58mm', '80mm'] as ThermalPaperWidth[]).map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      onClick={() => updatePrinter('paperWidth', w)}
-                      className={cn(
-                        'h-11 rounded-xl border text-xs font-bold transition',
-                        config.printer.paperWidth === w
-                          ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                          : 'border-white/[0.09] bg-[#08111e] text-slate-300 hover:bg-white/[0.05]',
-                      )}
-                    >
-                      {w}
-                    </button>
-                  ))}
+                  {(['58mm', '80mm'] as ThermalPaperWidth[]).map((w) => {
+                    const selected = config.printer.paperWidth === w;
+                    return (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => updatePrinter('paperWidth', w)}
+                        className={cn(
+                          'relative z-10 h-11 cursor-pointer select-none rounded-xl border text-xs font-bold transition',
+                          selected
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/40'
+                            : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:bg-white/[0.06]',
+                        )}
+                      >
+                        {w}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="mb-1.5 block text-xs font-medium text-slate-300">
                   Receipt Copies
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  {([1, 2] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => updatePrinter('copies', c)}
-                      className={cn(
-                        'h-11 rounded-xl border text-xs font-bold transition',
-                        config.printer.copies === c
-                          ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                          : 'border-white/[0.09] bg-[#08111e] text-slate-300 hover:bg-white/[0.05]',
-                      )}
-                    >
-                      {c} {c === 1 ? 'Copy' : 'Copies'}
-                    </button>
-                  ))}
+                  {([1, 2] as const).map((c) => {
+                    const selected = Number(config.printer.copies) === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => updatePrinter('copies', c)}
+                        className={cn(
+                          'relative z-10 h-11 cursor-pointer select-none rounded-xl border text-xs font-bold transition',
+                          selected
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/40'
+                            : 'border-white/[0.1] bg-[#08111e] text-slate-300 hover:bg-white/[0.06]',
+                        )}
+                      >
+                        {c} {c === 1 ? 'Copy' : 'Copies'}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>

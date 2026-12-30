@@ -72,10 +72,17 @@ export function PosReceiptModal({
   const discount = Number(order.discount ?? 0);
   const taxAmount = Number(order.taxAmount ?? 0);
   const serviceCharge = Number(order.serviceCharge ?? 0);
-  const confirmedPayments = (order.payments ?? []).filter(
-    (p) => p.status === 'CONFIRMED' || p.status === 'PAID',
-  );
-  const paidAmount = confirmedPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const orderPaid = String(order.paymentStatus || '').toUpperCase() === 'PAID';
+  const confirmedPayments = (order.payments ?? []).filter((p) => {
+    const st = String(p.status || '').toUpperCase();
+    return st === 'CONFIRMED' || st === 'PAID' || (!st && orderPaid);
+  });
+  const paidAmount =
+    confirmedPayments.length > 0
+      ? confirmedPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+      : orderPaid
+        ? total
+        : 0;
   const balanceDue = Math.max(0, total - paidAmount);
   const tipMatch = order.notes?.match(/Tip:\s*₦?([0-9,.]+)/i);
   const tipAmount = tipMatch ? Number(tipMatch[1].replace(/,/g, '')) : 0;
