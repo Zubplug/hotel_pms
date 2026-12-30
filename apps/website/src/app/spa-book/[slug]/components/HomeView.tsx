@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
 import { FeaturedSpecialistCard, SpecialistProfileModal } from "./SpecialistCard";
+import { GiftCardShowcaseSection } from "./GiftCardShowcaseSection";
 import {
   SPA_ASSETS,
   fmtNaira,
@@ -849,6 +850,13 @@ export function HomeView({
           </div>
         </section>
       )}
+
+      {/* ── Dedicated E-Gift Cards Showcase ─────────────────────────── */}
+      <GiftCardShowcaseSection
+        slug={slug}
+        spaName={displaySpaName}
+        locationCode={spa.code}
+      />
 
       {/* ── Specialists Strip ────────────────────────────────────────── */}
       {therapists.length > 0 && (
