@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { translateBadge } from "@/lib/spa-i18n";
+import { useSpaLocale } from "./SpaLocaleProvider";
 import {
   extractTherapistExperience,
   fmtNaira,
@@ -125,6 +127,7 @@ export function SpecialistProfileModal({
   consultationsOnly?: boolean;
   accent?: "spa" | "salon" | "barber" | "beauty";
 }) {
+  const { t } = useSpaLocale();
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const carouselRef = useRef<HTMLDivElement | null>(null);
 
@@ -270,7 +273,7 @@ export function SpecialistProfileModal({
                     isDark ? "text-emerald-300" : "text-[#1f6b52]"
                   }`}
                 >
-                  • Walk-ins welcome
+                  • {t("walkInsWelcome")}
                 </span>
               )}
             </div>
@@ -285,7 +288,7 @@ export function SpecialistProfileModal({
                         : "border-emerald-300/80 bg-emerald-50 text-emerald-800"
                     }`}
                   >
-                    ✓ {badge}
+                    ✓ {translateBadge(badge, t)}
                   </span>
                 ))}
               </div>

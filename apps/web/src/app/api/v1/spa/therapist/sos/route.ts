@@ -9,6 +9,9 @@ const SosSchema = z.object({
   appointmentNumber: z.string().trim().max(80).optional().nullable(),
   address: z.string().trim().max(300).optional().nullable(),
   note: z.string().trim().max(400).optional().nullable(),
+  latitude: z.number().min(-90).max(90).optional().nullable(),
+  longitude: z.number().min(-180).max(180).optional().nullable(),
+  accuracyMeters: z.number().min(0).max(50000).optional().nullable(),
 });
 
 /**
@@ -27,6 +30,7 @@ export async function POST(req: NextRequest) {
   try {
     const { ctx } = authRes;
     const now = new Date().toISOString();
+    const hasGps = parsed.data.latitude != null && parsed.data.longitude != null;
     await prisma.auditLog.create({
       data: {
         organizationId: ctx.organizationId,
@@ -42,6 +46,12 @@ export async function POST(req: NextRequest) {
           address: parsed.data.address ?? null,
           note: parsed.data.note ?? 'Therapist triggered 1-tap SOS safety alert',
           therapistId: ctx.therapistId ?? null,
+          latitude: parsed.data.latitude ?? null,
+          longitude: parsed.data.longitude ?? null,
+          accuracyMeters: parsed.data.accuracyMeters ?? null,
+          mapsUrl: hasGps
+            ? `https://www.google.com/maps?q=${parsed.data.latitude},${parsed.data.longitude}`
+            : null,
         },
       },
     });

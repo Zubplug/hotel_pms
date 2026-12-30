@@ -424,8 +424,19 @@ export async function loadSpaPortalData(
         const primaryPhoto = (await signPublicCatalogUrl(t.consultantPhotoUrl)) || signedPhotos[0] || null;
         const badges: string[] = [];
         const rawBio = t.bio || '';
-        const hasVerifiedPhotos = signedPhotos.length > 0 || Boolean(primaryPhoto);
-        if (hasVerifiedPhotos || /APPLICATION_KYC/.test(rawBio)) {
+        const kycMatch = /\[\[APPLICATION_KYC:([\s\S]*?)\]\]/.exec(rawBio);
+        let hasVerifiedKyc = false;
+        if (kycMatch) {
+          try {
+            const kyc = JSON.parse(kycMatch[1]) as Record<string, unknown>;
+            hasVerifiedKyc = Boolean(
+              kyc.govIdUrl || kyc.idNumber || kyc.verifiedAt || kyc.identityConfirmed,
+            );
+          } catch {
+            hasVerifiedKyc = false;
+          }
+        }
+        if (hasVerifiedKyc) {
           badges.push('ID Verified');
         }
         if ((t.qualifiedServices ?? []).length > 0 || /certif/i.test(rawBio)) {

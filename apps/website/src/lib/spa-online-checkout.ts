@@ -20,6 +20,7 @@ import {
 } from '@/lib/spa-booking';
 import { checkPackageEntitlement } from '@/lib/spa-entitlements';
 import { hasPublicMobileDispatch } from '@/lib/spa-mobile-entitlements';
+import { findActiveGiftCard, redeemGiftCardInConfig } from '@/lib/spa-gift-cards';
 import { signConsultationRoomToken } from '@/lib/spa-consultation-auth';
 import {
   buildSpaStepTimeline,
@@ -184,6 +185,7 @@ export async function initializeSpaOnlineCheckout(params: {
   customerPhone: string;
   customerEmail: string;
   redeemPoints?: number | null;
+  giftCardCode?: string | null;
   paymentMode?: 'PAY_ONLINE' | 'PAY_AT_SPA';
   fulfillmentMode?: 'PICKUP' | 'DELIVERY';
   deliveryAddress?: string | null;
@@ -644,6 +646,18 @@ export async function initializeSpaOnlineCheckout(params: {
     loyaltyGuestId = loyaltyAccount.guestId;
   }
 
+  let appliedGiftCardCode: string | null = null;
+  let giftCardDiscountAmount = 0;
+  if (params.giftCardCode && params.giftCardCode.trim().length > 0 && payableAmount > 0) {
+    const giftCard = findActiveGiftCard(location.deliveryFeeConfig, params.giftCardCode);
+    if (!giftCard) {
+      throw new Error('Gift card code is invalid, not yet paid, or has zero remaining balance.');
+    }
+    giftCardDiscountAmount = Math.min(giftCard.remainingBalance, payableAmount);
+    appliedGiftCardCode = giftCard.code;
+    payableAmount = Math.max(0, Math.round((payableAmount - giftCardDiscountAmount) * 100) / 100);
+  }
+
   if (payableAmount > 0 && !gateway) {
     throw new Error(
       'Online card payment is not configured yet for this Spa property. Please select Reserve & Pay at Spa or configure Paystack/Flutterwave in Portal Payment Settings.',
@@ -713,18 +727,21 @@ export async function initializeSpaOnlineCheckout(params: {
     loyaltyDiscountAmount,
     redeemPoints: redeemedPoints,
     loyaltyGuestId,
+    giftCardCode: appliedGiftCardCode,
+    giftCardDiscountAmount,
     lines: linesToCharge,
     appointment: params.appointment ?? null,
     fulfilled: false,
   };
 
-  if (payableAmount <= 0 && redeemedPoints > 0) {
+  if (payableAmount <= 0 && (redeemedPoints > 0 || giftCardDiscountAmount > 0)) {
+    const instantProvider = giftCardDiscountAmount > 0 && redeemedPoints === 0 ? 'GIFT_CARD' : 'LOYALTY_POINTS';
     const receipt = await prisma.$transaction(async (tx) => {
       const bpt = await tx.bookingPaymentTransaction.create({
         data: {
           organizationId: organization.id,
           propertyId: property.id,
-          provider: 'LOYALTY_POINTS',
+          provider: instantProvider,
           providerRef,
           amount: 0,
           currency,
@@ -739,7 +756,7 @@ export async function initializeSpaOnlineCheckout(params: {
 
     return {
       instantPaidByPoints: true,
-      provider: 'LOYALTY_POINTS',
+      provider: instantProvider,
       providerRef,
       authorizationUrl: null,
       amount: 0,
@@ -1034,6 +1051,21 @@ async function fulfillSpaOnlineTx(
   ]);
   if (!location.posOutletId) {
     throw new Error('Spa location does not have a linked POS outlet');
+  }
+
+  if (freshMeta.giftCardCode && Number(freshMeta.giftCardDiscountAmount || 0) > 0) {
+    const gcRedeem = redeemGiftCardInConfig(
+      location.deliveryFeeConfig,
+      String(freshMeta.giftCardCode),
+      Number(freshMeta.giftCardDiscountAmount),
+      String(freshTx.providerRef || freshTx.id),
+    );
+    if (gcRedeem.appliedAmount > 0) {
+      await tx.spaLocation.update({
+        where: { id: location.id },
+        data: { deliveryFeeConfig: gcRedeem.nextConfig as any },
+      });
+    }
   }
 
   const customerName = String(freshMeta.customerName || 'Online Spa Guest');

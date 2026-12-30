@@ -3,6 +3,7 @@
 import React from "react";
 import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import { EventInquiryCard } from "./EventInquiryCard";
+import { useSpaLocale } from "./SpaLocaleProvider";
 import {
   computeSpaServiceSelectionPricing,
   filterZonesByVisitorCountry,
@@ -129,6 +130,7 @@ type BookingFlowViewProps = {
 };
 
 export function BookingFlowView(p: BookingFlowViewProps) {
+  const { t } = useSpaLocale();
   const upcomingDates = buildUpcomingDates(12);
   const selectedService = p.services.find((s) => s.id === p.selectedServiceId) ?? null;
   const selectedVariant = selectedService
@@ -377,9 +379,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
       {/* Responsive connected stepper */}
       <div className="no-scrollbar flex w-full min-w-0 items-center gap-1.5 overflow-x-auto text-[10.5px] font-semibold sm:gap-2 sm:text-[11px]">
         {[
-          { n: 1, label: "Service", mobileLabel: "Service", done: Boolean(selectedService) },
-          { n: 2, label: "Date & Time", mobileLabel: "Time", done: Boolean(p.chosenSlot) },
-          { n: 3, label: "Details", mobileLabel: "Details", done: false },
+          { n: 1, label: t("stepService"), mobileLabel: t("stepService"), done: Boolean(selectedService) },
+          { n: 2, label: t("stepDateTime"), mobileLabel: t("stepTime"), done: Boolean(p.chosenSlot) },
+          { n: 3, label: t("stepDetails"), mobileLabel: t("stepDetails"), done: false },
         ].map((step, i) => {
           const isActive = activeStep === step.n;
           return (
@@ -417,19 +419,19 @@ export function BookingFlowView(p: BookingFlowViewProps) {
           {/* 1. Service selector */}
           <section className="spa-surface min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
             <div>
-              <span className="spa-eyebrow text-[color:var(--champagne)]">Step 1</span>
+              <span className="spa-eyebrow text-[color:var(--champagne)]">{t("step1")}</span>
               <h2 className="spa-display mt-0.5 text-2xl font-semibold text-[color:var(--ink)]">
-                Choose treatment
+                {t("chooseTreatment")}
               </h2>
             </div>
 
             {p.services.length === 0 ? (
               <div className="spa-surface-soft p-4 text-center text-xs leading-relaxed text-[color:var(--muted)]">
-                No bookable services are currently published for this location. Please check back soon or call reception.
+                {t("noServicesPublished")}
               </div>
             ) : (
               <div>
-                <label className="spa-label" htmlFor="book-service-select">Selected service</label>
+                <label className="spa-label" htmlFor="book-service-select">{t("selectedService")}</label>
                 <select
                   id="book-service-select"
                   value={p.selectedServiceId}
@@ -438,7 +440,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 >
                   {p.services.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name} — {fmtNaira(s.price)} ({s.durationMinutes} min)
+                      {s.name} — {fmtNaira(s.price)} ({s.durationMinutes} {t("minLabel")})
                     </option>
                   ))}
                 </select>
@@ -450,7 +452,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 <span className="font-bold tabular-nums text-[color:var(--ink)]">{fmtNaira(pricing.unitPrice)}</span>
                 <span className="text-[color:var(--line-strong)]">•</span>
                 <span className="inline-flex items-center gap-1 text-[color:var(--ink-2)]">
-                  <IconClock className="h-3.5 w-3.5 text-[color:var(--brand-text)]" /> {totalDuration} min
+                  <IconClock className="h-3.5 w-3.5 text-[color:var(--brand-text)]" /> {totalDuration} {t("minLabel")}
                 </span>
                 {selectedService.categoryName && (
                   <span className="spa-badge spa-badge-soft ml-auto max-w-full whitespace-normal">
@@ -561,9 +563,9 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               <div className="min-w-0 rounded-2xl border border-[color:var(--line)] bg-[color:var(--bg)] p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-semibold text-[color:var(--ink)]">How many people?</div>
+                    <div className="text-xs font-semibold text-[color:var(--ink)]">{t("howManyPeople")}</div>
                     <div className="text-[11px] text-[color:var(--muted)]">
-                      Book 1–6 people at the same address in one order
+                      {t("book1to6People")}
                     </div>
                   </div>
                   <div className="inline-flex items-center gap-2 rounded-full border border-[color:var(--line-strong)] bg-[color:var(--canvas-warm)] p-1">
@@ -571,7 +573,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       type="button"
                       onClick={() => p.onGuestCountChange!(Math.max(1, effectiveGuestCount - 1))}
                       disabled={effectiveGuestCount <= 1}
-                      aria-label="Decrease number of people"
+                      aria-label={t("decreasePeople")}
                       className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-[color:var(--ink)] transition hover:bg-[color:var(--champagne-soft)] disabled:opacity-35"
                     >
                       −
@@ -583,7 +585,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       type="button"
                       onClick={() => p.onGuestCountChange!(Math.min(6, effectiveGuestCount + 1))}
                       disabled={effectiveGuestCount >= 6}
-                      aria-label="Increase number of people"
+                      aria-label={t("increasePeople")}
                       className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-[color:var(--ink)] transition hover:bg-[color:var(--champagne-soft)] disabled:opacity-35"
                     >
                       +
@@ -602,10 +604,10 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       }`}
                     >
                       <div className="text-xs font-bold text-[color:var(--ink)]">
-                        1 specialist back-to-back
+                        {t("oneSpecialistBackToBack")}
                       </div>
                       <div className="mt-0.5 text-[10px] text-[color:var(--muted)]">
-                        {singleDuration * effectiveGuestCount} min total · 1× travel fee
+                        {singleDuration * effectiveGuestCount} {t("durationTotal")} · 1× {t("travelFeeLabel")}
                       </div>
                     </button>
                     <button
@@ -618,10 +620,10 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                       }`}
                     >
                       <div className="text-xs font-bold text-[color:var(--ink)]">
-                        {effectiveGuestCount} specialists at once
+                        {effectiveGuestCount} {t("specialistsAtOnce")}
                       </div>
                       <div className="mt-0.5 text-[10px] text-[color:var(--muted)]">
-                        {singleDuration} min total · {effectiveGuestCount}× travel fee
+                        {singleDuration} {t("durationTotal")} · {effectiveGuestCount}× {t("travelFeeLabel")}
                       </div>
                     </button>
                   </div>
@@ -635,7 +637,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             {supportedDeliveryModes.length > 0 && (
               <div className="min-w-0">
                 <label className="spa-label" htmlFor="book-delivery-mode">
-                  Service delivery type
+                  {t("serviceDeliveryType")}
                 </label>
                 <select
                   id="book-delivery-mode"
@@ -711,7 +713,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         {availableCountries.length > 1 && (
                           <div>
                             <label className="spa-label" htmlFor="booking-service-country">
-                              Country
+                              {t("country")}
                             </label>
                             <select
                               id="booking-service-country"
@@ -734,7 +736,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                         )}
                         <div>
                           <label className="spa-label" htmlFor="booking-service-zone">
-                            Service city / area
+                            {t("serviceCityArea")}
                             {countryScoped.matchedCountry
                               ? ` (${countryScoped.matchedCountry})`
                               : ""}
@@ -748,17 +750,17 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                           >
                             <option value="">
                               {zoneMatch.matches.length > 1
-                                ? "Multiple cities match — select your area"
-                                : "Select your service city / area"}
+                                ? t("multipleCitiesMatch")
+                                : t("selectCityArea")}
                             </option>
                             {dropdownDispatchZones.map((z) => (
                               <option key={z.id} value={z.id}>
                                 {z.name}
                                 {travelFeeMode === "ALL_INCLUSIVE"
-                                  ? " — Included"
+                                  ? ` — ${t("included")}`
                                   : Number(z.deliveryFee) > 0
                                     ? ` — +${fmtNaira(Number(z.deliveryFee))}`
-                                    : " — Free"}
+                                    : ` — ${t("free")}`}
                               </option>
                             ))}
                           </select>

@@ -16,6 +16,7 @@ import {
 import { SpaPortalShell } from "./SpaPortalShell";
 import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import { GiftCardBanner } from "./GiftCardBanner";
+import { useSpaLocale } from "./SpaLocaleProvider";
 import { useSpaCart } from "./useSpaCart";
 import { useSpaPortalSession } from "./useSpaPortalSession";
 import {
@@ -65,6 +66,7 @@ export function ProductsPageClient({
   loyaltyProgram,
   initialView,
 }: ProductsPageClientProps) {
+  const { t } = useSpaLocale();
   const { cart, cartCount, cartSubtotal, addToCart, decCartLine, removeCartLine, clearCart } =
     useSpaCart(slug, locationCode);
   const { portalData, refreshPortal } = useSpaPortalSession(slug, locationCode);
@@ -285,7 +287,63 @@ export function ProductsPageClient({
           program: activeLoyalty,
         })
       : null;
-  const netPayable = pointsPreview ? pointsPreview.remainingPayable : orderGrossTotal;
+  const [giftCardInput, setGiftCardInput] = useState("");
+  const [appliedGiftCard, setAppliedGiftCard] = useState<{ code: string; remainingBalance: number } | null>(null);
+  const [giftCardError, setGiftCardError] = useState<string | null>(null);
+  const [checkingGiftCard, setCheckingGiftCard] = useState(false);
+  const [verifiedGiftCard, setVerifiedGiftCard] = useState<{ code: string; amount: number; recipientEmail?: string } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("giftCardRef");
+    if (!ref) return;
+    let active = true;
+    fetch(`/api/public/spa/${encodeURIComponent(slug)}/gift-cards/verify?reference=${encodeURIComponent(ref)}`)
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (active && json?.ok && json.code) {
+          setVerifiedGiftCard({
+            code: String(json.code),
+            amount: Number(json.amount || 0),
+            recipientEmail: json.recipientEmail ? String(json.recipientEmail) : undefined,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  const payableBeforeGiftCard = pointsPreview ? pointsPreview.remainingPayable : orderGrossTotal;
+  const giftCardDiscount =
+    paymentMode === "PAY_ONLINE" && appliedGiftCard
+      ? Math.min(appliedGiftCard.remainingBalance, payableBeforeGiftCard)
+      : 0;
+  const netPayable = Math.max(0, Math.round((payableBeforeGiftCard - giftCardDiscount) * 100) / 100);
+
+  async function applyGiftCard() {
+    const code = giftCardInput.trim();
+    if (!code) return;
+    setCheckingGiftCard(true);
+    setGiftCardError(null);
+    try {
+      const res = await fetch(`/api/public/spa/${encodeURIComponent(slug)}/gift-cards/validate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, locationCode }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Invalid gift card code");
+      setAppliedGiftCard({ code: String(json.code), remainingBalance: Number(json.remainingBalance || 0) });
+    } catch (err) {
+      setAppliedGiftCard(null);
+      setGiftCardError(err instanceof Error ? err.message : "Invalid gift card code");
+    } finally {
+      setCheckingGiftCard(false);
+    }
+  }
 
   const qtyOf = (id: string) =>
     cart.find((c) => c.type === "RETAIL" && c.id === id)?.quantity ?? 0;
@@ -339,6 +397,10 @@ export function ProductsPageClient({
           redeemPoints:
             paymentMode === "PAY_ONLINE" && pointsPreview && pointsPreview.pointsUsed > 0
               ? pointsPreview.pointsUsed
+              : undefined,
+          giftCardCode:
+            paymentMode === "PAY_ONLINE" && appliedGiftCard
+              ? appliedGiftCard.code
               : undefined,
           items: cart.map((c) => ({ type: c.type, id: c.id, quantity: c.quantity })),
         }),
@@ -445,6 +507,11 @@ export function ProductsPageClient({
         {/* ── SHOP VIEW ────────────────────────────────────────────── */}
         {view === "SHOP" && (
           <div className="space-y-6">
+            {verifiedGiftCard && (
+              <div className="rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-xs text-[color:var(--ink)]">
+                <strong>E-Gift Card Activated!</strong> Code: <code>{verifiedGiftCard.code}</code> ({fmtNaira(verifiedGiftCard.amount)}){verifiedGiftCard.recipientEmail ? ` for ${verifiedGiftCard.recipientEmail}` : ""}. It is now ready to redeem at checkout.
+              </div>
+            )}
             <GiftCardBanner slug={slug} spaName={spa.name} />
             {/* Search */}
             <div className="relative">
@@ -453,9 +520,9 @@ export function ProductsPageClient({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search skincare, serums, haircare, body oils, brands..."
+                placeholder={t("searchProductsPlaceholder")}
                 className="spa-field pl-10 pr-10"
-                aria-label="Search boutique products"
+                aria-label={t("searchProductsAria")}
               />
               {query && (
                 <button
@@ -1149,6 +1216,55 @@ export function ProductsPageClient({
                       <span>Loyalty discount ({pointsPreview.pointsUsed.toLocaleString()} pts)</span>
                       <span className="font-semibold tabular-nums">
                         -{fmtNaira(pointsPreview.discountAmount)}
+                      </span>
+                    </div>
+                  )}
+                  {paymentMode === "PAY_ONLINE" && (
+                    <div className="space-y-1.5 border-t border-[color:var(--line)] pt-2">
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={giftCardInput}
+                          onChange={(e) => setGiftCardInput(e.target.value.toUpperCase())}
+                          placeholder="E-Gift Card code (e.g. GIFT-...)"
+                          className="spa-field flex-1 text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={checkingGiftCard || !giftCardInput.trim()}
+                          onClick={() => void applyGiftCard()}
+                          className="spa-button spa-button-outline shrink-0 px-3 text-xs"
+                        >
+                          {checkingGiftCard ? "…" : appliedGiftCard ? "Applied" : "Apply"}
+                        </button>
+                      </div>
+                      {giftCardError && (
+                        <p className="text-[11px] font-medium text-rose-500">{giftCardError}</p>
+                      )}
+                      {appliedGiftCard && (
+                        <div className="flex items-center justify-between text-[11px] text-[#1a6847]">
+                          <span>
+                            Gift card <code>{appliedGiftCard.code}</code> (bal {fmtNaira(appliedGiftCard.remainingBalance)})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppliedGiftCard(null);
+                              setGiftCardInput("");
+                            }}
+                            className="underline"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {giftCardDiscount > 0 && (
+                    <div className="flex justify-between text-[#1a6847]">
+                      <span>Gift card applied</span>
+                      <span className="font-semibold tabular-nums">
+                        -{fmtNaira(giftCardDiscount)}
                       </span>
                     </div>
                   )}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useSpaLocale } from './SpaLocaleProvider';
 
 const EVENT_TYPES = [
   { value: 'WEDDING', label: 'Wedding Morning Glam' },
@@ -12,6 +13,7 @@ const EVENT_TYPES = [
 ] as const;
 
 export function EventInquiryCard({ slug }: { slug: string }) {
+  const { t } = useSpaLocale();
   const [open, setOpen] = useState(false);
   const [eventType, setEventType] = useState<(typeof EVENT_TYPES)[number]['value']>('CORPORATE_WELLNESS');
   const [guestCount, setGuestCount] = useState('12');
@@ -57,19 +59,15 @@ export function EventInquiryCard({ slug }: { slug: string }) {
     <div className="rounded-xl border border-dashed border-[color:var(--line-strong)] bg-[color:var(--surface)] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[11px] font-semibold text-[color:var(--ink)]">
-            Need 7+ guests, wedding glam squad, or corporate wellness?
-          </p>
-          <p className="text-[10px] text-[color:var(--muted)]">
-            Request a custom half-day or full-day standby quote for 7–500 people.
-          </p>
+          <p className="text-[11px] font-semibold text-[color:var(--ink)]">{t('eventInquiryTitle')}</p>
+          <p className="text-[10px] text-[color:var(--muted)]">{t('eventInquiryDesc')}</p>
         </div>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           className="text-[11px] font-semibold text-[color:var(--brand-text)] underline underline-offset-2"
         >
-          {open ? 'Hide form' : 'Event / Corporate Quote →'}
+          {open ? t('hideForm') : t('eventInquiryCta')}
         </button>
       </div>
 
@@ -77,7 +75,7 @@ export function EventInquiryCard({ slug }: { slug: string }) {
         <div className="mt-3 space-y-2.5 border-t border-[color:var(--line)] pt-3">
           {refCode ? (
             <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-3 text-xs text-[color:var(--ink)]">
-              <strong>Inquiry received!</strong> Reference: <code>{refCode}</code>. Our dispatch team will contact you shortly with a custom quote.
+              <strong>{t('inquiryReceived')}</strong> {t('referenceLabel')}: <code>{refCode}</code>. {t('inquiryFollowUp')}
             </div>
           ) : (
             <>
@@ -87,9 +85,9 @@ export function EventInquiryCard({ slug }: { slug: string }) {
                   onChange={(e) => setEventType(e.target.value as (typeof EVENT_TYPES)[number]['value'])}
                   className="spa-field text-xs"
                 >
-                  {EVENT_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
+                  {EVENT_TYPES.map((et) => (
+                    <option key={et.value} value={et.value}>
+                      {et.label}
                     </option>
                   ))}
                 </select>
@@ -99,7 +97,7 @@ export function EventInquiryCard({ slug }: { slug: string }) {
                   max={500}
                   value={guestCount}
                   onChange={(e) => setGuestCount(e.target.value)}
-                  placeholder="Guest count (min 7)"
+                  placeholder={t('guestCountMin7')}
                   className="spa-field text-xs"
                 />
                 <input
@@ -112,21 +110,21 @@ export function EventInquiryCard({ slug }: { slug: string }) {
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="City / Venue / Address"
+                  placeholder={t('venuePlaceholder')}
                   className="spa-field text-xs"
                 />
                 <input
                   type="text"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Your full name"
+                  placeholder={t('fullName')}
                   className="spa-field text-xs"
                 />
                 <input
                   type="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="Phone / WhatsApp"
+                  placeholder={t('phone')}
                   className="spa-field text-xs"
                 />
               </div>
@@ -134,14 +132,14 @@ export function EventInquiryCard({ slug }: { slug: string }) {
                 type="email"
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
-                placeholder="Email address"
+                placeholder={t('email')}
                 className="spa-field text-xs"
               />
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Services needed (e.g. chair massage, bridal makeup, barbers) & schedule notes"
+                placeholder={t('eventNotesPlaceholder')}
                 className="spa-field text-xs"
               />
               {error && <p className="text-[11px] font-medium text-rose-500">{error}</p>}
@@ -151,7 +149,7 @@ export function EventInquiryCard({ slug }: { slug: string }) {
                 onClick={() => void submit()}
                 className="spa-button spa-button-ink w-full text-xs"
               >
-                {busy ? 'Sending quote request…' : 'Request Event / Corporate Quote'}
+                {busy ? t('sendingQuote') : t('requestEventQuote')}
               </button>
             </>
           )}

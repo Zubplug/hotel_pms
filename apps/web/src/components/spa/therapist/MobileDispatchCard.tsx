@@ -207,8 +207,29 @@ export function MobileDispatchCard({ appointmentId }: { appointmentId: string })
             type="button"
             disabled={busy}
             onClick={async () => {
+              const confirmed = window.confirm(
+                `Send an urgent SOS alert to dispatch for ${info.appointmentNumber}? Your current location (if permitted) will be attached.`,
+              );
+              if (!confirmed) return;
               setBusy(true);
               try {
+                let latitude: number | null = null;
+                let longitude: number | null = null;
+                let accuracyMeters: number | null = null;
+                if (typeof navigator !== 'undefined' && navigator.geolocation) {
+                  await new Promise<void>((resolve) => {
+                    navigator.geolocation.getCurrentPosition(
+                      (pos) => {
+                        latitude = pos.coords.latitude;
+                        longitude = pos.coords.longitude;
+                        accuracyMeters = Math.round(pos.coords.accuracy);
+                        resolve();
+                      },
+                      () => resolve(),
+                      { timeout: 3500, enableHighAccuracy: true },
+                    );
+                  });
+                }
                 const res = await fetch('/api/v1/spa/therapist/sos', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -216,10 +237,18 @@ export function MobileDispatchCard({ appointmentId }: { appointmentId: string })
                     appointmentId: info.appointmentId,
                     appointmentNumber: info.appointmentNumber,
                     address: info.deliveryAddress,
+                    latitude,
+                    longitude,
+                    accuracyMeters,
                   }),
                 });
                 if (!res.ok) throw new Error('Unable to send SOS alert');
-                toast.error('SOS alert logged & sent to dispatch team!', { duration: 6000 });
+                toast.error(
+                  latitude != null
+                    ? 'SOS alert with GPS location sent to dispatch team!'
+                    : 'SOS alert logged & sent to dispatch team!',
+                  { duration: 6000 },
+                );
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : 'Unable to send SOS alert');
               } finally {

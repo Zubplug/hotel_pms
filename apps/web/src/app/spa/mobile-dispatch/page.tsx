@@ -175,7 +175,11 @@ const MANUAL_METHODS: { value: ManualMethod; label: string }[] = [
 ];
 
 export default function MobileDispatchAdminPage() {
-  const [tab, setTab] = useState<'applications' | 'commissions' | 'payouts' | 'photos'>('commissions');
+  const [tab, setTab] = useState<'applications' | 'commissions' | 'payouts' | 'photos' | 'alerts'>('commissions');
+  const [recentSosCount, setRecentSosCount] = useState(0);
+  const [sosAlerts, setSosAlerts] = useState<Array<Record<string, any>>>([]);
+  const [eventInquiries, setEventInquiries] = useState<Array<Record<string, any>>>([]);
+  const [giftCardRequests, setGiftCardRequests] = useState<Array<Record<string, any>>>([]);
   const [photoApprovals, setPhotoApprovals] = useState<PhotoApprovalRow[]>([]);
   const [reviewingPhotoId, setReviewingPhotoId] = useState<string | null>(null);
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
@@ -220,10 +224,11 @@ export default function MobileDispatchAdminPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [appRes, payRes, photoRes] = await Promise.all([
+      const [appRes, payRes, photoRes, alertsRes] = await Promise.all([
         fetch('/api/v1/spa/applications', { cache: 'no-store' }),
         fetch('/api/v1/spa/payouts', { cache: 'no-store' }),
         fetch('/api/v1/spa/mobile-dispatch/photo-approvals', { cache: 'no-store' }),
+        fetch('/api/v1/spa/mobile-dispatch/alerts', { cache: 'no-store' }),
       ]);
       let mobileFlag = true;
       if (payRes.ok) {
@@ -248,6 +253,13 @@ export default function MobileDispatchAdminPage() {
       if (photoRes.ok) {
         const json = await photoRes.json();
         setPhotoApprovals(json.requests ?? []);
+      }
+      if (alertsRes.ok) {
+        const json = await alertsRes.json();
+        setRecentSosCount(Number(json.recentSosCount || 0));
+        setSosAlerts(json.sosAlerts ?? []);
+        setEventInquiries(json.eventInquiries ?? []);
+        setGiftCardRequests(json.giftCardRequests ?? []);
       }
       setSelectedIds([]);
     } finally {
@@ -654,7 +666,38 @@ export default function MobileDispatchAdminPage() {
         >
           <Wallet className="h-3.5 w-3.5" /> Payouts &amp; Limits ({payouts.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setTab('alerts')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold ${
+            tab === 'alerts'
+              ? 'bg-cyan-500 text-slate-950'
+              : recentSosCount > 0
+                ? 'border border-rose-500/50 bg-rose-500/20 text-rose-200'
+                : 'bg-white/5 text-slate-300'
+          }`}
+        >
+          <AlertCircle className="h-3.5 w-3.5" /> Alerts &amp; Inquiries ({sosAlerts.length + eventInquiries.length + giftCardRequests.length})
+        </button>
       </div>
+
+      {recentSosCount > 0 && tab !== 'alerts' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/50 bg-rose-500/15 px-4 py-3 text-xs text-rose-100">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>
+              {recentSosCount} urgent SOS safety alert{recentSosCount === 1 ? '' : 's'} triggered in the last 24 hours.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab('alerts')}
+            className="rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-rose-500"
+          >
+            View SOS Alerts →
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <p className="text-sm text-slate-400">Loading…</p>
@@ -1415,6 +1458,123 @@ export default function MobileDispatchAdminPage() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {!loading && tab === 'alerts' && (
+        <div className="space-y-6">
+          {/* SOS Safety Alerts */}
+          <section className="space-y-2.5">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-rose-300">
+              <AlertCircle className="h-4 w-4" /> SOS Safety Alerts ({sosAlerts.length})
+            </h2>
+            {sosAlerts.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-white/10 p-4 text-xs text-slate-400">
+                No SOS safety alerts recorded.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {sosAlerts.map((a) => (
+                  <div
+                    key={a.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="font-bold text-white">
+                        {a.appointmentNumber ? `Appointment ${a.appointmentNumber}` : `Appointment ${a.appointmentId}`}
+                      </div>
+                      <div className="text-rose-100/90">{a.address || 'No address recorded'}</div>
+                      <div className="text-[11px] text-rose-200/75">
+                        {a.note || '1-tap SOS safety alert'} · {new Date(a.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+                    {a.mapsUrl && (
+                      <a
+                        href={String(a.mapsUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-xl bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-rose-500"
+                      >
+                        Open GPS Map →
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Event / Corporate Quotes */}
+          <section className="space-y-2.5">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-cyan-300">
+              <Users className="h-4 w-4" /> Event &amp; Corporate Quotes ({eventInquiries.length})
+            </h2>
+            {eventInquiries.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-white/10 p-4 text-xs text-slate-400">
+                No event or corporate quote requests yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {eventInquiries.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-2xl border border-white/10 bg-[#0b1727] p-4 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-bold text-white">
+                        {ev.reference || 'EVENT'} · {ev.eventType} ({ev.guestCount} guests)
+                      </div>
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(ev.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-slate-300">
+                      {ev.customerName} · {ev.customerPhone} · {ev.customerEmail}
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-400">
+                      Date: {ev.preferredDate} · Venue: {ev.location}
+                    </div>
+                    {ev.notes && <p className="mt-1.5 text-[11px] text-slate-300">{ev.notes}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* E-Gift Card Requests */}
+          <section className="space-y-2.5">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-amber-300">
+              <Wallet className="h-4 w-4" /> E-Gift Card Requests ({giftCardRequests.length})
+            </h2>
+            {giftCardRequests.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-white/10 p-4 text-xs text-slate-400">
+                No e-gift card requests yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {giftCardRequests.map((gc) => (
+                  <div
+                    key={gc.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#0b1727] p-4 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-white">
+                        <code>{gc.code}</code> · {gc.status || 'PENDING_PAYMENT'}
+                      </div>
+                      <div className="text-slate-300">
+                        To: {gc.recipientName} ({gc.recipientEmail}) · From: {gc.senderName} ({gc.senderEmail})
+                      </div>
+                      {gc.message && <p className="text-[11px] text-slate-400">“{gc.message}”</p>}
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-amber-300">{fmt(Number(gc.amount || 0))}</div>
+                      <div className="text-[10px] text-slate-500">{new Date(gc.createdAt).toLocaleString()}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
 

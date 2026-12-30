@@ -1,88 +1,69 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  isValidSpaLocale,
+  SPA_LOCALE_COOKIE,
+  SPA_LOCALES,
+  SPA_TRANSLATIONS,
+  type SpaLocale,
+  type SpaTranslationKey,
+} from '@/lib/spa-i18n';
 
-export type SpaLocale = 'en' | 'fr' | 'ar' | 'es';
-
-const DICTIONARY: Record<SpaLocale, Record<string, string>> = {
-  en: {
-    home: 'Home',
-    services: 'Services',
-    book: 'Book',
-    shop: 'Shop',
-    bookings: 'Bookings',
-    consult: 'Consult',
-    profile: 'Profile',
-    bookNow: 'Book your appointment',
-  },
-  fr: {
-    home: 'Accueil',
-    services: 'Services',
-    book: 'Réserver',
-    shop: 'Boutique',
-    bookings: 'Rendez-vous',
-    consult: 'Consulter',
-    profile: 'Profil',
-    bookNow: 'Réserver votre rendez-vous',
-  },
-  ar: {
-    home: 'الرئيسية',
-    services: 'الخدمات',
-    book: 'احجز',
-    shop: 'المتجر',
-    bookings: 'حجوزاتي',
-    consult: 'استشارة',
-    profile: 'حسابي',
-    bookNow: 'احجز موعدك الآن',
-  },
-  es: {
-    home: 'Inicio',
-    services: 'Servicios',
-    book: 'Reservar',
-    shop: 'Tienda',
-    bookings: 'Reservas',
-    consult: 'Consulta',
-    profile: 'Perfil',
-    bookNow: 'Reserva tu cita',
-  },
-};
+export type { SpaLocale, SpaTranslationKey };
 
 type SpaLocaleContextValue = {
   locale: SpaLocale;
   setLocale: (l: SpaLocale) => void;
-  t: (key: string) => string;
+  t: (key: SpaTranslationKey) => string;
   dir: 'ltr' | 'rtl';
 };
 
 const SpaLocaleContext = createContext<SpaLocaleContextValue>({
   locale: 'en',
   setLocale: () => {},
-  t: (k) => DICTIONARY.en[k] ?? k,
+  t: (k) => SPA_TRANSLATIONS.en[k],
   dir: 'ltr',
 });
 
 const STORAGE_KEY = 'lodgecore_spa_locale';
 
-export function SpaLocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<SpaLocale>('en');
+export function SpaLocaleProvider({
+  initialLocale = 'en',
+  children,
+}: {
+  initialLocale?: SpaLocale;
+  children: React.ReactNode;
+}) {
+  const [locale, setLocaleState] = useState<SpaLocale>(initialLocale);
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY) as SpaLocale | null;
-      if (saved && saved in DICTIONARY) {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (isValidSpaLocale(saved) && saved !== locale) {
         setLocaleState(saved);
       }
     } catch {
       // ignore storage errors
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const dir: 'ltr' | 'rtl' = locale === 'ar' ? 'rtl' : 'ltr';
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+      document.documentElement.dir = dir;
+    }
+  }, [locale]);
 
   const setLocale = (next: SpaLocale) => {
     setLocaleState(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
+      document.cookie = `${SPA_LOCALE_COOKIE}=${next}; path=/; max-age=31536000; SameSite=Lax`;
     } catch {
-      // ignore storage errors
+      // ignore storage/cookie errors
     }
   };
 
@@ -93,11 +74,11 @@ export function SpaLocaleProvider({ children }: { children: React.ReactNode }) {
       value={{
         locale,
         setLocale,
-        t: (key) => DICTIONARY[locale][key] ?? DICTIONARY.en[key] ?? key,
+        t: (key) => SPA_TRANSLATIONS[locale][key] ?? SPA_TRANSLATIONS.en[key],
         dir,
       }}
     >
-      <div dir={dir} className="contents">
+      <div dir={dir} lang={locale} className="contents">
         {children}
       </div>
     </SpaLocaleContext.Provider>
@@ -109,18 +90,19 @@ export function useSpaLocale() {
 }
 
 export function SpaLanguageSwitcher({ className = '' }: { className?: string }) {
-  const { locale, setLocale } = useSpaLocale();
+  const { locale, setLocale, t } = useSpaLocale();
   return (
     <select
-      aria-label="Language"
+      aria-label={t('language')}
       value={locale}
       onChange={(e) => setLocale(e.target.value as SpaLocale)}
-      className={`rounded-full border border-[color:var(--line-strong)] bg-[color:var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[color:var(--ink)] outline-none ${className}`}
+      className={`h-9 rounded-full border border-[color:var(--line-strong)] bg-[color:var(--surface)] px-2.5 text-[11px] font-semibold text-[color:var(--ink)] outline-none transition hover:border-[color:var(--brand-line)] ${className}`}
     >
-      <option value="en">EN</option>
-      <option value="fr">FR</option>
-      <option value="ar">AR</option>
-      <option value="es">ES</option>
+      {SPA_LOCALES.map((opt) => (
+        <option key={opt.code} value={opt.code}>
+          {opt.label}
+        </option>
+      ))}
     </select>
   );
 }

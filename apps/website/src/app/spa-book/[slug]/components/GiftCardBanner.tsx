@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useSpaLocale } from './SpaLocaleProvider';
 
 const PRESET_AMOUNTS = [25000, 50000, 100000, 150000];
 
 export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: string }) {
+  const { t } = useSpaLocale();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(50000);
   const [recipientName, setRecipientName] = useState('');
@@ -35,6 +37,10 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Unable to create e-gift card');
+      if (json.authorizationUrl) {
+        window.location.href = String(json.authorizationUrl);
+        return;
+      }
       setIssuedCode(json.code || 'PENDING');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create e-gift card');
@@ -47,20 +53,18 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
     <div className="spa-surface-soft rounded-2xl border border-[color:var(--champagne-line)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="spa-eyebrow text-[color:var(--champagne)]">E-Gift Cards</p>
+          <p className="spa-eyebrow text-[color:var(--champagne)]">{t('giftCardsEyebrow')}</p>
           <p className="mt-0.5 text-sm font-semibold text-[color:var(--ink)]">
-            Gift a luxury {spaName} experience anywhere
+            {t('giftCardsTitle')} — {spaName}
           </p>
-          <p className="text-[11px] text-[color:var(--muted)]">
-            Perfect for birthdays, Mother&apos;s Day, weddings, or gifting family from abroad.
-          </p>
+          <p className="text-[11px] text-[color:var(--muted)]">{t('giftCardsDesc')}</p>
         </div>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           className="spa-button spa-button-outline text-xs"
         >
-          {open ? 'Close' : 'Send E-Gift Card'}
+          {open ? t('close') : t('sendGiftCard')}
         </button>
       </div>
 
@@ -68,7 +72,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
         <form onSubmit={submit} className="mt-4 space-y-3 border-t border-[color:var(--line)] pt-3">
           {issuedCode ? (
             <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-3 text-xs text-[color:var(--ink)]">
-              <strong>E-Gift Card reserved!</strong> Code: <code>{issuedCode}</code> (₦{amount.toLocaleString()}). Our team will send payment &amp; delivery confirmation to <strong>{senderEmail}</strong>.
+              <strong>{t('giftCardReserved')}</strong> {t('giftCardCodeLabel')}: <code>{issuedCode}</code> (₦{amount.toLocaleString()}). {t('giftCardConfirmSentTo')} <strong>{senderEmail}</strong>.
             </div>
           ) : (
             <>
@@ -92,7 +96,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
                 <input
                   required
                   type="text"
-                  placeholder="Recipient name"
+                  placeholder={t('recipientName')}
                   value={recipientName}
                   onChange={(e) => setRecipientName(e.target.value)}
                   className="spa-field text-xs"
@@ -100,7 +104,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
                 <input
                   required
                   type="email"
-                  placeholder="Recipient email"
+                  placeholder={t('recipientEmail')}
                   value={recipientEmail}
                   onChange={(e) => setRecipientEmail(e.target.value)}
                   className="spa-field text-xs"
@@ -108,7 +112,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
                 <input
                   required
                   type="text"
-                  placeholder="Your name"
+                  placeholder={t('yourName')}
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
                   className="spa-field text-xs"
@@ -116,7 +120,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
                 <input
                   required
                   type="email"
-                  placeholder="Your email"
+                  placeholder={t('yourEmail')}
                   value={senderEmail}
                   onChange={(e) => setSenderEmail(e.target.value)}
                   className="spa-field text-xs"
@@ -124,7 +128,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
               </div>
               <textarea
                 rows={2}
-                placeholder="Personal gift note (optional)"
+                placeholder={t('giftNoteOptional')}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 className="spa-field text-xs"
@@ -135,7 +139,7 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
                 disabled={busy}
                 className="spa-button spa-button-ink w-full text-xs"
               >
-                {busy ? 'Creating gift card…' : `Request ₦${amount.toLocaleString()} E-Gift Card`}
+                {busy ? t('creatingGiftCard') : `${t('requestGiftCard')} (₦${amount.toLocaleString()})`}
               </button>
             </>
           )}
