@@ -112,6 +112,13 @@ type BookingFlowViewProps = {
   onUseBookPointsChange: (v: boolean) => void;
   requestedBookPoints: string;
   onRequestedBookPointsChange: (v: string) => void;
+  bookGiftCardInput: string;
+  onBookGiftCardInputChange: (v: string) => void;
+  appliedBookGiftCard: { code: string; remainingBalance: number } | null;
+  bookGiftCardError: string | null;
+  checkingBookGiftCard: boolean;
+  onApplyBookGiftCard: () => void;
+  onRemoveBookGiftCard: () => void;
 
   submitting: boolean;
   bookError: string | null;
@@ -297,6 +304,10 @@ export function BookingFlowView(p: BookingFlowViewProps) {
         })
       : null;
   const netPayable = pointsPreview ? pointsPreview.remainingPayable : totalAmount;
+  const giftCardDiscount = p.appliedBookGiftCard
+    ? Math.min(Number(p.appliedBookGiftCard.remainingBalance || 0), netPayable)
+    : 0;
+  const finalPayable = Math.max(0, Math.round((netPayable - giftCardDiscount) * 100) / 100);
 
   if (p.confirmed) {
     return (
@@ -1224,6 +1235,60 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             </div>
           )}
 
+          {p.bookPayMode === "PAY_ONLINE" && (
+            <div className="min-w-0 space-y-2 rounded-2xl border border-[color:var(--champagne-line)] bg-[color:var(--surface)] p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[color:var(--ink)]">E-Gift Card</span>
+                {p.appliedBookGiftCard && (
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600">
+                    -{fmtNaira(giftCardDiscount)} applied
+                  </span>
+                )}
+              </div>
+              {p.appliedBookGiftCard ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-[color:var(--ink)]">
+                  <span className="min-w-0 truncate">
+                    <code>{p.appliedBookGiftCard.code}</code> · bal {fmtNaira(p.appliedBookGiftCard.remainingBalance)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={p.onRemoveBookGiftCard}
+                    className="shrink-0 font-semibold text-rose-500 hover:underline"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={p.bookGiftCardInput}
+                    onChange={(e) => p.onBookGiftCardInputChange(e.target.value)}
+                    placeholder="Enter code (e.g. GIFT-XXXXXX-XXXX)"
+                    className="spa-field min-h-[40px] w-full min-w-0 flex-1 text-xs uppercase tracking-wider"
+                  />
+                  <button
+                    type="button"
+                    disabled={p.checkingBookGiftCard || !p.bookGiftCardInput.trim()}
+                    onClick={p.onApplyBookGiftCard}
+                    className="spa-button spa-button-outline min-h-[40px] w-full shrink-0 px-4 text-xs sm:w-auto"
+                  >
+                    {p.checkingBookGiftCard ? "Checking…" : "Apply"}
+                  </button>
+                </div>
+              )}
+              {p.bookGiftCardError && (
+                <p className="text-[11px] font-medium text-rose-500">{p.bookGiftCardError}</p>
+              )}
+            </div>
+          )}
+
+          {p.bookPayMode === "PAY_AT_SPA" && p.onlinePaymentAvailable && (
+            <p className="text-[11px] text-[color:var(--muted)]">
+              Have an E-Gift Card? Switch to <strong>Pay online now</strong> above to apply it to this booking.
+            </p>
+          )}
+
           {p.bookError && (
             <p role="alert" className="rounded-xl border border-[#f5cbc7] bg-[#fdecea] px-3 py-2 text-xs font-medium text-[#9e352e]">
               {p.bookError}
@@ -1237,9 +1302,11 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             {p.submitting
               ? "Confirming..."
               : p.bookPayMode === "PAY_ONLINE"
-                ? netPayable === 0 && pointsPreview && pointsPreview.pointsUsed > 0
-                  ? "Confirm with points"
-                  : `Book & pay ${fmtNaira(netPayable)}`
+                ? finalPayable === 0 && giftCardDiscount > 0
+                  ? "Confirm with E-Gift Card"
+                  : finalPayable === 0 && pointsPreview && pointsPreview.pointsUsed > 0
+                    ? "Confirm with points"
+                    : `Book & pay ${fmtNaira(finalPayable)}`
                 : "Confirm appointment"}
           </button>
 

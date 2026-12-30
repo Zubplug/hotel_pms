@@ -15,6 +15,8 @@ export class PropertyLicenseError extends Error {
 
 export { createPropertyEnrollmentSecret, hashEnrollmentKey, parseEnrollmentKey } from './property-licensing-keys';
 
+const DESKTOP_SPA_PRODUCTS = [...SPA_ENTITLEMENT_CODES, 'MODULE_SPA_MOBILE_ONLY'] as const;
+
 export async function requirePropertyLicense(
   db: any,
   propertyId: string,
@@ -30,13 +32,13 @@ export async function requirePropertyLicense(
   if (!subscription) throw new PropertyLicenseError('SUBSCRIPTION_EXPIRED', 'An active subscription or trial is required for this property.');
 
   const allowedProducts = property.propertyType === 'STANDALONE_SPA'
-    ? [...SPA_ENTITLEMENT_CODES]
-    : [REQUIRED_PRODUCT, ...SPA_ENTITLEMENT_CODES];
+    ? [...DESKTOP_SPA_PRODUCTS]
+    : [REQUIRED_PRODUCT, ...DESKTOP_SPA_PRODUCTS];
 
-  // POS requires an entitlement explicitly scoped to this property. The
-  // general billing helper intentionally supports organization-wide fallback
-  // for other modules, but that fallback must not authorize a new terminal.
-  const entitlement = await db.entitlement.findFirst({
+  // Prefer an entitlement explicitly scoped to this property, and fall back to
+  // an active organization-wide entitlement (propertyId: null) so standalone
+  // spa and trial properties match apps/website/src/lib/property-license.ts.
+  const propertyEntitlement = await db.entitlement.findFirst({
     where: {
       organizationId: property.organizationId,
       propertyId,
@@ -47,17 +49,33 @@ export async function requirePropertyLicense(
     },
     orderBy: [{ expiresAt: 'desc' }],
   });
-  if (!entitlement || (entitlement.expiresAt !== null && entitlement.expiresAt > effectiveSubscriptionDeadline(subscription))) {
+
+  const entitlement = propertyEntitlement ?? await db.entitlement.findFirst({
+    where: {
+      organizationId: property.organizationId,
+      propertyId: null,
+      productCode: { in: allowedProducts },
+      status: 'ACTIVE',
+      startsAt: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    orderBy: [{ expiresAt: 'desc' }],
+  });
+
+  if (!entitlement) {
     throw new PropertyLicenseError(
       property.propertyType === 'STANDALONE_SPA' ? 'PROPERTY_SPA_ENTITLEMENT_MISSING' : 'PROPERTY_PMS_ENTITLEMENT_MISSING',
       `Property is not entitled to ${allowedProducts.join(' or ')}`,
     );
   }
 
+  const subscriptionExpiry = effectiveSubscriptionDeadline(subscription);
   return {
     property,
     subscription,
-    expiresAt: effectiveSubscriptionDeadline(subscription),
+    expiresAt: entitlement.expiresAt
+      ? new Date(Math.min(subscriptionExpiry.getTime(), entitlement.expiresAt.getTime()))
+      : subscriptionExpiry,
   };
 }
 
@@ -73,7 +91,7 @@ export async function requireSpaOutletLicense(
   }
   const hasAnySpaEntitlement = (
     await Promise.all(
-      SPA_ENTITLEMENT_CODES.map((productCode) =>
+      DESKTOP_SPA_PRODUCTS.map((productCode) =>
         hasEntitlement(db, { organizationId, productCode, propertyId, now }),
       ),
     )
@@ -132,8 +150,8 @@ export async function requireExistingTerminalLicense(
   }
 
   const allowedProducts = property.propertyType === 'STANDALONE_SPA'
-    ? [...SPA_ENTITLEMENT_CODES]
-    : [REQUIRED_PRODUCT, ...SPA_ENTITLEMENT_CODES];
+    ? [...DESKTOP_SPA_PRODUCTS]
+    : [REQUIRED_PRODUCT, ...DESKTOP_SPA_PRODUCTS];
 
   const propertyEntitlement = await db.entitlement.findFirst({
     where: {

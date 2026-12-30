@@ -171,6 +171,10 @@ export function SpaBookingClient(props: {
   const [requestedBookPoints, setRequestedBookPoints] = useState("");
   const [useShopPoints, setUseShopPoints] = useState(false);
   const [requestedShopPoints, setRequestedShopPoints] = useState("");
+  const [bookGiftCardInput, setBookGiftCardInput] = useState("");
+  const [appliedBookGiftCard, setAppliedBookGiftCard] = useState<{ code: string; remainingBalance: number } | null>(null);
+  const [bookGiftCardError, setBookGiftCardError] = useState<string | null>(null);
+  const [checkingBookGiftCard, setCheckingBookGiftCard] = useState(false);
 
   // Customer OTP portal state
   const [portalLoading, setPortalLoading] = useState(false);
@@ -509,6 +513,7 @@ export function SpaBookingClient(props: {
             customerPhone,
             customerEmail: customerEmail.trim(),
             redeemPoints: pointsPreview && pointsPreview.pointsUsed > 0 ? pointsPreview.pointsUsed : undefined,
+            giftCardCode: appliedBookGiftCard?.code ?? undefined,
             appointment: {
               spaServiceId: selectedService.id,
               variantId: selectedVariant?.id ?? null,
@@ -544,6 +549,9 @@ export function SpaBookingClient(props: {
           setChosenSlot(null);
           setUseBookPoints(false);
           setRequestedBookPoints("");
+          setAppliedBookGiftCard(null);
+          setBookGiftCardInput("");
+          setBookGiftCardError(null);
           void loadCustomerPortal();
           return;
         }
@@ -1227,6 +1235,46 @@ export function SpaBookingClient(props: {
             onUseBookPointsChange={setUseBookPoints}
             requestedBookPoints={requestedBookPoints}
             onRequestedBookPointsChange={setRequestedBookPoints}
+            bookGiftCardInput={bookGiftCardInput}
+            onBookGiftCardInputChange={(v) => {
+              setBookGiftCardInput(v);
+              if (bookGiftCardError) setBookGiftCardError(null);
+            }}
+            appliedBookGiftCard={appliedBookGiftCard}
+            bookGiftCardError={bookGiftCardError}
+            checkingBookGiftCard={checkingBookGiftCard}
+            onApplyBookGiftCard={async () => {
+              const code = bookGiftCardInput.trim();
+              if (!code) return;
+              setCheckingBookGiftCard(true);
+              setBookGiftCardError(null);
+              try {
+                const res = await fetch(`/api/public/spa/${encodeURIComponent(slug)}/gift-cards/validate`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ code, locationCode: selectedLocCode || undefined }),
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || !json?.ok) {
+                  setAppliedBookGiftCard(null);
+                  setBookGiftCardError(json?.error || "Invalid or inactive gift card code.");
+                  return;
+                }
+                setAppliedBookGiftCard({
+                  code: String(json.code),
+                  remainingBalance: Number(json.remainingBalance || 0),
+                });
+              } catch {
+                setBookGiftCardError("Could not validate gift card code right now.");
+              } finally {
+                setCheckingBookGiftCard(false);
+              }
+            }}
+            onRemoveBookGiftCard={() => {
+              setAppliedBookGiftCard(null);
+              setBookGiftCardInput("");
+              setBookGiftCardError(null);
+            }}
             submitting={submitting}
             bookError={bookError}
             confirmed={confirmed}

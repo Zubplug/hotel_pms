@@ -99,6 +99,10 @@ export function BookPageClient({
   );
   const [useBookPoints, setUseBookPoints] = useState(false);
   const [requestedBookPoints, setRequestedBookPoints] = useState("");
+  const [bookGiftCardInput, setBookGiftCardInput] = useState("");
+  const [appliedBookGiftCard, setAppliedBookGiftCard] = useState<{ code: string; remainingBalance: number } | null>(null);
+  const [bookGiftCardError, setBookGiftCardError] = useState<string | null>(null);
+  const [checkingBookGiftCard, setCheckingBookGiftCard] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<{
@@ -248,6 +252,7 @@ export function BookPageClient({
             customerPhone,
             customerEmail: customerEmail.trim(),
             redeemPoints: pointsPreview && pointsPreview.pointsUsed > 0 ? pointsPreview.pointsUsed : undefined,
+            giftCardCode: appliedBookGiftCard?.code ?? undefined,
             appointment: {
               spaServiceId: selectedService.id,
               variantId: selectedVariant?.id ?? null,
@@ -281,6 +286,9 @@ export function BookPageClient({
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Unable to initialize online payment");
         if (json.instantPaidByPoints && json.receipt?.appointment) {
+          setAppliedBookGiftCard(null);
+          setBookGiftCardInput("");
+          setBookGiftCardError(null);
           setConfirmed({
             appointmentNumber: json.receipt.appointment.appointmentNumber,
             serviceName: json.receipt.appointment.serviceName,
@@ -463,6 +471,46 @@ export function BookPageClient({
         onUseBookPointsChange={setUseBookPoints}
         requestedBookPoints={requestedBookPoints}
         onRequestedBookPointsChange={setRequestedBookPoints}
+        bookGiftCardInput={bookGiftCardInput}
+        onBookGiftCardInputChange={(v) => {
+          setBookGiftCardInput(v);
+          if (bookGiftCardError) setBookGiftCardError(null);
+        }}
+        appliedBookGiftCard={appliedBookGiftCard}
+        bookGiftCardError={bookGiftCardError}
+        checkingBookGiftCard={checkingBookGiftCard}
+        onApplyBookGiftCard={async () => {
+          const code = bookGiftCardInput.trim();
+          if (!code) return;
+          setCheckingBookGiftCard(true);
+          setBookGiftCardError(null);
+          try {
+            const res = await fetch(`/api/public/spa/${encodeURIComponent(slug)}/gift-cards/validate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ code, locationCode: spa.code || undefined }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json?.ok) {
+              setAppliedBookGiftCard(null);
+              setBookGiftCardError(json?.error || "Invalid or inactive gift card code.");
+              return;
+            }
+            setAppliedBookGiftCard({
+              code: String(json.code),
+              remainingBalance: Number(json.remainingBalance || 0),
+            });
+          } catch {
+            setBookGiftCardError("Could not validate gift card code right now.");
+          } finally {
+            setCheckingBookGiftCard(false);
+          }
+        }}
+        onRemoveBookGiftCard={() => {
+          setAppliedBookGiftCard(null);
+          setBookGiftCardInput("");
+          setBookGiftCardError(null);
+        }}
         submitting={submitting}
         bookError={bookError}
         confirmed={confirmed}
