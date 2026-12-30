@@ -65,7 +65,7 @@ export function EventInquiryCard({ slug }: { slug: string }) {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="text-[11px] font-semibold text-[color:var(--brand-text)] underline underline-offset-2"
+          className="min-h-[36px] rounded-full px-2.5 text-[11px] font-semibold text-[color:var(--brand-text)] underline underline-offset-2 sm:min-h-0 sm:px-0"
         >
           {open ? t('hideForm') : t('eventInquiryCta')}
         </button>

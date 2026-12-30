@@ -76,13 +76,13 @@ export function GiftCardBanner({ slug, spaName }: { slug: string; spaName: strin
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                 {PRESET_AMOUNTS.map((val) => (
                   <button
                     key={val}
                     type="button"
                     onClick={() => setAmount(val)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    className={`min-h-[40px] rounded-full px-3.5 py-2 text-xs font-semibold transition sm:min-h-[36px] sm:py-1.5 ${
                       amount === val
                         ? 'bg-[color:var(--ink)] text-[color:var(--surface)]'
                         : 'border border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink-2)]'

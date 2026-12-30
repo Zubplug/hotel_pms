@@ -695,7 +695,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <input
                   type="text"
                   value={rejectReasons[req.therapistId] ?? ''}
@@ -703,14 +703,14 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                     setRejectReasons((prev) => ({ ...prev, [req.therapistId]: e.target.value }))
                   }
                   placeholder="Optional rejection reason (shown to therapist)"
-                  className="h-9 flex-1 rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400"
+                  className="min-h-[42px] flex-1 rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-cyan-400 sm:h-9 sm:min-h-0"
                 />
-                <div className="flex gap-2">
+                <div className="flex w-full gap-2 sm:w-auto">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => reviewPhotos(req.therapistId, 'APPROVE')}
-                    className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:h-9 sm:min-h-0 sm:flex-none"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" /> Approve &amp; Publish
                   </button>
@@ -718,7 +718,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                     type="button"
                     disabled={busy}
                     onClick={() => reviewPhotos(req.therapistId, 'REJECT')}
-                    className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 sm:h-9 sm:min-h-0"
                   >
                     <XCircle className="h-3.5 w-3.5" /> Reject
                   </button>
@@ -797,7 +797,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           <button
             type="submit"
             disabled={savingRisk}
-            className="h-9 rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+            className="min-h-[42px] w-full rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 sm:h-9 sm:min-h-0 sm:w-auto"
           >
             {savingRisk ? 'Saving…' : 'Save Risk Limits'}
           </button>
@@ -819,8 +819,8 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
             Automatically detects visitor country currency and passes it to Flutterwave at checkout and on therapist payouts (all Flutterwave currencies supported — no manual FX setup needed).
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+        <div className="flex w-full shrink-0 flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-xs text-slate-200 sm:min-h-0">
             <input
               type="checkbox"
               checked={currencySettings.enableMultiCurrency}
@@ -840,7 +840,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               setCurrencySettings((prev) => ({ ...prev, baseCurrency: e.target.value }))
             }
             aria-label="Base currency"
-            className="h-9 rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
+            className="min-h-[42px] w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400 sm:h-9 sm:min-h-0 sm:w-auto"
           >
             {ALL_FLW_CURRENCIES.map((code) => (
               <option key={code} value={code}>
@@ -851,7 +851,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           <button
             type="submit"
             disabled={savingCurrency}
-            className="h-9 rounded-xl bg-indigo-500 px-4 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-50"
+            className="min-h-[42px] w-full rounded-xl bg-indigo-500 px-4 text-xs font-bold text-white hover:bg-indigo-400 disabled:opacity-50 sm:h-9 sm:min-h-0 sm:w-auto"
           >
             {savingCurrency ? 'Saving…' : 'Save'}
           </button>
@@ -862,12 +862,12 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
 
   const renderPayoutHistoryContent = () => (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <button
           type="button"
           disabled={runningBatch}
           onClick={() => runPayouts(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50 sm:min-h-0"
         >
           Preview Eligible (Dry Run)
         </button>
@@ -880,7 +880,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               ? 'Enable Auto (Flutterwave) payout mode above to send automated transfers.'
               : undefined
           }
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
+          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 sm:min-h-0"
         >
           <Send className="h-3.5 w-3.5" /> {runningBatch ? 'Processing…' : 'Send Auto Batch'}
         </button>
@@ -888,7 +888,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           type="button"
           disabled={reconciling}
           onClick={reconcilePayouts}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-50"
+          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-50 sm:min-h-0"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${reconciling ? 'animate-spin' : ''}`} />
           Reconcile ({summary.processingPayoutsCount ?? 0})
@@ -957,15 +957,15 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           <h1 className="text-2xl font-bold text-white">{meta.title}</h1>
           <p className="text-xs text-slate-400">{meta.subtitle}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
           {(mode === 'overview' || mode === 'applications') && (
             <button
               type="button"
               onClick={() => setPhotoDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/20"
+              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/20 sm:min-h-[36px]"
             >
-              <Camera className="h-3.5 w-3.5" />
-              Photo Approvals
+              <Camera className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Photos</span>
               {photoApprovals.length > 0 && (
                 <span className="ml-0.5 rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {photoApprovals.length}
@@ -978,18 +978,18 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               <button
                 type="button"
                 onClick={() => setLimitsModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 sm:min-h-[36px]"
               >
-                <Settings2 className="h-3.5 w-3.5" />
-                Limits &amp; Currency
+                <Settings2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Limits &amp; FX</span>
               </button>
               <button
                 type="button"
                 onClick={() => setHistoryDrawerOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 sm:min-h-[36px]"
               >
-                <History className="h-3.5 w-3.5" />
-                Payout History
+                <History className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">History</span>
                 {payouts.length > 0 && (
                   <span className="ml-0.5 rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-100">
                     {payouts.length}
@@ -1001,15 +1001,15 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           <button
             type="button"
             onClick={loadAll}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold transition hover:bg-white/10"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold transition hover:bg-white/10 sm:min-h-[36px]"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" /> Refresh
           </button>
         </div>
       </div>
 
       {recentSosCount > 0 && mode !== 'alerts' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/50 bg-rose-500/15 px-4 py-3 text-xs text-rose-100">
+        <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/50 bg-rose-500/15 px-4 py-3 text-xs text-rose-100 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 font-semibold">
             <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
             <span>
@@ -1018,7 +1018,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           </div>
           <Link
             href="/spa/mobile-dispatch/alerts"
-            className="rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-rose-500"
+            className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-rose-600 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-rose-500 sm:min-h-0 sm:rounded-lg sm:py-1.5"
           >
             View SOS Alerts →
           </Link>
@@ -1038,12 +1038,12 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               </p>
             </div>
           </div>
-          <div className="inline-flex shrink-0 rounded-xl border border-white/10 bg-[#07101c] p-1">
+          <div className="grid w-full shrink-0 grid-cols-2 rounded-xl border border-white/10 bg-[#07101c] p-1 sm:inline-flex sm:w-auto">
             <button
               type="button"
               disabled={updatingMode}
               onClick={() => togglePayoutMode('MANUAL')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
                 payoutMode === 'MANUAL' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -1053,7 +1053,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               type="button"
               disabled={updatingMode}
               onClick={() => togglePayoutMode('AUTO')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
                 payoutMode === 'AUTO' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -1226,15 +1226,15 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               <div className="mt-1 text-lg font-bold text-rose-300">{fmt(summary.onHoldAmount)}</div>
               <div className="text-[10px] text-slate-500">{summary.onHoldCount} session(s)</div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#0b1727] p-3.5">
+            <div className="col-span-2 rounded-2xl border border-white/10 bg-[#0b1727] p-3.5 sm:col-span-1">
               <div className="text-[11px] text-slate-400">Paid</div>
               <div className="mt-1 text-lg font-bold text-emerald-300">{fmt(summary.paidAmount)}</div>
               <div className="text-[10px] text-slate-500">{summary.paidCount} session(s)</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {(
                 [
                   ['UNPAID', 'All Unpaid'],
@@ -1250,7 +1250,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                   key={value}
                   type="button"
                   onClick={() => setCommissionFilter(value)}
-                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11px] font-semibold transition sm:min-h-0 sm:px-3 sm:py-1 ${
                     commissionFilter === value
                       ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
                       : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/25'
@@ -1611,16 +1611,16 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                             </div>
                           )}
 
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                          <div className="flex flex-col gap-3 border-t border-white/10 pt-3 sm:flex-row sm:items-center sm:justify-between">
                             <span className="text-[11px] text-slate-400">
                               Approving automatically creates a therapist login &amp; sends a secure set-password invite link.
                             </span>
-                            <div className="flex gap-2">
+                            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => reviewApplication(app, 'APPROVE')}
-                                className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:h-9 sm:min-h-0"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 {isBusy ? 'Processing…' : 'Approve & Send Login Invite'}
@@ -1629,7 +1629,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => reviewApplication(app, 'REJECT')}
-                                className="inline-flex h-9 items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 sm:h-9 sm:min-h-0"
                               >
                                 <XCircle className="h-3.5 w-3.5" /> Reject
                               </button>
@@ -1770,10 +1770,10 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
         </div>
       )}
 
-      {/* Manual Payout Modal */}
+      {/* Manual Payout Modal (bottom sheet on mobile, centered dialog on desktop) */}
       {manualModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
           onClick={() => setManualModalOpen(false)}
           role="dialog"
           aria-modal="true"
@@ -1782,8 +1782,9 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           <form
             onSubmit={submitManualPayout}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-[#0d192c] p-5 shadow-2xl"
+            className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-t-3xl border border-white/10 bg-[#0d192c] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:pb-5"
           >
+            <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-white">Process Manual Payout</h2>
@@ -1795,7 +1796,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 type="button"
                 onClick={() => setManualModalOpen(false)}
                 aria-label="Close modal"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1805,7 +1806,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               <select
                 value={manualMethod}
                 onChange={(e) => setManualMethod(e.target.value as ManualMethod)}
-                className="mt-1 h-10 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400"
+                className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400 sm:h-10"
               >
                 {MANUAL_METHODS.map((m) => (
                   <option key={m.value} value={m.value}>
@@ -1820,7 +1821,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 value={manualRef}
                 onChange={(e) => setManualRef(e.target.value)}
                 placeholder="e.g. TRF-92831 or Cash Voucher #4"
-                className="mt-1 h-10 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400"
+                className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400 sm:h-10"
               />
             </label>
             <label className="block text-xs">
@@ -1833,18 +1834,18 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 className="mt-1 w-full rounded-xl border border-white/10 bg-[#07101c] p-3 text-xs text-white outline-none focus:border-cyan-400"
               />
             </label>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={() => setManualModalOpen(false)}
-                className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5"
+                className="min-h-[42px] w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 sm:min-h-0 sm:w-auto"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submittingManual}
-                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                className="min-h-[42px] w-full rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 sm:min-h-0 sm:w-auto"
               >
                 {submittingManual ? 'Saving…' : 'Confirm Paid'}
               </button>
@@ -1853,10 +1854,10 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
         </div>
       )}
 
-      {/* Limits & Currency Centered Modal */}
+      {/* Limits & Currency Modal (bottom sheet on mobile, centered dialog on desktop) */}
       {limitsModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
           onClick={() => setLimitsModalOpen(false)}
           role="dialog"
           aria-modal="true"
@@ -1864,8 +1865,9 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-[#0d192c] p-5 shadow-2xl sm:p-6"
+            className="max-h-[92vh] w-full max-w-3xl space-y-4 overflow-y-auto overscroll-contain rounded-t-3xl border border-white/10 bg-[#0d192c] p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6"
           >
+            <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-white/20 sm:hidden" />
             <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-bold text-white">
@@ -1880,7 +1882,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 type="button"
                 onClick={() => setLimitsModalOpen(false)}
                 aria-label="Close modal"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1890,7 +1892,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
               <button
                 type="button"
                 onClick={() => setLimitsModalOpen(false)}
-                className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5"
+                className="min-h-[42px] w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 sm:min-h-0 sm:w-auto"
               >
                 Done
               </button>
@@ -1899,7 +1901,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
         </div>
       )}
 
-      {/* Photo Approvals Slide-Over Drawer */}
+      {/* Photo Approvals Slide-Over Drawer (full-screen safe-area sheet on mobile) */}
       {photoDrawerOpen && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
@@ -1912,9 +1914,9 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
             onClick={(e) => e.stopPropagation()}
             className="flex h-full w-full max-w-3xl flex-col border-l border-white/10 bg-[#0d192c] shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3.5 sm:px-5 sm:py-4">
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-white">
                   <Camera className="h-4 w-4 text-indigo-300" />
                   Photo Approvals
                   <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[11px] font-bold text-indigo-200">
@@ -1929,17 +1931,19 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 type="button"
                 onClick={() => setPhotoDrawerOpen(false)}
                 aria-label="Close drawer"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-5">{renderPhotoApprovalsContent()}</div>
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5">
+              {renderPhotoApprovalsContent()}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Payout History Slide-Over Drawer */}
+      {/* Payout History Slide-Over Drawer (full-screen safe-area sheet on mobile) */}
       {historyDrawerOpen && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
@@ -1952,9 +1956,9 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
             onClick={(e) => e.stopPropagation()}
             className="flex h-full w-full max-w-2xl flex-col border-l border-white/10 bg-[#0d192c] shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3.5 sm:px-5 sm:py-4">
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-white">
+                <h2 className="flex flex-wrap items-center gap-2 text-base font-bold text-white">
                   <History className="h-4 w-4 text-cyan-300" />
                   Payout History &amp; Batches
                   <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-200">
@@ -1969,12 +1973,14 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 type="button"
                 onClick={() => setHistoryDrawerOpen(false)}
                 aria-label="Close drawer"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-5">{renderPayoutHistoryContent()}</div>
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5">
+              {renderPayoutHistoryContent()}
+            </div>
           </div>
         </div>
       )}
