@@ -695,6 +695,45 @@ function normalizeCountryLabel(raw: string | null | undefined): string | null {
   return clean.toLowerCase();
 }
 
+let cachedCountryNameToIso2: Map<string, string> | null = null;
+
+/**
+ * Resolves either an ISO-2 country code (e.g. "GB") or an English country name
+ * (e.g. "United Kingdom") to an uppercase ISO-2 code using Intl.DisplayNames.
+ */
+export function resolveCountryIso2(raw: string | null | undefined): string | null {
+  const clean = (raw ?? '').trim();
+  if (!clean) return null;
+  if (clean.length === 2 && /^[a-zA-Z]{2}$/.test(clean)) {
+    return clean.toUpperCase();
+  }
+  if (!cachedCountryNameToIso2) {
+    cachedCountryNameToIso2 = new Map<string, string>();
+    try {
+      const dn = new Intl.DisplayNames(['en'], { type: 'region' });
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      for (let i = 0; i < letters.length; i += 1) {
+        for (let j = 0; j < letters.length; j += 1) {
+          const code = letters[i] + letters[j];
+          const name = dn.of(code);
+          if (name && name !== code && !name.toLowerCase().includes('unknown region')) {
+            cachedCountryNameToIso2.set(name.trim().toLowerCase(), code);
+          }
+        }
+      }
+    } catch {
+      // ignore if Intl.DisplayNames unavailable
+    }
+  }
+  const lower = clean.toLowerCase();
+  const exact = cachedCountryNameToIso2.get(lower);
+  if (exact) return exact;
+  for (const [name, code] of cachedCountryNameToIso2.entries()) {
+    if (name.includes(lower) || lower.includes(name)) return code;
+  }
+  return null;
+}
+
 /**
  * Filters delivery/dispatch zones to match the visitor's detected country
  * (ISO-2 code like "NG"/"GB"/"US" or full name like "Nigeria").

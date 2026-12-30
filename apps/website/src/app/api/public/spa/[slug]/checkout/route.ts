@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveCountryIso2 } from "@hotel-pms/types";
 import { resolveBookingOrigin } from "@/lib/booking-engine/request-origin";
 import { readCustomerSessionFromRequest } from "@/lib/spa-customer-auth";
 import { initializeSpaOnlineCheckout } from "@/lib/spa-online-checkout";
+import { detectVisitorCountryFromHeaders } from "@/lib/visitor-country";
 
 const CheckoutSchema = z.object({
   locationCode: z.string().optional().nullable(),
@@ -16,6 +18,7 @@ const CheckoutSchema = z.object({
   fulfillmentMode: z.enum(["PICKUP", "DELIVERY"]).optional().default("PICKUP"),
   deliveryAddress: z.string().trim().max(300).optional().nullable(),
   deliveryZoneId: z.string().trim().max(64).optional().nullable(),
+  country: z.string().trim().max(80).optional().nullable(),
   currency: z.string().trim().min(3).max(3).optional().nullable(),
   items: z
     .array(
@@ -81,11 +84,8 @@ export async function POST(
   try {
     const origin = resolveBookingOrigin(req.headers, process.env.NEXT_PUBLIC_BOOKING_URL);
     const detectedCountry =
-      req.headers.get("x-vercel-ip-country") ||
-      req.headers.get("cf-ipcountry") ||
-      req.headers.get("x-country-code") ||
-      req.headers.get("x-geo-country") ||
-      null;
+      resolveCountryIso2(body.country) ||
+      detectVisitorCountryFromHeaders(req.headers);
     const initialized = await initializeSpaOnlineCheckout({
       slug,
       origin,

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { resolvePublicSpaTarget } from '@/lib/spa-booking';
 import { hasPublicMobileDispatch } from '@/lib/spa-mobile-entitlements';
+import { detectVisitorCountryFromHeaders } from '@/lib/visitor-country';
 import { extractTherapistDispatchZones, extractSpaOperatingMode } from '@hotel-pms/types';
 
 const ApplySchema = z.object({
@@ -89,11 +90,7 @@ export async function GET(
 
     const visitorCountry =
       req.nextUrl.searchParams.get('country')?.toUpperCase() ||
-      req.headers.get('x-vercel-ip-country')?.toUpperCase() ||
-      req.headers.get('cf-ipcountry')?.toUpperCase() ||
-      req.headers.get('x-country-code')?.toUpperCase() ||
-      req.headers.get('x-geo-country')?.toUpperCase() ||
-      null;
+      detectVisitorCountryFromHeaders(req.headers);
 
     return NextResponse.json({
       spaName: property.name,

@@ -331,6 +331,7 @@ export function ProductsPageClient({
           deliveryAddress: effectiveFulfillment === "DELIVERY" ? deliveryAddress.trim() : null,
           deliveryZoneId:
             effectiveFulfillment === "DELIVERY" && zoneMatch.zone ? zoneMatch.zone.id : null,
+          country: selectedCountry || visitorCountry || undefined,
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
           customerEmail: customerEmail.trim(),
@@ -1154,7 +1155,7 @@ export function ProductsPageClient({
                     <span className="tabular-nums">{fmtNaira(netPayable)}</span>
                   </div>
                   {paymentMode !== "PAY_AT_SPA" && (
-                    <CurrencyEstimateNote slug={slug} baseAmount={netPayable} />
+                    <CurrencyEstimateNote slug={slug} baseAmount={netPayable} country={selectedCountry || visitorCountry} />
                   )}
                 </div>
 

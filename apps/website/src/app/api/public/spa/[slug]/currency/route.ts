@@ -4,11 +4,13 @@ import {
   SPA_SUPPORTED_CURRENCIES,
   extractSpaMobileDispatchConfig,
   getLiveFxRates,
+  resolveCountryIso2,
   resolveFlutterwaveCheckoutCurrency,
   type SpaCurrencyCode,
 } from '@hotel-pms/types';
 import { resolvePublicSpaTarget } from '@/lib/spa-booking';
 import { hasPublicMobileDispatch } from '@/lib/spa-mobile-entitlements';
+import { detectVisitorCountryFromHeaders } from '@/lib/visitor-country';
 
 /**
  * Automatically detects the visitor's country from edge/proxy geo headers,
@@ -43,13 +45,9 @@ export async function GET(
 
     const detectedCountry =
       req.nextUrl.searchParams.get('country') ||
-      req.headers.get('x-vercel-ip-country') ||
-      req.headers.get('cf-ipcountry') ||
-      req.headers.get('x-country-code') ||
-      req.headers.get('x-geo-country') ||
-      null;
+      detectVisitorCountryFromHeaders(req.headers);
 
-    const normalizedCountry = detectedCountry ? detectedCountry.toUpperCase() : null;
+    const normalizedCountry = resolveCountryIso2(detectedCountry);
     const requestedOverride = req.nextUrl.searchParams.get('currency')?.toUpperCase() || null;
 
     if (!hasDispatch || !mobileConfig.enableMultiCurrency) {

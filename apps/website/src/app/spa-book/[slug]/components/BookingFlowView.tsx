@@ -66,6 +66,7 @@ type BookingFlowViewProps = {
   onDeliveryAddressChange: (v: string) => void;
   selectedDeliveryZoneId: string;
   onDeliveryZoneIdChange: (id: string) => void;
+  onSelectedCountryChange?: (country: string) => void;
   guestCount?: number;
   onGuestCountChange?: (count: number) => void;
   groupMode?: "SEQUENTIAL" | "PARALLEL";
@@ -231,8 +232,10 @@ export function BookingFlowView(p: BookingFlowViewProps) {
     const match = filterZonesByVisitorCountry(dispatchZones, visitorCountry);
     if (match.isFiltered && match.matchedCountry) {
       setSelectedCountry(match.matchedCountry);
+      p.onSelectedCountryChange?.(match.matchedCountry);
     } else if (!selectedCountry) {
       setSelectedCountry(availableCountries[0]);
+      p.onSelectedCountryChange?.(availableCountries[0]);
     }
   }, [visitorCountry, availableCountries]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -713,6 +716,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                               onChange={(e) => {
                                 userPickedCountryRef.current = true;
                                 setSelectedCountry(e.target.value);
+                                p.onSelectedCountryChange?.(e.target.value);
                                 p.onDeliveryZoneIdChange("");
                               }}
                               className="spa-field text-xs"
@@ -1058,7 +1062,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 <span>Total</span>
                 <span className="shrink-0 tabular-nums">{fmtNaira(netPayable)}</span>
               </div>
-              <CurrencyEstimateNote slug={p.slug} baseAmount={netPayable} />
+              <CurrencyEstimateNote slug={p.slug} baseAmount={netPayable} country={selectedCountry || visitorCountry} />
             </div>
           )}
 

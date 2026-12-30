@@ -74,6 +74,7 @@ export function BookPageClient({
   );
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [selectedDeliveryZoneId, setSelectedDeliveryZoneId] = useState("");
+  const [selectedCountry, setSelectedCountry] = useState("");
   const [guestCount, setGuestCount] = useState(1);
   const [groupMode, setGroupMode] = useState<"SEQUENTIAL" | "PARALLEL">("SEQUENTIAL");
   const [selectedEquipmentId, setSelectedEquipmentId] = useState("");
@@ -242,6 +243,7 @@ export function BookPageClient({
           body: JSON.stringify({
             locationCode,
             kind: "APPOINTMENT_PREPAY",
+            country: selectedCountry || spa.visitorCountry || undefined,
             customerName,
             customerPhone,
             customerEmail: customerEmail.trim(),
@@ -420,6 +422,7 @@ export function BookPageClient({
         }}
         selectedDeliveryZoneId={selectedDeliveryZoneId}
         onDeliveryZoneIdChange={setSelectedDeliveryZoneId}
+        onSelectedCountryChange={setSelectedCountry}
         guestCount={guestCount}
         onGuestCountChange={setGuestCount}
         groupMode={groupMode}

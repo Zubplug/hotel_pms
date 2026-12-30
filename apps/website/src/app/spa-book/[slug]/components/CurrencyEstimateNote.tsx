@@ -14,13 +14,15 @@ type CurrencyInfo = {
 
 const cache = new Map<string, Promise<CurrencyInfo | null>>();
 
-function fetchCurrencyInfo(slug: string): Promise<CurrencyInfo | null> {
-  const existing = cache.get(slug);
+function fetchCurrencyInfo(slug: string, country?: string | null): Promise<CurrencyInfo | null> {
+  const key = `${slug}::${(country ?? '').trim().toLowerCase()}`;
+  const existing = cache.get(key);
   if (existing) return existing;
-  const promise = fetch(`/api/public/spa/${encodeURIComponent(slug)}/currency`)
+  const qs = country?.trim() ? `?country=${encodeURIComponent(country.trim())}` : '';
+  const promise = fetch(`/api/public/spa/${encodeURIComponent(slug)}/currency${qs}`)
     .then(async (res) => (res.ok ? ((await res.json()) as CurrencyInfo) : null))
     .catch(() => null);
-  cache.set(slug, promise);
+  cache.set(key, promise);
   return promise;
 }
 
@@ -45,22 +47,24 @@ function formatLocalEstimate(amount: number, currencyCode: string): string {
 export function CurrencyEstimateNote({
   slug,
   baseAmount,
+  country,
 }: {
   slug: string;
   baseAmount: number;
+  country?: string | null;
 }) {
   const [info, setInfo] = useState<CurrencyInfo | null>(null);
 
   useEffect(() => {
     if (!slug) return;
     let active = true;
-    fetchCurrencyInfo(slug).then((data) => {
+    fetchCurrencyInfo(slug, country).then((data) => {
       if (active) setInfo(data);
     });
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, country]);
 
   if (!info || !info.enableMultiCurrency || baseAmount <= 0) return null;
   if (info.displayCurrency === info.baseCurrency && !info.estimatedLocalCurrency) return null;

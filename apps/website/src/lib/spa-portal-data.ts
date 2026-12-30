@@ -5,6 +5,7 @@ import { signPublicCatalogUrl } from "@hotel-pms/storage";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
+import { detectVisitorCountryFromHeaders } from "@/lib/visitor-country";
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
@@ -400,14 +401,7 @@ export async function loadSpaPortalData(
       visitorCountry: await (async () => {
         try {
           const h = await headers();
-          return (
-            h.get("x-vercel-ip-country")?.toUpperCase() ||
-            h.get("cf-ipcountry")?.toUpperCase() ||
-            h.get("x-country-code")?.toUpperCase() ||
-            h.get("x-geo-country")?.toUpperCase() ||
-            property.country ||
-            null
-          );
+          return detectVisitorCountryFromHeaders(h) || property.country || null;
         } catch {
           return property.country || null;
         }

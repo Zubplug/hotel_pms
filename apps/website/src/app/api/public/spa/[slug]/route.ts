@@ -4,6 +4,7 @@ import { signPublicCatalogUrl } from "@hotel-pms/storage";
 import { computePublicSpaSlots, resolvePublicSpaTarget, type OperatingHoursMap } from "@/lib/spa-booking";
 import { checkPackageEntitlement } from "@/lib/spa-entitlements";
 import { resolveSpaGatewayProvider } from "@/lib/spa-online-checkout";
+import { detectVisitorCountryFromHeaders } from "@/lib/visitor-country";
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
@@ -231,11 +232,7 @@ export async function GET(
       flatCalloutFee: extractSpaMobileDispatchConfig(location.deliveryFeeConfig).flatCalloutFee,
       visitorCountry:
         req.nextUrl.searchParams.get("country")?.toUpperCase() ||
-        req.headers.get("x-vercel-ip-country")?.toUpperCase() ||
-        req.headers.get("cf-ipcountry")?.toUpperCase() ||
-        req.headers.get("x-country-code")?.toUpperCase() ||
-        req.headers.get("x-geo-country")?.toUpperCase() ||
-        null,
+        detectVisitorCountryFromHeaders(req.headers),
       enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
       organizationName: property.bookingSite?.siteName || organization.name,
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,
