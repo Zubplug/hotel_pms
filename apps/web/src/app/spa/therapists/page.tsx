@@ -457,6 +457,26 @@ export default function SpaTherapistsPage() {
     await loadData();
   }
 
+  const [sackTarget, setSackTarget] = useState<TherapistItem | null>(null);
+  const [sacking, setSacking] = useState(false);
+
+  async function confirmSackTherapist() {
+    if (!sackTarget) return;
+    setSacking(true);
+    const res = await provider.spa.mutateSetup('therapists', 'DELETE', {
+      id: sackTarget.id,
+    });
+    setSacking(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    const payload = res.data as { message?: string } | null;
+    toast.success(payload?.message || `${sackTarget.displayName} has been sacked and removed.`);
+    setSackTarget(null);
+    await loadData();
+  }
+
   function openScheduleModal(th: TherapistItem) {
     const baseShifts: ShiftRow[] = WEEKDAY_LABELS.map((_, day) => {
       const existing = th.schedules?.find((s) => s.dayOfWeek === day);
@@ -803,6 +823,16 @@ export default function SpaTherapistsPage() {
                     >
                       {th.acceptingWalkIns ? 'Walk-ins Open' : 'By Appointment'}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setSackTarget(th)}
+                      aria-label={`Sack ${th.displayName}`}
+                      title={`Sack & remove ${th.displayName} from this property & organization`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Sack
+                    </button>
                   </div>
                 </div>
               );
@@ -810,6 +840,45 @@ export default function SpaTherapistsPage() {
           </div>
         )}
       </div>
+
+      {/* Sack / Remove Therapist Confirmation Modal */}
+      <SpaModal
+        open={Boolean(sackTarget)}
+        onOpenChange={(open) => {
+          if (!open && !sacking) setSackTarget(null);
+        }}
+        eyebrow="Termination & Access Removal"
+        title={sackTarget ? `Sack "${sackTarget.displayName}"?` : 'Sack Therapist'}
+        subtitle="This immediately removes the therapist from this property and revokes their organization access if they have no other branch assigned."
+        maxWidth="max-w-md"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={sacking}
+              onClick={() => setSackTarget(null)}
+              className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={sacking}
+              onClick={() => void confirmSackTherapist()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {sacking ? 'Removing…' : 'Sack & Remove'}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/[0.08] p-3.5 text-xs leading-relaxed text-rose-100/90">
+          <p>• Immediately revokes their role, property access, and (if no other branch remains) organization membership &amp; POS PIN.</p>
+          <p>• Unassigns them from upcoming pending/confirmed appointments so Reception is notified to assign another therapist.</p>
+          <p>• Permanently deletes the therapist profile, or safely archives it if they have completed past bookings/commissions.</p>
+        </div>
+      </SpaModal>
 
       {/* Add Practitioner Popup Modal */}
       <SpaModal

@@ -242,6 +242,53 @@ export async function POST(req: NextRequest) {
             }
           }
           results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_APPOINTMENT_THERAPIST_ASSIGNED') {
+          const appointmentId = String(payload.appointmentId || rawEvent.aggregateId);
+          const itemId = payload.itemId ? String(payload.itemId) : null;
+          const therapistId = payload.therapistId ? String(payload.therapistId) : null;
+          const roomId = payload.roomId ? String(payload.roomId) : null;
+
+          if (therapistId) {
+            const targetItem = await prisma.spaAppointmentItem.findFirst({
+              where: {
+                ...(itemId ? { id: itemId } : {}),
+                appointmentId,
+                appointment: { organizationId: property.organizationId, propertyId },
+              },
+              select: { id: true },
+            });
+
+            if (targetItem) {
+              await prisma.$transaction(async (tx) => {
+                await tx.spaAppointmentItem.update({
+                  where: { id: targetItem.id },
+                  data: {
+                    therapistId,
+                    ...(roomId ? { roomId } : {}),
+                  },
+                });
+                await tx.spaAppointmentItemTherapist.deleteMany({
+                  where: {
+                    appointmentItemId: targetItem.id,
+                    OR: [{ role: 'PRIMARY' }, { therapistId }],
+                  },
+                });
+                await tx.spaAppointmentItemTherapist.create({
+                  data: {
+                    appointmentItemId: targetItem.id,
+                    therapistId,
+                    role: 'PRIMARY',
+                    commissionShare: 1,
+                  },
+                });
+                await tx.spaTreatmentSession.updateMany({
+                  where: { appointmentItemId: targetItem.id },
+                  data: { therapistId },
+                });
+              });
+            }
+          }
+          results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_INTAKE_SAVED') {
           const appointmentId = String(payload.appointmentId || rawEvent.aggregateId);
           const intakes = Array.isArray(payload.intakes) ? payload.intakes : [];

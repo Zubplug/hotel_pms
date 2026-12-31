@@ -1124,6 +1124,10 @@ export async function updateSpaAppointmentStatus(params: {
           'Payment or an open hotel Room Folio is required before check-in. Collect payment in Spa POS first.',
         );
       }
+      const activeItems = existing.items.filter((i) => i.status !== 'CANCELLED');
+      if (activeItems.some((i) => !i.therapistId)) {
+        throw new Error('Please assign a therapist to all treatments before checking in this customer.');
+      }
       await tx.spaAppointment.update({
         where: { id: existing.id },
         data: { status: 'CHECKED_IN', checkedInAt: now },
@@ -1266,6 +1270,9 @@ export async function transitionSpaTreatmentSession(params: {
           throw new SpaPaymentRequiredError(
             'Payment or an open hotel Room Folio is required before starting treatment. Reception must collect payment in Spa POS first.',
           );
+        }
+        if (!session.therapistId && !session.appointmentItem?.therapistId) {
+          throw new Error('Please assign a therapist before starting this treatment.');
         }
       }
       if (session.therapistId) {

@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Shield,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import type { SpaStaffRoleCode, SpaStaffRoleOption } from '@/lib/spa/staff-role-assignment';
 import { SpaPageHeader, spaPrimaryBtnClass } from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaModal } from '@/components/spa/admin/SpaModal';
 
 type SpaTeamMember = {
   id: string;
@@ -265,6 +267,26 @@ export default function SpaTeamPage() {
     }
   }
 
+  const [sackTarget, setSackTarget] = useState<SpaTeamMember | null>(null);
+  const [sacking, setSacking] = useState(false);
+
+  async function confirmSackMember() {
+    if (!sackTarget) return;
+    setSacking(true);
+    try {
+      const res = await provider.spa.sackTeamMember(sackTarget.id);
+      if (res.error) throw new Error(res.error);
+      const payload = res.data as { message?: string } | null;
+      toast.success(payload?.message || `${sackTarget.firstName} ${sackTarget.lastName} sacked and removed.`);
+      setSackTarget(null);
+      await loadDirectory();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to sack staff member');
+    } finally {
+      setSacking(false);
+    }
+  }
+
   function copyValue(text: string, label: string) {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       void navigator.clipboard.writeText(text);
@@ -484,6 +506,15 @@ export default function SpaTeamPage() {
                           >
                             <Pencil className="h-3 w-3" /> Edit
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setSackTarget(m)}
+                            aria-label={`Sack ${m.firstName} ${m.lastName}`}
+                            title="Sack & remove staff (and linked therapist) from this property & organization"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-rose-300 hover:bg-rose-500/20"
+                          >
+                            <Trash2 className="h-3 w-3" /> Sack
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -494,6 +525,45 @@ export default function SpaTeamPage() {
           </div>
         )}
       </div>
+
+      {/* Sack Staff / Therapist Confirmation Modal */}
+      <SpaModal
+        open={Boolean(sackTarget)}
+        onOpenChange={(open) => {
+          if (!open && !sacking) setSackTarget(null);
+        }}
+        eyebrow="Termination & Access Removal"
+        title={sackTarget ? `Sack "${sackTarget.firstName} ${sackTarget.lastName}"?` : 'Sack Staff Member'}
+        subtitle="Immediately removes this staff member (and any linked therapist profile) from this property and revokes organization access if no other branch remains."
+        maxWidth="max-w-md"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={sacking}
+              onClick={() => setSackTarget(null)}
+              className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={sacking}
+              onClick={() => void confirmSackMember()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {sacking ? 'Removing…' : 'Sack & Remove'}
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/[0.08] p-3.5 text-xs leading-relaxed text-rose-100/90">
+          <p>• Revokes their property roles, outlet access, POS PIN, and (if no other branch remains) organization membership.</p>
+          <p>• If linked to a therapist profile, unassigns them from upcoming pending/confirmed bookings so Reception is alerted to reassign.</p>
+          <p>• Permanently deletes the linked therapist profile, or safely archives it if past bookings or commissions exist.</p>
+        </div>
+      </SpaModal>
 
       {/* Add / Edit Staff Modal */}
       {modalOpen && (

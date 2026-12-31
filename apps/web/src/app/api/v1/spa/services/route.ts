@@ -478,3 +478,105 @@ export async function PATCH(request: NextRequest) {
     return handleSpaApiError(error, 'Unable to update Spa service');
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const id = typeof body?.id === 'string' ? body.id.trim() : '';
+    const kind = body?.kind === 'CATEGORY' ? 'CATEGORY' : 'SERVICE';
+
+    if (!id) {
+      return NextResponse.json({ error: 'ID is required' }, { status: 400 });
+    }
+
+    if (kind === 'CATEGORY') {
+      const existing = await prisma.spaServiceCategory.findUnique({
+        where: { id },
+        include: { _count: { select: { services: true } } },
+      });
+      if (!existing) return NextResponse.json({ error: 'Category not found' }, { status: 404 });
+
+      const authResult = await authorizeSpaApi({
+        propertyId: existing.propertyId,
+        permission: { resource: 'spa.services', action: 'manage' },
+      });
+      if ('error' in authResult) return authResult.error;
+      if (existing.organizationId !== authResult.ctx.organizationId) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      if (existing._count.services > 0) {
+        return NextResponse.json(
+          { error: `Move or delete the ${existing._count.services} service(s) in this category first.` },
+          { status: 409 },
+        );
+      }
+
+      await prisma.spaServiceCategory.delete({ where: { id: existing.id } });
+      return NextResponse.json({ deleted: true, id: existing.id });
+    }
+
+    const existing = await prisma.spaService.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            appointmentItems: true,
+          },
+        },
+      },
+    });
+    if (!existing) return NextResponse.json({ error: 'Service not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: existing.propertyId,
+      permission: { resource: 'spa.services', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (existing.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    if (existing._count.appointmentItems > 0) {
+      // Preserve historical appointment & accounting integrity by archiving instead of hard deleting.
+      await prisma.$transaction(async (tx) => {
+        await tx.spaService.update({
+          where: { id: existing.id },
+          data: { isActive: false },
+        });
+        if (existing.posProductId) {
+          await tx.posProduct.update({
+            where: { id: existing.posProductId },
+            data: { isActive: false },
+          });
+        }
+      });
+
+      return NextResponse.json({
+        deleted: false,
+        deactivated: true,
+        id: existing.id,
+        message: `${existing.name} has ${existing._count.appointmentItems} past booking(s), so it was safely deactivated instead of permanently deleted.`,
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.spaService.delete({ where: { id: existing.id } });
+      if (existing.posProductId) {
+        await tx.posProduct.update({
+          where: { id: existing.posProductId },
+          data: { isActive: false },
+        }).catch(() => null);
+      }
+    });
+
+    return NextResponse.json({
+      deleted: true,
+      deactivated: false,
+      id: existing.id,
+      message: `${existing.name} deleted.`,
+    });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to delete Spa service');
+  }
+}

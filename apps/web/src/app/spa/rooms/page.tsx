@@ -5,9 +5,11 @@ import {
   Armchair,
   Check,
   DoorOpen,
+  Pencil,
   Plus,
   Search,
   Sparkles,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -48,6 +50,7 @@ type EquipmentItem = {
   quantity: number;
   extraFee?: string | number;
   status: string;
+  isActive?: boolean;
 };
 
 type ResourceItem = {
@@ -233,6 +236,148 @@ export default function SpaRoomsPage() {
     await loadData();
   }
 
+  const [editTarget, setEditTarget] = useState<
+    | { kind: 'ROOM'; item: RoomItem }
+    | { kind: 'RESOURCE'; item: ResourceItem }
+    | { kind: 'EQUIPMENT'; item: EquipmentItem }
+    | null
+  >(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    roomType: 'SINGLE',
+    resourceKind: 'HAIR_CHAIR',
+    capacity: 1,
+    turnaroundMinutes: 15,
+    quantity: 1,
+    extraFee: 0,
+  });
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: CreateKind;
+    id: string;
+    name: string;
+    isActive: boolean;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  function openEditRoom(rm: RoomItem) {
+    setEditTarget({ kind: 'ROOM', item: rm });
+    setEditForm({
+      name: rm.name,
+      roomType: rm.roomType,
+      resourceKind: 'HAIR_CHAIR',
+      capacity: rm.capacity,
+      turnaroundMinutes: rm.turnaroundMinutes,
+      quantity: 1,
+      extraFee: 0,
+    });
+  }
+
+  function openEditResource(resItem: ResourceItem) {
+    setEditTarget({ kind: 'RESOURCE', item: resItem });
+    setEditForm({
+      name: resItem.name,
+      roomType: 'SINGLE',
+      resourceKind: resItem.kind,
+      capacity: resItem.capacity,
+      turnaroundMinutes: resItem.turnaroundMinutes,
+      quantity: 1,
+      extraFee: 0,
+    });
+  }
+
+  function openEditEquipment(eq: EquipmentItem) {
+    setEditTarget({ kind: 'EQUIPMENT', item: eq });
+    setEditForm({
+      name: eq.name,
+      roomType: 'SINGLE',
+      resourceKind: 'HAIR_CHAIR',
+      capacity: 1,
+      turnaroundMinutes: 15,
+      quantity: eq.quantity,
+      extraFee: Number(eq.extraFee ?? 0),
+    });
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget || !editForm.name.trim()) return;
+    setSaving(true);
+    let res: { data: any; error: string | null };
+    if (editTarget.kind === 'ROOM') {
+      res = await provider.spa.mutateSetup('rooms', 'PATCH', {
+        kind: 'ROOM',
+        id: editTarget.item.id,
+        name: editForm.name.trim(),
+        roomType: editForm.roomType,
+        capacity: Number(editForm.capacity),
+        turnaroundMinutes: Number(editForm.turnaroundMinutes),
+      });
+    } else if (editTarget.kind === 'RESOURCE') {
+      res = await provider.spa.mutateSetup('resources', 'PATCH', {
+        id: editTarget.item.id,
+        name: editForm.name.trim(),
+        kind: editForm.resourceKind,
+        capacity: Number(editForm.capacity),
+        turnaroundMinutes: Number(editForm.turnaroundMinutes),
+      });
+    } else {
+      res = await provider.spa.mutateSetup('rooms', 'PATCH', {
+        kind: 'EQUIPMENT',
+        id: editTarget.item.id,
+        name: editForm.name.trim(),
+        quantity: Number(editForm.quantity),
+        extraFee: Number(editForm.extraFee || 0),
+      });
+    }
+    setSaving(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`${editForm.name.trim()} updated`);
+    setEditTarget(null);
+    await loadData();
+  }
+
+  async function toggleFacilityActive(kind: CreateKind, id: string, name: string, currentlyActive: boolean) {
+    const endpoint = kind === 'RESOURCE' ? 'resources' : 'rooms';
+    const body =
+      kind === 'RESOURCE'
+        ? { id, isActive: !currentlyActive }
+        : { kind, id, isActive: !currentlyActive };
+    const res = await provider.spa.mutateSetup(endpoint, 'PATCH', body);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(currentlyActive ? `${name} deactivated` : `${name} reactivated`);
+    await loadData();
+  }
+
+  async function confirmDeleteFacility() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    const endpoint = deleteTarget.kind === 'RESOURCE' ? 'resources' : 'rooms';
+    const body =
+      deleteTarget.kind === 'RESOURCE'
+        ? { id: deleteTarget.id }
+        : { kind: deleteTarget.kind, id: deleteTarget.id };
+    const res = await provider.spa.mutateSetup(endpoint, 'DELETE', body);
+    setDeleting(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    const payload = res.data as { message?: string; deactivated?: boolean } | null;
+    if (payload?.deactivated) {
+      toast.info(payload.message || `${deleteTarget.name} deactivated to protect past booking history.`);
+    } else {
+      toast.success(payload?.message || `${deleteTarget.name} deleted.`);
+    }
+    setDeleteTarget(null);
+    await loadData();
+  }
+
   const availableCount = useMemo(() => rooms.filter((r) => r.status === 'AVAILABLE').length, [rooms]);
 
   const normalizedQ = searchQuery.trim().toLowerCase();
@@ -413,28 +558,67 @@ export default function SpaRoomsPage() {
                 {filteredRooms.map((rm) => (
                   <div
                     key={rm.id}
-                    className="flex min-w-0 flex-col gap-3 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    className={cn(
+                      'flex min-w-0 flex-col gap-3 rounded-xl border bg-[#08111e] p-3.5 transition',
+                      rm.isActive ? 'border-white/[0.07]' : 'border-white/[0.04] opacity-70',
+                    )}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-words text-sm font-semibold text-white">{rm.name}</span>
-                        <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-slate-300">
-                          {rm.code}
-                        </span>
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="break-words text-sm font-semibold text-white">{rm.name}</span>
+                          <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                            {rm.code}
+                          </span>
+                          {!rm.isActive && (
+                            <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                              Inactive
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {rm.roomType.replace(/_/g, ' ')} · Capacity {rm.capacity} · {rm.turnaroundMinutes}m turnaround
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs text-slate-400">
-                        {rm.roomType.replace(/_/g, ' ')} · Capacity {rm.capacity} · {rm.turnaroundMinutes}m turnaround
-                      </p>
+                      <div className="w-full shrink-0 sm:w-40">
+                        <SpaSelect
+                          size="sm"
+                          value={rm.status}
+                          onValueChange={(val) => void updateRoomStatus(rm.id, val)}
+                          options={roomStatusOptions}
+                          searchable={false}
+                          aria-label={`Status for ${rm.name}`}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full shrink-0 sm:w-40">
-                      <SpaSelect
-                        size="sm"
-                        value={rm.status}
-                        onValueChange={(val) => void updateRoomStatus(rm.id, val)}
-                        options={roomStatusOptions}
-                        searchable={false}
-                        aria-label={`Status for ${rm.name}`}
-                      />
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-white/[0.06] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditRoom(rm)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/[0.09]"
+                      >
+                        <Pencil className="h-3 w-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void toggleFacilityActive('ROOM', rm.id, rm.name, rm.isActive)}
+                        className={cn(
+                          'rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition',
+                          rm.isActive
+                            ? 'border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                            : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20',
+                        )}
+                      >
+                        {rm.isActive ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ kind: 'ROOM', id: rm.id, name: rm.name, isActive: rm.isActive })}
+                        aria-label={`Delete ${rm.name}`}
+                        className="inline-flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 transition hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -490,7 +674,10 @@ export default function SpaRoomsPage() {
                 {filteredResources.map((resItem) => (
                   <div
                     key={resItem.id}
-                    className="flex min-w-0 items-start justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 text-xs"
+                    className={cn(
+                      'flex min-w-0 flex-col gap-2.5 rounded-xl border bg-[#08111e] p-3.5 text-xs transition',
+                      resItem.isActive ? 'border-white/[0.07]' : 'border-white/[0.04] opacity-70',
+                    )}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="break-words text-sm font-semibold text-white">{resItem.name}</p>
@@ -510,7 +697,41 @@ export default function SpaRoomsPage() {
                         <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9px] text-slate-400">
                           {resItem.legacyRoomId ? 'ROOM-LINKED' : 'STATION'}
                         </span>
+                        {!resItem.isActive && (
+                          <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                            Inactive
+                          </span>
+                        )}
                       </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-white/[0.06] pt-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditResource(resItem)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/[0.09]"
+                      >
+                        <Pencil className="h-3 w-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void toggleFacilityActive('RESOURCE', resItem.id, resItem.name, resItem.isActive)}
+                        className={cn(
+                          'rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition',
+                          resItem.isActive
+                            ? 'border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                            : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20',
+                        )}
+                      >
+                        {resItem.isActive ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ kind: 'RESOURCE', id: resItem.id, name: resItem.name, isActive: resItem.isActive })}
+                        aria-label={`Delete ${resItem.name}`}
+                        className="inline-flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 transition hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -563,29 +784,278 @@ export default function SpaRoomsPage() {
               />
             ) : (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredEquipment.map((eq) => (
-                  <div
-                    key={eq.id}
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 text-xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-semibold text-white">{eq.name}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-400">
-                        Qty: {eq.quantity} · Status: {eq.status}
-                      </p>
+                {filteredEquipment.map((eq) => {
+                  const active = eq.isActive !== false;
+                  return (
+                    <div
+                      key={eq.id}
+                      className={cn(
+                        'flex min-w-0 flex-col gap-2.5 rounded-xl border bg-[#08111e] p-3.5 text-xs transition',
+                        active ? 'border-white/[0.07]' : 'border-white/[0.04] opacity-70',
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="break-words text-sm font-semibold text-white">{eq.name}</p>
+                            {!active && (
+                              <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                                Inactive
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            Qty: {eq.quantity} · Status: {eq.status}
+                          </p>
+                        </div>
+                        {Number(eq.extraFee ?? 0) > 0 && (
+                          <span className="shrink-0 rounded-md border border-[#d4a853]/30 bg-[#d4a853]/15 px-2 py-0.5 font-semibold text-[#e5c177] tabular-nums">
+                            +₦{Number(eq.extraFee).toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-white/[0.06] pt-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditEquipment(eq)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/[0.09]"
+                        >
+                          <Pencil className="h-3 w-3" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleFacilityActive('EQUIPMENT', eq.id, eq.name, active)}
+                          className={cn(
+                            'rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition',
+                            active
+                              ? 'border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                              : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20',
+                          )}
+                        >
+                          {active ? 'Deactivate' : 'Reactivate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget({ kind: 'EQUIPMENT', id: eq.id, name: eq.name, isActive: active })}
+                          aria-label={`Delete ${eq.name}`}
+                          className="inline-flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 transition hover:bg-rose-500/20"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
-                    {Number(eq.extraFee ?? 0) > 0 && (
-                      <span className="shrink-0 rounded-md border border-[#d4a853]/30 bg-[#d4a853]/15 px-2 py-0.5 font-semibold text-[#e5c177] tabular-nums">
-                        +₦{Number(eq.extraFee).toLocaleString()}
-                      </span>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </SpaSectionCard>
         )}
       </div>
+
+      {/* Edit Room / Station / Equipment Modal */}
+      <SpaModal
+        open={Boolean(editTarget)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setEditTarget(null);
+        }}
+        eyebrow="Edit Facility"
+        title={editTarget ? `Edit "${editTarget.item.name}"` : 'Edit Facility'}
+        subtitle="Changes save immediately and sync to booking schedules and Spa POS."
+        maxWidth="max-w-lg"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setEditTarget(null)}
+              className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="spa-facility-edit-form"
+              disabled={saving}
+              className="rounded-xl bg-[#d894a3] px-4 py-2 text-xs font-bold text-[#15080d] hover:brightness-105 disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save Changes'}
+            </button>
+          </div>
+        }
+      >
+        <form id="spa-facility-edit-form" onSubmit={(e) => void saveEdit(e)} className="space-y-3 text-xs">
+          <div>
+            <label className="mb-1 block font-semibold text-slate-300">Name</label>
+            <input
+              required
+              value={editForm.name}
+              onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+              className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+            />
+          </div>
+
+          {editTarget?.kind === 'ROOM' && (
+            <>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-300">Room Type</label>
+                <SpaSelect
+                  size="sm"
+                  value={editForm.roomType}
+                  onValueChange={(val) => setEditForm((f) => ({ ...f, roomType: val }))}
+                  searchable={false}
+                  options={SPA_ROOM_TYPES.map((t) => ({
+                    value: t,
+                    label: SPA_ROOM_TYPE_LABELS[t] || t,
+                  }))}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-300">Capacity</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={editForm.capacity}
+                    onChange={(e) => setEditForm((f) => ({ ...f, capacity: Number(e.target.value) }))}
+                    className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-300">Turnaround (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={editForm.turnaroundMinutes}
+                    onChange={(e) => setEditForm((f) => ({ ...f, turnaroundMinutes: Number(e.target.value) }))}
+                    className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {editTarget?.kind === 'RESOURCE' && (
+            <>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-300">Station Type</label>
+                <SpaSelect
+                  size="sm"
+                  value={editForm.resourceKind}
+                  onValueChange={(val) => setEditForm((f) => ({ ...f, resourceKind: val }))}
+                  options={SPA_RESOURCE_KINDS.map((k) => ({
+                    value: k,
+                    label: SPA_RESOURCE_KIND_LABELS[k] || k,
+                  }))}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-300">Capacity</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={editForm.capacity}
+                    onChange={(e) => setEditForm((f) => ({ ...f, capacity: Number(e.target.value) }))}
+                    className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-slate-300">Turnaround (min)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={editForm.turnaroundMinutes}
+                    onChange={(e) => setEditForm((f) => ({ ...f, turnaroundMinutes: Number(e.target.value) }))}
+                    className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {editTarget?.kind === 'EQUIPMENT' && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block font-semibold text-slate-300">Quantity</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={editForm.quantity}
+                  onChange={(e) => setEditForm((f) => ({ ...f, quantity: Number(e.target.value) }))}
+                  className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-slate-300">Add-On Fee (₦)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={editForm.extraFee}
+                  onChange={(e) => setEditForm((f) => ({ ...f, extraFee: Number(e.target.value) }))}
+                  className="h-10 w-full rounded-xl border border-white/[0.11] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                />
+              </div>
+            </div>
+          )}
+        </form>
+      </SpaModal>
+
+      {/* Delete / Deactivate Confirmation Modal */}
+      <SpaModal
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        eyebrow="Facility Removal"
+        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : 'Delete Facility'}
+        subtitle="If this item has never been booked, it will be permanently deleted. If it has past booking history, it will be safely deactivated instead."
+        maxWidth="max-w-md"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(null)}
+              className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            {deleteTarget?.isActive && (
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  const target = deleteTarget;
+                  setDeleteTarget(null);
+                  await toggleFacilityActive(target.kind, target.id, target.name, true);
+                }}
+                className="rounded-xl border border-amber-400/35 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                Deactivate Instead
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void confirmDeleteFacility()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-bold text-white hover:bg-rose-400 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deleting ? 'Removing…' : 'Confirm Delete'}
+            </button>
+          </div>
+        }
+      >
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.07] p-3.5 text-xs leading-relaxed text-rose-100/90">
+          Deactivating immediately removes it from new bookings while protecting all historical appointments and reports.
+        </div>
+      </SpaModal>
 
       {/* Add Room / Station / Equipment Popup Modal */}
       <SpaModal

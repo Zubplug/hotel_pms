@@ -272,18 +272,6 @@ export default function SpaManagerDashboardPage() {
     }
   }
 
-  async function handleQuickCheckIn(appointmentId: string) {
-    setBusyId(appointmentId);
-    const res = await provider.spa.updateAppointmentStatus(appointmentId, 'CHECK_IN');
-    setBusyId(null);
-    if (res.error) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success('Guest checked in');
-    await loadCommandCenter(true);
-  }
-
   async function handleMarkRoomReady(roomId: string) {
     setBusyId(roomId);
     const res = await provider.spa.updateRoomStatus(roomId, 'AVAILABLE');
@@ -490,14 +478,9 @@ export default function SpaManagerDashboardPage() {
                     {delayMinutes}m overdue · {item.service?.name || 'Treatment'} ({formatTimeShort(appointment.scheduledStart)})
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={busyId === appointment.id}
-                  onClick={() => void handleQuickCheckIn(appointment.id)}
-                  className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
-                >
-                  Check In
-                </button>
+                <span className="shrink-0 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
+                  Overdue
+                </span>
               </div>
             ))}
           </div>

@@ -5,9 +5,12 @@ import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { updateSpaAppointmentStatus } from '@/lib/spa/appointment-service';
 
 const patchSchema = z.object({
-  action: z.enum(['CONFIRM', 'CHECK_IN', 'CANCEL', 'NO_SHOW', 'RESCHEDULE']),
+  action: z.enum(['CONFIRM', 'CHECK_IN', 'CANCEL', 'NO_SHOW', 'RESCHEDULE', 'ASSIGN_THERAPIST']),
   reason: z.string().trim().max(300).nullable().optional(),
   scheduledStart: z.string().datetime().optional(),
+  itemId: z.string().min(1).optional(),
+  therapistId: z.string().min(1).optional(),
+  roomId: z.string().min(1).nullable().optional(),
 });
 
 export async function PATCH(
@@ -96,6 +99,73 @@ export async function PATCH(
             scheduledStart: nextStart,
             scheduledEnd: nextEnd,
             notes: nextNotes,
+          },
+        });
+      });
+
+      return NextResponse.json({ appointment });
+    }
+
+    if (parsed.data.action === 'ASSIGN_THERAPIST') {
+      if (['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(existing.status)) {
+        return NextResponse.json(
+          { error: `Cannot assign therapist on a ${existing.status.toLowerCase()} appointment.` },
+          { status: 409 },
+        );
+      }
+      if (!parsed.data.therapistId) {
+        return NextResponse.json({ error: 'Therapist is required.' }, { status: 400 });
+      }
+
+      const targetItem = await prisma.spaAppointmentItem.findFirst({
+        where: {
+          ...(parsed.data.itemId ? { id: parsed.data.itemId } : {}),
+          appointmentId: existing.id,
+        },
+        select: { id: true },
+      });
+      if (!targetItem) {
+        return NextResponse.json({ error: 'Appointment item not found.' }, { status: 404 });
+      }
+
+      const appointment = await prisma.$transaction(async (tx) => {
+        await tx.spaAppointmentItem.update({
+          where: { id: targetItem.id },
+          data: {
+            therapistId: parsed.data.therapistId,
+            ...(parsed.data.roomId ? { roomId: parsed.data.roomId } : {}),
+          },
+        });
+        await tx.spaAppointmentItemTherapist.deleteMany({
+          where: {
+            appointmentItemId: targetItem.id,
+            OR: [{ role: 'PRIMARY' }, { therapistId: parsed.data.therapistId! }],
+          },
+        });
+        await tx.spaAppointmentItemTherapist.create({
+          data: {
+            appointmentItemId: targetItem.id,
+            therapistId: parsed.data.therapistId!,
+            role: 'PRIMARY',
+            commissionShare: 1,
+          },
+        });
+        await tx.spaTreatmentSession.updateMany({
+          where: { appointmentItemId: targetItem.id },
+          data: { therapistId: parsed.data.therapistId! },
+        });
+        return tx.spaAppointment.findUnique({
+          where: { id: existing.id },
+          include: {
+            items: {
+              include: {
+                service: true,
+                therapist: true,
+                therapists: { include: { therapist: true } },
+                room: true,
+                session: true,
+              },
+            },
           },
         });
       });

@@ -362,35 +362,37 @@ export default function SpaLiveOperationsPage() {
                         <span>{item.room?.name || 'Room'}</span>
                       </div>
 
-                      <div className="flex gap-2">
-                        {sess.status === 'IN_PROGRESS' ? (
+                      {!isAdminShell && (
+                        <div className="flex gap-2">
+                          {sess.status === 'IN_PROGRESS' ? (
+                            <button
+                              type="button"
+                              disabled={busyId === sess.id}
+                              onClick={() => void handleSessionAction(sess.id, 'PAUSE')}
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-amber-400/30 bg-amber-500/10 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+                            >
+                              <Pause className="h-3.5 w-3.5" /> Pause
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyId === sess.id}
+                              onClick={() => void handleSessionAction(sess.id, 'RESUME')}
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-teal-400/30 bg-teal-500/10 py-1.5 text-xs font-semibold text-teal-200 transition hover:bg-teal-500/20 disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" /> Resume
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={busyId === sess.id}
-                            onClick={() => void handleSessionAction(sess.id, 'PAUSE')}
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-amber-400/30 bg-amber-500/10 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+                            onClick={() => void handleSessionAction(sess.id, 'COMPLETE')}
+                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-teal-400 py-1.5 text-xs font-semibold text-[#041b17] transition hover:bg-teal-300 disabled:opacity-50"
                           >
-                            <Pause className="h-3.5 w-3.5" /> Pause
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Complete
                           </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busyId === sess.id}
-                            onClick={() => void handleSessionAction(sess.id, 'RESUME')}
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-teal-400/30 bg-teal-500/10 py-1.5 text-xs font-semibold text-teal-200 transition hover:bg-teal-500/20 disabled:opacity-50"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" /> Resume
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busyId === sess.id}
-                          onClick={() => void handleSessionAction(sess.id, 'COMPLETE')}
-                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-teal-400 py-1.5 text-xs font-semibold text-[#041b17] transition hover:bg-teal-300 disabled:opacity-50"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Complete
-                        </button>
-                      </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

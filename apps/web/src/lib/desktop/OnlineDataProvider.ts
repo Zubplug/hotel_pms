@@ -949,6 +949,14 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       invalidateSpaReadCache();
       return res;
     },
+    assignAppointmentTherapist: async (appointmentId: string, itemId: string, therapistId: string, roomId?: string | null) => {
+      const res = await apiFetchResult(`/api/v1/spa/appointments/${encodeURIComponent(appointmentId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'ASSIGN_THERAPIST', itemId, therapistId, roomId: roomId ?? null }),
+      });
+      invalidateSpaReadCache();
+      return res;
+    },
     transitionSession: async (sessionId: string, action, payload) => {
       const res = await apiFetchResult(`/api/v1/spa/sessions/${encodeURIComponent(sessionId)}/transition`, {
         method: 'POST',
@@ -1151,5 +1159,7 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       apiFetchResult('/api/v1/spa/team', { method: 'POST', body: JSON.stringify(data) }),
     updateTeamMember: async (data) =>
       apiFetchResult('/api/v1/spa/team', { method: 'PATCH', body: JSON.stringify(data) }),
+    sackTeamMember: async (id) =>
+      apiFetchResult('/api/v1/spa/team', { method: 'DELETE', body: JSON.stringify({ id }) }),
   },
 };

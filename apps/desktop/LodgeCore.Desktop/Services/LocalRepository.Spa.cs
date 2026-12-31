@@ -681,6 +681,15 @@ public partial class LocalRepository
                 throw new InvalidOperationException($"Cannot check in an appointment in {currentStatus} state");
             if (!IsAppointmentClearedForService(snapshot, app))
                 throw new InvalidOperationException("Payment or an open hotel Room Folio is required before check-in. Collect payment in Spa POS first.");
+            if (app["items"] is JsonArray checkItems)
+            {
+                var hasUnassigned = checkItems.OfType<JsonObject>().Any(it =>
+                    !string.Equals(it["status"]?.GetValue<string>(), "CANCELLED", StringComparison.OrdinalIgnoreCase) &&
+                    string.IsNullOrWhiteSpace(it["therapistId"]?.GetValue<string>()) &&
+                    (it["therapists"] is not JsonArray thArr || thArr.Count == 0));
+                if (hasUnassigned)
+                    throw new InvalidOperationException("Please assign a therapist to all treatments before checking in this customer.");
+            }
             app["status"] = "CHECKED_IN";
             app["checkedInAt"] = nowIso;
             if (app["items"] is JsonArray items)
@@ -847,6 +856,97 @@ public partial class LocalRepository
         return new JsonObject { ["appointment"] = app.DeepClone() };
     }
 
+    public async Task<JsonObject> AssignSpaAppointmentTherapistAsync(string appointmentId, string itemId, string therapistId, string? roomId, string propertyId, string userId, string deviceId)
+    {
+        var snapshot = await LoadSpaSnapshotObjectAsync();
+        var appointments = snapshot["appointments"] as JsonArray ?? new JsonArray();
+        var app = appointments.OfType<JsonObject>().FirstOrDefault(a => a["id"]?.GetValue<string>() == appointmentId)
+            ?? throw new InvalidOperationException("Appointment not found locally");
+
+        var currentStatus = app["status"]?.GetValue<string>() ?? "";
+        if (currentStatus is "COMPLETED" or "CANCELLED" or "NO_SHOW")
+        {
+            throw new InvalidOperationException($"Cannot assign therapist on a {currentStatus.ToLowerInvariant()} appointment.");
+        }
+
+        var items = app["items"] as JsonArray ?? new JsonArray();
+        var item = items.OfType<JsonObject>().FirstOrDefault(i => i["id"]?.GetValue<string>() == itemId)
+            ?? items.OfType<JsonObject>().FirstOrDefault()
+            ?? throw new InvalidOperationException("Appointment item not found locally");
+
+        var resolvedItemId = item["id"]?.GetValue<string>() ?? itemId;
+        var therapists = snapshot["therapists"] as JsonArray ?? new JsonArray();
+        var therapistObj = therapists.OfType<JsonObject>().FirstOrDefault(t => t["id"]?.GetValue<string>() == therapistId);
+        var therapistName = therapistObj?["displayName"]?.GetValue<string>()
+            ?? therapistObj?["name"]?.GetValue<string>()
+            ?? "Assigned Specialist";
+
+        item["therapistId"] = therapistId;
+        item["therapist"] = new JsonObject
+        {
+            ["id"] = therapistId,
+            ["displayName"] = therapistName,
+        };
+        item["therapists"] = new JsonArray
+        {
+            new JsonObject
+            {
+                ["therapistId"] = therapistId,
+                ["role"] = "PRIMARY",
+                ["therapist"] = new JsonObject
+                {
+                    ["id"] = therapistId,
+                    ["displayName"] = therapistName,
+                },
+            }
+        };
+
+        if (item["session"] is JsonObject linkedSession)
+        {
+            linkedSession["therapistId"] = therapistId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(roomId))
+        {
+            var rooms = snapshot["rooms"] as JsonArray ?? new JsonArray();
+            var roomObj = rooms.OfType<JsonObject>().FirstOrDefault(r => r["id"]?.GetValue<string>() == roomId);
+            item["roomId"] = roomId;
+            if (roomObj != null)
+            {
+                item["room"] = new JsonObject
+                {
+                    ["id"] = roomId,
+                    ["name"] = roomObj["name"]?.GetValue<string>() ?? "Room",
+                };
+            }
+        }
+
+        await SaveSpaSnapshotObjectAsync(snapshot);
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = $"spa-app-assign-therapist-{resolvedItemId}-{Guid.NewGuid():N}",
+            PropertyId = propertyId,
+            DeviceId = deviceId,
+            OperatorId = userId,
+            AggregateType = "SPA",
+            AggregateId = appointmentId,
+            EventType = "SPA_APPOINTMENT_THERAPIST_ASSIGNED",
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                appointmentId,
+                itemId = resolvedItemId,
+                therapistId,
+                roomId = string.IsNullOrWhiteSpace(roomId) ? null : roomId,
+            }, SpaJsonOptions),
+            Status = "PENDING"
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new JsonObject { ["appointment"] = app.DeepClone() };
+    }
+
     public async Task<JsonObject> TransitionSpaSessionAsync(string sessionId, string action, string payloadJson, string propertyId, string userId, string deviceId)
     {
         var extra = JsonNode.Parse(string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson)?.AsObject() ?? new JsonObject();
@@ -890,6 +990,14 @@ public partial class LocalRepository
             if (!IsAppointmentClearedForService(snapshot, targetApp))
             {
                 throw new InvalidOperationException("Payment or an open hotel Room Folio is required before starting treatment. Reception must collect payment in Spa POS first.");
+            }
+            var hasTherapist =
+                !string.IsNullOrWhiteSpace(targetSession["therapistId"]?.GetValue<string>()) ||
+                !string.IsNullOrWhiteSpace(targetItem["therapistId"]?.GetValue<string>()) ||
+                (targetItem["therapists"] is JsonArray itemTherapists && itemTherapists.Count > 0);
+            if (!hasTherapist)
+            {
+                throw new InvalidOperationException("Please assign a therapist before starting this treatment.");
             }
             targetSession["status"] = "IN_PROGRESS";
             targetSession["startedAt"] = now.ToString("O");

@@ -226,3 +226,102 @@ export async function PATCH(request: NextRequest) {
     return handleSpaApiError(error, 'Unable to update Spa room or equipment');
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const id = typeof body?.id === 'string' ? body.id.trim() : '';
+    const kind = body?.kind === 'EQUIPMENT' ? 'EQUIPMENT' : 'ROOM';
+    if (!id) return NextResponse.json({ error: 'ID is required' }, { status: 400 });
+
+    if (kind === 'EQUIPMENT') {
+      const existing = await prisma.spaEquipment.findUnique({ where: { id } });
+      if (!existing) return NextResponse.json({ error: 'Equipment not found' }, { status: 404 });
+
+      const authResult = await authorizeSpaApi({
+        propertyId: existing.propertyId,
+        permission: { resource: 'spa.rooms', action: 'manage' },
+      });
+      if ('error' in authResult) return authResult.error;
+      if (existing.organizationId !== authResult.ctx.organizationId) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      const usedCount = await prisma.spaAppointmentItem.count({
+        where: { equipmentId: existing.id },
+      });
+      if (usedCount > 0) {
+        await prisma.spaEquipment.update({
+          where: { id: existing.id },
+          data: { isActive: false, status: 'RETIRED' },
+        });
+        return NextResponse.json({
+          deleted: false,
+          deactivated: true,
+          id: existing.id,
+          message: `${existing.name} has ${usedCount} past booking(s), so it was safely deactivated instead of deleted.`,
+        });
+      }
+
+      await prisma.spaEquipment.delete({ where: { id: existing.id } });
+      return NextResponse.json({
+        deleted: true,
+        deactivated: false,
+        id: existing.id,
+        message: `${existing.name} deleted.`,
+      });
+    }
+
+    const existing = await prisma.spaRoom.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ error: 'Treatment room not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: existing.propertyId,
+      permission: { resource: 'spa.rooms', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (existing.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const [itemCount, sessionCount] = await Promise.all([
+      prisma.spaAppointmentItem.count({ where: { roomId: existing.id } }),
+      prisma.spaTreatmentSession.count({ where: { roomId: existing.id } }),
+    ]);
+
+    if (itemCount > 0 || sessionCount > 0) {
+      await prisma.$transaction(async (tx) => {
+        await tx.spaRoom.update({
+          where: { id: existing.id },
+          data: { isActive: false, status: 'MAINTENANCE' },
+        });
+        await tx.spaResource.updateMany({
+          where: { legacyRoomId: existing.id, organizationId: existing.organizationId },
+          data: { isActive: false, status: 'MAINTENANCE' },
+        });
+      });
+      return NextResponse.json({
+        deleted: false,
+        deactivated: true,
+        id: existing.id,
+        message: `${existing.name} has past booking history, so it was safely deactivated instead of deleted.`,
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.spaResource.deleteMany({
+        where: { legacyRoomId: existing.id, organizationId: existing.organizationId },
+      });
+      await tx.spaRoom.delete({ where: { id: existing.id } });
+    });
+
+    return NextResponse.json({
+      deleted: true,
+      deactivated: false,
+      id: existing.id,
+      message: `${existing.name} deleted.`,
+    });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to delete Spa room or equipment');
+  }
+}

@@ -463,3 +463,207 @@ export async function PATCH(request: NextRequest) {
     return handleSpaApiError(error, 'Unable to update therapist');
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const id = typeof body?.id === 'string' ? body.id.trim() : '';
+    if (!id) {
+      return NextResponse.json({ error: 'Therapist ID is required' }, { status: 400 });
+    }
+
+    const existing = await prisma.spaTherapist.findUnique({
+      where: { id },
+      include: {
+        staff: {
+          select: {
+            id: true,
+            userId: true,
+            propertyAccess: true,
+            posTokenVersion: true,
+          },
+        },
+        _count: {
+          select: {
+            appointmentItems: true,
+            consultationRooms: true,
+            appointmentRatings: true,
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Therapist not found' }, { status: 404 });
+    }
+
+    const authResult = await authorizeSpaApi({
+      propertyId: existing.propertyId,
+      permission: { resource: 'spa.therapists', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (existing.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const session = await auth();
+    const actorUserId = (session?.user as { id?: string } | undefined)?.id || '';
+
+    if (existing.staff?.userId && existing.staff.userId === actorUserId) {
+      return NextResponse.json(
+        { error: 'You cannot sack your own account.' },
+        { status: 400 },
+      );
+    }
+
+    if (existing.staff?.userId) {
+      const membership = await prisma.organizationMembership.findFirst({
+        where: {
+          userId: existing.staff.userId,
+          organizationId: existing.organizationId,
+        },
+        select: { role: true },
+      });
+      if (membership?.role?.toUpperCase() === 'OWNER') {
+        return NextResponse.json(
+          { error: 'The Organization Owner cannot be sacked from the therapists screen.' },
+          { status: 400 },
+        );
+      }
+    }
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      // 1. Revoke access on the linked Staff / User account for this property & organization.
+      let accessRevoked = false;
+      let removedFromOrg = false;
+      if (existing.staff) {
+        const currentAccess = Array.isArray(existing.staff.propertyAccess)
+          ? existing.staff.propertyAccess
+          : [];
+        const remainingAccess = currentAccess.filter((pid) => pid !== existing.propertyId);
+
+        if (existing.staff.userId) {
+          await tx.userRole.deleteMany({
+            where: {
+              userId: existing.staff.userId,
+              propertyId: existing.propertyId,
+            },
+          });
+          accessRevoked = true;
+        }
+
+        const noRemainingProperties = remainingAccess.length === 0;
+        await tx.staff.update({
+          where: { id: existing.staff.id },
+          data: {
+            propertyAccess: remainingAccess,
+            ...(noRemainingProperties
+              ? {
+                  posPinHash: null,
+                  posTokenVersion: { increment: 1 },
+                }
+              : {}),
+          },
+        });
+
+        if (noRemainingProperties && existing.staff.userId) {
+          await tx.organizationMembership.deleteMany({
+            where: {
+              userId: existing.staff.userId,
+              organizationId: existing.organizationId,
+            },
+          });
+          await tx.userRole.deleteMany({
+            where: {
+              userId: existing.staff.userId,
+              propertyId: null,
+            },
+          });
+          removedFromOrg = true;
+        }
+      }
+
+      // 2. Unassign from upcoming PENDING/BOOKED/CONFIRMED items so Reception gets alerted to reassign.
+      const futureItems = await tx.spaAppointmentItem.findMany({
+        where: {
+          therapistId: existing.id,
+          appointment: {
+            propertyId: existing.propertyId,
+            status: { in: ['PENDING', 'BOOKED', 'CONFIRMED'] },
+          },
+        },
+        select: { id: true },
+      });
+      const futureItemIds = futureItems.map((i) => i.id);
+      if (futureItemIds.length > 0) {
+        await tx.spaAppointmentItem.updateMany({
+          where: { id: { in: futureItemIds } },
+          data: { therapistId: null },
+        });
+        await tx.spaAppointmentItemTherapist.deleteMany({
+          where: { appointmentItemId: { in: futureItemIds }, therapistId: existing.id },
+        });
+        await tx.spaTreatmentSession.updateMany({
+          where: { appointmentItemId: { in: futureItemIds }, therapistId: existing.id },
+          data: { therapistId: null },
+        });
+      }
+
+      // 3. Delete therapist profile completely if no historical bookings/consults remain,
+      //    or safely archive & unlink if history exists so payroll/reports stay intact.
+      const remainingHistoryCount = await tx.spaAppointmentItem.count({
+        where: { therapistId: existing.id },
+      });
+      const hasHistory =
+        remainingHistoryCount > 0 ||
+        existing._count.consultationRooms > 0 ||
+        existing._count.appointmentRatings > 0;
+
+      if (hasHistory) {
+        await tx.spaTherapistService.deleteMany({ where: { therapistId: existing.id } });
+        await tx.spaTherapist.update({
+          where: { id: existing.id },
+          data: {
+            isActive: false,
+            acceptingWalkIns: false,
+            isConsultant: false,
+            staffId: null,
+          },
+        });
+        return {
+          deleted: false,
+          archived: true,
+          accessRevoked,
+          removedFromOrg,
+          unassignedCount: futureItemIds.length,
+        };
+      }
+
+      await tx.spaTherapist.delete({ where: { id: existing.id } });
+      return {
+        deleted: true,
+        archived: false,
+        accessRevoked,
+        removedFromOrg,
+        unassignedCount: futureItemIds.length,
+      };
+    });
+
+    const parts: string[] = [
+      outcome.deleted
+        ? `${existing.displayName} has been sacked and deleted.`
+        : `${existing.displayName} has been sacked, removed from the organization/property, and archived to protect past booking records.`,
+    ];
+    if (outcome.removedFromOrg) parts.push('Organization access revoked.');
+    if (outcome.unassignedCount > 0) {
+      parts.push(`${outcome.unassignedCount} upcoming appointment(s) marked Unassigned for Reception.`);
+    }
+
+    return NextResponse.json({
+      ...outcome,
+      id: existing.id,
+      message: parts.join(' '),
+    });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to sack therapist');
+  }
+}

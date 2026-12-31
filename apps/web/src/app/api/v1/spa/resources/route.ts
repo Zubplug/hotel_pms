@@ -215,3 +215,68 @@ export async function PATCH(request: NextRequest) {
     return handleSpaApiError(error, 'Unable to update Spa resource');
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const id = typeof body?.id === 'string' ? body.id.trim() : '';
+    if (!id) return NextResponse.json({ error: 'Resource ID is required' }, { status: 400 });
+
+    const existing = await prisma.spaResource.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ error: 'Station / resource not found' }, { status: 404 });
+
+    const authResult = await authorizeSpaApi({
+      propertyId: existing.propertyId,
+      permission: { resource: 'spa.rooms', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    if (existing.organizationId !== authResult.ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const [bookingCount, itemCount] = await Promise.all([
+      prisma.spaResourceBooking.count({ where: { resourceId: existing.id } }),
+      prisma.spaAppointmentItem.count({ where: { resourceId: existing.id } }),
+    ]);
+
+    if (bookingCount > 0 || itemCount > 0) {
+      await prisma.$transaction(async (tx) => {
+        await tx.spaResource.update({
+          where: { id: existing.id },
+          data: { isActive: false, status: 'MAINTENANCE' },
+        });
+        if (existing.legacyRoomId) {
+          await tx.spaRoom.updateMany({
+            where: { id: existing.legacyRoomId },
+            data: { isActive: false, status: 'MAINTENANCE' },
+          });
+        }
+      });
+      return NextResponse.json({
+        deleted: false,
+        deactivated: true,
+        id: existing.id,
+        message: `${existing.name} has past booking history, so it was safely deactivated instead of deleted.`,
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.spaResource.delete({ where: { id: existing.id } });
+      if (existing.legacyRoomId) {
+        const roomUsed = await tx.spaAppointmentItem.count({ where: { roomId: existing.legacyRoomId } });
+        if (roomUsed === 0) {
+          await tx.spaRoom.deleteMany({ where: { id: existing.legacyRoomId } });
+        }
+      }
+    });
+
+    return NextResponse.json({
+      deleted: true,
+      deactivated: false,
+      id: existing.id,
+      message: `${existing.name} deleted.`,
+    });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to delete Spa resource');
+  }
+}

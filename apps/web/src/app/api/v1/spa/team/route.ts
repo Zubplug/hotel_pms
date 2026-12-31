@@ -446,3 +446,203 @@ export async function PATCH(request: NextRequest) {
     return handleSpaApiError(error, 'Unable to update Spa team member');
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const id = typeof body?.id === 'string' ? body.id.trim() : '';
+    if (!id) {
+      return NextResponse.json({ error: 'Staff ID is required' }, { status: 400 });
+    }
+
+    const existing = await prisma.staff.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        spaTherapist: {
+          include: {
+            _count: {
+              select: {
+                appointmentItems: true,
+                consultationRooms: true,
+                appointmentRatings: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: 'Staff member not found' }, { status: 404 });
+    }
+
+    const targetPropertyId = existing.propertyAccess[0] || '';
+    const authResult = await authorizeSpaApi({
+      propertyId: targetPropertyId || undefined,
+      permission: { resource: 'spa.settings', action: 'manage' },
+    });
+    if ('error' in authResult) return authResult.error;
+    const { ctx } = authResult;
+
+    if (existing.organizationId !== ctx.organizationId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const activePropertyId = ctx.propertyId || targetPropertyId;
+    const session = await auth();
+    const actorUserId = (session?.user as { id?: string } | undefined)?.id || '';
+
+    if (existing.userId && existing.userId === actorUserId) {
+      return NextResponse.json(
+        { error: 'You cannot sack your own account.' },
+        { status: 400 },
+      );
+    }
+
+    if (existing.userId) {
+      const membership = await prisma.organizationMembership.findFirst({
+        where: { userId: existing.userId, organizationId: existing.organizationId },
+        select: { role: true },
+      });
+      if (membership?.role?.toUpperCase() === 'OWNER') {
+        return NextResponse.json(
+          { error: 'The Organization Owner cannot be sacked from Staff & Roles.' },
+          { status: 400 },
+        );
+      }
+    }
+
+    const fullName = `${existing.firstName} ${existing.lastName}`.trim() || existing.email;
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      // 1. Remove property access & outlet access at this property.
+      const remainingAccess = (existing.propertyAccess ?? []).filter((pid) => pid !== activePropertyId);
+      const noRemainingProperties = remainingAccess.length === 0;
+
+      if (activePropertyId && existing.userId) {
+        await tx.userRole.deleteMany({
+          where: { userId: existing.userId, propertyId: activePropertyId },
+        });
+      }
+
+      if (activePropertyId) {
+        const propertyOutlets = await tx.posOutlet.findMany({
+          where: { propertyId: activePropertyId },
+          select: { id: true },
+        });
+        if (propertyOutlets.length > 0) {
+          await tx.staffPosOutletAccess.deleteMany({
+            where: {
+              staffId: existing.id,
+              outletId: { in: propertyOutlets.map((o) => o.id) },
+            },
+          });
+        }
+      }
+
+      await tx.staff.update({
+        where: { id: existing.id },
+        data: {
+          propertyAccess: remainingAccess,
+          ...(noRemainingProperties
+            ? {
+                isActive: false,
+                deletedAt: new Date(),
+                posPinHash: null,
+                posTokenVersion: { increment: 1 },
+              }
+            : {}),
+        },
+      });
+
+      let removedFromOrg = false;
+      if (noRemainingProperties && existing.userId) {
+        await tx.organizationMembership.deleteMany({
+          where: { userId: existing.userId, organizationId: existing.organizationId },
+        });
+        await tx.userRole.deleteMany({
+          where: { userId: existing.userId, propertyId: null },
+        });
+        removedFromOrg = true;
+      }
+
+      // 2. If linked to a SpaTherapist profile at this property, unassign upcoming bookings & delete/archive it.
+      let therapistDeleted = false;
+      let therapistArchived = false;
+      let unassignedCount = 0;
+
+      if (existing.spaTherapist && (!activePropertyId || existing.spaTherapist.propertyId === activePropertyId)) {
+        const th = existing.spaTherapist;
+        const futureItems = await tx.spaAppointmentItem.findMany({
+          where: {
+            therapistId: th.id,
+            appointment: {
+              propertyId: th.propertyId,
+              status: { in: ['PENDING', 'BOOKED', 'CONFIRMED'] },
+            },
+          },
+          select: { id: true },
+        });
+        const futureItemIds = futureItems.map((i) => i.id);
+        unassignedCount = futureItemIds.length;
+
+        if (futureItemIds.length > 0) {
+          await tx.spaAppointmentItem.updateMany({
+            where: { id: { in: futureItemIds } },
+            data: { therapistId: null },
+          });
+          await tx.spaAppointmentItemTherapist.deleteMany({
+            where: { appointmentItemId: { in: futureItemIds }, therapistId: th.id },
+          });
+          await tx.spaTreatmentSession.updateMany({
+            where: { appointmentItemId: { in: futureItemIds }, therapistId: th.id },
+            data: { therapistId: null },
+          });
+        }
+
+        const remainingHistory = await tx.spaAppointmentItem.count({
+          where: { therapistId: th.id },
+        });
+        const hasHistory =
+          remainingHistory > 0 ||
+          th._count.consultationRooms > 0 ||
+          th._count.appointmentRatings > 0;
+
+        if (hasHistory) {
+          await tx.spaTherapistService.deleteMany({ where: { therapistId: th.id } });
+          await tx.spaTherapist.update({
+            where: { id: th.id },
+            data: {
+              isActive: false,
+              acceptingWalkIns: false,
+              isConsultant: false,
+              staffId: null,
+            },
+          });
+          therapistArchived = true;
+        } else {
+          await tx.spaTherapist.delete({ where: { id: th.id } });
+          therapistDeleted = true;
+        }
+      }
+
+      return { removedFromOrg, therapistDeleted, therapistArchived, unassignedCount };
+    });
+
+    const parts: string[] = [`${fullName} has been sacked and removed from this property.`];
+    if (outcome.removedFromOrg) parts.push('Organization access revoked.');
+    if (outcome.therapistDeleted) parts.push('Linked therapist profile deleted.');
+    if (outcome.therapistArchived) parts.push('Linked therapist profile archived to preserve past history.');
+    if (outcome.unassignedCount > 0) {
+      parts.push(`${outcome.unassignedCount} upcoming appointment(s) marked Unassigned for Reception.`);
+    }
+
+    return NextResponse.json({
+      success: true,
+      id: existing.id,
+      ...outcome,
+      message: parts.join(' '),
+    });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to sack Spa team member');
+  }
+}

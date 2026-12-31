@@ -859,6 +859,13 @@ public partial class MainPage : ContentPage
                         parameters?["scheduledStart"]?.ToString() ?? "",
                         parameters?["reason"]?.ToString());
                     break;
+                case "spa.assignAppointmentTherapist":
+                    responseData = await pmsInterop.SpaAssignAppointmentTherapistAsync(
+                        parameters?["appointmentId"]?.ToString() ?? "",
+                        parameters?["itemId"]?.ToString() ?? "",
+                        parameters?["therapistId"]?.ToString() ?? "",
+                        parameters?["roomId"]?.ToString());
+                    break;
                 case "spa.transitionSession":
                     responseData = await pmsInterop.SpaTransitionSessionAsync(
                         parameters?["sessionId"]?.ToString() ?? "",

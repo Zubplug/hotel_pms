@@ -638,6 +638,28 @@ export default function SpaCalendarPage() {
     await loadSnapshot(true);
   }
 
+  const unassignedAppointments = useMemo(() => {
+    return allAppointments.filter(
+      (app) =>
+        !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(app.status) &&
+        app.items.some((it) => it.status !== 'CANCELLED' && !it.therapistId && !(it.therapists?.length)),
+    );
+  }, [allAppointments]);
+
+  async function handleAssignTherapist(appointmentId: string, itemId: string, therapistId: string, roomId?: string | null) {
+    if (!therapistId) return;
+    setActionBusy(true);
+    const res = await provider.spa.assignAppointmentTherapist(appointmentId, itemId, therapistId, roomId ?? null);
+    setActionBusy(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    const chosen = snapshot?.therapists?.find((t) => t.id === therapistId)?.displayName || 'Therapist';
+    toast.success(`Assigned ${chosen} to appointment`);
+    await loadSnapshot(true);
+  }
+
   async function handleSendReminder(appointmentId: string) {
     setActionBusy(true);
     const res = await provider.spa.sendAppointmentReminder(appointmentId);
@@ -836,14 +858,16 @@ export default function SpaCalendarPage() {
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => openNewBookingDrawer()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] hover:brightness-105"
-          >
-            <Plus className="h-4 w-4" />
-            New Booking / Walk-In
-          </button>
+          {!isAdminShell && (
+            <button
+              type="button"
+              onClick={() => openNewBookingDrawer()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 py-2 text-xs font-semibold text-[#15080d] hover:brightness-105"
+            >
+              <Plus className="h-4 w-4" />
+              New Booking / Walk-In
+            </button>
+          )}
         </div>
       </div>
 
@@ -866,6 +890,37 @@ export default function SpaCalendarPage() {
           <div className="mt-1 text-2xl font-bold text-teal-300">{kpis.completed}</div>
         </div>
       </div>
+
+      {/* Unassigned Therapist Alert Strip */}
+      {unassignedAppointments.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/[0.09] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 sm:items-center">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/20 text-amber-300 sm:mt-0">
+              <UserCheck className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="text-xs font-bold text-amber-200">
+                {unassignedAppointments.length} appointment{unassignedAppointments.length === 1 ? '' : 's'} awaiting therapist assignment
+              </div>
+              <p className="text-[11px] text-amber-100/75">
+                {isAdminShell
+                  ? 'Reception / Cashier should assign a specialist before check-in.'
+                  : 'Assign a specialist now so bookings do not stay unassigned before check-in.'}
+              </p>
+            </div>
+          </div>
+          {!isAdminShell && (
+            <button
+              type="button"
+              onClick={() => setActiveAppointment(unassignedAppointments[0])}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              Assign Next ({unassignedAppointments[0].customerName})
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Department Filter Strip */}
       {calendarDeptTabs.length > 0 && (
@@ -977,7 +1032,13 @@ export default function SpaCalendarPage() {
                         <div>{app.items.map((i) => spaAppointmentItemDisplayName(i)).join(', ')}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-300">
-                        <div>{displayStaff}</div>
+                        {!firstItem?.therapistId && !(firstItem?.therapists?.length) && !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(app.status) ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                            <UserCheck className="h-3 w-3" /> Unassigned
+                          </span>
+                        ) : (
+                          <div>{displayStaff}</div>
+                        )}
                         <div className="text-[11px] text-slate-400">
                           {hasConsultation && !firstItem?.room?.name && !firstItem?.resourceId
                             ? `Virtual (${app.consultationRoom?.channel || 'Room pending'})`
@@ -1015,7 +1076,7 @@ export default function SpaCalendarPage() {
                               Room
                             </Link>
                           )}
-                          {(app.status === 'BOOKED' || app.status === 'CONFIRMED') && (
+                          {!isAdminShell && (app.status === 'BOOKED' || app.status === 'CONFIRMED') && (
                             <button
                               type="button"
                               onClick={() => void handleAppointmentAction(app.id, 'CHECK_IN')}
@@ -2297,7 +2358,7 @@ export default function SpaCalendarPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
                         <span className="inline-flex items-center gap-1">
-                          <UserCheck className="h-3.5 w-3.5 text-teal-400" />
+                          <UserCheck className={`h-3.5 w-3.5 ${!item.therapistId && !(item.therapists?.length) ? 'text-amber-300' : 'text-teal-400'}`} />
                           {displayStaff}
                         </span>
                         <span className="inline-flex items-center gap-1">
@@ -2310,6 +2371,52 @@ export default function SpaCalendarPage() {
                           </span>
                         )}
                       </div>
+                      {!isAdminShell &&
+                        !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(activeAppointment.status) &&
+                        item.status !== 'CANCELLED' && (
+                          <div
+                            className={`rounded-xl border p-2.5 space-y-1.5 ${
+                              !item.therapistId && !(item.therapists?.length)
+                                ? 'border-amber-400/40 bg-amber-500/[0.08]'
+                                : 'border-white/[0.08] bg-[#08111e]/80'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-[10px] font-bold uppercase tracking-wider ${
+                                  !item.therapistId && !(item.therapists?.length)
+                                    ? 'text-amber-200'
+                                    : 'text-slate-400'
+                                }`}
+                              >
+                                {!item.therapistId && !(item.therapists?.length)
+                                  ? 'Action Required · Assign Therapist'
+                                  : 'Assigned Therapist'}
+                              </span>
+                            </div>
+                            <SpaSelect
+                              size="sm"
+                              disabled={actionBusy}
+                              value={item.therapistId || ''}
+                              placeholder="Choose a therapist / specialist…"
+                              aria-label="Assign therapist"
+                              searchPlaceholder="Search therapist…"
+                              onValueChange={(val) => {
+                                if (val && val !== item.therapistId) {
+                                  void handleAssignTherapist(activeAppointment.id, item.id, val, item.roomId ?? null);
+                                }
+                              }}
+                              options={(snapshot?.therapists ?? [])
+                                .filter((th) => th.isActive !== false)
+                                .map((th) => ({
+                                  value: th.id,
+                                  label: th.displayName,
+                                  description: th.specialties?.[0] || undefined,
+                                  icon: UserCheck,
+                                }))}
+                            />
+                          </div>
+                        )}
                       {item.steps && item.steps.length > 0 && (
                         <div className="space-y-1 rounded-lg border border-white/[0.07] bg-[#08111e]/75 p-2">
                           <div className="text-[10px] font-semibold uppercase text-slate-400">Processing Timeline</div>
@@ -2338,28 +2445,30 @@ export default function SpaCalendarPage() {
                           <span className="font-mono text-xs text-teal-300">
                             {sess.startedAt ? `${formatDurationClock(elapsed)} elapsed` : 'Ready to start'}
                           </span>
-                          <div className="flex gap-1.5">
-                            {sess.status === 'READY' && (
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() => void handleSessionAction(sess.id, 'START')}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400"
-                              >
-                                <Play className="h-3 w-3" /> Start
-                              </button>
-                            )}
-                            {sess.status === 'IN_PROGRESS' && (
-                              <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() => void handleSessionAction(sess.id, 'COMPLETE')}
-                                className="inline-flex items-center gap-1 rounded-lg bg-teal-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-teal-400"
-                              >
-                                <CheckCircle2 className="h-3 w-3" /> Complete
-                              </button>
-                            )}
-                          </div>
+                          {!isAdminShell && (
+                            <div className="flex gap-1.5">
+                              {sess.status === 'READY' && (
+                                <button
+                                  type="button"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleSessionAction(sess.id, 'START')}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400"
+                                >
+                                  <Play className="h-3 w-3" /> Start
+                                </button>
+                              )}
+                              {sess.status === 'IN_PROGRESS' && (
+                                <button
+                                  type="button"
+                                  disabled={actionBusy}
+                                  onClick={() => void handleSessionAction(sess.id, 'COMPLETE')}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-teal-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-teal-400"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" /> Complete
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2473,9 +2582,18 @@ export default function SpaCalendarPage() {
             </div>
 
             <div className="space-y-2 border-t border-white/[0.07] p-4">
-              {(activeAppointment.status === 'PENDING' ||
-                activeAppointment.status === 'BOOKED' ||
-                activeAppointment.status === 'CONFIRMED') && (
+              {isAdminShell &&
+                (activeAppointment.status === 'PENDING' ||
+                  activeAppointment.status === 'BOOKED' ||
+                  activeAppointment.status === 'CONFIRMED') && (
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-[11px] text-slate-300">
+                    Read-only oversight view. Check-in, confirm, reschedule, no-show, cancel, and session controls are handled by <strong>Reception / Cashier</strong>.
+                  </div>
+                )}
+              {!isAdminShell &&
+                (activeAppointment.status === 'PENDING' ||
+                  activeAppointment.status === 'BOOKED' ||
+                  activeAppointment.status === 'CONFIRMED') && (
                 <div className="space-y-2">
                   {activeAppointment.status === 'PENDING' && (
                     <button

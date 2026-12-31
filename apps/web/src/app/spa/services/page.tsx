@@ -1222,6 +1222,9 @@ export default function SpaServicesPage() {
     await loadData();
   }
 
+  const [deleteTarget, setDeleteTarget] = useState<SpaServiceItem | null>(null);
+  const [deletingService, setDeletingService] = useState(false);
+
   async function toggleServiceActive(service: SpaServiceItem) {
     const res = await provider.spa.mutateSetup('services', 'PATCH', {
       id: service.id,
@@ -1231,7 +1234,29 @@ export default function SpaServicesPage() {
       toast.error(res.error);
       return;
     }
-    toast.success(service.isActive ? 'Service paused' : 'Service activated');
+    toast.success(service.isActive ? 'Service deactivated' : 'Service reactivated');
+    await loadData();
+  }
+
+  async function confirmDeleteService() {
+    if (!deleteTarget) return;
+    setDeletingService(true);
+    const res = await provider.spa.mutateSetup('services', 'DELETE', {
+      kind: 'SERVICE',
+      id: deleteTarget.id,
+    });
+    setDeletingService(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    const payload = res.data as { message?: string; deactivated?: boolean } | null;
+    if (payload?.deactivated) {
+      toast.info(payload.message || `${deleteTarget.name} was deactivated to protect past booking history.`);
+    } else {
+      toast.success(payload?.message || `${deleteTarget.name} deleted.`);
+    }
+    setDeleteTarget(null);
     await loadData();
   }
 
@@ -1661,11 +1686,21 @@ export default function SpaServicesPage() {
                         className={cn(
                           'rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition',
                           svc.isActive
-                            ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                            : 'border-white/[0.1] bg-white/[0.05] text-slate-400 hover:text-white',
+                            ? 'border-amber-400/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
+                            : 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20',
                         )}
+                        title={svc.isActive ? 'Hide from booking & POS while keeping history' : 'Make active again'}
                       >
-                        {svc.isActive ? 'Active' : 'Paused'}
+                        {svc.isActive ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(svc)}
+                        aria-label={`Delete ${svc.name}`}
+                        title={`Delete ${svc.name}`}
+                        className="inline-flex items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 transition hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
@@ -1675,6 +1710,57 @@ export default function SpaServicesPage() {
           </div>
         )}
       </div>
+
+      {/* Delete / Deactivate Confirmation Modal */}
+      <SpaModal
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deletingService) setDeleteTarget(null);
+        }}
+        eyebrow="Catalogue Action"
+        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : 'Delete Service'}
+        subtitle="If this treatment has never been booked, it will be permanently removed. If it has past booking history, it will be safely deactivated to protect your records and accounting."
+        maxWidth="max-w-md"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={deletingService}
+              onClick={() => setDeleteTarget(null)}
+              className="rounded-xl border border-white/[0.11] px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            {deleteTarget?.isActive && (
+              <button
+                type="button"
+                disabled={deletingService}
+                onClick={async () => {
+                  const target = deleteTarget;
+                  setDeleteTarget(null);
+                  await toggleServiceActive(target);
+                }}
+                className="rounded-xl border border-amber-400/35 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                Deactivate Instead
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={deletingService}
+              onClick={() => void confirmDeleteService()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-bold text-white hover:bg-rose-400 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deletingService ? 'Removing…' : 'Confirm Delete'}
+            </button>
+          </div>
+        }
+      >
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/[0.07] p-3.5 text-xs text-rose-100/90 leading-relaxed">
+          Deactivating hides the treatment from the online booking portal and Spa POS immediately without deleting historical reports, receipts, or past appointments.
+        </div>
+      </SpaModal>
 
       {/* Add / Edit Service Popup Modal */}
       <SpaModal

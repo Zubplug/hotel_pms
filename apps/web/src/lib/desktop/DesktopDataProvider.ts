@@ -811,6 +811,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       invokeDesktop('spa.updateAppointmentStatus', { appointmentId, action, reason }),
     rescheduleAppointment: async (appointmentId: string, scheduledStart: string, reason?: string) =>
       invokeDesktop('spa.rescheduleAppointment', { appointmentId, scheduledStart, reason }),
+    assignAppointmentTherapist: async (appointmentId: string, itemId: string, therapistId: string, roomId?: string | null) =>
+      invokeDesktop('spa.assignAppointmentTherapist', { appointmentId, itemId, therapistId, roomId: roomId ?? null }),
     transitionSession: async (sessionId: string, action, payload) =>
       invokeDesktop('spa.transitionSession', { sessionId, action, payloadJson: JSON.stringify(payload ?? {}) }),
     updateRoomStatus: async (roomId: string, status) =>
@@ -882,6 +884,10 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     updateTeamMember: async () => ({
       data: null,
       error: 'Spa staff & role provisioning requires an active web connection.',
+    }),
+    sackTeamMember: async () => ({
+      data: null,
+      error: 'Sacking staff requires an active web connection.',
     }),
     transferStock: async () => ({
       data: null,
