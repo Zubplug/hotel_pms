@@ -998,6 +998,11 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       invalidateSpaReadCache();
       return res;
     },
+    updateOrderFulfillment: async (data) => {
+      const res = await apiFetchResult('/api/v1/spa/pos/orders/fulfillment', { method: 'POST', body: JSON.stringify(data) });
+      invalidateSpaReadCache();
+      return res;
+    },
     getShiftOverview: async (params) => {
       const qs = new URLSearchParams();
       if (params?.spaLocationId) qs.set('spaLocationId', params.spaLocationId);

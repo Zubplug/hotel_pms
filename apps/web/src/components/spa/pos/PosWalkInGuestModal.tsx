@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { UserPlus, X } from 'lucide-react';
+import { Cake, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 
@@ -12,13 +12,14 @@ export function PosWalkInGuestModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onCreated: (guest: { id: string; name: string; phone: string }) => void;
+  onCreated: (guest: { id: string; name: string; phone: string; dateOfBirth?: string | null }) => void;
 }) {
   const { provider, isDesktopMode } = useLodgeCoreProvider();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -37,6 +38,7 @@ export function PosWalkInGuestModal({
         lastName: lastName.trim() || 'Guest',
         phone: phone.trim() || null,
         email: email.trim() || null,
+        dateOfBirth: dateOfBirth || null,
         notes: notes.trim() || null,
       };
       const res = isDesktopMode
@@ -47,11 +49,17 @@ export function PosWalkInGuestModal({
       const g = json.customer || json.guest || json;
       const fullName = `${g.firstName || firstName} ${g.lastName || lastName || ''}`.trim();
       toast.success(isDesktopMode ? `Saved ${fullName} offline` : `Registered ${fullName}`);
-      onCreated({ id: g.id, name: fullName, phone: g.phone || phone.trim() });
+      onCreated({
+        id: g.id,
+        name: fullName,
+        phone: g.phone || phone.trim(),
+        dateOfBirth: g.dateOfBirth || dateOfBirth || null,
+      });
       setFirstName('');
       setLastName('');
       setPhone('');
       setEmail('');
+      setDateOfBirth('');
       setNotes('');
       onClose();
     } catch (err: any) {
@@ -119,6 +127,23 @@ export function PosWalkInGuestModal({
               className="w-full rounded-xl border border-white/10 bg-[#060d17] px-3 py-2 text-white focus:border-teal-400/50 focus:outline-none"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <Cake className="h-3.5 w-3.5 text-[#e5c176]" />
+              Date of Birth
+            </span>
+            <span className="text-[10px] text-slate-500">For birthday emails &amp; SMS</span>
+          </label>
+          <input
+            type="date"
+            value={dateOfBirth}
+            max={new Date().toISOString().slice(0, 10)}
+            onChange={(e) => setDateOfBirth(e.target.value)}
+            className="w-full rounded-xl border border-white/10 bg-[#060d17] px-3 py-2 text-white focus:border-teal-400/50 focus:outline-none"
+          />
         </div>
 
         <div>

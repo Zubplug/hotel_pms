@@ -178,6 +178,7 @@ export type RecentOrderRow = {
   total: string | number;
   discount?: string | number;
   notes?: string | null;
+  fulfillmentStatus?: string | null;
   tableNumber?: string | null;
   folioId?: string | null;
   createdAt: string;

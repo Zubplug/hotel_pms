@@ -130,6 +130,8 @@ public partial class LocalRepository
                 ["lastName"] = g.LastName,
                 ["phone"] = g.Phone,
                 ["email"] = g.Email,
+                ["dateOfBirth"] = g.DateOfBirth?.ToString("yyyy-MM-dd"),
+                ["notes"] = g.Notes,
                 ["isVip"] = g.IsVip
             };
             if (loyaltyAccMap.TryGetValue(g.Id, out var accNode))
@@ -149,7 +151,7 @@ public partial class LocalRepository
                 row["spaLoyaltyAccounts"] = new JsonArray();
             }
             customerArr.Add(row);
-            if (customerArr.Count >= 40) break;
+            if (customerArr.Count >= 120) break;
         }
 
         var inHouseArr = new JsonArray();
@@ -205,6 +207,12 @@ public partial class LocalRepository
     public async Task<JsonObject> RegisterSpaCustomerAsync(string dataJson, string propertyId)
     {
         var input = JsonNode.Parse(dataJson)?.AsObject() ?? throw new InvalidOperationException("Invalid customer payload");
+        DateTime? parsedDob = null;
+        var dobRaw = input["dateOfBirth"]?.GetValue<string>()?.Trim();
+        if (!string.IsNullOrWhiteSpace(dobRaw) && DateTime.TryParse(dobRaw, out var dt))
+        {
+            parsedDob = dt.Date;
+        }
         var guest = new LocalGuest
         {
             Id = Guid.NewGuid().ToString(),
@@ -213,6 +221,9 @@ public partial class LocalRepository
             LastName = input["lastName"]?.GetValue<string>()?.Trim() ?? "Guest",
             Phone = input["phone"]?.GetValue<string>(),
             Email = input["email"]?.GetValue<string>(),
+            DateOfBirth = parsedDob,
+            Notes = input["notes"]?.GetValue<string>(),
+            IsDirty = true,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -228,6 +239,8 @@ public partial class LocalRepository
                 ["lastName"] = guest.LastName,
                 ["phone"] = guest.Phone,
                 ["email"] = guest.Email,
+                ["dateOfBirth"] = guest.DateOfBirth?.ToString("yyyy-MM-dd"),
+                ["notes"] = guest.Notes,
                 ["isVip"] = false
             }
         };

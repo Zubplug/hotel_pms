@@ -642,7 +642,7 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               </div>
             )}
 
-            {!selectedService?.isConsultation && <EventInquiryCard slug={p.slug} />}
+            {isMobileOnly && !selectedService?.isConsultation && <EventInquiryCard slug={p.slug} />}
 
             {/* Service delivery type */}
             {supportedDeliveryModes.length > 0 && (

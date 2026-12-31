@@ -26,6 +26,7 @@ import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
+import { SpaOnlineAlertBell } from './SpaOnlineAlertBell';
 import { SpaWorkspaceSwitcher } from '@/components/spa/workspaces/SpaWorkspaceSwitcher';
 import {
   formatSpaRoleLabel,
@@ -363,18 +364,10 @@ export function SpaPosTerminalShell({
             <WorkspaceSyncPill workspaceId="spa-pos" compact />
           </div>
 
-          <Link
-            href="/spa-pos/orders"
-            aria-label="Open orders & awaiting checkout"
-            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-slate-300 transition hover:bg-white/[0.09] hover:text-white"
-          >
-            <Bell className="h-4 w-4" />
-            {awaitingCount > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[9px] font-bold text-slate-950">
-                {awaitingCount > 99 ? '99+' : awaitingCount}
-              </span>
-            )}
-          </Link>
+          <SpaOnlineAlertBell
+            enabled={sessionStatus === 'authenticated' || isDesktopMode}
+            fallbackCount={awaitingCount}
+          />
 
           <SpaWorkspaceSwitcher
             current="pos"

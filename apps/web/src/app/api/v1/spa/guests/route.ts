@@ -10,8 +10,16 @@ const createCustomerSchema = z.object({
   lastName: z.string().trim().min(1).max(80).default('Guest'),
   phone: z.string().trim().max(40).nullable().optional(),
   email: z.string().trim().email().nullable().optional().or(z.literal('')),
+  dateOfBirth: z.string().trim().max(32).nullable().optional().or(z.literal('')),
   notes: z.string().trim().max(400).nullable().optional(),
 });
+
+function parseDob(raw?: string | null): Date | null {
+  const value = (raw || '').trim();
+  if (!value) return null;
+  const parsed = new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 export async function GET(request: NextRequest) {
   const propertyId = request.nextUrl.searchParams.get('propertyId');
@@ -45,6 +53,7 @@ export async function GET(request: NextRequest) {
       lastName: true,
       phone: true,
       email: true,
+      dateOfBirth: true,
       isVip: true,
       vipLevel: true,
       notes: true,
@@ -56,7 +65,7 @@ export async function GET(request: NextRequest) {
       },
     },
     orderBy: { updatedAt: 'desc' },
-    take: 40,
+    take: 120,
   });
 
   const checkedInStays =
@@ -76,7 +85,7 @@ export async function GET(request: NextRequest) {
               : {}),
           },
           include: {
-            primaryGuest: { select: { id: true, firstName: true, lastName: true, phone: true, email: true } },
+            primaryGuest: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, dateOfBirth: true } },
             reservationRooms: { include: { room: { select: { id: true, number: true } } }, take: 1 },
             folios: { where: { status: 'OPEN', type: 'ROOM' }, select: { id: true, folioNumber: true }, take: 1 },
           },
@@ -86,13 +95,17 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     operatingMode,
-    customers,
+    customers: customers.map((c) => ({
+      ...c,
+      dateOfBirth: c.dateOfBirth ? c.dateOfBirth.toISOString().slice(0, 10) : null,
+    })),
     inHouseGuests: checkedInStays.map((stay) => ({
       reservationId: stay.id,
       guestId: stay.primaryGuestId,
       customerName: `${stay.primaryGuest.firstName} ${stay.primaryGuest.lastName}`.trim(),
       customerPhone: stay.primaryGuest.phone,
       customerEmail: stay.primaryGuest.email,
+      dateOfBirth: stay.primaryGuest.dateOfBirth ? stay.primaryGuest.dateOfBirth.toISOString().slice(0, 10) : null,
       roomId: stay.reservationRooms[0]?.room?.id ?? null,
       roomNumber: stay.reservationRooms[0]?.room?.number ?? null,
       folioId: stay.folios[0]?.id ?? null,
@@ -125,6 +138,7 @@ export async function POST(request: NextRequest) {
         lastName: parsed.data.lastName,
         phone: parsed.data.phone || null,
         email: parsed.data.email || null,
+        dateOfBirth: parseDob(parsed.data.dateOfBirth),
         notes: parsed.data.notes || null,
       },
       select: {
@@ -133,12 +147,21 @@ export async function POST(request: NextRequest) {
         lastName: true,
         phone: true,
         email: true,
+        dateOfBirth: true,
         isVip: true,
         notes: true,
       },
     });
 
-    return NextResponse.json({ customer }, { status: 201 });
+    return NextResponse.json(
+      {
+        customer: {
+          ...customer,
+          dateOfBirth: customer.dateOfBirth ? customer.dateOfBirth.toISOString().slice(0, 10) : null,
+        },
+      },
+      { status: 201 },
+    );
   } catch (error) {
     return handleSpaApiError(error, 'Unable to register customer');
   }

@@ -833,6 +833,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       invokeDesktop('spa.checkoutPosOrder', { data: JSON.stringify(data) }),
     refundPosOrder: async (data: any) =>
       invokeDesktop('spa.refundPosOrder', { data: JSON.stringify(data) }),
+    updateOrderFulfillment: async (data) =>
+      invokeDesktop('spa.updateOrderFulfillment', { data: JSON.stringify(data) }),
     getShiftOverview: async (params) =>
       invokeDesktop('spa.getShiftOverview', params ?? {}),
     manageShift: async (data: any) =>

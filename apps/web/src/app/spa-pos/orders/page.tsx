@@ -5,6 +5,8 @@ import Link from 'next/link';
 import {
   Clock,
   CreditCard,
+  MapPin,
+  Package,
   PauseCircle,
   Play,
   Printer,
@@ -13,12 +15,20 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Truck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
 import { formatNaira } from '@/lib/spa/phase2-types';
+import {
+  encodeFulfillmentStatus,
+  getFulfillmentBadgeMeta,
+  getNextFulfillmentActions,
+  parseOrderFulfillment,
+  type SpaFulfillmentStatus,
+} from '@/lib/spa/order-fulfillment';
 import {
   SpaEmptyState,
   SpaPageHeader,
@@ -33,7 +43,7 @@ import type {
   RecentOrderRow,
 } from '@/components/spa/pos/types';
 
-type OrderTab = 'ALL' | 'UNPAID' | 'PARTIAL' | 'HELD' | 'COMPLETED' | 'REFUNDED';
+type OrderTab = 'ALL' | 'DELIVERY' | 'PICKUP' | 'UNPAID' | 'PARTIAL' | 'HELD' | 'COMPLETED' | 'REFUNDED';
 
 const SETTLE_METHODS = [
   { value: 'CASH', label: 'Cash' },
@@ -74,12 +84,13 @@ export default function SpaPosOrdersPage() {
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [refunding, setRefunding] = useState(false);
+  const [fulfillingOrderId, setFulfillingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const initialTab = params.get('tab')?.toUpperCase() as OrderTab | undefined;
-    if (initialTab && ['ALL', 'UNPAID', 'PARTIAL', 'HELD', 'COMPLETED', 'REFUNDED'].includes(initialTab)) {
+    if (initialTab && ['ALL', 'DELIVERY', 'PICKUP', 'UNPAID', 'PARTIAL', 'HELD', 'COMPLETED', 'REFUNDED'].includes(initialTab)) {
       setTab(initialTab);
     }
   }, []);
@@ -131,6 +142,9 @@ export default function SpaPosOrdersPage() {
     return orders.filter((o) => {
       const st = String(o.status || '').toUpperCase();
       const ps = String(o.paymentStatus || '').toUpperCase();
+      const f = parseOrderFulfillment(o.notes, o.fulfillmentStatus);
+      if (tab === 'DELIVERY' && f.mode !== 'DELIVERY') return false;
+      if (tab === 'PICKUP' && f.mode !== 'PICKUP') return false;
       if (tab === 'UNPAID' && ps !== 'UNPAID' && !(st !== 'VOIDED' && computePaid(o) === 0 && Number(o.total || 0) > 0)) {
         return false;
       }
@@ -142,10 +156,36 @@ export default function SpaPosOrdersPage() {
       if (!q) return true;
       return (
         String(o.orderNumber || '').toLowerCase().includes(q) ||
-        String(o.displayName || '').toLowerCase().includes(q)
+        String(o.displayName || '').toLowerCase().includes(q) ||
+        String(f.deliveryAddress || '').toLowerCase().includes(q)
       );
     });
   }, [orders, tab, query]);
+
+  const handleFulfillmentUpdate = async (order: RecentOrderRow, nextStatus: SpaFulfillmentStatus) => {
+    setFulfillingOrderId(order.id);
+    const res = await provider.spa.updateOrderFulfillment({
+      orderId: order.id,
+      fulfillmentStatus: nextStatus,
+    });
+    setFulfillingOrderId(null);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    const nextNotes = res.data?.notes ?? encodeFulfillmentStatus(order.notes, nextStatus);
+    setOrders((prev) =>
+      prev.map((row) =>
+        row.id === order.id ? { ...row, notes: nextNotes, fulfillmentStatus: nextStatus } : row,
+      ),
+    );
+    const meta = getFulfillmentBadgeMeta(nextStatus);
+    toast.success(
+      isDesktopMode
+        ? `${order.orderNumber}: ${meta.label} (saved offline & queued for Cloud sync)`
+        : `${order.orderNumber}: ${meta.label}`,
+    );
+  };
 
   const deleteHeld = (id: string) => {
     const next = heldOrders.filter((h) => h.id !== id);
@@ -231,6 +271,16 @@ export default function SpaPosOrdersPage() {
 
   const tabs: Array<{ id: OrderTab; label: string; count?: number }> = [
     { id: 'ALL', label: 'All', count: orders.length },
+    {
+      id: 'DELIVERY',
+      label: 'Delivery',
+      count: orders.filter((o) => parseOrderFulfillment(o.notes, o.fulfillmentStatus).mode === 'DELIVERY').length,
+    },
+    {
+      id: 'PICKUP',
+      label: 'Pickup',
+      count: orders.filter((o) => parseOrderFulfillment(o.notes, o.fulfillmentStatus).mode === 'PICKUP').length,
+    },
     {
       id: 'UNPAID',
       label: 'Unpaid',
@@ -406,12 +456,17 @@ export default function SpaPosOrdersPage() {
                       ? 'border-rose-400/30 bg-rose-500/10 text-rose-300'
                       : 'border-amber-400/30 bg-amber-500/10 text-amber-200';
 
+                const f = parseOrderFulfillment(o.notes, o.fulfillmentStatus);
+                const fMeta = f.isOnlineOrder ? getFulfillmentBadgeMeta(f.status) : null;
+                const fActions = f.isOnlineOrder && !isVoided ? getNextFulfillmentActions(f.mode, f.status) : [];
+                const isUpdatingF = fulfillingOrderId === o.id;
+
                 return (
                   <div
                     key={o.id}
                     className="flex min-w-0 flex-col gap-3 rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-bold text-white">
                           {o.orderNumber}
@@ -421,6 +476,21 @@ export default function SpaPosOrdersPage() {
                         >
                           {isVoided ? 'VOIDED' : ps.replace(/_/g, ' ')}
                         </span>
+                        {f.mode === 'DELIVERY' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-200">
+                            <Truck className="h-3 w-3" /> Delivery
+                          </span>
+                        )}
+                        {f.mode === 'PICKUP' && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/35 bg-teal-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-teal-200">
+                            <Package className="h-3 w-3" /> Pickup
+                          </span>
+                        )}
+                        {fMeta && (
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${fMeta.badgeClass}`}>
+                            {fMeta.label}
+                          </span>
+                        )}
                         <span className="text-[11px] text-slate-400">
                           {new Date(o.createdAt).toLocaleString([], {
                             month: 'short',
@@ -436,6 +506,16 @@ export default function SpaPosOrdersPage() {
                           {o.items?.length || 0} item(s)
                         </span>
                       </p>
+                      {f.deliveryAddress && (
+                        <p className="flex items-start gap-1.5 text-[11px] text-indigo-200/90">
+                          <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-indigo-300" />
+                          <span className="break-words">
+                            {f.deliveryAddress}
+                            {f.zone ? ` · ${f.zone}` : ''}
+                            {f.deliveryFee && f.deliveryFee > 0 ? ` (${formatNaira(f.deliveryFee)} fee)` : ''}
+                          </span>
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-3 text-[11px]">
                         <span className="text-slate-400">
                           Total: <strong className="text-white">{formatNaira(total)}</strong>
@@ -452,6 +532,22 @@ export default function SpaPosOrdersPage() {
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {fActions.map((act) => (
+                        <button
+                          key={act.status}
+                          type="button"
+                          disabled={isUpdatingF}
+                          onClick={() => void handleFulfillmentUpdate(o, act.status)}
+                          className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition disabled:opacity-40 ${
+                            act.style === 'primary'
+                              ? 'bg-gradient-to-r from-indigo-500 to-teal-500 font-bold text-white hover:brightness-110'
+                              : 'border border-white/12 bg-white/[0.05] text-slate-200 hover:bg-white/[0.1]'
+                          }`}
+                        >
+                          {f.mode === 'DELIVERY' ? <Truck className="h-3.5 w-3.5" /> : <Package className="h-3.5 w-3.5" />}
+                          {isUpdatingF ? 'Updating…' : act.label}
+                        </button>
+                      ))}
                       {due > 0.5 && !isVoided && !isDesktopMode && (
                         <button
                           type="button"

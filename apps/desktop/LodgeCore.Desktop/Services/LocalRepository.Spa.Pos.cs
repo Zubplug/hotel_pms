@@ -536,6 +536,71 @@ public partial class LocalRepository
         };
     }
 
+    public async Task<JsonObject> UpdateSpaOrderFulfillmentAsync(string dataJson, string propertyId, string userId, string deviceId)
+    {
+        var input = JsonNode.Parse(dataJson)?.AsObject() ?? throw new InvalidOperationException("Invalid fulfillment payload");
+        var orderId = input["orderId"]?.GetValue<string>()?.Trim() ?? "";
+        var fulfillmentStatus = (input["fulfillmentStatus"]?.GetValue<string>() ?? "").Trim().ToUpperInvariant();
+        var note = input["note"]?.GetValue<string>()?.Trim();
+
+        if (string.IsNullOrWhiteSpace(orderId) || string.IsNullOrWhiteSpace(fulfillmentStatus))
+            throw new InvalidOperationException("orderId and fulfillmentStatus are required");
+
+        var snapshot = await LoadSpaSnapshotObjectAsync();
+        var recentOrders = snapshot["recentOrders"] as JsonArray ?? new JsonArray();
+        snapshot["recentOrders"] = recentOrders;
+
+        var matched = recentOrders.OfType<JsonObject>().FirstOrDefault(o =>
+            string.Equals(o["id"]?.GetValue<string>(), orderId, StringComparison.OrdinalIgnoreCase));
+
+        string existingNotes = matched?["notes"]?.GetValue<string>() ?? "";
+        var cleaned = System.Text.RegularExpressions.Regex.Replace(existingNotes, @"\[FULFILLMENT:[A-Z_]+\]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        var parts = new List<string> { $"[FULFILLMENT:{fulfillmentStatus}]" };
+        if (!string.IsNullOrWhiteSpace(cleaned)) parts.Add(cleaned);
+        if (!string.IsNullOrWhiteSpace(note)) parts.Add(note);
+        var mergedNotes = string.Join("\n", parts);
+
+        if (matched != null)
+        {
+            matched["notes"] = mergedNotes;
+            matched["fulfillmentStatus"] = fulfillmentStatus;
+        }
+
+        await SaveSpaSnapshotObjectAsync(snapshot);
+
+        var opId = $"spa-fulfill-{orderId}-{fulfillmentStatus}-{Guid.NewGuid():N}";
+        var outboxPayload = new JsonObject
+        {
+            ["orderId"] = orderId,
+            ["fulfillmentStatus"] = fulfillmentStatus,
+            ["note"] = note,
+            ["actorId"] = userId,
+            ["operationId"] = opId
+        };
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = opId,
+            PropertyId = propertyId,
+            DeviceId = deviceId,
+            OperatorId = userId,
+            AggregateType = "SPA",
+            AggregateId = orderId,
+            EventType = "SPA_ORDER_FULFILLMENT_UPDATED",
+            PayloadJson = outboxPayload.ToJsonString(SpaJsonOptions),
+            Status = "PENDING"
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new JsonObject
+        {
+            ["orderId"] = orderId,
+            ["fulfillmentStatus"] = fulfillmentStatus,
+            ["notes"] = mergedNotes
+        };
+    }
+
     public async Task<JsonObject> RefundSpaPosOrderAsync(string dataJson, string propertyId, string userId, string deviceId)
     {
         var input = JsonNode.Parse(dataJson)?.AsObject() ?? throw new InvalidOperationException("Invalid refund payload");

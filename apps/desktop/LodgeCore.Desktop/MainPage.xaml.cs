@@ -906,6 +906,10 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.SpaRefundPosOrderAsync(
                         parameters?["data"]?.ToString() ?? "{}");
                     break;
+                case "spa.updateOrderFulfillment":
+                    responseData = await pmsInterop.SpaUpdateOrderFulfillmentAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
                 case "spa.getShiftOverview":
                     responseData = await pmsInterop.SpaGetShiftOverviewAsync(
                         parameters?["spaLocationId"]?.ToString());

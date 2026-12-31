@@ -24,6 +24,10 @@ import {
   sellSpaPackage,
 } from '@/lib/spa/membership-service';
 import { createOfflineSyncTicket } from '@/lib/support/offline-sync-ticket';
+import {
+  extractOrderContactFromNotes,
+  sendSpaFulfillmentNotifications,
+} from '@/lib/email/spa-order-fulfillment-email';
 
 type SpaOutboxPayload = {
   id?: string;
@@ -630,6 +634,83 @@ export async function POST(req: NextRequest) {
                 },
               });
             });
+            results.push({ eventId, status: 'APPLIED' });
+          }
+        } else if (eventType === 'SPA_ORDER_FULFILLMENT_UPDATED') {
+          const targetOrderId = String(payload.orderId || rawEvent.aggregateId || '').trim();
+          const nextStatus = String(payload.fulfillmentStatus || '').trim().toUpperCase();
+          const extraNote = typeof payload.note === 'string' ? payload.note.trim() : '';
+          if (!targetOrderId || !nextStatus) {
+            results.push({ eventId, status: 'FAILED', error: 'Invalid fulfillment update payload' });
+          } else {
+            let noticeOrder: {
+              orderNumber: string;
+              notes: string | null;
+              displayName: string | null;
+              propertyName: string;
+              propertyPhone: string | null;
+            } | null = null;
+            await prisma.$transaction(async (tx) => {
+              const existing = await tx.posOrder.findFirst({
+                where: { id: targetOrderId, propertyId },
+                select: {
+                  id: true,
+                  orderNumber: true,
+                  notes: true,
+                  displayName: true,
+                  property: { select: { name: true, phone: true } },
+                },
+              });
+              if (!existing) throw new Error('Order not found');
+              const cleaned = (existing.notes || '').replace(/\[FULFILLMENT:[A-Z_]+\]/gi, '').trim();
+              const merged = [`[FULFILLMENT:${nextStatus}]`, cleaned, extraNote].filter(Boolean).join('\n');
+              await tx.posOrder.update({
+                where: { id: existing.id },
+                data: { notes: merged },
+              });
+              await tx.auditLog.create({
+                data: {
+                  organizationId: property.organizationId,
+                  propertyId,
+                  userId: rawEvent.operatorId || payload.actorId || undefined,
+                  action: 'SPA_ORDER_FULFILLMENT_UPDATED',
+                  resource: 'POS_ORDER',
+                  resourceId: existing.id,
+                  requestId: operationId || eventId,
+                  newValue: { fulfillmentStatus: nextStatus, note: extraNote || null, deviceId },
+                },
+              });
+              noticeOrder = {
+                orderNumber: existing.orderNumber,
+                notes: existing.notes,
+                displayName: existing.displayName,
+                propertyName: existing.property?.name || 'Spa & Wellness',
+                propertyPhone: existing.property?.phone ?? null,
+              };
+            });
+
+            if (noticeOrder) {
+              const info = noticeOrder as {
+                orderNumber: string;
+                notes: string | null;
+                displayName: string | null;
+                propertyName: string;
+                propertyPhone: string | null;
+              };
+              const contact = extractOrderContactFromNotes(info.notes);
+              await sendSpaFulfillmentNotifications({
+                email: contact.email,
+                phone: contact.phone,
+                customerName: info.displayName,
+                orderNumber: info.orderNumber,
+                propertyName: info.propertyName,
+                propertyPhone: info.propertyPhone,
+                status: nextStatus,
+                deliveryAddress: contact.deliveryAddress,
+                note: extraNote || null,
+              }).catch(() => {});
+            }
+
             results.push({ eventId, status: 'APPLIED' });
           }
         } else if (eventType === 'SUPPORT_SYNC_ERROR') {

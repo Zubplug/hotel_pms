@@ -1174,7 +1174,7 @@ export async function GET(req: NextRequest) {
               payments: { select: { id: true, method: true, amount: true, status: true, paidAt: true } },
             },
             orderBy: { createdAt: 'desc' },
-            take: 30,
+            take: 80,
           })
         : Promise.resolve([]),
       spaOutletIds.length
