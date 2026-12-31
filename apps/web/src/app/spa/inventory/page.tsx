@@ -29,6 +29,7 @@ import {
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
+import { encodeBatchNotesWithMfd, extractBatchMfd, getExpiryHealth } from '@/lib/spa/inventory-utils';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import {
   SpaEmptyState,
@@ -79,6 +80,7 @@ type BatchRow = {
   quantityRemaining: string | number;
   unitCost: string | number;
   supplierName?: string | null;
+  notes?: string | null;
   receivedAt: string;
   isExpired?: boolean;
   stockItem?: { id: string; name: string; baseUnit: string; stockType?: string };
@@ -163,16 +165,12 @@ const EMPTY_PRODUCT_FORM: SpaProductFormState = {
   imageUrl: '',
   initialQuantity: '0',
   initialBatchNumber: '',
+  initialManufacturedDate: '',
   initialExpiryDate: '',
 };
 
-function expiryStatus(expiryIso: string | null | undefined, isExpired?: boolean): { label: string; badgeClass: string } {
-  if (isExpired) return { label: 'Expired', badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300' };
-  if (!expiryIso) return { label: 'No Expiry', badgeClass: 'border-white/[0.11] bg-white/[0.06] text-slate-300' };
-  const diffDays = Math.ceil((new Date(expiryIso).getTime() - Date.now()) / (24 * 60 * 60_000));
-  if (diffDays <= 0) return { label: 'Expired', badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300' };
-  if (diffDays <= 30) return { label: `Expiring (${diffDays}d)`, badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300' };
-  return { label: expiryIso.slice(0, 10), badgeClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' };
+function expiryStatus(expiryIso: string | null | undefined, isExpired?: boolean) {
+  return getExpiryHealth(expiryIso, isExpired);
 }
 
 function formatTypeLabel(type: string) {
@@ -190,6 +188,7 @@ export default function SpaInventoryPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'SELLABLE' | 'CONSUMABLE' | 'HOUSEKEEPING'>('ALL');
   const [healthFilter, setHealthFilter] = useState<HealthFilter>('ALL');
+  const [batchExpiryFilter, setBatchExpiryFilter] = useState<'ALL' | 'EXPIRED' | 'CRITICAL' | 'WATCH'>('ALL');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const [locationId, setLocationId] = useState('');
@@ -220,6 +219,7 @@ export default function SpaInventoryPage() {
   const [batchModalItem, setBatchModalItem] = useState<StockItemRow | null>(null);
   const [batchForm, setBatchForm] = useState({
     batchNumber: '',
+    manufacturedDate: '',
     expiryDate: '',
     quantity: 10,
     unitCost: 0,
@@ -622,7 +622,7 @@ export default function SpaInventoryPage() {
       quantity: Number(batchForm.quantity),
       unitCost: Number(batchForm.unitCost),
       supplierName: batchForm.supplierName.trim() || null,
-      notes: batchForm.notes.trim() || null,
+      notes: encodeBatchNotesWithMfd(batchForm.notes, batchForm.manufacturedDate),
     });
     setSaving(false);
     if (res.error) {
@@ -1106,6 +1106,7 @@ export default function SpaInventoryPage() {
                                   setBatchModalItem(item);
                                   setBatchForm({
                                     batchNumber: `LOT-${Date.now().toString().slice(-5)}`,
+                                    manufacturedDate: '',
                                     expiryDate: '',
                                     quantity: 10,
                                     unitCost: Number(item.costPrice ?? 0),
@@ -1171,69 +1172,125 @@ export default function SpaInventoryPage() {
             )}
           </div>
         </div>
-      ) : tab === 'BATCHES' ? (
-        <div className={`${spaCardClass} overflow-x-auto`}>
-          <table className="w-full min-w-[680px] text-left text-xs">
-            <thead className={spaTableHeadClass}>
-              <tr>
-                <th className="px-4 py-3">Item</th>
-                <th className="px-4 py-3">Batch / Lot #</th>
-                <th className="px-4 py-3">Expiry Status</th>
-                <th className="px-4 py-3">Remaining</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.05]">
-              {batches.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
-                    No batches recorded yet. Receive stock to track lot numbers &amp; FEFO expiry.
-                  </td>
-                </tr>
-              ) : (
-                batches.map((b) => {
-                  const st = expiryStatus(b.expiryDate, b.isExpired);
-                  const rem = Number(b.quantityRemaining);
+      ) : tab === 'BATCHES' ? (() => {
+        const counts = { EXPIRED: 0, CRITICAL: 0, WATCH: 0 };
+        let valueAtRisk = 0;
+        for (const b of batches) {
+          const h = expiryStatus(b.expiryDate, b.isExpired);
+          const rem = Number(b.quantityRemaining || 0);
+          if (h.level === 'EXPIRED' || h.level === 'CRITICAL' || h.level === 'WATCH') {
+            counts[h.level] += 1;
+            if (rem > 0) valueAtRisk += rem * Number(b.unitCost || 0);
+          }
+        }
+        const filteredBatches = batches.filter((b) => {
+          if (batchExpiryFilter === 'ALL') return true;
+          return expiryStatus(b.expiryDate, b.isExpired).level === batchExpiryFilter;
+        });
+        const chipList: Array<{ id: 'ALL' | 'EXPIRED' | 'CRITICAL' | 'WATCH'; label: string; count: number; cls: string }> = [
+          { id: 'ALL', label: 'All Batches', count: batches.length, cls: 'border-teal-400/50 bg-teal-500/20 text-teal-100' },
+          { id: 'EXPIRED', label: 'Expired', count: counts.EXPIRED, cls: 'border-rose-500/50 bg-rose-500/20 text-rose-200' },
+          { id: 'CRITICAL', label: 'Critical (≤30d)', count: counts.CRITICAL, cls: 'border-orange-500/50 bg-orange-500/20 text-orange-200' },
+          { id: 'WATCH', label: 'Expiring (31–90d)', count: counts.WATCH, cls: 'border-amber-500/50 bg-amber-500/20 text-amber-200' },
+        ];
+        return (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {chipList.map((c) => {
+                  const active = batchExpiryFilter === c.id;
                   return (
-                    <tr key={b.id} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-semibold text-white">{b.stockItem?.name || 'Item'}</td>
-                      <td className="px-4 py-3 font-mono text-slate-200">{b.batchNumber}</td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${st.badgeClass}`}>
-                          {st.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-200 tabular-nums">
-                        {rem} / {Number(b.quantityReceived)} {b.stockItem?.baseUnit || ''}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {rem > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const parentItem = stockItems.find((s) => s.id === b.stockItemId);
-                              if (!parentItem) return;
-                              setAdjustTarget({ item: parentItem, batch: b });
-                              setAdjustForm({
-                                quantityDelta: -rem,
-                                reason: st.label === 'Expired' ? 'EXPIRY' : 'DAMAGE',
-                                notes: `Write-off batch ${b.batchNumber}`,
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
-                          >
-                            <ArchiveRestore className="h-3 w-3" /> Write Off
-                          </button>
-                        )}
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setBatchExpiryFilter(c.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
+                        active ? c.cls : 'border-white/10 bg-[#08111e] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <span>{c.label}</span>
+                      <span className="rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px]">{c.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {valueAtRisk > 0 && (
+                <div className="inline-flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  <span>Value at Risk: {formatNaira(valueAtRisk)}</span>
+                </div>
+              )}
+            </div>
+
+            <div className={`${spaCardClass} overflow-x-auto`}>
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className={spaTableHeadClass}>
+                  <tr>
+                    <th className="px-4 py-3">Item</th>
+                    <th className="px-4 py-3">Batch / Lot #</th>
+                    <th className="px-4 py-3">MFD</th>
+                    <th className="px-4 py-3">Expiry Status</th>
+                    <th className="px-4 py-3">Remaining</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05]">
+                  {filteredBatches.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
+                        {batchExpiryFilter === 'ALL'
+                          ? 'No batches recorded yet. Receive stock to track lot numbers, MFD & FEFO expiry.'
+                          : 'No batches match this expiry filter.'}
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      ) : tab === 'BOM' ? (
+                  ) : (
+                    filteredBatches.map((b) => {
+                      const st = expiryStatus(b.expiryDate, b.isExpired);
+                      const mfd = extractBatchMfd(b.notes);
+                      const rem = Number(b.quantityRemaining);
+                      return (
+                        <tr key={b.id} className="hover:bg-white/[0.03]">
+                          <td className="px-4 py-3 font-semibold text-white">{b.stockItem?.name || 'Item'}</td>
+                          <td className="px-4 py-3 font-mono text-slate-200">{b.batchNumber}</td>
+                          <td className="px-4 py-3 font-mono text-[11px] text-slate-400">{mfd || '—'}</td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${st.badgeClass}`}>
+                              {st.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-200 tabular-nums">
+                            {rem} / {Number(b.quantityReceived)} {b.stockItem?.baseUnit || ''}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {rem > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const parentItem = stockItems.find((s) => s.id === b.stockItemId);
+                                  if (!parentItem) return;
+                                  setAdjustTarget({ item: parentItem, batch: b });
+                                  setAdjustForm({
+                                    quantityDelta: -rem,
+                                    reason: st.level === 'EXPIRED' ? 'EXPIRY' : 'DAMAGE',
+                                    notes: `Write-off batch ${b.batchNumber}`,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
+                              >
+                                <ArchiveRestore className="h-3 w-3" /> Write Off
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })() : tab === 'BOM' ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <div className={`${spaCardClass} space-y-2 p-4`}>
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Select Treatment Service</div>
@@ -1556,7 +1613,16 @@ export default function SpaInventoryPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-slate-400">Expiry Date</label>
+                  <label className="mb-1 block text-slate-400">Manufacturing Date (MFD)</label>
+                  <input
+                    type="date"
+                    value={batchForm.manufacturedDate}
+                    onChange={(e) => setBatchForm((f) => ({ ...f, manufacturedDate: e.target.value }))}
+                    className="w-full rounded-xl border border-white/[0.08] bg-[#0c1624] px-3 py-2 text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-slate-400">Expiry Date (EXP)</label>
                   <input
                     type="date"
                     value={batchForm.expiryDate}

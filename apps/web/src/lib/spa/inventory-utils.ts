@@ -78,3 +78,84 @@ export function allocateFefoBatches(
 
   return { allocations, remainingUnallocated: Math.max(0, remaining) };
 }
+
+const MFD_TAG_REGEX = /\[MFD:(\d{4}-\d{2}-\d{2})\]/i;
+
+export function encodeBatchNotesWithMfd(notes: string | null | undefined, mfdIso: string | null | undefined): string | null {
+  const cleanNotes = (notes || '').replace(MFD_TAG_REGEX, '').trim();
+  const cleanMfd = (mfdIso || '').trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleanMfd)) {
+    return cleanNotes ? `[MFD:${cleanMfd}] ${cleanNotes}` : `[MFD:${cleanMfd}]`;
+  }
+  return cleanNotes || null;
+}
+
+export function extractBatchMfd(notes: string | null | undefined): string | null {
+  if (!notes) return null;
+  const match = notes.match(MFD_TAG_REGEX);
+  return match ? match[1] : null;
+}
+
+export type ExpiryHealthLevel = 'EXPIRED' | 'CRITICAL' | 'WATCH' | 'GOOD' | 'NONE';
+
+export function getExpiryHealth(
+  expiryIso: string | null | undefined,
+  isExpired?: boolean,
+  now: Date = new Date(),
+): { level: ExpiryHealthLevel; label: string; daysLeft: number | null; badgeClass: string } {
+  if (isExpired) {
+    return {
+      level: 'EXPIRED',
+      label: 'Expired',
+      daysLeft: 0,
+      badgeClass: 'border-rose-500/45 bg-rose-500/15 text-rose-300',
+    };
+  }
+  if (!expiryIso) {
+    return {
+      level: 'NONE',
+      label: 'No Expiry',
+      daysLeft: null,
+      badgeClass: 'border-white/[0.11] bg-white/[0.06] text-slate-300',
+    };
+  }
+  const diffDays = Math.ceil((new Date(expiryIso).getTime() - now.getTime()) / (24 * 60 * 60_000));
+  if (Number.isNaN(diffDays)) {
+    return {
+      level: 'NONE',
+      label: 'No Expiry',
+      daysLeft: null,
+      badgeClass: 'border-white/[0.11] bg-white/[0.06] text-slate-300',
+    };
+  }
+  if (diffDays <= 0) {
+    return {
+      level: 'EXPIRED',
+      label: 'Expired',
+      daysLeft: diffDays,
+      badgeClass: 'border-rose-500/45 bg-rose-500/15 text-rose-300',
+    };
+  }
+  if (diffDays <= 30) {
+    return {
+      level: 'CRITICAL',
+      label: `Critical (${diffDays}d)`,
+      daysLeft: diffDays,
+      badgeClass: 'border-orange-500/45 bg-orange-500/15 text-orange-300',
+    };
+  }
+  if (diffDays <= 90) {
+    return {
+      level: 'WATCH',
+      label: `Expiring (${diffDays}d)`,
+      daysLeft: diffDays,
+      badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+    };
+  }
+  return {
+    level: 'GOOD',
+    label: expiryIso.slice(0, 10),
+    daysLeft: diffDays,
+    badgeClass: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  };
+}

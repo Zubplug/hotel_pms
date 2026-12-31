@@ -227,13 +227,14 @@ export async function getSpaInventoryOverview(params: {
   const loc = await resolveLocationAndWarehouse(params.organizationId, params.propertyId, params.spaLocationId);
   const warehouseId = loc.warehouseId!;
 
-  // Automatically populate missing SKU / EAN-13 barcode for legacy items on load.
+  // Automatically populate missing internal SKU for legacy items on load.
+  // Do NOT auto-generate fake barcodes — real manufacturer barcodes are scanned or entered explicitly.
   const missingCodeCount = await prisma.stockItem.count({
     where: {
       propertyId: params.propertyId,
       warehouseId,
       isActive: true,
-      OR: [{ sku: null }, { sku: '' }, { barcode: null }, { barcode: '' }],
+      OR: [{ sku: null }, { sku: '' }],
     },
   });
   let autoBackfilledCount = 0;
@@ -393,10 +394,7 @@ export async function upsertSpaInventoryItem(input: {
       stockItem?.sku?.trim() ||
       generateSpaSku(input.name, input.stockType, usedSkus, input.variantLabel);
 
-    const finalBarcode =
-      requestedBarcode ||
-      stockItem?.barcode?.trim() ||
-      generateEan13Barcode(usedBarcodes, `${input.propertyId}:${input.name}`);
+    const finalBarcode = requestedBarcode || stockItem?.barcode?.trim() || null;
 
     if (!stockItem) {
       stockItem = await tx.stockItem.create({

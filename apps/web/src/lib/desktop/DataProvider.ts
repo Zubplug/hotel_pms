@@ -323,6 +323,7 @@ export interface LodgeCoreDataProvider {
     updateRoomStatus(roomId: string, status: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE'): Promise<{ data: any; error: string | null }>;
     getInventory(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     upsertInventoryItem(data: any): Promise<{ data: any; error: string | null }>;
+    updateRetailBarcode(data: { retailProductId?: string | null; stockItemId?: string | null; posProductId?: string | null; barcode: string }): Promise<{ data: any; error: string | null }>;
     receiveStockBatch(data: any): Promise<{ data: any; error: string | null }>;
     adjustStock(data: any): Promise<{ data: any; error: string | null }>;
     saveServiceBom(data: any): Promise<{ data: any; error: string | null }>;

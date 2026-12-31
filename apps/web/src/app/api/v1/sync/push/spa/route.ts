@@ -301,6 +301,64 @@ export async function POST(req: NextRequest) {
             initialExpiryDate: payload.initialExpiryDate ?? null,
           });
           results.push({ eventId, status: 'APPLIED' });
+        } else if (eventType === 'SPA_RETAIL_BARCODE_UPDATED') {
+          const retailProductId = String(payload.retailProductId || rawEvent.aggregateId || '').trim();
+          const stockItemId = String(payload.stockItemId || '').trim();
+          const posProductId = String(payload.posProductId || '').trim();
+          const barcode = String(payload.barcode || '').trim();
+          if (!barcode || (!retailProductId && !stockItemId && !posProductId)) {
+            results.push({ eventId, status: 'FAILED', error: 'Invalid retail barcode update payload' });
+          } else {
+            await prisma.$transaction(async (tx) => {
+              const retail = retailProductId
+                ? await tx.spaRetailProduct.findFirst({
+                    where: { id: retailProductId, propertyId, organizationId: property.organizationId },
+                    select: { id: true, stockItemId: true, posProductId: true },
+                  })
+                : await tx.spaRetailProduct.findFirst({
+                    where: {
+                      propertyId,
+                      organizationId: property.organizationId,
+                      ...(stockItemId ? { stockItemId } : {}),
+                      ...(posProductId ? { posProductId } : {}),
+                    },
+                    select: { id: true, stockItemId: true, posProductId: true },
+                  });
+              if (!retail) throw new Error('Retail product not found');
+
+              await tx.spaRetailProduct.update({
+                where: { id: retail.id },
+                data: { barcode },
+              });
+              const resolvedStockId = stockItemId || retail.stockItemId;
+              if (resolvedStockId) {
+                await tx.stockItem.updateMany({
+                  where: { id: resolvedStockId, propertyId },
+                  data: { barcode },
+                });
+              }
+              const resolvedPosId = posProductId || retail.posProductId;
+              if (resolvedPosId) {
+                await tx.posProduct.updateMany({
+                  where: { id: resolvedPosId, propertyId },
+                  data: { itemCode: barcode },
+                });
+              }
+              await tx.auditLog.create({
+                data: {
+                  organizationId: property.organizationId,
+                  propertyId,
+                  userId: rawEvent.operatorId || payload.actorId || undefined,
+                  action: 'SPA_RETAIL_BARCODE_OFFLINE_UPDATED',
+                  resource: 'SPA_RETAIL_PRODUCT',
+                  resourceId: retail.id,
+                  requestId: operationId || eventId,
+                  newValue: { barcode, stockItemId: resolvedStockId, posProductId: resolvedPosId, deviceId },
+                },
+              });
+            });
+            results.push({ eventId, status: 'APPLIED' });
+          }
         } else if (eventType === 'SPA_BATCH_RECEIVED') {
           await receiveSpaStockBatch({
             organizationId: property.organizationId,

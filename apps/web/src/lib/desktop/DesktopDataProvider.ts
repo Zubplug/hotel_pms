@@ -819,6 +819,8 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       invokeDesktop('spa.getInventory', params ?? {}),
     upsertInventoryItem: async (data: any) =>
       invokeDesktop('spa.upsertInventoryItem', { data: JSON.stringify(data) }),
+    updateRetailBarcode: async (data) =>
+      invokeDesktop('spa.updateRetailBarcode', { data: JSON.stringify(data) }),
     receiveStockBatch: async (data: any) =>
       invokeDesktop('spa.receiveStockBatch', { data: JSON.stringify(data) }),
     adjustStock: async (data: any) =>

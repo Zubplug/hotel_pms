@@ -156,6 +156,86 @@ public partial class LocalRepository
         return new JsonObject { ["stockItem"] = existing.DeepClone() };
     }
 
+    public async Task<JsonObject> UpdateSpaRetailBarcodeAsync(string dataJson, string propertyId, string userId, string deviceId)
+    {
+        var input = JsonNode.Parse(dataJson)?.AsObject() ?? throw new InvalidOperationException("Invalid barcode payload");
+        var retailProductId = input["retailProductId"]?.GetValue<string>()?.Trim();
+        var stockItemId = input["stockItemId"]?.GetValue<string>()?.Trim();
+        var posProductId = input["posProductId"]?.GetValue<string>()?.Trim();
+        var barcode = input["barcode"]?.GetValue<string>()?.Trim();
+
+        if (string.IsNullOrWhiteSpace(barcode))
+            throw new InvalidOperationException("Barcode is required");
+        if (string.IsNullOrWhiteSpace(retailProductId) && string.IsNullOrWhiteSpace(stockItemId) && string.IsNullOrWhiteSpace(posProductId))
+            throw new InvalidOperationException("Target product identifier is required");
+
+        var snapshot = await LoadSpaSnapshotObjectAsync();
+        var retailProducts = snapshot["retailProducts"] as JsonArray ?? new JsonArray();
+        var stockItems = snapshot["stockItems"] as JsonArray ?? new JsonArray();
+
+        JsonObject? matchedRetail = retailProducts.OfType<JsonObject>().FirstOrDefault(r =>
+            (!string.IsNullOrWhiteSpace(retailProductId) && string.Equals(r["id"]?.GetValue<string>(), retailProductId, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(stockItemId) && string.Equals(r["stockItemId"]?.GetValue<string>(), stockItemId, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(posProductId) && string.Equals(r["posProductId"]?.GetValue<string>(), posProductId, StringComparison.OrdinalIgnoreCase)));
+
+        if (matchedRetail == null)
+            throw new InvalidOperationException("Retail product not found offline");
+
+        var resolvedRetailId = matchedRetail["id"]?.GetValue<string>() ?? retailProductId ?? "";
+        var resolvedStockId = stockItemId ?? matchedRetail["stockItemId"]?.GetValue<string>();
+        var resolvedPosId = posProductId ?? matchedRetail["posProductId"]?.GetValue<string>();
+
+        matchedRetail["barcode"] = barcode;
+        if (matchedRetail["posProduct"] is JsonObject pp)
+        {
+            pp["itemCode"] = barcode;
+        }
+
+        if (!string.IsNullOrWhiteSpace(resolvedStockId))
+        {
+            var matchedStock = stockItems.OfType<JsonObject>().FirstOrDefault(s =>
+                string.Equals(s["id"]?.GetValue<string>(), resolvedStockId, StringComparison.OrdinalIgnoreCase));
+            if (matchedStock != null)
+            {
+                matchedStock["barcode"] = barcode;
+            }
+        }
+
+        await SaveSpaSnapshotObjectAsync(snapshot);
+
+        var opId = $"spa-barcode-{resolvedRetailId}-{Guid.NewGuid():N}";
+        var outboxPayload = new JsonObject
+        {
+            ["retailProductId"] = resolvedRetailId,
+            ["stockItemId"] = resolvedStockId,
+            ["posProductId"] = resolvedPosId,
+            ["barcode"] = barcode,
+            ["actorId"] = userId,
+            ["operationId"] = opId
+        };
+
+        _dbContext.OutboxEvents.Add(new LocalOutboxEvent
+        {
+            Id = Guid.NewGuid().ToString(),
+            IdempotencyKey = opId,
+            PropertyId = propertyId,
+            DeviceId = deviceId,
+            OperatorId = userId,
+            AggregateType = "SPA",
+            AggregateId = !string.IsNullOrWhiteSpace(resolvedRetailId) ? resolvedRetailId : (resolvedStockId ?? resolvedPosId ?? Guid.NewGuid().ToString()),
+            EventType = "SPA_RETAIL_BARCODE_UPDATED",
+            PayloadJson = outboxPayload.ToJsonString(SpaJsonOptions),
+            Status = "PENDING"
+        });
+
+        await _dbContext.SaveChangesAsync();
+        return new JsonObject
+        {
+            ["retailProductId"] = resolvedRetailId,
+            ["barcode"] = barcode
+        };
+    }
+
     public async Task<JsonObject> ReceiveSpaStockBatchAsync(string dataJson, string propertyId, string userId, string deviceId)
     {
         var input = JsonNode.Parse(dataJson)?.AsObject() ?? throw new InvalidOperationException("Invalid batch payload");

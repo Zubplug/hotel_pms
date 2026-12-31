@@ -50,6 +50,7 @@ import {
   type SpaLoyaltyProgramSummary,
 } from '@/lib/spa/pos-utils';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { PosBarcodeAssignModal, type QuickAddProductInput } from './PosBarcodeAssignModal';
 import { PosCartReviewModal } from './PosCartReviewModal';
 import { ProductCatalogCard, ServiceCatalogCard } from './PosCatalogCard';
 import { PosCheckoutModal } from './PosCheckoutModal';
@@ -155,6 +156,8 @@ export default function SpaPosPage() {
   const [orderFilter, setOrderFilter] = useState<'ALL' | 'UNPAID' | 'PAID' | 'VOIDED'>('ALL');
   const [productCategoryFilter, setProductCategoryFilter] = useState<string>('ALL');
   const [barcodeInput, setBarcodeInput] = useState('');
+  const [unmatchedBarcode, setUnmatchedBarcode] = useState<string | null>(null);
+  const [assigningBarcode, setAssigningBarcode] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -766,7 +769,8 @@ export default function SpaPosPage() {
 
   function handleBarcodeScan(e: React.FormEvent) {
     e.preventDefault();
-    const code = barcodeInput.trim().toLowerCase();
+    const raw = barcodeInput.trim();
+    const code = raw.toLowerCase();
     if (!code) return;
     const match = retailProducts.find(
       (r) =>
@@ -774,12 +778,104 @@ export default function SpaPosPage() {
         (r.posProduct?.itemCode || '').toLowerCase() === code,
     );
     if (!match) {
-      toast.error(`No retail item matched barcode "${barcodeInput}"`);
+      if (raw.toUpperCase().startsWith('GIFT-')) {
+        toast.info(`Gift card detected: ${raw.toUpperCase()} — redeem during checkout.`);
+        return;
+      }
+      setUnmatchedBarcode(raw);
       return;
     }
     addRetailToCart(match);
     setBarcodeInput('');
     toast.success(`Added ${match.posProduct?.name || 'product'} to cart`);
+  }
+
+  async function handleAssignBarcode(product: PosRetailRow, addToCart: boolean) {
+    const newCode = (unmatchedBarcode || '').trim();
+    if (!newCode) return;
+    setAssigningBarcode(true);
+    const res = await provider.spa.updateRetailBarcode({
+      retailProductId: product.id,
+      stockItemId: product.stockItemId || product.stockItem?.id || null,
+      posProductId: product.posProductId || product.posProduct?.id || null,
+      barcode: newCode,
+    });
+    setAssigningBarcode(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+
+    const updatedProduct: PosRetailRow = {
+      ...product,
+      barcode: newCode,
+      posProduct: product.posProduct
+        ? { ...product.posProduct, itemCode: newCode }
+        : product.posProduct,
+    };
+
+    setRetailProducts((prev) =>
+      prev.map((r) => (r.id === product.id ? updatedProduct : r)),
+    );
+    setUnmatchedBarcode(null);
+    setBarcodeInput('');
+    toast.success(
+      isDesktopMode
+        ? `Barcode updated offline for ${product.posProduct?.name || 'product'} & queued for Cloud sync`
+        : `Barcode updated for ${product.posProduct?.name || 'product'}`,
+    );
+    if (addToCart) {
+      addRetailToCart(updatedProduct);
+    }
+  }
+
+  async function handleQuickCreateProduct(input: QuickAddProductInput, addToCart: boolean) {
+    setAssigningBarcode(true);
+    const res = await provider.spa.upsertInventoryItem({
+      spaLocationId: locationId || undefined,
+      name: input.name,
+      barcode: input.barcode,
+      baseUnit: 'UNIT',
+      stockType: 'SELLABLE',
+      costPrice: 0,
+      retailPrice: input.retailPrice,
+      initialQuantity: input.initialQuantity,
+      brand: input.brand || null,
+      variantLabel: input.variantLabel || null,
+      trackBatches: false,
+      sellInPos: true,
+      isSellableOnline: false,
+    });
+    setAssigningBarcode(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+
+    const createdStockId = res.data?.stockItem?.id || res.data?.id || `quick-${Date.now()}`;
+    const refreshed = await provider.spa.getPosWorkspace({ spaLocationId: locationId || undefined });
+    let matched: PosRetailRow | undefined;
+    if (!refreshed.error && Array.isArray(refreshed.data?.retailProducts)) {
+      const nextList = refreshed.data.retailProducts as PosRetailRow[];
+      setRetailProducts(nextList);
+      matched = nextList.find(
+        (r) =>
+          (r.barcode || '').toLowerCase() === input.barcode.toLowerCase() ||
+          r.stockItemId === createdStockId,
+      );
+    }
+
+    setUnmatchedBarcode(null);
+    setBarcodeInput('');
+    toast.success(
+      isDesktopMode
+        ? `Draft product "${input.name}" saved offline & queued for Admin review`
+        : `Draft product "${input.name}" created (hidden from online store)`,
+    );
+
+    if (addToCart && matched) {
+      addRetailToCart(matched);
+    }
   }
 
   function tryScanFromSearch(query: string): boolean {
@@ -799,6 +895,7 @@ export default function SpaPosPage() {
 
   // Global physical barcode scanner listener (works 100% offline with any USB/Bluetooth HID scanner).
   useBarcodeScanner({
+    paused: Boolean(unmatchedBarcode || checkoutOpen || cartReviewOpen || shiftModalOpen || walkInOpen),
     onScan: (rawCode) => {
       const code = rawCode.trim();
       const lower = code.toLowerCase();
@@ -816,10 +913,10 @@ export default function SpaPosPage() {
       }
       if (code.toUpperCase().startsWith('GIFT-')) {
         setBarcodeInput(code.toUpperCase());
-        toast.info(`Gift card detected: ${code.toUpperCase()} — redeem under Gift Cards.`);
+        toast.info(`Gift card detected: ${code.toUpperCase()} — redeem during checkout.`);
         return;
       }
-      toast.error(`No retail item matched barcode "${code}"`);
+      setUnmatchedBarcode(code);
     },
   });
 
@@ -2467,6 +2564,19 @@ export default function SpaPosPage() {
           void loadShiftBadge(locationId || undefined);
           void loadWorkspace(true);
         }}
+      />
+
+      <PosBarcodeAssignModal
+        open={Boolean(unmatchedBarcode)}
+        scannedBarcode={unmatchedBarcode || ''}
+        retailProducts={retailProducts}
+        saving={assigningBarcode}
+        onCancel={() => {
+          setUnmatchedBarcode(null);
+          setBarcodeInput('');
+        }}
+        onAssign={handleAssignBarcode}
+        onQuickCreate={handleQuickCreateProduct}
       />
 
       <PosHeldOrdersDrawer

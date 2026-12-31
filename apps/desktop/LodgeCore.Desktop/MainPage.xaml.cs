@@ -878,6 +878,10 @@ public partial class MainPage : ContentPage
                     responseData = await pmsInterop.SpaUpsertInventoryItemAsync(
                         parameters?["data"]?.ToString() ?? "{}");
                     break;
+                case "spa.updateRetailBarcode":
+                    responseData = await pmsInterop.SpaUpdateRetailBarcodeAsync(
+                        parameters?["data"]?.ToString() ?? "{}");
+                    break;
                 case "spa.receiveStockBatch":
                     responseData = await pmsInterop.SpaReceiveStockBatchAsync(
                         parameters?["data"]?.ToString() ?? "{}");

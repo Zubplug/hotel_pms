@@ -973,6 +973,8 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
     },
     upsertInventoryItem: async (data: any) =>
       apiFetchResult('/api/v1/spa/inventory', { method: 'POST', body: JSON.stringify(data) }),
+    updateRetailBarcode: async (data) =>
+      apiFetchResult('/api/v1/spa/inventory/barcode', { method: 'POST', body: JSON.stringify(data) }),
     receiveStockBatch: async (data: any) =>
       apiFetchResult('/api/v1/spa/inventory/batches', { method: 'POST', body: JSON.stringify(data) }),
     adjustStock: async (data: any) =>

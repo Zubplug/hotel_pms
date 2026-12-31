@@ -32,6 +32,7 @@ export interface SpaProductFormState {
   imageUrl: string;
   initialQuantity: string;
   initialBatchNumber: string;
+  initialManufacturedDate?: string;
   initialExpiryDate: string;
 }
 
@@ -359,7 +360,16 @@ export function SpaProductModal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">Expiry Date</label>
+                  <label className="mb-1 block text-[11px] text-slate-400">Manufacturing Date (MFD)</label>
+                  <input
+                    type="date"
+                    value={form.initialManufacturedDate || ''}
+                    onChange={(e) => onChange((prev) => ({ ...prev, initialManufacturedDate: e.target.value }))}
+                    className="h-9 w-full rounded-xl border border-white/[0.08] bg-[#08111e] px-3 text-xs text-white outline-none focus:border-teal-400/60"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] text-slate-400">Expiry Date (EXP)</label>
                   <input
                     type="date"
                     value={form.initialExpiryDate}
