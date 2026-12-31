@@ -1377,18 +1377,7 @@ export function SpaBookingClient(props: {
         </div>
       </footer>
 
-      {/* ── G. Floating Consultation Shortcut ───────────────────────── */}
-      {consultationEnabled && tab !== "CONSULTATION" && tab !== "BOOK" && !detailService && !notifOpen && (
-        <Link
-          href={spaPortalHref(slug, "/consultations", { location: selectedLocCode })}
-          id="floating-consultation-btn"
-          aria-label="Open Consultation"
-          className="spa-fab"
-        >
-          <IconChat className="h-4.5 w-4.5 text-[#ead8b5]" />
-          <span>Consult</span>
-        </Link>
-      )}
+      {/* ── G. Floating Support / Gift Card shortcuts live inside HomeView ── */}
 
       {/* ── H. Mobile Bottom Navigation ─────────────────────────────── */}
       <nav aria-label="Spa portal mobile navigation" className="spa-bottom-nav lg:hidden">

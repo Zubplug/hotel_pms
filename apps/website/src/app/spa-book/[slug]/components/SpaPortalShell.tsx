@@ -427,18 +427,7 @@ export function SpaPortalShell({
         </div>
       </footer>
 
-      {/* Floating Consultation Shortcut */}
-      {!effectiveHideFab && (
-        <Link
-          href={spaPortalHref(slug, "/consultations", { location: locParam })}
-          id="floating-consultation-btn"
-          aria-label="Open Consultation"
-          className="spa-fab"
-        >
-          <IconChat className="h-4.5 w-4.5 text-[#ead8b5]" />
-          <span>Consult</span>
-        </Link>
-      )}
+      {/* Floating Consult shortcut removed in favor of bottom navigation + Support/Gift floats on Home */}
 
       {/* Mobile Bottom Navigation */}
       <nav aria-label="Spa portal mobile navigation" className="spa-bottom-nav lg:hidden">

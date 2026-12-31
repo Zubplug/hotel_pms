@@ -6,6 +6,7 @@ import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
 import { FeaturedSpecialistCard, SpecialistProfileModal } from "./SpecialistCard";
 import { GiftCardModal } from "./GiftCardModal";
 import { GiftCardShowcaseSection } from "./GiftCardShowcaseSection";
+import { SupportFloatButton } from "./SupportFloatButton";
 import {
   SPA_ASSETS,
   fmtNaira,
@@ -990,8 +991,17 @@ export function HomeView({
         onBook={(service) => onBookService(service)}
       />
 
+      <SupportFloatButton
+        slug={slug}
+        spaName={displaySpaName}
+        phone={spa.phone}
+        email={spa.email}
+        locationCode={spa.code}
+        hidden={giftModalOpen}
+      />
+
       {showGiftPill && !giftPillDismissed && !giftModalOpen && (
-        <div className="fixed bottom-20 right-3.5 z-40 flex items-center gap-1 rounded-full border border-[color:var(--champagne-line)] bg-[color:var(--ink)] p-1 pl-1.5 text-white shadow-[0_14px_34px_-10px_rgba(16,32,26,0.65)] lg:bottom-6 lg:right-6">
+        <div className="fixed bottom-[calc(5.2rem+env(safe-area-inset-bottom))] right-4 z-[38] flex min-h-[46px] items-center gap-1 rounded-full border border-[color:var(--champagne-line)] bg-[color:var(--ink)] p-1 pl-2 text-white shadow-[0_14px_34px_-10px_rgba(16,32,26,0.65)] md:bottom-7 md:right-7 md:min-h-[50px]">
           <button
             type="button"
             onClick={() => setGiftModalOpen(true)}
