@@ -121,11 +121,15 @@ export function InstallPrompt({
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // Register the pass-through service worker with a scope that also covers
-    // the page itself (/spa-book/{slug}), so Chrome can attach the install prompt.
+    // Register the pass-through service worker with a scope that covers the
+    // actual browser URL (root "/" on custom domains, or "/spa-book/{slug}" on platform hosts).
     if ("serviceWorker" in navigator) {
-      const scope = `/spa-book/${encodeURIComponent(slug)}`;
-      navigator.serviceWorker.register(`${scope}/sw`, { scope }).catch(() => {
+      const encodedSlug = encodeURIComponent(slug);
+      const basePath = `/spa-book/${encodedSlug}`;
+      const isCustomRoot = !window.location.pathname.startsWith("/spa-book/");
+      const swUrl = isCustomRoot ? `${basePath}/sw?root=1` : `${basePath}/sw`;
+      const scope = isCustomRoot ? "/" : basePath;
+      navigator.serviceWorker.register(swUrl, { scope, updateViaCache: "none" }).catch(() => {
         // Installation still works on browsers that do not need a service worker.
       });
     }

@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SPA_DEPARTMENT_LABELS, type SpaDepartment } from "@hotel-pms/types";
 import { FeaturedSpecialistCard, SpecialistProfileModal } from "./SpecialistCard";
+import { GiftCardModal } from "./GiftCardModal";
 import { GiftCardShowcaseSection } from "./GiftCardShowcaseSection";
 import {
   SPA_ASSETS,
@@ -95,6 +96,23 @@ export function HomeView({
   const displaySpaName = getDisplaySpaName(spa.name);
   const guestFirstName = portalData?.guest?.firstName?.trim() || null;
   const [activeSpecialist, setActiveSpecialist] = useState<TherapistItem | null>(null);
+  const [giftModalOpen, setGiftModalOpen] = useState(false);
+  const [showGiftPill, setShowGiftPill] = useState(false);
+  const [giftPillDismissed, setGiftPillDismissed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.sessionStorage.getItem(`spa_gift_pill_dismissed_${slug}`) === "1") {
+      setGiftPillDismissed(true);
+      return;
+    }
+    const onScroll = () => {
+      setShowGiftPill(window.scrollY > 320);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [slug]);
 
   const counts = useMemo(() => {
     const spaCount = services.filter(isSpaTreatmentService).length;
@@ -262,6 +280,31 @@ export function HomeView({
           </div>
         </div>
       </section>
+
+      {/* ── Slim E-Gift Card Strip (High Visibility, Zero Clutter) ──── */}
+      <button
+        type="button"
+        onClick={() => setGiftModalOpen(true)}
+        className="spa-surface spa-rise group flex w-full items-center justify-between gap-3 border-[color:var(--champagne-line)] bg-[linear-gradient(135deg,#f8f1e4_0%,#ffffff_65%,#eef5f2_100%)] px-4 py-3 text-left transition hover:border-[color:var(--champagne)] hover:shadow-md sm:px-5"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color:var(--champagne)]/15 text-[color:var(--champagne)]">
+            <IconGift className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-[color:var(--ink)] sm:text-[13px]">
+              Send an Instant E-Gift Card
+            </p>
+            <p className="truncate text-[11px] text-[color:var(--muted)]">
+              Birthdays, Mother&apos;s Day &amp; thank-you treats — delivered digitally in seconds.
+            </p>
+          </div>
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color:var(--ink)] px-3 py-1.5 text-[11px] font-semibold text-white transition group-hover:opacity-90">
+          Gift Now
+          <IconChevronRight className="h-3.5 w-3.5" />
+        </span>
+      </button>
 
       {/* ── F. Upcoming Appointment (Logged-in Customers) ────────────── */}
       {upcomingAppointment && (
@@ -722,6 +765,13 @@ export function HomeView({
         </section>
       )}
 
+      {/* ── Dedicated E-Gift Cards Showcase (Elevated Placement) ────── */}
+      <GiftCardShowcaseSection
+        slug={slug}
+        spaName={displaySpaName}
+        locationCode={spa.code}
+      />
+
       {/* ── D. Special Offers & Packages ─────────────────────────────── */}
       {offers.length > 0 && (
         <section aria-labelledby="special-offers-heading" className="spa-rise">
@@ -851,13 +901,6 @@ export function HomeView({
         </section>
       )}
 
-      {/* ── Dedicated E-Gift Cards Showcase ─────────────────────────── */}
-      <GiftCardShowcaseSection
-        slug={slug}
-        spaName={displaySpaName}
-        locationCode={spa.code}
-      />
-
       {/* ── Specialists Strip ────────────────────────────────────────── */}
       {therapists.length > 0 && (
         <section className="spa-rise">
@@ -945,6 +988,41 @@ export function HomeView({
         services={services}
         onClose={() => setActiveSpecialist(null)}
         onBook={(service) => onBookService(service)}
+      />
+
+      {showGiftPill && !giftPillDismissed && !giftModalOpen && (
+        <div className="fixed bottom-20 right-3.5 z-40 flex items-center gap-1 rounded-full border border-[color:var(--champagne-line)] bg-[color:var(--ink)] p-1 pl-1.5 text-white shadow-[0_14px_34px_-10px_rgba(16,32,26,0.65)] lg:bottom-6 lg:right-6">
+          <button
+            type="button"
+            onClick={() => setGiftModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-full px-2.5 py-1.5 text-xs font-semibold transition hover:opacity-90"
+          >
+            <IconGift className="h-3.5 w-3.5 text-[#e6cfa2]" />
+            <span>Gift Card</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss gift card shortcut"
+            onClick={() => {
+              setGiftPillDismissed(true);
+              try {
+                window.sessionStorage.setItem(`spa_gift_pill_dismissed_${slug}`, "1");
+              } catch {
+                // ignore storage errors
+              }
+            }}
+            className="flex h-6 w-6 items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      <GiftCardModal
+        open={giftModalOpen}
+        onClose={() => setGiftModalOpen(false)}
+        slug={slug}
+        spaName={displaySpaName}
       />
     </div>
   );

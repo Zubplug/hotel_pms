@@ -13,15 +13,45 @@ export async function GET(
     : "LodgeCore Spa";
   const themeColor = resolved?.property.bookingSite?.primaryColor || resolved?.organization.primaryColor || "#1E6B5C";
   const encodedSlug = encodeURIComponent(slug);
+  const rawHost = (
+    _req.headers.get("x-forwarded-host") ||
+    _req.headers.get("host") ||
+    ""
+  )
+    .split(",")[0]
+    .trim()
+    .split(":")[0]
+    .toLowerCase();
+  const isPlatformHost =
+    !rawHost ||
+    rawHost === "lodgecore.zubplug.com.ng" ||
+    rawHost === "localhost" ||
+    rawHost === "127.0.0.1" ||
+    rawHost.endsWith(".vercel.app");
+
+  let isCustomRoot = !isPlatformHost;
+  const referer = _req.headers.get("referer");
+  if (referer) {
+    try {
+      const refPath = new URL(referer).pathname;
+      if (refPath.startsWith(`/spa-book/${slug}`) || refPath.startsWith(`/spa-book/${encodedSlug}`)) {
+        isCustomRoot = false;
+      }
+    } catch {
+      // ignore invalid referer
+    }
+  }
+
+  const appScope = isCustomRoot ? "/" : `/spa-book/${encodedSlug}`;
 
   return NextResponse.json(
     {
       name,
       short_name: name.slice(0, 14),
       description: `Book treatments, consultations, products, salon, barber and wellness packages at ${name}.`,
-      id: `/spa-book/${encodeURIComponent(slug)}`,
-      start_url: `/spa-book/${encodeURIComponent(slug)}`,
-      scope: `/spa-book/${encodeURIComponent(slug)}`,
+      id: appScope,
+      start_url: appScope,
+      scope: appScope,
       display: "standalone",
       orientation: "portrait",
       background_color: "#FAF7F2",
@@ -51,7 +81,8 @@ export async function GET(
     {
       headers: {
         "Content-Type": "application/manifest+json",
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "public, max-age=300",
+        "Vary": "Host, Referer",
       },
     },
   );

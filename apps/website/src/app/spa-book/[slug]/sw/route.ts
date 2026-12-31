@@ -20,11 +20,14 @@ self.addEventListener("fetch", (event) => {
 });
 `;
 
+  const rootMode = _req.nextUrl.searchParams.get("root") === "1";
+  const allowedScope = rootMode ? "/" : `/spa-book/${encodedSlug}`;
+
   return new NextResponse(source, {
     headers: {
       "Content-Type": "application/javascript; charset=utf-8",
       "Cache-Control": "no-cache, no-store, must-revalidate",
-      "Service-Worker-Allowed": `/spa-book/${encodedSlug}`,
+      "Service-Worker-Allowed": allowedScope,
     },
   });
 }
