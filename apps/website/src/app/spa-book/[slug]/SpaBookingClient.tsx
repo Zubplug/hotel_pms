@@ -894,7 +894,7 @@ export function SpaBookingClient(props: {
               </label>
             )}
 
-            <SpaLanguageSwitcher />
+            {spa?.operatingMode === "MOBILE_ONLY" && <SpaLanguageSwitcher />}
 
             <button
               type="button"
