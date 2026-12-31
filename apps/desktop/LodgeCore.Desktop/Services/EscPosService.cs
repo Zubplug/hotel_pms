@@ -463,7 +463,15 @@ public class EscPosService
             builder.PrintHeader(receipt.IsReprint ? $"*** REPRINT - {copyLabel} ***" : $"SALES RECEIPT - {copyLabel}");
 
             builder.AddRow("Receipt #:", receipt.OrderNumber);
-            builder.AddRow("Outlet:", receipt.OutletName);
+            var outletDisplay = (receipt.OutletName ?? "").Trim();
+            var propName = (profile.HotelName ?? "").Trim();
+            if (!string.IsNullOrEmpty(propName) && outletDisplay.StartsWith(propName, StringComparison.OrdinalIgnoreCase))
+            {
+                var suffix = outletDisplay.Substring(propName.Length).Trim(' ', '-', '|', '/');
+                outletDisplay = string.IsNullOrWhiteSpace(suffix) ? "Main Terminal" : suffix;
+            }
+            if (!string.IsNullOrWhiteSpace(outletDisplay))
+                builder.AddRow("Outlet:", outletDisplay);
             builder.AddRow("Copy:", copyLabel);
             if (!string.IsNullOrEmpty(receipt.TableNumber)) builder.AddRow("Table:", receipt.TableNumber);
             if (!string.IsNullOrEmpty(receipt.ServerName)) builder.AddRow("Server:", receipt.ServerName);

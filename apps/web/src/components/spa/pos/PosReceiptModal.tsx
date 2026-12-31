@@ -65,7 +65,14 @@ export function PosReceiptModal({
   const effectivePropertyName = property?.name || locationName || 'LodgeCore Spa & Wellness';
   const effectiveOutletName = locationName || effectivePropertyName;
   const brandName = property?.name ? `${property.name}` : effectivePropertyName;
-  const contactLine = [property?.address, property?.city, property?.phone].filter(Boolean).join(' · ');
+  const streetLine = [property?.address, property?.city].filter(Boolean).join(', ');
+  const contactDetails = [
+    property?.phone ? `Tel: ${property.phone}` : null,
+    property?.email || null,
+  ]
+    .filter(Boolean)
+    .join(' | ');
+  const contactLine = [streetLine, contactDetails].filter(Boolean).join('\n');
   const cashierName =
     (order.serverStaff
       ? `${order.serverStaff.firstName} ${order.serverStaff.lastName}`.trim()
@@ -218,7 +225,7 @@ export function PosReceiptModal({
               </div>
               <h2 className="mt-0.5 text-lg font-bold tracking-tight">{brandName}</h2>
               {locationName && <div className="text-[11px] text-stone-600">{locationName}</div>}
-              {contactLine && <div className="mt-0.5 text-[10px] text-stone-500">{contactLine}</div>}
+              {contactLine && <div className="mt-0.5 whitespace-pre-line text-[10px] text-stone-500">{contactLine}</div>}
               {property?.email && <div className="text-[10px] text-stone-500">{property.email}</div>}
             </div>
 

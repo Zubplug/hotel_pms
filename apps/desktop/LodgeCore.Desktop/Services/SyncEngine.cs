@@ -488,6 +488,44 @@ public class SyncEngine : BackgroundService
                 "UPDATE OutboxEvents SET Status = 'PENDING' WHERE Status = 'PROCESSING';", stoppingToken
             );
             _logger.LogInformation("Recovered crashed processing events (if any).");
+
+            // One-time safe migration: move legacy SPA support tickets queued in the POS
+            // SyncEvents table into OutboxEvents so PushSpaOutboxAsync delivers them to sync/push/spa.
+            var legacySpaTickets = await dbContext.SyncEvents
+                .Where(e =>
+                    e.OperationType == "SUPPORT_SYNC_ERROR" &&
+                    e.OperationId.StartsWith("SUPPORT_SYNC_ERROR:SPA:") &&
+                    (e.Status == "PENDING" || e.Status == "FAILED"))
+                .ToListAsync(stoppingToken);
+            if (legacySpaTickets.Count > 0)
+            {
+                var migrated = 0;
+                foreach (var old in legacySpaTickets)
+                {
+                    var alreadyQueued = await dbContext.OutboxEvents
+                        .AnyAsync(e => e.IdempotencyKey == old.OperationId, stoppingToken);
+                    if (!alreadyQueued)
+                    {
+                        dbContext.OutboxEvents.Add(new LocalOutboxEvent
+                        {
+                            IdempotencyKey = old.OperationId,
+                            PropertyId = old.EntityId,
+                            DeviceId = old.TerminalId,
+                            AggregateType = "SUPPORT",
+                            AggregateId = old.EntityId,
+                            EventType = "SUPPORT_SYNC_ERROR",
+                            PayloadJson = old.PayloadJson,
+                            Status = "PENDING",
+                            CreatedAt = old.CreatedAt,
+                        });
+                    }
+                    old.Status = "SYNCED";
+                    old.ErrorMessage = null;
+                    migrated++;
+                }
+                await dbContext.SaveChangesAsync(stoppingToken);
+                _logger.LogInformation("Migrated {Count} legacy SPA support ticket(s) from SyncEvents to OutboxEvents.", migrated);
+            }
         }
         catch (Exception ex)
         {
