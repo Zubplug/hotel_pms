@@ -933,8 +933,71 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                   ))}
                 </div>
               ) : p.slots.length === 0 ? (
-                <div className="spa-surface-soft break-words p-4 text-center text-xs leading-relaxed text-[color:var(--muted)] sm:p-5">
-                  No open times on this date. Try selecting another day or clearing your specialist preference.
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-[#d4a853]/35 bg-[#d4a853]/[0.08] px-3.5 py-2.5 text-xs leading-relaxed text-[color:var(--ink-2)]">
+                    No exact live slot matched — pick your preferred time below. Our system will auto-assign an available specialist, or our reception team will confirm with you.
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
+                    {(() => {
+                      const [yr, mo, dy] = p.dateStr.split("-").map(Number);
+                      const nowMs = Date.now() + 15 * 60_000;
+                      const chips: Array<{ label: string; startIso: string }> = [];
+                      for (let mins = 9 * 60; mins <= 20 * 60; mins += 30) {
+                        const hh = Math.floor(mins / 60);
+                        const mm = mins % 60;
+                        const dt = new Date(yr, (mo || 1) - 1, dy || 1, hh, mm, 0, 0);
+                        if (dt.getTime() < nowMs) continue;
+                        const ampm = hh >= 12 ? "PM" : "AM";
+                        const h12 = hh % 12 === 0 ? 12 : hh % 12;
+                        chips.push({
+                          label: `${String(h12).padStart(2, "0")}:${String(mm).padStart(2, "0")} ${ampm}`,
+                          startIso: dt.toISOString(),
+                        });
+                      }
+                      if (chips.length === 0) {
+                        return (
+                          <div className="col-span-full rounded-2xl border border-[color:var(--line)] bg-[color:var(--surface-soft)] px-4 py-3 text-center text-xs text-[color:var(--muted)]">
+                            All times for today have passed. Tap tomorrow above to pick a preferred time.
+                          </div>
+                        );
+                      }
+                      return chips.map((chip) => {
+                        const selected =
+                          p.chosenSlot?.startIso === chip.startIso && !p.chosenSlot?.therapistId;
+                        return (
+                          <button
+                            key={chip.startIso}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() =>
+                              p.onChooseSlot({
+                                startIso: chip.startIso,
+                                endIso: new Date(
+                                  new Date(chip.startIso).getTime() +
+                                    ((selectedService?.durationMinutes || 60) * 60_000),
+                                ).toISOString(),
+                                label: chip.label,
+                                therapistId: "",
+                                therapistName: "Any Available",
+                                roomId: "",
+                                roomName: "Auto-assign",
+                              })
+                            }
+                            className={`min-w-0 rounded-2xl border px-2 py-2.5 text-center transition ${
+                              selected
+                                ? "border-[color:var(--brand-deep)] bg-[color:var(--brand-deep)] text-white shadow-sm"
+                                : "border-[color:var(--line-strong)] bg-[color:var(--surface)] text-[color:var(--ink)] hover:border-[color:var(--brand-line)]"
+                            }`}
+                          >
+                            <div className="text-xs font-bold tabular-nums">{chip.label}</div>
+                            <div className={`mt-0.5 truncate text-[10px] ${selected ? "text-white/80" : "text-[color:var(--muted)]"}`}>
+                              Auto-assign
+                            </div>
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">

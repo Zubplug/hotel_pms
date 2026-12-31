@@ -286,12 +286,10 @@ export default function SpaManagerDashboardPage() {
 
   const quickActions = useMemo(() => {
     const actions: Array<{ label: string; href: string; icon: React.ComponentType<{ className?: string }>; primary?: boolean; show: boolean }> = [
-      { label: 'New Appointment', href: '/spa/calendar', icon: CalendarPlus, primary: true, show: true },
-      { label: 'Register Customer', href: '/spa/customers', icon: UserPlus, show: true },
-      { label: 'Add Treatment', href: '/spa/services', icon: Sparkles, show: isManagerOrAdmin },
+      { label: 'Add Treatment', href: '/spa/services?action=new', icon: Sparkles, primary: true, show: isManagerOrAdmin },
+      { label: 'Add Therapist', href: '/spa/therapists?action=new', icon: Users, show: isManagerOrAdmin },
       { label: 'Inventory', href: '/spa/inventory', icon: Package, show: isManagerOrAdmin || role.includes('STOCK') },
       { label: 'Packages', href: '/spa/memberships', icon: Gift, show: isManagerOrAdmin },
-      { label: 'Manage Staff', href: '/spa/therapists', icon: Users, show: isManagerOrAdmin },
       { label: 'View Reports', href: '/spa/reports', icon: BarChart3, show: isManagerOrAdmin || role === 'ACCOUNTANT' },
     ];
     return actions.filter((a) => a.show);

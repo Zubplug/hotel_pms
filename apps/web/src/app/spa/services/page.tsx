@@ -756,6 +756,26 @@ export default function SpaServicesPage() {
   const activeCount = useMemo(() => services.filter((s) => s.isActive).length, [services]);
   const consultationCount = useMemo(() => services.filter((s) => s.isConsultation).length, [services]);
 
+  const groupedFilteredServices = useMemo(() => {
+    const orderMap = new Map(categories.map((c, idx) => [c.id, { sortOrder: c.sortOrder ?? idx * 10, name: c.name }]));
+    const buckets = new Map<string, { key: string; name: string; sortOrder: number; items: SpaServiceItem[] }>();
+    for (const svc of filteredServices) {
+      const catId = svc.category?.id || 'UNCATEGORIZED';
+      const meta = orderMap.get(catId);
+      const name = meta?.name || svc.category?.name || 'Uncategorized';
+      const sortOrder = catId === 'UNCATEGORIZED' ? 9999 : (meta?.sortOrder ?? 5000);
+      const existing = buckets.get(catId);
+      if (existing) {
+        existing.items.push(svc);
+      } else {
+        buckets.set(catId, { key: catId, name, sortOrder, items: [svc] });
+      }
+    }
+    return Array.from(buckets.values()).sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+    );
+  }, [filteredServices, categories]);
+
   const currentArchetype = ARCHETYPE_BY_KEY.get(form.archetype) ?? ARCHETYPES[0];
 
   const showBeautyMaintenanceTip =
@@ -777,6 +797,18 @@ export default function SpaServicesPage() {
   const showDeliveryModesSection =
     !form.isConsultation &&
     (currentArchetype.showDeliveryModesByDefault || hasNonInSpaDelivery || showExtraDeliveryOptions);
+
+  useEffect(() => {
+    if (!locationId || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') === 'new') {
+      openCreateModal();
+      params.delete('action');
+      const next = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationId]);
 
   function openCreateModal(archetype?: ServiceArchetypeKey) {
     const inferred: ServiceArchetypeKey =
@@ -1546,8 +1578,25 @@ export default function SpaServicesPage() {
             }
           />
         ) : (
-          <div className="space-y-2.5">
-            {filteredServices.map((svc) => {
+          <div className="space-y-6">
+            {groupedFilteredServices.map((group) => {
+              const activeInGroup = group.items.filter((s) => s.isActive).length;
+              const inactiveInGroup = group.items.length - activeInGroup;
+              return (
+                <section key={group.key} className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-[#d894a3]" />
+                      <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-slate-200">
+                        {group.name}
+                      </h3>
+                    </div>
+                    <span className="rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                      {activeInGroup} active{inactiveInGroup > 0 ? ` · ${inactiveInGroup} inactive` : ''}
+                    </span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {group.items.map((svc) => {
               const deptKey = serviceFilterDeptKey(svc);
               const isConsult = Boolean(svc.isConsultation);
               const configSummary = [
@@ -1705,6 +1754,10 @@ export default function SpaServicesPage() {
                     </div>
                   </div>
                 </div>
+              );
+                    })}
+                  </div>
+                </section>
               );
             })}
           </div>

@@ -243,6 +243,18 @@ export default function SpaTherapistsPage() {
     });
   }, [therapists, searchQuery, teamFilter]);
 
+  useEffect(() => {
+    if (!locationId || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') === 'new') {
+      openCreateModal(false);
+      params.delete('action');
+      const next = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationId]);
+
   function openCreateModal(presetConsultant = false) {
     setForm({
       ...emptyPractitionerForm(),

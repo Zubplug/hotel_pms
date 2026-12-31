@@ -1525,6 +1525,7 @@ async function fulfillSpaOnlineTx(
           start,
           bufferEnd,
           strictPreferred: false,
+          allowUnassignedMobileFallback: true,
         });
         const primaryTherapistId = therapistIds[0] ?? null;
 

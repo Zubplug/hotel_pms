@@ -302,7 +302,7 @@ export async function POST(
         preferredResourceId: body.resourceId,
         start,
         bufferEnd,
-        strictPreferred: true,
+        strictPreferred: false,
         zoneTarget:
           isMobileOnly || Boolean(zoneMatch.zone)
             ? {
@@ -313,7 +313,7 @@ export async function POST(
             : null,
         autoAssign: isMobileOnly ? mobileDispatchConfig.autoAssignEnabled : true,
         autoAssignStrategy: isMobileOnly ? mobileDispatchConfig.autoAssignStrategy : "LEAST_BUSY",
-        allowUnassignedMobileFallback: isMobileOnly,
+        allowUnassignedMobileFallback: true,
       });
       const primaryTherapistId = therapistIds[0] ?? null;
 
