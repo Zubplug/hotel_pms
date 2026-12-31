@@ -27,8 +27,8 @@ import {
   SpaPageHeader,
   spaInputClass,
   spaSecondaryBtnClass,
-  spaSelectClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 type RoomRow = {
   id: string;
@@ -455,12 +455,20 @@ export default function SpaConsultationsPage() {
               className={`${spaInputClass} pl-9 sm:w-64`}
             />
           </div>
-          <select value={channelFilter} onChange={(e) => setChannelFilter(e.target.value as any)} className={spaSelectClass}>
-            <option value="ALL">All Formats</option>
-            <option value="VIDEO">Video</option>
-            <option value="VOICE">Voice</option>
-            <option value="CHAT">Chat</option>
-          </select>
+          <SpaSelect
+            size="sm"
+            value={channelFilter}
+            onValueChange={(val) => setChannelFilter(val as any)}
+            searchable={false}
+            aria-label="Filter consultation format"
+            className="w-40"
+            options={[
+              { value: 'ALL', label: 'All Formats' },
+              { value: 'VIDEO', label: 'Video', icon: Video },
+              { value: 'VOICE', label: 'Voice', icon: PhoneCall },
+              { value: 'CHAT', label: 'Chat', icon: MessageSquare },
+            ]}
+          />
         </div>
       </div>
 

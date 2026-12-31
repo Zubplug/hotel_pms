@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatNaira } from '@/lib/spa/phase2-types';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import type { ShiftOverviewPayload } from './types';
 
 export function PosShiftModal({
@@ -430,14 +431,17 @@ export function PosShiftModal({
                   Record Cash Movement (Float Addition / Payout)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-[140px_140px_1fr_auto] gap-2">
-                  <select
+                  <SpaSelect
+                    size="sm"
                     value={moveDir}
-                    onChange={(e) => setMoveDir(e.target.value as 'CASH_IN' | 'CASH_OUT')}
-                    className="rounded-xl border border-white/10 bg-[#0c1726] px-3 py-2 text-white"
-                  >
-                    <option value="CASH_IN">Cash In (+)</option>
-                    <option value="CASH_OUT">Cash Out (-)</option>
-                  </select>
+                    onValueChange={(val) => setMoveDir(val as 'CASH_IN' | 'CASH_OUT')}
+                    searchable={false}
+                    aria-label="Cash movement direction"
+                    options={[
+                      { value: 'CASH_IN', label: 'Cash In (+)', icon: ArrowDownCircle },
+                      { value: 'CASH_OUT', label: 'Cash Out (-)', icon: ArrowUpCircle },
+                    ]}
+                  />
                   <input
                     type="number"
                     min={1}

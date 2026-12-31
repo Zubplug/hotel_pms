@@ -31,6 +31,7 @@ import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { printSpaAppointmentSlip } from '@/lib/spa/terminal-print';
 import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
 import { resolveSpaWorkspaceAccess } from '@/lib/spa/workspace-access';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import {
   SPA_DEPARTMENT_LABELS,
   checkSpaPatchTestWarning,
@@ -773,17 +774,19 @@ export default function SpaCalendarPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {snapshot && snapshot.locations.length > 1 && (
-            <select
+            <SpaSelect
+              size="sm"
               value={selectedLocationId}
-              onChange={(e) => setSelectedLocationId(e.target.value)}
-              className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-2 text-xs text-slate-100"
-            >
-              {snapshot.locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={setSelectedLocationId}
+              aria-label="Select spa branch"
+              className="w-48"
+              searchable={snapshot.locations.length >= 6}
+              options={snapshot.locations.map((loc) => ({
+                value: loc.id,
+                label: loc.name,
+                icon: Building2,
+              }))}
+            />
           )}
 
           <div className="flex items-center rounded-xl border border-white/[0.07] bg-[#0c1624] p-1">
@@ -1225,15 +1228,18 @@ export default function SpaCalendarPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block font-semibold text-slate-300">Booking Source</label>
-                  <select
+                  <SpaSelect
+                    size="sm"
                     value={source}
-                    onChange={(e) => setSource(e.target.value as 'WALK_IN' | 'PHONE' | 'FRONT_DESK')}
-                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
-                  >
-                    <option value="WALK_IN">Walk-In</option>
-                    <option value="PHONE">Phone Reservation</option>
-                    <option value="FRONT_DESK">Front Desk Referral</option>
-                  </select>
+                    onValueChange={(val) => setSource(val as 'WALK_IN' | 'PHONE' | 'FRONT_DESK')}
+                    searchable={false}
+                    aria-label="Booking source"
+                    options={[
+                      { value: 'WALK_IN', label: 'Walk-In', icon: UserPlus },
+                      { value: 'PHONE', label: 'Phone Reservation', icon: Bell },
+                      { value: 'FRONT_DESK', label: 'Front Desk Referral', icon: Building2 },
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -1653,10 +1659,12 @@ export default function SpaCalendarPage() {
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             <div>
                               <label className="mb-1 block text-[10px] uppercase text-slate-400">Department</label>
-                              <select
+                              <SpaSelect
+                                size="sm"
                                 value={rowDept}
-                                onChange={(e) => {
-                                  const nextDept = e.target.value;
+                                aria-label="Service department"
+                                searchable={departmentOptions.length >= 6}
+                                onValueChange={(nextDept) => {
                                   const pool =
                                     nextDept === 'ALL'
                                       ? activeServices
@@ -1677,30 +1685,33 @@ export default function SpaCalendarPage() {
                                     ),
                                   );
                                 }}
-                                className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                              >
-                                <option value="ALL">All Departments ({activeServices.length})</option>
-                                {departmentOptions.map((dept) => (
-                                  <option key={dept.key} value={dept.key}>
-                                    {dept.label} ({dept.count})
-                                  </option>
-                                ))}
-                              </select>
+                                options={[
+                                  { value: 'ALL', label: `All Departments (${activeServices.length})` },
+                                  ...departmentOptions.map((dept) => ({
+                                    value: dept.key,
+                                    label: dept.label,
+                                    badge: String(dept.count),
+                                  })),
+                                ]}
+                              />
                             </div>
                             <div className="flex items-end gap-1.5">
                               <div className="min-w-0 flex-1">
                                 <label className="mb-1 block text-[10px] uppercase text-slate-400">Treatment / Service</label>
-                                <select
+                                <SpaSelect
+                                  size="sm"
                                   value={item.spaServiceId}
-                                  onChange={(e) => {
-                                    const nextSvc = activeServices.find((s) => s.id === e.target.value) ?? null;
+                                  aria-label="Treatment or service"
+                                  searchPlaceholder="Search treatment…"
+                                  onValueChange={(nextServiceId) => {
+                                    const nextSvc = activeServices.find((s) => s.id === nextServiceId) ?? null;
                                     setSelectedItems((prev) =>
                                       prev.map((row, i) =>
                                         i === idx
                                           ? {
                                               ...row,
                                               department: nextSvc ? serviceDeptKey(nextSvc) : row.department,
-                                              spaServiceId: e.target.value,
+                                              spaServiceId: nextServiceId,
                                               variantId: defaultVariantForService(nextSvc),
                                               addonIds: [],
                                               resourceId: null,
@@ -1709,15 +1720,13 @@ export default function SpaCalendarPage() {
                                       ),
                                     );
                                   }}
-                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                                >
-                                  {rowServiceOptions.map((svc) => (
-                                    <option key={svc.id} value={svc.id}>
-                                      {svc.name} ({svc.durationMinutes}m • {formatNaira(svc.price)})
-                                      {(svc.requiredTherapists ?? 1) > 1 ? ` · ${svc.requiredTherapists} Staff` : ''}
-                                    </option>
-                                  ))}
-                                </select>
+                                  options={rowServiceOptions.map((svc) => ({
+                                    value: svc.id,
+                                    label: svc.name,
+                                    description: `${svc.durationMinutes}m · ${formatNaira(svc.price)}${(svc.requiredTherapists ?? 1) > 1 ? ` · ${svc.requiredTherapists} Staff` : ''}`,
+                                    badge: `${svc.durationMinutes}m`,
+                                  }))}
+                                />
                               </div>
                               {selectedItems.length > 1 && (
                                 <button
@@ -1752,22 +1761,25 @@ export default function SpaCalendarPage() {
                                 <label className="mb-1 block text-[10px] uppercase text-slate-400">
                                   Station ({SPA_RESOURCE_KIND_LABELS[primaryRequirement.resourceKind as SpaResourceKind] || primaryRequirement.resourceKind})
                                 </label>
-                                <select
+                                <SpaSelect
+                                  size="sm"
                                   value={item.resourceId ?? ''}
-                                  onChange={(e) =>
+                                  aria-label="Assign station"
+                                  onValueChange={(val) =>
                                     setSelectedItems((prev) =>
-                                      prev.map((row, i) => (i === idx ? { ...row, resourceId: e.target.value || null } : row)),
+                                      prev.map((row, i) => (i === idx ? { ...row, resourceId: val || null } : row)),
                                     )
                                   }
-                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                                >
-                                  <option value="">Auto-assign free station</option>
-                                  {compatibleResources.map((res) => (
-                                    <option key={res.id} value={res.id}>
-                                      {res.name} ({res.status})
-                                    </option>
-                                  ))}
-                                </select>
+                                  options={[
+                                    { value: '', label: 'Auto-assign free station' },
+                                    ...compatibleResources.map((res) => ({
+                                      value: res.id,
+                                      label: res.name,
+                                      badge: res.status,
+                                      icon: DoorOpen,
+                                    })),
+                                  ]}
+                                />
                               </div>
                             ) : (
                               <div>
@@ -1776,51 +1788,58 @@ export default function SpaCalendarPage() {
                                     ? 'Treatment Room (Off-Site)'
                                     : 'Treatment Room'}
                                 </label>
-                                <select
+                                <SpaSelect
+                                  size="sm"
                                   disabled={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'}
                                   value={deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE' ? '' : item.roomId}
-                                  onChange={(e) =>
+                                  aria-label="Treatment room"
+                                  onValueChange={(val) =>
                                     setSelectedItems((prev) =>
-                                      prev.map((row, i) => (i === idx ? { ...row, roomId: e.target.value } : row)),
+                                      prev.map((row, i) => (i === idx ? { ...row, roomId: val } : row)),
                                     )
                                   }
-                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100 disabled:opacity-50"
-                                >
-                                  <option value="">
-                                    {deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
-                                      ? 'Not Required (Off-Site)'
-                                      : 'Auto / No Room Selected'}
-                                  </option>
-                                  {(snapshot?.rooms ?? []).map((rm) => (
-                                    <option key={rm.id} value={rm.id}>
-                                      {rm.name} ({rm.status})
-                                    </option>
-                                  ))}
-                                </select>
+                                  options={[
+                                    {
+                                      value: '',
+                                      label:
+                                        deliveryMode === 'HOME_SERVICE' || deliveryMode === 'OFFICE_SERVICE'
+                                          ? 'Not Required (Off-Site)'
+                                          : 'Auto / No Room Selected',
+                                    },
+                                    ...(snapshot?.rooms ?? []).map((rm) => ({
+                                      value: rm.id,
+                                      label: rm.name,
+                                      badge: rm.status,
+                                      icon: DoorOpen,
+                                    })),
+                                  ]}
+                                />
                               </div>
                             )}
 
                             <div>
                               <label className="mb-1 block text-[10px] uppercase text-slate-400">Equipment (Add-On Fee)</label>
-                              <select
+                              <SpaSelect
+                                size="sm"
                                 value={item.equipmentId || ''}
-                                onChange={(e) =>
+                                aria-label="Equipment add-on"
+                                onValueChange={(val) =>
                                   setSelectedItems((prev) =>
-                                    prev.map((row, i) => (i === idx ? { ...row, equipmentId: e.target.value } : row)),
+                                    prev.map((row, i) => (i === idx ? { ...row, equipmentId: val } : row)),
                                   )
                                 }
-                                className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                              >
-                                <option value="">None</option>
-                                {(snapshot?.equipment ?? [])
-                                  .filter((eq) => eq.isActive !== false && eq.status !== 'MAINTENANCE' && eq.status !== 'RETIRED')
-                                  .map((eq) => (
-                                    <option key={eq.id} value={eq.id}>
-                                      {eq.name} ({eq.quantity ?? eq.totalUnits ?? 1}u)
-                                      {Number(eq.extraFee ?? 0) > 0 ? ` +${formatNaira(eq.extraFee)}` : ''}
-                                    </option>
-                                  ))}
-                              </select>
+                                options={[
+                                  { value: '', label: 'None' },
+                                  ...(snapshot?.equipment ?? [])
+                                    .filter((eq) => eq.isActive !== false && eq.status !== 'MAINTENANCE' && eq.status !== 'RETIRED')
+                                    .map((eq) => ({
+                                      value: eq.id,
+                                      label: eq.name,
+                                      description: `${eq.quantity ?? eq.totalUnits ?? 1} unit${(eq.quantity ?? eq.totalUnits ?? 1) === 1 ? '' : 's'}${Number(eq.extraFee ?? 0) > 0 ? ` · +${formatNaira(eq.extraFee)}` : ''}`,
+                                      badge: Number(eq.extraFee ?? 0) > 0 ? `+${formatNaira(eq.extraFee)}` : undefined,
+                                    })),
+                                ]}
+                              />
                             </div>
                           </div>
 
@@ -1835,18 +1854,21 @@ export default function SpaCalendarPage() {
                                 {variants.length > 0 && (
                                   <div>
                                     <label className="mb-1 block text-[10px] uppercase text-slate-400">Variant / Length</label>
-                                    <select
+                                    <SpaSelect
+                                      size="sm"
                                       value={activeVariantId ?? ''}
-                                      onChange={(e) =>
+                                      searchable={false}
+                                      aria-label="Service variant"
+                                      onValueChange={(val) =>
                                         setSelectedItems((prev) =>
                                           prev.map((row, i) =>
                                             i === idx
                                               ? {
                                                   ...row,
-                                                  variantId: e.target.value || null,
+                                                  variantId: val || null,
                                                   resourceId: row.resourceId ?? null,
                                                   addonIds: (row.addonIds ?? []).filter((id) =>
-                                                    addonLinksForSelection(rowService, e.target.value || null).some(
+                                                    addonLinksForSelection(rowService, val || null).some(
                                                       (link) => link.addonId === id,
                                                     ),
                                                   ),
@@ -1855,14 +1877,13 @@ export default function SpaCalendarPage() {
                                           ),
                                         )
                                       }
-                                      className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                                    >
-                                      {variants.map((variant) => (
-                                        <option key={variant.id} value={variant.id}>
-                                          {variant.name} ({variant.durationMinutes}m • {formatNaira(resolveSpaVariantUnitPrice(rowService.price, variant.price))})
-                                        </option>
-                                      ))}
-                                    </select>
+                                      options={variants.map((variant) => ({
+                                        value: variant.id,
+                                        label: variant.name,
+                                        description: `${variant.durationMinutes}m · ${formatNaira(resolveSpaVariantUnitPrice(rowService.price, variant.price))}`,
+                                        badge: `${variant.durationMinutes}m`,
+                                      }))}
+                                    />
                                   </div>
                                 )}
                                 {addonLinks.length > 0 && (
@@ -1936,22 +1957,26 @@ export default function SpaCalendarPage() {
                             </div>
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                               {paddedIds.map((tid, tIdx) => (
-                                <select
+                                <SpaSelect
                                   key={tIdx}
+                                  size="sm"
                                   value={tid}
-                                  onChange={(e) => setRowTherapistAt(tIdx, e.target.value)}
-                                  className="w-full rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-slate-100"
-                                >
-                                  <option value="">
-                                    {tIdx === 0 ? 'Primary Therapist / Specialist' : `Co-Therapist #${tIdx + 1}`}
-                                  </option>
-                                  {(snapshot?.therapists ?? []).map((th) => (
-                                    <option key={th.id} value={th.id}>
-                                      {th.displayName}
-                                      {th.specialties?.[0] ? ` · ${th.specialties[0]}` : ''}
-                                    </option>
-                                  ))}
-                                </select>
+                                  aria-label={tIdx === 0 ? 'Primary therapist' : `Co-therapist ${tIdx + 1}`}
+                                  placeholder={tIdx === 0 ? 'Primary Therapist / Specialist' : `Co-Therapist #${tIdx + 1}`}
+                                  onValueChange={(val) => setRowTherapistAt(tIdx, val)}
+                                  options={[
+                                    {
+                                      value: '',
+                                      label: tIdx === 0 ? 'Primary Therapist / Specialist' : `Co-Therapist #${tIdx + 1}`,
+                                    },
+                                    ...(snapshot?.therapists ?? []).map((th) => ({
+                                      value: th.id,
+                                      label: th.displayName,
+                                      description: th.specialties?.[0] || undefined,
+                                      icon: UserCheck,
+                                    })),
+                                  ]}
+                                />
                               ))}
                             </div>
                           </div>
