@@ -303,6 +303,19 @@ export type ActiveShiftInfo = {
 
 export type ShiftOverviewPayload = {
   activeShift: ActiveShiftInfo | null;
+  pendingApprovalShift?: {
+    id: string;
+    status: string;
+    controlStatus?: string | null;
+    businessDate: string;
+    openedAt: string;
+    closedAt: string | null;
+    submittedAt?: string | null;
+    cashierName: string;
+    expectedCash: number;
+    actualCash: number | null;
+    variance: number | null;
+  } | null;
   breakdown: Record<string, number>;
   voidCount: number;
   outstandingCount: number;
@@ -310,6 +323,7 @@ export type ShiftOverviewPayload = {
   recentShifts: Array<{
     id: string;
     status: string;
+    controlStatus?: string | null;
     businessDate: string;
     openedAt: string;
     closedAt: string | null;

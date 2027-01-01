@@ -675,6 +675,99 @@ export function extractSpaOpeningImageUrl(config: unknown): string | null {
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
 }
 
+export const SPA_PAYROLL_PAYOUT_MODES = [
+  'MANUAL_RECORD',
+  'CLICK_FLUTTERWAVE',
+  'AUTO_FLUTTERWAVE',
+] as const;
+
+export type SpaPayrollPayoutMode = (typeof SPA_PAYROLL_PAYOUT_MODES)[number];
+
+export const spaPayrollPayoutModeSchema = z.enum(SPA_PAYROLL_PAYOUT_MODES);
+
+export const SPA_COMMISSION_APPROVAL_MODES = [
+  'MANUAL',
+  'AUTO_IMMEDIATE',
+  'AUTO_AFTER_HOLD',
+] as const;
+
+export type SpaCommissionApprovalMode = (typeof SPA_COMMISSION_APPROVAL_MODES)[number];
+
+export const spaCommissionApprovalModeSchema = z.enum(SPA_COMMISSION_APPROVAL_MODES);
+
+export const spaPayrollConfigSchema = z.object({
+  payoutMode: spaPayrollPayoutModeSchema.default('MANUAL_RECORD'),
+  paydayDayOfMonth: z.coerce.number().int().min(1).max(28).default(28),
+  maxTransferAmount: z.coerce.number().min(0).default(500000),
+  dailyPayoutCap: z.coerce.number().min(0).default(2000000),
+  bankChangeCooldownHours: z.coerce.number().int().min(0).max(168).default(24),
+  commissionApprovalMode: spaCommissionApprovalModeSchema.default('AUTO_AFTER_HOLD'),
+  approvalHoldHours: z.coerce.number().int().min(0).max(720).default(48),
+  holdFormerStaffForReview: z.boolean().default(true),
+});
+
+export type SpaPayrollConfig = z.infer<typeof spaPayrollConfigSchema>;
+
+export const DEFAULT_SPA_PAYROLL_CONFIG: SpaPayrollConfig = {
+  payoutMode: 'MANUAL_RECORD',
+  paydayDayOfMonth: 28,
+  maxTransferAmount: 500000,
+  dailyPayoutCap: 2000000,
+  bankChangeCooldownHours: 24,
+  commissionApprovalMode: 'AUTO_AFTER_HOLD',
+  approvalHoldHours: 48,
+  holdFormerStaffForReview: true,
+};
+
+/** Extracts standalone Spa payroll payout config from SpaLocation.deliveryFeeConfig. */
+export function extractSpaPayrollConfig(config: unknown): SpaPayrollConfig {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return { ...DEFAULT_SPA_PAYROLL_CONFIG };
+  }
+  const raw = (config as Record<string, unknown>).payrollConfig;
+  const parsed = spaPayrollConfigSchema.safeParse(raw);
+  return parsed.success ? parsed.data : { ...DEFAULT_SPA_PAYROLL_CONFIG };
+}
+
+export type SpaPayrollAdjustment = {
+  id: string;
+  staffId: string | null;
+  therapistId: string | null;
+  recipientName: string;
+  periodKey: string; // YYYY-MM
+  type: 'BONUS' | 'PENALTY';
+  category: string;
+  amount: number;
+  reason: string;
+  createdAt: string;
+  createdByName?: string | null;
+  appliedPayslipId?: string | null;
+};
+
+/** Extracts payroll bonuses & penalties stored inside SpaLocation.deliveryFeeConfig. */
+export function extractSpaPayrollAdjustments(config: unknown): SpaPayrollAdjustment[] {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
+  const raw = (config as Record<string, unknown>).payrollAdjustments;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      id: String(item.id || ''),
+      staffId: typeof item.staffId === 'string' && item.staffId ? item.staffId : null,
+      therapistId: typeof item.therapistId === 'string' && item.therapistId ? item.therapistId : null,
+      recipientName: typeof item.recipientName === 'string' ? item.recipientName : 'Team Member',
+      periodKey: typeof item.periodKey === 'string' ? item.periodKey : '',
+      type: item.type === 'PENALTY' ? ('PENALTY' as const) : ('BONUS' as const),
+      category: typeof item.category === 'string' ? item.category : 'Adjustment',
+      amount: Math.max(0, Number(item.amount) || 0),
+      reason: typeof item.reason === 'string' ? item.reason : '',
+      createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+      createdByName: typeof item.createdByName === 'string' ? item.createdByName : null,
+      appliedPayslipId: typeof item.appliedPayslipId === 'string' ? item.appliedPayslipId : null,
+    }))
+    .filter((a) => a.id && a.periodKey && a.amount > 0);
+}
+
 /** Extracts strictly numeric delivery surcharge entries without non-numeric metadata keys. */
 export function extractDeliveryFeeNumbers(config: unknown): Record<string, number> {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return {};

@@ -339,7 +339,12 @@ export interface LodgeCoreDataProvider {
     redeemCredit(data: any): Promise<{ data: any; error: string | null }>;
     getCommissions(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     createCommissionRule(data: any): Promise<{ data: any; error: string | null }>;
-    approveCommissions(data: { ids: string[]; propertyId?: string | null }): Promise<{ data: any; error: string | null }>;
+    approveCommissions(data: {
+      ids: string[];
+      propertyId?: string | null;
+      action?: 'APPROVE' | 'VOID';
+      reason?: string | null;
+    }): Promise<{ data: any; error: string | null }>;
     getReports(params?: { propertyId?: string | null; spaLocationId?: string | null; days?: number }): Promise<{ data: any; error: string | null }>;
     getCommandCenter(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     getLoyalty(params?: { propertyId?: string | null; guestId?: string | null }): Promise<{ data: any; error: string | null }>;

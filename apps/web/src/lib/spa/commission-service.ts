@@ -1,4 +1,5 @@
 import prisma from '@hotel-pms/db';
+import { extractSpaPayrollConfig } from '@hotel-pms/types';
 import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { getPropertyBusinessDate } from '@/lib/date-utils';
 import { GLMappingService } from '@/lib/services/gl-mapping-service';
@@ -261,6 +262,47 @@ export async function accrueSpaSessionCommissionInTx(
   };
 }
 
+/**
+ * Automatically promotes eligible ACCRUED SpaCommission records to APPROVED
+ * according to the location's configured commissionApprovalMode (AUTO_IMMEDIATE
+ * or AUTO_AFTER_HOLD). When holdFormerStaffForReview is enabled, commissions
+ * belonging to archived/sacked therapists stay ACCRUED for final admin review.
+ */
+export async function applyCommissionAutoApprovalPolicy(params: {
+  organizationId: string;
+  propertyId: string;
+  spaLocationId: string;
+  deliveryFeeConfig: unknown;
+}): Promise<number> {
+  const cfg = extractSpaPayrollConfig(params.deliveryFeeConfig);
+  if (cfg.commissionApprovalMode === 'MANUAL') return 0;
+
+  const whereClause: any = {
+    organizationId: params.organizationId,
+    propertyId: params.propertyId,
+    spaLocationId: params.spaLocationId,
+    status: 'ACCRUED',
+  };
+
+  if (cfg.commissionApprovalMode === 'AUTO_AFTER_HOLD' && cfg.approvalHoldHours > 0) {
+    const cutoff = new Date(Date.now() - cfg.approvalHoldHours * 3600 * 1000);
+    whereClause.earnedAt = { lte: cutoff };
+  }
+
+  if (cfg.holdFormerStaffForReview) {
+    whereClause.therapist = { isActive: true };
+  }
+
+  const res = await prisma.spaCommission.updateMany({
+    where: whereClause,
+    data: {
+      status: 'APPROVED',
+      approvedAt: new Date(),
+    },
+  });
+  return res.count;
+}
+
 export async function getSpaCommissionsOverview(params: {
   organizationId: string;
   propertyId: string;
@@ -271,6 +313,13 @@ export async function getSpaCommissionsOverview(params: {
   const loc = params.spaLocationId
     ? (await prisma.spaLocation.findFirst({ where: { id: params.spaLocationId, propertyId: params.propertyId } })) || defaultLoc
     : defaultLoc;
+
+  await applyCommissionAutoApprovalPolicy({
+    organizationId: params.organizationId,
+    propertyId: params.propertyId,
+    spaLocationId: loc.id,
+    deliveryFeeConfig: loc.deliveryFeeConfig,
+  });
 
   let therapistFilterId: string | undefined;
   if (params.onlyTherapistUserId) {
@@ -289,7 +338,7 @@ export async function getSpaCommissionsOverview(params: {
     prisma.spaCommissionRule.findMany({
       where: { organizationId: params.organizationId, propertyId: params.propertyId, spaLocationId: loc.id },
       include: {
-        therapist: { select: { id: true, displayName: true } },
+        therapist: { select: { id: true, displayName: true, isActive: true } },
         service: { select: { id: true, name: true, serviceType: true, department: true } },
         variant: { select: { id: true, name: true } },
       },
@@ -303,7 +352,7 @@ export async function getSpaCommissionsOverview(params: {
         ...(therapistFilterId ? { therapistId: therapistFilterId } : {}),
       },
       include: {
-        therapist: { select: { id: true, displayName: true, staffId: true } },
+        therapist: { select: { id: true, displayName: true, staffId: true, isActive: true } },
         service: { select: { id: true, name: true } },
         rule: { select: { id: true, name: true, ruleType: true, rate: true } },
       },
@@ -413,4 +462,26 @@ export async function approveSpaCommissions(input: {
     },
   });
   return { approvedCount: updated.count };
+}
+
+export async function voidSpaCommissions(input: {
+  organizationId: string;
+  propertyId: string;
+  ids: string[];
+  reason?: string | null;
+}) {
+  const note = input.reason?.trim() ? `Voided: ${input.reason.trim()}` : 'Voided by admin';
+  const updated = await prisma.spaCommission.updateMany({
+    where: {
+      id: { in: input.ids },
+      organizationId: input.organizationId,
+      propertyId: input.propertyId,
+      status: 'ACCRUED',
+    },
+    data: {
+      status: 'VOIDED',
+      notes: note,
+    },
+  });
+  return { voidedCount: updated.count };
 }

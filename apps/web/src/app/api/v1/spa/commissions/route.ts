@@ -5,6 +5,7 @@ import {
   approveSpaCommissions,
   createSpaCommissionRule,
   getSpaCommissionsOverview,
+  voidSpaCommissions,
 } from '@/lib/spa/commission-service';
 import { hasPermission } from '@/lib/rbac';
 
@@ -25,6 +26,8 @@ const CreateRuleSchema = z.object({
 const ApproveCommissionsSchema = z.object({
   propertyId: z.string().uuid().optional().nullable(),
   ids: z.array(z.string().uuid()).min(1),
+  action: z.enum(['APPROVE', 'VOID']).default('APPROVE'),
+  reason: z.string().trim().max(240).optional().nullable(),
 });
 
 export async function GET(req: NextRequest) {
@@ -124,6 +127,15 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
+    if (body.action === 'VOID') {
+      const result = await voidSpaCommissions({
+        organizationId: authRes.ctx.organizationId,
+        propertyId: authRes.ctx.propertyId,
+        ids: body.ids,
+        reason: body.reason,
+      });
+      return NextResponse.json(result);
+    }
     const result = await approveSpaCommissions({
       organizationId: authRes.ctx.organizationId,
       propertyId: authRes.ctx.propertyId,
@@ -132,6 +144,6 @@ export async function PATCH(req: NextRequest) {
     });
     return NextResponse.json(result);
   } catch (error) {
-    return handleSpaApiError(error, 'Failed to approve spa commissions');
+    return handleSpaApiError(error, body.action === 'VOID' ? 'Failed to void spa commissions' : 'Failed to approve spa commissions');
   }
 }

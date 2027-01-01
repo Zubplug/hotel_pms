@@ -3,13 +3,13 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
-import { getMobileDispatchEntitlement } from '@/lib/spa/spa-access';
 import { resolveBankAccountWithFlutterwave } from '@/lib/spa/mobile-payout-service';
 
 const BankAccountSchema = z.object({
   bankCode: z.string().trim().min(2).max(16),
   bankName: z.string().trim().min(2).max(100).optional(),
   accountNumber: z.string().trim().regex(/^\d{10,16}$/, 'Enter a valid bank account number'),
+  accountName: z.string().trim().min(2).max(120).optional().nullable(),
 });
 
 export async function POST(req: NextRequest) {
@@ -40,24 +40,22 @@ export async function POST(req: NextRequest) {
     if (!therapist) {
       return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
     }
-    const ent = await getMobileDispatchEntitlement(authRes.ctx.organizationId, therapist.propertyId);
-    if (!ent.hasMobileDispatch) {
-      return NextResponse.json(
-        { error: 'Bank payout verification requires the Mobile Spa plan or Mobile Dispatch Add-on.' },
-        { status: 403 },
-      );
-    }
     const resolved = await resolveBankAccountWithFlutterwave({
       propertyId: authRes.ctx.propertyId,
       accountNumber: body.accountNumber,
       bankCode: body.bankCode,
     });
-    if (!resolved.ok || !resolved.accountName) {
+    const verified = Boolean(resolved.ok && resolved.accountName);
+    const resolvedAccountName = verified ? resolved.accountName! : null;
+    if (!verified && !body.accountName?.trim()) {
       return NextResponse.json(
-        { error: resolved.error || 'Could not verify bank account with Flutterwave' },
+        { error: resolved.error || 'Could not verify bank account with Flutterwave. Provide the account name manually.' },
         { status: 400 },
       );
     }
+
+    const finalAccountName = resolvedAccountName || body.accountName!.trim();
+    const verifiedAt = verified ? new Date() : null;
 
     const updated = await prisma.$transaction(async (tx) => {
       const row = await tx.spaTherapist.update({
@@ -66,8 +64,8 @@ export async function POST(req: NextRequest) {
           bankCode: body.bankCode,
           bankName: body.bankName || null,
           bankAccountNumber: body.accountNumber,
-          bankAccountName: resolved.accountName,
-          bankVerifiedAt: new Date(),
+          bankAccountName: finalAccountName,
+          bankVerifiedAt: verifiedAt,
         },
         select: {
           id: true,
@@ -84,14 +82,15 @@ export async function POST(req: NextRequest) {
           propertyId: authRes.ctx.propertyId,
           userId: authRes.ctx.userId,
           requestId: `spa_bank_${row.id}_${Date.now()}`,
-          action: 'SPA_THERAPIST_BANK_VERIFIED',
+          action: verified ? 'SPA_THERAPIST_BANK_VERIFIED' : 'SPA_THERAPIST_BANK_SAVED',
           resource: 'SpaTherapist',
           resourceId: row.id,
           newValue: {
             bankCode: body.bankCode,
             bankName: body.bankName || null,
             accountLast4: body.accountNumber.slice(-4),
-            bankAccountName: resolved.accountName,
+            bankAccountName: finalAccountName,
+            verified,
           },
         },
       });
@@ -100,7 +99,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       payoutMethod: 'BANK_TRANSFER',
-      autoPayoutEligible: true,
+      autoPayoutEligible: verified,
       bank: {
         ...updated,
         bankAccountNumber: updated.bankAccountNumber

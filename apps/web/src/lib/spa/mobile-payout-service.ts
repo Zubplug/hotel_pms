@@ -65,7 +65,7 @@ export function isWithinBankChangeCooldown(
   return now.getTime() - verifiedMs < cooldownHours * 3600 * 1000;
 }
 
-async function getFlutterwaveSecretKeyForProperty(propertyId?: string | null): Promise<string | null> {
+export async function getFlutterwaveSecretKeyForProperty(propertyId?: string | null): Promise<string | null> {
   if (!propertyId) return null;
   const account = await getPropertyPaymentAccount(propertyId, 'BOOKING_ENGINE');
   if (!account || account.provider !== 'FLUTTERWAVE') return null;

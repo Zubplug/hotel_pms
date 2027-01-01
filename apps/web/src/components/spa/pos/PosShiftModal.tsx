@@ -64,6 +64,7 @@ export function PosShiftModal({
   if (!open) return null;
 
   const active = data?.activeShift ?? null;
+  const pendingApprovalShift = data?.pendingApprovalShift ?? null;
   const expectedCash = active?.expectedCash ?? 0;
   const cashTouched = Boolean(
     active &&
@@ -116,7 +117,9 @@ export function PosShiftModal({
               <p className="text-[11px] text-slate-400">
                 {active
                   ? `Open since ${new Date(active.openedAt).toLocaleString()} · ${active.cashierName}`
-                  : 'No active cashier shift is open for this Spa branch.'}
+                  : pendingApprovalShift
+                    ? 'Previous submitted shift is awaiting manager approval.'
+                    : 'No active cashier shift is open for this Spa branch.'}
               </p>
             </div>
           </div>
@@ -156,16 +159,29 @@ export function PosShiftModal({
               {(data?.recentShifts ?? []).length === 0 ? (
                 <p className="py-10 text-center text-slate-400">No closed shifts recorded yet.</p>
               ) : (
-                data!.recentShifts.map((s) => (
+                data!.recentShifts.map((s) => {
+                  const ctrl = (s.controlStatus || '').toUpperCase();
+                  const awaitingApproval =
+                    ctrl === 'SUBMITTED' ||
+                    ctrl === 'UNDER_REVIEW' ||
+                    ctrl === 'RETURNED' ||
+                    ctrl === 'HANDOVER_PENDING';
+                  return (
                   <div
                     key={s.id}
                     className="rounded-2xl border border-white/[0.08] bg-[#060d17] p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-white">{s.cashierName}</span>
-                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-slate-300">
-                          {s.status}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            awaitingApproval
+                              ? 'border border-amber-400/35 bg-amber-500/15 text-amber-200'
+                              : 'bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          {awaitingApproval ? 'Awaiting Approval' : ctrl || s.status}
                         </span>
                       </div>
                       <div className="mt-0.5 text-[11px] text-slate-400">
@@ -199,8 +215,71 @@ export function PosShiftModal({
                       </div>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
+            </div>
+          ) : !active && pendingApprovalShift ? (
+            /* Locked until manager approves the last submitted shift */
+            <div className="mx-auto max-w-md space-y-4 rounded-2xl border border-amber-400/35 bg-amber-500/[0.07] p-6">
+              <div className="text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15 text-amber-300">
+                  <Lock className="h-6 w-6" />
+                </div>
+                <h3 className="mt-3 text-base font-bold text-white">Previous Shift Awaiting Approval</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-amber-100/90">
+                  Your last submitted shift has not been approved yet. Please align with your manager to approve it before opening a new Spa POS shift.
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.09] bg-[#060d17] p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-white">{pendingApprovalShift.cashierName}</span>
+                  <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                    {pendingApprovalShift.controlStatus || 'SUBMITTED'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Closed {pendingApprovalShift.closedAt ? new Date(pendingApprovalShift.closedAt).toLocaleString() : pendingApprovalShift.businessDate}
+                </div>
+                <div className="grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-2 text-center">
+                  <div>
+                    <div className="text-[10px] text-slate-500">Expected</div>
+                    <div className="font-semibold text-slate-200">{formatNaira(pendingApprovalShift.expectedCash)}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-slate-500">Counted</div>
+                    <div className="font-semibold text-white">
+                      {pendingApprovalShift.actualCash != null ? formatNaira(pendingApprovalShift.actualCash) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-slate-500">Variance</div>
+                    <div
+                      className={`font-bold ${
+                        !pendingApprovalShift.variance || Math.abs(pendingApprovalShift.variance) < 0.01
+                          ? 'text-emerald-300'
+                          : pendingApprovalShift.variance > 0
+                            ? 'text-sky-300'
+                            : 'text-rose-300'
+                      }`}
+                    >
+                      {pendingApprovalShift.variance != null ? formatNaira(pendingApprovalShift.variance) : '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void load()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                {loading ? 'Checking Approval Status…' : 'Check Approval Status'}
+              </button>
+              <p className="text-center text-[10px] text-slate-400">
+                Once your manager approves the shift and the terminal syncs, you can open a new shift here immediately.
+              </p>
             </div>
           ) : !active ? (
             /* Open Shift Form */

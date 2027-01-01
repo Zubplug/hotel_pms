@@ -28,6 +28,7 @@ import {
   spaSelectClass,
   spaTableHeadClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaPayrollWorkbench } from '@/components/spa/admin/SpaPayrollWorkbench';
 
 type CommissionRow = {
   id: string;
@@ -40,7 +41,7 @@ type CommissionRow = {
   approvedAt?: string | null;
   paidAt?: string | null;
   notes?: string | null;
-  therapist?: { id: string; displayName: string; staffId?: string | null } | null;
+  therapist?: { id: string; displayName: string; staffId?: string | null; isActive?: boolean } | null;
   service?: { id: string; name: string } | null;
   rule?: { id: string; name: string; ruleType: string; rate: string | number } | null;
   serviceNameSnapshot?: string | null;
@@ -60,7 +61,7 @@ type CommissionRuleRow = {
   rate: string | number;
   eligibleBasis: 'NET_SERVICE_ONLY' | 'GROSS_SERVICE' | string;
   isActive: boolean;
-  therapist?: { id: string; displayName: string } | null;
+  therapist?: { id: string; displayName: string; isActive?: boolean } | null;
   service?: { id: string; name: string } | null;
   variant?: { id: string; name: string } | null;
   variantId?: string | null;
@@ -103,7 +104,8 @@ export default function SpaCommissionsPage() {
   const [payrollSummary, setPayrollSummary] = useState<PayrollSummaryRow[]>([]);
 
   const [tab, setTab] = useState<'LEDGER' | 'RULES' | 'PAYROLL'>('LEDGER');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACCRUED' | 'APPROVED' | 'PAID'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACCRUED' | 'APPROVED' | 'PAID' | 'VOIDED'>('ALL');
+  const [staffFilter, setStaffFilter] = useState<'ALL' | 'ACTIVE' | 'FORMER'>('ALL');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
@@ -168,6 +170,9 @@ export default function SpaCommissionsPage() {
     const q = search.trim().toLowerCase();
     return commissions.filter((c) => {
       if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
+      const isFormer = c.therapist?.isActive === false;
+      if (staffFilter === 'ACTIVE' && isFormer) return false;
+      if (staffFilter === 'FORMER' && !isFormer) return false;
       if (!q) return true;
       return (
         (c.therapist?.displayName || '').toLowerCase().includes(q) ||
@@ -175,7 +180,7 @@ export default function SpaCommissionsPage() {
         (c.rule?.name || '').toLowerCase().includes(q)
       );
     });
-  }, [commissions, statusFilter, search]);
+  }, [commissions, statusFilter, staffFilter, search]);
 
   const selectableAccruedIds = useMemo(
     () => filteredCommissions.filter((c) => c.status === 'ACCRUED').map((c) => c.id),
@@ -197,13 +202,35 @@ export default function SpaCommissionsPage() {
   const handleApproveSelected = async () => {
     if (selectedIds.length === 0) return;
     setSaving(true);
-    const res = await provider.spa.approveCommissions({ ids: selectedIds });
+    const res = await provider.spa.approveCommissions({ ids: selectedIds, action: 'APPROVE' });
     setSaving(false);
     if (res.error) {
       toast.error(res.error);
       return;
     }
     toast.success(`Approved ${res.data?.approvedCount ?? selectedIds.length} commission(s) for HR Payroll`);
+    await loadData();
+  };
+
+  const handleVoidSelected = async () => {
+    if (selectedIds.length === 0) return;
+    const reason = window.prompt(
+      `Void ${selectedIds.length} accrued commission(s)? Enter reason (optional, e.g. test booking / forfeited):`,
+      '',
+    );
+    if (reason === null) return;
+    setSaving(true);
+    const res = await provider.spa.approveCommissions({
+      ids: selectedIds,
+      action: 'VOID',
+      reason: reason.trim() || null,
+    });
+    setSaving(false);
+    if (res.error) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`Voided ${res.data?.voidedCount ?? selectedIds.length} commission(s) (audit record preserved)`);
     await loadData();
   };
 
@@ -374,16 +401,35 @@ export default function SpaCommissionsPage() {
                 <option value="ACCRUED">Accrued</option>
                 <option value="APPROVED">Approved</option>
                 <option value="PAID">Paid</option>
+                <option value="VOIDED">Voided</option>
+              </select>
+              <select
+                value={staffFilter}
+                onChange={(e) => setStaffFilter(e.target.value as 'ALL' | 'ACTIVE' | 'FORMER')}
+                className={spaSelectClass}
+              >
+                <option value="ALL">All Staff</option>
+                <option value="ACTIVE">Active Staff</option>
+                <option value="FORMER">Former Staff</option>
               </select>
               {canManage && selectedIds.length > 0 && (
-                <button
-                  onClick={handleApproveSelected}
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-semibold text-[#06111c] transition hover:bg-sky-400 disabled:opacity-50"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Approve {selectedIds.length} for Payroll
-                </button>
+                <>
+                  <button
+                    onClick={handleApproveSelected}
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-semibold text-[#06111c] transition hover:bg-sky-400 disabled:opacity-50"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Approve {selectedIds.length} for Payroll
+                  </button>
+                  <button
+                    onClick={handleVoidSelected}
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                  >
+                    Void {selectedIds.length}
+                  </button>
+                </>
               )}
             </div>
           )}
@@ -392,58 +438,10 @@ export default function SpaCommissionsPage() {
         {loading ? (
           <div className="p-10 text-center text-xs text-slate-400 sm:text-sm">Loading commission records...</div>
         ) : tab === 'PAYROLL' ? (
-          payrollSummary.length === 0 ? (
-            <div className="p-6">
-              <SpaEmptyState
-                icon={UserCheck}
-                title="No active practitioners"
-                description="No active practitioners found for this Spa location."
-              />
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-xs sm:text-sm">
-                <thead className={spaTableHeadClass}>
-                  <tr>
-                    <th className="px-4 py-3 text-left">Practitioner</th>
-                    <th className="px-4 py-3 text-left">Compensation Model</th>
-                    <th className="px-4 py-3 text-right">Monthly Salary</th>
-                    <th className="px-4 py-3 text-right">Accrued Comm.</th>
-                    <th className="px-4 py-3 text-right">Approved / Paid</th>
-                    <th className="px-4 py-3 text-right">Est. Payout</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.05]">
-                  {payrollSummary.map((row) => (
-                    <tr key={row.therapistId} className="transition hover:bg-white/[0.025]">
-                      <td className="px-4 py-3 font-semibold text-white">{row.displayName}</td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
-                          {row.compensationType === 'SALARY_ONLY'
-                            ? 'Salary Only'
-                            : row.compensationType === 'SALARY_PLUS_COMMISSION'
-                              ? `Salary + Commission${row.defaultCommissionPercent != null ? ` (${row.defaultCommissionPercent}%)` : ''}`
-                              : `Commission Only${row.defaultCommissionPercent != null ? ` (${row.defaultCommissionPercent}%)` : ''}`}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-slate-300 tabular-nums">
-                        {formatNaira(row.monthlySalary)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-amber-300 tabular-nums">
-                        {formatNaira(row.accruedCommission)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-teal-300 tabular-nums">
-                        {formatNaira(row.approvedCommission)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold text-white tabular-nums">
-                        {formatNaira(row.totalEstimatedPayout)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
+          <SpaPayrollWorkbench
+            canManage={canManage}
+            onDataChanged={() => void loadData()}
+          />
         ) : tab === 'LEDGER' ? (
           filteredCommissions.length === 0 ? (
             <div className="p-6">
@@ -496,11 +494,16 @@ export default function SpaCommissionsPage() {
                         {new Date(c.earnedAt).toLocaleDateString()}
                       </td>
                       <td className="px-4 py-3 font-medium text-white">
-                        <div className="flex items-center gap-1.5">
-                          <UserCheck className="h-3.5 w-3.5 text-teal-400" />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <UserCheck className={`h-3.5 w-3.5 ${c.therapist?.isActive === false ? 'text-slate-500' : 'text-teal-400'}`} />
                           <span>{c.therapist?.displayName || 'Therapist'}</span>
+                          {c.therapist?.isActive === false && (
+                            <span className="inline-flex items-center rounded-full border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-200">
+                              Former Staff
+                            </span>
+                          )}
                         </div>
-                        {!c.therapist?.staffId && (
+                        {!c.therapist?.staffId && c.therapist?.isActive !== false && (
                           <span className="text-[11px] text-amber-300">Unlinked from HR Staff</span>
                         )}
                       </td>
@@ -524,6 +527,11 @@ export default function SpaCommissionsPage() {
                         >
                           {c.status}
                         </span>
+                        {c.status === 'VOIDED' && c.notes && (
+                          <p className="mt-1 max-w-[180px] truncate text-[10px] text-slate-400" title={c.notes}>
+                            {c.notes}
+                          </p>
+                        )}
                       </td>
                     </tr>
                   ))}

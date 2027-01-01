@@ -876,12 +876,33 @@ public partial class LocalRepository
         }
 
         var recentShifts = new JsonArray();
+        JsonObject? pendingApprovalShift = null;
         foreach (var s in sessions)
         {
+            var ctrl = (s.ControlStatus ?? "").ToUpperInvariant();
+            var isPendingApproval = ctrl is "SUBMITTED" or "UNDER_REVIEW" or "RETURNED" or "HANDOVER_PENDING";
+            if (pendingApprovalShift == null && activeNode == null && isPendingApproval)
+            {
+                pendingApprovalShift = new JsonObject
+                {
+                    ["id"] = s.Id,
+                    ["status"] = s.Status,
+                    ["controlStatus"] = ctrl,
+                    ["businessDate"] = s.BusinessDate.ToString("yyyy-MM-dd"),
+                    ["openedAt"] = s.OpenedAt.ToString("O"),
+                    ["closedAt"] = s.ClosedAt?.ToString("O"),
+                    ["submittedAt"] = s.SubmittedAt?.ToString("O"),
+                    ["cashierName"] = ResolveName(s),
+                    ["expectedCash"] = s.ExpectedCash,
+                    ["actualCash"] = s.ActualCash,
+                    ["variance"] = s.Variance
+                };
+            }
             recentShifts.Add(new JsonObject
             {
                 ["id"] = s.Id,
                 ["status"] = s.Status,
+                ["controlStatus"] = ctrl,
                 ["businessDate"] = s.BusinessDate.ToString("yyyy-MM-dd"),
                 ["openedAt"] = s.OpenedAt.ToString("O"),
                 ["closedAt"] = s.ClosedAt?.ToString("O"),
@@ -899,6 +920,7 @@ public partial class LocalRepository
         return new JsonObject
         {
             ["activeShift"] = activeNode,
+            ["pendingApprovalShift"] = pendingApprovalShift,
             ["breakdown"] = breakdown,
             ["voidCount"] = voidCount,
             ["outstandingCount"] = outstandingCount,
@@ -924,6 +946,19 @@ public partial class LocalRepository
             if (existing != null)
             {
                 return new JsonObject { ["sessionId"] = existing.Id, ["alreadyOpen"] = true };
+            }
+
+            var pendingApproval = await _dbContext.PosSessions
+                .AsNoTracking()
+                .Where(s => s.PropertyId == propertyId && s.OutletId == outletId &&
+                            (s.ControlStatus == "SUBMITTED" || s.ControlStatus == "UNDER_REVIEW" ||
+                             s.ControlStatus == "RETURNED" || s.ControlStatus == "HANDOVER_PENDING"))
+                .OrderByDescending(s => s.ClosedAt ?? s.UpdatedAt)
+                .FirstOrDefaultAsync();
+            if (pendingApproval != null)
+            {
+                throw new InvalidOperationException(
+                    "Your last submitted shift is still awaiting manager approval. Please align with your manager to approve your last shift before opening a new one.");
             }
 
             var openingCash = Math.Max(0m, Math.Round(ReadDecimal(input["openingCash"]), 2));
