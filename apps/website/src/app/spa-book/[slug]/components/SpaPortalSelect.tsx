@@ -178,21 +178,22 @@ export function SpaPortalSelect({
   const listBody = (
     <>
       {showSearch && (
-        <div className="border-b border-white/[0.08] p-2">
+        <div className="border-b border-[color:var(--line,rgba(22,36,30,0.08))] bg-[var(--canvas,#faf7f2)] p-2.5">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted,#65756d)]" />
             <input
               ref={searchInputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
-              className="h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] pl-8 pr-7 text-xs text-white placeholder:text-slate-500 focus:border-[#d894a3]/60 focus:outline-none"
+              className="h-9 w-full rounded-xl border border-[color:var(--line-strong,rgba(22,36,30,0.14))] bg-[var(--surface,#ffffff)] pl-8.5 pr-8 text-xs text-[var(--ink,#16241e)] placeholder:text-[var(--muted-light,#8d9b94)] focus:border-[var(--brand,#1e6b5c)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-line,rgba(30,107,92,0.2))]"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted,#65756d)] hover:text-[var(--ink,#16241e)]"
+                aria-label="Clear search"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -200,9 +201,9 @@ export function SpaPortalSelect({
           </div>
         </div>
       )}
-      <div className={`overflow-y-auto p-1.5 ${isMobile ? 'max-h-[55vh]' : 'max-h-[260px]'}`}>
+      <div className={`overflow-y-auto overscroll-contain p-1.5 ${isMobile ? 'max-h-[58dvh] space-y-1 p-2' : 'max-h-[280px] space-y-0.5'}`}>
         {filteredOptions.length === 0 ? (
-          <div className="px-3 py-6 text-center text-xs text-slate-500">{emptyMessage}</div>
+          <div className="px-3 py-6 text-center text-xs text-[var(--muted,#65756d)]">{emptyMessage}</div>
         ) : (
           filteredOptions.map((opt) => {
             const isSel = opt.value === value;
@@ -219,19 +220,19 @@ export function SpaPortalSelect({
                   }
                 }}
                 className={`group flex w-full items-center gap-2.5 rounded-xl border text-left transition ${
-                  isMobile ? 'px-3 py-3' : 'px-2.5 py-2'
+                  isMobile ? 'px-3 py-2.5' : 'px-2.5 py-2'
                 } ${
                   isSel
-                    ? 'border-[#d894a3]/40 bg-[#d894a3]/[0.14]'
-                    : 'border-transparent hover:bg-white/[0.06]'
+                    ? 'border-[color:var(--brand-line,rgba(30,107,92,0.26))] bg-[var(--brand-soft,#edf5f3)]'
+                    : 'border-transparent hover:bg-[var(--canvas-warm,#f2ece1)]/75'
                 } ${opt.disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
               >
                 {opt.imageUrl ? (
                   <img
                     src={opt.imageUrl}
                     alt={opt.label}
-                    className={`shrink-0 rounded-lg border border-white/[0.12] object-cover ${
-                      isMobile ? 'h-9 w-9' : 'h-8 w-8'
+                    className={`shrink-0 rounded-lg border border-[color:var(--line,rgba(22,36,30,0.08))] bg-[var(--canvas-warm,#f2ece1)] object-cover ${
+                      isMobile ? 'h-10 w-10' : 'h-8 w-8'
                     }`}
                   />
                 ) : null}
@@ -239,21 +240,25 @@ export function SpaPortalSelect({
                   <span
                     className={`block truncate font-semibold ${
                       size === 'default' || isMobile ? 'text-sm' : 'text-xs'
-                    } ${isSel ? 'text-[#f2c8d1]' : 'text-[#F8F6F0]'}`}
+                    } ${isSel ? 'text-[var(--brand-text,#18564a)]' : 'text-[var(--ink,#16241e)]'}`}
                   >
                     {opt.label}
                   </span>
                   {opt.description && (
-                    <span className="block truncate text-[11px] text-slate-400">{opt.description}</span>
+                    <span className="block truncate text-[11px] text-[var(--muted,#65756d)]">
+                      {opt.description}
+                    </span>
                   )}
                 </span>
                 {opt.badge && (
-                  <span className="shrink-0 rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-slate-200">
+                  <span className="shrink-0 rounded-full border border-[color:var(--line,rgba(22,36,30,0.08))] bg-[var(--canvas,#faf7f2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-2,#35473f)]">
                     {opt.badge}
                   </span>
                 )}
                 {isSel && (
-                  <Check className={`shrink-0 text-[#d894a3] ${isMobile ? 'h-4 w-4' : 'h-3.5 w-3.5'}`} />
+                  <Check
+                    className={`shrink-0 text-[var(--brand,#1e6b5c)] ${isMobile ? 'h-4 w-4' : 'h-3.5 w-3.5'}`}
+                  />
                 )}
               </button>
             );
@@ -263,11 +268,16 @@ export function SpaPortalSelect({
     </>
   );
 
+  const portalTarget =
+    typeof window !== 'undefined'
+      ? (triggerRef.current?.closest('.spa-portal') as HTMLElement | null) ?? document.body
+      : null;
+
   const panel =
-    open && typeof window !== 'undefined' ? (
+    open && portalTarget ? (
       isMobile ? (
         <div
-          className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/70 backdrop-blur-xs"
+          className="fixed inset-0 z-[10000] flex items-end justify-center bg-[#16241e]/45 backdrop-blur-[2px]"
           onClick={closeMenu}
         >
           <div
@@ -276,19 +286,20 @@ export function SpaPortalSelect({
             aria-modal="true"
             aria-label={ariaLabel || placeholder}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-md overflow-hidden rounded-t-3xl border-t border-x border-white/[0.12] bg-[#0e141f] text-[#F8F6F0] shadow-[0_-20px_60px_rgba(0,0,0,0.85)] pb-[max(0.75rem,env(safe-area-inset-bottom))] ${panelClassName}`}
+            className={`w-full max-w-md overflow-hidden rounded-t-3xl border-t border-x border-[color:var(--line-strong,rgba(22,36,30,0.14))] bg-[var(--surface,#ffffff)] text-[var(--ink,#16241e)] shadow-[0_-18px_48px_rgba(22,36,30,0.22)] pb-[max(0.75rem,env(safe-area-inset-bottom))] ${panelClassName}`}
           >
             <div className="flex justify-center pt-2.5 pb-1">
-              <span className="h-1 w-10 rounded-full bg-white/20" />
+              <span className="h-1 w-10 rounded-full bg-[var(--line-strong,rgba(22,36,30,0.18))]" />
             </div>
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-4 pt-1 pb-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            <div className="flex items-center justify-between border-b border-[color:var(--line,rgba(22,36,30,0.08))] px-4 pt-1 pb-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ink-2,#35473f)]">
                 {ariaLabel || placeholder}
               </span>
               <button
                 type="button"
                 onClick={closeMenu}
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.08] text-slate-300 hover:text-white"
+                aria-label="Close"
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[color:var(--line,rgba(22,36,30,0.1))] bg-[var(--canvas,#faf7f2)] text-[var(--ink-2,#35473f)] hover:bg-[var(--canvas-warm,#f2ece1)]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -302,7 +313,7 @@ export function SpaPortalSelect({
           role="listbox"
           aria-label={ariaLabel || placeholder}
           style={panelStyle}
-          className={`overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0e141f] text-[#F8F6F0] shadow-2xl shadow-black/70 ${panelClassName}`}
+          className={`overflow-hidden rounded-2xl border border-[color:var(--line-strong,rgba(22,36,30,0.14))] bg-[var(--surface,#ffffff)] text-[var(--ink,#16241e)] shadow-[0_20px_48px_-16px_rgba(22,36,30,0.28)] ${panelClassName}`}
         >
           {listBody}
         </div>
@@ -319,8 +330,10 @@ export function SpaPortalSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel || placeholder}
-        className={`flex w-full items-center justify-between gap-2 border border-white/[0.12] bg-[#08111e] text-left text-[#F8F6F0] transition hover:border-white/[0.2] focus:border-[#d894a3]/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${heightClass} ${
-          open ? 'border-[#d894a3]/60 ring-2 ring-[#d894a3]/15' : ''
+        className={`flex w-full items-center justify-between gap-2 border border-[color:var(--line-strong,rgba(22,36,30,0.14))] bg-[var(--surface,#ffffff)] text-left text-[var(--ink,#16241e)] shadow-[0_1px_2px_rgba(22,36,30,0.04)] transition hover:border-[color:var(--brand-line,rgba(30,107,92,0.35))] focus:border-[var(--brand,#1e6b5c)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-line,rgba(30,107,92,0.2))] disabled:cursor-not-allowed disabled:opacity-50 ${heightClass} ${
+          open
+            ? 'border-[var(--brand,#1e6b5c)] ring-2 ring-[var(--brand-line,rgba(30,107,92,0.2))]'
+            : ''
         } ${className}`}
       >
         {selectedOption ? (
@@ -329,25 +342,25 @@ export function SpaPortalSelect({
               <img
                 src={selectedOption.imageUrl}
                 alt={selectedOption.label}
-                className={`shrink-0 rounded-md border border-white/[0.12] object-cover ${
-                  size === 'xs' ? 'h-4 w-4' : 'h-5 w-5'
+                className={`shrink-0 rounded-md border border-[color:var(--line,rgba(22,36,30,0.1))] bg-[var(--canvas-warm,#f2ece1)] object-cover ${
+                  size === 'xs' ? 'h-4 w-4' : 'h-6 w-6'
                 }`}
               />
             )}
-            <span className="min-w-0 truncate font-semibold text-[#F8F6F0]">
+            <span className="min-w-0 truncate font-semibold text-[var(--ink,#16241e)]">
               {selectedOption.label}
             </span>
           </span>
         ) : (
-          <span className="truncate font-normal text-slate-400">{placeholder}</span>
+          <span className="truncate font-normal text-[var(--muted,#65756d)]">{placeholder}</span>
         )}
         <ChevronDown
-          className={`shrink-0 text-slate-400 transition-transform duration-200 ${
+          className={`shrink-0 text-[var(--muted,#65756d)] transition-transform duration-200 ${
             size === 'xs' ? 'h-3 w-3' : 'h-4 w-4'
-          } ${open ? 'rotate-180 text-[#d894a3]' : ''}`}
+          } ${open ? 'rotate-180 text-[var(--brand,#1e6b5c)]' : ''}`}
         />
       </button>
-      {panel && createPortal(panel, document.body)}
+      {panel && portalTarget && createPortal(panel, portalTarget)}
     </>
   );
 }
