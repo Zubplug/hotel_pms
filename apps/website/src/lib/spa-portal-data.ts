@@ -288,11 +288,11 @@ export async function loadSpaPortalData(
 
   const popularServiceIds = popularItems.map((p) => p.spaServiceId);
 
-  const mappedServices: ServiceItem[] = services.map((s) => ({
+  const mappedServices: ServiceItem[] = await Promise.all(services.map(async (s) => ({
       id: s.id,
       name: s.name,
       description: s.description,
-      imageUrl: s.imageUrl,
+      imageUrl: await signPublicCatalogUrl(s.imageUrl),
       treatmentType: s.serviceType || s.treatmentType,
       serviceType: s.serviceType || s.treatmentType,
       department:
@@ -354,7 +354,7 @@ export async function loadSpaPortalData(
           price: Number(l.addon.price),
           durationMinutes: l.addon.durationMinutes,
         })),
-  }));
+  })));
 
   const configuredHubCategories = extractEnabledHubCategories(location.deliveryFeeConfig);
   const autoHubCategories: SpaServiceHubKey[] = [];
@@ -512,23 +512,25 @@ export async function loadSpaPortalData(
       price: Number(m.price),
       eligibleServiceTypes: m.eligibleServiceTypes ?? [],
     })),
-    retailProducts: retailProducts.map((r) => {
-      const qty = r.stockItem ? Math.max(0, Math.floor(Number(r.stockItem.quantityOnHand))) : 99;
-      return {
-        id: r.id,
-        name: r.posProduct?.name || "Spa Product",
-        brand: r.brand,
-        variantLabel: r.variantLabel,
-        description: r.posProduct?.description || null,
-        categoryName: r.posProduct?.category?.name || null,
-        sku: r.posProduct?.itemCode || r.barcode || null,
-        imageUrl: r.imageUrl || r.posProduct?.image || null,
-        price: Number(r.retailPrice),
-        availableQty: qty,
-        inStock: !r.stockItem || qty > 0,
-        unitLabel: r.stockItem?.baseUnit || null,
-      };
-    }),
+    retailProducts: await Promise.all(
+      retailProducts.map(async (r) => {
+        const qty = r.stockItem ? Math.max(0, Math.floor(Number(r.stockItem.quantityOnHand))) : 99;
+        return {
+          id: r.id,
+          name: r.posProduct?.name || "Spa Product",
+          brand: r.brand,
+          variantLabel: r.variantLabel,
+          description: r.posProduct?.description || null,
+          categoryName: r.posProduct?.category?.name || null,
+          sku: r.posProduct?.itemCode || r.barcode || null,
+          imageUrl: await signPublicCatalogUrl(r.imageUrl || r.posProduct?.image || null),
+          price: Number(r.retailPrice),
+          availableQty: qty,
+          inStock: !r.stockItem || qty > 0,
+          unitLabel: r.stockItem?.baseUnit || null,
+        };
+      }),
+    ),
     popularServiceIds,
     onlinePaymentAvailable: Boolean(gateway),
     loyaltyProgram: loyaltyProgram?.isEnabled

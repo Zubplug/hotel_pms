@@ -874,6 +874,12 @@ export function HomeView({
                     alt={service.name}
                     className="h-full w-full object-cover"
                     loading="lazy"
+                    onError={(e) => {
+                      const fallback = getServiceFallbackImage(service);
+                      if (e.currentTarget.src !== fallback) {
+                        e.currentTarget.src = fallback;
+                      }
+                    }}
                   />
                 </button>
                 <div className="min-w-0 flex-1 overflow-hidden">

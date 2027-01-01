@@ -243,12 +243,12 @@ export async function GET(
       name: resolveDisplaySpaName(l.name, property.name),
       code: l.code,
     })),
-    services: services.map((s) => ({
+    services: await Promise.all(services.map(async (s) => ({
       id: s.id,
       name: s.name,
       code: s.code,
       description: s.description,
-      imageUrl: s.imageUrl,
+      imageUrl: await signPublicCatalogUrl(s.imageUrl),
       treatmentType: s.serviceType || s.treatmentType,
       serviceType: s.serviceType || s.treatmentType,
       department:
@@ -318,7 +318,7 @@ export async function GET(
         bufferMinutes: link.addon.bufferMinutes,
         attributes: link.addon.attributes ?? null,
       })),
-    })),
+    }))),
     therapists: await Promise.all(
       therapists.map(async (t) => {
         const { cleanBio, meta } = extractTherapistPhotoMeta(t.bio, t.consultantPhotoUrl);
@@ -363,17 +363,19 @@ export async function GET(
       discountPercent: Number(m.discountPercent),
       price: Number(m.price),
     })),
-    retailProducts: retailProducts
-      .filter((r) => !r.stockItem || Number(r.stockItem.quantityOnHand) > 0)
-      .map((r) => ({
-        id: r.id,
-        name: r.posProduct?.name || "Spa Product",
-        brand: r.brand,
-        variantLabel: r.variantLabel,
-        imageUrl: r.imageUrl || r.posProduct?.image || null,
-        price: Number(r.retailPrice),
-        availableQty: r.stockItem ? Number(r.stockItem.quantityOnHand) : 99,
-      })),
+    retailProducts: await Promise.all(
+      retailProducts
+        .filter((r) => !r.stockItem || Number(r.stockItem.quantityOnHand) > 0)
+        .map(async (r) => ({
+          id: r.id,
+          name: r.posProduct?.name || "Spa Product",
+          brand: r.brand,
+          variantLabel: r.variantLabel,
+          imageUrl: await signPublicCatalogUrl(r.imageUrl || r.posProduct?.image || null),
+          price: Number(r.retailPrice),
+          availableQty: r.stockItem ? Number(r.stockItem.quantityOnHand) : 99,
+        })),
+    ),
     onlinePaymentAvailable: Boolean(gateway),
     loyaltyProgram: loyaltyProgram?.isEnabled
       ? {

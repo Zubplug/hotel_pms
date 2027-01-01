@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma, { Prisma } from '@hotel-pms/db';
+import { canonicalizeCatalogUrl, signPublicCatalogUrl } from '@hotel-pms/storage';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import {
   resolveSpaDepartment,
@@ -134,7 +135,14 @@ export async function GET(request: NextRequest) {
     }),
   ]);
 
-  return NextResponse.json({ categories, services });
+  const signedServices = await Promise.all(
+    services.map(async (s) => ({
+      ...s,
+      imageUrl: await signPublicCatalogUrl(s.imageUrl),
+    })),
+  );
+
+  return NextResponse.json({ categories, services: signedServices });
 }
 
 export async function POST(request: NextRequest) {
@@ -244,7 +252,7 @@ export async function POST(request: NextRequest) {
             select: { id: true },
           });
         }
-        const cleanImageUrl = parsed.data.imageUrl?.trim() || null;
+        const cleanImageUrl = canonicalizeCatalogUrl(parsed.data.imageUrl);
         const posProduct = await tx.posProduct.create({
           data: {
             propertyId: location.propertyId,
@@ -283,7 +291,7 @@ export async function POST(request: NextRequest) {
           taxRate: parsed.data.taxRate,
           taxTreatment: parsed.data.taxTreatment,
           requiresRoomType: parsed.data.requiresRoomType ?? null,
-          imageUrl: parsed.data.imageUrl?.trim() || null,
+          imageUrl: canonicalizeCatalogUrl(parsed.data.imageUrl),
           supportedDeliveryModes: parsed.data.supportedDeliveryModes,
           deliverySurcharges:
             parsed.data.deliverySurcharges === null
@@ -368,7 +376,7 @@ export async function PATCH(request: NextRequest) {
       (nextServiceType ? resolveSpaDepartment({ serviceType: nextServiceType }) : undefined);
 
     const service = await prisma.$transaction(async (tx) => {
-      const cleanImageUrl = parsed.data.imageUrl !== undefined ? (parsed.data.imageUrl?.trim() || null) : undefined;
+      const cleanImageUrl = parsed.data.imageUrl !== undefined ? canonicalizeCatalogUrl(parsed.data.imageUrl) : undefined;
       if (existing.posProductId) {
         await tx.posProduct.update({
           where: { id: existing.posProductId },
