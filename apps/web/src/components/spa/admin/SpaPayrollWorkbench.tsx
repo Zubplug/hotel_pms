@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
@@ -31,29 +31,7 @@ import {
   spaTableHeadClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
 
-const NIGERIAN_BANKS = [
-  { code: '044', name: 'Access Bank' },
-  { code: '063', name: 'Access Bank (Diamond)' },
-  { code: '050', name: 'Ecobank Nigeria' },
-  { code: '070', name: 'Fidelity Bank' },
-  { code: '011', name: 'First Bank of Nigeria' },
-  { code: '214', name: 'First City Monument Bank (FCMB)' },
-  { code: '058', name: 'Guaranty Trust Bank (GTBank)' },
-  { code: '030', name: 'Heritage Bank' },
-  { code: '082', name: 'Keystone Bank' },
-  { code: '50211', name: 'Kuda Bank' },
-  { code: '50515', name: 'Moniepoint MFB' },
-  { code: '999992', name: 'OPay' },
-  { code: '999991', name: 'PalmPay' },
-  { code: '076', name: 'Polaris Bank' },
-  { code: '101', name: 'Providus Bank' },
-  { code: '221', name: 'Stanbic IBTC Bank' },
-  { code: '232', name: 'Sterling Bank' },
-  { code: '032', name: 'Union Bank of Nigeria' },
-  { code: '033', name: 'United Bank for Africa (UBA)' },
-  { code: '035', name: 'Wema Bank' },
-  { code: '057', name: 'Zenith Bank' },
-];
+type BankOption = { code: string; name: string };
 
 const BONUS_CATEGORIES = ['Performance Bonus', 'Target Hit', 'Overtime', 'Transport Allowance', 'Tips / Gratuity', 'Other Bonus'];
 const PENALTY_CATEGORIES = ['Lateness', 'Absence', 'Damaged Equipment', 'Cash Shortage', 'Salary Advance', 'Other Penalty'];
@@ -141,11 +119,16 @@ export function SpaPayrollWorkbench({
 
   // Modals
   const [bankMember, setBankMember] = useState<PayrollMember | null>(null);
-  const [bankCode, setBankCode] = useState('058');
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  const [bankSource, setBankSource] = useState<'flutterwave' | 'fallback'>('fallback');
+  const [loadingBanks, setLoadingBanks] = useState(false);
+  const [bankCode, setBankCode] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
   const [bankAccountName, setBankAccountName] = useState('');
   const [bankVerifiedName, setBankVerifiedName] = useState<string | null>(null);
+  const [bankVerifyError, setBankVerifyError] = useState<string | null>(null);
   const [verifyingBank, setVerifyingBank] = useState(false);
+  const lastVerifiedKeyRef = useRef<string>('');
 
   const [adjOpen, setAdjOpen] = useState(false);
   const [adjTargetKey, setAdjTargetKey] = useState('');
@@ -259,12 +242,39 @@ export function SpaPayrollWorkbench({
     );
   };
 
+  const loadBanks = useCallback(async () => {
+    setLoadingBanks(true);
+    try {
+      const res = await fetch('/api/v1/spa/payroll/banks', { cache: 'no-store' });
+      const data = await res.json();
+      if (Array.isArray(data.banks)) {
+        setBanks(data.banks);
+        setBankSource(data.source === 'flutterwave' ? 'flutterwave' : 'fallback');
+        if (typeof data.flutterwaveConfigured === 'boolean') {
+          setFlwConfigured(data.flutterwaveConfigured);
+        }
+      }
+    } catch {
+      // keep existing list
+    } finally {
+      setLoadingBanks(false);
+    }
+  }, []);
+
   const openBankModal = (m: PayrollMember) => {
     setBankMember(m);
-    setBankCode(m.bank.bankCode || '058');
+    setBankCode(m.bank.bankCode || '');
     setBankAccountNumber(m.bank.accountNumber || '');
     setBankAccountName(m.bank.accountName || '');
     setBankVerifiedName(m.bank.verified ? m.bank.accountName : null);
+    setBankVerifyError(null);
+    lastVerifiedKeyRef.current =
+      m.bank.verified && m.bank.bankCode && m.bank.accountNumber
+        ? `${m.bank.bankCode}:${m.bank.accountNumber}`
+        : '';
+    if (banks.length === 0) {
+      void loadBanks();
+    }
   };
 
   const openAdjModal = (m?: PayrollMember, defaultType: 'BONUS' | 'PENALTY' = 'BONUS') => {
@@ -282,43 +292,72 @@ export function SpaPayrollWorkbench({
     setAdjOpen(true);
   };
 
-  const handleVerifyBank = async () => {
-    if (!/^\d{10,16}$/.test(bankAccountNumber.trim())) {
-      toast.error('Enter a valid 10-digit account number first');
+  const handleVerifyBank = useCallback(async (opts?: { silent?: boolean }) => {
+    const cleanAcc = bankAccountNumber.trim();
+    if (!bankCode) {
+      if (!opts?.silent) toast.error('Select a bank first');
       return;
     }
+    if (!/^\d{10,16}$/.test(cleanAcc)) {
+      if (!opts?.silent) toast.error('Enter a valid 10-digit account number first');
+      return;
+    }
+    const key = `${bankCode}:${cleanAcc}`;
+    lastVerifiedKeyRef.current = key;
     setVerifyingBank(true);
+    setBankVerifyError(null);
     try {
-      const bankObj = NIGERIAN_BANKS.find((b) => b.code === bankCode);
+      const bankObj = banks.find((b) => b.code === bankCode);
       const res = await fetch('/api/v1/spa/payroll/bank-account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           bankCode,
           bankName: bankObj?.name || 'Bank',
-          accountNumber: bankAccountNumber.trim(),
+          accountNumber: cleanAcc,
           verifyOnly: true,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.accountName) {
-        toast.error(data.error || 'Could not verify bank account');
+        const msg = data.error || 'Could not verify bank account';
+        setBankVerifiedName(null);
+        setBankVerifyError(msg);
+        if (!opts?.silent) toast.error(msg);
         return;
       }
       setBankAccountName(data.accountName);
       setBankVerifiedName(data.accountName);
+      setBankVerifyError(null);
       toast.success(`Verified: ${data.accountName}`);
     } finally {
       setVerifyingBank(false);
     }
-  };
+  }, [bankAccountNumber, bankCode, banks]);
+
+  // Automatically verify via Flutterwave once bank is selected and 10 digits are entered
+  useEffect(() => {
+    if (!bankMember || !flwConfigured) return;
+    const cleanAcc = bankAccountNumber.trim();
+    if (!bankCode || cleanAcc.length !== 10 || !/^\d{10}$/.test(cleanAcc)) return;
+    const key = `${bankCode}:${cleanAcc}`;
+    if (lastVerifiedKeyRef.current === key) return;
+    const timer = window.setTimeout(() => {
+      void handleVerifyBank({ silent: true });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [bankMember, flwConfigured, bankCode, bankAccountNumber, handleVerifyBank]);
 
   const handleSaveBank = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bankMember) return;
+    if (!bankCode) {
+      toast.error('Please select a bank');
+      return;
+    }
     setBusy(true);
     try {
-      const bankObj = NIGERIAN_BANKS.find((b) => b.code === bankCode);
+      const bankObj = banks.find((b) => b.code === bankCode);
       const res = await fetch('/api/v1/spa/payroll/bank-account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -504,12 +543,12 @@ export function SpaPayrollWorkbench({
 
   const bankSelectOptions = useMemo(
     () =>
-      NIGERIAN_BANKS.map((b) => ({
+      banks.map((b) => ({
         value: b.code,
         label: b.name,
         icon: Building2,
       })),
-    [],
+    [banks],
   );
 
   return (
@@ -1150,21 +1189,33 @@ export function SpaPayrollWorkbench({
       >
         <form id="payroll-bank-form" onSubmit={handleSaveBank} className="space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">Bank</label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-slate-300">Bank</label>
+              <span className="text-[10px] text-slate-400">
+                {loadingBanks
+                  ? 'Loading banks…'
+                  : bankSource === 'flutterwave'
+                    ? `${banks.length} live Flutterwave banks`
+                    : 'Default bank list'}
+              </span>
+            </div>
             <SpaSelect
               value={bankCode}
+              disabled={loadingBanks}
               onValueChange={(v) => {
                 setBankCode(v);
                 setBankVerifiedName(null);
+                setBankVerifyError(null);
+                lastVerifiedKeyRef.current = '';
               }}
-              placeholder="Select bank…"
-              searchPlaceholder="Search Nigerian bank…"
+              placeholder={loadingBanks ? 'Loading Flutterwave banks…' : 'Select bank…'}
+              searchPlaceholder="Search bank…"
               options={bankSelectOptions}
             />
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-300">Account Number</label>
-            <div className="flex gap-2">
+            <div className="relative">
               <input
                 type="text"
                 inputMode="numeric"
@@ -1173,22 +1224,24 @@ export function SpaPayrollWorkbench({
                 onChange={(e) => {
                   setBankAccountNumber(e.target.value.replace(/\D/g, ''));
                   setBankVerifiedName(null);
+                  setBankVerifyError(null);
+                  lastVerifiedKeyRef.current = '';
                 }}
                 placeholder="0123456789"
-                className={`${spaInputClass} flex-1 font-mono tracking-wider`}
+                className={`${spaInputClass} w-full pr-9 font-mono tracking-wider`}
                 required
               />
-              {flwConfigured && (
-                <button
-                  type="button"
-                  disabled={verifyingBank}
-                  onClick={() => void handleVerifyBank()}
-                  className={spaSecondaryBtnClass}
-                >
-                  {verifyingBank ? 'Checking…' : 'Verify'}
-                </button>
+              {verifyingBank && (
+                <RefreshCw className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-sky-300" />
               )}
             </div>
+            {flwConfigured && !bankVerifiedName && !bankVerifyError && (
+              <p className="mt-1 text-[10px] text-slate-400">
+                {verifyingBank
+                  ? 'Verifying account holder name via Flutterwave…'
+                  : 'Verifies automatically once you enter a 10-digit account number.'}
+              </p>
+            )}
           </div>
           {bankVerifiedName && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-200">
@@ -1198,13 +1251,19 @@ export function SpaPayrollWorkbench({
               </span>
             </div>
           )}
+          {bankVerifyError && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{bankVerifyError}</span>
+            </div>
+          )}
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-300">Account Holder Name</label>
             <input
               type="text"
               value={bankAccountName}
               onChange={(e) => setBankAccountName(e.target.value)}
-              placeholder={flwConfigured ? 'Auto-filled when you click Verify' : 'Enter full name on account'}
+              placeholder={flwConfigured ? 'Auto-filled when verified via Flutterwave' : 'Enter full name on account'}
               className={`${spaInputClass} w-full`}
             />
           </div>

@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TherapistBankAccountCard } from './TherapistBankAccountCard';
-import { MapPin, Wallet, ShieldCheck, CheckCircle2, Info } from 'lucide-react';
+import { AlertTriangle, Building2, MapPin, Wallet, ShieldCheck, CheckCircle2, Info } from 'lucide-react';
 import { toast } from 'sonner';
 import { detectCurrencyFromCountry } from '@hotel-pms/types';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
+type BankOption = { code: string; name: string };
 type ZoneOption = { id: string; name: string };
 type PayoutMethod = 'BANK_TRANSFER' | 'MOBILE_MONEY' | 'CRYPTO' | 'CASH' | 'OTHER';
 type BankInfo = {
@@ -15,31 +17,6 @@ type BankInfo = {
   bankAccountName: string | null;
   verified: boolean;
 };
-
-const NIGERIAN_BANKS = [
-  { code: '044', name: 'Access Bank' },
-  { code: '063', name: 'Access Bank (Diamond)' },
-  { code: '050', name: 'Ecobank Nigeria' },
-  { code: '070', name: 'Fidelity Bank' },
-  { code: '011', name: 'First Bank of Nigeria' },
-  { code: '214', name: 'First City Monument Bank (FCMB)' },
-  { code: '058', name: 'Guaranty Trust Bank (GTBank)' },
-  { code: '030', name: 'Heritage Bank' },
-  { code: '301', name: 'Jaiz Bank' },
-  { code: '082', name: 'Keystone Bank' },
-  { code: '50211', name: 'Kuda Bank' },
-  { code: '999992', name: 'OPay' },
-  { code: '999991', name: 'PalmPay' },
-  { code: '076', name: 'Polaris Bank' },
-  { code: '101', name: 'Providus Bank' },
-  { code: '221', name: 'Stanbic IBTC Bank' },
-  { code: '232', name: 'Sterling Bank' },
-  { code: '032', name: 'Union Bank of Nigeria' },
-  { code: '033', name: 'United Bank for Africa (UBA)' },
-  { code: '215', name: 'Unity Bank' },
-  { code: '035', name: 'Wema Bank' },
-  { code: '057', name: 'Zenith Bank' },
-];
 
 const PAYOUT_METHOD_OPTIONS: { value: PayoutMethod; label: string; badge: string }[] = [
   { value: 'BANK_TRANSFER', label: 'Bank Transfer', badge: 'Auto-Eligible' },
@@ -63,16 +40,30 @@ export function MobilePayoutSettingsCard() {
   const [payoutMethod, setPayoutMethod] = useState<PayoutMethod>('BANK_TRANSFER');
   const [autoPayoutEligible, setAutoPayoutEligible] = useState(false);
   const [bank, setBank] = useState<BankInfo | null>(null);
-  const [bankCode, setBankCode] = useState('058');
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  const [loadingBanks, setLoadingBanks] = useState(false);
+  const [bankCode, setBankCode] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
+  const [verifiedName, setVerifiedName] = useState<string | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [autoVerifying, setAutoVerifying] = useState(false);
+  const lastVerifiedKeyRef = useRef<string>('');
   const [providerOrNetwork, setProviderOrNetwork] = useState('');
   const [destination, setDestination] = useState('');
   const [accountLabel, setAccountLabel] = useState('');
 
   async function load() {
     setLoading(true);
+    setLoadingBanks(true);
     try {
-      const res = await fetch('/api/v1/spa/therapist/mobile-settings', { cache: 'no-store' });
+      const [res, listRes] = await Promise.all([
+        fetch('/api/v1/spa/therapist/mobile-settings', { cache: 'no-store' }),
+        fetch('/api/v1/spa/payroll/banks', { cache: 'no-store' }),
+      ]);
+      if (listRes.ok) {
+        const listJson = await listRes.json();
+        if (Array.isArray(listJson.banks)) setBanks(listJson.banks);
+      }
       if (!res.ok) return;
       const json = await res.json();
       if (!json.isMobileOnly) {
@@ -88,6 +79,7 @@ export function MobilePayoutSettingsCard() {
       setPayoutMethod((json.payoutMethod || 'BANK_TRANSFER') as PayoutMethod);
       setAutoPayoutEligible(Boolean(json.autoPayoutEligible));
       setBank(json.bank ?? null);
+      if (json.bank?.bankCode) setBankCode(json.bank.bankCode);
       if (json.payoutMethod && json.payoutMethod !== 'BANK_TRANSFER') {
         setProviderOrNetwork(json.bank?.bankName || '');
         setDestination(json.bank?.bankAccountNumber === 'CASH' ? '' : json.bank?.bankAccountNumber || '');
@@ -95,12 +87,55 @@ export function MobilePayoutSettingsCard() {
       }
     } finally {
       setLoading(false);
+      setLoadingBanks(false);
     }
   }
 
   useEffect(() => {
     void load();
   }, []);
+
+  const previewVerifyBank = useCallback(async () => {
+    const cleanAcc = accountNumber.trim();
+    if (!bankCode || !/^\d{10}$/.test(cleanAcc)) return;
+    lastVerifiedKeyRef.current = `${bankCode}:${cleanAcc}`;
+    setAutoVerifying(true);
+    setVerifyError(null);
+    try {
+      const selected = banks.find((b) => b.code === bankCode);
+      const res = await fetch('/api/v1/spa/therapist/bank-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bankCode,
+          bankName: selected?.name,
+          accountNumber: cleanAcc,
+          verifyOnly: true,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.accountName) {
+        setVerifiedName(null);
+        setVerifyError(json.error || 'Could not verify bank account with Flutterwave.');
+        return;
+      }
+      setVerifiedName(json.accountName);
+      setVerifyError(null);
+    } finally {
+      setAutoVerifying(false);
+    }
+  }, [accountNumber, bankCode, banks]);
+
+  useEffect(() => {
+    if (!isMobileOnly || payoutMethod !== 'BANK_TRANSFER') return;
+    const cleanAcc = accountNumber.trim();
+    if (!bankCode || cleanAcc.length !== 10 || !/^\d{10}$/.test(cleanAcc)) return;
+    if (lastVerifiedKeyRef.current === `${bankCode}:${cleanAcc}`) return;
+    const timer = window.setTimeout(() => {
+      void previewVerifyBank();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isMobileOnly, payoutMethod, bankCode, accountNumber, previewVerifyBank]);
 
   function toggleZone(id: string) {
     setAssignedZoneIds((prev) =>
@@ -134,9 +169,13 @@ export function MobilePayoutSettingsCard() {
 
   async function verifyBank(e: React.FormEvent) {
     e.preventDefault();
+    if (!bankCode) {
+      toast.error('Please select a bank.');
+      return;
+    }
     setVerifying(true);
     try {
-      const selected = NIGERIAN_BANKS.find((b) => b.code === bankCode);
+      const selected = banks.find((b) => b.code === bankCode);
       const res = await fetch('/api/v1/spa/therapist/bank-account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -155,6 +194,9 @@ export function MobilePayoutSettingsCard() {
       setPayoutMethod('BANK_TRANSFER');
       setAutoPayoutEligible(true);
       setAccountNumber('');
+      setVerifiedName(null);
+      setVerifyError(null);
+      lastVerifiedKeyRef.current = '';
       toast.success(`Verified: ${json.bank.bankAccountName}`);
     } finally {
       setVerifying(false);
@@ -338,31 +380,61 @@ export function MobilePayoutSettingsCard() {
               </div>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
-              <select
+              <SpaSelect
                 value={bankCode}
-                onChange={(e) => setBankCode(e.target.value)}
-                className="h-9 rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400"
-              >
-                {NIGERIAN_BANKS.map((b) => (
-                  <option key={b.code} value={b.code}>{b.name}</option>
-                ))}
-              </select>
+                disabled={loadingBanks}
+                onValueChange={(v) => {
+                  setBankCode(v);
+                  setVerifiedName(null);
+                  setVerifyError(null);
+                  lastVerifiedKeyRef.current = '';
+                }}
+                placeholder={loadingBanks ? 'Loading Flutterwave banks…' : 'Select bank…'}
+                searchPlaceholder="Search bank…"
+                options={banks.map((b) => ({
+                  value: b.code,
+                  label: b.name,
+                  icon: Building2,
+                }))}
+              />
               <input
                 type="text"
                 inputMode="numeric"
                 placeholder="10-digit account number"
                 value={accountNumber}
-                onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
-                className="h-9 rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400"
+                onChange={(e) => {
+                  setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 16));
+                  setVerifiedName(null);
+                  setVerifyError(null);
+                  lastVerifiedKeyRef.current = '';
+                }}
+                className="h-10 rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs font-mono tracking-wider text-white outline-none focus:border-cyan-400"
               />
             </div>
+            {autoVerifying && (
+              <p className="text-[11px] text-sky-300">Verifying account holder name via Flutterwave…</p>
+            )}
+            {verifiedName && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  Verified Account Name: <strong className="text-white">{verifiedName}</strong>
+                </span>
+              </div>
+            )}
+            {verifyError && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{verifyError}</span>
+              </div>
+            )}
             <button
               type="submit"
-              disabled={verifying || accountNumber.length < 10}
+              disabled={verifying || autoVerifying || accountNumber.length < 10 || !bankCode}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              {verifying ? 'Verifying with Flutterwave…' : bank?.verified ? 'Update & re-verify bank' : 'Verify & link bank account'}
+              {verifying ? 'Saving…' : bank?.verified ? 'Update & link bank' : 'Verify & link bank account'}
             </button>
             <p className="flex items-start gap-1.5 text-[11px] text-slate-400">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />

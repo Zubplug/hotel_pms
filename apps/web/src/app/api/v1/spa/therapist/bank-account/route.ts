@@ -13,6 +13,7 @@ const BankAccountSchema = z.object({
   bankName: z.string().trim().min(2).max(100).optional(),
   accountNumber: z.string().trim().regex(/^\d{10,16}$/, 'Enter a valid bank account number'),
   accountName: z.string().trim().min(2).max(120).optional().nullable(),
+  verifyOnly: z.boolean().optional(),
 });
 
 export async function GET() {
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
   }
 
   const authRes = await authorizeTherapistApi({
-    permission: { resource: 'spa.therapist.profile', action: 'update' },
+    permission: { resource: 'spa.therapist.profile', action: body.verifyOnly ? 'view' : 'update' },
     legacyPermission: { resource: 'spa.sessions', action: 'execute' },
   });
   if ('error' in authRes) return authRes.error;
@@ -92,12 +93,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
     }
     const resolved = await resolveBankAccountWithFlutterwave({
-      propertyId: authRes.ctx.propertyId,
+      propertyId: therapist.propertyId,
       accountNumber: body.accountNumber,
       bankCode: body.bankCode,
     });
     const verified = Boolean(resolved.ok && resolved.accountName);
     const resolvedAccountName = verified ? resolved.accountName! : null;
+
+    if (body.verifyOnly) {
+      if (!verified) {
+        return NextResponse.json(
+          { ok: false, error: resolved.error || 'Could not verify bank account with Flutterwave.' },
+          { status: 400 },
+        );
+      }
+      return NextResponse.json({ ok: true, verified: true, accountName: resolvedAccountName });
+    }
+
     if (!verified && !body.accountName?.trim()) {
       return NextResponse.json(
         { error: resolved.error || 'Could not verify bank account with Flutterwave. Provide the account name manually.' },
