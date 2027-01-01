@@ -931,10 +931,9 @@ export default function SpaTherapistsPage() {
                 <label className="mb-1 block text-xs font-semibold text-teal-200">
                   Link Existing Staff (Dual Role — optional)
                 </label>
-                <select
+                <SpaSelect
                   value={selectedStaffId}
-                  onChange={(e) => {
-                    const id = e.target.value;
+                  onValueChange={(id) => {
                     setSelectedStaffId(id);
                     const picked = linkableStaff.find((s) => s.id === id);
                     if (picked) {
@@ -946,17 +945,23 @@ export default function SpaTherapistsPage() {
                       }));
                     }
                   }}
-                  className="h-9 w-full rounded-xl border border-white/[0.12] bg-[#08111e] px-3 text-xs text-white outline-none focus:border-teal-400/60"
-                >
-                  <option value="">Create new therapist account</option>
-                  {linkableStaff.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.fullName}
-                      {s.position ? ` · ${s.position.replace(/_/g, ' ')}` : ''}
-                      {s.email ? ` (${s.email})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Create new therapist account"
+                  searchPlaceholder="Search staff…"
+                  aria-label="Link existing staff"
+                  options={[
+                    { value: '', label: 'Create new therapist account' },
+                    ...linkableStaff.map((s) => ({
+                      value: s.id,
+                      label: s.fullName,
+                      description: [
+                        s.position ? s.position.replace(/_/g, ' ') : null,
+                        s.email || null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined,
+                    })),
+                  ]}
+                />
                 <p className="mt-1.5 text-[11px] leading-snug text-teal-100/80">
                   {selectedStaffId
                     ? 'Dual-role enabled: keeps their existing Receptionist / POS role and adds Therapist Workspace to their Switch Workspace menu (same login, no duplicate email).'

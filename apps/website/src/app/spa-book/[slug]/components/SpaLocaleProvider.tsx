@@ -9,6 +9,7 @@ import {
   type SpaLocale,
   type SpaTranslationKey,
 } from '@/lib/spa-i18n';
+import { SpaPortalSelect } from './SpaPortalSelect';
 
 export type { SpaLocale, SpaTranslationKey };
 
@@ -92,17 +93,16 @@ export function useSpaLocale() {
 export function SpaLanguageSwitcher({ className = '' }: { className?: string }) {
   const { locale, setLocale, t } = useSpaLocale();
   return (
-    <select
-      aria-label={t('language')}
-      value={locale}
-      onChange={(e) => setLocale(e.target.value as SpaLocale)}
-      className={`h-9 rounded-full border border-[color:var(--line-strong)] bg-[color:var(--surface)] px-2.5 text-[11px] font-semibold text-[color:var(--ink)] outline-none transition hover:border-[color:var(--brand-line)] ${className}`}
-    >
-      {SPA_LOCALES.map((opt) => (
-        <option key={opt.code} value={opt.code}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
+    <div className={`w-28 ${className}`}>
+      <SpaPortalSelect
+        size="xs"
+        value={locale}
+        searchable={false}
+        onValueChange={(v) => setLocale(v as SpaLocale)}
+        aria-label={t('language')}
+        className="rounded-full"
+        options={SPA_LOCALES.map((opt) => ({ value: opt.code, label: opt.label }))}
+      />
+    </div>
   );
 }

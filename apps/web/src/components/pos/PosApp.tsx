@@ -16,6 +16,7 @@ import { formatCurrency, generateUUID } from '@/lib/utils';
 import { formatRoomNumber } from '@/lib/format-room';
 import { TerminalAuthScreen } from '@/components/pos/TerminalAuthScreen';
 import { MyShiftBankModal } from '@/components/pos/MyShiftBankModal';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 import { EmergencyCashBankModal } from '@/components/pos/EmergencyCashBankModal';
 import { AutoLockScreen } from '@/components/pos/AutoLockScreen';
 import { CategoryTileGrid } from '@/components/pos/CategoryTileGrid';
@@ -2641,15 +2642,16 @@ export default function PosApp() {
                 </div>
                 <div className="space-y-2">
                   <label htmlFor="void-order-reason" className="text-sm font-bold text-slate-700">Reason for void</label>
-                  <select
-                    id="void-order-reason"
+                  <FrontDeskDropdown
+                    size="default"
                     value={voidOrderReason}
-                    onChange={(event) => setVoidOrderReason(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100"
-                  >
-                    <option value="">Select a reason</option>
-                    {VOID_ORDER_REASONS.map(reason => <option key={reason} value={reason}>{reason}</option>)}
-                  </select>
+                    onChange={setVoidOrderReason}
+                    placeholder="Select a reason"
+                    options={[
+                      { value: '', label: 'Select a reason' },
+                      ...VOID_ORDER_REASONS.map((reason) => ({ value: reason, label: reason })),
+                    ]}
+                  />
                 </div>
                 <div className="flex gap-3">
                   <button

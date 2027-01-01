@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Printer, Plus, Trash2, Wifi, CheckCircle, XCircle, Loader2, Settings2, ArrowLeft } from 'lucide-react';
 import { invokeDesktop } from '@/lib/desktop/IpcBridge';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 interface PrinterConfig {
@@ -299,11 +300,15 @@ function PrinterForm({
                 </button>
               </div>
               {availablePorts.length > 0 ? (
-                <select value={form.devicePath} onChange={(e) => set('devicePath', e.target.value)}
-                  className="w-full px-3 py-2.5 bg-gray-50 dark:bg-[#141414] border border-gray-200 dark:border-[#2a2a2a] rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500">
-                  <option value="">Select a device...</option>
-                  {availablePorts.map(p => <option key={p} value={p}>{p}</option>)}
-                </select>
+                <FrontDeskDropdown
+                  value={form.devicePath}
+                  onChange={(v) => set('devicePath', v)}
+                  placeholder="Select a device..."
+                  options={[
+                    { value: '', label: 'Select a device...' },
+                    ...availablePorts.map((p) => ({ value: p, label: p })),
+                  ]}
+                />
               ) : (
                 <div className="text-xs text-amber-600 bg-amber-50 p-2 rounded-lg">
                   {discoveryError || 'No supported printers found. Please enter manually.'}

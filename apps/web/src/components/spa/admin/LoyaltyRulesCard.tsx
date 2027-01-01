@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Save, Search, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 type ItemRule = {
   mode: 'FIXED' | 'MULTIPLIER' | 'EXCLUDED';
@@ -241,21 +242,26 @@ export function LoyaltyRulesCard() {
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <select
-                          value={mode}
-                          onChange={(e) =>
-                            setItemMode(
-                              item.id,
-                              e.target.value as 'DEFAULT' | 'FIXED' | 'MULTIPLIER' | 'EXCLUDED',
-                            )
-                          }
-                          className="h-8 rounded-lg border border-white/10 bg-[#08111e] px-2 text-[11px] text-white outline-none focus:border-amber-400"
-                        >
-                          <option value="DEFAULT">Default rate</option>
-                          <option value="FIXED">Fixed points</option>
-                          <option value="MULTIPLIER">Multiplier (×)</option>
-                          <option value="EXCLUDED">Excluded (0 pts)</option>
-                        </select>
+                        <div className="w-36">
+                          <SpaSelect
+                            size="xs"
+                            value={mode}
+                            searchable={false}
+                            onValueChange={(v) =>
+                              setItemMode(
+                                item.id,
+                                v as 'DEFAULT' | 'FIXED' | 'MULTIPLIER' | 'EXCLUDED',
+                              )
+                            }
+                            aria-label={`Points mode for ${item.name}`}
+                            options={[
+                              { value: 'DEFAULT', label: 'Default rate' },
+                              { value: 'FIXED', label: 'Fixed points' },
+                              { value: 'MULTIPLIER', label: 'Multiplier (×)' },
+                              { value: 'EXCLUDED', label: 'Excluded (0 pts)' },
+                            ]}
+                          />
+                        </div>
                         {(mode === 'FIXED' || mode === 'MULTIPLIER') && (
                           <input
                             type="number"

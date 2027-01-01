@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { cn } from '@/lib/utils';
 import type { AssessmentTemplate } from '@/lib/spa/therapist-assessments';
 import {
@@ -503,16 +504,19 @@ export default function SpaTherapistSessionWorkspacePage() {
                 <label key={field.key} className={cn('block text-xs', field.type === 'textarea' && 'sm:col-span-2')}>
                   <span className="font-medium text-slate-300">{field.label}</span>
                   {field.type === 'select' ? (
-                    <select
-                      value={assessmentDraft[field.key] || ''}
-                      onChange={(e) => setAssessmentDraft((p) => ({ ...p, [field.key]: e.target.value }))}
-                      className="mt-1 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 py-2 text-sm text-white focus:border-[#d894a3]/50 focus:outline-none"
-                    >
-                      <option value="">Select…</option>
-                      {field.options?.map((opt) => (
-                        <option key={opt} value={opt}>{opt}</option>
-                      ))}
-                    </select>
+                    <div className="mt-1">
+                      <SpaSelect
+                        value={assessmentDraft[field.key] || ''}
+                        onValueChange={(v) => setAssessmentDraft((p) => ({ ...p, [field.key]: v }))}
+                        searchable={(field.options?.length ?? 0) >= 7}
+                        placeholder="Select…"
+                        aria-label={field.label}
+                        options={[
+                          { value: '', label: 'Select…' },
+                          ...(field.options?.map((opt) => ({ value: opt, label: opt })) ?? []),
+                        ]}
+                      />
+                    </div>
                   ) : field.type === 'textarea' ? (
                     <textarea
                       rows={3}
@@ -687,18 +691,21 @@ export default function SpaTherapistSessionWorkspacePage() {
               </p>
             ) : (
               <form className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_110px_1fr_auto]" onSubmit={submitProductUsage}>
-                <select
+                <SpaSelect
                   value={usageItemId}
-                  onChange={(e) => setUsageItemId(e.target.value)}
-                  className="rounded-xl border border-white/[0.1] bg-[#08111e] px-3 py-2 text-sm text-white focus:border-[#d894a3]/50 focus:outline-none"
-                >
-                  <option value="">Select consumable / product…</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.quantityOnHand} {p.unit} left)
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setUsageItemId}
+                  placeholder="Select consumable / product…"
+                  searchPlaceholder="Search products…"
+                  aria-label="Select consumable or product"
+                  options={[
+                    { value: '', label: 'Select consumable / product…' },
+                    ...products.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      description: `${p.quantityOnHand} ${p.unit} left`,
+                    })),
+                  ]}
+                />
                 <input
                   type="number"
                   step="any"
@@ -766,16 +773,18 @@ export default function SpaTherapistSessionWorkspacePage() {
               }}
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <select
+                <SpaSelect
                   value={incidentSeverity}
-                  onChange={(e) => setIncidentSeverity(e.target.value as any)}
-                  className="rounded-xl border border-white/[0.1] bg-[#08111e] px-3 py-2 text-sm text-white focus:border-[#d894a3]/50 focus:outline-none"
-                >
-                  <option value="LOW">Low Severity</option>
-                  <option value="MEDIUM">Medium Severity</option>
-                  <option value="HIGH">High Severity</option>
-                  <option value="CRITICAL">Critical Severity</option>
-                </select>
+                  searchable={false}
+                  onValueChange={(v) => setIncidentSeverity(v as any)}
+                  aria-label="Incident severity"
+                  options={[
+                    { value: 'LOW', label: 'Low Severity' },
+                    { value: 'MEDIUM', label: 'Medium Severity' },
+                    { value: 'HIGH', label: 'High Severity' },
+                    { value: 'CRITICAL', label: 'Critical Severity' },
+                  ]}
+                />
                 <input
                   type="text"
                   value={incidentCategory}

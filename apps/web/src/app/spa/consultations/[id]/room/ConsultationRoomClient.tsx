@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import {
   ArrowLeft,
@@ -802,59 +803,67 @@ export default function ConsultationRoomClient() {
                         </div>
 
                         {f.type === 'TREATMENT' && (
-                          <select
+                          <SpaSelect
+                            size="sm"
                             value={f.referenceId || ''}
-                            onChange={(e) => {
-                              const picked = catalogServices.find((s) => s.id === e.target.value);
+                            onValueChange={(v) => {
+                              const picked = catalogServices.find((s) => s.id === v);
                               setDraftFollowUps((prev) =>
                                 prev.map((item, i) =>
                                   i === idx
                                     ? {
                                         ...item,
-                                        referenceId: e.target.value || null,
+                                        referenceId: v || null,
                                         note: item.note || (picked ? `Recommended: ${picked.name}` : ''),
                                       }
                                     : item,
                                 ),
                               );
                             }}
-                            className="w-full rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-xs text-white focus:border-teal-400/50 focus:outline-none"
-                          >
-                            <option value="">Select a spa treatment…</option>
-                            {catalogServices.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name} ({s.durationMinutes} min · ₦{s.price.toLocaleString()})
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="Select a spa treatment…"
+                            searchPlaceholder="Search treatments…"
+                            aria-label="Select a spa treatment"
+                            options={[
+                              { value: '', label: 'Select a spa treatment…' },
+                              ...catalogServices.map((s) => ({
+                                value: s.id,
+                                label: s.name,
+                                description: `${s.durationMinutes} min · ₦${s.price.toLocaleString()}`,
+                              })),
+                            ]}
+                          />
                         )}
 
                         {f.type === 'PRODUCT' && (
-                          <select
+                          <SpaSelect
+                            size="sm"
                             value={f.referenceId || ''}
-                            onChange={(e) => {
-                              const picked = catalogProducts.find((p) => p.id === e.target.value);
+                            onValueChange={(v) => {
+                              const picked = catalogProducts.find((p) => p.id === v);
                               setDraftFollowUps((prev) =>
                                 prev.map((item, i) =>
                                   i === idx
                                     ? {
                                         ...item,
-                                        referenceId: e.target.value || null,
+                                        referenceId: v || null,
                                         note: item.note || (picked ? `Recommended: ${picked.name}` : ''),
                                       }
                                     : item,
                                 ),
                               );
                             }}
-                            className="w-full rounded-lg border border-white/10 bg-[#0e192b] px-2.5 py-1.5 text-xs text-white focus:border-teal-400/50 focus:outline-none"
-                          >
-                            <option value="">Select a retail product…</option>
-                            {catalogProducts.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} (₦{p.price.toLocaleString()})
-                              </option>
-                            ))}
-                          </select>
+                            placeholder="Select a retail product…"
+                            searchPlaceholder="Search products…"
+                            aria-label="Select a retail product"
+                            options={[
+                              { value: '', label: 'Select a retail product…' },
+                              ...catalogProducts.map((p) => ({
+                                value: p.id,
+                                label: p.name,
+                                description: `₦${p.price.toLocaleString()}`,
+                              })),
+                            ]}
+                          />
                         )}
 
                         <input

@@ -679,17 +679,17 @@ export default function SpaTeamPage() {
 
             <div>
               <label className="block text-xs text-slate-300 mb-1">Spa Role &amp; Workspace Permissions *</label>
-              <select
+              <SpaSelect
                 value={form.roleName}
-                onChange={(e) => setForm({ ...form, roleName: e.target.value as SpaStaffRoleCode })}
-                className="w-full rounded-xl border border-white/[0.09] bg-[#08111e] px-3 py-2 text-sm text-white"
-              >
-                {roleOptions.map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.label} ({r.landingPath})
-                  </option>
-                ))}
-              </select>
+                onValueChange={(val) => setForm({ ...form, roleName: val as SpaStaffRoleCode })}
+                searchable={roleOptions.length >= 7}
+                aria-label="Spa Role and Workspace Permissions"
+                options={roleOptions.map((r) => ({
+                  value: r.code,
+                  label: r.label,
+                  description: r.landingPath,
+                }))}
+              />
               {selectedRoleMeta && (
                 <p className="mt-1 text-[11px] text-slate-400">{selectedRoleMeta.description}</p>
               )}

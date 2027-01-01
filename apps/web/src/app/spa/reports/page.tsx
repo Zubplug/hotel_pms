@@ -26,9 +26,9 @@ import {
   SpaSectionCard,
   spaPrimaryBtnClass,
   spaSecondaryBtnClass,
-  spaSelectClass,
   spaTableHeadClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import {
   type DailyRevenuePoint,
   SpaDepartmentBars,
@@ -183,17 +183,19 @@ export default function SpaReportsPage() {
         description="Treatment vs retail P&L, consumable BOM cost, commission liabilities, prepaid recognition, payment mix, and therapist productivity."
         actions={
           <>
-            <select
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
-              className={spaSelectClass}
+            <SpaSelect
+              value={String(days)}
+              onValueChange={(v) => setDays(Number(v))}
+              searchable={false}
               aria-label="Report time window"
-            >
-              <option value={7}>Last 7 Days</option>
-              <option value={30}>Last 30 Days</option>
-              <option value={90}>Last 90 Days</option>
-              <option value={365}>Last 365 Days</option>
-            </select>
+              className="w-40"
+              options={[
+                { value: '7', label: 'Last 7 Days' },
+                { value: '30', label: 'Last 30 Days' },
+                { value: '90', label: 'Last 90 Days' },
+                { value: '365', label: 'Last 365 Days' },
+              ]}
+            />
             <button onClick={handleExportCsv} disabled={!report} className={spaPrimaryBtnClass}>
               <Download className="h-3.5 w-3.5" />
               Export CSV

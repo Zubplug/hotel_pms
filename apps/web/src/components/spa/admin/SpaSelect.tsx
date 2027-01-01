@@ -12,6 +12,7 @@ export type SpaSelectOption = {
   sublabel?: string;
   badge?: string;
   badgeColor?: string;
+  imageUrl?: string | null;
   icon?: React.ComponentType<{ className?: string }>;
   disabled?: boolean;
 };
@@ -235,7 +236,16 @@ export function SpaSelect({
                   opt.disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
                 )}
               >
-                {Icon && (
+                {opt.imageUrl ? (
+                  <img
+                    src={opt.imageUrl}
+                    alt={opt.label}
+                    className={cn(
+                      'shrink-0 rounded-lg border border-white/[0.12] object-cover',
+                      isMobile ? 'h-9 w-9' : 'h-8 w-8',
+                    )}
+                  />
+                ) : Icon ? (
                   <span
                     className={cn(
                       'flex shrink-0 items-center justify-center rounded-lg border transition-colors',
@@ -247,7 +257,7 @@ export function SpaSelect({
                   >
                     <Icon className="h-3.5 w-3.5" />
                   </span>
-                )}
+                ) : null}
                 <span className="min-w-0 flex-1">
                   <span
                     className={cn(
@@ -376,11 +386,20 @@ export function SpaSelect({
           </span>
         ) : selectedOption ? (
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            {SelectedIcon && (
+            {selectedOption.imageUrl ? (
+              <img
+                src={selectedOption.imageUrl}
+                alt={selectedOption.label}
+                className={cn(
+                  'shrink-0 rounded-md border border-white/[0.12] object-cover',
+                  size === 'xs' ? 'h-4 w-4' : 'h-5 w-5',
+                )}
+              />
+            ) : SelectedIcon ? (
               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/[0.06] text-[#d894a3]">
                 <SelectedIcon className="h-3 w-3" />
               </span>
-            )}
+            ) : null}
             <span className="min-w-0 truncate font-semibold text-[#F8F6F0]">
               {selectedOption.label}
             </span>

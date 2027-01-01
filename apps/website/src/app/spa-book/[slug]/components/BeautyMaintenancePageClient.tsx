@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SpaPortalSelect } from "./SpaPortalSelect";
 import {
   SPA_ASSETS,
   classifyBeautyMaintenanceService,
@@ -439,17 +440,21 @@ export function BeautyMaintenancePageClient({
               )}
             </div>
             {beautyServices.length > 1 && (
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                aria-label="Sort services"
-                className="spa-field sm:w-48"
-              >
-                <option value="RECOMMENDED">Featured order</option>
-                <option value="PRICE_ASC">Price: Low to high</option>
-                <option value="PRICE_DESC">Price: High to low</option>
-                <option value="SHORTEST">Shortest duration</option>
-              </select>
+              <div className="sm:w-52">
+                <SpaPortalSelect
+                  size="sm"
+                  value={sortBy}
+                  searchable={false}
+                  onValueChange={(v) => setSortBy(v as SortOption)}
+                  aria-label="Sort services"
+                  options={[
+                    { value: "RECOMMENDED", label: "Featured order" },
+                    { value: "PRICE_ASC", label: "Price: Low to high" },
+                    { value: "PRICE_DESC", label: "Price: High to low" },
+                    { value: "SHORTEST", label: "Shortest duration" },
+                  ]}
+                />
+              </div>
             )}
           </div>
 

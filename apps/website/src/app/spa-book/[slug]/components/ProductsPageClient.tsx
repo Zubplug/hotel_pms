@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { SpaPortalSelect } from "./SpaPortalSelect";
 import { filterZonesByVisitorCountry, type SpaDeliveryZone } from "@hotel-pms/types";
 import {
   SPA_ASSETS,
@@ -1098,22 +1099,21 @@ export function ProductsPageClient({
                                     <label className="spa-label" htmlFor="shop-delivery-country">
                                       Country
                                     </label>
-                                    <select
-                                      id="shop-delivery-country"
+                                    <SpaPortalSelect
+                                      size="sm"
                                       value={selectedCountry || countryScopedZones.matchedCountry || availableCountries[0]}
-                                      onChange={(e) => {
+                                      searchable={availableCountries.length >= 7}
+                                      onValueChange={(v) => {
                                         userPickedCountryRef.current = true;
-                                        setSelectedCountry(e.target.value);
+                                        setSelectedCountry(v);
                                         setSelectedDeliveryZoneId("");
                                       }}
-                                      className="spa-field text-xs"
-                                    >
-                                      {availableCountries.map((countryName) => (
-                                        <option key={countryName} value={countryName}>
-                                          {countryName}
-                                        </option>
-                                      ))}
-                                    </select>
+                                      aria-label="Country"
+                                      options={availableCountries.map((countryName) => ({
+                                        value: countryName,
+                                        label: countryName,
+                                      }))}
+                                    />
                                   </div>
                                 )}
                                 <div>
@@ -1123,25 +1123,34 @@ export function ProductsPageClient({
                                       ? ` (${countryScopedZones.matchedCountry})`
                                       : ""}
                                   </label>
-                                  <select
-                                    id="shop-delivery-zone"
+                                  <SpaPortalSelect
+                                    size="sm"
                                     value={zoneMatch.zone?.id ?? selectedDeliveryZoneId}
-                                    onChange={(e) => setSelectedDeliveryZoneId(e.target.value)}
-                                    className="spa-field text-xs"
-                                    required
-                                  >
-                                    <option value="">
-                                      {zoneMatch.matches.length > 1
+                                    onValueChange={(v) => setSelectedDeliveryZoneId(v)}
+                                    placeholder={
+                                      zoneMatch.matches.length > 1
                                         ? "Multiple areas match — select your area"
-                                        : "Select your delivery area"}
-                                    </option>
-                                    {dropdownDeliveryZones.map((z) => (
-                                      <option key={z.id} value={z.id}>
-                                        {z.name} — {Number(z.deliveryFee) > 0 ? fmtNaira(Number(z.deliveryFee)) : "Free"}
-                                        {z.estimatedMinutes ? ` (~${z.estimatedMinutes} min)` : ""}
-                                      </option>
-                                    ))}
-                                  </select>
+                                        : "Select your delivery area"
+                                    }
+                                    searchPlaceholder="Search delivery areas…"
+                                    aria-label="Delivery area"
+                                    options={[
+                                      {
+                                        value: "",
+                                        label:
+                                          zoneMatch.matches.length > 1
+                                            ? "Multiple areas match — select your area"
+                                            : "Select your delivery area",
+                                      },
+                                      ...dropdownDeliveryZones.map((z) => ({
+                                        value: z.id,
+                                        label: z.name,
+                                        description: `${Number(z.deliveryFee) > 0 ? fmtNaira(Number(z.deliveryFee)) : "Free"}${
+                                          z.estimatedMinutes ? ` · ~${z.estimatedMinutes} min` : ""
+                                        }`,
+                                      })),
+                                    ]}
+                                  />
                                 </div>
                               </div>
                             )}

@@ -41,6 +41,7 @@ import {
   spaSecondaryBtnClass,
   spaTableHeadClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import {
   SpaProductModal,
   type SpaProductFormState,
@@ -1356,19 +1357,22 @@ export default function SpaInventoryPage() {
               ) : (
                 bomConsumables.map((row, idx) => (
                   <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:grid-cols-12">
-                    <select
-                      value={row.stockItemId}
-                      onChange={(e) =>
-                        setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, stockItemId: e.target.value } : r)))
-                      }
-                      className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-4"
-                    >
-                      {stockItems.map((it) => (
-                        <option key={it.id} value={it.id}>
-                          {it.name} ({it.baseUnit})
-                        </option>
-                      ))}
-                    </select>
+                    <div className="sm:col-span-4">
+                      <SpaSelect
+                        size="sm"
+                        value={row.stockItemId}
+                        onValueChange={(v) =>
+                          setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, stockItemId: v } : r)))
+                        }
+                        searchPlaceholder="Search stock items…"
+                        aria-label="Stock item"
+                        options={stockItems.map((it) => ({
+                          value: it.id,
+                          label: it.name,
+                          description: it.baseUnit,
+                        }))}
+                      />
+                    </div>
                     <input
                       type="number"
                       step="0.01"
@@ -1376,38 +1380,42 @@ export default function SpaInventoryPage() {
                       onChange={(e) =>
                         setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r)))
                       }
-                      className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-2"
+                      className="h-9 rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-2"
                     />
-                    <select
-                      value={row.unitOfMeasure}
-                      onChange={(e) =>
-                        setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, unitOfMeasure: e.target.value } : r)))
-                      }
-                      className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-xs text-slate-100 sm:col-span-2"
-                    >
-                      {INVENTORY_UNITS.map((u) => (
-                        <option key={u} value={u}>
-                          {u}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={row.consumptionType}
-                      onChange={(e) =>
-                        setBomConsumables((p) =>
-                          p.map((r, i) => (i === idx ? { ...r, consumptionType: e.target.value as any } : r)),
-                        )
-                      }
-                      className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2 py-1.5 text-xs text-slate-100 sm:col-span-3"
-                    >
-                      <option value="CONSUMABLE">Oil / Serum (Deduct)</option>
-                      <option value="DISPOSABLE">Disposable (Deduct)</option>
-                      <option value="LAUNDRY_ALLOCATION">Reusable Towel (Track Only)</option>
-                    </select>
+                    <div className="sm:col-span-2">
+                      <SpaSelect
+                        size="sm"
+                        value={row.unitOfMeasure}
+                        onValueChange={(v) =>
+                          setBomConsumables((p) => p.map((r, i) => (i === idx ? { ...r, unitOfMeasure: v } : r)))
+                        }
+                        searchable={INVENTORY_UNITS.length >= 7}
+                        aria-label="Unit of measure"
+                        options={INVENTORY_UNITS.map((u) => ({ value: u, label: u }))}
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <SpaSelect
+                        size="sm"
+                        value={row.consumptionType}
+                        searchable={false}
+                        onValueChange={(v) =>
+                          setBomConsumables((p) =>
+                            p.map((r, i) => (i === idx ? { ...r, consumptionType: v as any } : r)),
+                          )
+                        }
+                        aria-label="Consumption type"
+                        options={[
+                          { value: 'CONSUMABLE', label: 'Oil / Serum (Deduct)' },
+                          { value: 'DISPOSABLE', label: 'Disposable (Deduct)' },
+                          { value: 'LAUNDRY_ALLOCATION', label: 'Reusable Towel (Track)' },
+                        ]}
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={() => setBomConsumables((p) => p.filter((_, i) => i !== idx))}
-                      className="flex items-center justify-center rounded-lg border border-white/[0.07] text-rose-400 hover:bg-rose-500/10 sm:col-span-1"
+                      className="flex h-9 items-center justify-center rounded-lg border border-white/[0.07] text-rose-400 hover:bg-rose-500/10 sm:col-span-1"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1442,19 +1450,23 @@ export default function SpaInventoryPage() {
 
               {bomRecs.map((rec, idx) => (
                 <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.07] bg-[#08111e] p-3 sm:grid-cols-12">
-                  <select
-                    value={rec.posProductId}
-                    onChange={(e) =>
-                      setBomRecs((p) => p.map((r, i) => (i === idx ? { ...r, posProductId: e.target.value } : r)))
-                    }
-                    className="rounded-lg border border-white/[0.07] bg-[#0c1624] px-2.5 py-1.5 text-xs text-slate-100 sm:col-span-5"
-                  >
-                    {retailProducts.map((rp) => (
-                      <option key={rp.posProductId} value={rp.posProductId}>
-                        {rp.posProduct?.name || 'Retail Item'} ({formatNaira(rp.retailPrice)})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="sm:col-span-5">
+                    <SpaSelect
+                      size="sm"
+                      value={rec.posProductId}
+                      onValueChange={(v) =>
+                        setBomRecs((p) => p.map((r, i) => (i === idx ? { ...r, posProductId: v } : r)))
+                      }
+                      searchPlaceholder="Search retail products…"
+                      aria-label="Retail product recommendation"
+                      options={retailProducts.map((rp) => ({
+                        value: rp.posProductId,
+                        label: rp.posProduct?.name || 'Retail Item',
+                        description: formatNaira(rp.retailPrice),
+                        imageUrl: rp.imageUrl || rp.posProduct?.imageUrl || null,
+                      }))}
+                    />
+                  </div>
                   <input
                     type="text"
                     value={rec.reasonNote}
@@ -1699,17 +1711,20 @@ export default function SpaInventoryPage() {
                 </div>
                 <div>
                   <label className="mb-1 block text-slate-400">Reason</label>
-                  <select
+                  <SpaSelect
+                    size="sm"
                     value={adjustForm.reason}
-                    onChange={(e) => setAdjustForm((f) => ({ ...f, reason: e.target.value }))}
-                    className="w-full rounded-xl border border-white/[0.08] bg-[#0c1624] px-3 py-2 text-slate-100"
-                  >
-                    <option value="WASTE">Wastage / Spillage</option>
-                    <option value="DAMAGE">Damaged Bottle / Item</option>
-                    <option value="EXPIRY">Expired Write-Off</option>
-                    <option value="MISCOUNT">Stocktake Variance</option>
-                    <option value="OTHER">Other Adjustment</option>
-                  </select>
+                    searchable={false}
+                    onValueChange={(v) => setAdjustForm((f) => ({ ...f, reason: v }))}
+                    aria-label="Adjustment reason"
+                    options={[
+                      { value: 'WASTE', label: 'Wastage / Spillage' },
+                      { value: 'DAMAGE', label: 'Damaged Bottle / Item' },
+                      { value: 'EXPIRY', label: 'Expired Write-Off' },
+                      { value: 'MISCOUNT', label: 'Stocktake Variance' },
+                      { value: 'OTHER', label: 'Other Adjustment' },
+                    ]}
+                  />
                 </div>
               </div>
               <input
@@ -1781,33 +1796,33 @@ export default function SpaInventoryPage() {
             >
               <div>
                 <label className="mb-1 block text-slate-400">From Warehouse</label>
-                <select
-                  required
+                <SpaSelect
+                  size="sm"
                   value={transferForm.fromWarehouseId}
-                  onChange={(e) => setTransferForm((f) => ({ ...f, fromWarehouseId: e.target.value }))}
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#0c1624] px-3 py-2 text-slate-100"
-                >
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} {w.type ? `(${w.type})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(v) => setTransferForm((f) => ({ ...f, fromWarehouseId: v }))}
+                  searchable={warehouses.length >= 7}
+                  aria-label="From warehouse"
+                  options={warehouses.map((w) => ({
+                    value: w.id,
+                    label: w.name,
+                    description: w.type || undefined,
+                  }))}
+                />
               </div>
               <div>
                 <label className="mb-1 block text-slate-400">To Warehouse</label>
-                <select
-                  required
+                <SpaSelect
+                  size="sm"
                   value={transferForm.toWarehouseId}
-                  onChange={(e) => setTransferForm((f) => ({ ...f, toWarehouseId: e.target.value }))}
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#0c1624] px-3 py-2 text-slate-100"
-                >
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} {w.type ? `(${w.type})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(v) => setTransferForm((f) => ({ ...f, toWarehouseId: v }))}
+                  searchable={warehouses.length >= 7}
+                  aria-label="To warehouse"
+                  options={warehouses.map((w) => ({
+                    value: w.id,
+                    label: w.name,
+                    description: w.type || undefined,
+                  }))}
+                />
               </div>
               <div>
                 <label className="mb-1 block text-slate-400">

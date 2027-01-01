@@ -30,9 +30,9 @@ import {
   spaInputClass,
   spaPrimaryBtnClass,
   spaSecondaryBtnClass,
-  spaSelectClass,
   spaTableHeadClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 const VARIANCE_REASONS = [
   { value: 'CASH_COUNTING_ERROR', label: 'Cash Counting Error' },
@@ -321,18 +321,19 @@ export default function SpaShiftsReviewPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {locations.length > 1 && (
-            <select
-              value={locationId}
-              onChange={(e) => setLocationId(e.target.value)}
-              className={`${spaSelectClass} h-9 w-auto min-w-[160px]`}
-            >
-              <option value="">All Spa Branches</option>
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-[180px]">
+              <SpaSelect
+                size="sm"
+                value={locationId}
+                onValueChange={setLocationId}
+                searchable={locations.length >= 7}
+                aria-label="Filter shifts by Spa branch"
+                options={[
+                  { value: '', label: 'All Spa Branches' },
+                  ...locations.map((loc) => ({ value: loc.id, label: loc.name })),
+                ]}
+              />
+            </div>
           )}
           <div className="relative min-w-[210px] flex-1 sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
@@ -761,17 +762,14 @@ export default function SpaShiftsReviewPage() {
                         </strong>
                         . Reason code and note are required for audit.
                       </p>
-                      <select
+                      <SpaSelect
+                        size="sm"
                         value={reasonCode}
-                        onChange={(e) => setReasonCode(e.target.value)}
-                        className={`${spaSelectClass} text-xs`}
-                      >
-                        {VARIANCE_REASONS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
+                        onValueChange={setReasonCode}
+                        searchable={VARIANCE_REASONS.length >= 7}
+                        aria-label="Variance reason code"
+                        options={VARIANCE_REASONS.map((r) => ({ value: r.value, label: r.label }))}
+                      />
                       <textarea
                         rows={2}
                         value={notes}

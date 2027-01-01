@@ -5,6 +5,7 @@ import { AlertCircle, CalendarDays, Clock, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { DAY_NAMES, formatDateShort } from '@/components/spa/therapist/therapist-ui';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 type WorkingHour = { id: string; dayOfWeek: number; startTime: string; endTime: string; isWorking: boolean };
 type LeaveRow = { id: string; leaveType: string; startsAt: string; endsAt: string; reason: string | null; status: string; createdAt: string };
@@ -142,19 +143,21 @@ export default function SpaTherapistAvailabilityPage() {
             Requests stay <strong className="text-amber-300">PENDING</strong> until approved by your Spa Manager and never override existing bookings automatically.
           </p>
           <form className="mt-4 space-y-3" onSubmit={submitLeave}>
-            <label className="block text-xs">
-              <span className="font-medium text-slate-300">Leave Type</span>
-              <select
+            <div className="block text-xs">
+              <span className="mb-1 block font-medium text-slate-300">Leave Type</span>
+              <SpaSelect
                 value={leaveType}
-                onChange={(e) => setLeaveType(e.target.value as any)}
-                className="mt-1 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 py-2 text-sm text-white"
-              >
-                <option value="OFF">Day Off / Personal</option>
-                <option value="ANNUAL">Annual Leave</option>
-                <option value="SICK">Sick Leave</option>
-                <option value="TRAINING">Training</option>
-              </select>
-            </label>
+                onValueChange={(v) => setLeaveType(v as any)}
+                searchable={false}
+                aria-label="Leave type"
+                options={[
+                  { value: 'OFF', label: 'Day Off / Personal' },
+                  { value: 'ANNUAL', label: 'Annual Leave' },
+                  { value: 'SICK', label: 'Sick Leave' },
+                  { value: 'TRAINING', label: 'Training' },
+                ]}
+              />
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block text-xs">
                 <span className="font-medium text-slate-300">From</span>

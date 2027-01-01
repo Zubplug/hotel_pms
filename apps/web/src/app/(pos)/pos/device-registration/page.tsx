@@ -6,6 +6,7 @@ import { ShieldAlert, MonitorCheck, Loader2 } from 'lucide-react';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { ActionSuccessModal } from '@/components/pos/ActionSuccessModal';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 
 export default function DeviceRegistrationPage() {
   const router = useRouter();
@@ -134,16 +135,15 @@ export default function DeviceRegistrationPage() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Default Outlet (Optional)
               </label>
-              <select
+              <FrontDeskDropdown
                 value={outletId}
-                onChange={e => setOutletId(e.target.value)}
-                className="w-full px-4 py-2 bg-gray-50 dark:bg-[#141414] border border-gray-200 dark:border-[#2a2a2a] rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all text-gray-900 dark:text-white"
-              >
-                <option value="">Floating Terminal (No fixed outlet)</option>
-                {outlets.map(o => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-              </select>
+                onChange={setOutletId}
+                placeholder="Floating Terminal (No fixed outlet)"
+                options={[
+                  { value: '', label: 'Floating Terminal (No fixed outlet)' },
+                  ...outlets.map((o) => ({ value: o.id, label: o.name })),
+                ]}
+              />
               <p className="mt-1 text-xs text-gray-500">
                 Leaving this blank makes this a floating terminal.
               </p>

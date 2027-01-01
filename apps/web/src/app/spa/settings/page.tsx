@@ -1522,25 +1522,28 @@ export default function SpaSettingsPage() {
                 />
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-[11px] text-slate-400">Auto-Assign Strategy</span>
-                  <select
+                <div className="block">
+                  <span className="mb-1 block text-[11px] text-slate-400">Auto-Assign Strategy</span>
+                  <SpaSelect
+                    size="sm"
                     value={branchDraft.mobileDispatch.autoAssignStrategy}
-                    onChange={(e) =>
+                    searchable={false}
+                    onValueChange={(v) =>
                       setBranchDraft((prev) => ({
                         ...prev,
                         mobileDispatch: {
                           ...prev.mobileDispatch,
-                          autoAssignStrategy: e.target.value as 'LEAST_BUSY' | 'HIGHEST_RATED',
+                          autoAssignStrategy: v as 'LEAST_BUSY' | 'HIGHEST_RATED',
                         },
                       }))
                     }
-                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
-                  >
-                    <option value="LEAST_BUSY">Least Busy (Balance workload)</option>
-                    <option value="HIGHEST_RATED">Highest Rated</option>
-                  </select>
-                </label>
+                    aria-label="Auto-assign strategy"
+                    options={[
+                      { value: 'LEAST_BUSY', label: 'Least Busy (Balance workload)' },
+                      { value: 'HIGHEST_RATED', label: 'Highest Rated' },
+                    ]}
+                  />
+                </div>
                 <label className="block">
                   <span className="text-[11px] text-slate-400">Travel Fee Pass-Through (%)</span>
                   <input
@@ -1579,25 +1582,28 @@ export default function SpaSettingsPage() {
                 </a>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <label className="block">
-                  <span className="text-[11px] text-slate-400">Payout Mode</span>
-                  <select
+                <div className="block">
+                  <span className="mb-1 block text-[11px] text-slate-400">Payout Mode</span>
+                  <SpaSelect
+                    size="sm"
                     value={branchDraft.mobileDispatch.payoutMode}
-                    onChange={(e) =>
+                    searchable={false}
+                    onValueChange={(v) =>
                       setBranchDraft((prev) => ({
                         ...prev,
                         mobileDispatch: {
                           ...prev.mobileDispatch,
-                          payoutMode: e.target.value as 'MANUAL' | 'AUTO',
+                          payoutMode: v as 'MANUAL' | 'AUTO',
                         },
                       }))
                     }
-                    className="mt-1 h-9 w-full rounded-lg border border-white/[0.1] bg-[#08111e] px-2.5 text-xs text-white outline-none focus:border-cyan-400/60"
-                  >
-                    <option value="MANUAL">Manual (Admin Review)</option>
-                    <option value="AUTO">Auto (Flutterwave)</option>
-                  </select>
-                </label>
+                    aria-label="Mobile dispatch payout mode"
+                    options={[
+                      { value: 'MANUAL', label: 'Manual (Admin Review)' },
+                      { value: 'AUTO', label: 'Auto (Flutterwave)' },
+                    ]}
+                  />
+                </div>
                 <label className="block">
                   <span className="text-[11px] text-slate-400">Minimum Payout (₦)</span>
                   <input

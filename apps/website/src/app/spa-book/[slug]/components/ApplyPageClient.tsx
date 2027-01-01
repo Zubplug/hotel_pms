@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { filterZonesByVisitorCountry, type SpaDeliveryZone } from "@hotel-pms/types";
 import { SpaPortalShell } from "./SpaPortalShell";
+import { SpaPortalSelect } from "./SpaPortalSelect";
 import {
   IconCheck,
   IconChevronRight,
@@ -530,18 +531,18 @@ export function ApplyPageClient({
                   Phone / WhatsApp *
                 </label>
                 <div className="grid grid-cols-[120px_1fr] gap-2">
-                  <select
-                    aria-label="Country dial code"
+                  <SpaPortalSelect
+                    size="sm"
                     value={phoneCountryCode}
-                    onChange={(e) => setPhoneCountryCode(e.target.value)}
-                    className="spa-field px-2 text-xs"
-                  >
-                    {COUNTRY_OPTIONS.map((c) => (
-                      <option key={`${c.code}-${c.dial}`} value={c.dial}>
-                        {c.code} {c.dial}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setPhoneCountryCode}
+                    searchPlaceholder="Search code…"
+                    aria-label="Country dial code"
+                    options={COUNTRY_OPTIONS.map((c) => ({
+                      value: c.dial,
+                      label: `${c.code} ${c.dial}`,
+                      description: c.name,
+                    }))}
+                  />
                   <input
                     id="apply-phone"
                     required
@@ -671,23 +672,22 @@ export function ApplyPageClient({
                   <label className="spa-label" htmlFor="apply-country">
                     Country *
                   </label>
-                  <select
-                    id="apply-country"
+                  <SpaPortalSelect
+                    size="sm"
                     value={country}
-                    onChange={(e) => {
-                      const next = e.target.value;
+                    onValueChange={(next) => {
                       setCountry(next);
                       const meta = COUNTRY_OPTIONS.find((c) => c.name === next);
                       if (meta) setPhoneCountryCode(meta.dial);
                     }}
-                    className="spa-field text-xs"
-                  >
-                    {COUNTRY_OPTIONS.map((c) => (
-                      <option key={c.code} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    searchPlaceholder="Search country…"
+                    aria-label="Country"
+                    options={COUNTRY_OPTIONS.map((c) => ({
+                      value: c.name,
+                      label: c.name,
+                      description: c.dial,
+                    }))}
+                  />
                 </div>
                 <div>
                   <label className="spa-label" htmlFor="apply-state">
@@ -766,18 +766,14 @@ export function ApplyPageClient({
                   <label className="spa-label" htmlFor="apply-id-type">
                     Valid ID type *
                   </label>
-                  <select
-                    id="apply-id-type"
+                  <SpaPortalSelect
+                    size="sm"
                     value={idDocumentType}
-                    onChange={(e) => setIdDocumentType(e.target.value)}
-                    className="spa-field text-xs"
-                  >
-                    {ID_DOC_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    searchable={false}
+                    onValueChange={setIdDocumentType}
+                    aria-label="Valid ID type"
+                    options={ID_DOC_TYPES.map((t) => ({ value: t, label: t }))}
+                  />
                 </div>
                 <div>
                   <label className="spa-label" htmlFor="apply-id-num">

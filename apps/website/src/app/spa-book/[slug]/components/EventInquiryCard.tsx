@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useSpaLocale } from './SpaLocaleProvider';
+import { SpaPortalSelect } from './SpaPortalSelect';
 
 const EVENT_TYPES = [
   { value: 'WEDDING', label: 'Wedding Morning Glam' },
@@ -80,17 +81,14 @@ export function EventInquiryCard({ slug }: { slug: string }) {
           ) : (
             <>
               <div className="grid gap-2 sm:grid-cols-2">
-                <select
+                <SpaPortalSelect
+                  size="sm"
                   value={eventType}
-                  onChange={(e) => setEventType(e.target.value as (typeof EVENT_TYPES)[number]['value'])}
-                  className="spa-field text-xs"
-                >
-                  {EVENT_TYPES.map((et) => (
-                    <option key={et.value} value={et.value}>
-                      {et.label}
-                    </option>
-                  ))}
-                </select>
+                  searchable={false}
+                  onValueChange={(v) => setEventType(v as (typeof EVENT_TYPES)[number]['value'])}
+                  aria-label="Event type"
+                  options={EVENT_TYPES.map((et) => ({ value: et.value, label: et.label }))}
+                />
                 <input
                   type="number"
                   min={7}

@@ -9,6 +9,7 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLogout } from '@/hooks/useLogout';
 import { ActionSuccessModal } from '@/components/pos/ActionSuccessModal';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 
 export default function StartShiftPage() {
   const router = useRouter();
@@ -151,16 +152,13 @@ export default function StartShiftPage() {
             ) : (
               <div className="space-y-2">
                 <label className="text-sm font-medium text-slate-300">Select Outlet</label>
-                <select 
+                <FrontDeskDropdown
+                  size="default"
                   value={selectedOutlet}
-                  onChange={e => setSelectedOutlet(e.target.value)}
-                  className="w-full h-12 px-4 bg-white/5 border border-white/10 text-white text-lg rounded-xl focus:ring-indigo-500 focus:border-indigo-500 appearance-none outline-none"
-                >
-                  <option value="" disabled className="text-gray-800">Choose an outlet...</option>
-                  {outlets.map(o => (
-                    <option key={o.id} value={o.id} className="text-gray-800">{o.name}</option>
-                  ))}
-                </select>
+                  onChange={setSelectedOutlet}
+                  placeholder="Choose an outlet..."
+                  options={outlets.map((o) => ({ value: o.id, label: o.name }))}
+                />
                 <div className="text-xs text-slate-400 text-right mt-1">Terminal: {deviceInfo?.name || 'Unknown'}</div>
               </div>
             )}

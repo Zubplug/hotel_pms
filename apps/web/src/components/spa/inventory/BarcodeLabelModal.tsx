@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { isValidEan13 } from '@/lib/spa/code-gen';
 import {
   buildLabelPrintDocumentHtml,
@@ -360,17 +361,13 @@ export function BarcodeLabelModal({
                 <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Printer / Label Size
                 </label>
-                <select
+                <SpaSelect
                   value={presetId}
-                  onChange={(e) => handlePresetChange(e.target.value as LabelPresetId)}
-                  className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#0c1624] px-3 text-xs text-white outline-none focus:border-teal-400/60"
-                >
-                  {LABEL_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(v) => handlePresetChange(v as LabelPresetId)}
+                  searchable={false}
+                  aria-label="Printer or label size"
+                  options={LABEL_PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+                />
               </div>
 
               {preset.kind === 'A4_SHEET' && (

@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { generateSpaCode } from '@/lib/spa/code-gen';
 import { formatNaira } from '@/lib/spa/phase2-types';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 type TabKey = 'HOLDERS' | 'PACKAGES' | 'PLANS' | 'LEDGER';
 
@@ -613,15 +614,18 @@ export default function SpaMembershipsPage() {
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <label className="mb-1 block text-slate-400">Billing Cycle</label>
-                  <select
+                  <SpaSelect
+                    size="sm"
                     value={planForm.billingCycle}
-                    onChange={(e) => setPlanForm((f) => ({ ...f, billingCycle: e.target.value }))}
-                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
-                  >
-                    <option value="MONTHLY">Monthly</option>
-                    <option value="QUARTERLY">Quarterly</option>
-                    <option value="ANNUAL">Annual</option>
-                  </select>
+                    searchable={false}
+                    onValueChange={(v) => setPlanForm((f) => ({ ...f, billingCycle: v }))}
+                    aria-label="Billing cycle"
+                    options={[
+                      { value: 'MONTHLY', label: 'Monthly' },
+                      { value: 'QUARTERLY', label: 'Quarterly' },
+                      { value: 'ANNUAL', label: 'Annual' },
+                    ]}
+                  />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
                   <label className="mb-1 block text-slate-400">Price (₦)</label>
@@ -687,16 +691,19 @@ export default function SpaMembershipsPage() {
                 </div>
                 <div className="col-span-2">
                   <label className="mb-1 block text-slate-400">Bundle Type</label>
-                  <select
+                  <SpaSelect
+                    size="sm"
                     value={pkgForm.packageType}
-                    onChange={(e) => setPkgForm((f) => ({ ...f, packageType: e.target.value }))}
-                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
-                  >
-                    <option value="SESSION_BUNDLE">5/10 Session Bundle</option>
-                    <option value="COUPLES">Couples Package</option>
-                    <option value="FAMILY">Family Package</option>
-                    <option value="CORPORATE">Corporate Wellness</option>
-                  </select>
+                    searchable={false}
+                    onValueChange={(v) => setPkgForm((f) => ({ ...f, packageType: v }))}
+                    aria-label="Bundle type"
+                    options={[
+                      { value: 'SESSION_BUNDLE', label: '5/10 Session Bundle' },
+                      { value: 'COUPLES', label: 'Couples Package' },
+                      { value: 'FAMILY', label: 'Family Package' },
+                      { value: 'CORPORATE', label: 'Corporate Wellness' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="mb-1 block text-slate-400">Session Credits</label>
@@ -733,18 +740,18 @@ export default function SpaMembershipsPage() {
                 </div>
                 <div>
                   <label className="mb-1 block text-slate-400">Restricted Treatment</label>
-                  <select
+                  <SpaSelect
+                    size="sm"
                     value={pkgForm.eligibleServiceId}
-                    onChange={(e) => setPkgForm((f) => ({ ...f, eligibleServiceId: e.target.value }))}
-                    className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
-                  >
-                    <option value="">Any Treatment</option>
-                    {services.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={(v) => setPkgForm((f) => ({ ...f, eligibleServiceId: v }))}
+                    placeholder="Any Treatment"
+                    searchPlaceholder="Search treatments…"
+                    aria-label="Restricted treatment"
+                    options={[
+                      { value: '', label: 'Any Treatment' },
+                      ...services.map((s) => ({ value: s.id, label: s.name })),
+                    ]}
+                  />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
@@ -791,16 +798,21 @@ export default function SpaMembershipsPage() {
                 onChange={(e) => setSellForm((f) => ({ ...f, customerPhone: e.target.value }))}
                 className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
               />
-              <select
+              <SpaSelect
+                size="sm"
                 value={sellForm.paymentMethod}
-                onChange={(e) => setSellForm((f) => ({ ...f, paymentMethod: e.target.value }))}
-                className="w-full rounded-xl border border-white/[0.07] bg-[#0c1624] px-3 py-2 text-slate-100"
-              >
-                <option value="CASH">Cash</option>
-                <option value="POS">POS / Card</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
-                {operatingMode === 'HOTEL_INTEGRATED' && <option value="ROOM_CHARGE">Hotel Room Charge</option>}
-              </select>
+                searchable={false}
+                onValueChange={(v) => setSellForm((f) => ({ ...f, paymentMethod: v }))}
+                aria-label="Payment method"
+                options={[
+                  { value: 'CASH', label: 'Cash' },
+                  { value: 'POS', label: 'POS / Card' },
+                  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+                  ...(operatingMode === 'HOTEL_INTEGRATED'
+                    ? [{ value: 'ROOM_CHARGE', label: 'Hotel Room Charge' }]
+                    : []),
+                ]}
+              />
               {sellForm.paymentMethod === 'ROOM_CHARGE' && operatingMode === 'HOTEL_INTEGRATED' && (
                 <div className="space-y-1.5">
                   <input

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { toLocalDateStr, type PortalData, type SpaInfo, type TherapistItem } from "./types";
+import { SpaPortalSelect } from "./SpaPortalSelect";
 import {
   IconCalendar,
   IconChat,
@@ -329,19 +330,22 @@ export function ConsultationRequestSheet({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="spa-label" htmlFor="cons-specialist">Preferred specialist (optional)</label>
-                  <select
-                    id="cons-specialist"
+                  <SpaPortalSelect
                     value={preferredSpecialistId}
-                    onChange={(e) => setPreferredSpecialistId(e.target.value)}
-                    className="spa-field spa-field-select"
-                  >
-                    <option value="">First available specialist</option>
-                    {consultants.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.displayName}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setPreferredSpecialistId}
+                    placeholder="First available specialist"
+                    searchPlaceholder="Search specialists…"
+                    aria-label="Preferred specialist"
+                    options={[
+                      { value: "", label: "First available specialist" },
+                      ...consultants.map((t) => ({
+                        value: t.id,
+                        label: t.displayName,
+                        imageUrl: t.consultantPhotoUrl || t.photos?.[0] || null,
+                        description: t.specialties?.slice(0, 2).join(", ") || undefined,
+                      })),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="spa-label" htmlFor="cons-date">
@@ -366,18 +370,13 @@ export function ConsultationRequestSheet({
                     <IconClock className="h-3 w-3 text-[color:var(--muted)]" /> Preferred time window
                   </span>
                 </label>
-                <select
-                  id="cons-time"
+                <SpaPortalSelect
                   value={preferredTimeWindow}
-                  onChange={(e) => setPreferredTimeWindow(e.target.value as TimeWindow)}
-                  className="spa-field spa-field-select"
-                >
-                  {TIME_WINDOWS.map((w) => (
-                    <option key={w.value} value={w.value}>
-                      {w.label}
-                    </option>
-                  ))}
-                </select>
+                  searchable={false}
+                  onValueChange={(v) => setPreferredTimeWindow(v as TimeWindow)}
+                  aria-label="Preferred time window"
+                  options={TIME_WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
+                />
               </div>
 
               {/* Contact details */}

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { SpaLanguageSwitcher } from "./components/SpaLocaleProvider";
+import { SpaPortalSelect } from "./components/SpaPortalSelect";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -877,21 +878,20 @@ export function SpaBookingClient(props: {
           {/* Right controls: Branch (desktop), Bag, Notifications, Profile/Avatar */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {locations.length > 1 && (
-              <label className="hidden items-center gap-1.5 xl:flex">
+              <div className="hidden items-center gap-1.5 xl:flex">
                 <span className="sr-only">Spa branch</span>
                 <IconPin className="h-3.5 w-3.5 text-[color:var(--muted)]" />
-                <select
-                  value={selectedLocCode}
-                  onChange={(e) => changeLocation(e.target.value)}
-                  className="spa-field spa-field-select min-h-[36px] max-w-[160px] py-1 text-xs"
-                >
-                  {locations.map((l) => (
-                    <option key={l.id} value={l.code}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <div className="w-40">
+                  <SpaPortalSelect
+                    size="sm"
+                    value={selectedLocCode}
+                    searchable={locations.length >= 7}
+                    onValueChange={changeLocation}
+                    aria-label="Spa branch"
+                    options={locations.map((l) => ({ value: l.code, label: l.name }))}
+                  />
+                </div>
+              </div>
             )}
 
             {spa?.operatingMode === "MOBILE_ONLY" && <SpaLanguageSwitcher />}
@@ -938,18 +938,14 @@ export function SpaBookingClient(props: {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-1 pt-4 sm:px-6 sm:pb-2 sm:pt-6 lg:pb-6">
         {locations.length > 1 && (
           <div className="mb-4 xl:hidden">
-            <select
-              aria-label="Select spa branch"
+            <SpaPortalSelect
+              size="sm"
               value={selectedLocCode}
-              onChange={(e) => changeLocation(e.target.value)}
-              className="spa-field spa-field-select min-h-[40px] py-2 text-xs font-semibold"
-            >
-              {locations.map((l) => (
-                <option key={l.id} value={l.code}>
-                  Branch: {l.name}
-                </option>
-              ))}
-            </select>
+              searchable={locations.length >= 7}
+              onValueChange={changeLocation}
+              aria-label="Select spa branch"
+              options={locations.map((l) => ({ value: l.code, label: `Branch: ${l.name}` }))}
+            />
           </div>
         )}
 

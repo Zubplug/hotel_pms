@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { SpaImageInput } from '@/components/spa/SpaImageInput';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { generateEan13Barcode, generateSpaSku } from '@/lib/spa/code-gen';
 import { formatNaira } from '@/lib/spa/phase2-types';
 
@@ -290,17 +291,13 @@ export function SpaProductModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block font-medium text-slate-300">Base Unit</label>
-              <select
+              <SpaSelect
                 value={form.baseUnit}
-                onChange={(e) => onChange((prev) => ({ ...prev, baseUnit: e.target.value }))}
-                className="h-10 w-full rounded-xl border border-white/[0.08] bg-[#0c1624] px-3 text-xs text-white outline-none focus:border-teal-400/60"
-              >
-                {UNIT_OPTIONS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(v) => onChange((prev) => ({ ...prev, baseUnit: v }))}
+                searchable={UNIT_OPTIONS.length >= 7}
+                aria-label="Base unit"
+                options={UNIT_OPTIONS.map((u) => ({ value: u, label: u }))}
+              />
             </div>
             <div>
               <label className="mb-1 block font-medium text-slate-300">Unit Cost (₦) *</label>

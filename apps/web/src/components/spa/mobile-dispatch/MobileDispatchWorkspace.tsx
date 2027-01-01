@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import {
   ArrowLeft,
   ArrowRight,
@@ -834,20 +835,21 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
             />
             Enabled
           </label>
-          <select
-            value={currencySettings.baseCurrency}
-            onChange={(e) =>
-              setCurrencySettings((prev) => ({ ...prev, baseCurrency: e.target.value }))
-            }
-            aria-label="Base currency"
-            className="min-h-[42px] w-full rounded-xl border border-white/10 bg-[#07101c] px-2.5 text-xs text-white outline-none focus:border-cyan-400 sm:h-9 sm:min-h-0 sm:w-auto"
-          >
-            {ALL_FLW_CURRENCIES.map((code) => (
-              <option key={code} value={code}>
-                Base: {code}
-              </option>
-            ))}
-          </select>
+          <div className="w-full sm:w-40">
+            <SpaSelect
+              size="sm"
+              value={currencySettings.baseCurrency}
+              onValueChange={(v) =>
+                setCurrencySettings((prev) => ({ ...prev, baseCurrency: v }))
+              }
+              searchPlaceholder="Search currency…"
+              aria-label="Base currency"
+              options={ALL_FLW_CURRENCIES.map((code) => ({
+                value: code,
+                label: `Base: ${code}`,
+              }))}
+            />
+          </div>
           <button
             type="submit"
             disabled={savingCurrency}
@@ -1794,20 +1796,16 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <label className="block text-xs">
-              <span className="text-slate-300">Payment Method</span>
-              <select
+            <div className="block text-xs">
+              <span className="mb-1 block text-slate-300">Payment Method</span>
+              <SpaSelect
                 value={manualMethod}
-                onChange={(e) => setManualMethod(e.target.value as ManualMethod)}
-                className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#07101c] px-3 text-xs text-white outline-none focus:border-cyan-400 sm:h-10"
-              >
-                {MANUAL_METHODS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                searchable={false}
+                onValueChange={(v) => setManualMethod(v as ManualMethod)}
+                aria-label="Payment method"
+                options={MANUAL_METHODS.map((m) => ({ value: m.value, label: m.label }))}
+              />
+            </div>
             <label className="block text-xs">
               <span className="text-slate-300">Reference / Receipt # (optional)</span>
               <input

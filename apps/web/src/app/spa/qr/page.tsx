@@ -20,6 +20,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { QRCodeSVG, QRCodeCanvas } from 'qrcode.react';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 type SpaLocationItem = {
   id: string;
@@ -315,18 +316,17 @@ export default function SpaQrMenuPage() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SpaSelect
               value={zoneInput}
-              onChange={(e) => setZoneInput(e.target.value)}
-              className="h-10 rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-xs font-medium text-white"
-            >
-              <option value="">All zones</option>
-              {ZONE_PRESETS.map((z) => (
-                <option key={z} value={z}>
-                  {z}
-                </option>
-              ))}
-            </select>
+              onValueChange={setZoneInput}
+              searchable={ZONE_PRESETS.length >= 7}
+              aria-label="Select QR zone"
+              className="w-44"
+              options={[
+                { value: '', label: 'All zones' },
+                ...ZONE_PRESETS.map((z) => ({ value: z, label: z })),
+              ]}
+            />
             <input
               type="text"
               value={zoneInput && !ZONE_PRESETS.includes(zoneInput) ? zoneInput : ''}

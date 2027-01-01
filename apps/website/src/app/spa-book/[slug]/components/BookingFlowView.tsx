@@ -4,6 +4,7 @@ import React from "react";
 import { CurrencyEstimateNote } from "./CurrencyEstimateNote";
 import { EventInquiryCard } from "./EventInquiryCard";
 import { useSpaLocale } from "./SpaLocaleProvider";
+import { SpaPortalSelect } from "./SpaPortalSelect";
 import {
   computeSpaServiceSelectionPricing,
   filterZonesByVisitorCountry,
@@ -443,18 +444,18 @@ export function BookingFlowView(p: BookingFlowViewProps) {
             ) : (
               <div>
                 <label className="spa-label" htmlFor="book-service-select">{t("selectedService")}</label>
-                <select
-                  id="book-service-select"
+                <SpaPortalSelect
                   value={p.selectedServiceId}
-                  onChange={(e) => p.onSelectServiceId(e.target.value)}
-                  className="spa-field spa-field-select min-w-0"
-                >
-                  {p.services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} — {fmtNaira(s.price)} ({s.durationMinutes} {t("minLabel")})
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={p.onSelectServiceId}
+                  searchPlaceholder="Search treatments…"
+                  aria-label={t("selectedService")}
+                  options={p.services.map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                    imageUrl: s.imageUrl || null,
+                    description: `${fmtNaira(s.price)} · ${s.durationMinutes} ${t("minLabel")}`,
+                  }))}
+                />
               </div>
             )}
 
@@ -650,22 +651,20 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                 <label className="spa-label" htmlFor="book-delivery-mode">
                   {t("serviceDeliveryType")}
                 </label>
-                <select
-                  id="book-delivery-mode"
+                <SpaPortalSelect
                   value={effectiveDeliveryMode}
-                  onChange={(e) => p.onDeliveryModeChange(e.target.value as DeliveryMode)}
-                  className="spa-field spa-field-select min-w-0"
-                >
-                  {supportedDeliveryModes.map((mode) => {
+                  searchable={false}
+                  onValueChange={(v) => p.onDeliveryModeChange(v as DeliveryMode)}
+                  aria-label={t("serviceDeliveryType")}
+                  options={supportedDeliveryModes.map((mode) => {
                     const fee = feeForMode(mode);
-                    return (
-                      <option key={mode} value={mode}>
-                        {DELIVERY_MODE_META[mode].label}
-                        {fee > 0 ? ` (+${fmtNaira(fee)} callout fee)` : ""}
-                      </option>
-                    );
+                    return {
+                      value: mode,
+                      label: DELIVERY_MODE_META[mode].label,
+                      description: fee > 0 ? `+${fmtNaira(fee)} callout fee` : undefined,
+                    };
                   })}
-                </select>
+                />
                 <p className="mt-1.5 text-[11px] leading-snug text-[color:var(--muted)]">
                   {DELIVERY_MODE_META[effectiveDeliveryMode].desc}.
                   {effectiveDeliveryMode !== "IN_SPA"
@@ -726,23 +725,22 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                             <label className="spa-label" htmlFor="booking-service-country">
                               {t("country")}
                             </label>
-                            <select
-                              id="booking-service-country"
+                            <SpaPortalSelect
+                              size="sm"
                               value={selectedCountry || countryScoped.matchedCountry || availableCountries[0]}
-                              onChange={(e) => {
+                              searchable={availableCountries.length >= 7}
+                              onValueChange={(v) => {
                                 userPickedCountryRef.current = true;
-                                setSelectedCountry(e.target.value);
-                                p.onSelectedCountryChange?.(e.target.value);
+                                setSelectedCountry(v);
+                                p.onSelectedCountryChange?.(v);
                                 p.onDeliveryZoneIdChange("");
                               }}
-                              className="spa-field text-xs"
-                            >
-                              {availableCountries.map((countryName) => (
-                                <option key={countryName} value={countryName}>
-                                  {countryName}
-                                </option>
-                              ))}
-                            </select>
+                              aria-label={t("country")}
+                              options={availableCountries.map((countryName) => ({
+                                value: countryName,
+                                label: countryName,
+                              }))}
+                            />
                           </div>
                         )}
                         <div>
@@ -752,29 +750,37 @@ export function BookingFlowView(p: BookingFlowViewProps) {
                               ? ` (${countryScoped.matchedCountry})`
                               : ""}
                           </label>
-                          <select
-                            id="booking-service-zone"
+                          <SpaPortalSelect
+                            size="sm"
                             value={zoneMatch.zone?.id ?? p.selectedDeliveryZoneId}
-                            onChange={(e) => p.onDeliveryZoneIdChange(e.target.value)}
-                            className="spa-field text-xs"
-                            required={isMobileOnly}
-                          >
-                            <option value="">
-                              {zoneMatch.matches.length > 1
+                            onValueChange={(v) => p.onDeliveryZoneIdChange(v)}
+                            placeholder={
+                              zoneMatch.matches.length > 1
                                 ? t("multipleCitiesMatch")
-                                : t("selectCityArea")}
-                            </option>
-                            {dropdownDispatchZones.map((z) => (
-                              <option key={z.id} value={z.id}>
-                                {z.name}
-                                {travelFeeMode === "ALL_INCLUSIVE"
-                                  ? ` — ${t("included")}`
-                                  : Number(z.deliveryFee) > 0
-                                    ? ` — +${fmtNaira(Number(z.deliveryFee))}`
-                                    : ` — ${t("free")}`}
-                              </option>
-                            ))}
-                          </select>
+                                : t("selectCityArea")
+                            }
+                            searchPlaceholder="Search areas…"
+                            aria-label={t("serviceCityArea")}
+                            options={[
+                              {
+                                value: "",
+                                label:
+                                  zoneMatch.matches.length > 1
+                                    ? t("multipleCitiesMatch")
+                                    : t("selectCityArea"),
+                              },
+                              ...dropdownDispatchZones.map((z) => ({
+                                value: z.id,
+                                label: z.name,
+                                description:
+                                  travelFeeMode === "ALL_INCLUSIVE"
+                                    ? t("included")
+                                    : Number(z.deliveryFee) > 0
+                                      ? `+${fmtNaira(Number(z.deliveryFee))}`
+                                      : t("free"),
+                              })),
+                            ]}
+                          />
                         </div>
                       </div>
                     )}
@@ -859,19 +865,20 @@ export function BookingFlowView(p: BookingFlowViewProps) {
               {p.equipment.length > 0 && (
                 <div className="min-w-0 sm:max-w-xs">
                   <label className="spa-label" htmlFor="book-equip">Equipment add-on</label>
-                  <select
-                    id="book-equip"
+                  <SpaPortalSelect
                     value={p.selectedEquipmentId}
-                    onChange={(e) => p.onEquipmentChange(e.target.value)}
-                    className="spa-field spa-field-select min-w-0"
-                  >
-                    <option value="">None</option>
-                    {p.equipment.map((eq) => (
-                      <option key={eq.id} value={eq.id}>
-                        {eq.name}{eq.extraFee > 0 ? ` (+${fmtNaira(eq.extraFee)})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    searchable={p.equipment.length >= 7}
+                    onValueChange={p.onEquipmentChange}
+                    aria-label="Equipment add-on"
+                    options={[
+                      { value: "", label: "None" },
+                      ...p.equipment.map((eq) => ({
+                        value: eq.id,
+                        label: eq.name,
+                        description: eq.extraFee > 0 ? `+${fmtNaira(eq.extraFee)}` : undefined,
+                      })),
+                    ]}
+                  />
                 </div>
               )}
             </div>

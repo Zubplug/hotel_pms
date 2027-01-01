@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Shield, AlertCircle, X, ChevronLeft, Loader2, RefreshCw } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { PinPad } from './PinPad';
+import { FrontDeskDropdown } from '@/components/frontdesk/FrontDeskDropdown';
 
 export type ManagerOverrideModalProps = {
   isOpen: boolean;
@@ -208,15 +209,16 @@ export function ManagerOverrideModal({ isOpen, actionName, onAuthorized, onCance
             <div className="space-y-4 flex flex-col justify-center py-4">
               <p className="text-sm font-semibold text-slate-600">Why is this override required?</p>
               {reasonOptions?.length ? (
-                <select
-                  autoFocus
-                  className="w-full p-3 border border-slate-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-red-500"
+                <FrontDeskDropdown
+                  size="default"
                   value={reason}
-                  onChange={e => setReason(e.target.value)}
-                >
-                  <option value="">Select a reason</option>
-                  {reasonOptions.map(option => <option key={option} value={option}>{option}</option>)}
-                </select>
+                  onChange={setReason}
+                  placeholder="Select a reason"
+                  options={[
+                    { value: '', label: 'Select a reason' },
+                    ...reasonOptions.map((option) => ({ value: option, label: option })),
+                  ]}
+                />
               ) : (
                 <textarea
                   autoFocus
