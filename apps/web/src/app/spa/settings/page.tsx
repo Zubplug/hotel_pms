@@ -3,8 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle,
-  Banknote,
   CalendarCheck2,
   Check,
   Copy,
@@ -27,7 +25,6 @@ import { generateSpaCode } from '@/lib/spa/code-gen';
 import {
   SPA_SERVICE_HUB_KEYS,
   SPA_SERVICE_HUB_META,
-  type SpaPayrollConfig,
   type SpaServiceHubKey,
 } from '@hotel-pms/types';
 import {
@@ -39,12 +36,6 @@ import {
 import { SpaModal } from '@/components/spa/admin/SpaModal';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { SpaImageInput } from '@/components/spa/SpaImageInput';
-import {
-  APPROVAL_MODE_LABELS,
-  DEFAULT_SPA_PAYROLL_CONFIG,
-  PAYOUT_MODE_LABELS,
-  SpaPayrollPolicyModal,
-} from '@/components/spa/admin/SpaPayrollPolicyModal';
 
 type SpaLocationItem = {
   id: string;
@@ -213,10 +204,6 @@ export default function SpaSettingsPage() {
 
   const [domainInfo, setDomainInfo] = useState<DomainInfo | null>(null);
   const [payInfo, setPayInfo] = useState<PaymentInfo | null>(null);
-  const [payrollConfig, setPayrollConfig] = useState<SpaPayrollConfig>(DEFAULT_SPA_PAYROLL_CONFIG);
-  const [payrollFlwConfigured, setPayrollFlwConfigured] = useState<boolean>(false);
-  const [payrollLocationId, setPayrollLocationId] = useState<string | null>(null);
-  const [payrollPolicyOpen, setPayrollPolicyOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -345,23 +332,9 @@ export default function SpaSettingsPage() {
     setLoading(false);
   }, [provider]);
 
-  const loadPayrollPolicy = useCallback(async () => {
-    try {
-      const res = await fetch('/api/v1/spa/payroll', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.config) setPayrollConfig(data.config);
-      setPayrollFlwConfigured(Boolean(data.flutterwaveConfigured));
-      if (data.location?.id) setPayrollLocationId(data.location.id);
-    } catch {
-      // Offline or restricted — silently keep defaults
-    }
-  }, []);
-
   useEffect(() => {
     void loadSettings();
-    void loadPayrollPolicy();
-  }, [loadSettings, loadPayrollPolicy]);
+  }, [loadSettings]);
 
   const copyText = useCallback((value: string, key: string, message: string) => {
     void navigator.clipboard?.writeText(value);
@@ -1156,112 +1129,6 @@ export default function SpaSettingsPage() {
           </div>
         </SpaSectionCard>
       </div>
-
-      {/* Payroll & Commission Policy Card */}
-      <SpaSectionCard
-        title="Payroll & Commission Policy"
-        subtitle="Configure once how salaries and commissions are approved, protected, and paid out across your Spa."
-        icon={Banknote}
-        action={
-          <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
-              payrollConfig.payoutMode === 'MANUAL_RECORD'
-                ? 'border-white/[0.1] bg-white/[0.04] text-slate-300'
-                : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-            }`}
-          >
-            {PAYOUT_MODE_LABELS[payrollConfig.payoutMode]}
-          </span>
-        }
-      >
-        <div className="min-w-0 space-y-4">
-          {!payrollFlwConfigured && payrollConfig.payoutMode !== 'MANUAL_RECORD' && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                Flutterwave payout mode is enabled, but gateway keys are not configured yet. Update{' '}
-                <strong>Online Payments</strong> above before running live transfers.
-              </span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Payout Method &amp; Payday
-              </p>
-              <p className="mt-1 text-sm font-semibold text-white">
-                {PAYOUT_MODE_LABELS[payrollConfig.payoutMode]}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Payday: Day {payrollConfig.paydayDayOfMonth} · Cap ₦
-                {Number(payrollConfig.dailyPayoutCap || 0).toLocaleString()}/day
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Commission Approval
-              </p>
-              <p className="mt-1 text-sm font-semibold text-white">
-                {APPROVAL_MODE_LABELS[payrollConfig.commissionApprovalMode]}
-                {payrollConfig.commissionApprovalMode === 'AUTO_AFTER_HOLD'
-                  ? ` (${payrollConfig.approvalHoldHours}h)`
-                  : ''}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Former staff hold:{' '}
-                <span className="font-semibold text-slate-200">
-                  {payrollConfig.commissionApprovalMode === 'MANUAL'
-                    ? 'Manual always'
-                    : payrollConfig.holdFormerStaffForReview
-                      ? 'Enabled'
-                      : 'Disabled'}
-                </span>
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-white/[0.07] bg-[#08111e] p-3.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Security Limits
-              </p>
-              <p className="mt-1 text-sm font-semibold text-white">
-                ₦{Number(payrollConfig.maxTransferAmount || 0).toLocaleString()} max / transfer
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Bank change cooldown: {payrollConfig.bankChangeCooldownHours}h
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-slate-400">
-              Individual therapist &amp; service commission rates are managed separately in{' '}
-              <Link href="/spa/commissions" className="font-semibold text-[#f0c0ca] underline hover:text-white">
-                Commissions &amp; Payroll
-              </Link>
-              .
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/spa/commissions"
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>Open Payroll</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => setPayrollPolicyOpen(true)}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d894a3] to-[#c47a8b] px-4 text-xs font-bold text-[#15080d] transition hover:brightness-105"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span>Configure Policy</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </SpaSectionCard>
 
       {/* Modal 1: Add Location (only reachable when canAddLocation is true) */}
       <SpaModal
@@ -2655,15 +2522,6 @@ export default function SpaSettingsPage() {
           })()}
         </div>
       </SpaModal>
-
-      <SpaPayrollPolicyModal
-        open={payrollPolicyOpen}
-        onOpenChange={setPayrollPolicyOpen}
-        initialConfig={payrollConfig}
-        spaLocationId={payrollLocationId}
-        flwConfigured={payrollFlwConfigured}
-        onSaved={(nextConfig) => setPayrollConfig(nextConfig)}
-      />
     </div>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   BadgeCheck,
   Ban,
@@ -38,7 +37,9 @@ import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { SpaPayrollWorkbench } from '@/components/spa/admin/SpaPayrollWorkbench';
 import {
   APPROVAL_MODE_LABELS,
+  DEFAULT_SPA_PAYROLL_CONFIG,
   PAYOUT_MODE_LABELS,
+  SpaPayrollPolicyModal,
 } from '@/components/spa/admin/SpaPayrollPolicyModal';
 
 type CommissionRow = {
@@ -127,6 +128,8 @@ export default function SpaCommissionsPage() {
 
   const [tab, setTab] = useState<'LEDGER' | 'RULES' | 'PAYROLL'>('PAYROLL');
   const [payrollConfig, setPayrollConfig] = useState<SpaPayrollConfig | null>(null);
+  const [payrollFlwConfigured, setPayrollFlwConfigured] = useState(false);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'ACCRUED' | 'APPROVED' | 'PAID' | 'VOIDED'>('ACTIVE');
   const [staffFilter, setStaffFilter] = useState<'ALL' | 'ACTIVE' | 'FORMER'>('ALL');
   const [search, setSearch] = useState('');
@@ -149,8 +152,9 @@ export default function SpaCommissionsPage() {
     eligibleBasis: 'NET_SERVICE_ONLY' as 'NET_SERVICE_ONLY' | 'GROSS_SERVICE',
   });
 
-  const handleConfigLoaded = useCallback((cfg: SpaPayrollConfig) => {
+  const handleConfigLoaded = useCallback((cfg: SpaPayrollConfig, flwConfigured: boolean) => {
     setPayrollConfig(cfg);
+    setPayrollFlwConfigured(flwConfigured);
   }, []);
 
   const loadData = useCallback(async () => {
@@ -358,13 +362,14 @@ export default function SpaCommissionsPage() {
                       : 'Payroll Policy'}
                   </span>
                 </span>
-                <Link
-                  href="/spa/settings"
+                <button
+                  type="button"
+                  onClick={() => setPolicyModalOpen(true)}
                   className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-[#f3d99b] transition hover:bg-white/[0.12]"
                 >
                   <Settings className="h-3 w-3" />
                   <span>Settings</span>
-                </Link>
+                </button>
               </div>
               {tab === 'RULES' && (
                 <button
@@ -1072,6 +1077,14 @@ export default function SpaCommissionsPage() {
           </div>
         </form>
       </SpaModal>
+
+      <SpaPayrollPolicyModal
+        open={policyModalOpen}
+        onOpenChange={setPolicyModalOpen}
+        initialConfig={payrollConfig ?? DEFAULT_SPA_PAYROLL_CONFIG}
+        flwConfigured={payrollFlwConfigured}
+        onSaved={(nextConfig) => setPayrollConfig(nextConfig)}
+      />
     </div>
   );
 }
