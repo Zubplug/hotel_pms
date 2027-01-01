@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  Settings2,
   ShieldCheck,
   Trash2,
   TrendingDown,
@@ -21,9 +20,10 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatNaira } from '@/lib/spa/phase2-types';
-import type { SpaPayrollAdjustment, SpaPayrollConfig, SpaPayrollPayoutMode } from '@hotel-pms/types';
+import type { SpaPayrollAdjustment, SpaPayrollConfig } from '@hotel-pms/types';
 import { SpaModal } from '@/components/spa/admin/SpaModal';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { DEFAULT_SPA_PAYROLL_CONFIG } from '@/components/spa/admin/SpaPayrollPolicyModal';
 import {
   spaInputClass,
   spaPrimaryBtnClass,
@@ -58,18 +58,6 @@ const NIGERIAN_BANKS = [
 const BONUS_CATEGORIES = ['Performance Bonus', 'Target Hit', 'Overtime', 'Transport Allowance', 'Tips / Gratuity', 'Other Bonus'];
 const PENALTY_CATEGORIES = ['Lateness', 'Absence', 'Damaged Equipment', 'Cash Shortage', 'Salary Advance', 'Other Penalty'];
 const AMOUNT_PRESETS = [2000, 5000, 10000, 20000, 50000];
-
-const PAYOUT_MODE_LABELS: Record<SpaPayrollPayoutMode, string> = {
-  MANUAL_RECORD: 'Manual Record',
-  CLICK_FLUTTERWAVE: 'Pay with Flutterwave',
-  AUTO_FLUTTERWAVE: 'Auto (Flutterwave)',
-};
-
-const APPROVAL_MODE_LABELS = {
-  AUTO_AFTER_HOLD: 'Auto After Hold',
-  AUTO_IMMEDIATE: 'Auto Immediate',
-  MANUAL: 'Manual Review',
-} as const;
 
 type RosterFilter = 'ALL' | 'UNPAID' | 'PAID' | 'NEEDS_BANK' | 'FORMER';
 
@@ -126,10 +114,16 @@ function payoutBadgeClass(status: string) {
 
 export function SpaPayrollWorkbench({
   canManage,
+  pendingCommissionCount = 0,
+  onOpenLedger,
   onDataChanged,
+  onConfigLoaded,
 }: {
   canManage: boolean;
+  pendingCommissionCount?: number;
+  onOpenLedger?: () => void;
   onDataChanged?: () => void;
+  onConfigLoaded?: (config: SpaPayrollConfig, flwConfigured: boolean) => void;
 }) {
   const [periodKey, setPeriodKey] = useState(currentPeriodKey);
   const [loading, setLoading] = useState(true);
@@ -138,16 +132,7 @@ export function SpaPayrollWorkbench({
   const [search, setSearch] = useState('');
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>('ALL');
 
-  const [config, setConfig] = useState<SpaPayrollConfig>({
-    payoutMode: 'MANUAL_RECORD',
-    paydayDayOfMonth: 28,
-    maxTransferAmount: 500000,
-    dailyPayoutCap: 2000000,
-    bankChangeCooldownHours: 24,
-    commissionApprovalMode: 'AUTO_AFTER_HOLD',
-    approvalHoldHours: 48,
-    holdFormerStaffForReview: true,
-  });
+  const [config, setConfig] = useState<SpaPayrollConfig>(DEFAULT_SPA_PAYROLL_CONFIG);
   const [flwConfigured, setFlwConfigured] = useState(false);
   const [periodLabel, setPeriodLabel] = useState('');
   const [members, setMembers] = useState<PayrollMember[]>([]);
@@ -155,9 +140,6 @@ export function SpaPayrollWorkbench({
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
 
   // Modals
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsDraft, setSettingsDraft] = useState<SpaPayrollConfig>(config);
-
   const [bankMember, setBankMember] = useState<PayrollMember | null>(null);
   const [bankCode, setBankCode] = useState('058');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
@@ -192,9 +174,10 @@ export function SpaPayrollWorkbench({
         setLoading(false);
         return;
       }
+      const nextFlw = Boolean(data.flutterwaveConfigured);
       setConfig(data.config);
-      setSettingsDraft(data.config);
-      setFlwConfigured(Boolean(data.flutterwaveConfigured));
+      setFlwConfigured(nextFlw);
+      onConfigLoaded?.(data.config, nextFlw);
       setPeriodLabel(data.periodLabel || periodKey);
       setMembers(data.members ?? []);
       setAdjustments(data.adjustments ?? []);
@@ -204,7 +187,7 @@ export function SpaPayrollWorkbench({
     } finally {
       setLoading(false);
     }
-  }, [periodKey]);
+  }, [periodKey, onConfigLoaded]);
 
   useEffect(() => {
     void loadPayroll();
@@ -422,28 +405,6 @@ export function SpaPayrollWorkbench({
     }
   };
 
-  const handleSaveSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const res = await fetch('/api/v1/spa/payroll', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settingsDraft),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || 'Failed to save payout settings');
-        return;
-      }
-      setConfig(data.config);
-      toast.success('Payroll & approval settings saved');
-      setSettingsOpen(false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleManualPay = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedStaffIds.length === 0) return;
@@ -552,8 +513,8 @@ export function SpaPayrollWorkbench({
 
   return (
     <div className="space-y-4 p-3.5 sm:space-y-5 sm:p-5">
-      {/* Top Toolbar */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {/* Top Operational Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="month"
@@ -562,25 +523,10 @@ export function SpaPayrollWorkbench({
             aria-label="Payroll month"
             className={`${spaInputClass} h-9 w-full sm:w-44`}
           />
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
-              config.payoutMode === 'MANUAL_RECORD'
-                ? 'border-white/[0.12] bg-white/[0.04] text-slate-200'
-                : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
-            }`}
-          >
-            <Banknote className="h-3.5 w-3.5" />
-            {PAYOUT_MODE_LABELS[config.payoutMode]}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/25 bg-sky-500/10 px-2.5 py-1.5 text-[10px] font-semibold text-sky-200">
-            <ShieldCheck className="h-3 w-3" />
-            {APPROVAL_MODE_LABELS[config.commissionApprovalMode]}
-            {config.commissionApprovalMode === 'AUTO_AFTER_HOLD' ? ` (${config.approvalHoldHours}h)` : ''}
-          </span>
           {!flwConfigured && config.payoutMode !== 'MANUAL_RECORD' && (
             <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-200">
               <AlertTriangle className="h-3 w-3" />
-              Flutterwave key not set
+              Flutterwave key not set in Settings
             </span>
           )}
         </div>
@@ -590,28 +536,17 @@ export function SpaPayrollWorkbench({
             <button
               type="button"
               onClick={() => openAdjModal(undefined, 'BONUS')}
-              className={`${spaSecondaryBtnClass} justify-center`}
+              className={`${spaSecondaryBtnClass} justify-center ${flwConfigured ? '' : 'col-span-2 sm:col-span-1'}`}
             >
               <Plus className="h-3.5 w-3.5 text-emerald-300" />
               <span>Bonus / Penalty</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsDraft(config);
-                setSettingsOpen(true);
-              }}
-              className={`${spaSecondaryBtnClass} justify-center`}
-            >
-              <Settings2 className="h-3.5 w-3.5 text-[#d4a853]" />
-              <span>Payout Mode</span>
             </button>
             {flwConfigured && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleReconcile()}
-                className={`${spaSecondaryBtnClass} col-span-2 justify-center sm:col-span-1`}
+                className={`${spaSecondaryBtnClass} justify-center`}
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
                 <span>Reconcile Transfers</span>
@@ -619,6 +554,81 @@ export function SpaPayrollWorkbench({
             )}
           </div>
         )}
+      </div>
+
+      {/* Guided 3-Step Payday Readiness Strip */}
+      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-white/[0.07] bg-[#08111e]/80 p-2.5 sm:grid-cols-3 sm:gap-2.5">
+        <button
+          type="button"
+          onClick={() => onOpenLedger?.()}
+          className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04]"
+        >
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+              pendingCommissionCount === 0
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-amber-500/20 text-amber-200'
+            }`}
+          >
+            1
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-xs font-semibold text-white">Review Commissions</span>
+            <span className="block truncate text-[10px] text-slate-400">
+              {pendingCommissionCount === 0
+                ? 'All caught up'
+                : `${pendingCommissionCount} pending in Ledger`}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setRosterFilter(totals.needsBank > 0 ? 'NEEDS_BANK' : 'ALL')}
+          className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04]"
+        >
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+              totals.needsBank === 0 && members.length > 0
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-sky-500/20 text-sky-200'
+            }`}
+          >
+            2
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-xs font-semibold text-white">Check Bank Accounts</span>
+            <span className="block truncate text-[10px] text-slate-400">
+              {totals.needsBank > 0
+                ? `${totals.needsBank} missing bank details`
+                : `${totals.verifiedBanks}/${members.length} verified`}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setRosterFilter(totals.unpaidCount > 0 ? 'UNPAID' : 'ALL')}
+          className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04]"
+        >
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+              totals.unpaidCount === 0 && members.length > 0
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-[#d894a3]/20 text-[#f6d5dc]'
+            }`}
+          >
+            3
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-xs font-semibold text-white">Pay &amp; Email PDF Payslips</span>
+            <span className="block truncate text-[10px] text-slate-400 tabular-nums">
+              {totals.unpaidCount > 0
+                ? `${formatNaira(totals.netDue)} due · ${totals.unpaidCount} unpaid`
+                : 'All settled for this period'}
+            </span>
+          </span>
+        </button>
       </div>
 
       {/* Summary Strip */}
@@ -1415,176 +1425,6 @@ export function SpaPayrollWorkbench({
             Unverified accounts, accounts within security cooldown, or amounts exceeding your safety caps will be safely skipped. PDF payslip receipts are emailed automatically upon confirmation.
           </p>
         </div>
-      </SpaModal>
-
-      {/* Modal: Payout Mode & Commission Auto-Approval Settings */}
-      <SpaModal
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        eyebrow="Standalone Spa Payroll"
-        title="Payout Mode & Auto-Approval"
-        subtitle="Configure how salaries and commissions are approved, protected, and disbursed."
-        maxWidth="max-w-lg"
-        footer={
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => setSettingsOpen(false)} className={`${spaSecondaryBtnClass} w-full sm:w-auto`}>
-              Cancel
-            </button>
-            <button type="submit" form="payroll-settings-form" disabled={busy} className={`${spaPrimaryBtnClass} w-full sm:w-auto`}>
-              {busy ? 'Saving…' : 'Save Settings'}
-            </button>
-          </div>
-        }
-      >
-        <form id="payroll-settings-form" onSubmit={handleSaveSettings} className="space-y-4">
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-white">Salary &amp; Commission Payout Method</p>
-            {(
-              [
-                {
-                  id: 'MANUAL_RECORD',
-                  title: 'Manual Record',
-                  desc: 'Pay staff from your bank app, then click Record Manual Payment to mark paid & email PDF receipts.',
-                },
-                {
-                  id: 'CLICK_FLUTTERWAVE',
-                  title: 'Pay with Flutterwave (Admin Click)',
-                  desc: 'Review net pay, then click Pay via Flutterwave to disburse instantly using your property keys.',
-                },
-                {
-                  id: 'AUTO_FLUTTERWAVE',
-                  title: 'Auto Payout (Flutterwave)',
-                  desc: 'Automatically disburse verified accounts on payday within your safety caps.',
-                },
-              ] as const
-            ).map((opt) => (
-              <label
-                key={opt.id}
-                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                  settingsDraft.payoutMode === opt.id
-                    ? 'border-[#d894a3]/45 bg-[#d894a3]/10 text-white'
-                    : 'border-white/[0.08] bg-[#08111e] text-slate-300 hover:border-white/[0.15]'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="payoutMode"
-                  checked={settingsDraft.payoutMode === opt.id}
-                  onChange={() => setSettingsDraft((s) => ({ ...s, payoutMode: opt.id }))}
-                  className="mt-0.5 accent-[#d894a3]"
-                />
-                <span>
-                  <span className="block font-semibold">{opt.title}</span>
-                  <span className="mt-0.5 block text-[11px] text-slate-400">{opt.desc}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">Payday (1–28)</label>
-              <input
-                type="number"
-                min="1"
-                max="28"
-                value={settingsDraft.paydayDayOfMonth}
-                onChange={(e) => setSettingsDraft((s) => ({ ...s, paydayDayOfMonth: Number(e.target.value) || 28 }))}
-                className={`${spaInputClass} w-full`}
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">Bank Cooldown (hrs)</label>
-              <input
-                type="number"
-                min="0"
-                max="168"
-                value={settingsDraft.bankChangeCooldownHours}
-                onChange={(e) =>
-                  setSettingsDraft((s) => ({ ...s, bankChangeCooldownHours: Number(e.target.value) || 0 }))
-                }
-                className={`${spaInputClass} w-full`}
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">Max Per-Transfer (₦)</label>
-              <input
-                type="number"
-                min="0"
-                value={settingsDraft.maxTransferAmount}
-                onChange={(e) => setSettingsDraft((s) => ({ ...s, maxTransferAmount: Number(e.target.value) || 0 }))}
-                className={`${spaInputClass} w-full`}
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">Daily Payout Cap (₦)</label>
-              <input
-                type="number"
-                min="0"
-                value={settingsDraft.dailyPayoutCap}
-                onChange={(e) => setSettingsDraft((s) => ({ ...s, dailyPayoutCap: Number(e.target.value) || 0 }))}
-                className={`${spaInputClass} w-full`}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2.5 border-t border-white/[0.07] pt-3.5">
-            <p className="text-xs font-semibold text-white">Commission Auto-Approval Policy</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {(
-                [
-                  { id: 'AUTO_AFTER_HOLD', label: 'Auto After Hold', hint: 'Recommended' },
-                  { id: 'AUTO_IMMEDIATE', label: 'Auto Immediate', hint: 'Zero click' },
-                  { id: 'MANUAL', label: 'Manual Review', hint: 'Strict control' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSettingsDraft((s) => ({ ...s, commissionApprovalMode: m.id }))}
-                  className={`rounded-xl border p-2.5 text-left text-xs transition ${
-                    settingsDraft.commissionApprovalMode === m.id
-                      ? 'border-emerald-400/45 bg-emerald-500/10 text-white'
-                      : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <span className="block font-semibold">{m.label}</span>
-                  <span className="block text-[10px] text-slate-400">{m.hint}</span>
-                </button>
-              ))}
-            </div>
-            {settingsDraft.commissionApprovalMode === 'AUTO_AFTER_HOLD' && (
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                  Hold Window (hours before auto-approve)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="720"
-                  value={settingsDraft.approvalHoldHours}
-                  onChange={(e) =>
-                    setSettingsDraft((s) => ({ ...s, approvalHoldHours: Number(e.target.value) || 48 }))
-                  }
-                  className={`${spaInputClass} w-full`}
-                />
-              </div>
-            )}
-            {settingsDraft.commissionApprovalMode !== 'MANUAL' && (
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-white/[0.07] bg-[#08111e] px-3 py-2.5 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={settingsDraft.holdFormerStaffForReview}
-                  onChange={(e) =>
-                    setSettingsDraft((s) => ({ ...s, holdFormerStaffForReview: e.target.checked }))
-                  }
-                  className="h-4 w-4 rounded border-white/20 bg-[#08111e] accent-[#d894a3]"
-                />
-                <span>Hold former / sacked staff commissions for manual final review</span>
-              </label>
-            )}
-          </div>
-        </form>
       </SpaModal>
     </div>
   );

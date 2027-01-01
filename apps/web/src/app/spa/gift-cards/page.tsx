@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { printSpaGiftCardVoucher } from '@/lib/spa/terminal-print';
+import { SpaConfirmModal } from '@/components/spa/admin/SpaConfirmModal';
 
 type GiftCardRow = {
   code: string;
@@ -85,6 +86,7 @@ export default function SpaGiftCardsAdminPage() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyCode, setBusyCode] = useState<string | null>(null);
+  const [pendingVoidCard, setPendingVoidCard] = useState<GiftCardRow | null>(null);
 
   // Walk-In Redemption Modal state
   const [redeemOpen, setRedeemOpen] = useState(false);
@@ -188,15 +190,13 @@ export default function SpaGiftCardsAdminPage() {
     }
   }
 
-  async function updateCard(card: GiftCardRow, action: 'ACTIVATE' | 'VOID') {
+  async function updateCard(card: GiftCardRow, action: 'ACTIVATE' | 'VOID', skipConfirm = false) {
     if (isDesktopMode) {
       toast.error('Activating or voiding gift cards requires an online connection.');
       return;
     }
-    if (
-      action === 'VOID' &&
-      !window.confirm(`Void E-Gift Card ${card.code}? Its remaining balance will be set to 0.`)
-    ) {
+    if (action === 'VOID' && !skipConfirm) {
+      setPendingVoidCard(card);
       return;
     }
     setBusyCode(card.code);
@@ -220,6 +220,7 @@ export default function SpaGiftCardsAdminPage() {
           ? `Gift card ${card.code} activated and ready to redeem`
           : `Gift card ${card.code} voided`,
       );
+      setPendingVoidCard(null);
       await loadCards();
     } finally {
       setBusyCode(null);
@@ -521,6 +522,34 @@ export default function SpaGiftCardsAdminPage() {
           </form>
         </div>
       )}
+
+      <SpaConfirmModal
+        open={Boolean(pendingVoidCard)}
+        onOpenChange={(open) => {
+          if (!open) setPendingVoidCard(null);
+        }}
+        tone="danger"
+        eyebrow="E-Gift Card Action"
+        title={`Void gift card ${pendingVoidCard?.code ?? ''}?`}
+        description={
+          <span>
+            This permanently invalidates{' '}
+            <strong className="text-white">{pendingVoidCard?.code}</strong>
+            {pendingVoidCard?.recipientName ? (
+              <>
+                {' '}
+                issued to <strong className="text-white">{pendingVoidCard.recipientName}</strong>
+              </>
+            ) : null}
+            . Any remaining balance ({pendingVoidCard ? fmtMoney(pendingVoidCard.remainingBalance, pendingVoidCard.currency) : ''}) will no longer be redeemable.
+          </span>
+        }
+        confirmLabel="Void Gift Card"
+        busy={Boolean(pendingVoidCard && busyCode === pendingVoidCard.code)}
+        onConfirm={() => {
+          if (pendingVoidCard) void updateCard(pendingVoidCard, 'VOID', true);
+        }}
+      />
     </div>
   );
 }

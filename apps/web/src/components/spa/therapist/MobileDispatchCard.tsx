@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { MapPin, Navigation, Phone, ShieldCheck, AlertTriangle, CheckCircle2, Truck } from 'lucide-react';
 import { toast } from 'sonner';
+import { SpaConfirmModal } from '@/components/spa/admin/SpaConfirmModal';
 
 type DispatchInfo = {
   appointmentId: string;
@@ -31,6 +32,7 @@ export function MobileDispatchCard({ appointmentId }: { appointmentId: string })
   const [info, setInfo] = useState<DispatchInfo | null>(null);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sosConfirmOpen, setSosConfirmOpen] = useState(false);
 
   async function load() {
     const res = await fetch(`/api/v1/spa/therapist/appointments/${appointmentId}/dispatch`, {
@@ -206,55 +208,7 @@ export function MobileDispatchCard({ appointmentId }: { appointmentId: string })
           <button
             type="button"
             disabled={busy}
-            onClick={async () => {
-              const confirmed = window.confirm(
-                `Send an urgent SOS alert to dispatch for ${info.appointmentNumber}? Your current location (if permitted) will be attached.`,
-              );
-              if (!confirmed) return;
-              setBusy(true);
-              try {
-                let latitude: number | null = null;
-                let longitude: number | null = null;
-                let accuracyMeters: number | null = null;
-                if (typeof navigator !== 'undefined' && navigator.geolocation) {
-                  await new Promise<void>((resolve) => {
-                    navigator.geolocation.getCurrentPosition(
-                      (pos) => {
-                        latitude = pos.coords.latitude;
-                        longitude = pos.coords.longitude;
-                        accuracyMeters = Math.round(pos.coords.accuracy);
-                        resolve();
-                      },
-                      () => resolve(),
-                      { timeout: 3500, enableHighAccuracy: true },
-                    );
-                  });
-                }
-                const res = await fetch('/api/v1/spa/therapist/sos', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    appointmentId: info.appointmentId,
-                    appointmentNumber: info.appointmentNumber,
-                    address: info.deliveryAddress,
-                    latitude,
-                    longitude,
-                    accuracyMeters,
-                  }),
-                });
-                if (!res.ok) throw new Error('Unable to send SOS alert');
-                toast.error(
-                  latitude != null
-                    ? 'SOS alert with GPS location sent to dispatch team!'
-                    : 'SOS alert logged & sent to dispatch team!',
-                  { duration: 6000 },
-                );
-              } catch (e) {
-                toast.error(e instanceof Error ? e.message : 'Unable to send SOS alert');
-              } finally {
-                setBusy(false);
-              }
-            }}
+            onClick={() => setSosConfirmOpen(true)}
             className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-500 disabled:opacity-50"
           >
             <AlertTriangle className="h-3 w-3" /> 1-Tap SOS
@@ -281,6 +235,69 @@ export function MobileDispatchCard({ appointmentId }: { appointmentId: string })
           </div>
         )}
       </div>
+
+      <SpaConfirmModal
+        open={sosConfirmOpen}
+        onOpenChange={setSosConfirmOpen}
+        tone="danger"
+        eyebrow="Emergency Safety Alert"
+        title="Send urgent SOS alert to dispatch?"
+        description={
+          <span>
+            This immediately alerts the dispatch team for appointment{' '}
+            <strong className="text-white">{info.appointmentNumber}</strong>. Your current GPS location (if permitted
+            by your device) will be attached.
+          </span>
+        }
+        confirmLabel="Send SOS Alert"
+        busy={busy}
+        onConfirm={async () => {
+          setBusy(true);
+          try {
+            let latitude: number | null = null;
+            let longitude: number | null = null;
+            let accuracyMeters: number | null = null;
+            if (typeof navigator !== 'undefined' && navigator.geolocation) {
+              await new Promise<void>((resolve) => {
+                navigator.geolocation.getCurrentPosition(
+                  (pos) => {
+                    latitude = pos.coords.latitude;
+                    longitude = pos.coords.longitude;
+                    accuracyMeters = Math.round(pos.coords.accuracy);
+                    resolve();
+                  },
+                  () => resolve(),
+                  { timeout: 3500, enableHighAccuracy: true },
+                );
+              });
+            }
+            const res = await fetch('/api/v1/spa/therapist/sos', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                appointmentId: info.appointmentId,
+                appointmentNumber: info.appointmentNumber,
+                address: info.deliveryAddress,
+                latitude,
+                longitude,
+                accuracyMeters,
+              }),
+            });
+            if (!res.ok) throw new Error('Unable to send SOS alert');
+            toast.error(
+              latitude != null
+                ? 'SOS alert with GPS location sent to dispatch team!'
+                : 'SOS alert logged & sent to dispatch team!',
+              { duration: 6000 },
+            );
+            setSosConfirmOpen(false);
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : 'Unable to send SOS alert');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </section>
   );
 }

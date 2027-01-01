@@ -1,15 +1,18 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   BadgeCheck,
   Ban,
+  Banknote,
   CheckCircle2,
   Coins,
   Layers,
   Percent,
   Plus,
   Search,
+  Settings,
   ShieldCheck,
   Sparkles,
   UserCheck,
@@ -17,6 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { SpaPayrollConfig } from '@hotel-pms/types';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import {
@@ -32,6 +36,10 @@ import {
 import { SpaModal } from '@/components/spa/admin/SpaModal';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { SpaPayrollWorkbench } from '@/components/spa/admin/SpaPayrollWorkbench';
+import {
+  APPROVAL_MODE_LABELS,
+  PAYOUT_MODE_LABELS,
+} from '@/components/spa/admin/SpaPayrollPolicyModal';
 
 type CommissionRow = {
   id: string;
@@ -117,7 +125,8 @@ export default function SpaCommissionsPage() {
   const [services, setServices] = useState<SimpleOption[]>([]);
   const [payrollCount, setPayrollCount] = useState(0);
 
-  const [tab, setTab] = useState<'LEDGER' | 'RULES' | 'PAYROLL'>('LEDGER');
+  const [tab, setTab] = useState<'LEDGER' | 'RULES' | 'PAYROLL'>('PAYROLL');
+  const [payrollConfig, setPayrollConfig] = useState<SpaPayrollConfig | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACCRUED' | 'APPROVED' | 'PAID' | 'VOIDED'>('ALL');
   const [staffFilter, setStaffFilter] = useState<'ALL' | 'ACTIVE' | 'FORMER'>('ALL');
   const [search, setSearch] = useState('');
@@ -139,6 +148,10 @@ export default function SpaCommissionsPage() {
     rate: '20',
     eligibleBasis: 'NET_SERVICE_ONLY' as 'NET_SERVICE_ONLY' | 'GROSS_SERVICE',
   });
+
+  const handleConfigLoaded = useCallback((cfg: SpaPayrollConfig) => {
+    setPayrollConfig(cfg);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -325,15 +338,43 @@ export default function SpaCommissionsPage() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 sm:space-y-6">
       <SpaPageHeader
-        eyebrow={`${locationName} • GL 6150 / 2155 → Payroll`}
-        title={canManage ? 'Commissions & Payroll' : 'My Commissions'}
-        description="Track therapist commissions, manage payout rules, configure bank accounts, apply bonuses or penalties, and disburse payroll with PDF payslips."
+        eyebrow={`${locationName} • Staff Payouts & Earnings`}
+        title={canManage ? 'Payroll & Commissions' : 'My Commissions'}
+        description="Run monthly payroll, review and approve session commissions, and manage active earning rules."
         actions={
           canManage ? (
-            <button onClick={() => setRuleModalOpen(true)} className={`${spaPrimaryBtnClass} w-full sm:w-auto`}>
-              <Plus className="h-3.5 w-3.5" />
-              New Commission Rule
-            </button>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              {payrollConfig && (
+                <span className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.1] bg-[#08111e] px-3 py-1.5 text-[11px] font-medium text-slate-300">
+                  <Banknote className="h-3.5 w-3.5 text-emerald-300" />
+                  <span className="truncate">{PAYOUT_MODE_LABELS[payrollConfig.payoutMode]}</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="truncate text-sky-200">
+                    {APPROVAL_MODE_LABELS[payrollConfig.commissionApprovalMode]}
+                    {payrollConfig.commissionApprovalMode === 'AUTO_AFTER_HOLD'
+                      ? ` (${payrollConfig.approvalHoldHours}h)`
+                      : ''}
+                  </span>
+                </span>
+              )}
+              <Link
+                href="/spa/settings"
+                className={`${spaSecondaryBtnClass} w-full justify-center sm:w-auto`}
+              >
+                <Settings className="h-3.5 w-3.5 text-[#d4a853]" />
+                <span>Settings</span>
+              </Link>
+              {tab === 'RULES' && (
+                <button
+                  type="button"
+                  onClick={() => setRuleModalOpen(true)}
+                  className={`${spaPrimaryBtnClass} w-full sm:w-auto`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New Commission Rule
+                </button>
+              )}
+            </div>
           ) : undefined
         }
       />
@@ -347,58 +388,45 @@ export default function SpaCommissionsPage() {
         </div>
       )}
 
-      {/* Executive KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <SpaKpiCard
-          label="Pending Review"
-          value={formatNaira(metrics.accrued)}
-          sublabel={`${metrics.accruedCount} accrued session(s)`}
-          icon={Coins}
-          tone="amber"
-        />
-        <SpaKpiCard
-          label="Ready for Payroll"
-          value={formatNaira(metrics.approved)}
-          sublabel={`${metrics.approvedCount} approved`}
-          icon={BadgeCheck}
-          tone="sky"
-        />
-        <SpaKpiCard
-          label="Paid Out"
-          value={formatNaira(metrics.paid)}
-          sublabel={`${metrics.paidCount} settled`}
-          icon={CheckCircle2}
-          tone="teal"
-        />
-        <SpaKpiCard
-          label="Total Tracked"
-          value={formatNaira(metrics.total)}
-          sublabel={`${rules.filter((r) => r.isActive).length} active rule(s)`}
-          icon={Sparkles}
-          tone="rose"
-        />
-      </div>
+      {/* Contextual Ledger KPI Strip (only on Commission Ledger tab to avoid stacked KPIs) */}
+      {tab === 'LEDGER' && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <SpaKpiCard
+            label="Pending Review"
+            value={formatNaira(metrics.accrued)}
+            sublabel={`${metrics.accruedCount} accrued session(s)`}
+            icon={Coins}
+            tone="amber"
+          />
+          <SpaKpiCard
+            label="Ready for Payroll"
+            value={formatNaira(metrics.approved)}
+            sublabel={`${metrics.approvedCount} approved`}
+            icon={BadgeCheck}
+            tone="sky"
+          />
+          <SpaKpiCard
+            label="Paid Out"
+            value={formatNaira(metrics.paid)}
+            sublabel={`${metrics.paidCount} settled`}
+            icon={CheckCircle2}
+            tone="teal"
+          />
+          <SpaKpiCard
+            label="Total Tracked"
+            value={formatNaira(metrics.total)}
+            sublabel={`${rules.filter((r) => r.isActive).length} active rule(s)`}
+            icon={Sparkles}
+            tone="rose"
+          />
+        </div>
+      )}
 
       {/* Main Tabbed Card */}
       <div className={`${spaCardClass} overflow-hidden`}>
         {/* Segmented Navigation Header */}
         <div className="flex flex-col gap-3 border-b border-white/[0.07] bg-[#08111e]/40 p-3.5 sm:px-5 sm:py-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-white/[0.07] bg-[#08111e] p-1 sm:inline-flex sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setTab('LEDGER')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
-                tab === 'LEDGER'
-                  ? 'bg-gradient-to-r from-[#d894a3]/20 to-[#c47a8b]/15 text-[#f6d5dc] ring-1 ring-[#d894a3]/35 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Coins className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Ledger</span>
-              <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
-                {commissions.length}
-              </span>
-            </button>
             <button
               type="button"
               onClick={() => setTab('PAYROLL')}
@@ -409,12 +437,27 @@ export default function SpaCommissionsPage() {
               }`}
             >
               <Wallet className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Payroll</span>
+              <span className="truncate">Run Payroll</span>
               {payrollCount > 0 && (
                 <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
                   {payrollCount}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('LEDGER')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
+                tab === 'LEDGER'
+                  ? 'bg-gradient-to-r from-[#d894a3]/20 to-[#c47a8b]/15 text-[#f6d5dc] ring-1 ring-[#d894a3]/35 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Coins className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Commission Ledger</span>
+              <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
+                {commissions.length}
+              </span>
             </button>
             {canManage ? (
               <button
@@ -427,7 +470,7 @@ export default function SpaCommissionsPage() {
                 }`}
               >
                 <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Rules</span>
+                <span className="truncate">Commission Rules</span>
                 <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
                   {rules.length}
                 </span>
@@ -530,6 +573,9 @@ export default function SpaCommissionsPage() {
         ) : tab === 'PAYROLL' ? (
           <SpaPayrollWorkbench
             canManage={canManage}
+            pendingCommissionCount={metrics.accruedCount}
+            onOpenLedger={() => setTab('LEDGER')}
+            onConfigLoaded={handleConfigLoaded}
             onDataChanged={() => void loadData()}
           />
         ) : tab === 'LEDGER' ? (

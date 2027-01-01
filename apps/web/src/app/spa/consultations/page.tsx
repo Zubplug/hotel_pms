@@ -29,6 +29,7 @@ import {
   spaSecondaryBtnClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaConfirmModal } from '@/components/spa/admin/SpaConfirmModal';
 
 type RoomRow = {
   id: string;
@@ -102,6 +103,8 @@ export default function SpaConsultationsPage() {
   const [tab, setTab] = useState<TabKey>('live');
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
+  const [pendingNoShowRoom, setPendingNoShowRoom] = useState<RoomRow | null>(null);
+  const [pendingJob, setPendingJob] = useState<'no-show' | 'purge' | null>(null);
   const [isStaffManager, setIsStaffManager] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -263,18 +266,23 @@ export default function SpaConsultationsPage() {
     [requests],
   );
 
-  const handleMarkNoShow = async (room: RoomRow) => {
+  const handleMarkNoShow = (room: RoomRow) => {
     if (isDesktopMode) {
       toast.error('Online connection required to mark a consultation room as No-Show.');
       return;
     }
-    const name = room.appointment?.customerName || 'this client';
-    if (!window.confirm(`Mark ${name}'s consultation as No-Show? This will also update the appointment.`)) return;
+    setPendingNoShowRoom(room);
+  };
+
+  const confirmMarkNoShow = async () => {
+    const room = pendingNoShowRoom;
+    if (!room) return;
     setMarkingNoShowId(room.id);
     try {
       const res = await provider.spa.mutateSetup(`consultations/${room.id}/no-show`, 'POST');
       if (res.error) throw new Error(res.error);
       toast.success('Consultation marked as No-Show');
+      setPendingNoShowRoom(null);
       await loadAll(true);
     } catch (e: any) {
       toast.error(e?.message || 'Failed to mark no-show');
@@ -301,13 +309,18 @@ export default function SpaConsultationsPage() {
     }
   };
 
-  const runJob = async (job: 'no-show' | 'purge') => {
+  const runJob = (job: 'no-show' | 'purge') => {
     if (isDesktopMode) {
       toast.error('Online connection required to run consultation background jobs.');
       return;
     }
+    setPendingJob(job);
+  };
+
+  const confirmRunJob = async () => {
+    const job = pendingJob;
+    if (!job) return;
     const label = job === 'no-show' ? 'no-show sweep' : 'transcript retention purge';
-    if (!window.confirm(`Run the ${label} for your property now?`)) return;
     setRunningJob(job);
     try {
       const endpoint = job === 'no-show' ? 'consultations/no-show-job' : 'consultations/purge-job';
@@ -319,6 +332,7 @@ export default function SpaConsultationsPage() {
           ? `No-show check complete (${json.processed ?? json.updated ?? 0} updated)`
           : `Retention purge complete (${json.purgedCount ?? json.purged ?? 0} rooms purged)`,
       );
+      setPendingJob(null);
       await loadAll(true);
     } catch (e: any) {
       toast.error(e?.message || `Failed to run ${label}`);
@@ -676,6 +690,65 @@ export default function SpaConsultationsPage() {
           })}
         </div>
       )}
+
+      <SpaConfirmModal
+        open={Boolean(pendingNoShowRoom)}
+        onOpenChange={(open) => {
+          if (!open) setPendingNoShowRoom(null);
+        }}
+        tone="warning"
+        eyebrow="Consultation Attendance"
+        title="Mark consultation as No-Show?"
+        description={
+          <span>
+            This marks{' '}
+            <strong className="text-white">
+              {pendingNoShowRoom?.appointment?.customerName || 'this customer'}
+            </strong>
+            &apos;s consultation
+            {pendingNoShowRoom?.appointment?.appointmentNumber ? (
+              <>
+                {' '}
+                (<strong className="text-white">{pendingNoShowRoom.appointment.appointmentNumber}</strong>)
+              </>
+            ) : null}{' '}
+            as a No-Show and updates its room status.
+          </span>
+        }
+        confirmLabel="Mark No-Show"
+        busy={Boolean(pendingNoShowRoom && markingNoShowId === pendingNoShowRoom.id)}
+        onConfirm={confirmMarkNoShow}
+      />
+
+      <SpaConfirmModal
+        open={Boolean(pendingJob)}
+        onOpenChange={(open) => {
+          if (!open) setPendingJob(null);
+        }}
+        tone={pendingJob === 'purge' ? 'danger' : 'warning'}
+        eyebrow="Background Maintenance Job"
+        title={
+          pendingJob === 'purge'
+            ? 'Run transcript retention purge?'
+            : 'Run consultation no-show check?'
+        }
+        description={
+          pendingJob === 'purge' ? (
+            <span>
+              This permanently purges expired consultation room transcripts according to your retention policy. This
+              action cannot be undone.
+            </span>
+          ) : (
+            <span>
+              This scans scheduled consultation rooms past their grace window and automatically marks unattended
+              sessions as No-Show.
+            </span>
+          )
+        }
+        confirmLabel={pendingJob === 'purge' ? 'Run Purge' : 'Run Check'}
+        busy={Boolean(runningJob)}
+        onConfirm={confirmRunJob}
+      />
     </div>
   );
 }
