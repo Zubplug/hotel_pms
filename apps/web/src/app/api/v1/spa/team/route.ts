@@ -58,6 +58,9 @@ const updateSpaTeamMemberSchema = z.object({
   resendInvite: z.boolean().optional(),
   spaLocationIds: z.array(z.string().uuid()).optional(),
   isActive: z.boolean().optional(),
+  compensationType: z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']).optional(),
+  monthlySalary: z.coerce.number().min(0).optional(),
+  defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
 }).strict();
 
 export async function GET(request: NextRequest) {
@@ -99,6 +102,9 @@ export async function GET(request: NextRequest) {
           outletAccess: {
             include: { outlet: { select: { id: true, name: true } } },
           },
+          salaryStructure: {
+            select: { basicSalary: true },
+          },
         },
         orderBy: [{ createdAt: 'desc' }],
       }),
@@ -109,7 +115,14 @@ export async function GET(request: NextRequest) {
           isActive: true,
           staffId: { not: null },
         },
-        select: { id: true, staffId: true, displayName: true, compensationType: true },
+        select: {
+          id: true,
+          staffId: true,
+          displayName: true,
+          compensationType: true,
+          monthlySalary: true,
+          defaultCommissionPercent: true,
+        },
       }),
     ]);
 
@@ -124,6 +137,9 @@ export async function GET(request: NextRequest) {
     const staff = staffRows.map((s) => {
       const userInfo = s.userId ? userRoleMap.get(s.userId) : undefined;
       const primaryRole = userInfo?.roleName || s.position;
+      const linkedTherapist = therapistByStaffId.get(s.id) ?? null;
+      const structureSalary = s.salaryStructure ? Number(s.salaryStructure.basicSalary ?? 0) : 0;
+      const therapistSalary = linkedTherapist ? Number(linkedTherapist.monthlySalary ?? 0) : 0;
       return {
         id: s.id,
         employeeId: s.employeeId,
@@ -138,7 +154,13 @@ export async function GET(request: NextRequest) {
         hasLoginPassword: Boolean(userInfo?.hasPassword),
         hasPosPin: Boolean(s.posPinHash),
         outlets: s.outletAccess.map((oa) => ({ id: oa.outlet.id, name: oa.outlet.name })),
-        therapistProfile: therapistByStaffId.get(s.id) ?? null,
+        therapistProfile: linkedTherapist,
+        compensationType: linkedTherapist?.compensationType ?? 'SALARY_ONLY',
+        monthlySalary: linkedTherapist ? therapistSalary || structureSalary : structureSalary,
+        defaultCommissionPercent:
+          linkedTherapist?.defaultCommissionPercent != null
+            ? Number(linkedTherapist.defaultCommissionPercent)
+            : null,
         createdAt: s.createdAt,
       };
     });
@@ -262,6 +284,32 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      const effectiveCompType =
+        parsed.data.compensationType ??
+        (wantsTherapistProfile ? 'COMMISSION_ONLY' : 'SALARY_ONLY');
+      const effectiveSalary =
+        effectiveCompType === 'COMMISSION_ONLY' ? 0 : Number(parsed.data.monthlySalary ?? 0);
+
+      if (effectiveSalary > 0 || wantsTherapistProfile) {
+        await tx.salaryStructure.upsert({
+          where: { staffId: staff.id },
+          create: {
+            organizationId: ctx.organizationId,
+            propertyId,
+            staffId: staff.id,
+            basicSalary: effectiveSalary,
+            currency: 'NGN',
+            effectiveFrom: new Date(),
+            isActive: true,
+            createdBy: actorUserId,
+          },
+          update: {
+            basicSalary: effectiveSalary,
+            isActive: true,
+          },
+        });
+      }
+
       if (wantsTherapistProfile) {
         const primaryLocationId = selectedLocs[0]?.id || defaultLoc.id;
         await tx.spaTherapist.create({
@@ -274,9 +322,12 @@ export async function POST(request: NextRequest) {
             email: normalizedEmail,
             phone: parsed.data.phone || null,
             specialties: parsed.data.specialties ?? [],
-            compensationType: parsed.data.compensationType ?? 'COMMISSION_ONLY',
-            monthlySalary: parsed.data.monthlySalary ?? 0,
-            defaultCommissionPercent: parsed.data.defaultCommissionPercent ?? null,
+            compensationType: effectiveCompType,
+            monthlySalary: effectiveSalary,
+            defaultCommissionPercent:
+              effectiveCompType === 'SALARY_ONLY'
+                ? null
+                : parsed.data.defaultCommissionPercent ?? null,
             acceptingWalkIns: true,
           },
         });
@@ -412,6 +463,64 @@ export async function PATCH(request: NextRequest) {
           outletIds: outletIdsToSync,
           assignedBy: actorUserId,
         });
+      }
+
+      const hasCompUpdate =
+        parsed.data.compensationType !== undefined ||
+        parsed.data.monthlySalary !== undefined ||
+        parsed.data.defaultCommissionPercent !== undefined;
+
+      if (hasCompUpdate) {
+        const linkedTh = await tx.spaTherapist.findFirst({
+          where: { staffId: existing.id, organizationId: existing.organizationId },
+          select: { id: true, compensationType: true, monthlySalary: true, defaultCommissionPercent: true },
+        });
+        const nextCompType =
+          parsed.data.compensationType ??
+          (linkedTh?.compensationType as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION' | undefined) ??
+          'SALARY_ONLY';
+        const nextSalary =
+          nextCompType === 'COMMISSION_ONLY'
+            ? 0
+            : parsed.data.monthlySalary !== undefined
+              ? Number(parsed.data.monthlySalary)
+              : Number(linkedTh?.monthlySalary ?? 0);
+
+        await tx.salaryStructure.upsert({
+          where: { staffId: existing.id },
+          create: {
+            organizationId: existing.organizationId,
+            propertyId: targetPropertyId,
+            staffId: existing.id,
+            basicSalary: nextSalary,
+            currency: 'NGN',
+            effectiveFrom: new Date(),
+            isActive: true,
+            createdBy: actorUserId,
+          },
+          update: {
+            basicSalary: nextSalary,
+            isActive: true,
+          },
+        });
+
+        if (linkedTh) {
+          await tx.spaTherapist.update({
+            where: { id: linkedTh.id },
+            data: {
+              compensationType: nextCompType,
+              monthlySalary: nextSalary,
+              ...(parsed.data.defaultCommissionPercent !== undefined || nextCompType === 'SALARY_ONLY'
+                ? {
+                    defaultCommissionPercent:
+                      nextCompType === 'SALARY_ONLY'
+                        ? null
+                        : parsed.data.defaultCommissionPercent ?? null,
+                  }
+                : {}),
+            },
+          });
+        }
       }
 
       return {

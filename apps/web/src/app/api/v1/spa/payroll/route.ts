@@ -387,7 +387,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const propertyId = searchParams.get('propertyId');
   const spaLocationId = searchParams.get('spaLocationId');
-  const periodKey = searchParams.get('periodKey') || currentPeriodKey();
+  const requestedPeriodKey = searchParams.get('periodKey');
 
   const authRes = await authorizeSpaApi({
     propertyId,
@@ -400,6 +400,46 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    let periodKey = requestedPeriodKey || '';
+    if (!periodKey) {
+      // Prefer the earliest unpaid/pending PayrollPeriod if one exists
+      const unpaidPeriod = await prisma.payrollPeriod.findFirst({
+        where: {
+          organizationId: authRes.ctx.organizationId,
+          propertyId: authRes.ctx.propertyId,
+          status: { not: 'PAID' },
+        },
+        orderBy: { startDate: 'asc' },
+        select: { startDate: true },
+      });
+      if (unpaidPeriod) {
+        const d = new Date(unpaidPeriod.startDate);
+        periodKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      } else {
+        // Early in a new month (days 1-14), default to the previous month if not yet paid
+        const now = new Date();
+        if (now.getUTCDate() <= 14) {
+          const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+          const prevPeriod = await prisma.payrollPeriod.findUnique({
+            where: {
+              organizationId_propertyId_startDate: {
+                organizationId: authRes.ctx.organizationId,
+                propertyId: authRes.ctx.propertyId,
+                startDate: prevStart,
+              },
+            },
+            select: { status: true },
+          });
+          if (!prevPeriod || prevPeriod.status !== 'PAID') {
+            periodKey = `${prevStart.getUTCFullYear()}-${String(prevStart.getUTCMonth() + 1).padStart(2, '0')}`;
+          }
+        }
+        if (!periodKey) {
+          periodKey = currentPeriodKey();
+        }
+      }
+    }
+
     const data = await buildPayrollOverview({
       organizationId: authRes.ctx.organizationId,
       propertyId: authRes.ctx.propertyId,

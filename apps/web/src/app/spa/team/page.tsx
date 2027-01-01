@@ -20,6 +20,25 @@ import { formatNaira } from '@/lib/spa/phase2-types';
 import type { SpaStaffRoleCode, SpaStaffRoleOption } from '@/lib/spa/staff-role-assignment';
 import { SpaPageHeader, spaPrimaryBtnClass } from '@/components/spa/admin/SpaAdminPrimitives';
 import { SpaModal } from '@/components/spa/admin/SpaModal';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+
+const COMPENSATION_OPTIONS = [
+  {
+    value: 'SALARY_ONLY',
+    label: 'Salary Only',
+    description: 'Fixed monthly base salary paid via payroll',
+  },
+  {
+    value: 'COMMISSION_ONLY',
+    label: 'Commission Only',
+    description: 'Percentage or flat rate on completed sessions',
+  },
+  {
+    value: 'SALARY_PLUS_COMMISSION',
+    label: 'Salary + Commission',
+    description: 'Base salary plus commission percentage on completed work',
+  },
+];
 
 type SpaTeamMember = {
   id: string;
@@ -35,10 +54,15 @@ type SpaTeamMember = {
   hasLoginPassword: boolean;
   hasPosPin: boolean;
   outlets: Array<{ id: string; name: string }>;
+  compensationType?: 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION' | string;
+  monthlySalary?: number;
+  defaultCommissionPercent?: number | null;
   therapistProfile?: {
     id: string;
     displayName: string;
     compensationType: string;
+    monthlySalary?: number | string;
+    defaultCommissionPercent?: number | string | null;
   } | null;
 };
 
@@ -80,7 +104,7 @@ export default function SpaTeamPage() {
     spaLocationIds: [] as string[],
     createTherapistProfile: true,
     specialtiesText: 'Swedish Massage, Deep Tissue',
-    compensationType: 'COMMISSION_ONLY' as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
+    compensationType: 'SALARY_ONLY' as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
     monthlySalary: 0,
     defaultCommissionPercent: '' as string | number,
     isActive: true,
@@ -123,10 +147,10 @@ export default function SpaTeamPage() {
       roleName: 'SPA_RECEPTIONIST',
       password: '',
       sendInviteEmail: true,
-        spaLocationIds: locations.map((l) => l.id),
+      spaLocationIds: locations.map((l) => l.id),
       createTherapistProfile: true,
       specialtiesText: 'Swedish Massage, Deep Tissue',
-      compensationType: 'COMMISSION_ONLY',
+      compensationType: 'SALARY_ONLY',
       monthlySalary: 0,
       defaultCommissionPercent: '',
       isActive: true,
@@ -143,6 +167,15 @@ export default function SpaTeamPage() {
       .filter((l) => l.posOutletId && memberOutletIds.has(l.posOutletId))
       .map((l) => l.id);
 
+    const existingComp = (member.compensationType ||
+      member.therapistProfile?.compensationType ||
+      'SALARY_ONLY') as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION';
+    const existingSalary = Number(
+      member.monthlySalary ?? member.therapistProfile?.monthlySalary ?? 0,
+    );
+    const existingComm =
+      member.defaultCommissionPercent ?? member.therapistProfile?.defaultCommissionPercent;
+
     setForm({
       firstName: member.firstName,
       lastName: member.lastName,
@@ -151,12 +184,12 @@ export default function SpaTeamPage() {
       roleName: matchedRole,
       password: '',
       sendInviteEmail: false,
-        spaLocationIds: matchedLocIds.length > 0 ? matchedLocIds : locations.map((l) => l.id),
+      spaLocationIds: matchedLocIds.length > 0 ? matchedLocIds : locations.map((l) => l.id),
       createTherapistProfile: false,
       specialtiesText: '',
-      compensationType: 'COMMISSION_ONLY',
-      monthlySalary: 0,
-      defaultCommissionPercent: '',
+      compensationType: existingComp,
+      monthlySalary: existingSalary,
+      defaultCommissionPercent: existingComm == null ? '' : Number(existingComm),
       isActive: member.isActive,
     });
     setModalOpen(true);
@@ -185,6 +218,12 @@ export default function SpaTeamPage() {
             roleName: form.roleName,
             spaLocationIds: form.spaLocationIds,
             isActive: form.isActive,
+            compensationType: form.compensationType,
+            monthlySalary: form.compensationType === 'COMMISSION_ONLY' ? 0 : Number(form.monthlySalary) || 0,
+            defaultCommissionPercent:
+              form.compensationType === 'SALARY_ONLY' || form.defaultCommissionPercent === ''
+                ? null
+                : Number(form.defaultCommissionPercent),
           }
         : {
             firstName: form.firstName.trim(),
@@ -200,9 +239,11 @@ export default function SpaTeamPage() {
               .map((s) => s.trim())
               .filter(Boolean),
             compensationType: form.compensationType,
-            monthlySalary: Number(form.monthlySalary) || 0,
+            monthlySalary: form.compensationType === 'COMMISSION_ONLY' ? 0 : Number(form.monthlySalary) || 0,
             defaultCommissionPercent:
-              form.defaultCommissionPercent === '' ? null : Number(form.defaultCommissionPercent),
+              form.compensationType === 'SALARY_ONLY' || form.defaultCommissionPercent === ''
+                ? null
+                : Number(form.defaultCommissionPercent),
           };
 
       const res = editingMember
@@ -423,11 +464,16 @@ export default function SpaTeamPage() {
                           {m.firstName} {m.lastName}
                         </div>
                         <div className="text-slate-400">{m.email}</div>
-                        {m.therapistProfile && (
+                        {m.therapistProfile ? (
                           <div className="mt-0.5 text-[10px] text-teal-300">
-                            Therapist Linked ({m.therapistProfile.compensationType.replace(/_/g, ' ')})
+                            Therapist · {m.therapistProfile.compensationType.replace(/_/g, ' ')}
+                            {Number(m.monthlySalary || 0) > 0 ? ` · ${formatNaira(Number(m.monthlySalary))}/mo` : ''}
                           </div>
-                        )}
+                        ) : Number(m.monthlySalary || 0) > 0 ? (
+                          <div className="mt-0.5 text-[10px] text-amber-200/90 tabular-nums">
+                            Salary · {formatNaira(Number(m.monthlySalary))}/mo
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3">
                         {m.employeeId ? (
@@ -680,6 +726,64 @@ export default function SpaTeamPage() {
               </div>
             )}
 
+            {/* Compensation Structure (applies to all staff roles) */}
+            <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0c1624]/80 p-3.5 text-xs">
+              <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                Compensation Structure
+              </span>
+              <SpaSelect
+                value={form.compensationType}
+                onValueChange={(val) =>
+                  setForm({
+                    ...form,
+                    compensationType: val as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
+                  })
+                }
+                options={COMPENSATION_OPTIONS}
+                searchable={false}
+                aria-label="Compensation structure"
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {form.compensationType !== 'COMMISSION_ONLY' && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-300">
+                      Monthly Base Salary (₦)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={form.monthlySalary}
+                      onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
+                      placeholder="e.g. 120000"
+                      className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                    />
+                  </div>
+                )}
+                {form.compensationType !== 'SALARY_ONLY' && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-300">
+                      Default Commission (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      value={form.defaultCommissionPercent}
+                      onChange={(e) => setForm({ ...form, defaultCommissionPercent: e.target.value })}
+                      placeholder="e.g. 20"
+                      className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                    />
+                  </div>
+                )}
+              </div>
+              {form.roleName !== 'SPA_THERAPIST' && form.compensationType !== 'COMMISSION_ONLY' && (
+                <p className="text-[11px] text-slate-400">
+                  Monthly salary syncs automatically with Payroll &amp; Commissions.
+                </p>
+              )}
+            </div>
+
             {!editingMember && form.roleName === 'SPA_THERAPIST' && (
               <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-3.5 space-y-2.5 text-xs">
                 <label className="flex items-center gap-2 font-semibold text-teal-200 cursor-pointer">
@@ -689,53 +793,16 @@ export default function SpaTeamPage() {
                     onChange={(e) => setForm({ ...form, createTherapistProfile: e.target.checked })}
                     className="accent-teal-400"
                   />
-                  Also create booking Therapist Profile &amp; Payroll Setup
+                  Also create booking Therapist Profile
                 </label>
                 {form.createTherapistProfile && (
-                  <div className="grid gap-2 sm:grid-cols-3 pt-1">
-                    <div className="sm:col-span-3">
-                      <input
-                        value={form.specialtiesText}
-                        onChange={(e) => setForm({ ...form, specialtiesText: e.target.value })}
-                        placeholder="Specialties (comma-separated)"
-                        className="w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-white"
-                      />
-                    </div>
-                    <select
-                      value={form.compensationType}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          compensationType: e.target.value as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
-                        })
-                      }
-                      className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2 py-1.5 text-white"
-                    >
-                      <option value="COMMISSION_ONLY">Commission Only</option>
-                      <option value="SALARY_ONLY">Salary Only</option>
-                      <option value="SALARY_PLUS_COMMISSION">Salary + Commission</option>
-                    </select>
-                    {form.compensationType !== 'COMMISSION_ONLY' && (
-                      <input
-                        type="number"
-                        min={0}
-                        value={form.monthlySalary}
-                        onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
-                        placeholder={`Salary (${formatNaira(0)})`}
-                        className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-white"
-                      />
-                    )}
-                    {form.compensationType !== 'SALARY_ONLY' && (
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={form.defaultCommissionPercent}
-                        onChange={(e) => setForm({ ...form, defaultCommissionPercent: e.target.value })}
-                        placeholder="Commission %"
-                        className="rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-white"
-                      />
-                    )}
+                  <div className="pt-1">
+                    <input
+                      value={form.specialtiesText}
+                      onChange={(e) => setForm({ ...form, specialtiesText: e.target.value })}
+                      placeholder="Specialties (comma-separated)"
+                      className="w-full rounded-lg border border-white/[0.09] bg-[#08111e] px-2.5 py-1.5 text-white"
+                    />
                   </div>
                 )}
               </div>

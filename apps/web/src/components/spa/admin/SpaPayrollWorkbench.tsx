@@ -23,6 +23,7 @@ import { formatNaira } from '@/lib/spa/phase2-types';
 import type { SpaPayrollAdjustment, SpaPayrollConfig } from '@hotel-pms/types';
 import { SpaModal } from '@/components/spa/admin/SpaModal';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaMonthPicker, type SpaPeriodBadgeStatus } from '@/components/spa/admin/SpaMonthPicker';
 import { DEFAULT_SPA_PAYROLL_CONFIG } from '@/components/spa/admin/SpaPayrollPolicyModal';
 import {
   spaInputClass,
@@ -103,7 +104,8 @@ export function SpaPayrollWorkbench({
   onDataChanged?: () => void;
   onConfigLoaded?: (config: SpaPayrollConfig, flwConfigured: boolean) => void;
 }) {
-  const [periodKey, setPeriodKey] = useState(currentPeriodKey);
+  const [periodKey, setPeriodKey] = useState<string>('');
+  const [periodStatuses, setPeriodStatuses] = useState<Record<string, SpaPeriodBadgeStatus>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,11 +146,13 @@ export function SpaPayrollWorkbench({
 
   const [flwConfirmStaffIds, setFlwConfirmStaffIds] = useState<string[] | null>(null);
 
-  const loadPayroll = useCallback(async () => {
+  const loadPayroll = useCallback(async (overridePeriodKey?: string) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/v1/spa/payroll?periodKey=${encodeURIComponent(periodKey)}`, {
+      const targetKey = overridePeriodKey !== undefined ? overridePeriodKey : periodKey;
+      const qs = targetKey ? `?periodKey=${encodeURIComponent(targetKey)}` : '';
+      const res = await fetch(`/api/v1/spa/payroll${qs}`, {
         cache: 'no-store',
       });
       const data = await res.json();
@@ -161,7 +165,24 @@ export function SpaPayrollWorkbench({
       setConfig(data.config);
       setFlwConfigured(nextFlw);
       onConfigLoaded?.(data.config, nextFlw);
-      setPeriodLabel(data.periodLabel || periodKey);
+      if (data.periodKey && data.periodKey !== periodKey) {
+        setPeriodKey(data.periodKey);
+      }
+      setPeriodLabel(data.periodLabel || data.periodKey || targetKey);
+      if (Array.isArray(data.periods)) {
+        const nextStatuses: Record<string, SpaPeriodBadgeStatus> = {};
+        for (const p of data.periods as Array<{ startDate?: string; status?: string; paymentStatus?: string }>) {
+          if (!p.startDate) continue;
+          const d = new Date(p.startDate);
+          if (Number.isNaN(d.getTime())) continue;
+          const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+          if (p.status === 'PAID' || p.paymentStatus === 'SETTLED') nextStatuses[key] = 'PAID';
+          else if (p.paymentStatus === 'FAILED') nextStatuses[key] = 'FAILED';
+          else if (p.status === 'PROCESSING' || p.paymentStatus === 'PROCESSING') nextStatuses[key] = 'PROCESSING';
+          else nextStatuses[key] = 'PENDING';
+        }
+        setPeriodStatuses(nextStatuses);
+      }
       setMembers(data.members ?? []);
       setAdjustments(data.adjustments ?? []);
       setSelectedStaffIds([]);
@@ -555,12 +576,11 @@ export function SpaPayrollWorkbench({
     <div className="space-y-4 p-3.5 sm:space-y-5 sm:p-5">
       {/* Top Operational Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <input
-          type="month"
-          value={periodKey}
-          onChange={(e) => setPeriodKey(e.target.value)}
-          aria-label="Payroll month"
-          className={`${spaInputClass} h-10 w-full [color-scheme:dark] sm:h-9 sm:w-44`}
+        <SpaMonthPicker
+          value={periodKey || currentPeriodKey()}
+          onChange={(nextKey) => setPeriodKey(nextKey)}
+          periodStatuses={periodStatuses}
+          disabled={loading}
         />
         {!flwConfigured && config.payoutMode !== 'MANUAL_RECORD' && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
