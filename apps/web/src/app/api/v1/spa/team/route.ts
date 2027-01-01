@@ -92,6 +92,7 @@ export async function GET(request: NextRequest) {
         where: {
           organizationId: ctx.organizationId,
           propertyAccess: { has: ctx.propertyId },
+          isActive: true,
           deletedAt: null,
         },
         include: {
@@ -102,7 +103,12 @@ export async function GET(request: NextRequest) {
         orderBy: [{ createdAt: 'desc' }],
       }),
       prisma.spaTherapist.findMany({
-        where: { organizationId: ctx.organizationId, propertyId: ctx.propertyId, staffId: { not: null } },
+        where: {
+          organizationId: ctx.organizationId,
+          propertyId: ctx.propertyId,
+          isActive: true,
+          staffId: { not: null },
+        },
         select: { id: true, staffId: true, displayName: true, compensationType: true },
       }),
     ]);

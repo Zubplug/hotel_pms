@@ -30,6 +30,7 @@ import {
   SpaPageHeader,
 } from '@/components/spa/admin/SpaAdminPrimitives';
 import { PosWalkInGuestModal } from '@/components/spa/pos/PosWalkInGuestModal';
+import { SpaQuickBookingModal } from '@/components/spa/SpaQuickBookingModal';
 
 type CustomerRow = {
   id: string;
@@ -126,6 +127,7 @@ export function SpaCustomer360View({
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [profileTab, setProfileTab] = useState<ProfileTab>('OVERVIEW');
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [bookingCustomer, setBookingCustomer] = useState<CustomerRow | null>(null);
 
   const loadDirectory = useCallback(
     async (searchTerm = '') => {
@@ -385,20 +387,23 @@ export function SpaCustomer360View({
 
           {/* Quick Actions */}
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Link
-              href={registerHref}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 px-3.5 text-xs font-bold text-[#041410] transition hover:brightness-105"
-            >
-              <ShoppingBag className="h-3.5 w-3.5" />
-              New Sale
-            </Link>
-            <Link
-              href={bookHref}
+            {mode === 'POS' && isDesktopMode && (
+              <Link
+                href={registerHref}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 px-3.5 text-xs font-bold text-[#041410] transition hover:brightness-105"
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                New Sale
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setBookingCustomer(customer)}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-teal-400/35 bg-teal-500/15 px-3.5 text-xs font-semibold text-teal-100 hover:bg-teal-500/25"
             >
               <CalendarPlus className="h-3.5 w-3.5" />
               Book Visit
-            </Link>
+            </button>
             {waUrl && (
               <a
                 href={waUrl}
@@ -856,6 +861,26 @@ export function SpaCustomer360View({
         onCreated={() => {
           void loadDirectory(query);
         }}
+      />
+      <SpaQuickBookingModal
+        open={Boolean(bookingCustomer)}
+        onClose={() => setBookingCustomer(null)}
+        onBooked={() => {
+          setBookingCustomer(null);
+          void loadDirectory(query);
+        }}
+        initialSource={mode === 'POS' ? 'WALK_IN' : 'FRONT_DESK'}
+        canAccessPos={mode === 'POS' && isDesktopMode}
+        initialCustomer={
+          bookingCustomer
+            ? {
+                guestId: bookingCustomer.id,
+                name: `${bookingCustomer.firstName} ${bookingCustomer.lastName}`.trim(),
+                phone: bookingCustomer.phone ?? null,
+                email: bookingCustomer.email ?? null,
+              }
+            : null
+        }
       />
     </div>
   );

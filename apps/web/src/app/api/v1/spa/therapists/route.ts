@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
   const therapists = await prisma.spaTherapist.findMany({
     where: {
       organizationId: ctx.organizationId,
+      isActive: true,
       ...(ctx.propertyId ? { propertyId: ctx.propertyId } : {}),
       ...(locationId ? { spaLocationId: locationId } : {}),
     },

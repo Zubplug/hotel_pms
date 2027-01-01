@@ -123,6 +123,7 @@ export function SpaQuickBookingModal({
   initialSource = 'FRONT_DESK',
   canAccessPos = false,
   snapshot: externalSnapshot,
+  initialCustomer,
 }: {
   open: boolean;
   onClose: () => void;
@@ -130,6 +131,12 @@ export function SpaQuickBookingModal({
   initialSource?: BookingSource;
   canAccessPos?: boolean;
   snapshot?: SpaSnapshotPayload | null;
+  initialCustomer?: {
+    guestId: string;
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
 }) {
   const router = useRouter();
   const { provider, isDesktopMode } = useLodgeCoreProvider();
@@ -195,12 +202,19 @@ export function SpaQuickBookingModal({
     setDeliveryMode('IN_SPA');
     setDeliveryAddress('');
     setCustomerQuery('');
-    setSelectedGuestId(null);
+    setSelectedGuestId(initialCustomer?.guestId ?? null);
     setSelectedReservationId(null);
     setRoomNumber('');
-    setCustomerName('');
-    setCustomerPhone('');
-    setCustomerEmail('');
+    if (initialCustomer) {
+      setCustomerType('EXTERNAL');
+      setCustomerName(initialCustomer.name);
+      setCustomerPhone(initialCustomer.phone ?? '');
+      setCustomerEmail(initialCustomer.email ?? '');
+    } else {
+      setCustomerName('');
+      setCustomerPhone('');
+      setCustomerEmail('');
+    }
 
     let cancelled = false;
     const load = async () => {
@@ -222,7 +236,7 @@ export function SpaQuickBookingModal({
     return () => {
       cancelled = true;
     };
-  }, [open, initialSource, provider.spa, externalSnapshot]);
+  }, [open, initialSource, provider.spa, externalSnapshot, initialCustomer]);
 
   const activeServices = useMemo(
     () => (snapshot?.services ?? []).filter((s) => s.isActive !== false),
