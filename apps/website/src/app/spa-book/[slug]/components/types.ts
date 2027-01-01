@@ -37,6 +37,8 @@ export type SpaInfo = {
   propertyType: string;
   organizationName: string;
   logoUrl?: string | null;
+  appIconUrl?: string | null;
+  openingImageUrl?: string | null;
   primaryColor: string;
   phone?: string | null;
   email?: string | null;

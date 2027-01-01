@@ -10,8 +10,11 @@ import {
   extractEnabledHubCategories,
   extractHeroImageUrl,
   extractHubImages,
+  extractSpaAppIconUrl,
   extractSpaDeliveryZones,
+  extractSpaLogoUrl,
   extractSpaOnlinePaymentMode,
+  extractSpaOpeningImageUrl,
   extractSpaOperatingMode,
   extractSpaMobileDispatchConfig,
   extractTherapistPhotoMeta,
@@ -247,7 +250,14 @@ export async function GET(
       ),
       heroImageUrl: await signPublicCatalogUrl(extractHeroImageUrl(location.deliveryFeeConfig)),
       organizationName: property.bookingSite?.siteName || organization.name,
-      logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,
+      logoUrl: await signPublicCatalogUrl(
+        extractSpaLogoUrl(location.deliveryFeeConfig) ||
+          property.bookingSite?.logoUrl ||
+          organization.logoUrl ||
+          null,
+      ),
+      appIconUrl: await signPublicCatalogUrl(extractSpaAppIconUrl(location.deliveryFeeConfig)),
+      openingImageUrl: await signPublicCatalogUrl(extractSpaOpeningImageUrl(location.deliveryFeeConfig)),
       primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#1E6B5C",
     },
     locations: locations.map((l) => ({

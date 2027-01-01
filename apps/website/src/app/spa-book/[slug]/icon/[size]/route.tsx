@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 import { NextResponse, type NextRequest } from "next/server";
+import { signPublicCatalogUrl } from "@hotel-pms/storage";
+import { extractSpaAppIconUrl, extractSpaLogoUrl } from "@hotel-pms/types";
 import { resolvePublicSpaTarget } from "@/lib/spa-booking";
 
 export const runtime = "nodejs";
@@ -54,7 +56,13 @@ export async function GET(req: NextRequest, context: { params: Promise<{ slug: s
       : "/spa-portal/icon-192.png";
 
   const resolved = await resolvePublicSpaTarget(slug).catch(() => null);
-  const logoUrl = resolved?.property.bookingSite?.logoUrl || resolved?.organization.logoUrl || null;
+  const rawIconUrl =
+    extractSpaAppIconUrl(resolved?.location.deliveryFeeConfig) ||
+    extractSpaLogoUrl(resolved?.location.deliveryFeeConfig) ||
+    resolved?.property.bookingSite?.logoUrl ||
+    resolved?.organization.logoUrl ||
+    null;
+  const logoUrl = rawIconUrl ? await signPublicCatalogUrl(rawIconUrl) : null;
   const brandColor = safeHex(
     resolved?.property.bookingSite?.primaryColor || resolved?.organization.primaryColor,
     "#16241e",

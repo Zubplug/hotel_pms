@@ -724,7 +724,7 @@ export function SpaPortalShell({
           else router.push(spaPortalHref(slug, "", { location: locParam }));
         }}
       />
-      <InstallPrompt slug={slug} displaySpaName={displaySpaName} logoUrl={spa.logoUrl} />
+      <InstallPrompt slug={slug} displaySpaName={displaySpaName} logoUrl={spa.appIconUrl || spa.logoUrl} />
     </div>
   );
 }

@@ -11,8 +11,11 @@ import {
   extractEnabledHubCategories,
   extractHeroImageUrl,
   extractHubImages,
+  extractSpaAppIconUrl,
   extractSpaDeliveryZones,
+  extractSpaLogoUrl,
   extractSpaOnlinePaymentMode,
+  extractSpaOpeningImageUrl,
   extractSpaOperatingMode,
   extractSpaMobileDispatchConfig,
   extractTherapistPhotoMeta,
@@ -63,6 +66,11 @@ export async function buildSpaPageMetadata(params: {
   const orgName =
     resolved?.property.bookingSite?.siteName || resolved?.organization.name || "LodgeCore";
   const encodedSlug = encodeURIComponent(slug);
+  const rawShareImage =
+    extractSpaOpeningImageUrl(resolved?.location.deliveryFeeConfig) ||
+    extractHeroImageUrl(resolved?.location.deliveryFeeConfig) ||
+    null;
+  const shareImageUrl = rawShareImage ? await signPublicCatalogUrl(rawShareImage) : null;
 
   const title = sectionTitle
     ? `${sectionTitle} — ${spaName}`
@@ -90,6 +98,13 @@ export async function buildSpaPageMetadata(params: {
     openGraph: {
       title: sectionTitle ? `${sectionTitle} | ${spaName}` : `${spaName} | ${orgName}`,
       description,
+      ...(shareImageUrl ? { images: [{ url: shareImageUrl, alt: spaName }] } : {}),
+    },
+    twitter: {
+      card: shareImageUrl ? "summary_large_image" : "summary",
+      title: sectionTitle ? `${sectionTitle} | ${spaName}` : `${spaName} | ${orgName}`,
+      description,
+      ...(shareImageUrl ? { images: [shareImageUrl] } : {}),
     },
   };
 }
@@ -378,7 +393,14 @@ export async function loadSpaPortalData(
       code: location.code,
       propertyType: property.propertyType,
       organizationName: property.bookingSite?.siteName || organization.name,
-      logoUrl: property.bookingSite?.logoUrl || organization.logoUrl || null,
+      logoUrl: await signPublicCatalogUrl(
+        extractSpaLogoUrl(location.deliveryFeeConfig) ||
+          property.bookingSite?.logoUrl ||
+          organization.logoUrl ||
+          null,
+      ),
+      appIconUrl: await signPublicCatalogUrl(extractSpaAppIconUrl(location.deliveryFeeConfig)),
+      openingImageUrl: await signPublicCatalogUrl(extractSpaOpeningImageUrl(location.deliveryFeeConfig)),
       primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#1E6B5C",
       phone: property.phone || null,
       email: property.email || null,

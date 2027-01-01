@@ -10,9 +10,12 @@ import {
   extractEnabledHubCategories,
   extractHeroImageUrl,
   extractHubImages,
+  extractSpaAppIconUrl,
   extractSpaDeliveryZones,
+  extractSpaLogoUrl,
   extractSpaMobileDispatchConfig,
   extractSpaOnlinePaymentMode,
+  extractSpaOpeningImageUrl,
   extractSpaOperatingMode,
   resolveDisplaySpaName,
   spaDeliveryZoneSchema,
@@ -72,6 +75,9 @@ const updateLocationSchema = z.object({
   enabledHubCategories: enabledHubCategoriesSchema,
   hubImages: hubImagesSchema,
   heroImageUrl: z.string().trim().max(1500).nullable().optional(),
+  logoUrl: z.string().trim().max(1500).nullable().optional(),
+  appIconUrl: z.string().trim().max(1500).nullable().optional(),
+  openingImageUrl: z.string().trim().max(1500).nullable().optional(),
   deliveryZones: deliveryZonesSchema,
   onlinePaymentMode: spaOnlinePaymentModeSchema.optional(),
   operatingMode: spaOperatingModeSchema.optional(),
@@ -142,6 +148,9 @@ export async function GET(request: NextRequest) {
       enabledHubCategories: extractEnabledHubCategories(loc.deliveryFeeConfig),
       hubImages: await signHubImages(loc.deliveryFeeConfig),
       heroImageUrl: await signPublicCatalogUrl(extractHeroImageUrl(loc.deliveryFeeConfig)),
+      logoUrl: await signPublicCatalogUrl(extractSpaLogoUrl(loc.deliveryFeeConfig)),
+      appIconUrl: await signPublicCatalogUrl(extractSpaAppIconUrl(loc.deliveryFeeConfig)),
+      openingImageUrl: await signPublicCatalogUrl(extractSpaOpeningImageUrl(loc.deliveryFeeConfig)),
       deliveryZones: extractSpaDeliveryZones(loc.deliveryFeeConfig),
       onlinePaymentMode: extractSpaOnlinePaymentMode(loc.deliveryFeeConfig),
       operatingMode: extractSpaOperatingMode(loc.deliveryFeeConfig),
@@ -297,6 +306,9 @@ export async function PATCH(request: NextRequest) {
       parsed.data.enabledHubCategories !== undefined ||
       parsed.data.hubImages !== undefined ||
       parsed.data.heroImageUrl !== undefined ||
+      parsed.data.logoUrl !== undefined ||
+      parsed.data.appIconUrl !== undefined ||
+      parsed.data.openingImageUrl !== undefined ||
       parsed.data.deliveryZones !== undefined ||
       parsed.data.onlinePaymentMode !== undefined ||
       parsed.data.operatingMode !== undefined ||
@@ -338,6 +350,17 @@ export async function PATCH(request: NextRequest) {
           existingConfig.heroImageUrl = clean;
         } else {
           delete existingConfig.heroImageUrl;
+        }
+      }
+      for (const field of ['logoUrl', 'appIconUrl', 'openingImageUrl'] as const) {
+        const val = parsed.data[field];
+        if (val !== undefined) {
+          const clean = val ? canonicalizeCatalogUrl(val) : null;
+          if (clean) {
+            existingConfig[field] = clean;
+          } else {
+            delete existingConfig[field];
+          }
         }
       }
       if (parsed.data.deliveryZones !== undefined) {
@@ -424,6 +447,9 @@ export async function PATCH(request: NextRequest) {
         enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
         hubImages: await signHubImages(location.deliveryFeeConfig),
         heroImageUrl: await signPublicCatalogUrl(extractHeroImageUrl(location.deliveryFeeConfig)),
+        logoUrl: await signPublicCatalogUrl(extractSpaLogoUrl(location.deliveryFeeConfig)),
+        appIconUrl: await signPublicCatalogUrl(extractSpaAppIconUrl(location.deliveryFeeConfig)),
+        openingImageUrl: await signPublicCatalogUrl(extractSpaOpeningImageUrl(location.deliveryFeeConfig)),
         deliveryZones: extractSpaDeliveryZones(location.deliveryFeeConfig),
         onlinePaymentMode: extractSpaOnlinePaymentMode(location.deliveryFeeConfig),
         operatingMode: extractSpaOperatingMode(location.deliveryFeeConfig),

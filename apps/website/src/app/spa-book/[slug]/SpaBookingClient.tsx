@@ -1447,7 +1447,7 @@ export function SpaBookingClient(props: {
         portalData={portalData}
         onNavigate={navigateTab}
       />
-      <InstallPrompt slug={slug} displaySpaName={displaySpaName} logoUrl={spa.logoUrl} />
+      <InstallPrompt slug={slug} displaySpaName={displaySpaName} logoUrl={spa.appIconUrl || spa.logoUrl} />
     </div>
   );
 }

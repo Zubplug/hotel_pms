@@ -648,6 +648,33 @@ export function extractHeroImageUrl(config: unknown): string | null {
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
 }
 
+/**
+ * Extracts admin-configured custom portal header logo URL from SpaLocation.deliveryFeeConfig.
+ */
+export function extractSpaLogoUrl(config: unknown): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const raw = (config as Record<string, unknown>).logoUrl;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+/**
+ * Extracts admin-configured custom PWA install/app icon URL from SpaLocation.deliveryFeeConfig.
+ */
+export function extractSpaAppIconUrl(config: unknown): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const raw = (config as Record<string, unknown>).appIconUrl;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+/**
+ * Extracts admin-configured custom portal opening/social-share image URL from SpaLocation.deliveryFeeConfig.
+ */
+export function extractSpaOpeningImageUrl(config: unknown): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const raw = (config as Record<string, unknown>).openingImageUrl;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
 /** Extracts strictly numeric delivery surcharge entries without non-numeric metadata keys. */
 export function extractDeliveryFeeNumbers(config: unknown): Record<string, number> {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return {};

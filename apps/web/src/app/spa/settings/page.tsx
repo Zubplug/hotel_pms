@@ -54,6 +54,9 @@ type SpaLocationItem = {
   enabledHubCategories?: SpaServiceHubKey[] | null;
   hubImages?: Partial<Record<SpaServiceHubKey, string>>;
   heroImageUrl?: string | null;
+  logoUrl?: string | null;
+  appIconUrl?: string | null;
+  openingImageUrl?: string | null;
   deliveryZones?: Array<{
     id: string;
     name: string;
@@ -245,6 +248,9 @@ export default function SpaSettingsPage() {
   const [hubDraft, setHubDraft] = useState<SpaServiceHubKey[] | null>(null);
   const [hubImagesDraft, setHubImagesDraft] = useState<Partial<Record<SpaServiceHubKey, string | null>>>({});
   const [heroImageDraft, setHeroImageDraft] = useState<string>('');
+  const [logoDraft, setLogoDraft] = useState<string>('');
+  const [appIconDraft, setAppIconDraft] = useState<string>('');
+  const [openingImageDraft, setOpeningImageDraft] = useState<string>('');
   const [savingHub, setSavingHub] = useState(false);
 
   // Online booking toggle busy state
@@ -408,6 +414,9 @@ export default function SpaSettingsPage() {
     setHubDraft(Array.isArray(loc.enabledHubCategories) ? [...loc.enabledHubCategories] : null);
     setHubImagesDraft(loc.hubImages ? { ...loc.hubImages } : {});
     setHeroImageDraft(loc.heroImageUrl ?? '');
+    setLogoDraft(loc.logoUrl ?? '');
+    setAppIconDraft(loc.appIconUrl ?? '');
+    setOpeningImageDraft(loc.openingImageUrl ?? '');
   }
 
   function toggleHubCategory(key: SpaServiceHubKey) {
@@ -544,6 +553,9 @@ export default function SpaSettingsPage() {
       enabledHubCategories: payload,
       hubImages: hubImagesDraft,
       heroImageUrl: heroImageDraft.trim() || null,
+      logoUrl: logoDraft.trim() || null,
+      appIconUrl: appIconDraft.trim() || null,
+      openingImageUrl: openingImageDraft.trim() || null,
     });
     setSavingHub(false);
     if (res.error) {
@@ -1879,15 +1891,47 @@ export default function SpaSettingsPage() {
         }
       >
         <div className="space-y-3">
-          <div className="rounded-xl border border-[#d894a3]/25 bg-[#0c1624] p-3.5">
-            <SpaImageInput
-              label="Portal Hero Banner Image (optional)"
-              value={heroImageDraft}
-              onChange={(nextUrl) => setHeroImageDraft(nextUrl)}
-            />
-            <p className="mt-2 text-[11px] text-slate-400">
-              Wide landscape photo recommended. Leave empty to use the default hero image. The hero headline description updates automatically to match the services enabled below.
-            </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-[#d894a3]/25 bg-[#0c1624] p-3.5">
+              <SpaImageInput
+                label="Header Logo (optional)"
+                value={logoDraft}
+                onChange={(nextUrl) => setLogoDraft(nextUrl)}
+              />
+              <p className="mt-2 text-[11px] text-slate-400">
+                Shown in the portal header bar and used as the fallback app icon.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#d894a3]/25 bg-[#0c1624] p-3.5">
+              <SpaImageInput
+                label="PWA App Icon (optional)"
+                value={appIconDraft}
+                onChange={(nextUrl) => setAppIconDraft(nextUrl)}
+              />
+              <p className="mt-2 text-[11px] text-slate-400">
+                Square image (512×512 PNG recommended) for app install prompt, home screen icon &amp; favicon.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#d894a3]/25 bg-[#0c1624] p-3.5">
+              <SpaImageInput
+                label="Portal Hero Banner Image (optional)"
+                value={heroImageDraft}
+                onChange={(nextUrl) => setHeroImageDraft(nextUrl)}
+              />
+              <p className="mt-2 text-[11px] text-slate-400">
+                Wide landscape photo for the main landing banner. Hero copy updates automatically from enabled services.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#d894a3]/25 bg-[#0c1624] p-3.5">
+              <SpaImageInput
+                label="Opening / Share Image (optional)"
+                value={openingImageDraft}
+                onChange={(nextUrl) => setOpeningImageDraft(nextUrl)}
+              />
+              <p className="mt-2 text-[11px] text-slate-400">
+                Shown when opening or sharing your link (WhatsApp, social previews). Falls back to Hero Banner.
+              </p>
+            </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {SPA_SERVICE_HUB_KEYS.map((key) => {

@@ -82,6 +82,7 @@ export function InstallPrompt({
   const [ios, setIos] = useState(false);
   const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const deferredRef = useRef<BeforeInstallPromptEvent | null>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -241,11 +242,12 @@ export function InstallPrompt({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            {logoUrl ? (
+            {logoUrl && !logoFailed ? (
               <img
                 src={logoUrl}
                 alt={displaySpaName}
                 className="h-12 w-12 shrink-0 rounded-2xl object-cover ring-1 ring-[color:var(--line)]"
+                onError={() => setLogoFailed(true)}
               />
             ) : (
               <span
