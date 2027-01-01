@@ -35,6 +35,7 @@ import {
 } from '@/components/spa/admin/SpaAdminPrimitives';
 import { SpaModal } from '@/components/spa/admin/SpaModal';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaImageInput } from '@/components/spa/SpaImageInput';
 
 type SpaLocationItem = {
   id: string;
@@ -51,6 +52,8 @@ type SpaLocationItem = {
     PRODUCT_DELIVERY?: number;
   } | null;
   enabledHubCategories?: SpaServiceHubKey[] | null;
+  hubImages?: Partial<Record<SpaServiceHubKey, string>>;
+  heroImageUrl?: string | null;
   deliveryZones?: Array<{
     id: string;
     name: string;
@@ -240,6 +243,8 @@ export default function SpaSettingsPage() {
   // Customer Portal Service Hub modal
   const [hubLoc, setHubLoc] = useState<SpaLocationItem | null>(null);
   const [hubDraft, setHubDraft] = useState<SpaServiceHubKey[] | null>(null);
+  const [hubImagesDraft, setHubImagesDraft] = useState<Partial<Record<SpaServiceHubKey, string | null>>>({});
+  const [heroImageDraft, setHeroImageDraft] = useState<string>('');
   const [savingHub, setSavingHub] = useState(false);
 
   // Online booking toggle busy state
@@ -401,6 +406,8 @@ export default function SpaSettingsPage() {
   function openHubModal(loc: SpaLocationItem) {
     setHubLoc(loc);
     setHubDraft(Array.isArray(loc.enabledHubCategories) ? [...loc.enabledHubCategories] : null);
+    setHubImagesDraft(loc.hubImages ? { ...loc.hubImages } : {});
+    setHeroImageDraft(loc.heroImageUrl ?? '');
   }
 
   function toggleHubCategory(key: SpaServiceHubKey) {
@@ -535,6 +542,8 @@ export default function SpaSettingsPage() {
     const res = await provider.spa.mutateSetup('locations', 'PATCH', {
       id: hubLoc.id,
       enabledHubCategories: payload,
+      hubImages: hubImagesDraft,
+      heroImageUrl: heroImageDraft.trim() || null,
     });
     setSavingHub(false);
     if (res.error) {
@@ -1870,32 +1879,57 @@ export default function SpaSettingsPage() {
         }
       >
         <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="rounded-xl border border-[#d894a3]/25 bg-[#0c1624] p-3.5">
+            <SpaImageInput
+              label="Portal Hero Banner Image (optional)"
+              value={heroImageDraft}
+              onChange={(nextUrl) => setHeroImageDraft(nextUrl)}
+            />
+            <p className="mt-2 text-[11px] text-slate-400">
+              Wide landscape photo recommended. Leave empty to use the default hero image. The hero headline description updates automatically to match the services enabled below.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {SPA_SERVICE_HUB_KEYS.map((key) => {
               const meta = SPA_SERVICE_HUB_META[key];
               const checked = hubDraft === null ? true : hubDraft.includes(key);
+              const imgValue = hubImagesDraft[key] ?? '';
               return (
-                <label
+                <div
                   key={key}
-                  className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs transition ${
+                  className={`flex flex-col gap-2.5 rounded-xl border p-3 text-xs transition ${
                     checked
-                      ? 'border-[#d894a3]/40 bg-[#d894a3]/[0.1] text-white'
-                      : 'border-white/[0.07] bg-[#0c1624] text-slate-400 hover:border-white/[0.14]'
+                      ? 'border-[#d894a3]/40 bg-[#d894a3]/[0.08] text-white'
+                      : 'border-white/[0.07] bg-[#0c1624] text-slate-400'
                   }`}
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleHubCategory(key)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#d894a3]"
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-semibold leading-tight">{meta.label}</span>
-                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
-                      {meta.description}
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleHubCategory(key)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#d894a3]"
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-semibold leading-tight">{meta.label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-slate-400">
+                        {meta.description}
+                      </span>
                     </span>
-                  </span>
-                </label>
+                  </label>
+                  <div className="border-t border-white/[0.07] pt-2">
+                    <SpaImageInput
+                      label="Custom cover image (optional)"
+                      value={imgValue}
+                      onChange={(nextUrl) =>
+                        setHubImagesDraft((prev) => ({
+                          ...prev,
+                          [key]: nextUrl || null,
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
               );
             })}
           </div>

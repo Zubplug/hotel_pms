@@ -621,6 +621,33 @@ export function extractEnabledHubCategories(config: unknown): SpaServiceHubKey[]
   return Array.from(seen);
 }
 
+/**
+ * Extracts admin-configured custom Service Hub cover image URLs from SpaLocation.deliveryFeeConfig.
+ */
+export function extractHubImages(config: unknown): Partial<Record<SpaServiceHubKey, string>> {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return {};
+  const raw = (config as Record<string, unknown>).hubImages;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const validSet = new Set<string>(SPA_SERVICE_HUB_KEYS);
+  const out: Partial<Record<SpaServiceHubKey, string>> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const normalized = k.trim().toUpperCase();
+    if (validSet.has(normalized) && typeof v === 'string' && v.trim()) {
+      out[normalized as SpaServiceHubKey] = v.trim();
+    }
+  }
+  return out;
+}
+
+/**
+ * Extracts admin-configured custom portal Hero banner image URL from SpaLocation.deliveryFeeConfig.
+ */
+export function extractHeroImageUrl(config: unknown): string | null {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
+  const raw = (config as Record<string, unknown>).heroImageUrl;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
 /** Extracts strictly numeric delivery surcharge entries without non-numeric metadata keys. */
 export function extractDeliveryFeeNumbers(config: unknown): Record<string, number> {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return {};

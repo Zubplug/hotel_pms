@@ -8,6 +8,8 @@ import { detectVisitorCountryFromHeaders } from "@/lib/visitor-country";
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  extractHeroImageUrl,
+  extractHubImages,
   extractSpaDeliveryZones,
   extractSpaOnlinePaymentMode,
   extractSpaOperatingMode,
@@ -234,6 +236,16 @@ export async function GET(
         req.nextUrl.searchParams.get("country")?.toUpperCase() ||
         detectVisitorCountryFromHeaders(req.headers),
       enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
+      hubImages: Object.fromEntries(
+        (
+          await Promise.all(
+            Object.entries(extractHubImages(location.deliveryFeeConfig)).map(
+              async ([k, url]) => [k, await signPublicCatalogUrl(url)] as const,
+            ),
+          )
+        ).filter((entry): entry is readonly [string, string] => Boolean(entry[1])),
+      ),
+      heroImageUrl: await signPublicCatalogUrl(extractHeroImageUrl(location.deliveryFeeConfig)),
       organizationName: property.bookingSite?.siteName || organization.name,
       logoUrl: property.bookingSite?.logoUrl || organization.logoUrl,
       primaryColor: property.bookingSite?.primaryColor || organization.primaryColor || "#1E6B5C",

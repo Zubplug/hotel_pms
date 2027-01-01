@@ -65,6 +65,8 @@ export type SpaInfo = {
   visitorCountry?: string | null;
   enabledHubCategories?: SpaServiceHubKey[] | null;
   activeHubCategories?: SpaServiceHubKey[];
+  hubImages?: Partial<Record<SpaServiceHubKey, string>>;
+  heroImageUrl?: string | null;
 };
 
 export function isHubCategoryEnabled(

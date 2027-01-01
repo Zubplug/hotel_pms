@@ -216,10 +216,15 @@ export function HomeView({
       {/* ── A. Premium Welcome Banner ────────────────────────────────── */}
       <section className="spa-rise relative overflow-hidden rounded-[28px] shadow-[0_24px_56px_-28px_rgba(16,32,26,0.55)]">
         <img
-          src={SPA_ASSETS.hero}
+          src={spa.heroImageUrl || SPA_ASSETS.hero}
           alt={displaySpaName}
           className="absolute inset-0 h-full w-full object-cover"
           loading="eager"
+          onError={(e) => {
+            if (e.currentTarget.src !== SPA_ASSETS.hero) {
+              e.currentTarget.src = SPA_ASSETS.hero;
+            }
+          }}
         />
         <div
           aria-hidden="true"
@@ -251,7 +256,24 @@ export function HomeView({
               Your quiet ritual starts here.
             </h1>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
-              Discover spa treatments, skincare essentials, specialist consultations, salon, beauty and grooming — all in one calm place.
+              {(() => {
+                const offerings: string[] = [];
+                if (isHubCategoryEnabled(spa, "TREATMENTS")) offerings.push("spa treatments");
+                if (isHubCategoryEnabled(spa, "PRODUCTS")) offerings.push("skincare essentials");
+                if (isHubCategoryEnabled(spa, "CONSULTATIONS")) offerings.push("specialist consultations");
+                if (isHubCategoryEnabled(spa, "SALON")) offerings.push("salon services");
+                if (isHubCategoryEnabled(spa, "BEAUTY_MAINTENANCE")) offerings.push("beauty care");
+                if (isHubCategoryEnabled(spa, "BARBER")) offerings.push("grooming");
+                if (isHubCategoryEnabled(spa, "PACKAGES")) offerings.push("curated packages");
+                if (offerings.length === 0) {
+                  return "Experience restorative care tailored to your comfort — all in one calm place.";
+                }
+                if (offerings.length === 1) {
+                  return `Discover ${offerings[0]} tailored to your comfort — all in one calm place.`;
+                }
+                const list = `${offerings.slice(0, -1).join(", ")} and ${offerings[offerings.length - 1]}`;
+                return `Discover ${list} — all in one calm place.`;
+              })()}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
               {(() => {
@@ -396,6 +418,12 @@ export function HomeView({
           const packagesFullMobile = showPackages && visibleImageCount % 2 === 1;
           const desktopCols = visibleImageCount + 2 === 8 ? "lg:grid-cols-4" : "lg:grid-cols-3";
 
+          const hubSrc = (key: keyof NonNullable<typeof spa.hubImages>, fallback: string) =>
+            spa.hubImages?.[key] || fallback;
+          const hubImgError = (fallback: string) => (e: React.SyntheticEvent<HTMLImageElement>) => {
+            if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+          };
+
           return (
             <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${desktopCols}`}>
               {/* 1. Spa Treatments */}
@@ -407,10 +435,11 @@ export function HomeView({
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
                     <img
-                      src={SPA_ASSETS.treatments}
+                      src={hubSrc("TREATMENTS", SPA_ASSETS.treatments)}
                       alt="Spa Treatments"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       loading="eager"
+                      onError={hubImgError(SPA_ASSETS.treatments)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
                     <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
@@ -440,10 +469,11 @@ export function HomeView({
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
                     <img
-                      src={SPA_ASSETS.products}
+                      src={hubSrc("PRODUCTS", SPA_ASSETS.products)}
                       alt="Skincare and Retail Products"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       loading="eager"
+                      onError={hubImgError(SPA_ASSETS.products)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
                     <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
@@ -473,10 +503,11 @@ export function HomeView({
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-[#efe8da] sm:h-36">
                     <img
-                      src={SPA_ASSETS.consultation}
+                      src={hubSrc("CONSULTATIONS", SPA_ASSETS.consultation)}
                       alt="Specialist Consultation"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       loading="eager"
+                      onError={hubImgError(SPA_ASSETS.consultation)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
                     <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[color:var(--brand-text)] shadow-sm backdrop-blur">
@@ -506,10 +537,11 @@ export function HomeView({
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-[#f5ebe5] sm:h-36">
                     <img
-                      src={SPA_ASSETS.salon}
+                      src={hubSrc("SALON", SPA_ASSETS.salon)}
                       alt="Salon and Beauty"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       loading="lazy"
+                      onError={hubImgError(SPA_ASSETS.salon)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
                     <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#8a5646] shadow-sm backdrop-blur">
@@ -539,10 +571,11 @@ export function HomeView({
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-[#f5ebee] sm:h-36">
                     <img
-                      src={SPA_ASSETS.beautyMaintenance}
+                      src={hubSrc("BEAUTY_MAINTENANCE", SPA_ASSETS.beautyMaintenance)}
                       alt="Beauty and Maintenance"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       loading="lazy"
+                      onError={hubImgError(SPA_ASSETS.beautyMaintenance)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/32 via-transparent to-transparent" />
                     <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#864556] shadow-sm backdrop-blur">
@@ -572,10 +605,11 @@ export function HomeView({
                 >
                   <div className="relative h-28 w-full overflow-hidden bg-[#2b2018] sm:h-36">
                     <img
-                      src={SPA_ASSETS.barber}
+                      src={hubSrc("BARBER", SPA_ASSETS.barber)}
                       alt="Barber Services"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       loading="lazy"
+                      onError={hubImgError(SPA_ASSETS.barber)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
                     <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#5c3e26] shadow-sm backdrop-blur">
@@ -613,10 +647,11 @@ export function HomeView({
                     }`}
                   >
                     <img
-                      src={SPA_ASSETS.packages}
+                      src={hubSrc("PACKAGES", SPA_ASSETS.packages)}
                       alt="Packages and Memberships"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                       loading="lazy"
+                      onError={hubImgError(SPA_ASSETS.packages)}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/28 via-transparent to-transparent" />
                     <span className="absolute left-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/92 text-[#805f24] shadow-sm backdrop-blur">

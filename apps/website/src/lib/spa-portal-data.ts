@@ -9,6 +9,8 @@ import { detectVisitorCountryFromHeaders } from "@/lib/visitor-country";
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  extractHeroImageUrl,
+  extractHubImages,
   extractSpaDeliveryZones,
   extractSpaOnlinePaymentMode,
   extractSpaOperatingMode,
@@ -408,6 +410,16 @@ export async function loadSpaPortalData(
       })(),
       enabledHubCategories: configuredHubCategories,
       activeHubCategories,
+      hubImages: Object.fromEntries(
+        (
+          await Promise.all(
+            Object.entries(extractHubImages(location.deliveryFeeConfig)).map(
+              async ([k, url]) => [k, await signPublicCatalogUrl(url)] as const,
+            ),
+          )
+        ).filter((entry): entry is readonly [string, string] => Boolean(entry[1])),
+      ),
+      heroImageUrl: await signPublicCatalogUrl(extractHeroImageUrl(location.deliveryFeeConfig)),
     },
     locations: locations.map((l) => ({
       id: l.id,

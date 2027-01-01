@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@hotel-pms/db';
+import { canonicalizeCatalogUrl, signPublicCatalogUrl } from '@hotel-pms/storage';
 import { getEffectiveLimit, requirePlanLimit } from '@/lib/auth/entitlement';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { getMobileDispatchEntitlement, hasSpaCapability } from '@/lib/spa/spa-access';
 import {
   extractDeliveryFeeNumbers,
   extractEnabledHubCategories,
+  extractHeroImageUrl,
+  extractHubImages,
   extractSpaDeliveryZones,
   extractSpaMobileDispatchConfig,
   extractSpaOnlinePaymentMode,
@@ -17,7 +20,24 @@ import {
   spaOnlinePaymentModeSchema,
   spaOperatingModeSchema,
   spaServiceHubKeySchema,
+  type SpaServiceHubKey,
 } from '@hotel-pms/types';
+
+async function signHubImages(config: unknown): Promise<Partial<Record<SpaServiceHubKey, string>>> {
+  const raw = extractHubImages(config);
+  const entries = await Promise.all(
+    Object.entries(raw).map(async ([k, url]) => [k, await signPublicCatalogUrl(url)] as const),
+  );
+  const out: Partial<Record<SpaServiceHubKey, string>> = {};
+  for (const [k, signed] of entries) {
+    if (signed) out[k as SpaServiceHubKey] = signed;
+  }
+  return out;
+}
+
+const hubImagesSchema = z
+  .record(spaServiceHubKeySchema, z.string().trim().max(1500).nullable())
+  .optional();
 
 const deliveryFeeConfigSchema = z
   .record(z.enum(['IN_SPA', 'HOTEL_ROOM', 'HOME_SERVICE', 'OFFICE_SERVICE', 'PRODUCT_DELIVERY']), z.coerce.number().min(0))
@@ -50,6 +70,8 @@ const updateLocationSchema = z.object({
   operatingHours: z.record(z.unknown()).optional(),
   deliveryFeeConfig: deliveryFeeConfigSchema,
   enabledHubCategories: enabledHubCategoriesSchema,
+  hubImages: hubImagesSchema,
+  heroImageUrl: z.string().trim().max(1500).nullable().optional(),
   deliveryZones: deliveryZonesSchema,
   onlinePaymentMode: spaOnlinePaymentModeSchema.optional(),
   operatingMode: spaOperatingModeSchema.optional(),
@@ -112,16 +134,20 @@ export async function GET(request: NextRequest) {
       ? property.bookingSite.customDomain
       : null;
   const websiteOrigin = (process.env.NEXT_PUBLIC_WEBSITE_URL || 'https://lodgecore.zubplug.com.ng').replace(/\/$/, '');
-  const enrichedLocations = locations.map((loc) => ({
-    ...loc,
-    name: resolveDisplaySpaName(loc.name, property?.name),
-    deliveryFeeConfig: extractDeliveryFeeNumbers(loc.deliveryFeeConfig),
-    enabledHubCategories: extractEnabledHubCategories(loc.deliveryFeeConfig),
-    deliveryZones: extractSpaDeliveryZones(loc.deliveryFeeConfig),
-    onlinePaymentMode: extractSpaOnlinePaymentMode(loc.deliveryFeeConfig),
-    operatingMode: extractSpaOperatingMode(loc.deliveryFeeConfig),
-    mobileDispatch: extractSpaMobileDispatchConfig(loc.deliveryFeeConfig),
-  }));
+  const enrichedLocations = await Promise.all(
+    locations.map(async (loc) => ({
+      ...loc,
+      name: resolveDisplaySpaName(loc.name, property?.name),
+      deliveryFeeConfig: extractDeliveryFeeNumbers(loc.deliveryFeeConfig),
+      enabledHubCategories: extractEnabledHubCategories(loc.deliveryFeeConfig),
+      hubImages: await signHubImages(loc.deliveryFeeConfig),
+      heroImageUrl: await signPublicCatalogUrl(extractHeroImageUrl(loc.deliveryFeeConfig)),
+      deliveryZones: extractSpaDeliveryZones(loc.deliveryFeeConfig),
+      onlinePaymentMode: extractSpaOnlinePaymentMode(loc.deliveryFeeConfig),
+      operatingMode: extractSpaOperatingMode(loc.deliveryFeeConfig),
+      mobileDispatch: extractSpaMobileDispatchConfig(loc.deliveryFeeConfig),
+    })),
+  );
   const { isMobileOnlyPlan, hasMobileDispatch } = await getMobileDispatchEntitlement(
     ctx.organizationId,
     ctx.propertyId,
@@ -269,6 +295,8 @@ export async function PATCH(request: NextRequest) {
     if (
       parsed.data.deliveryFeeConfig !== undefined ||
       parsed.data.enabledHubCategories !== undefined ||
+      parsed.data.hubImages !== undefined ||
+      parsed.data.heroImageUrl !== undefined ||
       parsed.data.deliveryZones !== undefined ||
       parsed.data.onlinePaymentMode !== undefined ||
       parsed.data.operatingMode !== undefined ||
@@ -286,6 +314,30 @@ export async function PATCH(request: NextRequest) {
           delete existingConfig.enabledHubCategories;
         } else {
           existingConfig.enabledHubCategories = Array.from(new Set(parsed.data.enabledHubCategories));
+        }
+      }
+      if (parsed.data.hubImages !== undefined) {
+        const currentImages = { ...extractHubImages(existingConfig) };
+        for (const [k, rawUrl] of Object.entries(parsed.data.hubImages)) {
+          const clean = rawUrl ? canonicalizeCatalogUrl(rawUrl) : null;
+          if (clean) {
+            currentImages[k as SpaServiceHubKey] = clean;
+          } else {
+            delete currentImages[k as SpaServiceHubKey];
+          }
+        }
+        if (Object.keys(currentImages).length === 0) {
+          delete existingConfig.hubImages;
+        } else {
+          existingConfig.hubImages = currentImages;
+        }
+      }
+      if (parsed.data.heroImageUrl !== undefined) {
+        const clean = parsed.data.heroImageUrl ? canonicalizeCatalogUrl(parsed.data.heroImageUrl) : null;
+        if (clean) {
+          existingConfig.heroImageUrl = clean;
+        } else {
+          delete existingConfig.heroImageUrl;
         }
       }
       if (parsed.data.deliveryZones !== undefined) {
@@ -370,6 +422,8 @@ export async function PATCH(request: NextRequest) {
         ...location,
         deliveryFeeConfig: extractDeliveryFeeNumbers(location.deliveryFeeConfig),
         enabledHubCategories: extractEnabledHubCategories(location.deliveryFeeConfig),
+        hubImages: await signHubImages(location.deliveryFeeConfig),
+        heroImageUrl: await signPublicCatalogUrl(extractHeroImageUrl(location.deliveryFeeConfig)),
         deliveryZones: extractSpaDeliveryZones(location.deliveryFeeConfig),
         onlinePaymentMode: extractSpaOnlinePaymentMode(location.deliveryFeeConfig),
         operatingMode: extractSpaOperatingMode(location.deliveryFeeConfig),
