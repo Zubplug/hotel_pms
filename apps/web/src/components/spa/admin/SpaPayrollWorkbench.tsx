@@ -7,6 +7,8 @@ import {
   Building2,
   CheckCircle2,
   CreditCard,
+  Download,
+  Eye,
   Plus,
   RefreshCw,
   Search,
@@ -45,13 +47,32 @@ type PayrollMember = {
   therapistId: string | null;
   displayName: string;
   roleLabel: string;
+  compensationType?: string;
   isTherapist: boolean;
   isFormerStaff: boolean;
   baseSalary: number;
+  housingAllowance?: number;
+  transportAllowance?: number;
+  otherAllowances?: number;
   approvedCommissions: number;
   accruedCommissions: number;
   bonusesTotal: number;
   penaltiesTotal: number;
+  grossPay?: number;
+  taxableIncome?: number;
+  cra?: number;
+  payeTax?: number;
+  pensionEmployee?: number;
+  pensionEmployer?: number;
+  nhfDeduction?: number;
+  nsitfEmployer?: number;
+  itfEmployer?: number;
+  totalDeductions?: number;
+  totalEmployerCost?: number;
+  statutoryApplied?: boolean;
+  taxRegime?: string | null;
+  pfaName?: string | null;
+  rsaPin?: string | null;
   netPay: number;
   currency: string;
   bank: {
@@ -69,6 +90,19 @@ type PayrollMember = {
   failureReason: string | null;
   paidAt: string | null;
   payslipId: string | null;
+};
+
+type StatutorySummary = {
+  totalGross: number;
+  totalPaye: number;
+  totalPensionEmployee: number;
+  totalPensionEmployer: number;
+  totalNhf: number;
+  totalNsitf: number;
+  totalItf: number;
+  totalDeductions: number;
+  totalNet: number;
+  totalEmployerCost: number;
 };
 
 function currentPeriodKey() {
@@ -145,6 +179,8 @@ export function SpaPayrollWorkbench({
   const [manualNotes, setManualNotes] = useState('');
 
   const [flwConfirmStaffIds, setFlwConfirmStaffIds] = useState<string[] | null>(null);
+  const [statutorySummary, setStatutorySummary] = useState<StatutorySummary | null>(null);
+  const [detailMember, setDetailMember] = useState<PayrollMember | null>(null);
 
   const loadPayroll = useCallback(async (overridePeriodKey?: string) => {
     setLoading(true);
@@ -164,6 +200,7 @@ export function SpaPayrollWorkbench({
       const nextFlw = Boolean(data.flutterwaveConfigured);
       setConfig(data.config);
       setFlwConfigured(nextFlw);
+      setStatutorySummary(data.statutorySummary ?? null);
       onConfigLoaded?.(data.config, nextFlw);
       if (data.periodKey && data.periodKey !== periodKey) {
         setPeriodKey(data.periodKey);
@@ -582,6 +619,16 @@ export function SpaPayrollWorkbench({
           periodStatuses={periodStatuses}
           disabled={loading}
         />
+        {members.some((m) => m.payslipId) && (
+          <a
+            href={`/api/v1/spa/payroll/export?periodKey=${encodeURIComponent(periodKey || currentPeriodKey())}`}
+            className={`${spaSecondaryBtnClass} inline-flex items-center gap-1.5 text-xs`}
+            title="Download Statutory Remittance CSV (PAYE, Pension, NHF, NSITF, ITF)"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export CSV</span>
+          </a>
+        )}
         {!flwConfigured && config.payoutMode !== 'MANUAL_RECORD' && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -589,6 +636,32 @@ export function SpaPayrollWorkbench({
           </span>
         )}
       </div>
+
+      {/* Statutory Remittance Summary Strip (shown when statutory mode enabled or applied on historical payslips) */}
+      {statutorySummary && (config.statutoryEnabled || members.some((m) => m.statutoryApplied)) && (
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-emerald-400/20 bg-emerald-500/[0.04] p-2.5 sm:grid-cols-4">
+          <div className="rounded-xl bg-[#08111e]/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Net to Staff</p>
+            <p className="mt-0.5 text-sm font-bold text-white tabular-nums">{formatNaira(statutorySummary.totalNet)}</p>
+          </div>
+          <div className="rounded-xl bg-[#08111e]/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/90">PAYE Tax Due</p>
+            <p className="mt-0.5 text-sm font-bold text-amber-100 tabular-nums">{formatNaira(statutorySummary.totalPaye)}</p>
+          </div>
+          <div className="rounded-xl bg-[#08111e]/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-sky-300/90">Pension (Emp + Er)</p>
+            <p className="mt-0.5 text-sm font-bold text-sky-100 tabular-nums">
+              {formatNaira(statutorySummary.totalPensionEmployee + statutorySummary.totalPensionEmployer)}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#08111e]/70 px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300/90">NHF + Employer Costs</p>
+            <p className="mt-0.5 text-sm font-bold text-emerald-100 tabular-nums">
+              {formatNaira(statutorySummary.totalNhf + statutorySummary.totalNsitf + statutorySummary.totalItf)}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Contextual Batch Transfer Reconciliation Banner (only when transfers are processing) */}
       {canManage && flwConfigured && totals.processingCount > 0 && (
@@ -1087,6 +1160,14 @@ export function SpaPayrollWorkbench({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
+                            onClick={() => setDetailMember(m)}
+                            title="View Full Pay Breakdown"
+                            className="rounded-lg border border-sky-400/20 bg-sky-500/10 p-1.5 text-sky-200 transition hover:bg-sky-500/20"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => openBankModal(m)}
                             title="Add / Verify Bank Account"
                             className="rounded-lg border border-white/[0.1] bg-white/[0.04] p-1.5 text-slate-200 transition hover:bg-white/[0.09]"
@@ -1520,6 +1601,183 @@ export function SpaPayrollWorkbench({
             Unverified accounts, accounts within security cooldown, or amounts exceeding your safety caps will be safely skipped. PDF payslip receipts are emailed automatically upon confirmation.
           </p>
         </div>
+      </SpaModal>
+
+      {/* Itemized Pay Breakdown Modal (Earnings, Statutory Deductions, Employer On-Costs) */}
+      <SpaModal
+        open={Boolean(detailMember)}
+        onOpenChange={(next) => {
+          if (!next) setDetailMember(null);
+        }}
+        eyebrow={detailMember?.payslipId ? 'Finalized Payslip Snapshot' : 'Payroll Preview'}
+        title={detailMember?.displayName || 'Pay Breakdown'}
+        subtitle={
+          detailMember
+            ? `${periodLabel || periodKey} · ${detailMember.roleLabel}${
+                detailMember.taxRegime ? ` · ${detailMember.taxRegime.replace('_', ' ')}` : ''
+              }`
+            : ''
+        }
+        maxWidth="max-w-lg"
+        footer={
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setDetailMember(null)}
+              className={spaSecondaryBtnClass}
+            >
+              Close
+            </button>
+          </div>
+        }
+      >
+        {detailMember && (
+          <div className="space-y-4 text-xs">
+            {/* Earnings */}
+            <div className="rounded-xl border border-white/[0.08] bg-[#08111e] p-3.5 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">Earnings</p>
+              {detailMember.baseSalary > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Basic Salary</span>
+                  <span className="font-medium text-white tabular-nums">{formatNaira(detailMember.baseSalary)}</span>
+                </div>
+              )}
+              {(detailMember.housingAllowance ?? 0) > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Housing Allowance</span>
+                  <span className="font-medium text-white tabular-nums">{formatNaira(detailMember.housingAllowance ?? 0)}</span>
+                </div>
+              )}
+              {(detailMember.transportAllowance ?? 0) > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Transport Allowance</span>
+                  <span className="font-medium text-white tabular-nums">{formatNaira(detailMember.transportAllowance ?? 0)}</span>
+                </div>
+              )}
+              {(detailMember.otherAllowances ?? 0) > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Other Allowances</span>
+                  <span className="font-medium text-white tabular-nums">{formatNaira(detailMember.otherAllowances ?? 0)}</span>
+                </div>
+              )}
+              {detailMember.approvedCommissions > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Approved Spa Commissions</span>
+                  <span className="font-medium text-sky-300 tabular-nums">{formatNaira(detailMember.approvedCommissions)}</span>
+                </div>
+              )}
+              {detailMember.bonusesTotal > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Bonuses / Additions</span>
+                  <span className="font-medium text-emerald-300 tabular-nums">+{formatNaira(detailMember.bonusesTotal)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-white/[0.07] pt-2 font-semibold text-white">
+                <span>Gross Earnings</span>
+                <span className="tabular-nums">
+                  {formatNaira(
+                    detailMember.grossPay ??
+                      detailMember.baseSalary +
+                        (detailMember.housingAllowance ?? 0) +
+                        (detailMember.transportAllowance ?? 0) +
+                        (detailMember.otherAllowances ?? 0) +
+                        detailMember.approvedCommissions +
+                        detailMember.bonusesTotal,
+                  )}
+                </span>
+              </div>
+            </div>
+
+            {/* Employee Deductions */}
+            <div className="rounded-xl border border-white/[0.08] bg-[#08111e] p-3.5 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-rose-300">Employee Deductions</p>
+              {(detailMember.payeTax ?? 0) > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>
+                    PAYE Tax{detailMember.taxRegime ? ` (${detailMember.taxRegime.replace('_', ' ')})` : ''}
+                  </span>
+                  <span className="font-medium text-rose-200 tabular-nums">-{formatNaira(detailMember.payeTax ?? 0)}</span>
+                </div>
+              )}
+              {(detailMember.pensionEmployee ?? 0) > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Pension (Employee 8%)</span>
+                  <span className="font-medium text-rose-200 tabular-nums">-{formatNaira(detailMember.pensionEmployee ?? 0)}</span>
+                </div>
+              )}
+              {(detailMember.nhfDeduction ?? 0) > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>NHF (2.5% of Basic)</span>
+                  <span className="font-medium text-rose-200 tabular-nums">-{formatNaira(detailMember.nhfDeduction ?? 0)}</span>
+                </div>
+              )}
+              {detailMember.penaltiesTotal > 0 && (
+                <div className="flex justify-between text-slate-300">
+                  <span>Penalties / Deductions</span>
+                  <span className="font-medium text-rose-200 tabular-nums">-{formatNaira(detailMember.penaltiesTotal)}</span>
+                </div>
+              )}
+              {(detailMember.totalDeductions ?? detailMember.penaltiesTotal) === 0 && (
+                <p className="text-[11px] text-slate-500">No deductions applied for this period.</p>
+              )}
+              <div className="flex justify-between border-t border-white/[0.07] pt-2 font-semibold text-white">
+                <span>Total Deductions</span>
+                <span className="tabular-nums text-rose-200">
+                  -{formatNaira(detailMember.totalDeductions ?? detailMember.penaltiesTotal)}
+                </span>
+              </div>
+            </div>
+
+            {/* Net Pay Highlight */}
+            <div className="flex items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-200">Net Pay</span>
+              <span className="text-xl font-extrabold text-white tabular-nums">{formatNaira(detailMember.netPay)}</span>
+            </div>
+
+            {/* Employer Obligations (Never Reduces Net Pay) */}
+            {((detailMember.pensionEmployer ?? 0) > 0 ||
+              (detailMember.nsitfEmployer ?? 0) > 0 ||
+              (detailMember.itfEmployer ?? 0) > 0) && (
+              <div className="rounded-xl border border-sky-400/20 bg-sky-500/[0.05] p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-300">
+                    Employer Contributions
+                  </p>
+                  <span className="text-[10px] text-slate-400">Company cost · does not reduce net pay</span>
+                </div>
+                {(detailMember.pensionEmployer ?? 0) > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>Pension (Employer 10%)</span>
+                    <span className="font-medium text-sky-100 tabular-nums">{formatNaira(detailMember.pensionEmployer ?? 0)}</span>
+                  </div>
+                )}
+                {(detailMember.nsitfEmployer ?? 0) > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>NSITF (Employer 1%)</span>
+                    <span className="font-medium text-sky-100 tabular-nums">{formatNaira(detailMember.nsitfEmployer ?? 0)}</span>
+                  </div>
+                )}
+                {(detailMember.itfEmployer ?? 0) > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>ITF (Employer 1%)</span>
+                    <span className="font-medium text-sky-100 tabular-nums">{formatNaira(detailMember.itfEmployer ?? 0)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-white/[0.07] pt-2 font-semibold text-white">
+                  <span>Total Employer Cost</span>
+                  <span className="tabular-nums">{formatNaira(detailMember.totalEmployerCost ?? detailMember.netPay)}</span>
+                </div>
+              </div>
+            )}
+
+            {(detailMember.pfaName || detailMember.rsaPin) && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                {detailMember.pfaName && <span>PFA: <strong className="text-slate-200">{detailMember.pfaName}</strong></span>}
+                {detailMember.rsaPin && <span>RSA PIN: <strong className="text-slate-200 font-mono">{detailMember.rsaPin}</strong></span>}
+              </div>
+            )}
+          </div>
+        )}
       </SpaModal>
     </div>
   );

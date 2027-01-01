@@ -12,8 +12,21 @@ export interface SpaPayslipEmailInput {
   periodLabel: string;
   currency?: string;
   baseSalary: number;
+  housingAllowance?: number;
+  transportAllowance?: number;
+  otherAllowances?: number;
   approvedCommissions: number;
   adjustments: SpaPayslipEmailLine[];
+  payeTax?: number;
+  pensionEmployee?: number;
+  pensionEmployer?: number;
+  nhfDeduction?: number;
+  nsitfEmployer?: number;
+  itfEmployer?: number;
+  taxRegime?: string | null;
+  pfaName?: string | null;
+  rsaPin?: string | null;
+  totalEmployerCost?: number;
   totalGross: number;
   totalDeductions: number;
   netPay: number;
@@ -59,44 +72,58 @@ export function buildSpaPayslipEmailHtml(input: SpaPayslipEmailInput): string {
   );
 
   const earningsRows: string[] = [];
-  if (input.baseSalary > 0) {
+  const pushEarning = (label: string, amount: number, color = '#ffffff', prefix = '') => {
     earningsRows.push(`
       <tr>
-        <td style="padding:9px 0;color:#d6e1e8;border-bottom:1px solid rgba(255,255,255,0.06);">Base Salary</td>
-        <td align="right" style="padding:9px 0;color:#ffffff;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.06);">${fmtMoney(input.baseSalary, cur)}</td>
+        <td style="padding:8px 0;color:#d6e1e8;border-bottom:1px solid rgba(255,255,255,0.06);">${escapeHtml(label)}</td>
+        <td align="right" style="padding:8px 0;color:${color};font-weight:600;border-bottom:1px solid rgba(255,255,255,0.06);">${prefix}${fmtMoney(amount, cur)}</td>
       </tr>`);
-  }
-  if (input.approvedCommissions > 0) {
-    earningsRows.push(`
-      <tr>
-        <td style="padding:9px 0;color:#d6e1e8;border-bottom:1px solid rgba(255,255,255,0.06);">Approved Commissions</td>
-        <td align="right" style="padding:9px 0;color:#7dd3fc;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.06);">${fmtMoney(input.approvedCommissions, cur)}</td>
-      </tr>`);
-  }
+  };
+  if (input.baseSalary > 0) pushEarning('Basic Salary', input.baseSalary);
+  if ((input.housingAllowance ?? 0) > 0) pushEarning('Housing Allowance', input.housingAllowance ?? 0);
+  if ((input.transportAllowance ?? 0) > 0) pushEarning('Transport Allowance', input.transportAllowance ?? 0);
+  if ((input.otherAllowances ?? 0) > 0) pushEarning('Other Allowances', input.otherAllowances ?? 0);
+  if (input.approvedCommissions > 0) pushEarning('Approved Commissions', input.approvedCommissions, '#7dd3fc');
   for (const line of input.adjustments.filter((a) => a.type === 'EARNING')) {
-    earningsRows.push(`
-      <tr>
-        <td style="padding:9px 0;color:#d6e1e8;border-bottom:1px solid rgba(255,255,255,0.06);">${escapeHtml(line.label)}</td>
-        <td align="right" style="padding:9px 0;color:#6ee7b7;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.06);">+${fmtMoney(line.amount, cur)}</td>
-      </tr>`);
+    pushEarning(line.label, line.amount, '#6ee7b7', '+');
   }
 
-  const deductionLines = input.adjustments.filter((a) => a.type === 'DEDUCTION');
+  const deductionLines: Array<{ label: string; amount: number }> = [];
+  if ((input.payeTax ?? 0) > 0) {
+    deductionLines.push({
+      label: `PAYE Income Tax${input.taxRegime ? ` (${input.taxRegime.replace('_', ' ')})` : ''}`,
+      amount: input.payeTax ?? 0,
+    });
+  }
+  if ((input.pensionEmployee ?? 0) > 0) {
+    deductionLines.push({ label: 'Pension (Employee 8%)', amount: input.pensionEmployee ?? 0 });
+  }
+  if ((input.nhfDeduction ?? 0) > 0) {
+    deductionLines.push({ label: 'NHF (2.5% of Basic)', amount: input.nhfDeduction ?? 0 });
+  }
+  for (const a of input.adjustments.filter((x) => x.type === 'DEDUCTION')) {
+    deductionLines.push({ label: a.label, amount: a.amount });
+  }
+
   const deductionSection =
     deductionLines.length > 0
       ? `
         <div style="margin-top:20px;">
-          <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#fda4af;">Deductions &amp; Penalties</p>
+          <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#fda4af;">Statutory &amp; Other Deductions</p>
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;">
             ${deductionLines
               .map(
                 (line) => `
               <tr>
-                <td style="padding:9px 0;color:#d6e1e8;border-bottom:1px solid rgba(255,255,255,0.06);">${escapeHtml(line.label)}</td>
-                <td align="right" style="padding:9px 0;color:#fda4af;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.06);">-${fmtMoney(line.amount, cur)}</td>
+                <td style="padding:8px 0;color:#d6e1e8;border-bottom:1px solid rgba(255,255,255,0.06);">${escapeHtml(line.label)}</td>
+                <td align="right" style="padding:8px 0;color:#fda4af;font-weight:600;border-bottom:1px solid rgba(255,255,255,0.06);">-${fmtMoney(line.amount, cur)}</td>
               </tr>`,
               )
               .join('')}
+            <tr>
+              <td style="padding:9px 0 0;color:#cbd5e1;font-weight:700;">Total Deductions</td>
+              <td align="right" style="padding:9px 0 0;color:#fda4af;font-weight:700;">-${fmtMoney(input.totalDeductions, cur)}</td>
+            </tr>
           </table>
         </div>`
       : '';

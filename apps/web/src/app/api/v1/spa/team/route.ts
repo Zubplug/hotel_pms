@@ -37,6 +37,11 @@ const createSpaTeamMemberSchema = z.object({
   specialties: z.array(z.string().trim()).optional(),
   compensationType: z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']).optional(),
   monthlySalary: z.coerce.number().min(0).optional(),
+  housingAllowance: z.coerce.number().min(0).optional(),
+  transportAllowance: z.coerce.number().min(0).optional(),
+  otherAllowances: z.coerce.number().min(0).optional(),
+  pensionFundAdmin: z.string().trim().max(120).nullable().optional(),
+  pensionNumber: z.string().trim().max(80).nullable().optional(),
   defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
 }).strict();
 
@@ -60,6 +65,11 @@ const updateSpaTeamMemberSchema = z.object({
   isActive: z.boolean().optional(),
   compensationType: z.enum(['COMMISSION_ONLY', 'SALARY_ONLY', 'SALARY_PLUS_COMMISSION']).optional(),
   monthlySalary: z.coerce.number().min(0).optional(),
+  housingAllowance: z.coerce.number().min(0).optional(),
+  transportAllowance: z.coerce.number().min(0).optional(),
+  otherAllowances: z.coerce.number().min(0).optional(),
+  pensionFundAdmin: z.string().trim().max(120).nullable().optional(),
+  pensionNumber: z.string().trim().max(80).nullable().optional(),
   defaultCommissionPercent: z.coerce.number().min(0).max(100).nullable().optional(),
 }).strict();
 
@@ -103,7 +113,14 @@ export async function GET(request: NextRequest) {
             include: { outlet: { select: { id: true, name: true } } },
           },
           salaryStructure: {
-            select: { basicSalary: true },
+            select: {
+              basicSalary: true,
+              housingAllowance: true,
+              transportAllowance: true,
+              otherAllowances: true,
+              pensionFundAdmin: true,
+              pensionNumber: true,
+            },
           },
         },
         orderBy: [{ createdAt: 'desc' }],
@@ -157,6 +174,11 @@ export async function GET(request: NextRequest) {
         therapistProfile: linkedTherapist,
         compensationType: linkedTherapist?.compensationType ?? 'SALARY_ONLY',
         monthlySalary: linkedTherapist ? therapistSalary || structureSalary : structureSalary,
+        housingAllowance: s.salaryStructure ? Number(s.salaryStructure.housingAllowance ?? 0) : 0,
+        transportAllowance: s.salaryStructure ? Number(s.salaryStructure.transportAllowance ?? 0) : 0,
+        otherAllowances: s.salaryStructure ? Number(s.salaryStructure.otherAllowances ?? 0) : 0,
+        pensionFundAdmin: s.salaryStructure?.pensionFundAdmin ?? null,
+        pensionNumber: s.salaryStructure?.pensionNumber ?? null,
         defaultCommissionPercent:
           linkedTherapist?.defaultCommissionPercent != null
             ? Number(linkedTherapist.defaultCommissionPercent)
@@ -289,8 +311,24 @@ export async function POST(request: NextRequest) {
         (wantsTherapistProfile ? 'COMMISSION_ONLY' : 'SALARY_ONLY');
       const effectiveSalary =
         effectiveCompType === 'COMMISSION_ONLY' ? 0 : Number(parsed.data.monthlySalary ?? 0);
+      const effectiveHousing =
+        effectiveCompType === 'COMMISSION_ONLY' ? 0 : Number(parsed.data.housingAllowance ?? 0);
+      const effectiveTransport =
+        effectiveCompType === 'COMMISSION_ONLY' ? 0 : Number(parsed.data.transportAllowance ?? 0);
+      const effectiveOther =
+        effectiveCompType === 'COMMISSION_ONLY' ? 0 : Number(parsed.data.otherAllowances ?? 0);
+      const effectivePfa = parsed.data.pensionFundAdmin?.trim() || null;
+      const effectiveRsa = parsed.data.pensionNumber?.trim() || null;
 
-      if (effectiveSalary > 0 || wantsTherapistProfile) {
+      if (
+        effectiveSalary > 0 ||
+        effectiveHousing > 0 ||
+        effectiveTransport > 0 ||
+        effectiveOther > 0 ||
+        effectivePfa ||
+        effectiveRsa ||
+        wantsTherapistProfile
+      ) {
         await tx.salaryStructure.upsert({
           where: { staffId: staff.id },
           create: {
@@ -298,6 +336,11 @@ export async function POST(request: NextRequest) {
             propertyId,
             staffId: staff.id,
             basicSalary: effectiveSalary,
+            housingAllowance: effectiveHousing,
+            transportAllowance: effectiveTransport,
+            otherAllowances: effectiveOther,
+            pensionFundAdmin: effectivePfa,
+            pensionNumber: effectiveRsa,
             currency: 'NGN',
             effectiveFrom: new Date(),
             isActive: true,
@@ -305,6 +348,11 @@ export async function POST(request: NextRequest) {
           },
           update: {
             basicSalary: effectiveSalary,
+            housingAllowance: effectiveHousing,
+            transportAllowance: effectiveTransport,
+            otherAllowances: effectiveOther,
+            pensionFundAdmin: effectivePfa,
+            pensionNumber: effectiveRsa,
             isActive: true,
           },
         });
@@ -468,13 +516,31 @@ export async function PATCH(request: NextRequest) {
       const hasCompUpdate =
         parsed.data.compensationType !== undefined ||
         parsed.data.monthlySalary !== undefined ||
+        parsed.data.housingAllowance !== undefined ||
+        parsed.data.transportAllowance !== undefined ||
+        parsed.data.otherAllowances !== undefined ||
+        parsed.data.pensionFundAdmin !== undefined ||
+        parsed.data.pensionNumber !== undefined ||
         parsed.data.defaultCommissionPercent !== undefined;
 
       if (hasCompUpdate) {
-        const linkedTh = await tx.spaTherapist.findFirst({
-          where: { staffId: existing.id, organizationId: existing.organizationId },
-          select: { id: true, compensationType: true, monthlySalary: true, defaultCommissionPercent: true },
-        });
+        const [linkedTh, existingSal] = await Promise.all([
+          tx.spaTherapist.findFirst({
+            where: { staffId: existing.id, organizationId: existing.organizationId },
+            select: { id: true, compensationType: true, monthlySalary: true, defaultCommissionPercent: true },
+          }),
+          tx.salaryStructure.findUnique({
+            where: { staffId: existing.id },
+            select: {
+              basicSalary: true,
+              housingAllowance: true,
+              transportAllowance: true,
+              otherAllowances: true,
+              pensionFundAdmin: true,
+              pensionNumber: true,
+            },
+          }),
+        ]);
         const nextCompType =
           parsed.data.compensationType ??
           (linkedTh?.compensationType as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION' | undefined) ??
@@ -484,7 +550,33 @@ export async function PATCH(request: NextRequest) {
             ? 0
             : parsed.data.monthlySalary !== undefined
               ? Number(parsed.data.monthlySalary)
-              : Number(linkedTh?.monthlySalary ?? 0);
+              : Number(linkedTh?.monthlySalary ?? existingSal?.basicSalary ?? 0);
+        const nextHousing =
+          nextCompType === 'COMMISSION_ONLY'
+            ? 0
+            : parsed.data.housingAllowance !== undefined
+              ? Number(parsed.data.housingAllowance)
+              : Number(existingSal?.housingAllowance ?? 0);
+        const nextTransport =
+          nextCompType === 'COMMISSION_ONLY'
+            ? 0
+            : parsed.data.transportAllowance !== undefined
+              ? Number(parsed.data.transportAllowance)
+              : Number(existingSal?.transportAllowance ?? 0);
+        const nextOther =
+          nextCompType === 'COMMISSION_ONLY'
+            ? 0
+            : parsed.data.otherAllowances !== undefined
+              ? Number(parsed.data.otherAllowances)
+              : Number(existingSal?.otherAllowances ?? 0);
+        const nextPfa =
+          parsed.data.pensionFundAdmin !== undefined
+            ? parsed.data.pensionFundAdmin?.trim() || null
+            : existingSal?.pensionFundAdmin ?? null;
+        const nextRsa =
+          parsed.data.pensionNumber !== undefined
+            ? parsed.data.pensionNumber?.trim() || null
+            : existingSal?.pensionNumber ?? null;
 
         await tx.salaryStructure.upsert({
           where: { staffId: existing.id },
@@ -493,6 +585,11 @@ export async function PATCH(request: NextRequest) {
             propertyId: targetPropertyId,
             staffId: existing.id,
             basicSalary: nextSalary,
+            housingAllowance: nextHousing,
+            transportAllowance: nextTransport,
+            otherAllowances: nextOther,
+            pensionFundAdmin: nextPfa,
+            pensionNumber: nextRsa,
             currency: 'NGN',
             effectiveFrom: new Date(),
             isActive: true,
@@ -500,6 +597,11 @@ export async function PATCH(request: NextRequest) {
           },
           update: {
             basicSalary: nextSalary,
+            housingAllowance: nextHousing,
+            transportAllowance: nextTransport,
+            otherAllowances: nextOther,
+            pensionFundAdmin: nextPfa,
+            pensionNumber: nextRsa,
             isActive: true,
           },
         });

@@ -19,6 +19,14 @@ export const DEFAULT_SPA_PAYROLL_CONFIG: SpaPayrollConfig = {
   commissionApprovalMode: 'AUTO_AFTER_HOLD',
   approvalHoldHours: 48,
   holdFormerStaffForReview: true,
+  statutoryEnabled: false,
+  taxRegime: 'NTA_2026',
+  payeEnabled: true,
+  pensionEnabled: true,
+  nhfEnabled: false,
+  nsitfEnabled: true,
+  itfEnabled: false,
+  minimumWageFloor: 70000,
 };
 
 export const PAYOUT_MODE_LABELS: Record<SpaPayrollConfig['payoutMode'], string> = {
@@ -268,6 +276,137 @@ export function SpaPayrollPolicyModal({
               />
               <span>Hold former / sacked staff commissions for manual final review</span>
             </label>
+          )}
+        </div>
+
+        {/* Nigerian Statutory Deductions (Opt-In) */}
+        <div className="space-y-2.5 border-t border-white/[0.07] pt-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-white">Statutory Deductions (Nigeria)</p>
+              <p className="text-[11px] text-slate-400">
+                PAYE tax, Pension, NHF &amp; employer obligations. Off by default.
+              </p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/[0.1] bg-[#08111e] px-3 py-1.5 text-[11px] font-semibold">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.statutoryEnabled)}
+                onChange={(e) =>
+                  setDraft((s) => ({ ...s, statutoryEnabled: e.target.checked }))
+                }
+                className="h-3.5 w-3.5 accent-[#d894a3]"
+              />
+              <span className={draft.statutoryEnabled ? 'text-emerald-300' : 'text-slate-400'}>
+                {draft.statutoryEnabled ? 'Enabled' : 'Off'}
+              </span>
+            </label>
+          </div>
+
+          {draft.statutoryEnabled && (
+            <div className="space-y-2.5 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.04] p-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <p className="mb-1 text-[11px] font-medium text-slate-300">Tax Regime</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'NTA_2026', label: 'NTA 2026' },
+                        { id: 'PITA_2011', label: 'PITA 2011' },
+                      ] as const
+                    ).map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setDraft((s) => ({ ...s, taxRegime: r.id }))}
+                        className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                          draft.taxRegime === r.id
+                            ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100'
+                            : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-300">
+                    Min. Wage Exempt (₦/mo)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={draft.minimumWageFloor}
+                    onChange={(e) =>
+                      setDraft((s) => ({ ...s, minimumWageFloor: Number(e.target.value) || 0 }))
+                    }
+                    className={`${spaInputClass} w-full py-1.5 text-xs`}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-1 text-[11px] text-slate-300">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.payeEnabled)}
+                    onChange={(e) => setDraft((s) => ({ ...s, payeEnabled: e.target.checked }))}
+                    className="h-3.5 w-3.5 accent-[#d894a3]"
+                  />
+                  <span>
+                    <strong className="text-white">PAYE Income Tax</strong> — Progressive bands (auto-exempt at or below minimum wage)
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.pensionEnabled)}
+                    onChange={(e) => setDraft((s) => ({ ...s, pensionEnabled: e.target.checked }))}
+                    className="h-3.5 w-3.5 accent-[#d894a3]"
+                  />
+                  <span>
+                    <strong className="text-white">Pension (8% Emp / 10% Er)</strong> — On Basic + Housing + Transport
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.nhfEnabled)}
+                    onChange={(e) => setDraft((s) => ({ ...s, nhfEnabled: e.target.checked }))}
+                    className="h-3.5 w-3.5 accent-[#d894a3]"
+                  />
+                  <span>
+                    <strong className="text-white">NHF (2.5% of Basic)</strong> — Optional employee housing contribution
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.nsitfEnabled)}
+                    onChange={(e) => setDraft((s) => ({ ...s, nsitfEnabled: e.target.checked }))}
+                    className="h-3.5 w-3.5 accent-[#d894a3]"
+                  />
+                  <span>
+                    <strong className="text-white">NSITF (1% Employer)</strong> — Company obligation only, never reduces net pay
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.itfEnabled)}
+                    onChange={(e) => setDraft((s) => ({ ...s, itfEnabled: e.target.checked }))}
+                    className="h-3.5 w-3.5 accent-[#d894a3]"
+                  />
+                  <span>
+                    <strong className="text-white">ITF (1% Employer)</strong> — Company obligation only (≥5 staff or ₦50M turnover)
+                  </span>
+                </label>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Changes apply only to new/unpaid payroll runs. Historical paid payslips remain immutable.
+              </p>
+            </div>
           )}
         </div>
       </form>

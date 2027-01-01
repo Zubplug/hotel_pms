@@ -56,6 +56,11 @@ type SpaTeamMember = {
   outlets: Array<{ id: string; name: string }>;
   compensationType?: 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION' | string;
   monthlySalary?: number;
+  housingAllowance?: number;
+  transportAllowance?: number;
+  otherAllowances?: number;
+  pensionFundAdmin?: string | null;
+  pensionNumber?: string | null;
   defaultCommissionPercent?: number | null;
   therapistProfile?: {
     id: string;
@@ -106,6 +111,11 @@ export default function SpaTeamPage() {
     specialtiesText: 'Swedish Massage, Deep Tissue',
     compensationType: 'SALARY_ONLY' as 'COMMISSION_ONLY' | 'SALARY_ONLY' | 'SALARY_PLUS_COMMISSION',
     monthlySalary: 0,
+    housingAllowance: 0,
+    transportAllowance: 0,
+    otherAllowances: 0,
+    pensionFundAdmin: '',
+    pensionNumber: '',
     defaultCommissionPercent: '' as string | number,
     isActive: true,
   });
@@ -152,6 +162,11 @@ export default function SpaTeamPage() {
       specialtiesText: 'Swedish Massage, Deep Tissue',
       compensationType: 'SALARY_ONLY',
       monthlySalary: 0,
+      housingAllowance: 0,
+      transportAllowance: 0,
+      otherAllowances: 0,
+      pensionFundAdmin: '',
+      pensionNumber: '',
       defaultCommissionPercent: '',
       isActive: true,
     });
@@ -189,6 +204,11 @@ export default function SpaTeamPage() {
       specialtiesText: '',
       compensationType: existingComp,
       monthlySalary: existingSalary,
+      housingAllowance: Number(member.housingAllowance ?? 0),
+      transportAllowance: Number(member.transportAllowance ?? 0),
+      otherAllowances: Number(member.otherAllowances ?? 0),
+      pensionFundAdmin: member.pensionFundAdmin || '',
+      pensionNumber: member.pensionNumber || '',
       defaultCommissionPercent: existingComm == null ? '' : Number(existingComm),
       isActive: member.isActive,
     });
@@ -209,6 +229,7 @@ export default function SpaTeamPage() {
 
     setSaving(true);
     try {
+      const isCommOnly = form.compensationType === 'COMMISSION_ONLY';
       const payload = editingMember
         ? {
             id: editingMember.id,
@@ -219,7 +240,12 @@ export default function SpaTeamPage() {
             spaLocationIds: form.spaLocationIds,
             isActive: form.isActive,
             compensationType: form.compensationType,
-            monthlySalary: form.compensationType === 'COMMISSION_ONLY' ? 0 : Number(form.monthlySalary) || 0,
+            monthlySalary: isCommOnly ? 0 : Number(form.monthlySalary) || 0,
+            housingAllowance: isCommOnly ? 0 : Number(form.housingAllowance) || 0,
+            transportAllowance: isCommOnly ? 0 : Number(form.transportAllowance) || 0,
+            otherAllowances: isCommOnly ? 0 : Number(form.otherAllowances) || 0,
+            pensionFundAdmin: form.pensionFundAdmin.trim() || null,
+            pensionNumber: form.pensionNumber.trim() || null,
             defaultCommissionPercent:
               form.compensationType === 'SALARY_ONLY' || form.defaultCommissionPercent === ''
                 ? null
@@ -239,7 +265,12 @@ export default function SpaTeamPage() {
               .map((s) => s.trim())
               .filter(Boolean),
             compensationType: form.compensationType,
-            monthlySalary: form.compensationType === 'COMMISSION_ONLY' ? 0 : Number(form.monthlySalary) || 0,
+            monthlySalary: isCommOnly ? 0 : Number(form.monthlySalary) || 0,
+            housingAllowance: isCommOnly ? 0 : Number(form.housingAllowance) || 0,
+            transportAllowance: isCommOnly ? 0 : Number(form.transportAllowance) || 0,
+            otherAllowances: isCommOnly ? 0 : Number(form.otherAllowances) || 0,
+            pensionFundAdmin: form.pensionFundAdmin.trim() || null,
+            pensionNumber: form.pensionNumber.trim() || null,
             defaultCommissionPercent:
               form.compensationType === 'SALARY_ONLY' || form.defaultCommissionPercent === ''
                 ? null
@@ -728,9 +759,38 @@ export default function SpaTeamPage() {
 
             {/* Compensation Structure (applies to all staff roles) */}
             <div className="space-y-3 rounded-xl border border-white/[0.08] bg-[#0c1624]/80 p-3.5 text-xs">
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                Compensation Structure
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  Compensation Structure
+                </span>
+                {form.compensationType !== 'COMMISSION_ONLY' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const total =
+                        (Number(form.monthlySalary) || 0) +
+                        (Number(form.housingAllowance) || 0) +
+                        (Number(form.transportAllowance) || 0) +
+                        (Number(form.otherAllowances) || 0);
+                      if (total <= 0) return;
+                      const basic = Math.round(total * 0.5 * 100) / 100;
+                      const housing = Math.round(total * 0.25 * 100) / 100;
+                      const transport = Math.round(total * 0.15 * 100) / 100;
+                      const other = Math.round((total - basic - housing - transport) * 100) / 100;
+                      setForm({
+                        ...form,
+                        monthlySalary: basic,
+                        housingAllowance: housing,
+                        transportAllowance: transport,
+                        otherAllowances: other,
+                      });
+                    }}
+                    className="rounded-lg border border-[#d894a3]/35 bg-[#d894a3]/10 px-2.5 py-1 text-[10px] font-semibold text-[#f0c0ca] transition hover:bg-[#d894a3]/20"
+                  >
+                    Auto-Split 50/25/15/10
+                  </button>
+                )}
+              </div>
               <SpaSelect
                 value={form.compensationType}
                 onValueChange={(val) =>
@@ -743,43 +803,121 @@ export default function SpaTeamPage() {
                 searchable={false}
                 aria-label="Compensation structure"
               />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {form.compensationType !== 'COMMISSION_ONLY' && (
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">
-                      Monthly Base Salary (₦)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.monthlySalary}
-                      onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
-                      placeholder="e.g. 120000"
-                      className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
-                    />
+              {form.compensationType !== 'COMMISSION_ONLY' && (
+                <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        Basic Salary (₦/mo)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.monthlySalary}
+                        onChange={(e) => setForm({ ...form, monthlySalary: Number(e.target.value) })}
+                        placeholder="e.g. 120000"
+                        className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        Housing Allowance (₦/mo)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.housingAllowance}
+                        onChange={(e) => setForm({ ...form, housingAllowance: Number(e.target.value) })}
+                        placeholder="e.g. 60000"
+                        className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        Transport Allowance (₦/mo)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.transportAllowance}
+                        onChange={(e) => setForm({ ...form, transportAllowance: Number(e.target.value) })}
+                        placeholder="e.g. 36000"
+                        className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-300">
+                        Other Allowances (₦/mo)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={form.otherAllowances}
+                        onChange={(e) => setForm({ ...form, otherAllowances: Number(e.target.value) })}
+                        placeholder="Meal, utility, etc."
+                        className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                      />
+                    </div>
                   </div>
-                )}
-                {form.compensationType !== 'SALARY_ONLY' && (
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">
-                      Default Commission (%)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.5"
-                      value={form.defaultCommissionPercent}
-                      onChange={(e) => setForm({ ...form, defaultCommissionPercent: e.target.value })}
-                      placeholder="e.g. 20"
-                      className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
-                    />
+                  <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#08111e]/80 px-3 py-2 text-[11px]">
+                    <span className="text-slate-400">Fixed Monthly Gross Package</span>
+                    <span className="font-semibold text-white">
+                      {formatNaira(
+                        (Number(form.monthlySalary) || 0) +
+                          (Number(form.housingAllowance) || 0) +
+                          (Number(form.transportAllowance) || 0) +
+                          (Number(form.otherAllowances) || 0),
+                      )}
+                    </span>
                   </div>
-                )}
-              </div>
-              {form.roleName !== 'SPA_THERAPIST' && form.compensationType !== 'COMMISSION_ONLY' && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        Pension PFA (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={form.pensionFundAdmin}
+                        onChange={(e) => setForm({ ...form, pensionFundAdmin: e.target.value })}
+                        placeholder="e.g. Stanbic IBTC Pension"
+                        className="h-9 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-xs text-white outline-none focus:border-[#d894a3]/60"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-400">
+                        RSA PIN (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={form.pensionNumber}
+                        onChange={(e) => setForm({ ...form, pensionNumber: e.target.value })}
+                        placeholder="e.g. PEN100XXXXXXXX"
+                        className="h-9 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-xs text-white outline-none focus:border-[#d894a3]/60"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+              {form.compensationType !== 'SALARY_ONLY' && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Default Commission (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    value={form.defaultCommissionPercent}
+                    onChange={(e) => setForm({ ...form, defaultCommissionPercent: e.target.value })}
+                    placeholder="e.g. 20"
+                    className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-sm text-white outline-none focus:border-[#d894a3]/60"
+                  />
+                </div>
+              )}
+              {form.compensationType !== 'COMMISSION_ONLY' && (
                 <p className="text-[11px] text-slate-400">
-                  Monthly salary syncs automatically with Payroll &amp; Commissions.
+                  Syncs with Payroll &amp; Commissions. Statutory deductions apply only if enabled in Payroll Settings.
                 </p>
               )}
             </div>

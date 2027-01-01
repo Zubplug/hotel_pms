@@ -114,6 +114,7 @@ export default function SpaCalendarPage() {
   const [selectedLocationId, setSelectedLocationId] = useState<string>('');
   const [viewMode, setViewMode] = useState<ViewMode>('THERAPIST');
   const [calendarDeptFilter, setCalendarDeptFilter] = useState<string>('ALL');
+  const [showCancelled, setShowCancelled] = useState<boolean>(false);
   const [snapshot, setSnapshot] = useState<SpaSnapshotPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -390,9 +391,19 @@ export default function SpaCalendarPage() {
     () => new Map((snapshot?.resources ?? []).map((res) => [res.id, res.name])),
     [snapshot?.resources],
   );
+  const visibleSourceAppointments = useMemo(() => {
+    if (showCancelled) return allAppointments;
+    return allAppointments.filter((a) => a.status !== 'CANCELLED' && a.status !== 'NO_SHOW');
+  }, [allAppointments, showCancelled]);
+
+  const hiddenCancelledCount = useMemo(
+    () => allAppointments.filter((a) => a.status === 'CANCELLED' || a.status === 'NO_SHOW').length,
+    [allAppointments],
+  );
+
   const calendarDeptTabs = useMemo(() => {
     const apptCounts = new Map<string, number>();
-    for (const app of allAppointments) {
+    for (const app of visibleSourceAppointments) {
       const seen = new Set<string>();
       for (const it of app.items) {
         const key = itemDeptKey(it, app);
@@ -414,14 +425,14 @@ export default function SpaCalendarPage() {
         serviceCount: departmentOptions.find((d) => d.key === key)?.count ?? 0,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [allAppointments, departmentOptions, itemDeptKey, deptLabel]);
+  }, [visibleSourceAppointments, departmentOptions, itemDeptKey, deptLabel]);
 
   const appointments = useMemo(() => {
-    if (calendarDeptFilter === 'ALL') return allAppointments;
-    return allAppointments.filter((app) =>
+    if (calendarDeptFilter === 'ALL') return visibleSourceAppointments;
+    return visibleSourceAppointments.filter((app) =>
       app.items.some((it) => itemDeptKey(it, app) === calendarDeptFilter),
     );
-  }, [allAppointments, calendarDeptFilter, itemDeptKey]);
+  }, [visibleSourceAppointments, calendarDeptFilter, itemDeptKey]);
 
   const kpis = useMemo(() => {
     const active = appointments.filter((a) => a.status !== 'CANCELLED' && a.status !== 'NO_SHOW');
@@ -764,7 +775,11 @@ export default function SpaCalendarPage() {
       })
       .filter((col) => col.isActive || col.items.length > 0)
       .map(({ isActive: _unused, ...col }) => col);
-    const unassigned = appointments.filter((app) => app.items.some((it) => !it.therapistId && !(it.therapists?.length)));
+    const unassigned = appointments.filter(
+      (app) =>
+        !['COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(app.status) &&
+        app.items.some((it) => it.status !== 'CANCELLED' && !it.therapistId && !(it.therapists?.length)),
+    );
     if (unassigned.length > 0) {
       baseCols.unshift({
         id: 'UNASSIGNED',
@@ -930,7 +945,7 @@ export default function SpaCalendarPage() {
       )}
 
       {/* Department Filter Strip */}
-      {calendarDeptTabs.length > 0 && (
+      {(calendarDeptTabs.length > 0 || hiddenCancelledCount > 0) && (
         <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.07] bg-[#0c1624]/80 p-2.5">
           <button
             type="button"
@@ -941,7 +956,7 @@ export default function SpaCalendarPage() {
                 : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:text-white'
             }`}
           >
-            All Services ({allAppointments.length})
+            All Services ({visibleSourceAppointments.length})
           </button>
           {calendarDeptTabs.map((tab) => (
             <button
@@ -957,6 +972,19 @@ export default function SpaCalendarPage() {
               {tab.label} ({tab.appointmentCount})
             </button>
           ))}
+          {hiddenCancelledCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowCancelled((prev) => !prev)}
+              className={`ml-auto rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                showCancelled
+                  ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                  : 'border-white/[0.08] bg-[#08111e] text-slate-400 hover:border-rose-400/35 hover:text-rose-200'
+              }`}
+            >
+              {showCancelled ? 'Hide' : 'Show'} Cancelled / No-Show ({hiddenCancelledCount})
+            </button>
+          )}
         </div>
       )}
 

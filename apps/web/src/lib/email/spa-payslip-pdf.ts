@@ -228,7 +228,16 @@ export function buildSpaPayslipPdfBuffer(input: SpaPayslipEmailInput): Buffer {
   y += 22;
 
   const earningsRows: Array<{ label: string; amount: number }> = [];
-  if (input.baseSalary > 0) earningsRows.push({ label: 'Base Salary', amount: input.baseSalary });
+  if (input.baseSalary > 0) earningsRows.push({ label: 'Basic Salary', amount: input.baseSalary });
+  if ((input.housingAllowance ?? 0) > 0) {
+    earningsRows.push({ label: 'Housing Allowance', amount: input.housingAllowance ?? 0 });
+  }
+  if ((input.transportAllowance ?? 0) > 0) {
+    earningsRows.push({ label: 'Transport Allowance', amount: input.transportAllowance ?? 0 });
+  }
+  if ((input.otherAllowances ?? 0) > 0) {
+    earningsRows.push({ label: 'Other Allowances', amount: input.otherAllowances ?? 0 });
+  }
   if (input.approvedCommissions > 0) {
     earningsRows.push({ label: 'Approved Service Commissions', amount: input.approvedCommissions });
   }
@@ -239,93 +248,142 @@ export function buildSpaPayslipPdfBuffer(input: SpaPayslipEmailInput): Buffer {
     earningsRows.push({ label: 'Payroll Payout', amount: input.totalGross });
   }
 
-  for (const row of earningsRows.slice(0, 12)) {
-    y += 22;
-    c.text(MARGIN_X + 12, y - 7, row.label, { font: 'F1', size: 9.5, color: [0.15, 0.2, 0.28] });
-    c.textRight(PAGE_W - MARGIN_X - 12, y - 7, fmtPdfMoney(row.amount, cur), {
+  const rowH = earningsRows.length > 6 ? 17 : 20;
+  for (const row of earningsRows.slice(0, 10)) {
+    y += rowH;
+    c.text(MARGIN_X + 12, y - 5.5, row.label, { font: 'F1', size: 8.8, color: [0.15, 0.2, 0.28] });
+    c.textRight(PAGE_W - MARGIN_X - 12, y - 5.5, fmtPdfMoney(row.amount, cur), {
       font: 'F1',
-      size: 9.5,
+      size: 8.8,
       color: [0.06, 0.09, 0.16],
     });
     c.line(MARGIN_X, y, PAGE_W - MARGIN_X, 0.9, 0.92, 0.95);
   }
 
   // Total Gross Row
-  y += 24;
-  c.fillRect(MARGIN_X, y - 24, CONTENT_W, 24, 0.97, 0.98, 0.99);
-  c.text(MARGIN_X + 12, y - 8, 'TOTAL GROSS EARNINGS', {
+  y += 22;
+  c.fillRect(MARGIN_X, y - 22, CONTENT_W, 22, 0.97, 0.98, 0.99);
+  c.text(MARGIN_X + 12, y - 7.5, 'TOTAL GROSS EARNINGS', {
+    font: 'F2',
+    size: 8.5,
+    color: [0.06, 0.09, 0.16],
+  });
+  c.textRight(PAGE_W - MARGIN_X - 12, y - 7.5, fmtPdfMoney(input.totalGross, cur), {
     font: 'F2',
     size: 9,
     color: [0.06, 0.09, 0.16],
   });
-  c.textRight(PAGE_W - MARGIN_X - 12, y - 8, fmtPdfMoney(input.totalGross, cur), {
-    font: 'F2',
-    size: 9.5,
-    color: [0.06, 0.09, 0.16],
-  });
   c.line(MARGIN_X, y, PAGE_W - MARGIN_X, 0.78, 0.82, 0.88, 0.9);
 
-  // ── Deductions Table (when present) ───────────────────────────────────
-  const deductionRows = input.adjustments.filter((a) => a.type === 'DEDUCTION');
-  y += 28;
-  c.text(MARGIN_X, y, 'DEDUCTIONS & PENALTIES', { font: 'F2', size: 9, color: [0.62, 0.1, 0.2] });
-  y += 10;
-  c.fillRect(MARGIN_X, y, CONTENT_W, 22, 0.995, 0.95, 0.955);
-  c.text(MARGIN_X + 12, y + 14.5, 'Description', { font: 'F2', size: 8.5, color: [0.55, 0.12, 0.22] });
-  c.textRight(PAGE_W - MARGIN_X - 12, y + 14.5, 'Amount', {
+  // ── Statutory & Other Deductions Table ────────────────────────────────
+  const deductionRows: Array<{ label: string; amount: number }> = [];
+  if ((input.payeTax ?? 0) > 0) {
+    deductionRows.push({
+      label: `PAYE Income Tax${input.taxRegime ? ` (${input.taxRegime.replace('_', ' ')})` : ''}`,
+      amount: input.payeTax ?? 0,
+    });
+  }
+  if ((input.pensionEmployee ?? 0) > 0) {
+    deductionRows.push({ label: 'Pension Contribution (Employee 8%)', amount: input.pensionEmployee ?? 0 });
+  }
+  if ((input.nhfDeduction ?? 0) > 0) {
+    deductionRows.push({ label: 'National Housing Fund - NHF (2.5% Basic)', amount: input.nhfDeduction ?? 0 });
+  }
+  for (const a of input.adjustments.filter((x) => x.type === 'DEDUCTION')) {
+    deductionRows.push({ label: trunc(a.label, 58), amount: a.amount });
+  }
+
+  y += 20;
+  c.text(MARGIN_X, y, 'STATUTORY & OTHER DEDUCTIONS', { font: 'F2', size: 8.5, color: [0.62, 0.1, 0.2] });
+  y += 8;
+  c.fillRect(MARGIN_X, y, CONTENT_W, 19, 0.995, 0.95, 0.955);
+  c.text(MARGIN_X + 12, y + 12.5, 'Description', { font: 'F2', size: 8, color: [0.55, 0.12, 0.22] });
+  c.textRight(PAGE_W - MARGIN_X - 12, y + 12.5, 'Amount', {
     font: 'F2',
-    size: 8.5,
+    size: 8,
     color: [0.55, 0.12, 0.22],
   });
-  y += 22;
+  y += 19;
 
   if (deductionRows.length === 0) {
-    y += 22;
-    c.text(MARGIN_X + 12, y - 7, 'No deductions or penalties applied for this period', {
+    y += 19;
+    c.text(MARGIN_X + 12, y - 6, 'No deductions or penalties applied for this period', {
       font: 'F1',
-      size: 9,
+      size: 8.5,
       color: [0.45, 0.5, 0.58],
     });
-    c.textRight(PAGE_W - MARGIN_X - 12, y - 7, fmtPdfMoney(0, cur), {
+    c.textRight(PAGE_W - MARGIN_X - 12, y - 6, fmtPdfMoney(0, cur), {
       font: 'F1',
-      size: 9,
+      size: 8.5,
       color: [0.45, 0.5, 0.58],
     });
     c.line(MARGIN_X, y, PAGE_W - MARGIN_X, 0.9, 0.92, 0.95);
   } else {
-    for (const row of deductionRows.slice(0, 10)) {
-      y += 22;
-      c.text(MARGIN_X + 12, y - 7, trunc(row.label, 58), {
+    for (const row of deductionRows.slice(0, 8)) {
+      y += 18;
+      c.text(MARGIN_X + 12, y - 5.5, trunc(row.label, 58), {
         font: 'F1',
-        size: 9.5,
+        size: 8.8,
         color: [0.25, 0.15, 0.18],
       });
-      c.textRight(PAGE_W - MARGIN_X - 12, y - 7, `-${fmtPdfMoney(row.amount, cur)}`, {
+      c.textRight(PAGE_W - MARGIN_X - 12, y - 5.5, `-${fmtPdfMoney(row.amount, cur)}`, {
         font: 'F1',
-        size: 9.5,
+        size: 8.8,
         color: [0.65, 0.1, 0.2],
       });
       c.line(MARGIN_X, y, PAGE_W - MARGIN_X, 0.9, 0.92, 0.95);
     }
   }
 
-  y += 24;
-  c.text(MARGIN_X + 12, y - 8, 'TOTAL DEDUCTIONS', {
+  y += 20;
+  c.text(MARGIN_X + 12, y - 6.5, 'TOTAL DEDUCTIONS', {
+    font: 'F2',
+    size: 8.5,
+    color: [0.55, 0.12, 0.22],
+  });
+  c.textRight(PAGE_W - MARGIN_X - 12, y - 6.5, `-${fmtPdfMoney(input.totalDeductions, cur)}`, {
     font: 'F2',
     size: 9,
     color: [0.55, 0.12, 0.22],
   });
-  c.textRight(PAGE_W - MARGIN_X - 12, y - 8, `-${fmtPdfMoney(input.totalDeductions, cur)}`, {
-    font: 'F2',
-    size: 9.5,
-    color: [0.55, 0.12, 0.22],
-  });
   c.line(MARGIN_X, y, PAGE_W - MARGIN_X, 0.88, 0.72, 0.76, 0.9);
 
+  // ── Employer Statutory Contributions (Info Only - Does Not Reduce Net Pay) ─
+  const erPension = input.pensionEmployer ?? 0;
+  const erNsitf = input.nsitfEmployer ?? 0;
+  const erItf = input.itfEmployer ?? 0;
+  if (erPension > 0 || erNsitf > 0 || erItf > 0 || input.pfaName || input.rsaPin) {
+    y += 14;
+    c.fillRect(MARGIN_X, y, CONTENT_W, 30, 0.945, 0.972, 0.996);
+    c.strokeRect(MARGIN_X, y, CONTENT_W, 30, 0.72, 0.83, 0.94, 0.65);
+    const parts: string[] = [];
+    if (erPension > 0) parts.push(`Er Pension 10%: ${fmtPdfMoney(erPension, cur)}`);
+    if (erNsitf > 0) parts.push(`NSITF 1%: ${fmtPdfMoney(erNsitf, cur)}`);
+    if (erItf > 0) parts.push(`ITF 1%: ${fmtPdfMoney(erItf, cur)}`);
+    c.text(MARGIN_X + 10, y + 12, 'EMPLOYER CONTRIBUTIONS (INFO ONLY - NOT DEDUCTED FROM NET PAY)', {
+      font: 'F2',
+      size: 6.7,
+      color: [0.16, 0.36, 0.56],
+    });
+    const meta = [
+      parts.join('  |  '),
+      input.pfaName ? `PFA: ${trunc(input.pfaName, 20)}` : '',
+      input.rsaPin ? `RSA: ${trunc(input.rsaPin, 18)}` : '',
+    ]
+      .filter(Boolean)
+      .join('  |  ');
+    c.text(MARGIN_X + 10, y + 23, trunc(meta, 98), {
+      font: 'F1',
+      size: 7.4,
+      color: [0.22, 0.32, 0.44],
+    });
+    y += 30;
+  }
+
   // ── Official Payment Receipt Box ──────────────────────────────────────
-  const receiptY = Math.max(y + 30, 585);
-  c.fillRect(MARGIN_X, receiptY, CONTENT_W, 118, 0.98, 0.985, 0.992);
-  c.strokeRect(MARGIN_X, receiptY, CONTENT_W, 118, 0.831, 0.659, 0.325, 1.0);
+  const receiptY = Math.min(Math.max(y + 18, 610), PAGE_H - 190);
+  c.fillRect(MARGIN_X, receiptY, CONTENT_W, 114, 0.98, 0.985, 0.992);
+  c.strokeRect(MARGIN_X, receiptY, CONTENT_W, 114, 0.831, 0.659, 0.325, 1.0);
   c.fillRect(MARGIN_X, receiptY, CONTENT_W, 24, 0.047, 0.09, 0.149);
   c.text(MARGIN_X + 14, receiptY + 15.5, 'OFFICIAL PAYMENT RECEIPT', {
     font: 'F2',

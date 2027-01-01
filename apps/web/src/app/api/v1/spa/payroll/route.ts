@@ -13,6 +13,7 @@ import { ensureDefaultSpaLocation } from '@/lib/spa/bootstrap';
 import { applyCommissionAutoApprovalPolicy } from '@/lib/spa/commission-service';
 import { getFlutterwaveSecretKeyForProperty } from '@/lib/spa/mobile-payout-service';
 import { trySendSpaPayslipEmail } from '@/lib/email/spa-payslip-email';
+import { calculateSpaMemberPayroll } from '@/lib/spa/spa-payroll-calc';
 
 const FLW_API_URL = 'https://api.flutterwave.com/v3';
 
@@ -198,13 +199,33 @@ async function buildPayrollOverview(params: {
     displayName: string;
     email: string | null;
     roleLabel: string;
+    compensationType: string;
     isTherapist: boolean;
     isFormerStaff: boolean;
     baseSalary: number;
+    housingAllowance: number;
+    transportAllowance: number;
+    otherAllowances: number;
     approvedCommissions: number;
     accruedCommissions: number;
     bonusesTotal: number;
     penaltiesTotal: number;
+    grossPay: number;
+    taxableIncome: number;
+    cra: number;
+    payeTax: number;
+    pensionEmployee: number;
+    pensionEmployer: number;
+    nhfDeduction: number;
+    nsitfEmployer: number;
+    itfEmployer: number;
+    totalDeductions: number;
+    totalEmployerCost: number;
+    statutoryApplied: boolean;
+    taxRegime: string | null;
+    pfaName: string | null;
+    rsaPin: string | null;
+    exceptions: string[];
     netPay: number;
     currency: string;
     bank: {
@@ -256,10 +277,13 @@ async function buildPayrollOverview(params: {
     if (th.staffId) seenStaffIds.add(th.staffId);
 
     const sal = th.staff?.salaryStructure ?? null;
-    const baseSalary =
-      th.compensationType === 'COMMISSION_ONLY'
-        ? 0
-        : Number(th.monthlySalary || sal?.basicSalary || 0);
+    const isCommissionOnly = th.compensationType === 'COMMISSION_ONLY';
+    const baseSalary = isCommissionOnly
+      ? 0
+      : Number(th.monthlySalary || sal?.basicSalary || 0);
+    const housingAllowance = isCommissionOnly ? 0 : Number(sal?.housingAllowance ?? 0);
+    const transportAllowance = isCommissionOnly ? 0 : Number(sal?.transportAllowance ?? 0);
+    const otherAllowances = isCommissionOnly ? 0 : Number(sal?.otherAllowances ?? 0);
 
     const bankCode = th.bankCode || sal?.bankSortCode || null;
     const bankName = th.bankName || sal?.bankName || null;
@@ -267,9 +291,53 @@ async function buildPayrollOverview(params: {
     const accountName = th.bankAccountName || sal?.bankAccountName || null;
     const verifiedAt = th.bankVerifiedAt || sal?.bankVerifiedAt || null;
 
-    const netPay = payslip
+    // Immutable history: if a Payslip already exists, read frozen DB values directly.
+    const itfComp = payslip?.components?.find((c) => c.type === 'EMPLOYER' && c.name.toUpperCase().includes('ITF'));
+    const calc = !payslip
+      ? calculateSpaMemberPayroll(
+          {
+            staffId: th.staffId || th.id,
+            name: th.displayName,
+            roleLabel: th.staff?.position || 'Therapist',
+            compensationType: th.compensationType,
+            basicSalary: baseSalary,
+            housingAllowance,
+            transportAllowance,
+            otherAllowances,
+            approvedCommissions,
+            bonusesTotal,
+            penaltiesTotal,
+            bankName,
+            bankAccountNumber: accountNumber,
+            bankSortCode: bankCode,
+            bankAccountName: accountName,
+            pfaName: sal?.pensionFundAdmin || null,
+            rsaPin: sal?.pensionNumber || null,
+          },
+          config,
+        )
+      : null;
+
+    const psBasic = payslip ? Number(payslip.basicSalary) : calc!.basicSalary;
+    const psHousing = payslip ? Number(payslip.housingAllowance) : calc!.housingAllowance;
+    const psTransport = payslip ? Number(payslip.transportAllowance) : calc!.transportAllowance;
+    const psOther = payslip ? Number(payslip.otherAllowances) : calc!.otherAllowances;
+    const psComm = payslip ? Number(payslip.spaCommission) : calc!.approvedCommissions;
+    const psGross = payslip ? Number(payslip.grossEarnings) : calc!.grossPay;
+    const psPaye = payslip ? Number(payslip.payeTax) : calc!.payeTax;
+    const psPenEmp = payslip ? Number(payslip.pensionEmployee) : calc!.pensionEmployee;
+    const psPenEr = payslip ? Number(payslip.pensionEmployer) : calc!.pensionEmployer;
+    const psNhf = payslip ? Number(payslip.nhf) : calc!.nhfDeduction;
+    const psNsitf = payslip ? Number(payslip.nsitf) : calc!.nsitfEmployer;
+    const psItf = payslip ? Number(itfComp?.amount ?? 0) : calc!.itfEmployer;
+    const psTotalDed = payslip ? Number(payslip.totalDeductions) : calc!.totalDeductions;
+    const psNet = payslip
       ? Math.max(0, Math.round(Number(payslip.netPay) * 100) / 100)
-      : Math.max(0, Math.round((baseSalary + approvedCommissions + bonusesTotal - penaltiesTotal) * 100) / 100);
+      : calc!.netPay;
+    const psErCost = Math.round((psGross + psPenEr + psNsitf + psItf) * 100) / 100;
+    const psStatutoryApplied = payslip
+      ? psPaye > 0 || psPenEmp > 0 || psPenEr > 0 || psNhf > 0 || psNsitf > 0 || psItf > 0
+      : calc!.statutoryApplied;
 
     members.push({
       staffId: th.staffId,
@@ -277,15 +345,35 @@ async function buildPayrollOverview(params: {
       displayName: th.displayName,
       email: th.email || th.staff?.email || null,
       roleLabel: th.staff?.position || 'Therapist',
+      compensationType: th.compensationType || 'COMMISSION_ONLY',
       isTherapist: true,
       isFormerStaff: isFormer,
-      baseSalary,
-      approvedCommissions,
+      baseSalary: psBasic,
+      housingAllowance: psHousing,
+      transportAllowance: psTransport,
+      otherAllowances: payslip ? Math.max(0, Math.round((psOther - bonusesTotal) * 100) / 100) : psOther,
+      approvedCommissions: psComm,
       accruedCommissions,
       bonusesTotal,
       penaltiesTotal,
-      netPay,
-      currency: sal?.currency || 'NGN',
+      grossPay: psGross,
+      taxableIncome: calc?.taxableIncome ?? 0,
+      cra: calc?.cra ?? 0,
+      payeTax: psPaye,
+      pensionEmployee: psPenEmp,
+      pensionEmployer: psPenEr,
+      nhfDeduction: psNhf,
+      nsitfEmployer: psNsitf,
+      itfEmployer: psItf,
+      totalDeductions: psTotalDed,
+      totalEmployerCost: psErCost,
+      statutoryApplied: psStatutoryApplied,
+      taxRegime: calc?.taxRegime ?? (config.statutoryEnabled ? config.taxRegime : null),
+      pfaName: payslip?.pfaName || sal?.pensionFundAdmin || null,
+      rsaPin: payslip?.rsaPin || sal?.pensionNumber || null,
+      exceptions: calc?.exceptions ?? [],
+      netPay: psNet,
+      currency: payslip?.currency || sal?.currency || 'NGN',
       bank: {
         bankCode,
         bankName,
@@ -322,15 +410,60 @@ async function buildPayrollOverview(params: {
 
     const sal = s.salaryStructure ?? null;
     const baseSalary = Number(sal?.basicSalary ?? 0);
-    const netPay = payslip
-      ? Math.max(0, Math.round(Number(payslip.netPay) * 100) / 100)
-      : Math.max(0, Math.round((baseSalary + bonusesTotal - penaltiesTotal) * 100) / 100);
-
+    const housingAllowance = Number(sal?.housingAllowance ?? 0);
+    const transportAllowance = Number(sal?.transportAllowance ?? 0);
+    const otherAllowances = Number(sal?.otherAllowances ?? 0);
     const bankCode = sal?.bankSortCode || null;
     const bankName = sal?.bankName || null;
     const accountNumber = sal?.bankAccountNumber || null;
     const accountName = sal?.bankAccountName || null;
     const verifiedAt = sal?.bankVerifiedAt || null;
+
+    const itfComp = payslip?.components?.find((c) => c.type === 'EMPLOYER' && c.name.toUpperCase().includes('ITF'));
+    const calc = !payslip
+      ? calculateSpaMemberPayroll(
+          {
+            staffId: s.id,
+            name: `${s.firstName} ${s.lastName}`.trim(),
+            roleLabel: s.position || 'Spa Staff',
+            compensationType: baseSalary > 0 ? 'SALARY_ONLY' : 'COMMISSION_ONLY',
+            basicSalary: baseSalary,
+            housingAllowance,
+            transportAllowance,
+            otherAllowances,
+            approvedCommissions: 0,
+            bonusesTotal,
+            penaltiesTotal,
+            bankName,
+            bankAccountNumber: accountNumber,
+            bankSortCode: bankCode,
+            bankAccountName: accountName,
+            pfaName: sal?.pensionFundAdmin || null,
+            rsaPin: sal?.pensionNumber || null,
+          },
+          config,
+        )
+      : null;
+
+    const psBasic = payslip ? Number(payslip.basicSalary) : calc!.basicSalary;
+    const psHousing = payslip ? Number(payslip.housingAllowance) : calc!.housingAllowance;
+    const psTransport = payslip ? Number(payslip.transportAllowance) : calc!.transportAllowance;
+    const psOther = payslip ? Number(payslip.otherAllowances) : calc!.otherAllowances;
+    const psGross = payslip ? Number(payslip.grossEarnings) : calc!.grossPay;
+    const psPaye = payslip ? Number(payslip.payeTax) : calc!.payeTax;
+    const psPenEmp = payslip ? Number(payslip.pensionEmployee) : calc!.pensionEmployee;
+    const psPenEr = payslip ? Number(payslip.pensionEmployer) : calc!.pensionEmployer;
+    const psNhf = payslip ? Number(payslip.nhf) : calc!.nhfDeduction;
+    const psNsitf = payslip ? Number(payslip.nsitf) : calc!.nsitfEmployer;
+    const psItf = payslip ? Number(itfComp?.amount ?? 0) : calc!.itfEmployer;
+    const psTotalDed = payslip ? Number(payslip.totalDeductions) : calc!.totalDeductions;
+    const psNet = payslip
+      ? Math.max(0, Math.round(Number(payslip.netPay) * 100) / 100)
+      : calc!.netPay;
+    const psErCost = Math.round((psGross + psPenEr + psNsitf + psItf) * 100) / 100;
+    const psStatutoryApplied = payslip
+      ? psPaye > 0 || psPenEmp > 0 || psPenEr > 0 || psNhf > 0 || psNsitf > 0 || psItf > 0
+      : calc!.statutoryApplied;
 
     members.push({
       staffId: s.id,
@@ -338,15 +471,35 @@ async function buildPayrollOverview(params: {
       displayName: `${s.firstName} ${s.lastName}`.trim(),
       email: s.email || null,
       roleLabel: s.position || 'Spa Staff',
+      compensationType: baseSalary > 0 ? 'SALARY_ONLY' : 'COMMISSION_ONLY',
       isTherapist: false,
       isFormerStaff: !s.isActive,
-      baseSalary,
+      baseSalary: psBasic,
+      housingAllowance: psHousing,
+      transportAllowance: psTransport,
+      otherAllowances: payslip ? Math.max(0, Math.round((psOther - bonusesTotal) * 100) / 100) : psOther,
       approvedCommissions: 0,
       accruedCommissions: 0,
       bonusesTotal,
       penaltiesTotal,
-      netPay,
-      currency: sal?.currency || 'NGN',
+      grossPay: psGross,
+      taxableIncome: calc?.taxableIncome ?? 0,
+      cra: calc?.cra ?? 0,
+      payeTax: psPaye,
+      pensionEmployee: psPenEmp,
+      pensionEmployer: psPenEr,
+      nhfDeduction: psNhf,
+      nsitfEmployer: psNsitf,
+      itfEmployer: psItf,
+      totalDeductions: psTotalDed,
+      totalEmployerCost: psErCost,
+      statutoryApplied: psStatutoryApplied,
+      taxRegime: calc?.taxRegime ?? (config.statutoryEnabled ? config.taxRegime : null),
+      pfaName: payslip?.pfaName || sal?.pensionFundAdmin || null,
+      rsaPin: payslip?.rsaPin || sal?.pensionNumber || null,
+      exceptions: calc?.exceptions ?? [],
+      netPay: psNet,
+      currency: payslip?.currency || sal?.currency || 'NGN',
       bank: {
         bankCode,
         bankName,
@@ -366,12 +519,26 @@ async function buildPayrollOverview(params: {
     });
   }
 
+  const statutorySummary = {
+    totalGross: Math.round(members.reduce((s, m) => s + m.grossPay, 0) * 100) / 100,
+    totalPaye: Math.round(members.reduce((s, m) => s + m.payeTax, 0) * 100) / 100,
+    totalPensionEmployee: Math.round(members.reduce((s, m) => s + m.pensionEmployee, 0) * 100) / 100,
+    totalPensionEmployer: Math.round(members.reduce((s, m) => s + m.pensionEmployer, 0) * 100) / 100,
+    totalNhf: Math.round(members.reduce((s, m) => s + m.nhfDeduction, 0) * 100) / 100,
+    totalNsitf: Math.round(members.reduce((s, m) => s + m.nsitfEmployer, 0) * 100) / 100,
+    totalItf: Math.round(members.reduce((s, m) => s + m.itfEmployer, 0) * 100) / 100,
+    totalDeductions: Math.round(members.reduce((s, m) => s + m.totalDeductions, 0) * 100) / 100,
+    totalNet: Math.round(members.reduce((s, m) => s + m.netPay, 0) * 100) / 100,
+    totalEmployerCost: Math.round(members.reduce((s, m) => s + m.totalEmployerCost, 0) * 100) / 100,
+  };
+
   return {
     location: { id: loc.id, name: loc.name },
     periodKey: params.periodKey,
     periodLabel,
     config,
     flutterwaveConfigured: Boolean(flwKey),
+    statutorySummary,
     members,
     adjustments: periodAdjustments,
     periods: recentPeriods.map((p) => ({
@@ -453,25 +620,14 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  let body: z.infer<typeof spaPayrollConfigSchema> & {
-    propertyId?: string | null;
-    spaLocationId?: string | null;
-  };
+  let parsed: Partial<z.infer<typeof spaPayrollConfigSchema>>;
+  let propertyId: string | null = null;
+  let spaLocationId: string | null = null;
   try {
     const raw = await req.json();
-    const parsed = spaPayrollConfigSchema.partial().parse(raw);
-    body = {
-      payoutMode: parsed.payoutMode ?? 'MANUAL_RECORD',
-      paydayDayOfMonth: parsed.paydayDayOfMonth ?? 28,
-      maxTransferAmount: parsed.maxTransferAmount ?? 500000,
-      dailyPayoutCap: parsed.dailyPayoutCap ?? 2000000,
-      bankChangeCooldownHours: parsed.bankChangeCooldownHours ?? 24,
-      commissionApprovalMode: parsed.commissionApprovalMode ?? 'AUTO_AFTER_HOLD',
-      approvalHoldHours: parsed.approvalHoldHours ?? 48,
-      holdFormerStaffForReview: parsed.holdFormerStaffForReview ?? true,
-      propertyId: typeof raw.propertyId === 'string' ? raw.propertyId : null,
-      spaLocationId: typeof raw.spaLocationId === 'string' ? raw.spaLocationId : null,
-    };
+    parsed = spaPayrollConfigSchema.partial().parse(raw);
+    propertyId = typeof raw.propertyId === 'string' ? raw.propertyId : null;
+    spaLocationId = typeof raw.spaLocationId === 'string' ? raw.spaLocationId : null;
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Invalid payroll settings' },
@@ -480,7 +636,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const authRes = await authorizeSpaApi({
-    propertyId: body.propertyId,
+    propertyId,
     capability: 'MODULE_SPA_CORE',
     permission: { resource: 'spa.settings', action: 'manage' },
   });
@@ -491,29 +647,36 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const defaultLoc = await ensureDefaultSpaLocation(authRes.ctx.organizationId, authRes.ctx.propertyId);
-    const loc = body.spaLocationId
+    const loc = spaLocationId
       ? (await prisma.spaLocation.findFirst({
-          where: { id: body.spaLocationId, propertyId: authRes.ctx.propertyId },
+          where: { id: spaLocationId, propertyId: authRes.ctx.propertyId },
         })) || defaultLoc
       : defaultLoc;
 
     const existingConfig = isObjectRecord(loc.deliveryFeeConfig) ? { ...loc.deliveryFeeConfig } : {};
     const prevPayroll = extractSpaPayrollConfig(existingConfig);
     const nextPayroll = {
-      payoutMode: body.payoutMode ?? prevPayroll.payoutMode,
-      paydayDayOfMonth: body.paydayDayOfMonth ?? prevPayroll.paydayDayOfMonth,
-      maxTransferAmount: body.maxTransferAmount ?? prevPayroll.maxTransferAmount,
-      dailyPayoutCap: body.dailyPayoutCap ?? prevPayroll.dailyPayoutCap,
-      bankChangeCooldownHours: body.bankChangeCooldownHours ?? prevPayroll.bankChangeCooldownHours,
-      commissionApprovalMode: body.commissionApprovalMode ?? prevPayroll.commissionApprovalMode,
-      approvalHoldHours: body.approvalHoldHours ?? prevPayroll.approvalHoldHours,
-      holdFormerStaffForReview: body.holdFormerStaffForReview ?? prevPayroll.holdFormerStaffForReview,
+      ...prevPayroll,
+      ...Object.fromEntries(Object.entries(parsed).filter(([, v]) => v !== undefined)),
     };
     existingConfig.payrollConfig = nextPayroll;
 
     await prisma.spaLocation.update({
       where: { id: loc.id },
       data: { deliveryFeeConfig: existingConfig as any },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        organizationId: authRes.ctx.organizationId,
+        propertyId: authRes.ctx.propertyId,
+        userId: authRes.userId,
+        requestId: `spa_payroll_policy_${Date.now()}`,
+        action: 'SPA_PAYROLL_POLICY_UPDATED',
+        resource: 'SpaLocation',
+        resourceId: loc.id,
+        newValue: { previous: prevPayroll, next: nextPayroll } as any,
+      },
     });
 
     return NextResponse.json({ config: nextPayroll });
@@ -834,8 +997,8 @@ export async function POST(req: NextRequest) {
           !a.appliedPayslipId &&
           (a.staffId === member.staffId || (member.therapistId && a.therapistId === member.therapistId)),
       );
-      const gross = Math.round((member.baseSalary + member.approvedCommissions + member.bonusesTotal) * 100) / 100;
-      const totalDed = Math.round(member.penaltiesTotal * 100) / 100;
+      const gross = member.grossPay;
+      const totalDed = member.totalDeductions;
       const ref =
         body.action === 'PAY_MANUAL'
           ? (body.reference?.trim() || `MAN-SPA-${body.periodKey}-${member.staffId.slice(0, 8)}-${Date.now()}`)
@@ -849,8 +1012,15 @@ export async function POST(req: NextRequest) {
             staffId: member.staffId!,
             propertyId,
             basicSalary: member.baseSalary,
+            housingAllowance: member.housingAllowance,
+            transportAllowance: member.transportAllowance,
+            otherAllowances: Math.round((member.otherAllowances + member.bonusesTotal) * 100) / 100,
             spaCommission: member.approvedCommissions,
-            otherAllowances: member.bonusesTotal,
+            payeTax: member.payeTax,
+            pensionEmployee: member.pensionEmployee,
+            pensionEmployer: member.pensionEmployer,
+            nhf: member.nhfDeduction,
+            nsitf: member.nsitfEmployer,
             otherDeductions: member.penaltiesTotal,
             grossEarnings: gross,
             totalDeductions: totalDed,
@@ -860,11 +1030,20 @@ export async function POST(req: NextRequest) {
             bankName: member.bank.bankName,
             accountNumber: member.bank.accountNumber,
             bankSortCode: member.bank.bankCode,
+            pfaName: member.pfaName,
+            rsaPin: member.rsaPin,
           },
           update: {
             basicSalary: member.baseSalary,
+            housingAllowance: member.housingAllowance,
+            transportAllowance: member.transportAllowance,
+            otherAllowances: Math.round((member.otherAllowances + member.bonusesTotal) * 100) / 100,
             spaCommission: member.approvedCommissions,
-            otherAllowances: member.bonusesTotal,
+            payeTax: member.payeTax,
+            pensionEmployee: member.pensionEmployee,
+            pensionEmployer: member.pensionEmployer,
+            nhf: member.nhfDeduction,
+            nsitf: member.nsitfEmployer,
             otherDeductions: member.penaltiesTotal,
             grossEarnings: gross,
             totalDeductions: totalDed,
@@ -873,19 +1052,38 @@ export async function POST(req: NextRequest) {
             bankName: member.bank.bankName,
             accountNumber: member.bank.accountNumber,
             bankSortCode: member.bank.bankCode,
+            pfaName: member.pfaName,
+            rsaPin: member.rsaPin,
           },
         });
 
-        // Materialize bonuses & penalties as PayslipComponents
+        // Clear any previous components on retry so immutable line items never duplicate.
+        await tx.payslipComponent.deleteMany({ where: { payslipId: ps.id } });
+
+        const componentsToCreate: Array<{ payslipId: string; name: string; type: string; amount: number }> = [];
+        if (member.baseSalary > 0) componentsToCreate.push({ payslipId: ps.id, name: 'Basic Salary', type: 'EARNING', amount: member.baseSalary });
+        if (member.housingAllowance > 0) componentsToCreate.push({ payslipId: ps.id, name: 'Housing Allowance', type: 'EARNING', amount: member.housingAllowance });
+        if (member.transportAllowance > 0) componentsToCreate.push({ payslipId: ps.id, name: 'Transport Allowance', type: 'EARNING', amount: member.transportAllowance });
+        if (member.otherAllowances > 0) componentsToCreate.push({ payslipId: ps.id, name: 'Other Allowances', type: 'EARNING', amount: member.otherAllowances });
+        if (member.approvedCommissions > 0) componentsToCreate.push({ payslipId: ps.id, name: 'Approved Spa Commissions', type: 'EARNING', amount: member.approvedCommissions });
         for (const a of memberAdj) {
-          await tx.payslipComponent.create({
-            data: {
-              payslipId: ps.id,
-              name: `${a.category}${a.reason ? ` — ${a.reason}` : ''}`,
-              type: a.type === 'PENALTY' ? 'DEDUCTION' : 'EARNING',
-              amount: a.amount,
-            },
+          componentsToCreate.push({
+            payslipId: ps.id,
+            name: `${a.category}${a.reason ? ` — ${a.reason}` : ''}`,
+            type: a.type === 'PENALTY' ? 'DEDUCTION' : 'EARNING',
+            amount: a.amount,
           });
+        }
+        if (member.payeTax > 0) componentsToCreate.push({ payslipId: ps.id, name: `PAYE Tax (${member.taxRegime || 'NTA_2026'})`, type: 'STATUTORY', amount: member.payeTax });
+        if (member.pensionEmployee > 0) componentsToCreate.push({ payslipId: ps.id, name: 'Pension (Employee 8%)', type: 'STATUTORY', amount: member.pensionEmployee });
+        if (member.nhfDeduction > 0) componentsToCreate.push({ payslipId: ps.id, name: 'NHF (2.5% Basic)', type: 'STATUTORY', amount: member.nhfDeduction });
+        // Employer-only statutory obligations (never reduce employee net pay)
+        if (member.pensionEmployer > 0) componentsToCreate.push({ payslipId: ps.id, name: 'Pension (Employer 10%)', type: 'EMPLOYER', amount: member.pensionEmployer });
+        if (member.nsitfEmployer > 0) componentsToCreate.push({ payslipId: ps.id, name: 'NSITF (Employer 1%)', type: 'EMPLOYER', amount: member.nsitfEmployer });
+        if (member.itfEmployer > 0) componentsToCreate.push({ payslipId: ps.id, name: 'ITF (Employer 1%)', type: 'EMPLOYER', amount: member.itfEmployer });
+
+        if (componentsToCreate.length > 0) {
+          await tx.payslipComponent.createMany({ data: componentsToCreate });
         }
 
         if (member.approvedCommissionIds.length > 0) {
@@ -948,12 +1146,25 @@ export async function POST(req: NextRequest) {
           periodLabel: label,
           currency: member.currency,
           baseSalary: member.baseSalary,
+          housingAllowance: member.housingAllowance,
+          transportAllowance: member.transportAllowance,
+          otherAllowances: member.otherAllowances,
           approvedCommissions: member.approvedCommissions,
           adjustments: memberAdj.map((a) => ({
             label: `${a.category}${a.reason ? ` — ${a.reason}` : ''}`,
             amount: a.amount,
             type: a.type === 'PENALTY' ? 'DEDUCTION' : 'EARNING',
           })),
+          payeTax: member.payeTax,
+          pensionEmployee: member.pensionEmployee,
+          pensionEmployer: member.pensionEmployer,
+          nhfDeduction: member.nhfDeduction,
+          nsitfEmployer: member.nsitfEmployer,
+          itfEmployer: member.itfEmployer,
+          taxRegime: member.taxRegime,
+          pfaName: member.pfaName,
+          rsaPin: member.rsaPin,
+          totalEmployerCost: member.totalEmployerCost,
           totalGross: gross,
           totalDeductions: totalDed,
           netPay: member.netPay,
@@ -1032,12 +1243,25 @@ export async function POST(req: NextRequest) {
             periodLabel: label,
             currency: member.currency,
             baseSalary: member.baseSalary,
+            housingAllowance: member.housingAllowance,
+            transportAllowance: member.transportAllowance,
+            otherAllowances: member.otherAllowances,
             approvedCommissions: member.approvedCommissions,
             adjustments: memberAdj.map((a) => ({
               label: `${a.category}${a.reason ? ` — ${a.reason}` : ''}`,
               amount: a.amount,
               type: a.type === 'PENALTY' ? 'DEDUCTION' : 'EARNING',
             })),
+            payeTax: member.payeTax,
+            pensionEmployee: member.pensionEmployee,
+            pensionEmployer: member.pensionEmployer,
+            nhfDeduction: member.nhfDeduction,
+            nsitfEmployer: member.nsitfEmployer,
+            itfEmployer: member.itfEmployer,
+            taxRegime: member.taxRegime,
+            pfaName: member.pfaName,
+            rsaPin: member.rsaPin,
+            totalEmployerCost: member.totalEmployerCost,
             totalGross: gross,
             totalDeductions: totalDed,
             netPay: member.netPay,
@@ -1089,6 +1313,8 @@ export async function POST(req: NextRequest) {
     const totalGross = periodPayslips.reduce((s, p) => s + Number(p.grossEarnings), 0);
     const totalDeductions = periodPayslips.reduce((s, p) => s + Number(p.totalDeductions), 0);
     const totalNet = periodPayslips.reduce((s, p) => s + Number(p.netPay), 0);
+    const totalPAYE = periodPayslips.reduce((s, p) => s + Number(p.payeTax), 0);
+    const totalEmployerPension = periodPayslips.reduce((s, p) => s + Number(p.pensionEmployer), 0);
     const allPaid = periodPayslips.length > 0 && periodPayslips.every((p) => p.status === 'PAID');
     const anyPaid = periodPayslips.some((p) => p.status === 'PAID');
     await prisma.payrollPeriod.update({
@@ -1097,6 +1323,8 @@ export async function POST(req: NextRequest) {
         totalGross,
         totalDeductions,
         totalNet,
+        totalPAYE,
+        totalEmployerPension,
         paymentStatus: allPaid ? 'PAID' : anyPaid ? 'PARTIAL' : 'PROCESSING',
         status: allPaid ? 'PAID' : 'APPROVED',
         processedBy: authRes.userId,

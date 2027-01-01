@@ -695,6 +695,10 @@ export type SpaCommissionApprovalMode = (typeof SPA_COMMISSION_APPROVAL_MODES)[n
 
 export const spaCommissionApprovalModeSchema = z.enum(SPA_COMMISSION_APPROVAL_MODES);
 
+export const SPA_PAYROLL_TAX_REGIMES = ['NTA_2026', 'PITA_2011'] as const;
+export const spaPayrollTaxRegimeSchema = z.enum(SPA_PAYROLL_TAX_REGIMES);
+export type SpaPayrollTaxRegime = z.infer<typeof spaPayrollTaxRegimeSchema>;
+
 export const spaPayrollConfigSchema = z.object({
   payoutMode: spaPayrollPayoutModeSchema.default('MANUAL_RECORD'),
   paydayDayOfMonth: z.coerce.number().int().min(1).max(28).default(28),
@@ -704,6 +708,15 @@ export const spaPayrollConfigSchema = z.object({
   commissionApprovalMode: spaCommissionApprovalModeSchema.default('AUTO_AFTER_HOLD'),
   approvalHoldHours: z.coerce.number().int().min(0).max(720).default(48),
   holdFormerStaffForReview: z.boolean().default(true),
+  // Opt-in Nigerian Statutory Payroll (OFF by default for full backward compatibility)
+  statutoryEnabled: z.boolean().default(false),
+  taxRegime: spaPayrollTaxRegimeSchema.default('NTA_2026'),
+  payeEnabled: z.boolean().default(true),
+  pensionEnabled: z.boolean().default(true),
+  nhfEnabled: z.boolean().default(false),
+  nsitfEnabled: z.boolean().default(true),
+  itfEnabled: z.boolean().default(false),
+  minimumWageFloor: z.coerce.number().min(0).default(70000),
 });
 
 export type SpaPayrollConfig = z.infer<typeof spaPayrollConfigSchema>;
@@ -717,6 +730,14 @@ export const DEFAULT_SPA_PAYROLL_CONFIG: SpaPayrollConfig = {
   commissionApprovalMode: 'AUTO_AFTER_HOLD',
   approvalHoldHours: 48,
   holdFormerStaffForReview: true,
+  statutoryEnabled: false,
+  taxRegime: 'NTA_2026',
+  payeEnabled: true,
+  pensionEnabled: true,
+  nhfEnabled: false,
+  nsitfEnabled: true,
+  itfEnabled: false,
+  minimumWageFloor: 70000,
 };
 
 /** Extracts standalone Spa payroll payout config from SpaLocation.deliveryFeeConfig. */
