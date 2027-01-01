@@ -252,7 +252,7 @@ const SPA_NAV: NavSection[] = [
     section: 'Finance & Admin',
     items: [
       {
-        name: 'Commissions',
+        name: 'Commissions & Payroll',
         href: '/spa/commissions',
         icon: Wallet,
         caps: ['spa.commissions.view', 'spa.commissions.approve'],

@@ -3,7 +3,10 @@ import { z } from 'zod';
 import prisma from '@hotel-pms/db';
 import { authorizeTherapistApi } from '@/lib/spa/therapist-auth';
 import { handleSpaApiError } from '@/lib/spa/api-auth';
-import { resolveBankAccountWithFlutterwave } from '@/lib/spa/mobile-payout-service';
+import {
+  getFlutterwaveSecretKeyForProperty,
+  resolveBankAccountWithFlutterwave,
+} from '@/lib/spa/mobile-payout-service';
 
 const BankAccountSchema = z.object({
   bankCode: z.string().trim().min(2).max(16),
@@ -11,6 +14,54 @@ const BankAccountSchema = z.object({
   accountNumber: z.string().trim().regex(/^\d{10,16}$/, 'Enter a valid bank account number'),
   accountName: z.string().trim().min(2).max(120).optional().nullable(),
 });
+
+export async function GET() {
+  const authRes = await authorizeTherapistApi({
+    permission: { resource: 'spa.therapist.profile', action: 'view' },
+    legacyPermission: { resource: 'spa.sessions', action: 'execute' },
+  });
+  if ('error' in authRes) return authRes.error;
+  if (!authRes.ctx.therapistId) {
+    return NextResponse.json({ error: 'No therapist profile linked to this account' }, { status: 403 });
+  }
+
+  try {
+    const therapist = await prisma.spaTherapist.findFirst({
+      where: {
+        id: authRes.ctx.therapistId,
+        organizationId: authRes.ctx.organizationId,
+      },
+      select: {
+        id: true,
+        propertyId: true,
+        bankCode: true,
+        bankName: true,
+        bankAccountNumber: true,
+        bankAccountName: true,
+        bankVerifiedAt: true,
+      },
+    });
+    if (!therapist) {
+      return NextResponse.json({ error: 'Therapist profile not found' }, { status: 404 });
+    }
+    const flwKey = await getFlutterwaveSecretKeyForProperty(therapist.propertyId);
+    return NextResponse.json({
+      flutterwaveConfigured: Boolean(flwKey),
+      bank: {
+        bankCode: therapist.bankCode,
+        bankName: therapist.bankName,
+        bankAccountNumber: therapist.bankAccountNumber
+          ? `****${therapist.bankAccountNumber.slice(-4)}`
+          : null,
+        bankAccountName: therapist.bankAccountName,
+        verified: Boolean(therapist.bankVerifiedAt),
+        verifiedAt: therapist.bankVerifiedAt,
+      },
+    });
+  } catch (error) {
+    return handleSpaApiError(error, 'Unable to load payout bank account');
+  }
+}
 
 export async function POST(req: NextRequest) {
   let body: z.infer<typeof BankAccountSchema>;

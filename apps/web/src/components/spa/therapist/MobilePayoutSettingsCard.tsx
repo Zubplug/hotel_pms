@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { TherapistBankAccountCard } from './TherapistBankAccountCard';
 import { MapPin, Wallet, ShieldCheck, CheckCircle2, Info } from 'lucide-react';
 import { toast } from 'sonner';
 import { detectCurrencyFromCountry } from '@hotel-pms/types';
@@ -194,7 +195,8 @@ export function MobilePayoutSettingsCard() {
     }
   }
 
-  if (loading || !isMobileOnly) return null;
+  if (loading) return null;
+  if (!isMobileOnly) return <TherapistBankAccountCard />;
 
   return (
     <section className="space-y-5 rounded-2xl border border-cyan-500/20 bg-[#0b1727] p-5 text-slate-100">
