@@ -127,7 +127,7 @@ export default function SpaCommissionsPage() {
 
   const [tab, setTab] = useState<'LEDGER' | 'RULES' | 'PAYROLL'>('PAYROLL');
   const [payrollConfig, setPayrollConfig] = useState<SpaPayrollConfig | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACCRUED' | 'APPROVED' | 'PAID' | 'VOIDED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'ACCRUED' | 'APPROVED' | 'PAID' | 'VOIDED'>('ACTIVE');
   const [staffFilter, setStaffFilter] = useState<'ALL' | 'ACTIVE' | 'FORMER'>('ALL');
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -202,7 +202,8 @@ export default function SpaCommissionsPage() {
   const filteredCommissions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return commissions.filter((c) => {
-      if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
+      if (statusFilter === 'ACTIVE' && c.status === 'VOIDED') return false;
+      if (statusFilter !== 'ALL' && statusFilter !== 'ACTIVE' && c.status !== statusFilter) return false;
       const isFormer = c.therapist?.isActive === false;
       if (staffFilter === 'ACTIVE' && isFormer) return false;
       if (staffFilter === 'FORMER' && !isFormer) return false;
@@ -456,7 +457,7 @@ export default function SpaCommissionsPage() {
               <Coins className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Commission Ledger</span>
               <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
-                {commissions.length}
+                {metrics.accruedCount + metrics.approvedCount + metrics.paidCount}
               </span>
             </button>
             {canManage ? (
@@ -492,7 +493,7 @@ export default function SpaCommissionsPage() {
                 />
               </div>
               <div className="grid grid-cols-2 gap-2 sm:flex">
-                <div className="sm:w-36">
+                <div className="sm:w-44">
                   <SpaSelect
                     size="sm"
                     value={statusFilter}
@@ -500,7 +501,8 @@ export default function SpaCommissionsPage() {
                     onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}
                     aria-label="Filter by status"
                     options={[
-                      { value: 'ALL', label: 'All Statuses' },
+                      { value: 'ACTIVE', label: 'Active (Excl. Voided)' },
+                      { value: 'ALL', label: 'All (Incl. Voided)' },
                       { value: 'ACCRUED', label: 'Accrued' },
                       { value: 'APPROVED', label: 'Approved' },
                       { value: 'PAID', label: 'Paid' },
