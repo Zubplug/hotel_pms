@@ -345,26 +345,27 @@ export default function SpaCommissionsPage() {
         actions={
           canManage ? (
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-              {payrollConfig && (
-                <span className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/[0.1] bg-[#08111e] px-3 py-1.5 text-[11px] font-medium text-slate-300">
-                  <Banknote className="h-3.5 w-3.5 text-emerald-300" />
-                  <span className="truncate">{PAYOUT_MODE_LABELS[payrollConfig.payoutMode]}</span>
-                  <span className="text-slate-600">·</span>
-                  <span className="truncate text-sky-200">
-                    {APPROVAL_MODE_LABELS[payrollConfig.commissionApprovalMode]}
-                    {payrollConfig.commissionApprovalMode === 'AUTO_AFTER_HOLD'
-                      ? ` (${payrollConfig.approvalHoldHours}h)`
-                      : ''}
+              <div className="flex w-full items-center justify-between gap-2 rounded-full border border-white/[0.1] bg-[#08111e] py-1 pl-3 pr-1 sm:w-auto">
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-300">
+                  <Banknote className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                  <span className="truncate">
+                    {payrollConfig
+                      ? `${PAYOUT_MODE_LABELS[payrollConfig.payoutMode]} · ${APPROVAL_MODE_LABELS[payrollConfig.commissionApprovalMode]}${
+                          payrollConfig.commissionApprovalMode === 'AUTO_AFTER_HOLD'
+                            ? ` (${payrollConfig.approvalHoldHours}h)`
+                            : ''
+                        }`
+                      : 'Payroll Policy'}
                   </span>
                 </span>
-              )}
-              <Link
-                href="/spa/settings"
-                className={`${spaSecondaryBtnClass} w-full justify-center sm:w-auto`}
-              >
-                <Settings className="h-3.5 w-3.5 text-[#d4a853]" />
-                <span>Settings</span>
-              </Link>
+                <Link
+                  href="/spa/settings"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-[#f3d99b] transition hover:bg-white/[0.12]"
+                >
+                  <Settings className="h-3 w-3" />
+                  <span>Settings</span>
+                </Link>
+              </div>
               {tab === 'RULES' && (
                 <button
                   type="button"
@@ -389,7 +390,7 @@ export default function SpaCommissionsPage() {
         </div>
       )}
 
-      {/* Contextual Ledger KPI Strip (only on Commission Ledger tab to avoid stacked KPIs) */}
+      {/* Contextual Ledger KPI Strip (only on Ledger tab to avoid stacked KPIs) */}
       {tab === 'LEDGER' && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <SpaKpiCard
@@ -431,14 +432,14 @@ export default function SpaCommissionsPage() {
             <button
               type="button"
               onClick={() => setTab('PAYROLL')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
                 tab === 'PAYROLL'
                   ? 'bg-gradient-to-r from-[#d894a3]/20 to-[#c47a8b]/15 text-[#f6d5dc] ring-1 ring-[#d894a3]/35 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Wallet className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Run Payroll</span>
+              <span>Payroll</span>
               {payrollCount > 0 && (
                 <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
                   {payrollCount}
@@ -448,14 +449,14 @@ export default function SpaCommissionsPage() {
             <button
               type="button"
               onClick={() => setTab('LEDGER')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
                 tab === 'LEDGER'
                   ? 'bg-gradient-to-r from-[#d894a3]/20 to-[#c47a8b]/15 text-[#f6d5dc] ring-1 ring-[#d894a3]/35 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Coins className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Commission Ledger</span>
+              <span>Ledger</span>
               <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
                 {metrics.accruedCount + metrics.approvedCount + metrics.paidCount}
               </span>
@@ -464,14 +465,14 @@ export default function SpaCommissionsPage() {
               <button
                 type="button"
                 onClick={() => setTab('RULES')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition sm:px-3.5 sm:text-xs ${
                   tab === 'RULES'
                     ? 'bg-gradient-to-r from-[#d894a3]/20 to-[#c47a8b]/15 text-[#f6d5dc] ring-1 ring-[#d894a3]/35 shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Commission Rules</span>
+                <span>Rules</span>
                 <span className="hidden rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums sm:inline">
                   {rules.length}
                 </span>

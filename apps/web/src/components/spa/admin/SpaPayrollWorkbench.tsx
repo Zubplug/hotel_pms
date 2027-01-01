@@ -203,8 +203,9 @@ export function SpaPayrollWorkbench({
     const needsBank = members.filter((m) => !m.bank.accountLast4).length;
     const unpaidCount = members.filter((m) => m.payoutStatus !== 'PAID' && m.netPay > 0).length;
     const paidCount = members.filter((m) => m.payoutStatus === 'PAID').length;
+    const processingCount = members.filter((m) => m.payoutStatus === 'PROCESSING').length;
     const formerCount = members.filter((m) => m.isFormerStaff).length;
-    return { netDue, totalBonuses, totalPenalties, verifiedBanks, needsBank, unpaidCount, paidCount, formerCount };
+    return { netDue, totalBonuses, totalPenalties, verifiedBanks, needsBank, unpaidCount, paidCount, processingCount, formerCount };
   }, [members]);
 
   const filteredMembers = useMemo(() => {
@@ -514,57 +515,52 @@ export function SpaPayrollWorkbench({
   return (
     <div className="space-y-4 p-3.5 sm:space-y-5 sm:p-5">
       {/* Top Operational Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="month"
-            value={periodKey}
-            onChange={(e) => setPeriodKey(e.target.value)}
-            aria-label="Payroll month"
-            className={`${spaInputClass} h-9 w-full sm:w-44`}
-          />
-          {!flwConfigured && config.payoutMode !== 'MANUAL_RECORD' && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-200">
-              <AlertTriangle className="h-3 w-3" />
-              Flutterwave key not set in Settings
-            </span>
-          )}
-        </div>
-
-        {canManage && (
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <button
-              type="button"
-              onClick={() => openAdjModal(undefined, 'BONUS')}
-              className={`${spaSecondaryBtnClass} justify-center ${flwConfigured ? '' : 'col-span-2 sm:col-span-1'}`}
-            >
-              <Plus className="h-3.5 w-3.5 text-emerald-300" />
-              <span>Bonus / Penalty</span>
-            </button>
-            {flwConfigured && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleReconcile()}
-                className={`${spaSecondaryBtnClass} justify-center`}
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-                <span>Reconcile Transfers</span>
-              </button>
-            )}
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <input
+          type="month"
+          value={periodKey}
+          onChange={(e) => setPeriodKey(e.target.value)}
+          aria-label="Payroll month"
+          className={`${spaInputClass} h-10 w-full [color-scheme:dark] sm:h-9 sm:w-44`}
+        />
+        {!flwConfigured && config.payoutMode !== 'MANUAL_RECORD' && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>Flutterwave key not set in Settings</span>
+          </span>
         )}
       </div>
 
-      {/* Guided 3-Step Payday Readiness Strip */}
-      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-white/[0.07] bg-[#08111e]/80 p-2.5 sm:grid-cols-3 sm:gap-2.5">
+      {/* Contextual Batch Transfer Reconciliation Banner (only when transfers are processing) */}
+      {canManage && flwConfigured && totals.processingCount > 0 && (
+        <div className="flex flex-col gap-2.5 rounded-2xl border border-sky-400/30 bg-sky-500/10 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5 text-xs text-sky-100">
+            <RefreshCw className={`h-4 w-4 shrink-0 text-sky-300 ${busy ? 'animate-spin' : ''}`} />
+            <span>
+              <strong>{totals.processingCount}</strong> Flutterwave batch transfer(s) are currently processing.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleReconcile()}
+            className={`${spaSecondaryBtnClass} w-full justify-center border-sky-400/35 text-sky-100 hover:bg-sky-500/20 sm:w-auto`}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+            <span>Reconcile Transfers</span>
+          </button>
+        </div>
+      )}
+
+      {/* Compact 3-Step Payday Readiness Strip */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-white/[0.07] bg-[#08111e]/80 p-1.5 sm:gap-2 sm:p-2">
         <button
           type="button"
           onClick={() => onOpenLedger?.()}
-          className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04]"
+          className="flex flex-col items-start gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04] sm:flex-row sm:items-center sm:gap-2.5 sm:px-3"
         >
           <span
-            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold sm:h-6 sm:w-6 sm:text-[11px] ${
               pendingCommissionCount === 0
                 ? 'bg-emerald-500/20 text-emerald-300'
                 : 'bg-amber-500/20 text-amber-200'
@@ -573,11 +569,9 @@ export function SpaPayrollWorkbench({
             1
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-xs font-semibold text-white">Review Commissions</span>
+            <span className="block truncate text-[11px] font-semibold text-white sm:text-xs">Ledger</span>
             <span className="block truncate text-[10px] text-slate-400">
-              {pendingCommissionCount === 0
-                ? 'All caught up'
-                : `${pendingCommissionCount} pending in Ledger`}
+              {pendingCommissionCount === 0 ? 'All clear' : `${pendingCommissionCount} pending`}
             </span>
           </span>
         </button>
@@ -585,11 +579,11 @@ export function SpaPayrollWorkbench({
         <button
           type="button"
           onClick={() => setRosterFilter(totals.needsBank > 0 ? 'NEEDS_BANK' : 'ALL')}
-          className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04]"
+          className="flex flex-col items-start gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04] sm:flex-row sm:items-center sm:gap-2.5 sm:px-3"
         >
           <span
-            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-              totals.needsBank === 0 && members.length > 0
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold sm:h-6 sm:w-6 sm:text-[11px] ${
+              members.length > 0 && totals.needsBank === 0
                 ? 'bg-emerald-500/20 text-emerald-300'
                 : 'bg-sky-500/20 text-sky-200'
             }`}
@@ -597,11 +591,13 @@ export function SpaPayrollWorkbench({
             2
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-xs font-semibold text-white">Check Bank Accounts</span>
+            <span className="block truncate text-[11px] font-semibold text-white sm:text-xs">Banks</span>
             <span className="block truncate text-[10px] text-slate-400">
-              {totals.needsBank > 0
-                ? `${totals.needsBank} missing bank details`
-                : `${totals.verifiedBanks}/${members.length} verified`}
+              {members.length === 0
+                ? 'No staff'
+                : totals.needsBank > 0
+                  ? `${totals.needsBank} missing`
+                  : `${totals.verifiedBanks}/${members.length} ready`}
             </span>
           </span>
         </button>
@@ -609,11 +605,11 @@ export function SpaPayrollWorkbench({
         <button
           type="button"
           onClick={() => setRosterFilter(totals.unpaidCount > 0 ? 'UNPAID' : 'ALL')}
-          className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04]"
+          className="flex flex-col items-start gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left transition hover:border-white/[0.14] hover:bg-white/[0.04] sm:flex-row sm:items-center sm:gap-2.5 sm:px-3"
         >
           <span
-            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-              totals.unpaidCount === 0 && members.length > 0
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold sm:h-6 sm:w-6 sm:text-[11px] ${
+              members.length > 0 && totals.unpaidCount === 0
                 ? 'bg-emerald-500/20 text-emerald-300'
                 : 'bg-[#d894a3]/20 text-[#f6d5dc]'
             }`}
@@ -621,11 +617,13 @@ export function SpaPayrollWorkbench({
             3
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-xs font-semibold text-white">Pay &amp; Email PDF Payslips</span>
+            <span className="block truncate text-[11px] font-semibold text-white sm:text-xs">Pay</span>
             <span className="block truncate text-[10px] text-slate-400 tabular-nums">
-              {totals.unpaidCount > 0
-                ? `${formatNaira(totals.netDue)} due · ${totals.unpaidCount} unpaid`
-                : 'All settled for this period'}
+              {members.length === 0
+                ? 'No payout'
+                : totals.unpaidCount > 0
+                  ? `${totals.unpaidCount} unpaid`
+                  : 'All paid'}
             </span>
           </span>
         </button>
@@ -640,7 +638,9 @@ export function SpaPayrollWorkbench({
           <p className="mt-1.5 text-lg font-bold text-white tabular-nums sm:text-xl">
             {formatNaira(totals.netDue)}
           </p>
-          <p className="mt-0.5 text-[10px] text-slate-400">{totals.unpaidCount} unpaid member(s)</p>
+          <p className="mt-0.5 text-[10px] text-slate-400">
+            {members.length === 0 ? 'No staff in period' : `${totals.unpaidCount} unpaid member(s)`}
+          </p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-gradient-to-br from-[#0c2023] to-[#08111e] p-3.5">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Verified Banks</p>
@@ -648,7 +648,11 @@ export function SpaPayrollWorkbench({
             {totals.verifiedBanks}/{members.length}
           </p>
           <p className="mt-0.5 text-[10px] text-slate-400">
-            {totals.needsBank > 0 ? `${totals.needsBank} missing bank` : 'All banks added'}
+            {members.length === 0
+              ? 'No banks yet'
+              : totals.needsBank > 0
+                ? `${totals.needsBank} missing bank`
+                : 'All banks verified'}
           </p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-gradient-to-br from-[#0c2219] to-[#08111e] p-3.5">
@@ -1064,9 +1068,21 @@ export function SpaPayrollWorkbench({
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
               Bonuses &amp; Penalties · {periodLabel || periodKey}
             </h4>
-            <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-slate-300 tabular-nums">
-              {adjustments.length}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-slate-300 tabular-nums">
+                {adjustments.length}
+              </span>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => openAdjModal(undefined, 'BONUS')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-white/[0.08]"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add
+                </button>
+              )}
+            </div>
           </div>
           <div className="divide-y divide-white/[0.06]">
             {adjustments.map((a) => (
