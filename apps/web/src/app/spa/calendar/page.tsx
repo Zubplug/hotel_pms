@@ -745,21 +745,28 @@ export default function SpaCalendarPage() {
       subtitle: string;
       badge: string;
       items: SpaAppointmentLite[];
-    }> = snapshot.therapists.map((th) => ({
-      id: th.id,
-      kind: 'THERAPIST' as const,
-      title: th.displayName,
-      subtitle: (th.specialties ?? []).slice(0, 2).join(', ') || 'Specialist',
-      badge: th.isActive === false ? 'INACTIVE' : 'ACTIVE',
-      items: appointments.filter((app) =>
-        app.items.some(
-          (it) => it.therapistId === th.id || it.therapists?.some((assigned) => assigned.therapistId === th.id),
-        ),
-      ),
-    }));
+    }> = snapshot.therapists
+      .map((th) => {
+        const thItems = appointments.filter((app) =>
+          app.items.some(
+            (it) => it.therapistId === th.id || it.therapists?.some((assigned) => assigned.therapistId === th.id),
+          ),
+        );
+        return {
+          id: th.id,
+          kind: 'THERAPIST' as const,
+          title: th.displayName,
+          subtitle: (th.specialties ?? []).slice(0, 2).join(', ') || 'Specialist',
+          badge: th.isActive === false ? 'INACTIVE' : 'ACTIVE',
+          items: thItems,
+          isActive: th.isActive !== false,
+        };
+      })
+      .filter((col) => col.isActive || col.items.length > 0)
+      .map(({ isActive: _unused, ...col }) => col);
     const unassigned = appointments.filter((app) => app.items.some((it) => !it.therapistId && !(it.therapists?.length)));
     if (unassigned.length > 0) {
-      baseCols.push({
+      baseCols.unshift({
         id: 'UNASSIGNED',
         kind: 'UNASSIGNED' as const,
         title: 'Unassigned Queue',
@@ -1117,30 +1124,37 @@ export default function SpaCalendarPage() {
           </table>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {columns.length === 0 ? (
-            <div className="col-span-full space-y-3 rounded-2xl border border-dashed border-white/[0.11] p-10 text-center text-sm text-slate-400">
-              <p>
-                {isAdminShell
-                  ? 'Set up your branch services (Spa, Salon, Barber, Nails, Beauty & Maintenance, Consultations), specialists, and rooms/stations before scheduling slots.'
-                  : 'No specialists or stations are synced for this branch yet.'}
-              </p>
-              {isAdminShell && (
-                <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-                  <Link href="/spa/services" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-[#f0c0ca] hover:bg-white/[0.07]">
-                    Manage Services
-                  </Link>
-                  <Link href="/spa/therapists" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-teal-300 hover:bg-white/[0.07]">
-                    Manage Specialists
-                  </Link>
-                  <Link href="/spa/rooms" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-slate-200 hover:bg-white/[0.07]">
-                    Rooms &amp; Stations
-                  </Link>
-                </div>
-              )}
-            </div>
-          ) : (
-            columns.map((col) => (
+        <div className="space-y-3">
+          {(() => {
+            const busyColumns = columns.filter((c) => c.items.length > 0);
+            return (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {busyColumns.length === 0 ? (
+                  <div className="col-span-full space-y-2 rounded-2xl border border-dashed border-white/[0.11] bg-[#0c1624]/60 p-10 text-center">
+                    <p className="text-sm font-semibold text-white">No appointments scheduled</p>
+                    <p className="text-xs text-slate-400">
+                      {columns.length === 0
+                        ? isAdminShell
+                          ? 'Set up your branch services, specialists, and rooms before scheduling appointments.'
+                          : 'No appointments or resources are synced for this branch yet.'
+                        : 'There are no bookings matching this date and filter.'}
+                    </p>
+                    {columns.length === 0 && isAdminShell && (
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-2 text-xs">
+                        <Link href="/spa/services" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-[#f0c0ca] hover:bg-white/[0.07]">
+                          Manage Services
+                        </Link>
+                        <Link href="/spa/therapists" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-teal-300 hover:bg-white/[0.07]">
+                          Manage Specialists
+                        </Link>
+                        <Link href="/spa/rooms" className="rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 py-1.5 font-semibold text-slate-200 hover:bg-white/[0.07]">
+                          Rooms &amp; Stations
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  busyColumns.map((col) => (
               <div key={col.id} className="flex flex-col rounded-2xl border border-white/[0.07] bg-[#0c1624]">
                 <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
                   <div className="min-w-0">
@@ -1259,6 +1273,9 @@ export default function SpaCalendarPage() {
               </div>
             ))
           )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2030,12 +2047,14 @@ export default function SpaCalendarPage() {
                                       value: '',
                                       label: tIdx === 0 ? 'Primary Therapist / Specialist' : `Co-Therapist #${tIdx + 1}`,
                                     },
-                                    ...(snapshot?.therapists ?? []).map((th) => ({
-                                      value: th.id,
-                                      label: th.displayName,
-                                      description: th.specialties?.[0] || undefined,
-                                      icon: UserCheck,
-                                    })),
+                                    ...(snapshot?.therapists ?? [])
+                                      .filter((th) => th.isActive !== false)
+                                      .map((th) => ({
+                                        value: th.id,
+                                        label: th.displayName,
+                                        description: th.specialties?.[0] || undefined,
+                                        icon: UserCheck,
+                                      })),
                                   ]}
                                 />
                               ))}
@@ -2582,18 +2601,9 @@ export default function SpaCalendarPage() {
             </div>
 
             <div className="space-y-2 border-t border-white/[0.07] p-4">
-              {isAdminShell &&
-                (activeAppointment.status === 'PENDING' ||
-                  activeAppointment.status === 'BOOKED' ||
-                  activeAppointment.status === 'CONFIRMED') && (
-                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-[11px] text-slate-300">
-                    Read-only oversight view. Check-in, confirm, reschedule, no-show, cancel, and session controls are handled by <strong>Reception / Cashier</strong>.
-                  </div>
-                )}
-              {!isAdminShell &&
-                (activeAppointment.status === 'PENDING' ||
-                  activeAppointment.status === 'BOOKED' ||
-                  activeAppointment.status === 'CONFIRMED') && (
+              {(activeAppointment.status === 'PENDING' ||
+                activeAppointment.status === 'BOOKED' ||
+                activeAppointment.status === 'CONFIRMED') && (
                 <div className="space-y-2">
                   {activeAppointment.status === 'PENDING' && (
                     <button
@@ -2605,7 +2615,7 @@ export default function SpaCalendarPage() {
                       Confirm Booking (Awaiting Payment)
                     </button>
                   )}
-                  {(() => {
+                  {!isAdminShell && (() => {
                     const paymentState =
                       activeAppointment.posOrder?.paymentStatus ||
                       (activeAppointment.posOrder?.status === 'PAID' || activeAppointment.posOrder?.status === 'COMPLETED'
@@ -2620,14 +2630,16 @@ export default function SpaCalendarPage() {
                     );
                   })()}
                   <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => void handleAppointmentAction(activeAppointment.id, 'CHECK_IN')}
-                      className="col-span-3 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                    >
-                      Check In Customer
-                    </button>
+                    {!isAdminShell && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => void handleAppointmentAction(activeAppointment.id, 'CHECK_IN')}
+                        className="col-span-3 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                      >
+                        Check In Customer
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={actionBusy}

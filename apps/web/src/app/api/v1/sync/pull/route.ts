@@ -1119,7 +1119,7 @@ export async function GET(req: NextRequest) {
         orderBy: { name: 'asc' },
       }),
       prisma.spaTherapist.findMany({
-        where: { propertyId },
+        where: { propertyId, isActive: true },
         include: { qualifiedServices: { select: { serviceId: true } } },
         orderBy: { displayName: 'asc' },
       }),
