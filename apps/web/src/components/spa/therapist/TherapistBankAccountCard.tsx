@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Building2, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 
 const NIGERIAN_BANKS = [
   { code: '044', name: 'Access Bank' },
@@ -137,17 +138,17 @@ export function TherapistBankAccountCard() {
       <form onSubmit={handleSave} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="mb-1 block text-[11px] font-medium text-slate-300">Bank</label>
-          <select
+          <SpaSelect
             value={bankCode}
-            onChange={(e) => setBankCode(e.target.value)}
-            className="h-10 w-full rounded-xl border border-white/[0.1] bg-[#08111e] px-3 text-xs text-white"
-          >
-            {NIGERIAN_BANKS.map((b) => (
-              <option key={b.code} value={b.code}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+            onValueChange={setBankCode}
+            placeholder="Select bank…"
+            searchPlaceholder="Search Nigerian bank…"
+            options={NIGERIAN_BANKS.map((b) => ({
+              value: b.code,
+              label: b.name,
+              icon: Building2,
+            }))}
+          />
         </div>
         <div>
           <label className="mb-1 block text-[11px] font-medium text-slate-300">Account Number</label>
