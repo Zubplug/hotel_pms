@@ -53,6 +53,7 @@ export async function GET(req: NextRequest) {
       pendingConsultationsCount,
       activeCustomersCount,
       todayOrdersCount,
+      activeSubscription,
     ] = await Promise.all([
       prisma.property.findUnique({ where: { id: propId }, select: { name: true } }),
       getSpaOperatingMode(propId),
@@ -173,6 +174,20 @@ export async function GET(req: NextRequest) {
             },
           })
         : Promise.resolve(0),
+      prisma.subscription
+        .findFirst({
+          where: {
+            organizationId: orgId,
+            status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE'] },
+          },
+          orderBy: [{ createdAt: 'desc' }],
+          select: {
+            status: true,
+            currentPeriodEnd: true,
+            plan: { select: { name: true, code: true } },
+          },
+        })
+        .catch(() => null),
     ]);
 
     const normalizedLocations = locations.map((loc) => ({
@@ -239,6 +254,22 @@ export async function GET(req: NextRequest) {
       isMobileOnly,
       propertyId: propId,
       defaultLocationId: targetLocId,
+      subscription: activeSubscription
+        ? (() => {
+            const expiryDate = activeSubscription.currentPeriodEnd;
+            const daysRemaining = Math.max(
+              0,
+              Math.ceil((expiryDate.getTime() - now.getTime()) / (24 * 60 * 60_000)),
+            );
+            return {
+              planName: activeSubscription.plan?.name || 'Custom Plan',
+              planCode: activeSubscription.plan?.code || null,
+              status: activeSubscription.status,
+              expiresAt: expiryDate.toISOString(),
+              daysRemaining,
+            };
+          })()
+        : null,
       locations: normalizedLocations,
       rooms,
       setupCounts: {

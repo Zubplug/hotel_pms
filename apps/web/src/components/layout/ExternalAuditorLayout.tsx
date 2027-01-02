@@ -32,6 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 type NavItem = {
   section: string;
@@ -107,6 +108,7 @@ export function ExternalAuditorLayout({ children }: { children: React.ReactNode 
   const sidebarProps = { pathname, userDisplayName, userInitials, logout, scopeExpiresAt: scope?.accessExpiresAt };
 
   return (
+    <WorkspaceAccessGate workspaceLabel="External Auditor">
     <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-200">
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
@@ -136,6 +138,7 @@ export function ExternalAuditorLayout({ children }: { children: React.ReactNode 
         </main>
       </div>
     </div>
+    </WorkspaceAccessGate>
   );
 }
 

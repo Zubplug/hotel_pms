@@ -9,6 +9,7 @@ import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { PropertySelector } from '@/components/properties/PropertySelector';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 export function InventoryLayout({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useLodgeCoreSession();
@@ -44,6 +45,7 @@ export function InventoryLayout({ children }: { children: React.ReactNode }) {
   if (status === 'unauthenticated' || !session?.user) return null;
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Inventory">
     <div className="flex h-screen bg-[#08111f] overflow-hidden font-sans">
       {/* Mobile overlay */}
       {sidebarOpen && (
@@ -101,5 +103,6 @@ export function InventoryLayout({ children }: { children: React.ReactNode }) {
         </div>
       </main>
     </div>
+    </WorkspaceAccessGate>
   );
 }

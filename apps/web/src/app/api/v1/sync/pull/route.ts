@@ -1409,6 +1409,14 @@ export async function GET(req: NextRequest) {
       }).catch(() => []),
       spaSnapshot: {
         propertyType: property.propertyType,
+        propertyStatus: {
+          propertyId: property.id,
+          propertyName: property.name,
+          isActive: property.isActive,
+          suspended: !property.isActive,
+          suspendedAt: !property.isActive ? (property.suspendedAt?.toISOString() ?? (property.settings as any)?.suspension?.suspendedAt ?? null) : null,
+          suspensionReason: !property.isActive ? ((property.settings as any)?.suspension?.reason ?? 'This property has been suspended by LodgeCore HQ.') : null,
+        },
         locations: spaLocations,
         categories: spaServiceCategories,
         services: spaServices,

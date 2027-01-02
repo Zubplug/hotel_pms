@@ -54,6 +54,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { PropertySelector } from '@/components/properties/PropertySelector';
 import { AppSwitcher } from '@/components/layout/AppSwitcher';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 export interface HrNavItem {
   name: string;
@@ -353,6 +354,7 @@ export function HrLayout({
   };
 
   return (
+    <WorkspaceAccessGate workspaceLabel="HR & Payroll">
     <div className="hr-shell flex h-screen overflow-hidden bg-slate-950 text-slate-50">
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 lg:block">
@@ -550,5 +552,6 @@ export function HrLayout({
         </DialogContent>
       </Dialog>
     </div>
+    </WorkspaceAccessGate>
   );
 }

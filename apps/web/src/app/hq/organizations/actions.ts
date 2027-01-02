@@ -115,10 +115,126 @@ export async function updateOrganizationProperty(formData: FormData) {
   const country = String(formData.get('country') || '').trim();
   const isActive = String(formData.get('isActive')) === 'true';
   if (!organizationId || !propertyId || !name || !city || !country) throw new Error('Complete all property details.');
-  const property = await prisma.property.findFirst({ where: { id: propertyId, organizationId }, select: { id: true } });
+  const property = await prisma.property.findFirst({ where: { id: propertyId, organizationId }, select: { id: true, settings: true } });
   if (!property) throw new Error('Property not found for this organisation.');
-  await prisma.property.update({ where: { id: propertyId }, data: { name, city, country, isActive, suspendedAt: isActive ? null : new Date() } });
+  const existingSettings = (property.settings && typeof property.settings === 'object' ? property.settings : {}) as Record<string, any>;
+  const nextSettings = isActive
+    ? { ...existingSettings, suspension: null }
+    : {
+        ...existingSettings,
+        suspension: {
+          reason: existingSettings.suspension?.reason || 'Suspended by HQ administrator.',
+          suspendedAt: new Date().toISOString(),
+          suspendedByEmail: admin.email || null,
+        },
+      };
+  await prisma.property.update({
+    where: { id: propertyId },
+    data: { name, city, country, isActive, suspendedAt: isActive ? null : new Date(), settings: nextSettings },
+  });
   await prisma.auditLog.create({ data: { organizationId, userId: admin.id, userEmail: admin.email || undefined, action: 'PROPERTY_UPDATED', resource: 'Property', resourceId: propertyId, requestId: `hq-property-${Date.now()}`, newValue: { name, city, country, isActive } } });
+  revalidatePath('/hq/organizations');
+  revalidatePath(`/hq/organizations/${organizationId}`);
+}
+
+export async function suspendOrganizationProperty(formData: FormData) {
+  const admin = await requireHQAdmin();
+  const organizationId = String(formData.get('organizationId') || '').trim();
+  const propertyId = String(formData.get('propertyId') || '').trim();
+  const reason = String(formData.get('reason') || '').trim();
+  if (!organizationId || !propertyId) throw new Error('Property context is required.');
+  if (reason.length < 5) throw new Error('Please provide a clear suspension reason (at least 5 characters).');
+
+  const property = await prisma.property.findFirst({
+    where: { id: propertyId, organizationId },
+    select: { id: true, name: true, settings: true },
+  });
+  if (!property) throw new Error('Property not found for this organisation.');
+
+  const now = new Date();
+  const existingSettings = (property.settings && typeof property.settings === 'object' ? property.settings : {}) as Record<string, any>;
+  const nextSettings = {
+    ...existingSettings,
+    suspension: {
+      reason,
+      suspendedAt: now.toISOString(),
+      suspendedById: admin.id,
+      suspendedByEmail: admin.email || null,
+    },
+  };
+
+  await prisma.property.update({
+    where: { id: propertyId },
+    data: {
+      isActive: false,
+      suspendedAt: now,
+      settings: nextSettings,
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      organizationId,
+      propertyId,
+      userId: admin.id,
+      userEmail: admin.email || undefined,
+      action: 'PROPERTY_SUSPENDED',
+      resource: 'Property',
+      resourceId: propertyId,
+      requestId: `hq-suspend-${Date.now()}`,
+      newValue: { propertyName: property.name, reason, suspendedAt: now.toISOString() },
+    },
+  });
+
+  revalidatePath('/hq/organizations');
+  revalidatePath(`/hq/organizations/${organizationId}`);
+}
+
+export async function unsuspendOrganizationProperty(formData: FormData) {
+  const admin = await requireHQAdmin();
+  const organizationId = String(formData.get('organizationId') || '').trim();
+  const propertyId = String(formData.get('propertyId') || '').trim();
+  if (!organizationId || !propertyId) throw new Error('Property context is required.');
+
+  const property = await prisma.property.findFirst({
+    where: { id: propertyId, organizationId },
+    select: { id: true, name: true, settings: true },
+  });
+  if (!property) throw new Error('Property not found for this organisation.');
+
+  const now = new Date();
+  const existingSettings = (property.settings && typeof property.settings === 'object' ? property.settings : {}) as Record<string, any>;
+  const previousReason = existingSettings.suspension?.reason || null;
+  const nextSettings = {
+    ...existingSettings,
+    suspension: null,
+    lastUnsuspendedAt: now.toISOString(),
+    lastUnsuspendedByEmail: admin.email || null,
+  };
+
+  await prisma.property.update({
+    where: { id: propertyId },
+    data: {
+      isActive: true,
+      suspendedAt: null,
+      settings: nextSettings,
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      organizationId,
+      propertyId,
+      userId: admin.id,
+      userEmail: admin.email || undefined,
+      action: 'PROPERTY_UNSUSPENDED',
+      resource: 'Property',
+      resourceId: propertyId,
+      requestId: `hq-unsuspend-${Date.now()}`,
+      newValue: { propertyName: property.name, previousReason, unsuspendedAt: now.toISOString() },
+    },
+  });
+
   revalidatePath('/hq/organizations');
   revalidatePath(`/hq/organizations/${organizationId}`);
 }

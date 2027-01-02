@@ -25,6 +25,9 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
 import { SpaWorkspaceSwitcher } from '@/components/spa/workspaces/SpaWorkspaceSwitcher';
 import { SpaRouteLoadingGate } from '@/components/spa/SpaRouteLoadingGate';
+import { useOfflineLicenseGuard } from '@/lib/auth/useOfflineLicenseGuard';
+import { usePropertySuspensionGuard } from '@/lib/auth/usePropertySuspensionGuard';
+import { WorkspaceAccessBlockedScreen } from '@/components/shared/WorkspaceAccessBlockedScreen';
 import {
   formatSpaRoleLabel,
   resolveSpaWorkspaceAccess,
@@ -179,6 +182,36 @@ export function SpaReceptionDeskShell({
 
   const staffName = user?.name || user?.email || 'Receptionist';
   const roleLabel = formatSpaRoleLabel(user?.role);
+  const deskPropertyId = (user as any)?.propertyId ?? (user as any)?.propertyIds?.[0] ?? null;
+  const licenseGuard = useOfflineLicenseGuard(deskPropertyId);
+  const suspensionGuard = usePropertySuspensionGuard(deskPropertyId);
+
+  if (suspensionGuard.suspended) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind="property_suspended"
+        workspaceLabel="Spa Reception Desk"
+        propertyName={suspensionGuard.propertyName}
+        reason={suspensionGuard.suspensionReason}
+        suspendedAt={suspensionGuard.suspendedAt}
+        isOffline={isDesktopMode}
+        onRetry={() => void suspensionGuard.checkNow()}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
+
+  if (licenseGuard.restrictedMode) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind={licenseGuard.isRevoked ? 'license_revoked' : 'license_expired'}
+        workspaceLabel="Spa Reception Desk"
+        expiresAt={licenseGuard.expiresAt}
+        isOffline={isDesktopMode}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-[100dvh] w-full min-w-0 max-w-full flex-col overflow-x-hidden bg-[#060d18] text-slate-100 lg:flex-row">

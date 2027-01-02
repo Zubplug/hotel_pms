@@ -44,6 +44,8 @@ import { FrontDeskMasterCardModal } from '@/components/frontdesk/FrontDeskMaster
 import { writeOfflineNavigationSnapshot } from '@/lib/auth/offline-navigation-snapshot';
 import type { OfflineLicenseSnapshot } from '@/lib/auth/offline-navigation-snapshot';
 import { useOfflineLicenseGuard } from '@/lib/auth/useOfflineLicenseGuard';
+import { usePropertySuspensionGuard } from '@/lib/auth/usePropertySuspensionGuard';
+import { WorkspaceAccessBlockedScreen } from '@/components/shared/WorkspaceAccessBlockedScreen';
 import { useNavigationModules } from '@/lib/auth/useNavigationModules';
 import { useGuestAccessMode } from '@/components/frontdesk/useGuestAccessMode';
 import { playRoomServiceChime, stopAllChimes, unlockAudio } from '@/lib/pos/soundEffects';
@@ -96,6 +98,7 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
   const { provider, isOnline, isDesktopMode } = useLodgeCoreProvider();
   const { isManualKeyMode, isAccessModeLoading } = useGuestAccessMode(propertyId);
   const licenseGuard = useOfflineLicenseGuard(propertyId);
+  const suspensionGuard = usePropertySuspensionGuard(propertyId);
   const { data: cachedModules = [] } = useNavigationModules(propertyId);
   const logout = useLogout();
   const router = useRouter();
@@ -313,26 +316,30 @@ export function FrontDeskLayout({ children, enabledModules = [], licenseSnapshot
 
   if (status === 'unauthenticated' || !session?.user) return null;
 
+  if (suspensionGuard.suspended) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind="property_suspended"
+        workspaceLabel="Front Desk"
+        propertyName={suspensionGuard.propertyName}
+        reason={suspensionGuard.suspensionReason}
+        suspendedAt={suspensionGuard.suspendedAt}
+        isOffline={isDesktopMode}
+        onRetry={() => void suspensionGuard.checkNow()}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
+
   if (licenseGuard.restrictedMode) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#09090B] px-6 text-center">
-        <div className="max-w-md rounded-2xl border border-amber-400/20 bg-white/[.04] p-8 shadow-2xl">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-400/10 text-amber-300">
-            <AlertCircle className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-semibold text-white">Subscription access is restricted</h1>
-          <p className="mt-3 text-sm leading-6 text-slate-400">
-            {licenseGuard.isRevoked
-              ? 'This desktop license has been revoked. Contact LodgeCore support at support@lodgecore.com before continuing.'
-              : 'This subscription has expired. Contact your administrator or LodgeCore support at support@lodgecore.com (lodgecore.zubplug.com.ng) to renew, then connect to the internet to synchronize this desktop.'}
-          </p>
-          {licenseGuard.expiresAt && (
-            <p className="mt-4 text-xs text-slate-500">
-              License date: {new Date(licenseGuard.expiresAt).toLocaleDateString()}
-            </p>
-          )}
-        </div>
-      </div>
+      <WorkspaceAccessBlockedScreen
+        kind={licenseGuard.isRevoked ? 'license_revoked' : 'license_expired'}
+        workspaceLabel="Front Desk"
+        expiresAt={licenseGuard.expiresAt}
+        isOffline={isDesktopMode}
+        onSignOut={() => void logout()}
+      />
     );
   }
 

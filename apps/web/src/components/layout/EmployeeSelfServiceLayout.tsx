@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { CalendarCheck2, Home, LogOut, UserRound, X, ShieldCheck, WalletCards, MessageSquare, ReceiptText, ChevronRight, Share2 } from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 import { cn } from '@/lib/utils';
 
 const NAV = [
@@ -88,6 +89,7 @@ export function EmployeeSelfServiceLayout({ children }: { children: React.ReactN
   );
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Employee Self-Service">
     <div className="ess-shell flex min-h-[100dvh] bg-[#07111c] text-slate-100">
       <div className="hidden lg:block"><SideNav /></div>
 
@@ -171,5 +173,6 @@ export function EmployeeSelfServiceLayout({ children }: { children: React.ReactN
         </div>
       )}
     </div>
+    </WorkspaceAccessGate>
   );
 }

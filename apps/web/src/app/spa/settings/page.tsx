@@ -207,6 +207,14 @@ export default function SpaSettingsPage() {
 
   const [domainInfo, setDomainInfo] = useState<DomainInfo | null>(null);
   const [payInfo, setPayInfo] = useState<PaymentInfo | null>(null);
+  const [subscriptionInfo, setSubscriptionInfo] = useState<{
+    planName: string;
+    planCode: string | null;
+    status: string;
+    expiresAt: string;
+    daysRemaining: number;
+    billingPortalUrl?: string | null;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -303,6 +311,7 @@ export default function SpaSettingsPage() {
       typeof json.activeLocationsCount === 'number' ? json.activeLocationsCount : locs.length,
     );
     setCanAddLocation(Boolean(json.canAddLocation));
+    setSubscriptionInfo(json.subscription ?? null);
 
     if (json.domainInfo) {
       const dJson: DomainInfo = json.domainInfo;
@@ -708,6 +717,87 @@ export default function SpaSettingsPage() {
           tone="sky"
         />
       </div>
+
+      {/* Plan & Subscription Section */}
+      {subscriptionInfo && (
+        <div id="subscription" className="scroll-mt-20">
+          <SpaSectionCard
+            title="Plan & Subscription"
+            subtitle="Your current LodgeCore plan, renewal date, and billing portal access."
+            icon={CreditCard}
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href="mailto:support@lodgecore.com?subject=LodgeCore%20Subscription%20Renewal"
+                  className="inline-flex h-9 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
+                >
+                  Contact Support
+                </a>
+                <a
+                  href={subscriptionInfo.billingPortalUrl || websiteOrigin}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2dd4bf] to-[#14b8a6] px-3.5 text-xs font-semibold text-[#041d1a] transition hover:brightness-105"
+                >
+                  Open Billing Portal
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
+                <div className="text-[11px] text-slate-400">Current Plan</div>
+                <div className="mt-1 text-base font-semibold text-white">{subscriptionInfo.planName}</div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
+                <div className="text-[11px] text-slate-400">Status</div>
+                <div className="mt-1.5">
+                  <span
+                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      subscriptionInfo.status === 'PAST_DUE'
+                        ? 'border-rose-400/35 bg-rose-500/15 text-rose-200'
+                        : subscriptionInfo.status === 'TRIALING'
+                          ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                          : 'border-teal-400/35 bg-teal-500/15 text-teal-200'
+                    }`}
+                  >
+                    {subscriptionInfo.status === 'TRIALING'
+                      ? 'Trial Active'
+                      : subscriptionInfo.status === 'PAST_DUE'
+                        ? 'Past Due'
+                        : 'Active'}
+                  </span>
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
+                <div className="text-[11px] text-slate-400">
+                  {subscriptionInfo.status === 'TRIALING' ? 'Trial Ends' : 'Renewal / Expiry Date'}
+                </div>
+                <div className="mt-1 text-base font-semibold text-white tabular-nums">
+                  {new Date(subscriptionInfo.expiresAt).toLocaleDateString('en-GB', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
+                <div className="text-[11px] text-slate-400">Days Remaining</div>
+                <div
+                  className={`mt-1 text-base font-semibold tabular-nums ${
+                    subscriptionInfo.status === 'PAST_DUE' || subscriptionInfo.daysRemaining <= 7
+                      ? 'text-amber-300'
+                      : 'text-teal-300'
+                  }`}
+                >
+                  {subscriptionInfo.daysRemaining} day{subscriptionInfo.daysRemaining === 1 ? '' : 's'}
+                </div>
+              </div>
+            </div>
+          </SpaSectionCard>
+        </div>
+      )}
 
       {/* Locations Section */}
       <SpaSectionCard

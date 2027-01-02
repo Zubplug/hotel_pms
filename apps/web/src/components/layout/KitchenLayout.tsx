@@ -7,6 +7,7 @@ import { ChefHat, LayoutDashboard, LogOut, Menu, X } from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { cn } from '@/lib/utils';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 export function KitchenLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -31,6 +32,7 @@ export function KitchenLayout({ children }: { children: React.ReactNode }) {
   ];
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Kitchen Display">
     <div className="flex min-h-screen bg-[#101313] text-slate-100">
       {open && <button aria-label="Close menu" className="fixed inset-0 z-40 bg-black/60 lg:hidden" onClick={() => setOpen(false)} />}
       <aside className={cn('fixed inset-y-0 left-0 z-50 flex w-64 -translate-x-full flex-col border-r border-white/10 bg-[#171b1a] transition-transform lg:static lg:translate-x-0', open && 'translate-x-0')}>
@@ -55,5 +57,6 @@ export function KitchenLayout({ children }: { children: React.ReactNode }) {
         <div className="p-4 sm:p-6 lg:p-8">{children}</div>
       </main>
     </div>
+    </WorkspaceAccessGate>
   );
 }

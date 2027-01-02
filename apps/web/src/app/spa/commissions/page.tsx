@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { SpaGatewayBalancesCard } from '@/components/spa/admin/SpaGatewayBalancesCard';
 import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
 import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
@@ -367,6 +368,7 @@ export default function SpaCommissionsPage() {
         actions={
           canManage ? (
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <SpaGatewayBalancesCard variant="pill" />
               <div className="flex w-full items-center justify-between gap-2 rounded-full border border-white/[0.1] bg-[#08111e] py-1 pl-3 pr-1 sm:w-auto">
                 <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-300">
                   <Banknote className="h-3.5 w-3.5 shrink-0 text-emerald-300" />

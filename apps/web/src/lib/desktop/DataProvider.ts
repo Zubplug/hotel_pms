@@ -15,6 +15,7 @@ export interface LodgeCoreDataProvider {
     prepareDesktopUpdate?: () => Promise<any>;
     restartDesktopForUpdate?: () => Promise<any>;
     getTerminalStatus?: () => Promise<any>;
+    getPropertyAccessStatus?: (propertyId?: string | null) => Promise<{ data: any; error: string | null }>;
     getTerminalActivationOptions?: (data: { enrollmentKey: string }) => Promise<any>;
     customerDisplayStatus?: () => Promise<any>;
     setCustomerDisplayEnabled?: (enabled: boolean) => Promise<any>;
@@ -366,6 +367,7 @@ export interface LodgeCoreDataProvider {
       receiptUrl?: string | null;
     }): Promise<{ data: any; error: string | null }>;
     uploadExpenseReceipt(file: File): Promise<{ data: { url: string } | null; error: string | null }>;
+    getGatewayBalances(params?: { propertyId?: string | null; refresh?: boolean }): Promise<{ data: any; error: string | null }>;
     getCommandCenter(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     getLoyalty(params?: { propertyId?: string | null; guestId?: string | null }): Promise<{ data: any; error: string | null }>;
     updateLoyaltyProgram(data: any): Promise<{ data: any; error: string | null }>;

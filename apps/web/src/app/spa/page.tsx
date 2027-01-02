@@ -57,6 +57,7 @@ import {
   type DepartmentRevenueRow,
   type PaymentMethodSlice,
 } from '@/components/spa/admin/SpaRevenueCharts';
+import { SpaGatewayBalancesCard } from '@/components/spa/admin/SpaGatewayBalancesCard';
 
 type RankedItem = { name: string; quantity: number; revenue: number };
 type TherapistLeader = {
@@ -416,6 +417,26 @@ export default function SpaManagerDashboardPage() {
                 Offline-Ready
               </span>
             )}
+            {(isManagerOrAdmin || role === 'ACCOUNTANT') && (data as any).subscription?.expiresAt && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                  (data as any).subscription.status === 'PAST_DUE' || (data as any).subscription.daysRemaining <= 7
+                    ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                    : 'border-white/[0.1] bg-white/[0.04] text-slate-300'
+                }`}
+              >
+                <Clock className="h-3 w-3" />
+                {(data as any).subscription.planName}
+                {(data as any).subscription.status === 'TRIALING' ? ' (Trial)' : ''}
+                {' · '}
+                {(data as any).subscription.status === 'TRIALING' ? 'Ends ' : 'Renews '}
+                {new Date((data as any).subscription.expiresAt).toLocaleDateString('en-GB', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                })}
+              </span>
+            )}
           </>
         }
         actions={
@@ -463,6 +484,46 @@ export default function SpaManagerDashboardPage() {
           );
         })}
       </div>
+
+      {/* ── Proactive Subscription / Trial Expiry Banner (Admin only) ── */}
+      {(isManagerOrAdmin || role === 'ACCOUNTANT') &&
+        (data as any).subscription?.expiresAt &&
+        ((data as any).subscription.status === 'PAST_DUE' ||
+          (data as any).subscription.status === 'TRIALING' ||
+          (data as any).subscription.daysRemaining <= 7) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/[0.08] px-4 py-3 text-xs text-amber-100">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+              <div>
+                <span className="font-semibold text-amber-200">
+                  {(data as any).subscription.status === 'PAST_DUE'
+                    ? 'Subscription past due'
+                    : (data as any).subscription.status === 'TRIALING'
+                      ? `${(data as any).subscription.planName} trial ends in ${(data as any).subscription.daysRemaining} day${(data as any).subscription.daysRemaining === 1 ? '' : 's'}`
+                      : `${(data as any).subscription.planName} expires in ${(data as any).subscription.daysRemaining} day${(data as any).subscription.daysRemaining === 1 ? '' : 's'}`}
+                </span>
+                {' · '}
+                {new Date((data as any).subscription.expiresAt).toLocaleDateString('en-GB', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+                . Renew early to keep PMS, Spa, and offline desktop access uninterrupted.
+              </div>
+            </div>
+            <Link
+              href="/spa/settings#subscription"
+              className="shrink-0 font-semibold text-amber-200 underline hover:text-white"
+            >
+              View Plan &amp; Renew →
+            </Link>
+          </div>
+        )}
+
+      {/* ── Connected Gateway Balances & Pending Settlements (Online Admin/Finance only) ── */}
+      {(isManagerOrAdmin || role === 'ACCOUNTANT') && !isDesktopMode && (
+        <SpaGatewayBalancesCard variant="card" propertyId={data.propertyId} />
+      )}
 
       {/* ── Delayed Arrivals & Live Alert Banner ─────────────────── */}
       {opsBoard.delayedQueue.length > 0 && (

@@ -68,6 +68,14 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     getTerminalStatus: async () => {
       return invokeDesktop('system.getTerminalStatus');
     },
+    getPropertyAccessStatus: async (propertyId) => {
+      const snapRes = await invokeDesktop('spa.getSnapshot', { propertyId: propertyId ?? null }).catch(() => null);
+      const status = snapRes?.data?.propertyStatus;
+      if (status && typeof status === 'object') {
+        return { data: status, error: null };
+      }
+      return { data: null, error: null };
+    },
     getTerminalActivationOptions: async (data: { enrollmentKey: string }) => {
       return invokeDesktop('system.getTerminalActivationOptions', data);
     },
@@ -964,6 +972,10 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
     uploadExpenseReceipt: async () => ({
       data: null,
       error: 'Receipt uploads require an online connection. You can attach the receipt once online.',
+    }),
+    getGatewayBalances: async () => ({
+      data: { configured: false, cached: false, fetchedAt: new Date().toISOString(), accounts: [] },
+      error: null,
     }),
     getCommandCenter: async (params) => {
       const today = new Date().toISOString().slice(0, 10);

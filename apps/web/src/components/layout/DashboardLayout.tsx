@@ -7,6 +7,9 @@ import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { CashManagementLayout } from './CashManagementLayout';
 import { AccountantLayout } from './AccountantLayout';
+import { useOfflineLicenseGuard } from '@/lib/auth/useOfflineLicenseGuard';
+import { usePropertySuspensionGuard } from '@/lib/auth/usePropertySuspensionGuard';
+import { WorkspaceAccessBlockedScreen } from '@/components/shared/WorkspaceAccessBlockedScreen';
 import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
@@ -156,6 +159,10 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
 
   const role = (session?.user as any)?.role || 'STAFF';
   const isSuperAdmin = (session?.user as any)?.isSuperAdmin;
+  const isHqAdmin = Boolean((session?.user as any)?.isLodgeCoreAdmin);
+  const dashboardPropertyId = (session?.user as any)?.propertyId ?? (session?.user as any)?.propertyIds?.[0] ?? null;
+  const licenseGuard = useOfflineLicenseGuard(dashboardPropertyId);
+  const suspensionGuard = usePropertySuspensionGuard(dashboardPropertyId);
 
   const navigation = ALL_NAV
     .filter(item => {
@@ -177,6 +184,33 @@ export function DashboardLayout({ children, enabledModules = [] }: { children: R
         return true;
       }),
     }));
+
+  if (!isHqAdmin && suspensionGuard.suspended) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind="property_suspended"
+        workspaceLabel="LodgeCore PMS"
+        propertyName={suspensionGuard.propertyName}
+        reason={suspensionGuard.suspensionReason}
+        suspendedAt={suspensionGuard.suspendedAt}
+        isOffline={process.env.NEXT_PUBLIC_IS_DESKTOP === 'true'}
+        onRetry={() => void suspensionGuard.checkNow()}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
+
+  if (!isHqAdmin && licenseGuard.restrictedMode) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind={licenseGuard.isRevoked ? 'license_revoked' : 'license_expired'}
+        workspaceLabel="LodgeCore PMS"
+        expiresAt={licenseGuard.expiresAt}
+        isOffline={process.env.NEXT_PUBLIC_IS_DESKTOP === 'true'}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
 
   // Block render while session is resolving — prevents flash of admin content
   if (status === 'loading') {

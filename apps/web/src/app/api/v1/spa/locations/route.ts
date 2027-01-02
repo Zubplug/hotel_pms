@@ -161,8 +161,37 @@ export async function GET(request: NextRequest) {
     ctx.organizationId,
     ctx.propertyId,
   );
+  const activeSubscription = await prisma.subscription
+    .findFirst({
+      where: {
+        organizationId: ctx.organizationId,
+        status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE'] },
+      },
+      orderBy: [{ createdAt: 'desc' }],
+      select: {
+        status: true,
+        currentPeriodEnd: true,
+        plan: { select: { name: true, code: true } },
+      },
+    })
+    .catch(() => null);
+  const nowMs = Date.now();
+  const subscription = activeSubscription
+    ? {
+        planName: activeSubscription.plan?.name || 'Custom Plan',
+        planCode: activeSubscription.plan?.code || null,
+        status: activeSubscription.status,
+        expiresAt: activeSubscription.currentPeriodEnd.toISOString(),
+        daysRemaining: Math.max(
+          0,
+          Math.ceil((activeSubscription.currentPeriodEnd.getTime() - nowMs) / (24 * 60 * 60_000)),
+        ),
+        billingPortalUrl: websiteOrigin,
+      }
+    : null;
   return NextResponse.json({
     locations: enrichedLocations,
+    subscription,
     publicSlug,
     customDomain,
     websiteOrigin,

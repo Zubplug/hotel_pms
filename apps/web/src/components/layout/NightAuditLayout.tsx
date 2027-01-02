@@ -21,6 +21,7 @@ import { PropertySelector } from '@/components/properties/PropertySelector';
 import { AppSwitcher } from '@/components/layout/AppSwitcher';
 import { useProperty } from '@/components/PropertyProvider';
 import { LodgeCoreMark } from '@/components/auth/LodgeCoreMark';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 /* ─────────────────────────────────────────────────────────────────
  * Nav configuration — strictly mapped to existing routes
@@ -368,6 +369,7 @@ export function NightAuditLayout({
   };
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Night Audit">
     <div className="flex h-dvh overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
@@ -544,5 +546,6 @@ export function NightAuditLayout({
         </main>
       </div>
     </div>
+    </WorkspaceAccessGate>
   );
 }

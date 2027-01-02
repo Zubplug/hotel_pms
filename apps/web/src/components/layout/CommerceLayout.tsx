@@ -24,6 +24,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 const COMMERCE_NAV = [
   {
@@ -64,6 +65,7 @@ export function CommerceLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Commerce">
     <div className="commerce-shell">
       {/* Mobile overlay */}
       {sidebarOpen && (
@@ -344,5 +346,6 @@ export function CommerceLayout({ children }: { children: React.ReactNode }) {
         @media (max-width: 639px) { .commerce-content { padding: 16px; } }
       `}</style>
     </div>
+    </WorkspaceAccessGate>
   );
 }

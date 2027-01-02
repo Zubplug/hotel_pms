@@ -46,6 +46,7 @@ import {
   SpaRevenueTrendChart,
 } from '@/components/spa/admin/SpaRevenueCharts';
 import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { SpaGatewayBalancesCard } from '@/components/spa/admin/SpaGatewayBalancesCard';
 import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
 import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
@@ -1260,6 +1261,7 @@ export default function SpaReportsPage() {
           {/* ================= CASH CONTROL & SHIFTS TAB ================= */}
           {tab === 'cash' && (
             <div className="space-y-6">
+              <SpaGatewayBalancesCard variant="card" />
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <SpaSectionCard title="Adjustments & Receivables" subtitle="Discounts, refunds, voids & AR">
                   <div className="space-y-2.5 text-xs sm:text-sm">

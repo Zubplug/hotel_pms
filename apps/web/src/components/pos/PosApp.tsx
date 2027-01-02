@@ -51,6 +51,8 @@ import { playRoomServiceChime, stopAllChimes, unlockAudio } from '@/lib/pos/soun
 
 import { usePosOnlineStatus } from '@/lib/pos/usePosOnlineStatus';
 import { useLicenseGuard } from '@/lib/pos/useLicenseGuard';
+import { usePropertySuspensionGuard } from '@/lib/auth/usePropertySuspensionGuard';
+import { WorkspaceAccessBlockedScreen } from '@/components/shared/WorkspaceAccessBlockedScreen';
 import { OfflineSyncQueue } from '@/lib/pos/OfflineSyncQueue';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -600,6 +602,7 @@ export default function PosApp() {
   // ── Audit & Resilience hooks ──────────────────────────────────────
   const { isOnline, syncPending } = usePosOnlineStatus({ onBackOnline: refreshActiveOrders });
   const { isExpired, isRevoked, restrictedMode } = useLicenseGuard({ sessionContext, terminalStatus });
+  const suspensionGuard = usePropertySuspensionGuard(sessionContext?.propertyId);
 
   useEffect(() => {
     if (!isDesktopMode) return;
@@ -1627,6 +1630,20 @@ export default function PosApp() {
   // ─────────────────────────────────────────────────────────────────
   // Main layout (Premium Redesign)
   // ─────────────────────────────────────────────────────────────────
+  if (!(session?.user as any)?.isLodgeCoreAdmin && suspensionGuard.suspended) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind="property_suspended"
+        workspaceLabel="LodgeCore POS"
+        propertyName={suspensionGuard.propertyName}
+        reason={suspensionGuard.suspensionReason}
+        suspendedAt={suspensionGuard.suspendedAt}
+        isOffline={isDesktopMode}
+        onRetry={() => void suspensionGuard.checkNow()}
+      />
+    );
+  }
+
   return (
     <AutoLockScreen
       isLocked={!activeOperator || showSwitchPad}

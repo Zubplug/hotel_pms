@@ -38,6 +38,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { PropertySelector } from '@/components/properties/PropertySelector';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 
 const FNB_NAV = [
@@ -242,6 +243,7 @@ export function FnbLayout({ children, showFoodCommerce = false }: { children: Re
   );
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Food & Beverage">
     <div className="fnb-shell flex h-screen bg-[#07111f] text-slate-100 font-sans overflow-hidden">
       {/* Mobile overlay */}
       {sidebarOpen && (
@@ -283,5 +285,6 @@ export function FnbLayout({ children, showFoodCommerce = false }: { children: Re
         </div>
       </main>
     </div>
+    </WorkspaceAccessGate>
   );
 }

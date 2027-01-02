@@ -117,6 +117,10 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
     getPendingRoomServiceOrderSummary: async (_propertyId: string) => {
       return apiFetchResult('/api/v1/room-service/pending-summary');
     },
+    getPropertyAccessStatus: async (propertyId?: string | null) => {
+      const qs = propertyId ? `?propertyId=${encodeURIComponent(propertyId)}` : '';
+      return apiFetchResult(`/api/v1/property/access-status${qs}`);
+    },
   },
   properties: {
     async list() {
@@ -1083,6 +1087,12 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
         return { data: null, error: err instanceof Error ? err.message : 'Receipt upload failed' };
       }
     },
+    getGatewayBalances: async (params) => {
+      const qs = new URLSearchParams();
+      if (params?.propertyId) qs.set('propertyId', params.propertyId);
+      if (params?.refresh) qs.set('refresh', '1');
+      return apiFetchResult(`/api/v1/spa/gateway-balances${qs.toString() ? `?${qs.toString()}` : ''}`);
+    },
     getCommandCenter: async (params) => {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);
@@ -1165,6 +1175,7 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
           canAddLocation: Boolean(locRes.data?.canAddLocation),
           domainInfo: domRes.error ? null : domRes.data,
           payInfo: payRes.error ? null : payRes.data,
+          subscription: locRes.data?.subscription ?? null,
         },
         error: null,
       };

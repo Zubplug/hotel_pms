@@ -2,10 +2,28 @@
 
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { Building2, Clock3, MailPlus, Pencil, Percent, X } from 'lucide-react';
-import { activateOrganizationTrial, addOrganizationProperty, inviteOrganizationPortalUser, saveOrganizationDiscount, updateOrganization, updateOrganizationPortalUser, updateOrganizationProperty } from '../actions';
+import { Ban, Building2, CheckCircle2, Clock3, MailPlus, Pencil, Percent, X } from 'lucide-react';
+import {
+  activateOrganizationTrial,
+  addOrganizationProperty,
+  inviteOrganizationPortalUser,
+  saveOrganizationDiscount,
+  suspendOrganizationProperty,
+  unsuspendOrganizationProperty,
+  updateOrganization,
+  updateOrganizationPortalUser,
+  updateOrganizationProperty,
+} from '../actions';
 
-type Property = { id: string; name: string; city: string; country: string; isActive: boolean };
+type Property = {
+  id: string;
+  name: string;
+  city: string;
+  country: string;
+  isActive: boolean;
+  suspendedAt?: string | null;
+  suspensionReason?: string | null;
+};
 type Price = { amount: number; currency: string; interval: string };
 type Target = { id: string; name: string; code: string; prices: Price[] };
 
@@ -31,7 +49,7 @@ export default function OrganizationDetailActions({
   portalUsers: { id: string; email: string; firstName: string | null; lastName: string | null; emailVerifiedAt: string | null }[];
   trialEligible: boolean;
 }) {
-  const [modal, setModal] = useState<'discount' | 'organization' | 'property' | 'add-property' | 'invite' | 'portal-user' | 'trial' | null>(null);
+  const [modal, setModal] = useState<'discount' | 'organization' | 'property' | 'add-property' | 'invite' | 'portal-user' | 'trial' | 'suspend' | 'unsuspend' | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState(properties[0]?.id ?? '');
   const [targetType, setTargetType] = useState<'PLAN' | 'ADDON'>('PLAN');
   const [selectedTargetId, setSelectedTargetId] = useState(plans[0]?.id ?? '');
@@ -39,6 +57,9 @@ export default function OrganizationDetailActions({
   const targets = targetType === 'PLAN' ? plans : addOns;
   const selectedTarget = targets.find((target) => target.id === selectedTargetId) ?? targets[0];
   const percentage = Number(discountPercentage);
+  const activeProperties = properties.filter((p) => p.isActive);
+  const suspendedProperties = properties.filter((p) => !p.isActive);
+  const selectedProperty = properties.find((p) => p.id === selectedPropertyId) ?? properties[0];
 
   return (
     <>
@@ -50,11 +71,94 @@ export default function OrganizationDetailActions({
         <button type="button" onClick={() => setModal('organization')} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[.1]"><Pencil className="size-3.5" /> Edit organisation</button>
         <button type="button" onClick={() => setModal('add-property')} className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold transition ${properties.length ? 'border-white/10 bg-white/[.05] text-slate-200 hover:bg-white/[.1]' : 'border-cyan-300/25 bg-cyan-300/10 text-cyan-100 shadow-[0_10px_30px_rgba(103,232,249,.1)] hover:bg-cyan-300/20'}`}><Building2 className="size-3.5" /> {properties.length ? 'Add property' : 'Add first property'}</button>
         <button type="button" onClick={() => setModal('property')} disabled={!properties.length} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.05] px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[.1] disabled:cursor-not-allowed disabled:opacity-40"><Pencil className="size-3.5" /> Edit property</button>
+        {activeProperties.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPropertyId(activeProperties[0].id);
+              setModal('suspend');
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
+          >
+            <Ban className="size-3.5" /> Suspend property
+          </button>
+        )}
+        {suspendedProperties.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedPropertyId(suspendedProperties[0].id);
+              setModal('unsuspend');
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20"
+          >
+            <CheckCircle2 className="size-3.5" /> Unsuspend property
+          </button>
+        )}
       </div>
 
       {modal && <div className="fixed inset-0 z-[80] flex items-end justify-center bg-[#020713]/80 p-0 backdrop-blur-md sm:items-center sm:p-5" role="dialog" aria-modal="true">
         <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-white/10 bg-[#101b2f] p-5 shadow-[0_30px_100px_rgba(0,0,0,.55)] sm:rounded-3xl sm:p-7">
-          <div className="flex items-start justify-between gap-4 border-b border-white/8 pb-5"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-cyan-300">HQ control</p><h2 className="mt-2 text-xl font-semibold tracking-tight text-white">{modal === 'discount' ? 'Apply organisation discount' : modal === 'trial' ? 'Activate trial subscription' : modal === 'organization' ? 'Edit organisation' : modal === 'invite' ? 'Invite portal user' : modal === 'portal-user' ? 'Edit portal user' : modal === 'add-property' ? 'Add property' : 'Edit property'}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{modal === 'discount' ? 'Choose a plan or add-on and set the commercial rate for future checkouts.' : modal === 'trial' ? 'Start the organisation’s one-time 7-day trial. This cannot be repeated after use.' : modal === 'organization' ? 'Keep the organisation identity and billing defaults accurate.' : modal === 'invite' ? 'Create customer portal access and send a secure password setup link.' : modal === 'portal-user' ? 'Update the organisation’s single customer portal account.' : modal === 'add-property' ? 'Create the first property profile and prepare it for operational onboarding.' : 'Update the property profile and operational availability.'}</p></div><button type="button" onClick={() => setModal(null)} aria-label="Close" className="rounded-xl p-2 text-slate-500 hover:bg-white/5 hover:text-white"><X className="size-5" /></button></div>
+          <div className="flex items-start justify-between gap-4 border-b border-white/8 pb-5"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-cyan-300">HQ control</p><h2 className="mt-2 text-xl font-semibold tracking-tight text-white">{modal === 'discount' ? 'Apply organisation discount' : modal === 'trial' ? 'Activate trial subscription' : modal === 'organization' ? 'Edit organisation' : modal === 'invite' ? 'Invite portal user' : modal === 'portal-user' ? 'Edit portal user' : modal === 'add-property' ? 'Add property' : modal === 'suspend' ? 'Suspend property' : modal === 'unsuspend' ? 'Unsuspend property' : 'Edit property'}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{modal === 'discount' ? 'Choose a plan or add-on and set the commercial rate for future checkouts.' : modal === 'trial' ? 'Start the organisation’s one-time 7-day trial. This cannot be repeated after use.' : modal === 'organization' ? 'Keep the organisation identity and billing defaults accurate.' : modal === 'invite' ? 'Create customer portal access and send a secure password setup link.' : modal === 'portal-user' ? 'Update the organisation’s single customer portal account.' : modal === 'add-property' ? 'Create the first property profile and prepare it for operational onboarding.' : modal === 'suspend' ? 'Pause all PMS, Spa, and synced offline desktop access for this property with a documented reason.' : modal === 'unsuspend' ? 'Restore full PMS, Spa, and offline desktop access for this property.' : 'Update the property profile and operational availability.'}</p></div><button type="button" onClick={() => setModal(null)} aria-label="Close" className="rounded-xl p-2 text-slate-500 hover:bg-white/5 hover:text-white"><X className="size-5" /></button></div>
+
+          {modal === 'suspend' && (
+            <form action={suspendOrganizationProperty} className="mt-6 space-y-4" onSubmit={() => setTimeout(() => setModal(null), 300)}>
+              <input type="hidden" name="organizationId" value={organization.id} />
+              <div className="rounded-2xl border border-rose-400/20 bg-rose-500/[.07] p-4 text-xs leading-5 text-rose-100">
+                Suspending a property immediately displays a <strong>Property Suspended</strong> screen with your reason across PMS, Spa Admin, Reception Desk, POS, and synced offline desktop terminals.
+              </div>
+              <label className="block text-xs font-medium text-slate-400">
+                Property to suspend
+                <select name="propertyId" value={selectedPropertyId} onChange={(e) => setSelectedPropertyId(e.target.value)} required className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-[#0b1628] px-3 text-sm text-white outline-none">
+                  {activeProperties.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {p.city}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-400">
+                Suspension reason (shown to property admins &amp; staff)
+                <textarea
+                  name="reason"
+                  required
+                  minLength={5}
+                  rows={3}
+                  placeholder="e.g. Outstanding invoice #INV-2027-014 overdue by 14 days. Contact billing to restore access."
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#0b1628] px-3 py-2.5 text-sm text-white outline-none"
+                />
+              </label>
+              <div className="flex justify-end gap-2 border-t border-white/8 pt-5">
+                <button type="button" onClick={() => setModal(null)} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5">Cancel</button>
+                <button type="submit" className="rounded-xl bg-rose-500 px-4 py-2.5 text-xs font-bold text-white hover:bg-rose-400">Confirm suspension</button>
+              </div>
+            </form>
+          )}
+
+          {modal === 'unsuspend' && (
+            <form action={unsuspendOrganizationProperty} className="mt-6 space-y-4" onSubmit={() => setTimeout(() => setModal(null), 300)}>
+              <input type="hidden" name="organizationId" value={organization.id} />
+              <label className="block text-xs font-medium text-slate-400">
+                Property to unsuspend
+                <select name="propertyId" value={selectedPropertyId} onChange={(e) => setSelectedPropertyId(e.target.value)} required className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-[#0b1628] px-3 text-sm text-white outline-none">
+                  {suspendedProperties.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} · {p.city}</option>
+                  ))}
+                </select>
+              </label>
+              {selectedProperty?.suspensionReason && (
+                <div className="rounded-2xl border border-white/10 bg-white/[.03] p-4 text-xs text-slate-300">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Previous suspension reason</p>
+                  <p className="mt-1.5 leading-5 text-slate-200">{selectedProperty.suspensionReason}</p>
+                </div>
+              )}
+              <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/[.07] p-4 text-xs leading-5 text-emerald-100">
+                Restoring this property immediately clears the suspension screen on web and on offline desktops after their next sync.
+              </div>
+              <div className="flex justify-end gap-2 border-t border-white/8 pt-5">
+                <button type="button" onClick={() => setModal(null)} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5">Cancel</button>
+                <button type="submit" className="rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-bold text-[#032415] hover:bg-emerald-300">Restore property</button>
+              </div>
+            </form>
+          )}
 
           {modal === 'trial' && <form action={activateOrganizationTrial} className="mt-6 space-y-4" onSubmit={() => setTimeout(() => setModal(null), 300)}><input type="hidden" name="organizationId" value={organization.id} /><div className="rounded-2xl border border-amber-300/15 bg-amber-300/[.06] p-4 text-xs leading-5 text-amber-100">The trial lasts 7 days and uses the selected plan’s monthly product prices. The organisation can use this lifetime trial only once.</div><label className="block text-xs font-medium text-slate-400">Trial plan<select name="planCode" defaultValue={plans.find((plan) => plan.code === 'ESSENTIAL')?.code ?? plans[0]?.code} required className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-[#0b1628] px-3 text-sm text-white outline-none">{plans.length ? plans.map((plan) => <option key={plan.id} value={plan.code}>{plan.name} · {plan.code}</option>) : <option value="">No active plans available</option>}</select></label><div className="flex justify-end gap-2 border-t border-white/8 pt-5"><button type="button" onClick={() => setModal(null)} className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5">Cancel</button><button type="submit" disabled={!plans.length} className="rounded-xl bg-amber-300 px-4 py-2.5 text-xs font-bold text-[#261800] hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50">Activate 7-day trial</button></div></form>}
 

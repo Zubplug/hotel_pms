@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { PropertySelector } from '@/components/properties/PropertySelector';
 import { AppSwitcher } from '@/components/layout/AppSwitcher';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 const ACCOUNTANT_NAV = [
   {
@@ -193,6 +194,7 @@ export function AccountantLayout({ children, enabledModules = [] }: { children: 
   );
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Accounting">
     <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-50 print:h-auto print:overflow-visible">
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-white/5 lg:block print:hidden">
@@ -239,5 +241,6 @@ export function AccountantLayout({ children, enabledModules = [] }: { children: 
         </main>
       </div>
     </div>
+    </WorkspaceAccessGate>
   );
 }

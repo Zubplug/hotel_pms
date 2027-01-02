@@ -24,6 +24,9 @@ import {
 } from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
 import { SpaRouteLoadingGate } from '@/components/spa/SpaRouteLoadingGate';
+import { useOfflineLicenseGuard } from '@/lib/auth/useOfflineLicenseGuard';
+import { usePropertySuspensionGuard } from '@/lib/auth/usePropertySuspensionGuard';
+import { WorkspaceAccessBlockedScreen } from '@/components/shared/WorkspaceAccessBlockedScreen';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
@@ -316,6 +319,36 @@ export function SpaPosTerminalShell({
 
   const cashierName = user?.name || user?.email || 'Cashier';
   const roleLabel = formatSpaRoleLabel(user?.role);
+  const posPropertyId = (user as any)?.propertyId ?? (user as any)?.propertyIds?.[0] ?? null;
+  const licenseGuard = useOfflineLicenseGuard(posPropertyId);
+  const suspensionGuard = usePropertySuspensionGuard(posPropertyId);
+
+  if (suspensionGuard.suspended) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind="property_suspended"
+        workspaceLabel="Spa POS Terminal"
+        propertyName={suspensionGuard.propertyName}
+        reason={suspensionGuard.suspensionReason}
+        suspendedAt={suspensionGuard.suspendedAt}
+        isOffline={isDesktopMode}
+        onRetry={() => void suspensionGuard.checkNow()}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
+
+  if (licenseGuard.restrictedMode) {
+    return (
+      <WorkspaceAccessBlockedScreen
+        kind={licenseGuard.isRevoked ? 'license_revoked' : 'license_expired'}
+        workspaceLabel="Spa POS Terminal"
+        expiresAt={licenseGuard.expiresAt}
+        isOffline={isDesktopMode}
+        onSignOut={() => void logout()}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-[100dvh] w-full min-w-0 max-w-full flex-col overflow-x-hidden bg-[#050b12] text-slate-100">

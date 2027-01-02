@@ -33,6 +33,7 @@ import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
 import { SpaRouteLoadingGate } from '@/components/spa/SpaRouteLoadingGate';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 import { resolveSpaDesktopPostLoginRoute } from '@/lib/spa/workspace-access';
 import { cn } from '@/lib/utils';
 
@@ -215,6 +216,7 @@ export function SpaTherapistShell({
   }
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Spa Therapist Portal">
     <div className="flex h-dvh overflow-hidden bg-[#070e18] font-sans text-slate-100">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
@@ -579,5 +581,6 @@ export function SpaTherapistShell({
         </nav>
       </div>
     </div>
+    </WorkspaceAccessGate>
   );
 }

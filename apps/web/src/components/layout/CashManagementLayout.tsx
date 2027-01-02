@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { PropertySelector } from '@/components/properties/PropertySelector';
 import { AppSwitcher } from '@/components/layout/AppSwitcher';
+import { WorkspaceAccessGate } from '@/components/shared/WorkspaceAccessGate';
 
 type CashNavItem = {
   name: string;
@@ -404,6 +405,7 @@ export function CashManagementLayout({
   );
 
   return (
+    <WorkspaceAccessGate workspaceLabel="Cash Management">
     <div className="flex h-dvh w-full overflow-hidden bg-[#f6f7f9] font-sans text-slate-900 antialiased">
       {/* Mobile drawer backdrop */}
       {sidebarOpen && (
@@ -564,5 +566,6 @@ export function CashManagementLayout({
         </nav>
       </div>
     </div>
+    </WorkspaceAccessGate>
   );
 }
