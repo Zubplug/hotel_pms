@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLogout } from '@/hooks/useLogout';
+import { SpaRouteLoadingGate } from '@/components/spa/SpaRouteLoadingGate';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
@@ -457,7 +458,7 @@ export function SpaPosTerminalShell({
               : 'p-3.5 pb-24 sm:p-5 md:pb-6 lg:p-6',
           )}
         >
-          {children}
+          <SpaRouteLoadingGate>{children}</SpaRouteLoadingGate>
         </main>
       </div>
 

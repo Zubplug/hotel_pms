@@ -23,6 +23,7 @@ import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
 import { SpaWorkspaceSwitcher } from '@/components/spa/workspaces/SpaWorkspaceSwitcher';
+import { SpaRouteLoadingGate } from '@/components/spa/SpaRouteLoadingGate';
 import {
   formatSpaRoleLabel,
   resolveSpaWorkspaceAccess,
@@ -320,7 +321,7 @@ export function SpaReceptionDeskShell({
 
         {/* Page Content */}
         <main className="min-w-0 flex-1 overflow-x-hidden p-3.5 pb-24 sm:p-5 lg:p-6 lg:pb-8">
-          {children}
+          <SpaRouteLoadingGate>{children}</SpaRouteLoadingGate>
         </main>
       </div>
 

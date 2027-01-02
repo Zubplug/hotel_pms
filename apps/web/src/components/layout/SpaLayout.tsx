@@ -53,6 +53,7 @@ import {
   type SpaOperationalAlert,
 } from '@/components/spa/admin/SpaNotificationDrawer';
 import { SpaWorkspaceSwitcher } from '@/components/spa/workspaces/SpaWorkspaceSwitcher';
+import { SpaRouteLoadingGate } from '@/components/spa/SpaRouteLoadingGate';
 import {
   resolveSpaDesktopPostLoginRoute,
   resolveSpaWorkspaceAccess,
@@ -945,7 +946,7 @@ export function SpaLayout({
             !isPosRoute && 'pb-20 lg:pb-8',
           )}
         >
-          {children}
+          <SpaRouteLoadingGate>{children}</SpaRouteLoadingGate>
         </main>
 
         {/* Mobile Bottom Quick Navigation (hidden on full-screen POS route) */}

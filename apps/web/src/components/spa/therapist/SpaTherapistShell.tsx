@@ -32,6 +32,7 @@ import { useLogout } from '@/hooks/useLogout';
 import { useLodgeCoreSession } from '@/lib/auth/useLodgeCoreSession';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { WorkspaceSyncPill } from '@/components/desktop/WorkspaceSyncPill';
+import { SpaRouteLoadingGate } from '@/components/spa/SpaRouteLoadingGate';
 import { resolveSpaDesktopPostLoginRoute } from '@/lib/spa/workspace-access';
 import { cn } from '@/lib/utils';
 
@@ -529,7 +530,7 @@ export function SpaTherapistShell({
         </header>
 
         <main className="w-full min-w-0 max-w-full flex-1 overflow-y-auto overflow-x-hidden p-4 pb-20 sm:p-6 lg:p-7 lg:pb-8">
-          {children}
+          <SpaRouteLoadingGate>{children}</SpaRouteLoadingGate>
         </main>
 
         {/* Mobile Bottom Navigation */}
