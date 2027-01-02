@@ -1641,27 +1641,34 @@ export async function manageSpaShift(
         openingCash: number;
         notes?: string | null;
         actorId: string;
+        fromOfflineSync?: boolean;
       }
     | {
         action: 'CASH_MOVEMENT';
         operationId?: string | null;
         organizationId: string;
         propertyId: string;
+        spaLocationId?: string | null;
+        deviceId?: string | null;
         sessionId: string;
         direction: 'CASH_IN' | 'CASH_OUT';
         amount: number;
         reason: string;
         actorId: string;
+        fromOfflineSync?: boolean;
       }
     | {
         action: 'CLOSE_SHIFT';
         operationId?: string | null;
         organizationId: string;
         propertyId: string;
+        spaLocationId?: string | null;
+        deviceId?: string | null;
         sessionId: string;
         actualCash: number;
         declarationNotes?: string | null;
         actorId: string;
+        fromOfflineSync?: boolean;
       },
 ) {
   if (input.action === 'OPEN_SHIFT') {
@@ -1686,7 +1693,27 @@ export async function manageSpaShift(
     const existing = await prisma.posSession.findFirst({
       where: { propertyId: input.propertyId, outletId: loc.posOutletId, status: 'OPEN' },
     });
-    if (existing) return { shift: existing, alreadyOpen: true };
+    if (existing) {
+      // Preserve offline shift ID -> active server shift ID mapping so follow-up
+      // CASH_MOVEMENT / CLOSE_SHIFT events referencing input.id resolve cleanly.
+      if (input.id && input.id !== existing.id) {
+        await prisma.shiftControlAudit.upsert({
+          where: { idempotencyKey: `spa-shift-alias-${input.id}` },
+          update: {},
+          create: {
+            propertyId: input.propertyId,
+            posSessionId: existing.id,
+            action: 'OFFLINE_SHIFT_ALIAS',
+            fromStatus: 'OPEN',
+            toStatus: 'OPEN',
+            performedBy: input.actorId,
+            reason: `Mapped offline shift ${input.id} to active server shift ${existing.id}`,
+            idempotencyKey: `spa-shift-alias-${input.id}`,
+          },
+        });
+      }
+      return { shift: existing, alreadyOpen: true };
+    }
 
     const staff = await prisma.staff.findFirst({
       where: { userId: input.actorId, organizationId: input.organizationId },
@@ -1746,9 +1773,29 @@ export async function manageSpaShift(
     }
 
     return prisma.$transaction(async (tx) => {
-      const session = await tx.posSession.findFirst({
+      let session = await tx.posSession.findFirst({
         where: { id: input.sessionId, propertyId: input.propertyId, status: 'OPEN' },
       });
+      if (!session && input.fromOfflineSync) {
+        const alias = await tx.shiftControlAudit.findUnique({
+          where: { idempotencyKey: `spa-shift-alias-${input.sessionId}` },
+          select: { posSessionId: true },
+        });
+        if (alias?.posSessionId) {
+          session = await tx.posSession.findFirst({
+            where: { id: alias.posSessionId, propertyId: input.propertyId, status: 'OPEN' },
+          });
+        }
+        if (!session && input.deviceId) {
+          session = await tx.posSession.findFirst({
+            where: { propertyId: input.propertyId, deviceId: input.deviceId, status: 'OPEN' },
+            orderBy: { openedAt: 'desc' },
+          });
+        }
+        if (!session) {
+          return { shift: null, skipped: true, reason: 'Active shift not found or already closed' };
+        }
+      }
       if (!session) throw new Error('Active shift not found');
 
       const amount = Math.round(Number(input.amount) * 100) / 100;
@@ -1783,9 +1830,48 @@ export async function manageSpaShift(
 
   // CLOSE_SHIFT
   return prisma.$transaction(async (tx) => {
-    const existing = await tx.posSession.findFirst({
+    let existing = await tx.posSession.findFirst({
       where: { id: input.sessionId, propertyId: input.propertyId },
     });
+    if (!existing && input.fromOfflineSync) {
+      const alias = await tx.shiftControlAudit.findUnique({
+        where: { idempotencyKey: `spa-shift-alias-${input.sessionId}` },
+        select: { posSessionId: true },
+      });
+      if (alias?.posSessionId) {
+        existing = await tx.posSession.findFirst({
+          where: { id: alias.posSessionId, propertyId: input.propertyId },
+        });
+      }
+      if (!existing && input.deviceId) {
+        existing = await tx.posSession.findFirst({
+          where: { propertyId: input.propertyId, deviceId: input.deviceId, status: 'OPEN' },
+          orderBy: { openedAt: 'desc' },
+        });
+      }
+      if (!existing && input.spaLocationId) {
+        const loc = await tx.spaLocation.findFirst({
+          where: { id: input.spaLocationId, propertyId: input.propertyId },
+          select: { posOutletId: true },
+        });
+        if (loc?.posOutletId) {
+          existing = await tx.posSession.findFirst({
+            where: { propertyId: input.propertyId, outletId: loc.posOutletId, status: 'OPEN' },
+            orderBy: { openedAt: 'desc' },
+          });
+        }
+      }
+      if (!existing) {
+        return {
+          shift: null,
+          expectedCash: 0,
+          actualCash: Math.round(Number(input.actualCash) * 100) / 100,
+          variance: 0,
+          duplicate: true,
+          skipped: true,
+        };
+      }
+    }
     if (!existing) throw new Error('Active shift not found or already closed');
     if (existing.status === 'CLOSED') {
       return {

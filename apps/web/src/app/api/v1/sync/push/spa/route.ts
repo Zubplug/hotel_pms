@@ -586,6 +586,7 @@ export async function POST(req: NextRequest) {
             openingCash: Number(payload.openingCash ?? 0),
             notes: payload.notes ?? null,
             actorId: String(fallbackActor),
+            fromOfflineSync: true,
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_SHIFT_CASH_MOVEMENT') {
@@ -599,11 +600,14 @@ export async function POST(req: NextRequest) {
             operationId,
             organizationId: property.organizationId,
             propertyId,
+            spaLocationId: payload.spaLocationId ?? null,
+            deviceId: deviceId || null,
             sessionId: String(payload.sessionId || rawEvent.aggregateId),
             direction: String(payload.direction || '').toUpperCase() === 'CASH_OUT' ? 'CASH_OUT' : 'CASH_IN',
             amount: Number(payload.amount ?? 0),
             reason: String(payload.reason || 'Cash movement'),
             actorId: String(fallbackActor),
+            fromOfflineSync: true,
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_SHIFT_CLOSED') {
@@ -617,10 +621,13 @@ export async function POST(req: NextRequest) {
             operationId,
             organizationId: property.organizationId,
             propertyId,
+            spaLocationId: payload.spaLocationId ?? null,
+            deviceId: deviceId || null,
             sessionId: String(payload.sessionId || rawEvent.aggregateId),
             actualCash: Number(payload.actualCash ?? 0),
             declarationNotes: payload.declarationNotes ?? payload.notes ?? null,
             actorId: String(fallbackActor),
+            fromOfflineSync: true,
           });
           results.push({ eventId, status: 'APPLIED' });
         } else if (eventType === 'SPA_GIFT_CARD_REDEEM') {
