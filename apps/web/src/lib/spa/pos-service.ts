@@ -1265,7 +1265,7 @@ export async function settleSpaOrderBalance(input: {
     }
 
     return { order: updatedOrder, balanceDue: addCheck.balanceDue };
-  });
+  }, { maxWait: 15000, timeout: 60000 });
 }
 
 export async function refundSpaOrder(input: {
@@ -1501,7 +1501,7 @@ export async function refundSpaOrder(input: {
     });
 
     return { success: true, orderId: order.id };
-  });
+  }, { maxWait: 15000, timeout: 60000 });
 }
 
 export async function getSpaShiftOverview(params: {

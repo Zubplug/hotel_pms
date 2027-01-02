@@ -69,11 +69,18 @@ type RequestRow = {
   channel: string;
   channelLabel: string | null;
   topic: string | null;
+  preferredSpecialistId?: string | null;
   preferredSpecialistName: string | null;
   preferredDate: string | null;
   timeWindowLabel: string | null;
   description: string;
   staffNote: string | null;
+  suggestedServiceId?: string | null;
+  suggestedServiceName?: string | null;
+  quotedPrice?: number;
+  quotedDurationMinutes?: number | null;
+  currency?: string;
+  appointmentId?: string | null;
 };
 
 type TabKey = 'live' | 'upcoming' | 'requests' | 'completed' | 'closed';
@@ -121,7 +128,12 @@ export default function SpaConsultationsPage() {
       try {
         if (isDesktopMode) {
           const snapRes = await provider.spa.getSnapshot({});
-          const snap = (snapRes?.data ?? {}) as { appointments?: any[]; therapists?: any[]; services?: any[] };
+          const snap = (snapRes?.data ?? {}) as {
+            appointments?: any[];
+            therapists?: any[];
+            services?: any[];
+            consultationRequests?: RequestRow[];
+          };
           const serviceMap = new Map<string, any>();
           for (const s of snap.services ?? []) {
             if (s?.id) serviceMap.set(String(s.id), s);
@@ -189,8 +201,8 @@ export default function SpaConsultationsPage() {
           }
 
           setRooms(mappedRooms);
-          setRequests([]);
-          setIsStaffManager(false);
+          setRequests(Array.isArray(snap.consultationRequests) ? snap.consultationRequests : []);
+          setIsStaffManager(true);
           return;
         }
 
@@ -502,84 +514,145 @@ export default function SpaConsultationsPage() {
           />
         ) : (
           <div className="grid gap-3">
-            {buckets.requests.map((q) => (
-              <div
-                key={q.id}
-                className="flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 lg:flex-row lg:items-start lg:justify-between"
-              >
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-[#e5c177]">{q.number}</span>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE[q.status] || STATUS_BADGE.OPEN}`}>
-                      {q.status.replace('_', ' ')}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[10px] text-slate-300">
-                      <ChannelIcon channel={q.channel} className="h-3 w-3" />
-                      {q.channelLabel || q.channel}
-                    </span>
-                  </div>
-                  <div className="text-base font-semibold text-white">
-                    {q.customerName || q.requesterEmail}
-                    {q.topic ? <span className="font-normal text-slate-400"> · {q.topic}</span> : null}
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
-                    {q.customerPhone && <span>{q.customerPhone}</span>}
-                    <span>{q.requesterEmail}</span>
-                    {q.preferredSpecialistName && <span>Prefers: {q.preferredSpecialistName}</span>}
-                    {q.preferredDate && (
-                      <span>
-                        Requested: {q.preferredDate}
-                        {q.timeWindowLabel ? ` (${q.timeWindowLabel})` : ''}
-                      </span>
-                    )}
-                    <span>Submitted {new Date(q.createdAt).toLocaleString()}</span>
-                  </div>
-                  <p className="mt-2 whitespace-pre-wrap rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-xs text-slate-300">
-                    {q.description}
-                  </p>
-                </div>
+            {buckets.requests.map((q) => {
+              const ageMinutes = Math.max(0, Math.round((Date.now() - new Date(q.createdAt).getTime()) / 60000));
+              const ageLabel =
+                ageMinutes < 60
+                  ? `${ageMinutes}m ago`
+                  : ageMinutes < 1440
+                    ? `${Math.floor(ageMinutes / 60)}h ago`
+                    : `${Math.floor(ageMinutes / 1440)}d ago`;
+              const isOverdue = q.status === 'OPEN' && ageMinutes >= 120;
+              const quoted = Number(q.quotedPrice ?? 0);
+              const prefillParams = new URLSearchParams({
+                book: '1',
+                dept: 'CONSULTATION',
+                requestId: q.id,
+                requestNumber: q.number,
+                customerName: q.customerName || '',
+                customerPhone: q.customerPhone || '',
+                customerEmail: q.requesterEmail || '',
+                ...(q.suggestedServiceId ? { serviceId: q.suggestedServiceId } : {}),
+                ...(q.preferredSpecialistId ? { therapistId: q.preferredSpecialistId } : {}),
+                ...(q.preferredDate ? { date: q.preferredDate } : {}),
+              });
+              const scheduleHref = `${calendarHref}${calendarHref.includes('?') ? '&' : '?'}${prefillParams.toString()}`;
 
-                <div className="flex shrink-0 flex-wrap gap-2 lg:w-44 lg:flex-col">
-                  <Link
-                    href={calendarHref}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-400/30 bg-teal-500/15 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/25"
-                  >
-                    <Calendar className="h-3.5 w-3.5" />
-                    Schedule in Calendar
-                  </Link>
-                  {q.status === 'OPEN' && (
-                    <button
-                      disabled={updatingReqId === q.id}
-                      onClick={() => handleRequestStatus(q, 'IN_PROGRESS')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/20 disabled:opacity-50"
+              return (
+                <div
+                  key={q.id}
+                  className="flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] p-4 lg:flex-row lg:items-start lg:justify-between"
+                >
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs text-[#e5c177]">{q.number}</span>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE[q.status] || STATUS_BADGE.OPEN}`}>
+                        {q.status.replace('_', ' ')}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[10px] text-slate-300">
+                        <ChannelIcon channel={q.channel} className="h-3 w-3" />
+                        {q.channelLabel || q.channel}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          quoted > 0
+                            ? 'border-[#e5c177]/35 bg-[#e5c177]/10 text-[#f3dfb0]'
+                            : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
+                        }`}
+                      >
+                        {quoted > 0
+                          ? `₦${quoted.toLocaleString()}${q.quotedDurationMinutes ? ` · ${q.quotedDurationMinutes}m` : ''}`
+                          : 'Complimentary (₦0)'}
+                      </span>
+                      {q.status === 'OPEN' && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            isOverdue
+                              ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                              : 'border-white/[0.08] bg-white/[0.03] text-slate-400'
+                          }`}
+                        >
+                          {isOverdue ? `Waiting ${ageLabel}` : ageLabel}
+                        </span>
+                      )}
+                      {q.appointmentId && (
+                        <span className="rounded-full border border-teal-400/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
+                          Linked Appointment
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-base font-semibold text-white">
+                      {q.customerName || q.requesterEmail}
+                      {q.topic ? <span className="font-normal text-slate-400"> · {q.topic}</span> : null}
+                    </div>
+                    {q.suggestedServiceName && (
+                      <div className="text-xs text-[#e5c177]">
+                        Option: <span className="font-medium text-white">{q.suggestedServiceName}</span>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+                      {q.customerPhone && (
+                        <a href={`tel:${q.customerPhone}`} className="text-sky-300 hover:underline">
+                          {q.customerPhone}
+                        </a>
+                      )}
+                      <span>{q.requesterEmail}</span>
+                      {q.preferredSpecialistName && <span>Prefers: {q.preferredSpecialistName}</span>}
+                      {q.preferredDate && (
+                        <span>
+                          Requested: {q.preferredDate}
+                          {q.timeWindowLabel ? ` (${q.timeWindowLabel})` : ''}
+                        </span>
+                      )}
+                      <span>Submitted {new Date(q.createdAt).toLocaleString()}</span>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap rounded-xl border border-white/[0.06] bg-[#08111e] p-3 text-xs text-slate-300">
+                      {q.description}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap gap-2 lg:w-48 lg:flex-col">
+                    <Link
+                      href={scheduleHref}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-400/35 bg-teal-500/15 px-3 py-1.5 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/25"
                     >
-                      <UserCheck className="h-3.5 w-3.5" />
-                      Mark Contacted
-                    </button>
-                  )}
-                  {(q.status === 'OPEN' || q.status === 'IN_PROGRESS') && (
-                    <button
-                      disabled={updatingReqId === q.id}
-                      onClick={() => handleRequestStatus(q, 'RESOLVED')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-400/30 bg-teal-500/10 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/20 disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Mark Scheduled
-                    </button>
-                  )}
-                  {q.status !== 'CLOSED' && (
-                    <button
-                      disabled={updatingReqId === q.id}
-                      onClick={() => handleRequestStatus(q, 'CLOSED')}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08] disabled:opacity-50"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Close
-                    </button>
-                  )}
+                      <Calendar className="h-3.5 w-3.5" />
+                      Schedule Consultation
+                    </Link>
+                    {!isDesktopMode && q.status === 'OPEN' && (
+                      <button
+                        disabled={updatingReqId === q.id}
+                        onClick={() => handleRequestStatus(q, 'IN_PROGRESS')}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/20 disabled:opacity-50"
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        Mark Contacted
+                      </button>
+                    )}
+                    {!isDesktopMode && (q.status === 'OPEN' || q.status === 'IN_PROGRESS') && (
+                      <button
+                        disabled={updatingReqId === q.id}
+                        onClick={() => handleRequestStatus(q, 'RESOLVED')}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-teal-400/30 bg-teal-500/10 px-3 py-1.5 text-xs font-medium text-teal-200 transition hover:bg-teal-500/20 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Mark Scheduled
+                      </button>
+                    )}
+                    {!isDesktopMode && q.status !== 'CLOSED' && (
+                      <button
+                        disabled={updatingReqId === q.id}
+                        onClick={() => handleRequestStatus(q, 'CLOSED')}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08] disabled:opacity-50"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        Close
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )
       ) : activeRooms.length === 0 ? (

@@ -205,7 +205,17 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
       resolvedCustomerName = `${reservation.primaryGuest.firstName} ${reservation.primaryGuest.lastName}`.trim();
       resolvedCustomerPhone = reservation.primaryGuest.phone ?? resolvedCustomerPhone;
       resolvedCustomerEmail = reservation.primaryGuest.email ?? resolvedCustomerEmail;
-    } else if (!resolvedGuestId) {
+    } else {
+      if (resolvedGuestId) {
+        const guestExists = await tx.guest.findFirst({
+          where: { id: resolvedGuestId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!guestExists) {
+          resolvedGuestId = null;
+        }
+      }
+      if (!resolvedGuestId) {
       const nameParts = resolvedCustomerName.split(/\s+/);
       const firstName = nameParts[0] || resolvedCustomerName;
       const lastName = nameParts.slice(1).join(' ') || 'Guest';
@@ -239,6 +249,7 @@ export async function createSpaAppointment(input: CreateAppointmentInput) {
           select: { id: true },
         });
         resolvedGuestId = guest.id;
+      }
       }
     }
 

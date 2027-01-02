@@ -33,6 +33,7 @@ const ConsultationRequestSchema = z.object({
     .optional()
     .nullable(),
   preferredTimeWindow: z.enum(['MORNING', 'AFTERNOON', 'EVENING', 'FLEXIBLE']).default('FLEXIBLE'),
+  suggestedServiceId: z.string().trim().uuid().optional().nullable(),
   concerns: z
     .string()
     .trim()
@@ -58,6 +59,7 @@ export async function POST(
       ...raw,
       preferredSpecialistId: raw?.preferredSpecialistId || null,
       preferredDate: raw?.preferredDate || null,
+      suggestedServiceId: raw?.suggestedServiceId || null,
     });
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -85,10 +87,36 @@ export async function POST(
       .catch(() => null);
   }
 
+  let selectedService: { id: string; name: string; price: number; durationMinutes: number } | null = null;
+  if (body.suggestedServiceId) {
+    const svc = await prisma.spaService
+      .findFirst({
+        where: {
+          id: body.suggestedServiceId,
+          organizationId: organization.id,
+          propertyId: property.id,
+          spaLocationId: location.id,
+          isActive: true,
+        },
+        select: { id: true, name: true, price: true, durationMinutes: true },
+      })
+      .catch(() => null);
+    if (svc) {
+      selectedService = {
+        id: svc.id,
+        name: svc.name,
+        price: Number(svc.price || 0),
+        durationMinutes: Number(svc.durationMinutes || 30),
+      };
+    }
+  }
+
   const session = readCustomerSessionFromRequest(req, organization.id, property.id);
   const requestNumber = `CONS-${new Date().getUTCFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
   const channelLabel = CHANNEL_LABELS[body.channel];
   const timeWindowLabel = TIME_WINDOW_LABELS[body.preferredTimeWindow];
+  const currency = property.baseCurrency || 'NGN';
+  const quotedPrice = selectedService ? selectedService.price : 0;
 
   try {
     const ticket = await prisma.supportTicket.create({
@@ -103,6 +131,9 @@ export async function POST(
           `Phone: ${body.phone}`,
           `Format: ${channelLabel}`,
           `Focus Area: ${body.topic}`,
+          selectedService
+            ? `Consultation Option: ${selectedService.name} (${currency} ${quotedPrice.toLocaleString()} · ${selectedService.durationMinutes} min)`
+            : 'Consultation Option: Complimentary / General Inquiry',
           specialist ? `Preferred Specialist: ${specialist.displayName}` : 'Preferred Specialist: First available specialist',
           `Preferred Date: ${body.preferredDate || 'Flexible'}`,
           `Preferred Time: ${timeWindowLabel}`,
@@ -124,6 +155,11 @@ export async function POST(
           channel: body.channel,
           channelLabel,
           topic: body.topic,
+          suggestedServiceId: selectedService?.id || null,
+          suggestedServiceName: selectedService?.name || null,
+          quotedPrice,
+          quotedDurationMinutes: selectedService?.durationMinutes ?? null,
+          currency,
           preferredSpecialistId: specialist?.id || null,
           preferredSpecialistName: specialist?.displayName || null,
           preferredDate: body.preferredDate || null,
@@ -147,7 +183,9 @@ export async function POST(
           recipientType: 'staff',
           channel: 'in_app',
           subject: `New Consultation Request ${ticket.number}`,
-          body: `${body.name} requested a ${channelLabel} consultation for ${body.topic}${specialist ? ` with ${specialist.displayName}` : ''}.`,
+          body: `${body.name} requested a ${channelLabel} consultation for ${body.topic}${
+            selectedService ? ` (${currency} ${quotedPrice.toLocaleString()})` : ' (Complimentary)'
+          }${specialist ? ` with ${specialist.displayName}` : ''}.`,
           status: 'sent',
           sentAt: new Date(),
           category: 'GUESTS',
@@ -165,6 +203,11 @@ export async function POST(
           channel: body.channel,
           channelLabel,
           topic: body.topic,
+          suggestedServiceId: selectedService?.id || null,
+          suggestedServiceName: selectedService?.name || null,
+          quotedPrice,
+          quotedDurationMinutes: selectedService?.durationMinutes ?? null,
+          currency,
           preferredSpecialistName: specialist?.displayName || null,
           preferredDate: body.preferredDate || null,
           preferredTimeWindow: body.preferredTimeWindow,

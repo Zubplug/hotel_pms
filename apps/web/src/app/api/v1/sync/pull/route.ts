@@ -1093,6 +1093,7 @@ export async function GET(req: NextRequest) {
       spaEquipment,
       spaAppointments,
       spaRetailProducts,
+      spaConsultationTickets,
     ] = await Promise.all([
       prisma.spaLocation.findMany({ where: { propertyId }, orderBy: { createdAt: 'asc' } }),
       prisma.spaServiceCategory.findMany({ where: { propertyId }, orderBy: { sortOrder: 'asc' } }),
@@ -1162,6 +1163,14 @@ export async function GET(req: NextRequest) {
         },
         orderBy: { createdAt: 'desc' },
       }),
+      prisma.supportTicket.findMany({
+        where: {
+          organizationId: property.organizationId,
+          number: { startsWith: 'CONS-' },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }).catch(() => []),
     ]);
 
     const spaOutletIds = spaLocations.map((l) => l.posOutletId).filter((o): o is string => Boolean(o));
@@ -1426,6 +1435,48 @@ export async function GET(req: NextRequest) {
         loyaltyProgram: spaLoyaltyProgram,
         loyaltyAccounts: spaLoyaltyAccounts,
         loyaltyTransactions: spaLoyaltyTransactions.map((t) => ({ ...t, nairaValue: Number(t.nairaValue) })),
+        consultationRequests: spaConsultationTickets
+          .filter((t) => {
+            const meta = (t.metadata as Record<string, unknown> | null) ?? {};
+            if (meta.source !== 'SPA_CONSULTATION_REQUEST') return false;
+            if (meta.propertyId && String(meta.propertyId) !== propertyId) return false;
+            return true;
+          })
+          .map((t) => {
+            const meta = (t.metadata as Record<string, unknown> | null) ?? {};
+            return {
+              id: t.id,
+              number: t.number,
+              subject: t.subject,
+              description: t.description,
+              status: t.status,
+              priority: t.priority,
+              requesterEmail: t.requesterEmail,
+              assignee: t.assignee,
+              resolvedAt: t.resolvedAt ? t.resolvedAt.toISOString() : null,
+              createdAt: t.createdAt.toISOString(),
+              updatedAt: t.updatedAt.toISOString(),
+              customerName: meta.customerName ? String(meta.customerName) : null,
+              customerPhone: meta.customerPhone ? String(meta.customerPhone) : null,
+              channel: meta.channel ? String(meta.channel) : 'VIDEO',
+              channelLabel: meta.channelLabel ? String(meta.channelLabel) : null,
+              topic: meta.topic ? String(meta.topic) : null,
+              preferredSpecialistId: meta.preferredSpecialistId ? String(meta.preferredSpecialistId) : null,
+              preferredSpecialistName: meta.preferredSpecialistName ? String(meta.preferredSpecialistName) : null,
+              preferredDate: meta.preferredDate ? String(meta.preferredDate) : null,
+              preferredTimeWindow: meta.preferredTimeWindow ? String(meta.preferredTimeWindow) : null,
+              timeWindowLabel: meta.timeWindowLabel ? String(meta.timeWindowLabel) : null,
+              spaLocationId: meta.spaLocationId ? String(meta.spaLocationId) : null,
+              spaLocationName: meta.spaLocationName ? String(meta.spaLocationName) : null,
+              staffNote: meta.staffNote ? String(meta.staffNote) : null,
+              suggestedServiceId: meta.suggestedServiceId ? String(meta.suggestedServiceId) : null,
+              suggestedServiceName: meta.suggestedServiceName ? String(meta.suggestedServiceName) : null,
+              quotedPrice: Number(meta.quotedPrice ?? 0) || 0,
+              quotedDurationMinutes: meta.quotedDurationMinutes != null ? Number(meta.quotedDurationMinutes) : null,
+              currency: meta.currency ? String(meta.currency) : 'NGN',
+              appointmentId: meta.appointmentId ? String(meta.appointmentId) : null,
+            };
+          }),
         capturedAt: watermark,
       },
     });

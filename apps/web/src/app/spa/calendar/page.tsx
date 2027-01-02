@@ -121,6 +121,8 @@ export default function SpaCalendarPage() {
 
   // Booking drawer state
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [linkedRequestId, setLinkedRequestId] = useState<string | null>(null);
+  const [prefillHandled, setPrefillHandled] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitMode, setSubmitMode] = useState<'BOOK_ONLY' | 'BOOK_AND_PAY'>('BOOK_ONLY');
   const [bookingDate, setBookingDate] = useState<string>(todayYmd);
@@ -485,6 +487,69 @@ export default function SpaCalendarPage() {
     setBookingOpen(true);
   }
 
+  // Auto-open pre-filled booking drawer when converting a Consultation Request (CONS-*)
+  useEffect(() => {
+    if (prefillHandled || !snapshot || typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('book') !== '1') {
+      setPrefillHandled(true);
+      return;
+    }
+    const reqId = sp.get('requestId');
+    const reqNum = sp.get('requestNumber');
+    const preName = sp.get('customerName') || '';
+    const prePhone = sp.get('customerPhone') || '';
+    const preEmail = sp.get('customerEmail') || '';
+    const preServiceId = sp.get('serviceId') || '';
+    const preTherapistId = sp.get('therapistId') || '';
+    const preDate = sp.get('date') || '';
+    const preDept = sp.get('dept') || 'CONSULTATION';
+
+    if (reqId) setLinkedRequestId(reqId);
+    if (preName) setCustomerName(preName);
+    if (prePhone) setCustomerPhone(prePhone);
+    if (preEmail) setCustomerEmail(preEmail);
+    if (reqNum) setNotes(`Converted from Consultation Request ${reqNum}`);
+    if (preDate && /^\d{4}-\d{2}-\d{2}$/.test(preDate)) {
+      setDateStr(preDate);
+    }
+
+    const matchedSvc = preServiceId
+      ? activeServices.find((s) => s.id === preServiceId)
+      : activeServices.find((s) => serviceDeptKey(s) === preDept) ?? activeServices[0];
+    const matchedTherapist =
+      (preTherapistId && snapshot.therapists.find((t) => t.id === preTherapistId)?.id) ||
+      snapshot.therapists.find((t) => t.isActive !== false)?.id ||
+      '';
+
+    if (preDate && /^\d{4}-\d{2}-\d{2}$/.test(preDate)) {
+      setBookingDate(preDate);
+    } else {
+      setBookingDate(dateStr);
+    }
+    setBookingDeptFilter(matchedSvc ? serviceDeptKey(matchedSvc) : 'ALL');
+    setSelectedItems(
+      matchedSvc
+        ? [{
+            department: serviceDeptKey(matchedSvc),
+            spaServiceId: matchedSvc.id,
+            variantId: defaultVariantForService(matchedSvc),
+            addonIds: [],
+            resourceId: null,
+            therapistId: matchedTherapist,
+            therapistIds: matchedTherapist ? [matchedTherapist] : [],
+            roomId: '',
+          }]
+        : [],
+    );
+    setDeliveryMode('IN_SPA');
+    setDeliveryAddress('');
+    setStartTimeHm(defaultStartTimeForDate(preDate || dateStr));
+    setSubmitMode('BOOK_ONLY');
+    setBookingOpen(true);
+    setPrefillHandled(true);
+  }, [prefillHandled, snapshot, activeServices, dateStr]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function handleQuickRegisterCustomer(e: React.FormEvent) {
     e.preventDefault();
     if (!newFirstName.trim()) return;
@@ -589,6 +654,18 @@ export default function SpaCalendarPage() {
     }
 
     const createdId = res.data?.appointment?.id as string | undefined;
+    if (linkedRequestId && createdId) {
+      if (!isDesktop) {
+        void provider.spa
+          .mutateSetup('consultations/requests', 'PATCH', {
+            id: linkedRequestId,
+            status: 'RESOLVED',
+            appointmentId: createdId,
+          })
+          .catch(() => {});
+      }
+      setLinkedRequestId(null);
+    }
     setBookingOpen(false);
     setNotes('');
     if (bookingDate !== dateStr) {

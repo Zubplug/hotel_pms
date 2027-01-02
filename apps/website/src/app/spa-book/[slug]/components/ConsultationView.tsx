@@ -505,6 +505,7 @@ export function ConsultationView({
         selectedLocCode={selectedLocCode}
         spa={spa}
         consultants={consultants}
+        consultationServices={consultationServices}
         portalData={portalData}
         initialChannel={requestChannel}
         initialSpecialistId={requestSpecialistId}

@@ -8,6 +8,7 @@ const UpdateRequestSchema = z.object({
   status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']),
   assignee: z.string().trim().max(120).optional().nullable(),
   staffNote: z.string().trim().max(1000).optional().nullable(),
+  appointmentId: z.string().uuid().optional().nullable(),
 });
 
 export async function GET(req: NextRequest) {
@@ -84,6 +85,12 @@ export async function GET(req: NextRequest) {
           spaLocationId: meta.spaLocationId ? String(meta.spaLocationId) : null,
           spaLocationName: meta.spaLocationName ? String(meta.spaLocationName) : null,
           staffNote: meta.staffNote ? String(meta.staffNote) : null,
+          suggestedServiceId: meta.suggestedServiceId ? String(meta.suggestedServiceId) : null,
+          suggestedServiceName: meta.suggestedServiceName ? String(meta.suggestedServiceName) : null,
+          quotedPrice: Number(meta.quotedPrice ?? 0) || 0,
+          quotedDurationMinutes: meta.quotedDurationMinutes != null ? Number(meta.quotedDurationMinutes) : null,
+          currency: meta.currency ? String(meta.currency) : 'NGN',
+          appointmentId: meta.appointmentId ? String(meta.appointmentId) : null,
         };
       });
 
@@ -124,6 +131,7 @@ export async function PATCH(req: NextRequest) {
     const updatedMeta = {
       ...existingMeta,
       ...(body.staffNote !== undefined ? { staffNote: body.staffNote } : {}),
+      ...(body.appointmentId !== undefined ? { appointmentId: body.appointmentId } : {}),
       lastUpdatedAt: new Date().toISOString(),
     };
 
@@ -140,6 +148,26 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
+    if (ctx.propertyId) {
+      await prisma.auditLog.create({
+        data: {
+          organizationId: ctx.organizationId,
+          propertyId: ctx.propertyId,
+          userId: authRes.userId,
+          requestId: `spa_consult_req_${updated.id}_${Date.now()}`,
+          action: body.appointmentId ? 'SPA_CONSULTATION_REQUEST_SCHEDULED' : 'SPA_CONSULTATION_REQUEST_UPDATED',
+          resource: 'SupportTicket',
+          resourceId: updated.id,
+          newValue: {
+            number: updated.number,
+            previousStatus: existing.status,
+            status: updated.status,
+            appointmentId: updatedMeta.appointmentId ?? null,
+          } as any,
+        },
+      }).catch(() => {});
+    }
+
     return NextResponse.json({
       request: {
         id: updated.id,
@@ -147,6 +175,7 @@ export async function PATCH(req: NextRequest) {
         status: updated.status,
         assignee: updated.assignee,
         staffNote: updatedMeta.staffNote ? String(updatedMeta.staffNote) : null,
+        appointmentId: updatedMeta.appointmentId ? String(updatedMeta.appointmentId) : null,
         resolvedAt: updated.resolvedAt ? updated.resolvedAt.toISOString() : null,
         updatedAt: updated.updatedAt.toISOString(),
       },

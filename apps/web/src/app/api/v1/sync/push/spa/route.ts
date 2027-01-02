@@ -760,6 +760,37 @@ export async function POST(req: NextRequest) {
 
             results.push({ eventId, status: 'APPLIED' });
           }
+        } else if (eventType === 'SPA_CONSULTATION_REQUEST_UPDATED') {
+          const requestId = String(payload.id || rawEvent.aggregateId || '');
+          const nextStatus = String(payload.status || 'IN_PROGRESS').toUpperCase();
+          if (!requestId || !['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'].includes(nextStatus)) {
+            results.push({ eventId, status: 'FAILED', error: 'Invalid consultation request update payload' });
+          } else {
+            const ticket = await prisma.supportTicket.findFirst({
+              where: { id: requestId, organizationId: property.organizationId },
+            });
+            const meta = (ticket?.metadata as Record<string, unknown> | null) ?? {};
+            if (!ticket || meta.source !== 'SPA_CONSULTATION_REQUEST' || (meta.propertyId && String(meta.propertyId) !== propertyId)) {
+              results.push({ eventId, status: 'CONFLICT', error: 'Consultation request not found for this property' });
+            } else {
+              const updatedMeta = {
+                ...meta,
+                ...(payload.staffNote !== undefined ? { staffNote: payload.staffNote } : {}),
+                ...(payload.appointmentId ? { appointmentId: String(payload.appointmentId) } : {}),
+                lastUpdatedAt: new Date().toISOString(),
+              };
+              await prisma.supportTicket.update({
+                where: { id: ticket.id },
+                data: {
+                  status: nextStatus,
+                  ...(payload.assignee !== undefined ? { assignee: payload.assignee || null } : {}),
+                  resolvedAt: nextStatus === 'RESOLVED' || nextStatus === 'CLOSED' ? (ticket.resolvedAt ?? new Date()) : null,
+                  metadata: updatedMeta as any,
+                },
+              });
+              results.push({ eventId, status: 'APPLIED' });
+            }
+          }
         } else if (eventType === 'SUPPORT_SYNC_ERROR') {
           const failedEventType = String(payload.failedEventType || 'UNKNOWN');
           const failedAggregateType = String(payload.failedAggregateType || 'SPA');

@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { toLocalDateStr, type PortalData, type SpaInfo, type TherapistItem } from "./types";
+import { toLocalDateStr, type PortalData, type ServiceItem, type SpaInfo, type TherapistItem } from "./types";
+
+function fmtFee(amount: number, currency = "NGN") {
+  const sym = currency.toUpperCase() === "NGN" ? "₦" : `${currency.toUpperCase()} `;
+  return `${sym}${Number(amount || 0).toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
+}
 import { SpaPortalSelect } from "./SpaPortalSelect";
 import {
   IconCalendar,
@@ -24,6 +29,11 @@ type SubmittedRequest = {
   channel: ConsultationRequestChannel;
   channelLabel: string;
   topic: string;
+  suggestedServiceId?: string | null;
+  suggestedServiceName?: string | null;
+  quotedPrice?: number;
+  quotedDurationMinutes?: number | null;
+  currency?: string;
   preferredSpecialistName: string | null;
   preferredDate: string | null;
   preferredTimeWindow: TimeWindow;
@@ -37,6 +47,7 @@ type ConsultationRequestSheetProps = {
   selectedLocCode: string;
   spa: SpaInfo;
   consultants: TherapistItem[];
+  consultationServices?: ServiceItem[];
   portalData: PortalData | null;
   initialChannel?: ConsultationRequestChannel;
   initialSpecialistId?: string;
@@ -78,6 +89,7 @@ export function ConsultationRequestSheet({
   selectedLocCode,
   spa,
   consultants,
+  consultationServices = [],
   portalData,
   initialChannel = "VIDEO",
   initialSpecialistId = "",
@@ -88,6 +100,7 @@ export function ConsultationRequestSheet({
 
   const [channel, setChannel] = useState<ConsultationRequestChannel>(initialChannel);
   const [topic, setTopic] = useState<string>(TOPICS[0]);
+  const [suggestedServiceId, setSuggestedServiceId] = useState<string>("");
   const [preferredSpecialistId, setPreferredSpecialistId] = useState<string>(initialSpecialistId);
   const [preferredDate, setPreferredDate] = useState("");
   const [preferredTimeWindow, setPreferredTimeWindow] = useState<TimeWindow>("FLEXIBLE");
@@ -109,6 +122,8 @@ export function ConsultationRequestSheet({
     setPhone((prev) => prev || portalData?.guest?.phone || "");
     setEmail((prev) => prev || portalData?.guest?.email || portalData?.email || "");
   }, [open, initialChannel, initialSpecialistId, defaultName, portalData?.guest?.phone, portalData?.guest?.email, portalData?.email]);
+
+  const selectedService = consultationServices.find((s) => s.id === suggestedServiceId) ?? null;
 
   useEffect(() => {
     if (!open) return;
@@ -156,6 +171,7 @@ export function ConsultationRequestSheet({
             email: email.trim(),
             channel,
             topic,
+            suggestedServiceId: suggestedServiceId || null,
             preferredSpecialistId: preferredSpecialistId || null,
             preferredDate: preferredDate || null,
             preferredTimeWindow,
@@ -224,6 +240,14 @@ export function ConsultationRequestSheet({
                 <div className="flex items-center justify-between gap-3 border-b border-[color:var(--line)] pb-2">
                   <span className="text-[color:var(--muted)]">Focus area</span>
                   <span className="text-right font-semibold text-[color:var(--ink)]">{submitted.topic}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-b border-[color:var(--line)] pb-2">
+                  <span className="text-[color:var(--muted)]">Estimated fee</span>
+                  <span className="text-right font-semibold text-[color:var(--brand-text)]">
+                    {submitted.quotedPrice && submitted.quotedPrice > 0
+                      ? `${fmtFee(submitted.quotedPrice, submitted.currency || "NGN")}${submitted.suggestedServiceName ? ` · ${submitted.suggestedServiceName}` : ""}`
+                      : "Complimentary (₦0)"}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 border-b border-[color:var(--line)] pb-2">
                   <span className="text-[color:var(--muted)]">Specialist</span>
@@ -325,6 +349,49 @@ export function ConsultationRequestSheet({
                   })}
                 </div>
               </div>
+
+              {/* Transparent Consultation Fee / Package */}
+              {consultationServices.length > 0 && (
+                <div className="space-y-2">
+                  <label className="spa-label" htmlFor="cons-service">
+                    Consultation option &amp; fee
+                  </label>
+                  <SpaPortalSelect
+                    value={suggestedServiceId}
+                    onValueChange={setSuggestedServiceId}
+                    placeholder="Complimentary / General Inquiry (₦0)"
+                    searchPlaceholder="Search consultation options…"
+                    aria-label="Consultation option and fee"
+                    options={[
+                      {
+                        value: "",
+                        label: "Complimentary / General Inquiry",
+                        description: "₦0 · Quick guidance & booking advice",
+                        badge: "Free",
+                      },
+                      ...consultationServices.map((svc) => ({
+                        value: svc.id,
+                        label: svc.name,
+                        imageUrl: svc.imageUrl || null,
+                        description: `${fmtFee(Number(svc.price || 0), "NGN")} · ${svc.durationMinutes || 30} min`,
+                        badge: Number(svc.price || 0) > 0 ? fmtFee(Number(svc.price || 0), "NGN") : "Free",
+                      })),
+                    ]}
+                  />
+                  <div className="flex items-center justify-between rounded-xl border border-[color:var(--brand-line)] bg-[color:var(--brand-soft)] px-3 py-2 text-[11px]">
+                    <span className="font-medium text-[color:var(--ink-2)]">
+                      {selectedService && Number(selectedService.price || 0) > 0
+                        ? `Paid upon confirmation (${selectedService.durationMinutes || 30} min)`
+                        : "No payment required to submit request"}
+                    </span>
+                    <span className="font-bold text-[color:var(--brand-text)]">
+                      {selectedService && Number(selectedService.price || 0) > 0
+                        ? fmtFee(Number(selectedService.price || 0), "NGN")
+                        : "₦0"}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Specialist & timing */}
               <div className="grid gap-3 sm:grid-cols-2">
