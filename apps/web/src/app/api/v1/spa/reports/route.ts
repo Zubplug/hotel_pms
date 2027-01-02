@@ -6,6 +6,8 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const propertyId = searchParams.get('propertyId');
   const spaLocationId = searchParams.get('spaLocationId');
+  const from = searchParams.get('from');
+  const to = searchParams.get('to');
   const rawDays = Number(searchParams.get('days') || '30');
   const days = Number.isFinite(rawDays) && rawDays > 0 ? rawDays : 30;
 
@@ -25,6 +27,8 @@ export async function GET(req: NextRequest) {
       propertyId: authRes.ctx.propertyId,
       spaLocationId,
       days,
+      from,
+      to,
     });
     return NextResponse.json(report);
   } catch (error) {

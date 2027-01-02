@@ -955,6 +955,16 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       data: null,
       error: 'Spa financial analytics & GL reports require an online connection.',
     }),
+    getExpenses: async (params) => invokeDesktop('spa.getExpenses', params ?? {}),
+    createExpense: async (data) => invokeDesktop('spa.createExpense', { data }),
+    updateExpenseStatus: async () => ({
+      data: null,
+      error: 'Approving, rejecting, or paying expenses requires an online connection.',
+    }),
+    uploadExpenseReceipt: async () => ({
+      data: null,
+      error: 'Receipt uploads require an online connection. You can attach the receipt once online.',
+    }),
     getCommandCenter: async (params) => {
       const today = new Date().toISOString().slice(0, 10);
       const snapRes = await invokeDesktop('spa.getSnapshot', { ...(params ?? {}), date: today });

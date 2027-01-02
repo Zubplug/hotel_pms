@@ -29,6 +29,7 @@ import {
   Plus,
   Package,
   QrCode,
+  Receipt,
   Search,
   Settings,
   Shield,
@@ -270,6 +271,14 @@ const SPA_NAV: NavSection[] = [
         phaseReady: true,
       },
       {
+        name: 'Operating Expenses',
+        href: '/spa/expenses',
+        icon: Receipt,
+        caps: ['spa.reports.view', 'spa.settings.manage', 'ACCESS_ACCOUNTING'],
+        roles: [...MANAGER_ROLES, 'ACCOUNTANT', 'FINANCE_MANAGER'],
+        phaseReady: true,
+      },
+      {
         name: 'Reports & Analytics',
         href: '/spa/reports',
         icon: BarChart3,
@@ -338,6 +347,7 @@ export function SpaLayout({
   const [resolvedMode, setResolvedMode] = useState<'STANDALONE' | 'HOTEL_INTEGRATED'>(operatingMode);
   const [isMobileOnly, setIsMobileOnly] = useState(false);
   const [locationLabel, setLocationLabel] = useState<string>('');
+  const [pendingExpensesCount, setPendingExpensesCount] = useState(0);
 
   const pathname = usePathname() || '/spa';
   const router = useRouter();
@@ -351,6 +361,28 @@ export function SpaLayout({
     setResolvedMode(operatingMode);
     if (!isDesktopMode) setModeResolved(true);
   }, [operatingMode, isDesktopMode]);
+
+  useEffect(() => {
+    if (isDesktopMode) return;
+    let active = true;
+    const loadCount = async () => {
+      try {
+        const res = await provider.spa.getExpenses({ status: 'PENDING_APPROVAL' });
+        if (!active || res.error || !res.data) return;
+        if (res.data.canApprove) {
+          setPendingExpensesCount(Number(res.data.summary?.pendingCount ?? 0));
+        }
+      } catch {
+        // Ignore badge fetch errors
+      }
+    };
+    void loadCount();
+    const timer = setInterval(() => void loadCount(), 60_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [provider, isDesktopMode, pathname]);
 
   useEffect(() => {
     try {
@@ -783,6 +815,16 @@ export function SpaLayout({
                           <span className={cn('truncate', sidebarCollapsed && 'lg:hidden')}>
                             {item.name}
                           </span>
+                          {item.href === '/spa/expenses' && pendingExpensesCount > 0 && (
+                            <span
+                              className={cn(
+                                'ml-auto shrink-0 rounded-full border border-amber-400/35 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold leading-none text-amber-200 tabular-nums',
+                                sidebarCollapsed && 'lg:hidden',
+                              )}
+                            >
+                              {pendingExpensesCount > 99 ? '99+' : pendingExpensesCount}
+                            </span>
+                          )}
                         </Link>
                       );
                     })}

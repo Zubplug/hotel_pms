@@ -1477,6 +1477,40 @@ export async function GET(req: NextRequest) {
               appointmentId: meta.appointmentId ? String(meta.appointmentId) : null,
             };
           }),
+        expenses: (
+          await prisma.expenseClaim
+            .findMany({
+              where: { propertyId },
+              include: {
+                staff: { select: { firstName: true, lastName: true, email: true } },
+              },
+              orderBy: [{ createdAt: 'desc' }],
+              take: 150,
+            })
+            .catch(() => [])
+        ).map((e) => ({
+          id: e.id,
+          claimNumber: e.claimNumber,
+          category: e.category,
+          amount: Number(e.amount),
+          currency: e.currency,
+          receiptUrl: e.receiptUrl,
+          description: e.description,
+          status: e.status,
+          requestedPaymentMethod: e.requestedPaymentMethod,
+          paymentMethod: e.paymentMethod,
+          paymentReference: e.paymentReference,
+          rejectionReason: e.rejectionReason,
+          approvedAt: e.approvedAt?.toISOString() ?? null,
+          paidAt: e.paidAt?.toISOString() ?? null,
+          createdAt: e.createdAt.toISOString(),
+          updatedAt: e.updatedAt.toISOString(),
+          submittedBy: e.staff
+            ? `${e.staff.firstName} ${e.staff.lastName}`.trim() || e.staff.email
+            : 'Staff',
+          submittedById: e.staffId,
+          syncStatus: 'SYNCED',
+        })),
         capturedAt: watermark,
       },
     });

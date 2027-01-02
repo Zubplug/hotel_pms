@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  Receipt,
   Search,
   Users,
   X,
@@ -75,6 +76,13 @@ const DESK_NAV_ITEMS: DeskNavItem[] = [
     shortLabel: 'Clients',
     href: '/spa-desk/customers',
     icon: Users,
+  },
+  {
+    id: 'expenses',
+    label: 'Expenses',
+    shortLabel: 'Expenses',
+    href: '/spa-desk/expenses',
+    icon: Receipt,
   },
 ];
 

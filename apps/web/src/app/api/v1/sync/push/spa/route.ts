@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@hotel-pms/db';
 import { authenticateSyncRequest } from '@/lib/sync-auth';
 import { hasSpaAccess } from '@/lib/spa/spa-access';
+import { recordCashExpenseOnOpenShift } from '@/lib/spa/expense-shift-sync';
 import {
   createSpaAppointment,
   SpaBookingConflictError,
@@ -789,6 +790,76 @@ export async function POST(req: NextRequest) {
                 },
               });
               results.push({ eventId, status: 'APPLIED' });
+            }
+          }
+        } else if (eventType === 'SPA_EXPENSE_RECORDED') {
+          const claimNumber = String(payload.claimNumber || '').trim();
+          const amount = Number(payload.amount || 0);
+          const description = String(payload.description || '').trim();
+          const category = String(payload.category || 'OTHER').trim().toUpperCase();
+          const requestedPaymentMethod =
+            String(payload.requestedPaymentMethod || 'CASH').toUpperCase() === 'BANK_TRANSFER'
+              ? 'BANK_TRANSFER'
+              : 'CASH';
+          const staffId = String(rawEvent.operatorId || payload.actorId || '').trim();
+          if (!claimNumber || !Number.isFinite(amount) || amount <= 0 || description.length < 3 || !staffId) {
+            results.push({ eventId, status: 'FAILED', error: 'Invalid offline Spa expense payload' });
+          } else {
+            const existing = await prisma.expenseClaim.findFirst({ where: { claimNumber } });
+            if (existing) {
+              results.push({ eventId, status: 'APPLIED' });
+            } else {
+              const staffRow = await prisma.staff.findFirst({
+                where: { id: staffId, organizationId: property.organizationId },
+                select: { id: true },
+              });
+              if (!staffRow) {
+                results.push({ eventId, status: 'CONFLICT', error: 'Submitting staff account not found for this organization' });
+              } else {
+                const created = await prisma.expenseClaim.create({
+                  data: {
+                    propertyId,
+                    staffId: staffRow.id,
+                    claimNumber,
+                    category,
+                    amount,
+                    currency: String(payload.currency || 'NGN'),
+                    description,
+                    receiptUrl: payload.receiptUrl ? String(payload.receiptUrl) : null,
+                    requestedPaymentMethod,
+                    status: 'PENDING_APPROVAL',
+                  },
+                });
+                await prisma.auditLog.create({
+                  data: {
+                    organizationId: property.organizationId,
+                    propertyId,
+                    userId: staffRow.id,
+                    requestId: operationId || eventId,
+                    action: 'SPA_EXPENSE_OFFLINE_RECORDED',
+                    resource: 'EXPENSE_CLAIM',
+                    resourceId: created.id,
+                    newValue: {
+                      claimNumber: created.claimNumber,
+                      category: created.category,
+                      amount: Number(created.amount),
+                      requestedPaymentMethod,
+                      deviceId: deviceId || payload.deviceId || null,
+                    },
+                  },
+                }).catch(() => {});
+                if (requestedPaymentMethod === 'CASH') {
+                  await recordCashExpenseOnOpenShift({
+                    propertyId,
+                    actorId: staffRow.id,
+                    claimNumber: created.claimNumber,
+                    amount: Number(created.amount),
+                    description: created.description,
+                    category: created.category,
+                  }).catch(() => {});
+                }
+                results.push({ eventId, status: 'APPLIED' });
+              }
             }
           }
         } else if (eventType === 'SUPPORT_SYNC_ERROR') {

@@ -345,7 +345,27 @@ export interface LodgeCoreDataProvider {
       action?: 'APPROVE' | 'VOID';
       reason?: string | null;
     }): Promise<{ data: any; error: string | null }>;
-    getReports(params?: { propertyId?: string | null; spaLocationId?: string | null; days?: number }): Promise<{ data: any; error: string | null }>;
+    getReports(params?: { propertyId?: string | null; spaLocationId?: string | null; days?: number; from?: string | null; to?: string | null }): Promise<{ data: any; error: string | null }>;
+    getExpenses(params?: { propertyId?: string | null; status?: string | null; category?: string | null; from?: string | null; to?: string | null }): Promise<{ data: any; error: string | null }>;
+    createExpense(data: {
+      propertyId?: string | null;
+      category: string;
+      amount: number;
+      description: string;
+      requestedPaymentMethod: 'CASH' | 'BANK_TRANSFER';
+      receiptUrl?: string | null;
+      claimNumber?: string | null;
+    }): Promise<{ data: any; error: string | null }>;
+    updateExpenseStatus(data: {
+      id: string;
+      propertyId?: string | null;
+      action: 'APPROVE' | 'REJECT' | 'MARK_PAID' | 'ATTACH_RECEIPT';
+      rejectionReason?: string | null;
+      paymentReference?: string | null;
+      paymentMethod?: 'CASH' | 'BANK_TRANSFER' | null;
+      receiptUrl?: string | null;
+    }): Promise<{ data: any; error: string | null }>;
+    uploadExpenseReceipt(file: File): Promise<{ data: { url: string } | null; error: string | null }>;
     getCommandCenter(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     getLoyalty(params?: { propertyId?: string | null; guestId?: string | null }): Promise<{ data: any; error: string | null }>;
     updateLoyaltyProgram(data: any): Promise<{ data: any; error: string | null }>;

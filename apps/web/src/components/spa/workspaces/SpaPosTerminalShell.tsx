@@ -80,6 +80,14 @@ const CASHIER_NAV_ITEMS: PosNavItem[] = [
     group: 'cashier',
   },
   {
+    id: 'expenses',
+    label: 'Expenses',
+    shortLabel: 'Expenses',
+    href: '/spa-pos/expenses',
+    icon: Receipt,
+    group: 'cashier',
+  },
+  {
     id: 'customers',
     label: 'Customers',
     shortLabel: 'Clients',
@@ -169,6 +177,14 @@ const COMBINED_NAV_ITEMS: PosNavItem[] = [
     shortLabel: 'Shift',
     href: '/spa-pos/shift',
     icon: Wallet,
+    group: 'cashier',
+  },
+  {
+    id: 'expenses',
+    label: 'Expenses',
+    shortLabel: 'Expenses',
+    href: '/spa-pos/expenses',
+    icon: Receipt,
     group: 'cashier',
   },
   {

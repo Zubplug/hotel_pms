@@ -1051,7 +1051,37 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       if (params?.propertyId) qs.set('propertyId', params.propertyId);
       if (params?.spaLocationId) qs.set('spaLocationId', params.spaLocationId);
       if (params?.days) qs.set('days', String(params.days));
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
       return apiFetchResult(`/api/v1/spa/reports${qs.toString() ? `?${qs.toString()}` : ''}`);
+    },
+    getExpenses: async (params) => {
+      const qs = new URLSearchParams();
+      if (params?.propertyId) qs.set('propertyId', params.propertyId);
+      if (params?.status) qs.set('status', params.status);
+      if (params?.category) qs.set('category', params.category);
+      if (params?.from) qs.set('from', params.from);
+      if (params?.to) qs.set('to', params.to);
+      return apiFetchResult(`/api/v1/spa/expenses${qs.toString() ? `?${qs.toString()}` : ''}`);
+    },
+    createExpense: async (data) =>
+      apiFetchResult('/api/v1/spa/expenses', { method: 'POST', body: JSON.stringify(data) }),
+    updateExpenseStatus: async (data) =>
+      apiFetchResult('/api/v1/spa/expenses', { method: 'PATCH', body: JSON.stringify(data) }),
+    uploadExpenseReceipt: async (file) => {
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('folder', 'spa-expenses');
+        const res = await fetch('/api/v1/spa/upload', { method: 'POST', body: formData });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json?.url) {
+          return { data: null, error: json?.error || 'Receipt upload failed' };
+        }
+        return { data: { url: String(json.url) }, error: null };
+      } catch (err) {
+        return { data: null, error: err instanceof Error ? err.message : 'Receipt upload failed' };
+      }
     },
     getCommandCenter: async (params) => {
       const qs = new URLSearchParams();
