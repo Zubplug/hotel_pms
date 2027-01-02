@@ -122,7 +122,9 @@ export async function GET(req: NextRequest) {
         return meta?.launchCatalog === true || plan.id === subscription?.planId;
       })
       .map((plan) => {
-        const requiredItems = plan.items.filter((item) => item.required);
+        const requiredItems = plan.items.filter(
+          (item) => item.required && item.product.code.toUpperCase().startsWith('PLAN_'),
+        );
         const monthlyPriceIds: string[] = [];
         const yearlyPriceIds: string[] = [];
         let monthlyAmount = 0;
@@ -133,8 +135,8 @@ export async function GET(req: NextRequest) {
 
         for (const item of requiredItems) {
           const validPrices = currentCatalogPrices(item.product);
-          const monthPrice = validPrices.find((p) => p.interval === 'month');
-          const yearPrice = validPrices.find((p) => p.interval === 'year');
+          const monthPrice = validPrices.find((p) => String(p.interval).toLowerCase() === 'month');
+          const yearPrice = validPrices.find((p) => String(p.interval).toLowerCase() === 'year');
           if (monthPrice) {
             monthlyAmount += monthPrice.amount;
             monthlyPriceIds.push(monthPrice.id);

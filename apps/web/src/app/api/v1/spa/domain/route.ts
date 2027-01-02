@@ -2,7 +2,11 @@ import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import prisma from '@hotel-pms/db';
+import prisma, {
+  billingMetadata,
+  createFlutterwaveCheckout,
+  validateCheckoutSelection,
+} from '@hotel-pms/db';
 import { authorizeSpaApi, handleSpaApiError } from '@/lib/spa/api-auth';
 import { hasEntitlement } from '@/lib/auth/entitlement';
 
@@ -18,6 +22,11 @@ const ActionSchema = z.discriminatedUnion('action', [
     action: z.literal('REQUEST_DOMAIN'),
     propertyId: z.string().uuid().optional().nullable(),
     domain: z.string().trim().min(4).max(253),
+  }),
+  z.object({
+    action: z.literal('CHECKOUT_DOMAIN'),
+    propertyId: z.string().uuid().optional().nullable(),
+    requestId: z.string().uuid().optional().nullable(),
   }),
   z.object({
     action: z.literal('SAVE_DOMAIN'),
@@ -274,6 +283,94 @@ export async function POST(req: NextRequest) {
             },
           });
       return NextResponse.json({ domainRequest: created }, { status: 201 });
+    }
+
+    if (body.action === 'CHECKOUT_DOMAIN') {
+      if (!process.env.FLW_SECRET_KEY) {
+        return NextResponse.json({ error: 'Flutterwave billing is not configured yet' }, { status: 503 });
+      }
+      const domainRequest = await prisma.customDomainRequest.findFirst({
+        where: {
+          organizationId: ctx.organizationId,
+          propertyId: ctx.propertyId,
+          ...(body.requestId ? { id: body.requestId } : {}),
+          status: { in: ['REQUESTED', 'PAYMENT_PENDING'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, propertyId: true, domain: true, amount: true, currency: true, billingPriceId: true },
+      });
+      if (!domainRequest) {
+        return NextResponse.json({ error: 'No pending custom domain request found for payment.' }, { status: 404 });
+      }
+
+      let priceId = domainRequest.billingPriceId;
+      if (!priceId) {
+        const fallbackPrice = await prisma.billingPrice.findFirst({
+          where: { product: { code: 'ADDON_CUSTOM_DOMAIN', active: true }, interval: 'year' },
+          orderBy: { amount: 'asc' },
+          select: { id: true },
+        }) ?? await prisma.billingPrice.findFirst({
+          where: { product: { code: 'ADDON_CUSTOM_DOMAIN', active: true }, interval: 'month' },
+          orderBy: { amount: 'asc' },
+          select: { id: true },
+        });
+        priceId = fallbackPrice?.id ?? null;
+      }
+      if (!priceId) {
+        return NextResponse.json({ error: 'Custom domain add-on price is not configured.' }, { status: 400 });
+      }
+
+      const organization = await prisma.organization.findUnique({
+        where: { id: ctx.organizationId },
+        select: { name: true },
+      });
+      const userRecord = ctx.userId
+        ? await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true } })
+        : null;
+      if (!userRecord?.email) {
+        return NextResponse.json({ error: 'A billing email is required on your account.' }, { status: 400 });
+      }
+
+      const { prices, propertyIds } = await validateCheckoutSelection(prisma, {
+        organizationId: ctx.organizationId,
+        priceIds: [priceId],
+        propertyIds: [domainRequest.propertyId],
+      });
+      const payableTotal = prices.reduce((sum, p) => sum + p.amount, 0);
+      const txRef = `lodgecore-${ctx.organizationId}-${crypto.randomUUID()}`;
+      const metadata = billingMetadata({
+        organizationId: ctx.organizationId,
+        propertyIds,
+        productCodes: prices.map((p) => p.product.code),
+        priceIds: prices.map((p) => p.id),
+        quantities: prices.map(() => 1),
+        customDomainRequestId: domainRequest.id,
+      });
+
+      const origin =
+        req.headers.get('origin') ||
+        (process.env.NEXT_PUBLIC_APP_URL || 'https://pms.zubplug.com.ng').replace(/\/$/, '');
+      const redirectUrl = `${origin.replace(/\/$/, '')}/spa/settings?domain=success`;
+
+      const checkout = await createFlutterwaveCheckout({
+        amount: Math.round(payableTotal / 100),
+        currency: prices[0]?.currency || domainRequest.currency || 'NGN',
+        txRef,
+        redirectUrl,
+        customer: { email: userRecord.email, name: organization?.name || 'LodgeCore Spa' },
+        meta: metadata,
+      });
+
+      await prisma.customDomainRequest.update({
+        where: { id: domainRequest.id },
+        data: { status: 'PAYMENT_PENDING' },
+      });
+
+      return NextResponse.json({
+        url: checkout.link,
+        amount: payableTotal,
+        currency: (prices[0]?.currency || domainRequest.currency || 'NGN').toUpperCase(),
+      });
     }
 
     if (body.action === 'SAVE_DOMAIN') {

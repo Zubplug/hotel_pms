@@ -626,17 +626,19 @@ export default function SpaSettingsPage() {
   }
 
   async function handleDomainAction(
-    action: 'CHECK_DOMAIN' | 'REQUEST_DOMAIN' | 'SAVE_DOMAIN' | 'VERIFY_DNS',
-    domainOverride?: string,
+    action: 'CHECK_DOMAIN' | 'REQUEST_DOMAIN' | 'CHECKOUT_DOMAIN' | 'SAVE_DOMAIN' | 'VERIFY_DNS',
+    domainOrRequestId?: string,
   ) {
-    const targetDomain = (domainOverride ?? domainInput).trim().toLowerCase();
+    const targetDomain = (domainOrRequestId ?? domainInput).trim().toLowerCase();
     setDomainBusy(true);
     const payload =
       action === 'CHECK_DOMAIN' || action === 'REQUEST_DOMAIN'
         ? { action, domain: targetDomain }
-        : action === 'SAVE_DOMAIN'
-          ? { action, customDomain: targetDomain }
-          : { action };
+        : action === 'CHECKOUT_DOMAIN'
+          ? { action, requestId: domainOrRequestId || null }
+          : action === 'SAVE_DOMAIN'
+            ? { action, customDomain: targetDomain }
+            : { action };
     const res = await provider.spa.mutateSetup('domain', 'POST', payload);
     setDomainBusy(false);
     if (res.error) {
@@ -647,12 +649,20 @@ export default function SpaSettingsPage() {
       setDomainCheck(res.data?.availability ?? null);
       return;
     }
+    if (action === 'CHECKOUT_DOMAIN') {
+      if (res.data?.url) {
+        window.location.assign(res.data.url as string);
+        return;
+      }
+      toast.error('Unable to open Flutterwave checkout.');
+      return;
+    }
     if (action === 'REQUEST_DOMAIN') {
       setDomainEditMode(false);
-      toast.success('Domain requested. Complete payment in Billing Portal to activate.');
+      toast.success('Domain requested. Complete payment below to activate.');
     } else if (action === 'SAVE_DOMAIN') {
       setDomainEditMode(false);
-      toast.success('Domain saved. Add the DNS TXT & CNAME records below, then click Verify DNS.');
+      toast.success('Domain saved. LodgeCore HQ will finish DNS & SSL setup.');
     } else {
       toast.success(
         `Verified ${res.data?.bookingSite?.customDomain || targetDomain} (${res.data?.bookingSite?.domainStatus || 'OK'})`,
@@ -2307,7 +2317,7 @@ export default function SpaSettingsPage() {
                       ? 'SAVE'
                       : latestReq?.status === 'PAID'
                         ? 'AWAITING_HQ'
-                        : latestReq?.status === 'REQUESTED'
+                        : ['REQUESTED', 'PAYMENT_PENDING'].includes(latestReq?.status || '')
                           ? 'PAY'
                           : 'REQUEST';
 
@@ -2372,32 +2382,46 @@ export default function SpaSettingsPage() {
                 {stage === 'REQUEST' && (
                   <div className="space-y-3">
                     <div>
-                      <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-200">
                         Custom Domain or Subdomain
                       </label>
-                      <div className="flex flex-col gap-2 sm:flex-row">
-                        <input
-                          type="text"
-                          value={domainInput}
-                          onChange={(e) => {
-                            const val = e.target.value.trim().toLowerCase();
-                            setDomainInput(val);
-                            if (domainCheck && domainCheck.domain !== val) setDomainCheck(null);
-                          }}
-                          placeholder="book.yourspa.com"
-                          className="h-10 min-w-0 flex-1 rounded-xl border border-white/[0.11] bg-[#0c1624] px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none focus:border-cyan-400/60"
-                        />
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+                        <div className="flex h-11 w-full min-w-0 items-center overflow-hidden rounded-xl border border-white/[0.12] bg-[#08111e] transition focus-within:border-teal-400/60 focus-within:ring-2 focus-within:ring-teal-400/15 sm:flex-1">
+                          <span className="flex h-full shrink-0 items-center gap-1.5 border-r border-white/[0.08] bg-white/[0.03] px-3 font-mono text-xs text-slate-400 select-none">
+                            <Globe className="h-3.5 w-3.5 text-teal-400" />
+                            https://
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="url"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            value={domainInput}
+                            onChange={(e) => {
+                              const val = e.target.value.replace(/^https?:\/\//i, '').trim().toLowerCase();
+                              setDomainInput(val);
+                              if (domainCheck && domainCheck.domain !== val) setDomainCheck(null);
+                            }}
+                            placeholder="book.yourspa.com"
+                            className="h-full w-full min-w-0 bg-transparent px-3 font-mono text-sm text-white placeholder:text-slate-500 outline-none"
+                          />
+                        </div>
                         <button
                           type="button"
                           disabled={domainBusy || !domainInput}
                           onClick={() => void handleDomainAction('CHECK_DOMAIN')}
-                          className="h-10 shrink-0 rounded-xl border border-white/[0.14] bg-white/[0.05] px-3.5 text-xs font-semibold text-slate-100 transition hover:bg-white/[0.1] disabled:opacity-50"
+                          className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#2dd4bf] to-[#14b8a6] px-4 text-xs font-semibold text-[#041d1a] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                         >
                           {domainBusy ? 'Checking…' : 'Check Availability'}
                         </button>
                       </div>
-                      <p className="mt-1.5 text-[11px] text-slate-400">
-                        Already own a domain? Use a subdomain like <code className="text-slate-200">book.yourspa.com</code>.
+                      <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+                        Already own a domain? Enter a subdomain like{' '}
+                        <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-200">
+                          book.yourspa.com
+                        </code>
+                        .
                       </p>
                     </div>
 
@@ -2472,36 +2496,39 @@ export default function SpaSettingsPage() {
                   </div>
                 )}
 
-                {/* STAGE 2A: Requested — Pay in Billing Portal */}
+                {/* STAGE 2A: Requested — In-App Flutterwave Payment */}
                 {stage === 'PAY' && latestReq && (
                   <div className="space-y-3 rounded-xl border border-amber-400/25 bg-[#0c1624] p-4 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-white">Payment required</span>
                       <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
-                        REQUESTED
+                        {latestReq.status === 'PAYMENT_PENDING' ? 'PAYMENT PENDING' : 'REQUESTED'}
                       </span>
                     </div>
-                    <p className="text-slate-300">
-                      Your request for <code className="text-white">{latestReq.domain}</code> is saved. Complete payment for the Custom Domain add-on in the{' '}
-                      <strong>Billing Portal</strong> ({priceLabel || formatDomainMoney(Number(latestReq.amount || 0), latestReq.currency || 'NGN')}) to unlock DNS setup.
+                    <p className="leading-relaxed text-slate-300">
+                      Your request for <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-white">{latestReq.domain}</code> is saved. Complete payment below via Flutterwave ({priceLabel || formatDomainMoney(Number(latestReq.amount || 0), latestReq.currency || 'NGN')}) — after payment, <strong>LodgeCore HQ handles DNS, hosting setup, and SSL activation for you</strong>.
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <a
-                        href={billingUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex h-10 flex-1 items-center justify-center rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-400"
-                      >
-                        Pay in Billing Portal →
-                      </a>
+                    <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
                       <button
                         type="button"
+                        disabled={domainBusy}
+                        onClick={() => void handleDomainAction('CHECKOUT_DOMAIN', latestReq.id)}
+                        className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2dd4bf] to-[#14b8a6] px-4 text-xs font-semibold text-[#041d1a] transition hover:brightness-105 disabled:opacity-50"
+                      >
+                        <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                        {domainBusy
+                          ? 'Opening Flutterwave…'
+                          : `Pay ${priceLabel || formatDomainMoney(Number(latestReq.amount || 0), latestReq.currency || 'NGN')} via Flutterwave`}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={domainBusy}
                         onClick={() => {
                           setDomainInput(latestReq.domain);
                           setDomainCheck(null);
                           setDomainEditMode(true);
                         }}
-                        className="h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+                        className="h-11 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] disabled:opacity-50"
                       >
                         Change
                       </button>
@@ -2509,17 +2536,17 @@ export default function SpaSettingsPage() {
                   </div>
                 )}
 
-                {/* STAGE 2B: Paid — Awaiting HQ Activation */}
+                {/* STAGE 2B: Paid — LodgeCore HQ handles registration, DNS & SSL */}
                 {stage === 'AWAITING_HQ' && latestReq && (
-                  <div className="space-y-3 rounded-xl border border-cyan-400/25 bg-[#0c1624] p-4 text-xs">
+                  <div className="space-y-3 rounded-xl border border-teal-400/25 bg-[#0c1624] p-4 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-white">Payment received</span>
-                      <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-cyan-200">
-                        AWAITING ACTIVATION
+                      <span className="rounded-full border border-teal-400/30 bg-teal-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-teal-200">
+                        HQ SETTING UP DNS &amp; SSL
                       </span>
                     </div>
-                    <p className="text-slate-300">
-                      Payment for <code className="text-white">{latestReq.domain}</code> is confirmed. Once approved by LodgeCore HQ, your DNS verification step will unlock automatically here.
+                    <p className="leading-relaxed text-slate-300">
+                      Payment for <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-white">{latestReq.domain}</code> is confirmed. <strong>LodgeCore HQ is handling domain setup, DNS records, and SSL certificate activation for you.</strong> You don&apos;t need to configure DNS manually — your live domain will appear here once ready.
                     </p>
                     <button
                       type="button"
@@ -2527,25 +2554,25 @@ export default function SpaSettingsPage() {
                       onClick={() => void loadSettings()}
                       className="h-9 rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] disabled:opacity-50"
                     >
-                      Refresh Status
+                      Check Status
                     </button>
                   </div>
                 )}
 
-                {/* STAGE 3A: Approved — Save Domain to Generate DNS Token */}
+                {/* STAGE 3A: Approved — HQ Ready to Go Live (Optional self-service token) */}
                 {stage === 'SAVE' && latestReq && (
                   <div className="space-y-3 rounded-xl border border-emerald-400/25 bg-[#0c1624] p-4 text-xs">
                     <div className="font-semibold text-emerald-300">Approved &amp; ready to connect</div>
-                    <p className="text-slate-300">
-                      Activate DNS setup for <code className="text-white">{latestReq.domain}</code> to generate your TXT verification token.
+                    <p className="leading-relaxed text-slate-300">
+                      <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-white">{latestReq.domain}</code> is approved. Click below to hand off final activation to LodgeCore HQ (or generate DNS records if you manage your own domain provider).
                     </p>
                     <button
                       type="button"
                       disabled={domainBusy}
                       onClick={() => void handleDomainAction('SAVE_DOMAIN', latestReq.domain)}
-                      className="h-10 w-full rounded-xl bg-cyan-500 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                      className="h-11 w-full rounded-xl bg-gradient-to-r from-[#2dd4bf] to-[#14b8a6] px-4 text-xs font-semibold text-[#041d1a] transition hover:brightness-105 disabled:opacity-50"
                     >
-                      {domainBusy ? 'Saving…' : 'Save Domain & Generate DNS Token'}
+                      {domainBusy ? 'Activating…' : 'Confirm & Activate Domain'}
                     </button>
                   </div>
                 )}

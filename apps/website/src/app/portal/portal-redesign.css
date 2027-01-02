@@ -41,23 +41,39 @@
 
   /* Override ALL legacy dark tokens inside the portal so every subpage has crisp WCAG AA+ contrast */
   --bg: #f4f5f7;
+  --bg-base: #f4f5f7;
   --bg-card: #ffffff;
   --bg-elevated: #f8f9fb;
+  --bg-raised: #ffffff;
+  --bg-subtle: #f8f9fb;
   --bg-overlay: #f1f5f9;
   --bg-input: #ffffff;
+  --surface-0: #f4f5f7;
+  --surface-1: #ffffff;
+  --surface-2: #f8f9fb;
+  --surface-3: #f1f5f9;
+  --surface-4: #e4e7ec;
   --border: #e4e7ec;
   --border-card: #e4e7ec;
   --border-strong: #d0d5dd;
   --text-primary: #0f172a;
   --text-secondary: #344054;
   --text-muted: #667085;
+  --text-label: #475467;
   --accent: #0f766e;
   --accent-dim: #f0fdfa;
   --accent-glow: #99f6e4;
   --mint: #067647;
+  --mint-dim: #ecfdf3;
+  --green: #067647;
   --amber: #b54708;
+  --amber-dim: #fffaeb;
+  --red: #b42318;
   --danger: #b42318;
   --success: #067647;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-glow: none;
+  --shadow-lg: 0 8px 24px -8px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.04);
   --font-display: var(--font-sans, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 
   color: var(--lp-ink);
@@ -1207,6 +1223,442 @@
   background: var(--lp-surface) !important;
   color: var(--lp-ink) !important;
   box-shadow: var(--lp-shadow-xs) !important;
+}
+
+/* ── Complete Desktop Licensing (.tl-*) Swiss-Light Overhaul ────────────── */
+.lc-portal .tl-releases {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border) !important;
+  border-radius: var(--lp-radius-lg) !important;
+  box-shadow: var(--lp-shadow-xs) !important;
+  padding: 20px !important;
+}
+
+.lc-portal .tl-releases-head {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+}
+
+.lc-portal .tl-releases-grid {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 14px !important;
+}
+
+@media (min-width: 900px) {
+  .lc-portal .tl-releases-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+.lc-portal .tl-release-card,
+.lc-portal .tl-prop-card,
+.lc-portal .tl-kpi-card,
+.lc-portal .tl-vault,
+.lc-portal .tl-release-history,
+.lc-portal .tl-release-log-item {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border) !important;
+  border-radius: var(--lp-radius-md) !important;
+  box-shadow: var(--lp-shadow-xs) !important;
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-release-card {
+  padding: 18px !important;
+}
+
+.lc-portal .tl-release-version,
+.lc-portal .tl-prop-name,
+.lc-portal .tl-kpi-value,
+.lc-portal .tl-drawer-title,
+.lc-portal .tl-release-file-info strong {
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-hero-sub,
+.lc-portal .tl-key-meta,
+.lc-portal .tl-prop-loc,
+.lc-portal .tl-kpi-label,
+.lc-portal .tl-kpi-sub,
+.lc-portal .tl-kpi-denom,
+.lc-portal .tl-vault-sub,
+.lc-portal .tl-release-file-info span,
+.lc-portal .tl-drawer-empty {
+  color: var(--lp-ink-muted) !important;
+}
+
+.lc-portal .tl-prop-code {
+  background: var(--lp-teal-bg) !important;
+  border: 1px solid var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+  font-weight: 600 !important;
+}
+
+.lc-portal .tl-trust-callout {
+  background: var(--lp-teal-bg) !important;
+  border: 1px solid var(--lp-teal-border) !important;
+  border-radius: var(--lp-radius-md) !important;
+  padding: 14px !important;
+  color: var(--lp-ink-secondary) !important;
+}
+
+.lc-portal .tl-trust-callout strong {
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-trust-callout span {
+  color: var(--lp-ink-secondary) !important;
+}
+
+.lc-portal .tl-trust-callout code {
+  background: #ffffff !important;
+  border: 1px solid var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+  padding: 1px 6px !important;
+  border-radius: 5px !important;
+  word-break: break-all !important;
+}
+
+.lc-portal .tl-drawer-head {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px 12px !important;
+  margin-bottom: 12px !important;
+}
+
+.lc-portal .tl-release-file-row {
+  background: var(--lp-surface-subtle) !important;
+  border: 1px solid var(--lp-border) !important;
+  border-radius: var(--lp-radius-sm) !important;
+  padding: 12px !important;
+  gap: 10px !important;
+}
+
+.lc-portal .tl-secret-box,
+.lc-portal .tl-vault-quick-outlet,
+.lc-portal .tl-vault-qr {
+  background: var(--lp-surface-subtle) !important;
+  border: 1px solid var(--lp-border) !important;
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-secret-code {
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-copy-chip {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border-strong) !important;
+  color: var(--lp-ink) !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+}
+
+.lc-portal .tl-copy-chip:hover {
+  background: var(--lp-surface-hover) !important;
+  border-color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-copy-chip.copied {
+  background: var(--lp-success-bg) !important;
+  border-color: var(--lp-success-border) !important;
+  color: var(--lp-success) !important;
+}
+
+.lc-portal .tl-filter-pill {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border) !important;
+  color: var(--lp-ink-secondary) !important;
+}
+
+.lc-portal .tl-filter-pill.active {
+  background: var(--lp-ink) !important;
+  border-color: var(--lp-ink) !important;
+  color: #ffffff !important;
+}
+
+.lc-portal .tl-search-input {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border-strong) !important;
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-search-input::placeholder {
+  color: var(--lp-ink-faint) !important;
+}
+
+.lc-portal .tl-eyebrow {
+  background: var(--lp-teal-bg) !important;
+  border: 1px solid var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+}
+
+.lc-portal .tl-meter {
+  background: var(--lp-surface-hover) !important;
+}
+
+.lc-portal .tl-alert-error {
+  background: var(--lp-danger-bg) !important;
+  border: 1px solid var(--lp-danger-border) !important;
+  color: var(--lp-danger) !important;
+}
+
+.lc-portal .tl-alert-info {
+  background: var(--lp-teal-bg) !important;
+  border: 1px solid var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+}
+
+/* ── Booking Engine (.be-*) Swiss-Light Overhaul ────────────────────────── */
+.lc-portal .be-detail-hero,
+.lc-portal .be-help-strip,
+.lc-portal .be-flow-intro {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border) !important;
+  color: var(--lp-ink) !important;
+  box-shadow: var(--lp-shadow-xs) !important;
+}
+
+.lc-portal .be-hero-mark {
+  background: var(--lp-teal-bg) !important;
+  border: 1px solid var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+  box-shadow: none !important;
+}
+
+.lc-portal .be-publish-hint {
+  background: var(--lp-warning-bg) !important;
+  border: 1px solid var(--lp-warning-border) !important;
+  color: var(--lp-warning) !important;
+}
+
+.lc-portal .be-security-note,
+.lc-portal .be-managed-payment {
+  background: var(--lp-success-bg) !important;
+  border: 1px solid var(--lp-success-border) !important;
+  color: var(--lp-ink-secondary) !important;
+}
+
+.lc-portal .be-managed-payment-icon {
+  background: #ffffff !important;
+  border: 1px solid var(--lp-success-border) !important;
+  color: var(--lp-success) !important;
+}
+
+/* ── Additional Subscription & Dashboard Legacy Harmonization ───────────── */
+.lc-portal .sub-plan-item,
+.lc-portal .sub-property-item,
+.lc-portal .sub-entitlement-row,
+.lc-portal .sub-project-item {
+  background: var(--lp-surface-subtle) !important;
+  border-color: var(--lp-border) !important;
+  color: var(--lp-ink-secondary) !important;
+}
+
+.lc-portal .sub-renewal-bar-track,
+.lc-portal .sub-module-track,
+.lc-portal .sub-project-bar-track,
+.lc-portal .sub-spend-bar-track {
+  background: var(--lp-surface-hover) !important;
+}
+
+.lc-portal .sub-alert-banner,
+.lc-portal .sub-error-banner {
+  background: var(--lp-danger-bg) !important;
+  border-color: var(--lp-danger-border) !important;
+  color: var(--lp-danger) !important;
+}
+
+.lc-portal .portal-dashboard-hero,
+.lc-portal .portal-dashboard-actions,
+.lc-portal .portal-dashboard-help {
+  background: var(--lp-surface) !important;
+  border-color: var(--lp-border) !important;
+  box-shadow: var(--lp-shadow-xs) !important;
+}
+
+.lc-portal .portal-dashboard-hero-aside {
+  background: var(--lp-success-bg) !important;
+  border-color: var(--lp-success-border) !important;
+}
+
+/* ── Final Audit Catch-All Overrides (Zero Dark Leaks) ──────────────────── */
+.lc-portal .be-page-hero {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border) !important;
+  box-shadow: var(--lp-shadow-xs) !important;
+}
+
+.lc-portal .be-tabs button.is-active {
+  background: var(--lp-surface) !important;
+  color: var(--lp-ink) !important;
+  box-shadow: var(--lp-shadow-xs) !important;
+}
+
+.lc-portal .be-tabs button.is-active .be-tab-index {
+  background: var(--lp-teal-bg) !important;
+  border-color: var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+}
+
+.lc-portal .tl-inspect-summary {
+  background: var(--lp-surface-subtle) !important;
+  border: 1px solid var(--lp-border) !important;
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .tl-cap-pill--pos {
+  background: var(--lp-teal-bg) !important;
+  border-color: var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+}
+
+.lc-portal .tl-expand-btn:hover {
+  background: var(--lp-surface-hover) !important;
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .sub-plan-card::before,
+.lc-portal .sub-mesh-1,
+.lc-portal .sub-mesh-2 {
+  display: none !important;
+}
+
+.lc-portal .sub-website-domain {
+  background: var(--lp-teal-bg) !important;
+  border-color: var(--lp-teal-border) !important;
+}
+
+.lc-portal .sub-website-domain-row input {
+  background: #ffffff !important;
+  color: var(--lp-ink) !important;
+  border-color: var(--lp-border-strong) !important;
+}
+
+.lc-portal .payment-success-backdrop {
+  background: rgba(15, 23, 42, 0.45) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+.lc-portal .payment-success-modal {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border) !important;
+  color: var(--lp-ink) !important;
+  box-shadow: var(--lp-shadow-md) !important;
+}
+
+.lc-portal .portal-select:focus {
+  background: #ffffff !important;
+  color: var(--lp-ink) !important;
+  border-color: var(--lp-ink) !important;
+}
+
+.lc-portal .portal-area-arrow {
+  background: var(--lp-surface-subtle) !important;
+  border: 1px solid var(--lp-border) !important;
+  color: var(--lp-ink-secondary) !important;
+}
+
+.lc-portal .portal-area-arrow:hover {
+  background: var(--lp-teal-bg) !important;
+  border-color: var(--lp-teal-border) !important;
+  color: var(--lp-teal) !important;
+}
+
+.lc-portal .tl-release-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.lc-portal .tl-release-actions .btn {
+  flex: 1 1 auto !important;
+  justify-content: center !important;
+}
+
+/* ── Beds24 Channel Integration (.beds24-*) Swiss-Light Overhaul ────────── */
+.lc-portal .beds24-hero,
+.lc-portal .beds24-card {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border) !important;
+  box-shadow: var(--lp-shadow-xs) !important;
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .beds24-hero h2,
+.lc-portal .beds24-card h3,
+.lc-portal .beds24-health-grid strong {
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .beds24-hero p,
+.lc-portal .beds24-muted,
+.lc-portal .beds24-label,
+.lc-portal .beds24-health-grid span,
+.lc-portal .beds24-note p,
+.lc-portal .beds24-endpoint small,
+.lc-portal .beds24-verified small {
+  color: var(--lp-ink-muted) !important;
+}
+
+.lc-portal .beds24-eyebrow,
+.lc-portal .beds24-index,
+.lc-portal .beds24-endpoint span {
+  color: var(--lp-teal) !important;
+}
+
+.lc-portal .beds24-input {
+  background: var(--lp-surface) !important;
+  border: 1px solid var(--lp-border-strong) !important;
+  color: var(--lp-ink) !important;
+}
+
+.lc-portal .beds24-health-grid > div,
+.lc-portal .beds24-note,
+.lc-portal .beds24-endpoint {
+  background: var(--lp-surface-subtle) !important;
+  border-color: var(--lp-border) !important;
+}
+
+.lc-portal .beds24-endpoint code {
+  color: var(--lp-teal) !important;
+}
+
+.lc-portal .beds24-status,
+.lc-portal .beds24-secure,
+.lc-portal .beds24-secondary-button,
+.lc-portal .beds24-ghost-button {
+  background: var(--lp-surface-subtle) !important;
+  border: 1px solid var(--lp-border) !important;
+  color: var(--lp-ink-secondary) !important;
+}
+
+.lc-portal .beds24-status.is-connected,
+.lc-portal .beds24-check,
+.lc-portal .beds24-verified,
+.lc-portal .beds24-message.success {
+  background: var(--lp-success-bg) !important;
+  border-color: var(--lp-success-border) !important;
+  color: var(--lp-success) !important;
+}
+
+.lc-portal .beds24-pending {
+  background: var(--lp-warning-bg) !important;
+  border-color: var(--lp-warning-border) !important;
+  color: var(--lp-warning) !important;
+}
+
+.lc-portal .beds24-danger-button,
+.lc-portal .beds24-message.error {
+  background: var(--lp-danger-bg) !important;
+  border-color: var(--lp-danger-border) !important;
+  color: var(--lp-danger) !important;
 }
 
 .lc-portal .sub-scope-summary {
