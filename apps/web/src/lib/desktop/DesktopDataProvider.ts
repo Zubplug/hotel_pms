@@ -977,6 +977,14 @@ export const DesktopDataProvider: LodgeCoreDataProvider = {
       data: { configured: false, cached: false, fetchedAt: new Date().toISOString(), accounts: [] },
       error: null,
     }),
+    getSubscriptionPlans: async () => ({
+      data: null,
+      error: 'Connect to the internet to renew or change your plan.',
+    }),
+    createSubscriptionCheckout: async () => ({
+      data: null,
+      error: 'Connect to the internet to complete plan renewal or upgrade.',
+    }),
     getCommandCenter: async (params) => {
       const today = new Date().toISOString().slice(0, 10);
       const snapRes = await invokeDesktop('spa.getSnapshot', { ...(params ?? {}), date: today });

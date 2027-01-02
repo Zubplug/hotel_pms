@@ -39,6 +39,7 @@ import { SpaImageInput } from '@/components/spa/SpaImageInput';
 import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
 import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
 import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+import { SpaSubscriptionModal } from '@/components/spa/admin/SpaSubscriptionModal';
 
 type SpaLocationItem = {
   id: string;
@@ -215,8 +216,21 @@ export default function SpaSettingsPage() {
     daysRemaining: number;
     billingPortalUrl?: string | null;
   } | null>(null);
+  const [renewModalOpen, setRenewModalOpen] = useState(false);
+  const [subscriptionReturnSuccess, setSubscriptionReturnSuccess] = useState(false);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('subscription') === 'success') {
+      setSubscriptionReturnSuccess(true);
+      params.delete('subscription');
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash || ''}`;
+      window.history.replaceState({}, '', next);
+    }
+  }, []);
 
   // Add Location modal
   const [addLocOpen, setAddLocOpen] = useState(false);
@@ -723,7 +737,7 @@ export default function SpaSettingsPage() {
         <div id="subscription" className="scroll-mt-20">
           <SpaSectionCard
             title="Plan & Subscription"
-            subtitle="Your current LodgeCore plan, renewal date, and billing portal access."
+            subtitle="Renew your plan or upgrade directly from your Spa dashboard."
             icon={CreditCard}
             action={
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -733,18 +747,35 @@ export default function SpaSettingsPage() {
                 >
                   Contact Support
                 </a>
-                <a
-                  href={subscriptionInfo.billingPortalUrl || websiteOrigin}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => setRenewModalOpen(true)}
                   className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#2dd4bf] to-[#14b8a6] px-3.5 text-xs font-semibold text-[#041d1a] transition hover:brightness-105 sm:flex-none"
                 >
-                  Open Billing Portal
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                </a>
+                  <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                  {subscriptionInfo.status === 'PAST_DUE' ||
+                  subscriptionInfo.status === 'TRIALING' ||
+                  subscriptionInfo.daysRemaining <= 14
+                    ? 'Renew Plan'
+                    : 'Renew / Change Plan'}
+                </button>
               </div>
             }
           >
+            {subscriptionReturnSuccess && (
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                <span>
+                  Payment received! Your subscription status and expiry date will update momentarily.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSubscriptionReturnSuccess(false)}
+                  className="shrink-0 font-semibold text-emerald-100 hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
               <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
                 <div className="text-[11px] text-slate-400">Current Plan</div>
@@ -2620,6 +2651,11 @@ export default function SpaSettingsPage() {
           })()}
         </div>
       </SpaModal>
+
+      <SpaSubscriptionModal
+        open={renewModalOpen}
+        onClose={() => setRenewModalOpen(false)}
+      />
     </div>
   );
 }

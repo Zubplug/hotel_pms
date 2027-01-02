@@ -61,7 +61,8 @@ async function fetchFlutterwaveBalance(params: {
     }
 
     const available = Number(json.data.available_balance ?? 0);
-    const ledger = Number(json.data.ledger_balance ?? available);
+    const rawLedger = Number(json.data.ledger_balance ?? 0);
+    const ledger = Math.max(available, Number.isFinite(rawLedger) ? rawLedger : 0);
     const pending = Math.max(0, ledger - available);
 
     return {

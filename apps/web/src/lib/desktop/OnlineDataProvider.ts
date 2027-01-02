@@ -1093,6 +1093,17 @@ export const OnlineDataProvider: LodgeCoreDataProvider = {
       if (params?.refresh) qs.set('refresh', '1');
       return apiFetchResult(`/api/v1/spa/gateway-balances${qs.toString() ? `?${qs.toString()}` : ''}`);
     },
+    getSubscriptionPlans: async (params) => {
+      const qs = new URLSearchParams();
+      if (params?.propertyId) qs.set('propertyId', params.propertyId);
+      return apiFetchResult(`/api/v1/spa/subscription/plans${qs.toString() ? `?${qs.toString()}` : ''}`);
+    },
+    createSubscriptionCheckout: async (data) =>
+      apiFetchResult('/api/v1/spa/subscription/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      }),
     getCommandCenter: async (params) => {
       const qs = new URLSearchParams();
       if (params?.propertyId) qs.set('propertyId', params.propertyId);

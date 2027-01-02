@@ -368,6 +368,8 @@ export interface LodgeCoreDataProvider {
     }): Promise<{ data: any; error: string | null }>;
     uploadExpenseReceipt(file: File): Promise<{ data: { url: string } | null; error: string | null }>;
     getGatewayBalances(params?: { propertyId?: string | null; refresh?: boolean }): Promise<{ data: any; error: string | null }>;
+    getSubscriptionPlans(params?: { propertyId?: string | null }): Promise<{ data: any; error: string | null }>;
+    createSubscriptionCheckout(data: { propertyId?: string | null; planId: string; priceIds: string[] }): Promise<{ data: any; error: string | null }>;
     getCommandCenter(params?: { propertyId?: string | null; spaLocationId?: string | null }): Promise<{ data: any; error: string | null }>;
     getLoyalty(params?: { propertyId?: string | null; guestId?: string | null }): Promise<{ data: any; error: string | null }>;
     updateLoyaltyProgram(data: any): Promise<{ data: any; error: string | null }>;
