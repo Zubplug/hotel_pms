@@ -5,10 +5,16 @@ import { getPropertyGatewayBalances } from '@/lib/spa/gateway-balance-service';
 export const dynamic = 'force-dynamic';
 
 const FINANCE_ROLES = new Set([
+  'CEO',
+  'OWNER',
   'SUPER_ADMIN',
   'ORG_ADMIN',
+  'ADMIN',
+  'DIRECTOR',
   'GENERAL_MANAGER',
   'PROPERTY_ADMIN',
+  'MANAGER',
+  'SPA_ADMIN',
   'SPA_MANAGER',
   'ACCOUNTANT',
   'FINANCE_MANAGER',

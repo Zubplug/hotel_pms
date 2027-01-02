@@ -191,8 +191,11 @@ export async function getPropertyGatewayBalances(params: {
       propertyId: params.propertyId,
       mode: 'CUSTOMER',
       isActive: true,
-      secretCiphertext: { not: null },
       provider: { in: ['FLUTTERWAVE', 'PAYSTACK'] },
+      OR: [
+        { secretCiphertext: { not: null } },
+        { secretRef: { not: null } },
+      ],
     },
     select: {
       id: true,
@@ -200,22 +203,30 @@ export async function getPropertyGatewayBalances(params: {
       target: true,
       currency: true,
       secretCiphertext: true,
+      secretRef: true,
     },
     orderBy: [{ updatedAt: 'desc' }],
   });
 
-  // Deduplicate by provider+target (keep newest) and decrypt safely
+  // Deduplicate by provider+target (keep newest) and decrypt/resolve safely
   const seen = new Set<string>();
   const resolved: Array<{ provider: 'FLUTTERWAVE' | 'PAYSTACK'; target: string; currency: string; secretKey: string }> = [];
 
   for (const acc of accounts) {
     const provider = String(acc.provider || '').toUpperCase();
     if (provider !== 'FLUTTERWAVE' && provider !== 'PAYSTACK') continue;
-    if (!acc.secretCiphertext) continue;
     const dedupeKey = `${provider}:${acc.target || 'BOOKING_ENGINE'}`;
     if (seen.has(dedupeKey)) continue;
     try {
-      const secretKey = decryptPaymentCredential(acc.secretCiphertext);
+      let secretKey: string | null = null;
+      if (acc.secretCiphertext) {
+        secretKey = decryptPaymentCredential(acc.secretCiphertext);
+      } else if (acc.secretRef?.trim()) {
+        const refName = acc.secretRef.trim();
+        if (/^[A-Z][A-Z0-9_]*$/.test(refName)) {
+          secretKey = process.env[refName] || null;
+        }
+      }
       if (!secretKey) continue;
       seen.add(dedupeKey);
       resolved.push({

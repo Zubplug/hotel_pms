@@ -181,12 +181,12 @@ function planLimits(plan: Plan): { label: string; value: string }[] {
 }
 
 const PLAN_TIER: Record<string, { badge: string; color: string; dim: string; glow: string; icon: string }> = {
-  ESSENTIAL: { badge: "Starter", color: "#00d4e8", dim: "rgba(0,212,232,0.08)", glow: "rgba(0,212,232,0.2)", icon: "◈" },
-  STARTER: { badge: "Starter", color: "#00d4e8", dim: "rgba(0,212,232,0.08)", glow: "rgba(0,212,232,0.2)", icon: "◈" },
-  PROFESSIONAL: { badge: "Professional", color: "#3ef5a0", dim: "rgba(62,245,160,0.08)", glow: "rgba(62,245,160,0.2)", icon: "⬡" },
-  BUSINESS: { badge: "Business", color: "#f5c542", dim: "rgba(245,197,66,0.08)", glow: "rgba(245,197,66,0.2)", icon: "◆" },
-  ENTERPRISE: { badge: "Enterprise", color: "#a78bfa", dim: "rgba(167,139,250,0.08)", glow: "rgba(167,139,250,0.2)", icon: "▣" },
-  ENTERPRISE_PLUS: { badge: "Enterprise Plus", color: "#f59eeb", dim: "rgba(245,158,235,0.08)", glow: "rgba(245,158,235,0.2)", icon: "✦" },
+  ESSENTIAL: { badge: "Starter", color: "#0f766e", dim: "#f0fdfa", glow: "#ccfbf1", icon: "◈" },
+  STARTER: { badge: "Starter", color: "#0f766e", dim: "#f0fdfa", glow: "#ccfbf1", icon: "◈" },
+  PROFESSIONAL: { badge: "Professional", color: "#0f172a", dim: "#f1f5f9", glow: "#cbd5e1", icon: "⬡" },
+  BUSINESS: { badge: "Business", color: "#b45309", dim: "#fffbeb", glow: "#fde68a", icon: "◆" },
+  ENTERPRISE: { badge: "Enterprise", color: "#4338ca", dim: "#eef2ff", glow: "#c7d2fe", icon: "▣" },
+  ENTERPRISE_PLUS: { badge: "Enterprise Plus", color: "#6d28d9", dim: "#f5f3ff", glow: "#ddd6fe", icon: "✦" },
 };
 
 function getPlanTier(code: string) {
@@ -758,8 +758,8 @@ function PlanCard({
         <div className="sub-plan-limits">
           {limits.slice(0, 3).map(lim => (
             <div key={lim.label} className="sub-plan-limit-chip" style={{ borderColor: tier.glow, background: tier.dim }}>
-              <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 9 }}>{lim.label}:</span>
-              <span style={{ color: tier.color, fontSize: 10, fontWeight: 700 }}>{lim.value}</span>
+              <span style={{ color: "var(--text-secondary)", fontSize: 10.5, fontWeight: 500 }}>{lim.label}:</span>
+              <span style={{ color: tier.color, fontSize: 11, fontWeight: 700 }}>{lim.value}</span>
             </div>
           ))}
         </div>
@@ -769,12 +769,12 @@ function PlanCard({
       <div className="sub-plan-features">
         {features.map(f => (
           <div key={f.feature} className="sub-plan-feature">
-            <span style={{ color: tier.color, fontSize: 10, flexShrink: 0 }}>✓</span>
-            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{f.feature}</span>
+            <span style={{ color: tier.color, fontSize: 11, fontWeight: 700, flexShrink: 0 }}>✓</span>
+            <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>{f.feature}</span>
           </div>
         ))}
         {planFeatures(plan).filter(f => f.included).length > 6 && (
-          <div style={{ fontSize: 11, color: tier.color, marginTop: 4, cursor: "pointer" }} onClick={onDetails}>
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: tier.color, marginTop: 4, cursor: "pointer" }} onClick={onDetails}>
             +{planFeatures(plan).filter(f => f.included).length - 6} more capabilities →
           </div>
         )}
@@ -788,7 +788,7 @@ function PlanCard({
         {isCustomPricing ? (
           <a
             className="btn btn-sm sub-plan-cta"
-            style={{ flex: 1, background: tier.color, color: "#050c14", boxShadow: `0 4px 20px ${tier.glow}`, textAlign: "center" }}
+            style={{ flex: 1, background: tier.color, color: "#ffffff", boxShadow: "var(--lp-shadow-xs)", textAlign: "center" }}
             href="/portal/support"
           >
             Contact support →
@@ -796,7 +796,7 @@ function PlanCard({
         ) : (
           <button
             className="btn btn-sm sub-plan-cta"
-            style={{ flex: 1, background: planLocked ? "rgba(255,255,255,0.06)" : tier.color, color: planLocked ? "var(--text-muted)" : "#050c14", boxShadow: planLocked ? "none" : `0 4px 20px ${tier.glow}` }}
+            style={{ flex: 1, background: planLocked ? "var(--bg-overlay)" : tier.color, color: planLocked ? "var(--text-muted)" : "#ffffff", border: planLocked ? "1px solid var(--border)" : "none", boxShadow: planLocked ? "none" : "var(--lp-shadow-xs)" }}
             disabled={busy !== null || (!trialEligible && !complete) || planLocked}
             onClick={() => trialEligible ? onStartTrial(plan.code) : onCheckout(`plan-${plan.id}`, prices.map(p => p.id), plan.id)}
           >
@@ -1181,9 +1181,9 @@ export default function SubscriptionCatalogue({
         </div>
       )}
 
-      <div className="portal-card" style={{ marginBottom: 24, padding: 18, borderColor: "rgba(62,245,160,.22)", background: "rgba(62,245,160,.04)" }}>
-        <div className="sub-section-kicker" style={{ color: "var(--mint)" }}>Included with every plan</div>
-        <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.7, marginTop: 6 }}>
+      <div className="portal-card" style={{ marginBottom: 20, padding: "16px 18px", borderColor: "var(--lp-success-border)", background: "var(--lp-success-bg)" }}>
+        <div className="sub-section-kicker" style={{ color: "var(--lp-success)" }}>Included with every plan</div>
+        <div style={{ fontSize: 13, color: "var(--lp-ink-secondary)", lineHeight: 1.65, marginTop: 6 }}>
           Self-service setup, standard documentation, security, updates, standard backups, data export and core hotel operations are included. Paid professional services are optional and require explicit HQ approval before payment.
         </div>
       </div>

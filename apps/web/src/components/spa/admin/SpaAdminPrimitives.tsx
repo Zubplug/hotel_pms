@@ -174,17 +174,17 @@ export function SpaSectionCard({
         className,
       )}
     >
-      <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-2">
+      <div className="mb-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-white">
             {Icon && <Icon className="h-4 w-4 shrink-0 text-[#d894a3]" />}
             <span className="min-w-0 break-words">{title}</span>
           </h2>
           {subtitle && (
-            <p className="mt-0.5 break-words text-[11px] text-slate-400">{subtitle}</p>
+            <p className="mt-1 break-words text-xs text-slate-400 sm:mt-0.5 sm:text-[11px]">{subtitle}</p>
           )}
         </div>
-        {action && <div className="shrink-0">{action}</div>}
+        {action && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">{action}</div>}
       </div>
       <div className="min-w-0">{children}</div>
     </section>

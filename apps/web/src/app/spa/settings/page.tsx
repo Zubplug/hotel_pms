@@ -726,10 +726,10 @@ export default function SpaSettingsPage() {
             subtitle="Your current LodgeCore plan, renewal date, and billing portal access."
             icon={CreditCard}
             action={
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 <a
                   href="mailto:support@lodgecore.com?subject=LodgeCore%20Subscription%20Renewal"
-                  className="inline-flex h-9 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
+                  className="inline-flex h-9 flex-1 items-center justify-center whitespace-nowrap rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] sm:flex-none"
                 >
                   Contact Support
                 </a>
@@ -737,18 +737,18 @@ export default function SpaSettingsPage() {
                   href={subscriptionInfo.billingPortalUrl || websiteOrigin}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2dd4bf] to-[#14b8a6] px-3.5 text-xs font-semibold text-[#041d1a] transition hover:brightness-105"
+                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#2dd4bf] to-[#14b8a6] px-3.5 text-xs font-semibold text-[#041d1a] transition hover:brightness-105 sm:flex-none"
                 >
                   Open Billing Portal
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                 </a>
               </div>
             }
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
               <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
                 <div className="text-[11px] text-slate-400">Current Plan</div>
-                <div className="mt-1 text-base font-semibold text-white">{subscriptionInfo.planName}</div>
+                <div className="mt-1 text-sm font-semibold text-white sm:text-base">{subscriptionInfo.planName}</div>
               </div>
               <div className="rounded-xl border border-white/[0.06] bg-[#08111e] p-3.5">
                 <div className="text-[11px] text-slate-400">Status</div>
