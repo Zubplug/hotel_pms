@@ -139,7 +139,7 @@ export function TeamManager({ properties, allProperties, managers, assignedPrope
       </div>
 
       {emailEditor && (
-        <div role="dialog" aria-modal="true" aria-labelledby="email-modal-title" onClick={() => { if (!emailSaving) setEmailEditor(null); }} style={{ position: 'fixed', inset: 0, zIndex: 110, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18, background: 'rgba(2,7,19,.78)', backdropFilter: 'blur(10px)' }}>
+        <div role="dialog" aria-modal="true" aria-labelledby="email-modal-title" onClick={() => { if (!emailSaving) setEmailEditor(null); }} style={{ position: 'fixed', inset: 0, zIndex: 110, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(4px)' }}>
           <div className="portal-card" onClick={event => event.stopPropagation()} style={{ width: '100%', maxWidth: 520, padding: '28px 26px', boxShadow: 'var(--shadow-lg)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 22 }}><div><div className="section-kicker">Pending invitation</div><h2 id="email-modal-title" style={{ margin: '8px 0 0', fontFamily: 'var(--font-display)', color: 'var(--text-primary)', fontSize: 24 }}>Update email address</h2><p style={{ margin: '7px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>The current activation link will be replaced and sent to the new address.</p></div><button type="button" aria-label="Close email dialog" onClick={() => setEmailEditor(null)} disabled={emailSaving} style={{ color: 'var(--text-muted)', fontSize: 24, lineHeight: 1 }}>×</button></div>
             <form onSubmit={updateEmail} style={{ display: 'grid', gap: 14 }}><label className="form-group"><span className="form-label">New work email</span><input required type="email" className="form-input" value={emailValue} onChange={event => setEmailValue(event.target.value)} /></label>{status && <p role="alert" className="form-error" style={{ margin: 0 }}>{status}</p>}<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, borderTop: '1px solid var(--border)', paddingTop: 18 }}><button type="button" className="btn btn-outline btn-sm" onClick={() => setEmailEditor(null)} disabled={emailSaving}>Cancel</button><button className="btn btn-primary btn-sm" disabled={emailSaving}>{emailSaving ? 'Updating…' : 'Update and resend link'}</button></div></form>
@@ -153,7 +153,7 @@ export function TeamManager({ properties, allProperties, managers, assignedPrope
           aria-modal="true"
           aria-labelledby="general-manager-modal-title"
           onClick={close}
-          style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18, background: 'rgba(2,7,19,.78)', backdropFilter: 'blur(10px)' }}
+          style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(4px)' }}
         >
           <div className="portal-card" onClick={event => event.stopPropagation()} style={{ width: '100%', maxWidth: 720, maxHeight: '90vh', overflowY: 'auto', padding: '28px 26px', boxShadow: 'var(--shadow-lg)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 22 }}>

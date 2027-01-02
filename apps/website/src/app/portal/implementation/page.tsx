@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PortalShell } from "@/components/portal-shell";
+import { IconRocket } from "@/components/portal-icons";
 
 type Project = {
   id: string;
@@ -86,18 +87,18 @@ export default function ImplementationPage() {
       </div>
 
       {loading && (
-        <div className="portal-empty" style={{ marginTop: 16 }}>
-          <div className="portal-empty-icon">⏳</div>
-          <div className="portal-empty-title">Loading projects…</div>
+        <div className="lp-empty" style={{ marginTop: 16 }}>
+          <div className="lp-empty-icon"><IconRocket /></div>
+          <h3>Loading projects…</h3>
         </div>
       )}
 
-      {error && <div className="portal-card" style={{ marginTop: 16, color: "#fca5a5" }}>{error}</div>}
+      {error && <div className="lp-alert lp-alert-danger" style={{ marginTop: 16 }}>{error}</div>}
 
       {!loading && projects.length === 0 && (
-        <div className="portal-empty">
-          <div className="portal-empty-icon">🚀</div>
-          <div className="portal-empty-title">No implementation projects yet</div>
+        <div className="lp-empty">
+          <div className="lp-empty-icon"><IconRocket /></div>
+          <h3>No implementation projects yet</h3>
           <div className="portal-empty-body">
             Your LodgeCore implementation project will appear here once the team has created it.
             Contact support if you expected to see a project.

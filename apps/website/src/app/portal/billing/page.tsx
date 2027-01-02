@@ -1,21 +1,66 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PortalShell } from "@/components/portal-shell";
+import {
+  IconArrowUpRight,
+  IconCheck,
+  IconCreditCard,
+  IconLifeBuoy,
+  IconReceipt,
+  IconShield,
+} from "@/components/portal-icons";
+
+type InvoiceRow = {
+  id: string;
+  status: string;
+  currency: string;
+  total: number;
+  amountDue: number;
+  createdAt: string;
+  hostedInvoiceUrl: string | null;
+  invoicePdf: string | null;
+};
+
+type InvoiceTab = "ALL" | "PAID" | "OPEN";
+
+function formatMoney(amountMinor: number, currency: string) {
+  const code = (currency || "NGN").toUpperCase();
+  try {
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 2,
+    }).format((Number(amountMinor) || 0) / 100);
+  } catch {
+    return `${code} ${((Number(amountMinor) || 0) / 100).toLocaleString()}`;
+  }
+}
+
+function invoiceBadgeClass(status: string) {
+  const s = (status || "").toUpperCase();
+  if (s === "PAID" || s === "SUCCEEDED") return "lp-badge-success";
+  if (s === "OPEN" || s === "PENDING" || s === "DRAFT") return "lp-badge-warning";
+  if (s === "UNCOLLECTIBLE" || s === "VOID" || s === "PAST_DUE") return "lp-badge-danger";
+  return "";
+}
 
 export default function BillingPage() {
   const [busy, setBusy] = useState(false);
   const [paymentRequestBusy, setPaymentRequestBusy] = useState(false);
   const [paymentRequestSent, setPaymentRequestSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [invoices, setInvoices] = useState<Array<{ id: string; status: string; currency: string; total: number; amountDue: number; createdAt: string; hostedInvoiceUrl: string | null; invoicePdf: string | null }>>([]);
+  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<InvoiceTab>("ALL");
 
   useEffect(() => {
     fetch("/api/billing/invoices")
-      .then((response) => response.ok ? response.json() : { invoices: [] })
+      .then((response) => (response.ok ? response.json() : { invoices: [] }))
       .then((payload) => setInvoices(Array.isArray(payload.invoices) ? payload.invoices : []))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setLoading(false));
   }, []);
 
   async function handleCheckout() {
@@ -24,7 +69,9 @@ export default function BillingPage() {
     try {
       const response = await fetch("/api/billing/portal", { method: "POST" });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok || typeof payload.url !== "string") throw new Error(payload.error || "Unable to open billing portal");
+      if (!response.ok || typeof payload.url !== "string") {
+        throw new Error(payload.error || "Unable to open billing portal");
+      }
       window.location.assign(payload.url);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to open billing portal");
@@ -51,77 +98,264 @@ export default function BillingPage() {
     }
   }
 
+  const metrics = useMemo(() => {
+    const currency = invoices[0]?.currency || "NGN";
+    let paidTotal = 0;
+    let dueTotal = 0;
+    let paidCount = 0;
+    for (const inv of invoices) {
+      const st = (inv.status || "").toUpperCase();
+      if (st === "PAID" || st === "SUCCEEDED") {
+        paidTotal += Number(inv.total || 0);
+        paidCount += 1;
+      } else {
+        dueTotal += Number(inv.amountDue || inv.total || 0);
+      }
+    }
+    return { currency, paidTotal, dueTotal, paidCount };
+  }, [invoices]);
+
+  const filteredInvoices = useMemo(() => {
+    if (tab === "ALL") return invoices;
+    if (tab === "PAID") {
+      return invoices.filter((i) => ["PAID", "SUCCEEDED"].includes((i.status || "").toUpperCase()));
+    }
+    return invoices.filter((i) => !["PAID", "SUCCEEDED"].includes((i.status || "").toUpperCase()));
+  }, [invoices, tab]);
+
   return (
     <PortalShell>
-      <div className="portal-page-header">
+      {/* Header */}
+      <div className="lp-page-header">
         <div>
-          <div className="portal-page-kicker">Customer workspace</div>
-          <h1 className="portal-page-title">Billing</h1>
-          <p className="portal-page-sub" style={{ marginBottom: 0 }}>
-            Invoices, payment details and subscription management.
+          <div className="lp-eyebrow">Billing &amp; Finance</div>
+          <h1 className="lp-title">Billing &amp; Invoices</h1>
+          <p className="lp-subtitle">
+            View billing history, download tax invoices, and manage your payment method securely.
           </p>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={handleCheckout} disabled={busy}>
-          {busy ? "Opening…" : "Manage billing →"}
-        </button>
+        <div className="lp-actions">
+          <Link href="/portal/subscription" className="lp-btn lp-btn-secondary">
+            Manage plan
+          </Link>
+          <button type="button" className="lp-btn lp-btn-primary" onClick={handleCheckout} disabled={busy}>
+            {busy ? "Opening…" : "Manage billing"}
+            <IconArrowUpRight size={14} />
+          </button>
+        </div>
       </div>
 
-      {/* Flutterwave billing support */}
-      <div className="portal-card" style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
-        <div style={{ flex: 1 }}>
-          <div className="portal-card-title" style={{ marginBottom: 6 }}>Flutterwave billing</div>
-          <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.7 }}>
-            Access your invoices through LodgeCore. Payment-method changes and subscription cancellation are handled securely by the LodgeCore finance team through Flutterwave.
-          </p>
-          <div style={{ marginTop: 14, display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button className="btn btn-primary btn-sm" onClick={handleCheckout} disabled={busy} style={{ border: "none" }}>
-              {busy ? "Contacting team…" : "Request billing change →"}
-            </button>
-            <Link href="/portal/subscription" className="btn btn-outline btn-sm">View subscription</Link>
+      {error && (
+        <div className="lp-alert lp-alert-danger" role="alert">
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Financial KPI Summary */}
+      <section className="lp-kpi-grid" aria-label="Billing summary">
+        <div className="lp-kpi-card">
+          <div className="lp-kpi-top">
+            <span className="lp-kpi-label">Total Paid</span>
+            <span className="lp-kpi-icon"><IconCheck size={14} /></span>
+          </div>
+          <div className="lp-kpi-value">{formatMoney(metrics.paidTotal, metrics.currency)}</div>
+          <div className="lp-kpi-meta">
+            <span>{metrics.paidCount} settled invoice{metrics.paidCount === 1 ? "" : "s"}</span>
           </div>
         </div>
-        <div style={{
-          width: 80, height: 80,
-          borderRadius: "var(--radius-lg)",
-          background: "var(--accent-dim)",
-          border: "1px solid var(--border-strong)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: 36,
-          flexShrink: 0,
-        }}>
-          💳
-        </div>
-      </div>
 
-      {error && <div className="portal-card" role="alert" style={{ marginTop: 16, color: "var(--danger, #b42318)" }}>{error}</div>}
-
-      {/* Info panels */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
-        <div className="portal-card">
-          <div className="portal-card-title" style={{ marginBottom: 10 }}>Invoices</div>
-          {invoices.length ? <div className="portal-table-wrap" style={{ marginBottom: 14 }}><table className="portal-table"><thead><tr><th>Date</th><th>Status</th><th>Total</th><th /></tr></thead><tbody>{invoices.slice(0, 5).map((invoice) => <tr key={invoice.id}><td>{new Date(invoice.createdAt).toLocaleDateString("en-GB")}</td><td><span className="portal-badge badge-active">{invoice.status}</span></td><td>{invoice.currency.toUpperCase()} {(invoice.total / 100).toLocaleString()}</td><td>{(invoice.invoicePdf || invoice.hostedInvoiceUrl) && <a className="btn btn-outline btn-sm" href={invoice.invoicePdf || invoice.hostedInvoiceUrl || "#"} target="_blank" rel="noreferrer">View</a>}</td></tr>)}</tbody></table></div> : <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.7, marginBottom: 14 }}>Invoices will appear here after Flutterwave confirms your first billing cycle.</p>}
-          <button className="btn btn-outline btn-sm" onClick={handleCheckout} disabled={busy}>Request billing support →</button>
+        <div className="lp-kpi-card">
+          <div className="lp-kpi-top">
+            <span className="lp-kpi-label">Amount Due</span>
+            <span className="lp-kpi-icon"><IconReceipt size={15} /></span>
+          </div>
+          <div
+            className="lp-kpi-value"
+            style={{ color: metrics.dueTotal > 0 ? "var(--lp-warning)" : "var(--lp-ink)" }}
+          >
+            {formatMoney(metrics.dueTotal, metrics.currency)}
+          </div>
+          <div className="lp-kpi-meta">
+            <span>{metrics.dueTotal > 0 ? "Action required" : "Account in good standing"}</span>
+          </div>
         </div>
 
-        <div className="portal-card">
-          <div className="portal-card-title" style={{ marginBottom: 10 }}>Payment method</div>
-          <p style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.7, marginBottom: 14 }}>
-            Request a payment-method update or subscription cancellation from the LodgeCore finance team.
-          </p>
-          {paymentRequestSent ? <p role="status" style={{ fontSize: 13, color: "var(--success, #087443)", lineHeight: 1.6 }}>Request received. The finance team will contact you securely.</p> : <button className="btn btn-outline btn-sm" onClick={requestPaymentMethodUpdate} disabled={paymentRequestBusy}>{paymentRequestBusy ? "Submitting…" : "Request secure update →"}</button>}
+        <div className="lp-kpi-card">
+          <div className="lp-kpi-top">
+            <span className="lp-kpi-label">Total Invoices</span>
+            <span className="lp-kpi-icon"><IconReceipt size={15} /></span>
+          </div>
+          <div className="lp-kpi-value">{invoices.length}</div>
+          <div className="lp-kpi-meta">
+            <span>Historical billing ledger</span>
+          </div>
         </div>
-      </div>
 
-      {/* Contact note */}
-      <div className="portal-card" style={{ marginTop: 8, background: "transparent", border: "1px solid var(--border)" }}>
-        <div className="portal-card-title" style={{ marginBottom: 4 }}>Billing question?</div>
-        <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-          For invoice disputes, custom billing arrangements or VAT questions, raise a support ticket and the LodgeCore finance team will assist.
-        </p>
-        <Link href="/portal/support" className="btn btn-outline btn-sm" style={{ marginTop: 14 }}>Contact support →</Link>
-      </div>
+        <div className="lp-kpi-card">
+          <div className="lp-kpi-top">
+            <span className="lp-kpi-label">Payment Processor</span>
+            <span className="lp-kpi-icon"><IconShield size={15} /></span>
+          </div>
+          <div className="lp-kpi-value" style={{ fontSize: "1.3rem" }}>Flutterwave</div>
+          <div className="lp-kpi-meta">
+            <span>Verified encrypted billing</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Split: Invoice Ledger + Payment Method & Support */}
+      <section className="lp-split-grid">
+        {/* Invoice Ledger */}
+        <div className="lp-card" style={{ overflow: "hidden" }}>
+          <div className="lp-card-head" style={{ flexWrap: "wrap" }}>
+            <div>
+              <h2 className="lp-card-title">Invoice History</h2>
+              <p className="lp-card-desc">All confirmed billing cycles and downloadable PDF receipts.</p>
+            </div>
+            <div className="lp-tabs" role="tablist" aria-label="Filter invoices">
+              {(["ALL", "PAID", "OPEN"] as InvoiceTab[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  className={`lp-tab${tab === t ? " is-active" : ""}`}
+                  onClick={() => setTab(t)}
+                >
+                  {t === "ALL" ? "All" : t === "PAID" ? "Paid" : "Open"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="lp-empty">
+              <p>Loading invoice history…</p>
+            </div>
+          ) : filteredInvoices.length === 0 ? (
+            <div className="lp-empty">
+              <div className="lp-empty-icon"><IconReceipt size={20} /></div>
+              <h3>No invoices found</h3>
+              <p>
+                {tab === "ALL"
+                  ? "Invoices appear here automatically once Flutterwave confirms your first billing cycle."
+                  : `There are no ${tab.toLowerCase()} invoices for your account.`}
+              </p>
+            </div>
+          ) : (
+            <div className="lp-table-wrap">
+              <table className="lp-table">
+                <thead>
+                  <tr>
+                    <th>Invoice Date</th>
+                    <th>Reference</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: "right" }}>Amount</th>
+                    <th style={{ textAlign: "right" }}>Receipt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredInvoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td>
+                        {new Date(inv.createdAt).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </td>
+                      <td className="lp-mono">{inv.id.slice(0, 10).toUpperCase()}</td>
+                      <td>
+                        <span className={`lp-badge ${invoiceBadgeClass(inv.status)}`}>
+                          <span className="lp-badge-dot" aria-hidden="true" />
+                          {inv.status}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: "right", fontWeight: 600, color: "var(--lp-ink)" }}>
+                        {formatMoney(inv.total, inv.currency)}
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        {inv.invoicePdf || inv.hostedInvoiceUrl ? (
+                          <a
+                            href={inv.invoicePdf || inv.hostedInvoiceUrl || "#"}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="lp-btn lp-btn-secondary lp-btn-sm"
+                          >
+                            View PDF
+                          </a>
+                        ) : (
+                          <span style={{ fontSize: 12, color: "var(--lp-ink-faint)" }}>—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Right Side Controls */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div className="lp-card">
+            <div className="lp-card-head">
+              <div>
+                <h2 className="lp-card-title">Payment Method</h2>
+                <p className="lp-card-desc">Secure updates processed by LodgeCore Finance.</p>
+              </div>
+              <span className="lp-kpi-icon"><IconCreditCard size={15} /></span>
+            </div>
+            <div className="lp-card-pad" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--lp-ink-muted)", lineHeight: 1.6 }}>
+                Payment-method updates and cancellation requests are handled securely through Flutterwave with our finance team to protect your workspace.
+              </p>
+              {paymentRequestSent ? (
+                <div className="lp-alert lp-alert-success" role="status" style={{ marginBottom: 0 }}>
+                  <IconCheck size={15} />
+                  <span>Request received. Our finance team will reach out securely to complete the update.</span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="lp-btn lp-btn-secondary"
+                  onClick={requestPaymentMethodUpdate}
+                  disabled={paymentRequestBusy}
+                >
+                  {paymentRequestBusy ? "Submitting request…" : "Request payment-method update"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="lp-btn lp-btn-primary"
+                onClick={handleCheckout}
+                disabled={busy}
+              >
+                {busy ? "Opening…" : "Open billing change request"}
+              </button>
+            </div>
+          </div>
+
+          <div className="lp-card">
+            <div className="lp-card-head">
+              <div>
+                <h2 className="lp-card-title">Finance &amp; VAT Support</h2>
+                <p className="lp-card-desc">Invoice disputes or custom enterprise terms.</p>
+              </div>
+              <span className="lp-kpi-icon"><IconLifeBuoy size={15} /></span>
+            </div>
+            <div className="lp-card-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--lp-ink-muted)", lineHeight: 1.6 }}>
+                Need a VAT invoice, multi-property consolidated billing, or bank transfer instructions? Raise a priority ticket with our finance desk.
+              </p>
+              <Link href="/portal/support" className="lp-btn lp-btn-secondary" style={{ justifyContent: "space-between" }}>
+                <span>Contact finance team</span>
+                <IconArrowUpRight size={14} />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
     </PortalShell>
   );
 }
